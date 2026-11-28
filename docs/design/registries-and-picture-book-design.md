@@ -135,6 +135,24 @@ One case is open from CON-27: a campaign scene held behind a road card is alread
 
 A named person standing in a scene is a creature already (table #477), and the engine already writes `killed_osric_hale`, `killed_bertil_pell` and `killed_wenna_thorne` (`crates/nat20-api-server/tests/deeds.rs`); MAP-31's text predates that. What is missing is a reader: no card's `if` reads the three deeds, s6 has no line for a dead reeve or miller, and s5 writes `wenna_saved` on a won fight even with Wenna dead. So MAP-31 here is the reading side: s6 after each death, no `wenna_saved` beside `killed_wenna_thorne`, and Wendford's cards without them. Wenna joins Scene 5 as a creature. Zoya's board comes before its rows; if Stas would rather not, MAP-31 goes out of this milestone by name (§9).
 
+### 5.5 A road card's pictures (Stas, 2026-11-28; decision 0107)
+
+Stas's card in the scene pictures thread («Как сводим сцену и карточку?», option «Плюс слияние позже»): road cards use the same picture mechanism as places now. Scene and card become one entity in a later milestone, which Lev designs.
+
+A road card carries `pictures[]` in the place record's shape (§4.2: `file`, `time`, `when`, `people`, `shows`, `shows_ru`, `focus`). The files sit beside its deck in `pictures/` (`worlds/wend/deck/pictures/`, or a pack's `deck/pictures/`): 1200 by 1600 JPEG, at most 450 KB.
+
+- **The same pick.** When a card is played, the table runs §5.1's pick over the card's entries:
+  - `time` from the watch;
+  - `when` from the party's deeds;
+  - `people` checked against the card's `cast` and `tells`.
+
+  A card with no fitting entry has no picture, and neither does any card the Narrator writes during play.
+- **The same limits (§5.3).** A card's picture shows only what the card's `text` tells. It shows nothing countable unless the text gives the number, and it never hints at a choice gated by `if` or `unless`. Its `shows` line goes into the Narrator's brief for that card, beside the card's text. Zoya reads each one against its card before it ships.
+- **On the seat wire.** `SeatCard` gains `plate?`, which is absent when the card has no picture. It reaches the seat with the card, never before.
+- **On the page.** The picture stands in the line above the card's text, as a meeting does (§6.2). It opens no chapter, because the place has not changed. On the Mac the right page turns to it while the card is open, then back to the place.
+- **The held scene (§5.3).** While a road card is played, the seat shows the card's picture or none, never the held scene's. The scene's picture comes with its own opening.
+- **The first two** are Stas's picks: the Millbeck bridge (`millbeck_bridge`) and the roadfolk fire at night (`roadfolk_fire`). Zoya's `shows` lines for them are in AGT-159.
+
 ## 6. The page
 
 ### 6.1 The chapter opener
@@ -191,8 +209,8 @@ The page's tokens already match the prototype; the shell drifts (2026-11-27, Sta
 
 1. Scene resolution: every scene of the three packs, resolved anchors against today's, with the listed moves as the only diff.
 2. `pack:check` on places and people: the geometry fields, no start spot within 5 ft of a prop, no lettered spot, every named file present.
-3. Picture pick: the table of place, time, deeds and scene creatures against the picked file: the Snitt case both ways, the green after each of the three deaths, the wagon packs' green.
-4. Seat-wire replay: no `plate` before the opening narration, a held campaign scene included; the brief holds `shows`; no `leads_to` and no hidden field on the wire (the existing scan).
+3. Picture pick: the table of place, time, deeds and scene creatures against the picked file: the Snitt case both ways, the green after each of the three deaths, the wagon packs' green. Road cards (§5.5): the bridge, the roadfolk fire by day and by night, and a Narrator-written card with no picture.
+4. Seat-wire replay: no `plate` before the opening narration, a held campaign scene included; a card's `plate` only with its card, and never the held scene's during it; the brief holds `shows`; no `leads_to` and no hidden field on the wire (the existing scan).
 5. Page on Playwright's WebKit: opener once per place, drop cap, Reduce Motion, map page by swipe and dots, the hint once, "roll no. 11" with `r11` in the transcript; pictures in light and dark next to the prototype's screens.
 6. Shell tour pictures (phone and Mac): tint, gauge colours, flat background, the right page following the reading.
 7. MAP-31: after each scripted death, s6 loads with its line for the dead, and s5 writes no `wenna_saved` beside `killed_wenna_thorne`.
@@ -234,9 +252,9 @@ In order; each one concern, Before / After / How, a code review, the shell's tou
 
 1. `table:` People records: `portrait`, Bertil, Snitt, Gritch; Mill `npcs[].person`; faces by person id. Zoya's look lines, Vera on a card.
 2. `table:` Place records and the reader; scenes name `place` and `spots`; `plates/index.json` goes; `pack:check` rules. Zoya on looks and pictures.
-3. `table:` The picture pick and `SeatPlace` `{id, plate?, plan?, time}`; `shows` in the Narrator's brief; placeholders behind the developer switch.
+3. `table:` The picture pick and `SeatPlace` `{id, plate?, plan?, time}`; a road card's pictures and `SeatCard.plate` (§5.5); `shows` in the Narrator's brief; placeholders behind the developer switch.
 4. `table:` Literata, the marks, "roll no. 11", the story sizes (page and `PageScheme`), Rule 7's OFL line.
-5. `table:` The chapter opener, the drop cap, meetings in the line (phone and Mac page).
+5. `table:` The chapter opener, the drop cap, meetings and a card's picture in the line (phone and Mac page).
 6. `table:` «Где все» as the second page with dots and the hint, over the plan.
 7. `table:` The shell: the page's tint and HP colours, flat story, glass on dark, the Mac right page following the reading with the name and drift.
 8. `table:` MAP-31, the reading side: Wenna in Scene 5, s6 and Wendford's cards after a death, `wenna_saved` only with Wenna alive (after Zoya's board).
