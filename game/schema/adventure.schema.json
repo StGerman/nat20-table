@@ -139,18 +139,23 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]+$"
           },
-          "name": {
+          "person": {
+            "description": "The person's record in the world's people file (MAP-38), `worlds/<site map>/npcs.json`, by id: their name, Russian name, name forms, look and portrait come from it, and the entry keeps only what is the pack's (prose, creatures, its own title forms in `names`). Must equal `id`.",
             "type": "string",
-            "minLength": 1,
-            "description": "What the characters call them."
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "name": {
+            "description": "What the characters call them. Only without `person`, and then required.",
+            "type": "string",
+            "minLength": 1
           },
           "name_ru": {
-            "description": "What a Russian run calls them (AGT-38), such as «староста Осрик Хейл».",
+            "description": "What a Russian run calls them (AGT-38), such as «староста Осрик Хейл». Only without `person`.",
             "type": "string",
             "minLength": 1
           },
           "names": {
-            "description": "Every form of their name the story may use, in each language and case («Осрик», «Осрика», «старосте»): the seat makes each a name token while a scene places them.",
+            "description": "Every form of their name the story may use, in each language and case («Осрик», «Осрика», «старосте»): the seat makes each a name token while a scene places them. With `person`, only the pack's own forms (a title such as «староста» that the world's cards may use for someone else); the record's forms come first.",
             "type": "array",
             "items": {
               "type": "string",
@@ -194,7 +199,6 @@
         },
         "required": [
           "id",
-          "name",
           "prose"
         ],
         "additionalProperties": false,

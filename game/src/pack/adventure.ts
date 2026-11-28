@@ -71,12 +71,19 @@ const Npc = z
   .strictObject({
     _comment: comment,
     id,
-    name: z.string().min(1).describe("What the characters call them."),
-    name_ru: z.string().min(1).optional().describe("What a Russian run calls them (AGT-38), such as «староста Осрик Хейл»."),
+    person: id
+      .optional()
+      .describe(
+        "The person's record in the world's people file (MAP-38), `worlds/<site map>/npcs.json`, by id: their name, Russian name, name forms, look and portrait come from it, and the entry keeps only what is the pack's (prose, creatures, its own title forms in `names`). Must equal `id`.",
+      ),
+    name: z.string().min(1).optional().describe("What the characters call them. Only without `person`, and then required."),
+    name_ru: z.string().min(1).optional().describe("What a Russian run calls them (AGT-38), such as «староста Осрик Хейл». Only without `person`."),
     names: z
       .array(z.string().min(1))
       .optional()
-      .describe("Every form of their name the story may use, in each language and case («Осрик», «Осрика», «старосте»): the seat makes each a name token while a scene places them."),
+      .describe(
+        "Every form of their name the story may use, in each language and case («Осрик», «Осрика», «старосте»): the seat makes each a name token while a scene places them. With `person`, only the pack's own forms (a title such as «староста» that the world's cards may use for someone else); the record's forms come first.",
+      ),
     prose: packPath.describe("Who they are, voice, wants, what they know and tell, what they hide."),
     stat_block: id
       .optional()
@@ -90,6 +97,12 @@ const Npc = z
         "When the NPC is also an engine creature (it can be fought, talked down or captured): the scene and handle it has. Several entries when any one of them may become the NPC, such as whichever goblin surrenders.",
       ),
   })
+  .refine((npc) => npc.person !== undefined || npc.name !== undefined, { message: "an NPC with no person needs a name", path: ["name"] })
+  .refine((npc) => npc.person === undefined || (npc.name === undefined && npc.name_ru === undefined), {
+    message: "an NPC with a person takes its name and name_ru from the record",
+    path: ["person"],
+  })
+  .refine((npc) => npc.person === undefined || npc.person === npc.id, { message: "person must equal the NPC's id", path: ["person"] })
   .describe("A named NPC.");
 
 const coin = z.number().int().nonnegative().optional();

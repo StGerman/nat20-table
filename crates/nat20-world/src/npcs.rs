@@ -83,6 +83,10 @@ pub struct NpcDef {
     /// The people they belong to, an id of the file's `peoples` (API-63)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<String>,
+    /// Their face (MAP-38): a JPEG's file name in the world's `portraits/` folder, such as
+    /// `osric_hale.jpg`; none draws their initial. The table reads it; the engine never does
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portrait: Option<String>,
     /// What they remember of the party: one line per deed, shown only by the rules of
     /// decision 0077
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -337,6 +341,20 @@ impl NpcFile {
                     npc.id
                 )));
             }
+            // A bare file name in the portraits folder, never a path out of it.
+            if let Some(portrait) = npc.portrait.as_deref().filter(|p| {
+                !p.strip_suffix(".jpg").is_some_and(|stem| {
+                    !stem.is_empty()
+                        && stem.chars().all(|c| {
+                            c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-'
+                        })
+                })
+            }) {
+                return Err(MapError(format!(
+                    "the NPC {}'s portrait {portrait:?} is not a plain .jpg file name",
+                    npc.id
+                )));
+            }
             if npc.carries.items.iter().any(|i| i.quantity == 0) {
                 return Err(MapError(format!(
                     "the NPC {} carries an item with quantity 0",
@@ -410,6 +428,23 @@ mod tests {
         let mut two_lines = npcs.clone();
         two_lines.npcs[0].name = "Reeve\rof the town".into();
         assert!(two_lines.validate(&map()).is_err());
+    }
+
+    #[test]
+    fn a_portrait_is_a_plain_jpeg_name() {
+        let face = file(&REEVE.replace(r#""monster""#, r#""portrait": "reeve.jpg", "monster""#));
+        face.validate(&map()).unwrap();
+        for bad in [
+            "../reeve.jpg",
+            "reeve.png",
+            ".jpg",
+            "portraits/reeve.jpg",
+            "Reeve.jpg",
+        ] {
+            let mut wrong = face.clone();
+            wrong.npcs[0].portrait = Some(bad.into());
+            assert!(wrong.validate(&map()).is_err(), "{bad} is refused");
+        }
     }
 
     #[test]
