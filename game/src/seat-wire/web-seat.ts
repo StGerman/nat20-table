@@ -83,6 +83,10 @@ export class WebSeat implements Seat {
   private readonly commands: Array<"pause"> = [];
   /** The state of the optional seat methods, sent again on resume. */
   private last: { busy?: string; preview?: string; answering?: boolean; suggest?: HostMessage } = {};
+  /** The table's own busy line, kept under an overlay. */
+  private tableBusy: string | undefined;
+  /** A line over it (`overlay`), if any. */
+  private cover: string | undefined;
   /** The window asked to stop with no ask open: the next ask answers quit at once, as the terminal's Ctrl+C does. */
   private quitting = false;
 
@@ -137,7 +141,12 @@ export class WebSeat implements Seat {
   /** The token and the origin a window must bring: no origin (a local program), or an allowed one. */
   private admits(req: IncomingMessage, origin: string): boolean {
     const origins = this.options.origins ?? SHELL_ORIGINS;
-    const token = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("token") ?? "";
+    let token = "";
+    try {
+      token = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("token") ?? "";
+    } catch {
+      return false;
+    }
     // A page the table's own listener served, by whatever name it was reached (a `.local` name, a new address).
     const ownPage = this.options.sameHost === true && origin === `http://${req.headers.host ?? ""}`;
     const allowed = !origin || ownPage || origins.includes(origin);
@@ -177,12 +186,21 @@ export class WebSeat implements Seat {
     });
   }
 
-  /** The busy line the window shows now, if any. */
-  get busyLine(): string | undefined {
-    return this.last.busy;
+  busy(on: string | undefined): void {
+    this.tableBusy = on;
+    if (this.cover === undefined) this.showBusy(on);
   }
 
-  busy(on: string | undefined): void {
+  /**
+   * A line over the table's own busy line, such as the table waiting for the phone (CON-34): while it
+   * stands, the table's busy lines are kept under it; `undefined` takes it away and shows the latest.
+   */
+  overlay(line: string | undefined): void {
+    this.cover = line;
+    this.showBusy(line ?? this.tableBusy);
+  }
+
+  private showBusy(on: string | undefined): void {
     this.last.busy = on;
     this.emit({ type: "busy", ...(on !== undefined ? { on } : {}) });
   }

@@ -170,6 +170,10 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   // listener takes it at `/relay`, and the table's busy line says when it waits for the phone.
   let relayState: ((state: RelayState) => void) | undefined;
   const relay = flags.loop === "responses" && flags.transport === "relay" ? new RelayHub({ onState: (state) => relayState?.(state) }) : undefined;
+  if (flags.loop === "claude" && flags.transport !== "direct") {
+    console.error("--transport is for the Responses loop: add --loop responses (or use npm run play:phone).");
+    process.exit(2);
+  }
   const open = (() => {
     if (flags.loop === "claude") return undefined;
     try {
@@ -324,16 +328,8 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
               listener.route("/relay", (req, socket, head) => relay.upgrade(req, socket, head));
               const words = UI_WORDS[language];
               // The phone's line stands over the table's own busy line, which comes back when the phone does.
-              let covered: { line: string | undefined } | undefined;
-              relayState = (state) => {
-                if (state === "ready") {
-                  if (covered) seat.busy(covered.line);
-                  covered = undefined;
-                  return;
-                }
-                covered ??= { line: seat.busyLine };
-                seat.busy(state === "waiting" ? words.waitingForPhone : words.phoneSignedOut);
-              };
+              relayState = (state) =>
+                seat.overlay(state === "waiting" ? words.waitingForPhone : state === "signed_out" ? words.phoneSignedOut : undefined);
               // A call made before the seat listened (the casting's) already waits.
               if (relay.state && relay.state !== "ready") relayState(relay.state);
             }
@@ -394,8 +390,8 @@ Ctrl+C here stops the run after the decision in flight.`);
       engine?.close();
       ink?.stop();
       await web?.close();
+      relay?.close();
       await pageHost?.close();
-  relay?.close();
       throw error;
     }
   })();
@@ -696,8 +692,8 @@ Ctrl+C here stops the run after the decision in flight.`);
     console.log(usageLines);
   }
   await web?.close();
-  await pageHost?.close();
   relay?.close();
+  await pageHost?.close();
   // The report is the DM's view (monster Hit Points, lines said to AI players only), so the terminal
   // you just played in shows only how the run ended; the rest stays in the run folder.
   const kept = record.roster ? `\n${record.roster.saved_sha256 ? `Your party is saved as ${record.roster.name}: --roster ${record.roster.name} plays it again.` : `The party was not saved (${record.roster.not_saved}).`}` : "";

@@ -7,6 +7,15 @@ import type { Duplex } from "node:stream";
 import { lanAddresses } from "../seat-wire/web-seat.ts";
 import { PAGE_DIR, pageBuilt, pageHandler } from "./page-host.ts";
 
+/** The request's URL, or undefined for a request-target `URL` cannot read: such a request is dropped, never thrown on. */
+export function requestUrl(req: IncomingMessage): URL | undefined {
+  try {
+    return new URL(req.url ?? "/", "http://127.0.0.1");
+  } catch {
+    return undefined;
+  }
+}
+
 /** Takes one upgrade request: answers it, or destroys the socket. */
 export type Upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
 
@@ -38,8 +47,8 @@ export async function listenTable(options: ListenOptions = {}): Promise<TableLis
   const routes = new Map<string, Upgrade>();
   const server = createServer(pageHandler(root));
   server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const { pathname } = new URL(req.url ?? "/", "http://127.0.0.1");
-    const upgrade = routes.get(pathname) ?? routes.get(DEFAULT_ROUTE);
+    const url = requestUrl(req);
+    const upgrade = url && (routes.get(url.pathname) ?? routes.get(DEFAULT_ROUTE));
     if (upgrade) upgrade(req, socket, head);
     else socket.destroy();
   });
