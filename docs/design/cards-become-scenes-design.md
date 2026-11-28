@@ -120,7 +120,7 @@ Each one is a statement a test could check.
 11. **An act of one character's own hands in free play never goes to a vote** (0083, answer 2). It may learn and prepare. If it would settle the question, rule 1 holds.
 12. **Coin, cargo, time and Exhaustion move only through a decision's choice** or its fight's branch.
 13. **A drawn scene's deeds use the card's ids.** A saved roster from before the conversion draws the same next entry.
-14. **The deck files are generated.** `pack:check` fails on a deck file that differs from its scenes, and on a drawn scene with no `ask`, no `if_nobody_acts`, or a choice with no `settled_by`.
+14. **The deck files are generated.** `pack:check` fails on a deck file that differs from its scenes, and, from PR 2b on, on a drawn scene with no `ask`, no `if_nobody_acts`, or a choice with no `settled_by` (PR 2 converts the cards with empty problem blocks; the check turns gating in PR 2b, which writes them).
 
 ## 9. Records
 
@@ -198,7 +198,7 @@ The most likely to sink the milestone first, each with its cheapest test.
 ## 14. Out
 
 - **The stake (M20).** Its design is written against cards and needs redoing against drawn scenes before it is built (Yan). It comes after this milestone, if Stas takes it (§15, §16 question 1).
-- **New places for road scenes** (the bridge, a camp, the slope track), and the 8 stock places (registries §9.8).
+- The other stock places of registries §9.8 (the bridge, the camp and the hill track are in, as PR 2c, §16 question 7).
 - **Drawing the Mill's scenes,** or a deck in a site pack.
 - **Card pictures:** AGT-159, unchanged by this.
 
