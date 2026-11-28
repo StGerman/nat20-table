@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { GameEngine, REPO } from "../src/engine.ts";
 import { type Adventure, SCHEMA_FILE, schemaText } from "../src/pack/adventure.ts";
 import { checkPack, repoPacks } from "../src/pack/check.ts";
-import { skeletonFile } from "../src/pack/read.ts";
+import { readSkeleton, skeletonFile } from "../src/pack/read.ts";
 import { peopleBook } from "../src/pack/campaign.ts";
 import { SeatNames } from "../src/table/seat-lines.ts";
 import { peopleOf } from "../src/ui/people.ts";
@@ -343,5 +343,68 @@ test("on a Wend campaign, the reeve the green places is met, keeps the pack's fo
     engine.close();
     rmSync(runDir, { recursive: true });
     mill.close();
+  }
+});
+
+test("a Mill person comes from the world's record: names joined, an unknown person and a name beside a person refused, a missing portrait caught (MAP-38)", async () => {
+  const resolved = readSkeleton(MILL);
+  const reeve = resolved.npcs.find((n) => n.id === "osric_hale")!;
+  assert.equal(reeve.name, "Osric Hale, the reeve");
+  assert.ok(reeve.names?.includes("Осрика") && reeve.names.includes("старосте"), "the record's forms, then the pack's titles");
+  assert.equal(resolved.npcs.find((n) => n.id === "gritch")?.name_ru, "Гритч, вожак Крапивного Зуба");
+
+  const unknown = planted((skeleton) => {
+    skeleton.npcs.push({ id: "nobody", person: "nobody", prose: "prose/npcs/gritch.md" } as never);
+  });
+  try {
+    const report = await checkPack(unknown.pack);
+    assert.ok(report.problems.some((p) => /person nobody, whom the world's people file doesn't record/.test(p)), report.problems.join("\n"));
+  } finally {
+    unknown.close();
+  }
+
+  const twice = planted((skeleton) => {
+    skeleton.npcs[0]!.name = "Osric";
+  });
+  try {
+    const report = await checkPack(twice.pack);
+    assert.ok(report.problems.some((p) => /takes its name and name_ru from the record/.test(p)), report.problems.join("\n"));
+  } finally {
+    twice.close();
+  }
+
+  // The pack carries its own copy of the world, one face short.
+  const faceless = planted((_skeleton, pack) => {
+    cpSync(path.join(REPO, "worlds/wend"), path.join(pack, "worlds/wend"), { recursive: true });
+    rmSync(path.join(pack, "worlds/wend/portraits/gritch.jpg"));
+  });
+  try {
+    const report = await checkPack(faceless.pack);
+    assert.ok(report.problems.includes("person gritch's portrait portraits/gritch.jpg is missing"), report.problems.join("\n"));
+  } finally {
+    faceless.close();
+  }
+
+  // A portrait outside the folder, and a people file that does not parse, are reported, not thrown.
+  const outside = planted((_skeleton, pack) => {
+    cpSync(path.join(REPO, "worlds/wend"), path.join(pack, "worlds/wend"), { recursive: true });
+    const file = path.join(pack, "worlds/wend/npcs.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace('"portrait": "gritch.jpg"', '"portrait": "../map.json"'));
+  });
+  try {
+    const report = await checkPack(outside.pack);
+    assert.ok(report.problems.includes('person gritch\'s portrait "../map.json" is not a plain .jpg file name'), report.problems.join("\n"));
+  } finally {
+    outside.close();
+  }
+  const broken = planted((_skeleton, pack) => {
+    cpSync(path.join(REPO, "worlds/wend"), path.join(pack, "worlds/wend"), { recursive: true });
+    writeFileSync(path.join(pack, "worlds/wend/npcs.json"), '{"npcs": [],}');
+  });
+  try {
+    const report = await checkPack(broken.pack);
+    assert.ok(report.problems.some((p) => p.startsWith("the world's people file does not read")), report.problems.join("\n"));
+  } finally {
+    broken.close();
   }
 });

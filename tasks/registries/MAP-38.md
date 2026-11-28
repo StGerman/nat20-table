@@ -5,7 +5,7 @@ title: "People records: one record per speaking person, with a portrait, and fac
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: partial
 area: "7. Maps and scenario (E7)"
 ---
 
@@ -24,4 +24,11 @@ Takes over CON-26's open items on faces (Gritch, Snitt).
 
 ## Status
 
-todo. Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11, after Stas accepted its §9 recommendations (card in the thread, 2026-11-28).
+partial. The data half landed (table PR on branch `table/registries-map-38-people-records`, 2026-11-28):
+- `portrait` on every person record (`nat20-world` checks it is a plain `.jpg` name), 18 faces at 512 px in `worlds/wend/portraits/`, cut from the drawn finals.
+- Bertil, Snitt and Gritch in `worlds/wend/npcs.json` with no `place`, proper-name forms only; look lines by Zoya, two words changed after Vera (fallback).
+- The Mill's `npcs[]` carry `person` and only their title forms («староста», «мельник»): the Wendford cards say "the miller's apprentice", so a title in the world roster would name Bertil on a card that does not cast him. `readSkeleton` fills name, `name_ru` and forms from the record; `pack:check` refuses an unknown person, a name beside a person and a missing portrait file.
+
+Open, the page half, after Sign in with ChatGPT rewrites the client: a face by the creature's `npc` first, the 128 px faces cut from the records, the initial instead of the dashed ring outside the developer switch, and the page e2e. Zoya's board, owed: the s4 captive should carry `npc: snitt` so his face and look meet the right goblin; the prose says green teeth where the portraits show yellow (Stas's call).
+
+Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11, after Stas accepted its §9 recommendations (card in the thread, 2026-11-28).

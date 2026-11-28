@@ -7,7 +7,7 @@ import path from "node:path";
 import { GameEngine, REPO } from "../engine.ts";
 import { Adventure, CARD_SECTIONS, FORMAT_VERSIONS, STAT_BLOCKS_SINCE } from "./adventure.ts";
 import { goodsWithoutRu, readCampaign, rosterProblems, seatCards, worldDir } from "./campaign.ts";
-import { skeletonFile } from "./read.ts";
+import { packWorld, type PersonRecord, skeletonFile, withPeople, worldPeople } from "./read.ts";
 import { checkPlaces } from "./places.ts";
 
 /** Every pack in the repository: each folder of `scenarios/`. */
@@ -92,7 +92,15 @@ export async function checkPack(dir: string, options: { binary?: string; pregens
     for (const issue of parsed.error.issues) problem(`${name} ${issue.path.join(".") || "(root)"}: ${issue.message}`);
     return report;
   }
-  const adventure = parsed.data;
+  let adventure: Adventure;
+  let people: Map<string, PersonRecord>;
+  try {
+    people = worldPeople(dir, parsed.data);
+    adventure = withPeople(dir, parsed.data);
+  } catch (error) {
+    problem(`the world's people file does not read: ${(error as Error).message}`);
+    return report;
+  }
   report.title = adventure.title;
   // A living-world pack (MAP-7): its world lives in campaign.json, and its scenes are joined by the road.
   const campaign = name === "campaign.json";
@@ -258,6 +266,20 @@ export async function checkPack(dir: string, options: { binary?: string; pregens
     } else if (declared.partyStarts < adventure.party.length) {
       problem(`scene ${scene.id} has ${declared.partyStarts} party_start anchors for a party of ${adventure.party.length}`);
     }
+  }
+  // The people of the pack's world (MAP-38): a pack's person is one the world records, and every
+  // record's portrait is a file in the world's portraits folder.
+  const world = packWorld(dir, adventure);
+  for (const npc of adventure.npcs) {
+    if (!npc.person) continue;
+    if (!world) problem(`npc ${npc.id} names person ${npc.person}, and the pack plays in no world`);
+    else if (!people.has(npc.person)) problem(`npc ${npc.id} names person ${npc.person}, whom the world's people file doesn't record`);
+  }
+  for (const person of world ? people.values() : []) {
+    // A bare .jpg name in the portraits folder, as the world crate checks for a campaign; a site pack starts no campaign.
+    if (person.portrait === undefined) continue;
+    if (!/^[a-z0-9_-]+\.jpg$/.test(person.portrait)) problem(`person ${person.id}'s portrait ${JSON.stringify(person.portrait)} is not a plain .jpg file name`);
+    else if (!existsSync(path.join(world!, "portraits", person.portrait))) problem(`person ${person.id}'s portrait portraits/${person.portrait} is missing`);
   }
   const entries = new Set(adventure.stat_blocks.map((s) => s.id));
   for (const npc of adventure.npcs) {

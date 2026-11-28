@@ -8,9 +8,8 @@ import path from "node:path";
 import { test } from "node:test";
 import type { State } from "@nat20-table/engine-client";
 import { GameEngine, REPO } from "../src/engine.ts";
-import { Adventure } from "../src/pack/adventure.ts";
 import { peopleBook } from "../src/pack/campaign.ts";
-import { skeletonFile } from "../src/pack/read.ts";
+import { readSkeleton } from "../src/pack/read.ts";
 import { seatRuNames } from "../src/play/run.ts";
 import { SeatNames } from "../src/table/seat-lines.ts";
 import { peopleOf } from "../src/ui/people.ts";
@@ -118,7 +117,7 @@ test("the cellar: the party comes down the stairs, the boss holds the millstone,
 });
 
 test("the green: the reeve and the miller stand in the scene, named in Russian with every form", async () => {
-  const adventure = Adventure.parse(JSON.parse(readFileSync(skeletonFile(PACK), "utf8")));
+  const adventure = readSkeleton(PACK);
   const names = new SeatNames("ru", seatRuNames(PACK, adventure), peopleBook(PACK, adventure.party, adventure.npcs));
   const { engine, close } = await walkTo("s1_village_green");
   try {

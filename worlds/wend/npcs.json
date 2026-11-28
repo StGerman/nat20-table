@@ -1,5 +1,5 @@
 {
-    "_comment": "The Wend valley's people (API-48, MAP-7, MAP-24): everyone a Wend card names, with every form of their name the table may use, how they look, what the valley says of them, and what they remember of the Blades, and the peoples a person may belong to (API-63). A person with a `place` lives there and is there, as the party left them, when it comes back, at the `by_the_wagon` anchor, which every pack's scene for their place must have; the others come only with a card that lists them in its `cast`. Our own text, CC-BY-4.0, credit 'nat20-table contributors'. Stat blocks from SRD 5.2.1.",
+    "_comment": "The Wend valley's people (API-48, MAP-7, MAP-24): everyone a Wend card or pack names, with every form of their name the table may use, how they look, what the valley says of them, and what they remember of the Blades, and the peoples a person may belong to (API-63). A person with a `place` lives there and is there, as the party left them, when it comes back, at the `by_the_wagon` anchor, which every pack's scene for their place must have; the others come only with a card that lists them in its `cast`. Our own text, CC-BY-4.0, credit 'nat20-table contributors'. Stat blocks from SRD 5.2.1. A person a pack stands in its own scenes and no card casts (Bertil, Snitt, Gritch) has neither `place` nor `cast`: the pack links them by `person`. Each record's `portrait` is a file in `portraits/`.",
     "peoples": [
         {
             "id": "roadfolk",
@@ -31,6 +31,7 @@
             "look_ru": "Обветренная пастушка в ватнике; у каждой её овцы есть имя.",
             "heard": "They say she knows every flock on the ridges, and every rumour with it.",
             "heard_ru": "Говорят, она знает на склонах каждую отару, а заодно и каждый слух.",
+            "portrait": "shepherd_gwyn.jpg",
             "remembers": [
                 {
                     "deed": "fed_gwyns_dog",
@@ -98,6 +99,7 @@
             "look_ru": "Староста в хорошей коричневой куртке и мохеровом шарфе; под мышкой у него вечно бирки общинной казны.",
             "heard": "They say he counts the common chest twice and still does not trust it.",
             "heard_ru": "Говорят, он пересчитывает общинную казну дважды и всё равно ей не верит.",
+            "portrait": "osric_hale.jpg",
             "remembers": [
                 {
                     "deed": "offended_osric",
@@ -225,6 +227,7 @@
             "look_ru": "Усталый смотритель с посохом и выцветшей красной повязкой на рукаве, за ухом огрызок мела.",
             "heard": "They say that in fair week he puts anyone who draws a blade outside the gate.",
             "heard_ru": "Говорят, в ярмарочную неделю он выставляет за ворота любого, кто достанет клинок.",
+            "portrait": "warden_brannock.jpg",
             "remembers": [
                 {
                     "deed": "bought_a_pitch_by_the_well",
@@ -305,6 +308,7 @@
             "look_ru": "Крепкая женщина в мужском промасленном плаще, с недоуздком из капронового шпагата; с лошадьми она говорит охотнее, чем с людьми.",
             "heard": "They say she has brought the hill wheat to the fair first for twenty autumns running.",
             "heard_ru": "Говорят, она двадцать осеней подряд первой привозит на ярмарку пшеницу с холмов.",
+            "portrait": "odda_vell.jpg",
             "remembers": [
                 {
                     "deed": "told_odda_of_rufus",
@@ -371,6 +375,7 @@
             "look_ru": "Худой аккуратный человек в сером вельветовом пиджаке, заштопанном на локтях.",
             "heard": "They say every sack and every debt in the valley is written on his clipboard.",
             "heard_ru": "Говорят, у него на дощечке записан каждый мешок и каждый долг в долине.",
+            "portrait": "fenn_lusk.jpg",
             "remembers": [
                 {
                     "deed": "fenn_lusk_lost_a_horse",
@@ -413,6 +418,7 @@
             "look_ru": "Маленькая женщина из корринов в рабочем халате; латает котлы у костра расписной повозки.",
             "heard": "They say a seat at her fire costs no coin, only a story.",
             "heard_ru": "Говорят, место у её костра стоит не монету, а историю.",
+            "portrait": "bel_corrin.jpg",
             "remembers": [
                 {
                     "deed": "joined_the_roadfolk_fire",
@@ -508,6 +514,7 @@
             "look_ru": "Босой мальчишка с котомкой и пустой перевязью из потрескавшегося кожзама; глаз не сводит с чужих мечей.",
             "heard": "They say the roadfolk boy talks of nothing but swords.",
             "heard_ru": "Говорят, мальчишка корринов только и говорит, что о мечах.",
+            "portrait": "tam.jpg",
             "remembers": [
                 {
                     "deed": "tam_rode",
@@ -591,6 +598,7 @@
             "look_ru": "Старуха в чёрных вязаных митенках, с вороной на плече и корзиной узелковых оберегов.",
             "heard": "They say nobody in the hills knows horses better.",
             "heard_ru": "Говорят, в холмах никто не понимает в лошадях лучше неё.",
+            "portrait": "mother_sedge.jpg",
             "remembers": [
                 {
                     "deed": "sedge_charm",
@@ -657,6 +665,7 @@
             "look_ru": "Босая паломница в сером, в капюшоне из болоньи; под мышкой завёрнутый круглый хлеб.",
             "heard": "They say the pilgrim has vowed not to speak until she reaches the sea.",
             "heard_ru": "Говорят, эта паломница дала обет молчать до самого моря.",
+            "portrait": "sister_agna.jpg",
             "remembers": [
                 {
                     "deed": "gave_agna_a_seat",
@@ -721,6 +730,7 @@
             "look_ru": "Коробейник в фетровой шляпе с прожжённой дырой, с ручной тележкой и оберегом от гоблинов на продажу.",
             "heard": "They say whatever is done in front of him, the whole valley knows by fair day.",
             "heard_ru": "Говорят, что при нём ни сделай, к ярмарке об этом знает вся долина.",
+            "portrait": "tobin.jpg",
             "remembers": [
                 {
                     "deed": "fed_tobin",
@@ -806,6 +816,7 @@
             "look_ru": "Молодой человек в очень хорошем сюртуке поверх тонкой водолазки.",
             "heard": "They say he buys the harvest on paper before it reaches the fair.",
             "heard_ru": "Говорят, он скупает урожай на бумаге ещё до ярмарки.",
+            "portrait": "rufus.jpg",
             "remembers": [
                 {
                     "deed": "let_the_yellow_wagon_pass",
@@ -884,6 +895,7 @@
             "look_ru": "Мужчина в рваном тулупе и полосатой вязаной шапке, в руке бирка с зарубками.",
             "heard": "They say the goblins took the whole flock from the brothers on Bald Hill this autumn.",
             "heard_ru": "Говорят, этой осенью гоблины угнали у братьев с Лысой горы всю отару.",
+            "portrait": "col.jpg",
             "remembers": [
                 {
                     "deed": "toll_men_spared",
@@ -934,6 +946,7 @@
             "look_ru": "Здоровяк с дубиной, в варежках из той же полосатой пряжи, что шапка Кола; разговоры он оставляет брату.",
             "heard": "They say wherever his brother goes, he goes.",
             "heard_ru": "Говорят, куда брат, туда и он.",
+            "portrait": "dunn.jpg",
             "remembers": [],
             "notes": "Col's brother, from the farm on Bald Hill. Goes home to the farm when the toll men are talked off the bridge."
         },
@@ -953,6 +966,7 @@
             "look_ru": "Девочка в коричневом школьном платье с кружевным воротничком, с грифельной доской; считает вслух.",
             "heard": "They say the reeve's niece does sums faster than anyone on the green, when she wants to.",
             "heard_ru": "Говорят, племянница старосты считает быстрее всех на лугу, когда захочет.",
+            "portrait": "nell_hale.jpg",
             "remembers": [
                 {
                     "deed": "sold_salt_at_their_price",
@@ -1005,6 +1019,7 @@
             "look_ru": "Бойкая девушка в застиранном джинсовом фартуке, по локоть в муке.",
             "heard": "They say it was she who dropped the sluice gate and stopped the mill wheel.",
             "heard_ru": "Говорят, это она опустила затвор и остановила мельничное колесо.",
+            "portrait": "wenna_thorne.jpg",
             "remembers": [
                 {
                     "deed": "wenna_saved",
@@ -1022,6 +1037,65 @@
                 }
             ],
             "notes": "Bertil Pell's niece and apprentice from The Silent Mill (same id there). Lives at Wendford but has no place here: she stands only on the two mill cards, so a world where the Mill was never played never spawns her."
+        },
+        {
+            "id": "bertil_pell",
+            "name": "Bertil Pell, the miller",
+            "name_ru": "мельник Бертил Пелл",
+            "names": [
+                "Bertil",
+                "Bertil Pell",
+                "Бертил",
+                "Бертила",
+                "Бертилу",
+                "Бертилом",
+                "Бертиле",
+                "Бертил Пелл"
+            ],
+            "monster": "commoner",
+            "attitude": "friendly",
+            "look": "A heavy, soft-spoken man on a crutch, in a washed-out checked flannel shirt, with flour worked into his skin.",
+            "look_ru": "Грузный, тихий человек на костыле, в застиранной фланелевой рубахе в клетку; мука въелась ему в кожу.",
+            "portrait": "bertil_pell.jpg",
+            "notes": "The miller of Pell's mill, Wenna's uncle, from The Silent Mill (same id there). Has no place here: he comes only with a pack whose scene stands him (the Mill's green), so a Wend card never spawns him."
+        },
+        {
+            "id": "snitt",
+            "name": "Snitt",
+            "name_ru": "Снитт",
+            "names": [
+                "Snitt",
+                "Снитт",
+                "Снитта",
+                "Снитту",
+                "Сниттом",
+                "Снитте"
+            ],
+            "monster": "goblin_warrior",
+            "attitude": "indifferent",
+            "look": "A scrawny goblin with one eye bigger than the other and a scuffed nylon belt bag slung across his chest, who haggles over everything, his own neck included.",
+            "look_ru": "Тощий гоблин, один глаз больше другого, через грудь висит потёртая нейлоновая бананка; торгуется за всё, даже за собственную шкуру.",
+            "portrait": "snitt.jpg",
+            "notes": "The Nettle Tooth goblin who throws down its blade in the Mill's yard (whichever one does, same id there). Has no place here: it comes only with the Mill's storeroom."
+        },
+        {
+            "id": "gritch",
+            "name": "Gritch, boss of the Nettle Tooth",
+            "name_ru": "Гритч, вожак Крапивного Зуба",
+            "names": [
+                "Gritch",
+                "Гритч",
+                "Гритча",
+                "Гритчу",
+                "Гритчем",
+                "Гритче"
+            ],
+            "monster": "goblin_boss",
+            "attitude": "hostile",
+            "look": "A big goblin in a dented iron cap and a cloak of patched sheepskins, with teeth filed to points and a cheap gilt chain too tight for his neck.",
+            "look_ru": "Крупный гоблин в помятой железной шапке и плаще из латаных овчин; зубы заточены, шею давит дешёвая цепь под золото.",
+            "portrait": "gritch.jpg",
+            "notes": "Boss of the Nettle Tooth band, from The Silent Mill's cellar (its `boss` creature carries npc gritch). Has no place here: he comes only with the Mill's cellar."
         }
     ]
 }
