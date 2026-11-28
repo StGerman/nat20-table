@@ -55,7 +55,8 @@ import type { DmAgent, PlayerAgent, Seat, StopKind } from "../table/types.ts";
 import type { Instance } from "ink";
 import { InkSeat } from "../ui/ink-seat.ts";
 import { lanAddresses, WebSeat } from "../seat-wire/web-seat.ts";
-import { openInBrowser, servePage, type PageHost } from "./page-host.ts";
+import { DEFAULT_ROUTE, listenTable, tableLink } from "./listener.ts";
+import { copyToClipboard, openInBrowser, servePage, type PageHost } from "./page-host.ts";
 import { glyphsFor } from "../ui/panel.ts";
 import { pickOnScreen, savedCharacters } from "../ui/pick.ts";
 import { usageBlock, UsageLog } from "../usage.ts";
@@ -275,16 +276,26 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   const web =
     flags.seat === "web" && party.human
       ? await (async () => {
-          // The app on a phone brings its own page (decision 0093): no browser and no origin, and the
-          // wire open to the home network behind the run's token. The Mac stays awake for the run's
-          // life either way (`keepAwake`), so a phone that sleeps finds the table where it left it.
+          // A phone on the home network (decision 0105, CON-34): one listener serves the page and the
+          // seat wire on one port, so the Fine Print app loads the page from this Mac and the page
+          // connects back to it. The old shell (`shell/`, decision 0093) brings its own page and still
+          // connects with no origin. The Mac stays awake for the run's life either way (`keepAwake`),
+          // so a phone that sleeps finds the table where it left it.
           if (flags["seat-lan"]) {
-            const seat = new WebSeat(party.human!, { runDir, run: path.basename(runDir), language, names: seatNames, title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, party: everyone, record: drawnTo, onQuit: () => quit(), origins: [], host: "0.0.0.0" });
-            const { port, token } = await seat.listen();
-            const links = lanAddresses().map((address) => `ws://${address}:${port}/?token=${token}`);
-            console.log(`The table waits for the phone. Paste this link in the app${links.length > 1 ? " (one per network this Mac is on)" : ""}:
-${(links.length > 0 ? links : [`ws://127.0.0.1:${port}/?token=${token}`]).join("\n")}
-In the simulator on this Mac: ws://127.0.0.1:${port}/?token=${token}
+            const listener = await listenTable({ host: "0.0.0.0" }).catch((error: unknown) => {
+              console.error(error instanceof Error ? error.message : String(error));
+              process.exit(2);
+            });
+            pageHost = { origin: listener.origins[0]!, close: () => listener.close() };
+            const seat = new WebSeat(party.human!, { runDir, run: path.basename(runDir), language, names: seatNames, title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, party: everyone, record: drawnTo, onQuit: () => quit(), origins: listener.origins });
+            listener.route(DEFAULT_ROUTE, (req, socket, head) => seat.upgrade(req, socket, head));
+            const addresses = lanAddresses();
+            const links = (addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => tableLink(address, listener.port, seat.token));
+            const copied = copyToClipboard(links[0]!);
+            console.log(`The table waits for the phone. Open this link on the iPhone${copied ? " (it is on this Mac's clipboard: paste it in Fine Print)" : ""}${links.length > 1 ? ", one per network this Mac is on" : ""}:
+${links.join("\n")}
+The old app (shell/): ${addresses.map((address) => `ws://${address}:${listener.port}/?token=${seat.token}`).join(" ")}
+In the simulator on this Mac: ${tableLink("127.0.0.1", listener.port, seat.token)}
 Anyone on this network who has the link can sit at this table until the run ends.
 Ctrl+C here stops the run after the decision in flight.`);
             return seat;

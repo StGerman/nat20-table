@@ -19,3 +19,5 @@ Check, each a test with no model: AGT-149's rows pass over `RelayTransport` and 
 ## Status
 
 todo. Written 2026-11-28 from decision 0105 (table #521, merged by Stas).
+
+2026-11-28: first half in this PR (nat20-app `docs/system-design.md` §4.4, §8 PR 3): one listener (`game/src/play/listener.ts`) serves the page and the seat wire on one port with `--seat-lan`, the page connects back to the host it came from, and the run prints and copies a `fineprint://table?host&port&token` link. The relay half (`/relay`, `RelayHub`, `RelayTransport`, the relay token in the link) follows after AGT-149.
