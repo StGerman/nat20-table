@@ -110,6 +110,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0103](0103-app-icon-keycap.md) | The app's icon is an orange keycap with the F of Fine Print, filling the tile; a slate key for the dark appearance | Proposed | 2026-11-28 | Stas (thread, card); on merge |
 | [0104](0104-margin-notes-on-the-party-map.md) | The party's map carries a stranger's pencil notes, shown from the start or on discovery, and the company's authored lines, shown by deed after the telling; supersedes 0077 rule 1 only; doodles and the previous owner's name are decided direction, content owed | Proposed | 2026-11-28 | Stas (thread); on merge |
 | [0105](0105-the-device-carries-the-model-call.md) | The table server composes every model call and holds no ChatGPT token; the player's own device signs in and carries the call over a relay wire the page never reads (variant 4a); replaces 0100's token half | Proposed | 2026-11-28 | Stas (thread, card); on merge |
+| [0108](0108-the-table-plays-on-its-own-responses-loop-only.md) | The table plays on its own Responses loop only; the Claude loop, its settings and its spike leave the table, and the judge keeps it until Stas moves it | Proposed | 2026-11-28 | Stas (thread); on merge |
 
 ## Open questions to watch
 

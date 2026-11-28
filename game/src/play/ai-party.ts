@@ -14,10 +14,12 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 import { LANGUAGES, type Language } from "../agents/language.ts";
 import { ModelPlayer } from "../agents/player.ts";
-import { sessionOptions, setTurnTracer } from "../agents/sdk-session.ts";
+import { directFromEnv, responsesModel, sessionOpener } from "../agents/responses/open.ts";
+import { requestBody } from "../agents/responses/request.ts";
+import { functionTool } from "../agents/responses/tools.ts";
+import { setTurnTracer, type Effort } from "../agents/turn-session.ts";
 import { GameEngine, REPO } from "../engine.ts";
 import { TableLoop, type RunReport } from "../table/loop.ts";
 import { ScriptedPlayer, ScriptedSeat, yardDm } from "../table/scripted.ts";
@@ -27,12 +29,12 @@ import type { PlayerAgent } from "../table/types.ts";
 import { tracerFromEnv } from "../tracing.ts";
 import { UsageLog } from "../usage.ts";
 import { uploadStage } from "./upload.ts";
-import { audit, endState, guards, castParty, refuseApiKey, reportSections, runFolder } from "./run.ts";
+import { audit, endState, guards, castParty, reportSections, runFolder } from "./run.ts";
 
 const { values: flags } = parseArgs({
   options: {
     seed: { type: "string" },
-    "player-model": { type: "string", default: "claude-sonnet-5-5" },
+    "player-model": { type: "string", default: "gpt-6.1-terra" },
     effort: { type: "string", default: "low" },
     pack: { type: "string", default: path.join(REPO, "scenarios/the_silent_mill") },
     scenes: { type: "string", default: path.join(REPO, "crates/nat20-api-server/data") },
@@ -59,7 +61,11 @@ if (!(LANGUAGES as readonly string[]).includes(flags.lang!)) {
 }
 const language = flags.lang as Language;
 const scripted = flags.players === "scripted";
-const choice = { model: flags["player-model"]!, effort: flags.effort as EffortLevel };
+const choice = { model: flags["player-model"]!, effort: flags.effort as Effort };
+if (!scripted && !responsesModel(choice.model)) {
+  console.error(`The table posts to /v1/responses: --player-model ${choice.model} is not a ChatGPT model.`);
+  process.exit(2);
+}
 const cast = castParty(flags.pack!);
 // The AI party plays beside a scripted human's character: this command always has one.
 if (!cast.human) throw new Error(`${flags.pack}: the party has no human seat`);
@@ -68,16 +74,23 @@ const party = { ...cast, human: cast.human };
 if (flags["dry-run"]) {
   for (const handle of party.ai) {
     const player = new ModelPlayer({ handle, card: party.cards.get(handle)!, characterClass: party.classes.get(handle)!, choice, language, human: party.human, russianNames: party.russianNames });
-    const { mcpServers, systemPrompt, env, ...options } = sessionOptions(
-      { agent: handle, choice, systemPrompt: player.systemPrompt, tools: player.seatTools },
-      "<empty temp dir>",
-    );
-    const shown = { ...options, mcpServers: Object.keys(mcpServers ?? {}), seatTools: player.seatTools.map((t) => t.name), env: Object.keys(env ?? {}) };
-    console.log(`## ${handle}\n\n${JSON.stringify(shown, null, 2)}\n\n${systemPrompt}\n`);
+    const { instructions, ...body } = requestBody({ model: choice.model, effort: choice.effort, instructions: player.systemPrompt, history: [], tools: player.seatTools.map(functionTool) });
+    const shown = { ...body, tools: (body.tools as Array<{ name: string }>).map((t) => t.name) };
+    console.log(`## ${handle}\n\n${JSON.stringify(shown, null, 2)}\n\n${String(instructions)}\n`);
   }
   process.exit(0);
 }
-if (!scripted) refuseApiKey();
+// The AI players post from this Mac with a developer's ChatGPT sign-in (AGT-149): no phone sits here.
+const open = scripted
+  ? undefined
+  : (() => {
+      try {
+        return sessionOpener(directFromEnv());
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exit(2);
+      }
+    })();
 
 const runDir = runFolder(flags.out!, "ai-party");
 const usage = new UsageLog(path.join(runDir, "usage.jsonl"));
@@ -99,7 +112,7 @@ const table = new TableState({
   narrationGuard: guards(flags.scenes!, engine, "en").narrationGuard,
 });
 const players: PlayerAgent[] = party.ai.map((handle) =>
-  scripted ? new ScriptedPlayer(handle) : new ModelPlayer({ handle, card: party.cards.get(handle)!, characterClass: party.classes.get(handle)!, choice, language, human: party.human, russianNames: party.russianNames, usage }),
+  scripted ? new ScriptedPlayer(handle) : new ModelPlayer({ handle, card: party.cards.get(handle)!, characterClass: party.classes.get(handle)!, choice, language, human: party.human, russianNames: party.russianNames, usage, ...(open ? { open } : {}) }),
 );
 const loop = new TableLoop({ table, dm: yardDm(flags.encounter), players, maxSteps: Number(flags["max-steps"]), names: party.names });
 

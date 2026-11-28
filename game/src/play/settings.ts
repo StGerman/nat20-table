@@ -9,7 +9,6 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { LANGUAGES } from "../agents/language.ts";
 import { VOICES } from "../agents/dm.ts";
-import { LOOPS } from "../agents/responses/open.ts";
 import { REPO } from "../paths.ts";
 import { priced } from "../usage.ts";
 
@@ -35,22 +34,14 @@ export const SETTINGS = {
   scene: { kind: "string", default: "s3_mill_yard" },
   scenes: { kind: "string" },
   seed: { kind: "int" },
-  "dm-model": { kind: "string", default: "claude-opus-5-5", model: true },
-  "player-model": { kind: "string", default: "claude-sonnet-5-5", model: true },
+  "dm-model": { kind: "string", default: "gpt-6.1-terra", model: true },
+  "player-model": { kind: "string", default: "gpt-6.1-terra", model: true },
   /** The model that suggests the human's moves out of a fight (AGT-49), at low effort. */
-  "suggest-model": { kind: "string", default: "claude-haiku-5-5", model: true },
+  "suggest-model": { kind: "string", default: "gpt-6.1-terra", model: true },
   /** The model that rewords a person's look in the hero's words (AGT-127), at low effort. */
-  "describe-model": { kind: "string", default: "claude-haiku-5-5", model: true },
+  "describe-model": { kind: "string", default: "gpt-6.1-terra", model: true },
   "dm-effort": { kind: "string", default: "medium", allowed: EFFORTS },
   effort: { kind: "string", default: "low", allowed: EFFORTS },
-  craft: { kind: "string", default: "prompt", allowed: ["prompt", "skills"] },
-  /** The agents' loop (AGT-149, nat20-app design §3): the Claude loop, or the table's own Responses loop over a transport. */
-  loop: { kind: "string", default: "claude", allowed: LOOPS },
-  /**
-   * Where a Responses call is made: `relay` hands it to the phone at the table (`--seat web --seat-lan`,
-   * CON-34, the `phone` profile), `direct` (the default, for benches) posts from this Mac with `NAT20_CHATGPT_TOKEN_FILE` (benches only, never with a phone).
-   */
-  transport: { kind: "string", default: "direct", allowed: ["direct", "relay"] },
   lang: { kind: "string", default: "en", allowed: LANGUAGES },
   /** The DM's narration voice (AGT-102): Plain by default; Fireside only when a run asks for it (`game/dm-craft/skills/voice/SKILL.md`). */
   voice: { kind: "string", default: "plain", allowed: VOICES },

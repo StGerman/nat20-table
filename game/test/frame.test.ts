@@ -403,7 +403,7 @@ test("the end screen says how the run ended, and a stop what to do, with the che
   assert.equal(crash.text, "Stopped: the run failed: boom");
   assert.match(crash.todo!, /engine-stderr\.log/);
   assert.match(endScreen("Claude is out of reach", "offline").todo!, /network/);
-  assert.match(endScreen("Claude's login has expired", "login").todo!, /\/login/);
+  assert.match(endScreen("the ChatGPT sign-in has expired", "login").todo!, /sign in again in Fine Print/);
   const rows = finaleRows({ ...crash, checks: [{ name: "Audit", state: "done" }, { name: "Narration check", state: "running" }, { name: "Upload", state: "waiting" }] }, 72).map(rowText);
   assert.deepEqual(rows.slice(-4), ["", "✓ Audit", "… Narration check", "  Upload"]);
   // Animated, the running check turns the table's spinner instead of "…".
@@ -421,7 +421,7 @@ test("at a Russian seat the end screen, its checks and the opening note are Russ
   for (const stop of ["crash", "stalled", "usage_limit", "offline", "operator", "time_limit", "login"] as const) {
     const screen = endScreen("the loop failed: boom", stop, "ru");
     assert.ok(!latin.test(screen.text), `${stop}: ${screen.text}`);
-    assert.ok(!latin.test((screen.todo ?? "").replace(/engine-stderr\.log|report\.md|Claude/g, "")), `${stop}: ${screen.todo}`);
+    assert.ok(!latin.test((screen.todo ?? "").replace(/engine-stderr\.log|report\.md|ChatGPT/g, "")), `${stop}: ${screen.todo}`);
     assert.ok(!/тред|на сейчас/.test(screen.todo ?? ""), `${stop}: ${screen.todo}`);
     if (["crash", "stalled", "usage_limit", "offline", "login"].includes(stop)) assert.ok(screen.todo, `${stop} says what to do`);
   }
@@ -430,7 +430,7 @@ test("at a Russian seat the end screen, its checks and the opening note are Russ
   // English stays as it was.
   assert.deepEqual(endScreen("the human quit", "operator", "en"), endScreen("the human quit", "operator"));
   const note = playingRu({ title: "Тихая мельница", scenes: 6, ai: ["Торва", "Марен"], human: { name: "Брен", you: true }, dmModel: true, playersModel: true });
-  assert.equal(note, "Играем «Тихая мельница», 6 сцен. Вы — Брен. За Рассказчика, Торву и Марен играет Claude.");
+  assert.equal(note, "Играем «Тихая мельница», 6 сцен. Вы — Брен. За Рассказчика, Торву и Марен играет ChatGPT.");
   assert.equal(playingRu({ title: "Т", scenes: 1, ai: ["Торва"], dmModel: false, playersModel: false }), "Играем «Т», 1 сцена.");
 });
 

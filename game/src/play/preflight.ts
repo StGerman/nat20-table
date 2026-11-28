@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 // Node built-ins and our own dependency-free modules only: the preflight must run before `npm ci`.
-import { agentEnv } from "../agents/env.ts";
+import { readTokenFile } from "../agents/responses/direct.ts";
 import { engineBinary, prebuiltEngine, REPO } from "../paths.ts";
 
 interface Check {
@@ -35,9 +35,9 @@ function node(): Check {
 }
 
 function packages(): Check {
-  const sdk = path.join(REPO, "node_modules/@anthropic-ai/claude-agent-sdk/package.json");
-  const ok = existsSync(sdk);
-  return { ok, what: "Node packages", detail: ok ? `Agent SDK ${JSON.parse(readFileSync(sdk, "utf8")).version}` : "not installed", fix: "npm ci" };
+  const zod = path.join(REPO, "node_modules/zod/package.json");
+  const ok = existsSync(zod);
+  return { ok, what: "Node packages", detail: ok ? "installed" : "not installed", fix: "npm ci" };
 }
 
 function rust(): Check {
@@ -84,40 +84,21 @@ function engine(): Check {
   };
 }
 
-function claudeCode(): Check[] {
-  // With the environment the agents get, so the login checked is the one they will use.
-  const env = agentEnv(process.env);
-  const version = sh("claude", ["--version"], env);
-  if (version.error || version.status !== 0) {
-    return [{ ok: false, what: "Claude Code", detail: "claude not found", fix: "npm install -g @anthropic-ai/claude-code" }];
-  }
-  let status: { loggedIn?: boolean; authMethod?: string } = {};
+/**
+ * Where the model calls come from (AGT-149, decision 0105): the phone carries them in a phone run, and
+ * a run on this Mac alone posts with a ChatGPT sign-in kept in a file. No Claude login is used.
+ */
+function chatgpt(): Check {
+  const file = process.env.NAT20_CHATGPT_TOKEN_FILE;
+  if (!file) return { ok: "note", what: "ChatGPT", detail: "the phone carries the calls (npm run play:phone); runs on this Mac alone need NAT20_CHATGPT_TOKEN_FILE" };
   try {
-    status = JSON.parse(sh("claude", ["auth", "status", "--json"], env).stdout);
-  } catch {
-    // Not logged in, or an older Claude Code without `auth status`: reported below.
+    readTokenFile(file);
+    return { ok: true, what: "ChatGPT sign-in for runs on this Mac", detail: rel(file) };
+  } catch (error) {
+    return { ok: false, what: "ChatGPT sign-in for runs on this Mac", detail: error instanceof Error ? error.message : String(error), fix: "point NAT20_CHATGPT_TOKEN_FILE at a ChatGPT sign-in, or unset it and play with the phone" };
   }
-  const apiKey = /api.?key/i.test(status.authMethod ?? "");
-  return [
-    { ok: true, what: "Claude Code", detail: version.stdout.trim() },
-    {
-      ok: status.loggedIn === true && !apiKey,
-      what: "Claude Code logged in with your subscription",
-      detail: status.loggedIn === true ? `login method: ${status.authMethod ?? "unknown"}` : "not logged in",
-      fix: apiKey ? "claude auth logout, then claude and /login with the subscription account" : "claude, then /login with the subscription account",
-    },
-  ];
 }
 
-function noApiKey(): Check {
-  const set = Boolean(process.env.ANTHROPIC_API_KEY);
-  return {
-    ok: !set,
-    what: "No API key in the shell",
-    detail: set ? "ANTHROPIC_API_KEY is set, so a run would bill the API" : "ANTHROPIC_API_KEY is not set",
-    fix: "unset ANTHROPIC_API_KEY, and remove it from ~/.zshrc",
-  };
-}
 
 function terminal(): Check {
   const tty = Boolean(process.stdin.isTTY && process.stdout.isTTY);
@@ -166,8 +147,8 @@ function checkout(): Check {
   return { ok: "note", what: "Checkout", detail: `${branch} at ${head}${dirty ? ", with local changes" : ""}` };
 }
 
-const checks = [node(), packages(), rust(), engine(), ...claudeCode(), noApiKey(), terminal(), ...[power()].filter((c) => c !== undefined), runsRepo(), checkout()];
-console.log("Preflight for the Milestone 6 live runs (docs/runbook/first-local-run.md, Part 1). Nothing here calls a model.\n");
+const checks = [node(), packages(), rust(), engine(), chatgpt(), terminal(), ...[power()].filter((c) => c !== undefined), runsRepo(), checkout()];
+console.log("Preflight for live runs (docs/runbook/first-local-run.md, Part 1). Nothing here calls a model.\n");
 for (const c of checks) {
   console.log(`${c.ok === "note" ? "·" : c.ok ? "✓" : "✗"} ${c.what}: ${c.detail}`);
   if (c.ok === false && c.fix) console.log(`    fix: ${c.fix}`);

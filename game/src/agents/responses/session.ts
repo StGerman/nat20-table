@@ -4,7 +4,7 @@
 // decides where the call is made (the player's device, this Mac, or a script).
 import { TurnCancelled, TurnTimeout, UsageLimitReached } from "../../errors.ts";
 import type { UsageRecord } from "../../usage.ts";
-import { turnTracer, type SessionConfig, type TurnResult, type TurnSession } from "../sdk-session.ts";
+import { turnTracer, type SessionConfig, type TurnResult, type TurnSession } from "../turn-session.ts";
 import { TurnClock } from "./clock.ts";
 import { errorOf, RETRY_DELAYS_MS, retryable } from "./errors.ts";
 import { forHistory, isFunctionCall, textOf, type FunctionCallItem } from "./items.ts";

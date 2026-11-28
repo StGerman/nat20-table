@@ -6,19 +6,20 @@ export class UsageLimitReached extends Error {
   readonly resetsAt: number | undefined;
   constructor(resetsAt: number | undefined) {
     super(
-      `The Claude plan's usage limit was reached${resetsAt ? `; it resets at ${new Date(resetsAt * 1000).toISOString()}` : ""}.`,
+      `The ChatGPT plan's usage limit was reached${resetsAt ? `; it resets at ${new Date(resetsAt * 1000).toISOString()}` : ""}.`,
     );
     this.resetsAt = resetsAt;
   }
 }
 
 /**
- * The Claude login is missing or expired, so no model call can succeed until the operator signs in
- * again. Like the usage limit, the run stops cleanly and counts neither way.
+ * The sign-in is missing or expired, so no model call can succeed until the player signs in again
+ * (the phone's ChatGPT sign-in at the table; Claude's for the narration judge). Like the usage limit,
+ * the run stops cleanly and counts neither way.
  */
 export class LoginExpired extends Error {
-  constructor(why: string) {
-    super(`The Claude login expired or is missing (${why}). Run \`claude\` in a terminal to sign in again, then start the run again.`);
+  constructor(why: string, fix = "Sign in again in Fine Print on the phone, then start the run again.") {
+    super(`The sign-in expired or is missing (${why}). ${fix}`);
   }
 }
 

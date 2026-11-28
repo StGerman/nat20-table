@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { z } from "zod";
 import type { SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { agentEnv } from "../src/agents/env.ts";
-import { AgentSession, LoginExpired, reply, seatTool, sessionOptions, TurnTimeout, UsageLimitReached, type SessionConfig } from "../src/agents/sdk-session.ts";
+import { AgentSession, LoginExpired, reply, seatTool, sessionOptions, TurnTimeout, UsageLimitReached, type AgentConfig } from "../src/agents/sdk-session.ts";
 import { apiEquivalentUsd, percentile, phases, summarize, usageBlock, UsageLog, type UsageRecord } from "../src/usage.ts";
 
 const narrate = seatTool("narrate", "Say this to the table.", { text: z.string() }, async () => reply("said"));
@@ -101,7 +101,7 @@ test("a usage log makes its run folder when there is none yet", () => {
 });
 
 /** A stand-in for the SDK's `query`: answers each user message with `answer`'s messages. */
-function scripted(answer: (message: SDKUserMessage) => object[]): NonNullable<SessionConfig["query"]> {
+function scripted(answer: (message: SDKUserMessage) => object[]): NonNullable<AgentConfig["query"]> {
   return (({ prompt }: { prompt: AsyncIterable<SDKUserMessage> }) => {
     async function* run(): AsyncGenerator<SDKMessage> {
       for await (const message of prompt) for (const out of answer(message)) yield out as SDKMessage;
@@ -119,7 +119,7 @@ const call = (id: string, input: number, output: number) => ({
 
 function session(answer: (message: SDKUserMessage) => object[], turnTimeoutMs?: number) {
   const usage = new UsageLog();
-  const config: SessionConfig = {
+  const config: AgentConfig = {
     agent: "maren",
     choice: { model: "claude-sonnet-5-5", effort: "low" },
     systemPrompt: "p",

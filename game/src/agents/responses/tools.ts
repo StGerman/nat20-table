@@ -2,7 +2,7 @@
 // over MCP (`seatTool`), their zod shapes turned into JSON Schema, and a call run through the same
 // handler. The model sees bare names (`narrate`), with no MCP prefix.
 import { z } from "zod";
-import { reply, type CallToolResult, type SeatTool } from "../sdk-session.ts";
+import { reply, type CallToolResult, type SeatTool } from "../turn-session.ts";
 
 /** A function tool as the request carries it. */
 export interface FunctionTool {

@@ -52,7 +52,7 @@ test("a slow or cancelled call shows nothing, and the next call opens a fresh se
   assert.deepEqual(await suggester.suggest("x"), ["Look around", "Ask Maren", "Wait"]);
   assert.equal(opened.length, 2);
   assert.deepEqual(opened[1].config.tools, [], "the suggester has no tools: it never acts (Rule 4)");
-  assert.equal(opened[1].config.choice.model, "claude-haiku-5-5");
+  assert.equal(opened[1].config.choice.model, "gpt-6.1-terra");
 });
 
 /** A scripted seat that shows suggestions: it waits for them out of combat, then sends one. */

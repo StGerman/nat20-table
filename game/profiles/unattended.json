@@ -1,8 +1,8 @@
 {
-  "_comment": "The unattended run profile (decisions 0046, 0047): DM Opus 5.5 at low effort, AI players Sonnet 5.5 at medium, in Russian. For Milestone 7's unattended all-AI run: npm run play:unattended. No human sits at the table: all four characters are AI players (seat ai, AGT-40). Iteration runs stay on the cheap profile.",
-  "dm-model": "claude-opus-5-5",
+  "_comment": "The unattended run profile (decisions 0046, 0047): DM and AI players on gpt-6.1-terra (AGT-149, Stas 2026-11-28; the model mix later), DM at low effort, players at medium, in Russian. For Milestone 7's unattended all-AI run: npm run play:unattended. No human sits at the table: all four characters are AI players (seat ai, AGT-40). Iteration runs stay on the cheap profile.",
+  "dm-model": "gpt-6.1-terra",
   "dm-effort": "low",
-  "player-model": "claude-sonnet-5-5",
+  "player-model": "gpt-6.1-terra",
   "effort": "medium",
   "lang": "ru",
   "seat": "ai"

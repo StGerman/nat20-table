@@ -23,14 +23,14 @@ test("every committed profile loads and passes its checks", () => {
   }
 });
 
-test("the cheap profile is the D4 setup: a Sonnet DM at medium effort and Haiku players at high, in Russian", () => {
+test("the cheap profile: every seat on terra (AGT-149), the DM at medium effort and the players at high, in Russian", () => {
   const { values, provenance, profile } = resolveSettings(["--profile", "cheap"]);
-  assert.equal(values["dm-model"], "claude-sonnet-5-5");
+  assert.equal(values["dm-model"], "gpt-6.1-terra");
   assert.equal(values["dm-effort"], "medium");
-  assert.equal(values["player-model"], "claude-haiku-5-5");
+  assert.equal(values["player-model"], "gpt-6.1-terra");
   assert.equal(values.effort, "high");
   assert.equal(values.lang, "ru");
-  assert.deepEqual(provenance["dm-model"], { value: "claude-sonnet-5-5", from: "profile" });
+  assert.deepEqual(provenance["dm-model"], { value: "gpt-6.1-terra", from: "profile" });
   assert.equal(profile?.name, "cheap");
 });
 
@@ -39,7 +39,6 @@ test("a typed flag wins over the profile, and the profile over the command's def
   assert.deepEqual(provenance["dm-model"], { value: "claude-opus-5-5", from: "flag" });
   assert.deepEqual(provenance.lang, { value: "ru", from: "profile" });
   assert.deepEqual(provenance["time-limit-min"], { value: 120, from: "default" });
-  assert.deepEqual(provenance.craft, { value: "prompt", from: "default" });
   // Plain stays the default voice (AGT-102); run.json records it with its source like every setting.
   assert.deepEqual(provenance.voice, { value: "plain", from: "default" });
   assert.equal(resolveSettings(["--voice", "fireside"]).values.voice, "fireside");

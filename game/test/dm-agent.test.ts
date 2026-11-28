@@ -7,9 +7,9 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { CRAFT_PLUGIN, craftSkills, DM_SETTLE_ON, DM_LONG_WAKE_TIMEOUT_MS, DM_TURN_TIMEOUT_MS, dmPrompt, FIRESIDE_LINE, ModelDm, type CraftMode } from "../src/agents/dm.ts";
+import { functionTool } from "../src/agents/responses/tools.ts";
+import { craftSkills, DM_SETTLE_ON, DM_LONG_WAKE_TIMEOUT_MS, DM_TURN_TIMEOUT_MS, dmPrompt, FIRESIDE_LINE, ModelDm } from "../src/agents/dm.ts";
 import { ModelPlayer } from "../src/agents/player.ts";
-import { sessionOptions } from "../src/agents/sdk-session.ts";
 import { REPO } from "../src/engine.ts";
 import { TurnTimeout } from "../src/errors.ts";
 import { readPack } from "../src/pack/read.ts";
@@ -25,17 +25,16 @@ const MILL = path.join(REPO, "scenarios/the_silent_mill");
 const PACK = readPack(MILL);
 const CAST = castParty(MILL);
 const PARTY = { ...CAST, human: CAST.human! };
-const CHOICE = { model: "claude-opus-5-5", effort: "low" } as const;
+const CHOICE = { model: "gpt-6.1-terra", effort: "low" } as const;
 
 /** A model DM whose sessions are stand-ins playing `script`; `sessions` lists them as they open. */
-function standInDm(script: Script<DmWake>, craft?: CraftMode): { dm: ModelDm; sessions: StandIn<DmWake>[] } {
+function standInDm(script: Script<DmWake>): { dm: ModelDm; sessions: StandIn<DmWake>[] } {
   const sessions: StandIn<DmWake>[] = [];
   const dm = new ModelDm({
     pack: PACK,
     human: PARTY.human,
     players: PARTY.ai,
     choice: CHOICE,
-    craft,
     open: (config) => {
       const session = new StandIn<DmWake>(config, script);
       sessions.push(session);
@@ -89,25 +88,22 @@ test("the DM's prompt holds the rules, the craft guidance and the whole pack; it
   // ("Я рассказал, как..."), heard by nobody (AGT-137).
   assert.match(dm.systemPrompt, /once your last tool call is done, stop: no closing words, no summary of what you narrated\. Only a message that asks for your final answer \("The scene is over", road cards as JSON\) gets one\./);
   for (const skill of craftSkills()) assert.ok(dm.systemPrompt.includes(skill.body), `the ${skill.name} craft text is in the prompt`);
-  const options = sessionOptions({ agent: "dm", choice: CHOICE, systemPrompt: dm.systemPrompt, tools: dm.seatTools }, "/empty");
-  assert.deepEqual(options.tools, []);
-  assert.deepEqual(options.settingSources, []);
-  assert.deepEqual(options.skills, []);
-  assert.deepEqual(options.allowedTools, DM_TOOLS.map((t) => `mcp__table__${t}`));
+  // The model gets the seat's tools and no other (the Responses loop has no built-in or hosted tools).
+  assert.deepEqual(dm.seatTools.map(functionTool).map((t) => t.name), DM_TOOLS);
   for (const tool of dm.seatTools) {
     for (const field of ["viewer", "prompt_id", "hp", "result", "outcome"]) assert.ok(!(field in tool.inputSchema), `${tool.name} takes ${field}`);
   }
 });
 
 test("a Fireside run adds one ask to the adventure part; a Plain run's prompt is byte for byte as before (AGT-102)", () => {
-  const plain = dmPrompt(PACK, PARTY.human, PARTY.ai, "prompt", "ru");
-  assert.equal(dmPrompt(PACK, PARTY.human, PARTY.ai, "prompt", "ru", "plain"), plain);
+  const plain = dmPrompt(PACK, PARTY.human, PARTY.ai, "ru");
+  assert.equal(dmPrompt(PACK, PARTY.human, PARTY.ai, "ru", "plain"), plain);
   assert.ok(!plain.includes(FIRESIDE_LINE));
   assert.ok(plain.includes(`## The adventure (only you see it)\n\n${PACK.text}`));
-  const fireside = dmPrompt(PACK, PARTY.human, PARTY.ai, "prompt", "ru", "fireside");
+  const fireside = dmPrompt(PACK, PARTY.human, PARTY.ai, "ru", "fireside");
   assert.equal(fireside, plain.replace("## The adventure (only you see it)\n\n", `## The adventure (only you see it)\n\n${FIRESIDE_LINE}\n\n`));
   // The skills mode carries the same ask: the voice skill reads it from the adventure's instructions.
-  assert.ok(dmPrompt(PACK, PARTY.human, PARTY.ai, "skills", "en", "fireside").includes(FIRESIDE_LINE));
+  assert.ok(dmPrompt(PACK, PARTY.human, PARTY.ai, "en", "fireside").includes(FIRESIDE_LINE));
   // The run command passes the flag through to the DM's prompt.
   const cli = path.join(REPO, "game/src/play/scene.ts");
   const run = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", cli, "--dry-run", "--voice", "fireside"], { encoding: "utf8" });
@@ -116,29 +112,6 @@ test("a Fireside run adds one ask to the adventure part; a Plain run's prompt is
   const unknown = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", cli, "--dry-run", "--voice", "loud"], { encoding: "utf8" });
   assert.equal(unknown.status, 2);
   assert.match(unknown.stderr, /--voice is one of plain, fireside/);
-});
-
-test("in skills mode the craft guidance is the plugin's skills, named in the prompt, not pasted into it", async () => {
-  const { dm, sessions } = standInDm(async () => "", "skills");
-  const skills = craftSkills();
-  assert.deepEqual(skills.map((s) => s.name), ["checks", "narration", "pacing", "social-scenes", "voice"]);
-  for (const skill of skills) {
-    assert.ok(!dm.systemPrompt.includes(skill.body), `the ${skill.name} text is not pasted`);
-    assert.ok(dm.systemPrompt.includes(`nat20-dm-craft:${skill.name} (${skill.description})`));
-  }
-  const t = await testTable({ seed: 1, pack: MILL });
-  try {
-    t.table.observe(await t.engine.request("dm", { cmd: "load_scene", scene_id: "s1_village_green" }));
-    await dm.wake("narrate", "Narrate these events.", new DmTools(t.table));
-    const config = sessions[0].config;
-    assert.deepEqual(config.plugins, [CRAFT_PLUGIN]);
-    assert.deepEqual(config.skills, skills.map((s) => `nat20-dm-craft:${s.name}`));
-    const options = sessionOptions(config, "/empty");
-    assert.deepEqual(options.tools, ["Skill"]);
-    assert.deepEqual(options.plugins, [{ type: "local", path: CRAFT_PLUGIN, skipMcpDiscovery: true }]);
-  } finally {
-    t.close();
-  }
 });
 
 test("remember still keeps a fact after a settling tool ended the DM's turn; other tools don't act (run 2026-11-13)", async () => {
@@ -377,8 +350,8 @@ test("with no human at the table, the DM's prompt and tools leave the human out 
   assert.deepEqual(names, DM_TOOLS.filter((t) => !["offer_surrender", "legal_actions", "submit", "end_turn", "ask_human"].includes(t)));
   for (const tool of dm.seatTools) assert.doesNotMatch(tool.description, /undefined|human/, `${tool.name}'s description`);
   // The human's table is unchanged.
-  assert.equal(dmPrompt(PACK, PARTY.human, PARTY.ai, "prompt"), new ModelDm({ pack: PACK, human: PARTY.human, players: PARTY.ai, choice: CHOICE }).systemPrompt);
-  assert.doesNotMatch(dmPrompt(PACK, undefined, all.ai, "prompt", "ru"), /questions to the human|The human may write/);
+  assert.equal(dmPrompt(PACK, PARTY.human, PARTY.ai), new ModelDm({ pack: PACK, human: PARTY.human, players: PARTY.ai, choice: CHOICE }).systemPrompt);
+  assert.doesNotMatch(dmPrompt(PACK, undefined, all.ai, "ru"), /questions to the human|The human may write/);
 });
 
 test("the DM's scene openings, table turns, summaries and card picks get the long limit; --dm-timeout-ms sets every wake's", () => {
@@ -393,8 +366,8 @@ test("the DM's scene openings, table turns, summaries and card picks get the lon
 });
 
 test("with --lang ru the DM writes what the table hears in Russian; an English run's prompt has no language section", () => {
-  const english = dmPrompt(PACK, PARTY.human, PARTY.ai, "prompt");
-  const russian = dmPrompt(PACK, PARTY.human, PARTY.ai, "prompt", "ru");
+  const english = dmPrompt(PACK, PARTY.human, PARTY.ai);
+  const russian = dmPrompt(PACK, PARTY.human, PARTY.ai, "ru");
   assert.doesNotMatch(english, /## Language/);
   assert.match(russian, /## Language\n\nWrite everything the table hears in Russian/);
   assert.match(russian, /Tool inputs stay exactly as the tools take them/);
@@ -409,11 +382,11 @@ test("with --lang ru the DM writes what the table hears in Russian; an English r
   assert.match(unknown.stderr, /--lang is one of en, ru/);
 });
 
-test("the scene run command's dry run prints the DM's session settings and prompt and starts nothing", () => {
+test("the scene run command's dry run prints the DM's first request and prompt and starts nothing", () => {
   const cli = path.join(REPO, "game/src/play/scene.ts");
-  const run = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", cli, "--dry-run", "--craft", "skills"], { encoding: "utf8" });
+  const run = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", cli, "--dry-run"], { encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr || run.stdout);
-  assert.match(run.stdout, /"skills": \[\n\s+"nat20-dm-craft:checks"/);
+  assert.match(run.stdout, /"store": false/, "the request the Responses loop sends");
   // The DM thinks at medium effort unless told otherwise (Stas, 2026-10-27); the players stay at low.
   assert.match(run.stdout, /"effort": "medium"/);
   assert.match(run.stdout, /You are the Dungeon Master of "The Silent Mill"/);
@@ -519,12 +492,12 @@ test("on the road the DM has no load_scene or end_adventure, and the scenes rule
 
 test("the DM speaks to the human's character as you and names everyone else; a table with no human has no such rule", () => {
   // Stas's Wend run (2026-11-05): 30 of 51 narrations spoke of the human's character in the third person.
-  const prompt = dmPrompt(PACK, PARTY.human, PARTY.ai, "prompt", "ru");
+  const prompt = dmPrompt(PACK, PARTY.human, PARTY.ai, "ru");
   assert.match(prompt, new RegExp(`narration speaks to ${PARTY.human} as "you" \\(second person singular\\), and of everyone else by name`));
   assert.match(prompt, /Speak to the human's character with «ты», never «вы»/);
-  assert.doesNotMatch(dmPrompt(PACK, PARTY.human, PARTY.ai, "prompt"), /«ты»/, "the English prompt stays English");
+  assert.doesNotMatch(dmPrompt(PACK, PARTY.human, PARTY.ai), /«ты»/, "the English prompt stays English");
   assert.match(prompt, /Narration to one AI player's handle alone speaks to that character as "you"/);
-  assert.doesNotMatch(dmPrompt(PACK, undefined, [PARTY.human!, ...PARTY.ai], "prompt"), /second person singular/);
+  assert.doesNotMatch(dmPrompt(PACK, undefined, [PARTY.human!, ...PARTY.ai]), /second person singular/);
 });
 
 test("the wakes that narrate last end on their narration, never on the cap (AGT-97)", () => {

@@ -15,7 +15,8 @@ import type { PlayerAgent, PlayerWake, ToolOutcome } from "../table/types.ts";
 import type { UsageLog } from "../usage.ts";
 import { TurnCancelled, TurnTimeout, UsageLimitReached } from "../errors.ts";
 import { playerLanguage, type Language } from "./language.ts";
-import { AgentSession, reply, seatTool, type CallToolResult, type ModelChoice, type SeatTool, type SessionConfig, type TurnSession } from "./sdk-session.ts";
+import { reply, seatTool, type CallToolResult, type ModelChoice, type SeatTool, type SessionConfig, type TurnSession } from "./turn-session.ts";
+import { noSession } from "./turn-session.ts";
 
 /** A player turn that runs longer falls back (spec §6). */
 export const PLAYER_TURN_TIMEOUT_MS = 20_000;
@@ -77,7 +78,7 @@ export interface ModelPlayerConfig {
    * `choose_card`) and the level-up tools join the seat tools. Default false.
    */
   livingWorld?: boolean;
-  /** Opens a session; `AgentSession` by default. Tests pass one that calls the tools as a model would. */
+  /** Opens the seat's session: a `ResponsesSession` over the run's transport (AGT-149), or a stand-in in tests. */
   open?: (config: SessionConfig) => TurnSession;
 }
 
@@ -298,7 +299,7 @@ export class ModelPlayer implements PlayerAgent {
   }
 
   private openSession(): TurnSession {
-    return (this.config.open ?? ((c) => new AgentSession(c)))(this.sessionConfig());
+    return (this.config.open ?? noSession)(this.sessionConfig());
   }
 
   /** A new session's first lines: its sheet, the newest notes that fit, and the story so far. */

@@ -1,16 +1,13 @@
-// Which loop a run's agents play on (AGT-149, design §3): the Claude loop (`AgentSession`, the default,
-// so the benches and `play:demo` run as before) or the table's own Responses loop over a transport.
-import type { SessionConfig, TurnSession } from "../sdk-session.ts";
+// How a run opens its agents' sessions (AGT-149, Stas 2026-11-28: the table plays on its own Responses
+// loop only): every seat on `ResponsesSession`, over the phone's relay or, for benches on this Mac,
+// `DirectTransport`.
+import type { SessionConfig, TurnSession } from "../turn-session.ts";
 import { DirectTransport, readTokenFile } from "./direct.ts";
 import { ResponsesSession } from "./session.ts";
 import type { ResponsesTransport } from "./transport.ts";
 
-export const LOOPS = ["claude", "responses"] as const;
-export type Loop = (typeof LOOPS)[number];
-
-/** The `open` an agent takes, or undefined for the Claude loop (each agent's own default). */
-export function sessionOpener(loop: Loop, transport: () => ResponsesTransport): ((config: SessionConfig) => TurnSession) | undefined {
-  if (loop === "claude") return undefined;
+/** The `open` every agent takes: one transport, made on the first session, for the whole run. */
+export function sessionOpener(transport: () => ResponsesTransport): (config: SessionConfig) => TurnSession {
   let shared: ResponsesTransport | undefined;
   return (config) => {
     shared ??= transport();
@@ -18,10 +15,10 @@ export function sessionOpener(loop: Loop, transport: () => ResponsesTransport): 
   };
 }
 
-/** `DirectTransport` from `NAT20_CHATGPT_TOKEN_FILE`, refused before the run when it is not set. */
+/** `DirectTransport` from `NAT20_CHATGPT_TOKEN_FILE`, refused before the run when it is not set or not readable. */
 export function directFromEnv(env: NodeJS.ProcessEnv = process.env): () => ResponsesTransport {
   const file = env.NAT20_CHATGPT_TOKEN_FILE;
-  if (!file) throw new Error("--loop responses with --transport direct needs NAT20_CHATGPT_TOKEN_FILE: the path of a ChatGPT sign-in on this Mac.");
+  if (!file) throw new Error("A run on this Mac with no phone needs NAT20_CHATGPT_TOKEN_FILE, the path of a ChatGPT sign-in; with a phone, use npm run play:phone.");
   try {
     readTokenFile(file);
   } catch (error) {
@@ -30,7 +27,7 @@ export function directFromEnv(env: NodeJS.ProcessEnv = process.env): () => Respo
   return () => new DirectTransport({ file });
 }
 
-/** Whether a model can be posted to `/v1/responses`: the Responses loop refuses a Claude name before the run. */
+/** Whether a model can be posted to `/v1/responses`: a run refuses any other name before it starts. */
 export function responsesModel(model: string): boolean {
   return model.startsWith("gpt-");
 }

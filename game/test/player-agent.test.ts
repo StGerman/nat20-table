@@ -213,9 +213,9 @@ test("a Russian run gives every agent the party's Russian names, and the DM the 
   for (const npc of ["Осрик", "Гритч", "Крапивного", "Снитт", "Венна"]) assert.ok(!russian.includes(npc), npc);
   assert.ok(!playerPrompt("maren", card, "cleric", "en", true, party.russianNames).includes("Names in Russian"), "an English prompt has no Russian names");
   const pack = readPack(MILL);
-  const dm = dmPrompt(pack, "bren", party.ai, "prompt", "ru");
+  const dm = dmPrompt(pack, "bren", party.ai, "ru");
   assert.match(dm, /Names in Russian: write each as given here, declined as Russian declines it: bren: Брен \(Брена, Брену, Бреном, Брене\); torva: Торва \(Торвы, Торве, Торву, Торвой\); maren: Марен \(Марена, Марене, Марену, Мареной\); ilsa: Ильза \(Ильзы, Ильзе, Ильзу, Ильзой\); osric_hale: староста Осрик Хейл;/);
-  assert.ok(!dmPrompt(pack, "bren", party.ai, "prompt", "en").includes("Names in Russian"));
+  assert.ok(!dmPrompt(pack, "bren", party.ai, "en").includes("Names in Russian"));
 });
 
 test("a campaign's place NPCs get their Russian names in the DM's name line, never in a player's (AGT-38)", () => {
@@ -239,12 +239,12 @@ test("a campaign's place NPCs get their Russian names in the DM's name line, nev
   // The world's peoples (API-63) after its people: the DM writes the roadfolk's name as the seat underlines it.
   assert.deepEqual(pack.placeNames, [...roster, "roadfolk: коррины", ...places]);
   const party = castParty(wend);
-  const dm = dmPrompt(pack, "bren", party.ai, "prompt", "ru");
+  const dm = dmPrompt(pack, "bren", party.ai, "ru");
   assert.match(dm, /odda_vell: торговка зерном Одда Велл; shepherd_gwyn: пастушка Гвин; osric_hale: староста Осрик Хейл; warden_brannock: смотритель ярмарки Браннок; fenn_lusk: торговец солью Фенн Ласк;.*; wenna_thorne: подмастерье Венна Торн; bertil_pell: мельник Бертил Пелл; snitt: Снитт; gritch: Гритч, вожак Крапивного Зуба; roadfolk: коррины; wendmouth: Солтмут;/);
   // The pack's glossary reaches the DM's Russian prompt alone (AGT-85, F4 «оилскиновый плащ»).
   assert.match(dm, /Words in Russian: write these words of the prose as given here: oilskin coat: промасленный плащ; Bald Hill: Лысая гора;/);
   assert.equal(dm.match(/odda_vell:/g)?.length, 1, "the Merchant named once");
-  assert.ok(!dmPrompt(pack, "bren", party.ai, "prompt", "en").includes("Words in Russian"));
+  assert.ok(!dmPrompt(pack, "bren", party.ai, "en").includes("Words in Russian"));
   const player = playerPrompt("maren", party.cards.get("maren")!, "cleric", "ru", true, party.russianNames);
   for (const npc of ["Гвин", "Браннок"]) assert.ok(!player.includes(npc), npc);
   assert.ok(!player.includes("промасленный"), "the glossary is the DM's");

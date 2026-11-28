@@ -13,7 +13,7 @@
 // folder to the runs repo (upload.ts).
 //
 // Settings (game/src/play/settings.ts): --profile NAME|PATH, --scene ID, --scenes ID,ID, --seed N,
-// --dm-model, --player-model, --dm-effort, --effort (the AI players'), --craft prompt|skills (D10),
+// --dm-model, --player-model, --dm-effort, --effort (the AI players'),
 // --dm-timeout-ms, --pack DIR, --dm scripted and --players scripted (no model), --seat scripted|ink|web
 // (web, AGT-144: the human plays in a browser window on the built page, `npm run page:build` first),
 // --dry-run (prints the DM's prompt and session settings, starts nothing), --no-audit (no audit and
@@ -35,13 +35,13 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Event } from "@nat20-table/engine-client";
-import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk";
-import { ModelDm, type CraftMode, type Voice } from "../agents/dm.ts";
+import { ModelDm, type Voice } from "../agents/dm.ts";
 import type { Language } from "../agents/language.ts";
 import { ModelPlayer } from "../agents/player.ts";
 import { Describer } from "../agents/describe.ts";
 import { Suggester } from "../agents/suggest.ts";
-import { sessionOptions } from "../agents/sdk-session.ts";
+import { requestBody } from "../agents/responses/request.ts";
+import { functionTool } from "../agents/responses/tools.ts";
 import { GameEngine, REPO, SESSION_LOG } from "../engine.ts";
 import { readCampaign, seatCards } from "../pack/campaign.ts";
 import { readPack } from "../pack/read.ts";
@@ -68,10 +68,10 @@ import { m13Report } from "./m13.ts";
 import { BENCH_MD, benchReport } from "./bench-report.ts";
 import { checkout, readLines, RUN_FORMAT, writeRunRecord, type RunRecord } from "./record.ts";
 import { readRoster, replayRoster, ROSTER_NAME, rosterLine, rosterRefusal, saveRoster, type SavedRoster } from "./roster.ts";
-import { audit, castParty, endState, guards, partyRoster, refuseApiKey, reportSections, runFolder, scenePlan, startAt, suggestionLine, timingLines, type Casting, type PackParty } from "./run.ts";
+import { audit, castParty, endState, guards, partyRoster, reportSections, runFolder, scenePlan, startAt, suggestionLine, timingLines, type Casting, type PackParty } from "./run.ts";
 import { resolveSettings, SettingError, type SettingName, type Settings } from "./settings.ts";
-import { setTurnTracer } from "../agents/sdk-session.ts";
-import { directFromEnv, responsesModel, sessionOpener, type Loop } from "../agents/responses/open.ts";
+import { setTurnTracer, type Effort } from "../agents/turn-session.ts";
+import { directFromEnv, responsesModel, sessionOpener } from "../agents/responses/open.ts";
 import { RelayHub, type RelayState } from "../relay-wire/hub.ts";
 import { tracerFromEnv } from "../tracing.ts";
 import { uploadStage } from "./upload.ts";
@@ -161,23 +161,16 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
     console.error(`${flags.scenes ? "--scenes" : "--scene"}: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(2);
   }
-  const dmChoice = { model: flags["dm-model"], effort: flags["dm-effort"] as EffortLevel };
-  const playerChoice = { model: flags["player-model"], effort: flags.effort as EffortLevel };
-  const craft = flags.craft as CraftMode;
-  // The agents' loop (AGT-149): the Claude loop unless the run asks for the Responses loop, which is
-  // refused here, before anything starts, when it cannot run.
-  // With the relay, the phone at the table carries every model call (CON-34, decision 0105): the seat's
-  // listener takes it at `/relay`, and the table's busy line says when it waits for the phone.
+  const dmChoice = { model: flags["dm-model"], effort: flags["dm-effort"] as Effort };
+  const playerChoice = { model: flags["player-model"], effort: flags.effort as Effort };
+  // Every seat plays on the table's own Responses loop (AGT-149; Stas, 2026-11-28: no Claude loop at the
+  // table). With a phone at the table (`--seat-lan`) the phone carries every call over the relay
+  // (CON-34, decision 0105): the seat's listener takes it at `/relay`, and the busy line says when the
+  // table waits for it. With no phone, benches post from this Mac (`NAT20_CHATGPT_TOKEN_FILE`).
   let relayState: ((state: RelayState) => void) | undefined;
-  const relay = flags.loop === "responses" && flags.transport === "relay" ? new RelayHub({ onState: (state) => relayState?.(state) }) : undefined;
-  if (flags.loop === "claude" && flags.transport !== "direct") {
-    console.error("--transport is for the Responses loop: add --loop responses (or use npm run play:phone).");
-    process.exit(2);
-  }
+  const relay = flags["seat-lan"] ? new RelayHub({ onState: (state) => relayState?.(state) }) : undefined;
   const open = (() => {
-    if (flags.loop === "claude") return undefined;
     try {
-      if (craft === "skills") throw new Error("--craft skills needs the Claude loop: the Responses loop has no skills.");
       // Only the agents this run opens: the suggester and describer exist with a human at a model table.
       const helpers = (flags.seat === "ink" || flags.seat === "web") && flags.players === "model";
       const used = [
@@ -186,11 +179,14 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
         ...(helpers && !flags["no-suggest"] ? (["suggest-model"] as const) : []),
         ...(helpers && !flags["no-describe"] ? (["describe-model"] as const) : []),
       ];
-      const claude = used.filter((flag) => !responsesModel(flags[flag]));
-      if (claude.length > 0) throw new Error(`--loop responses posts to /v1/responses: ${claude.map((flag) => `--${flag} ${flags[flag]}`).join(", ")} is not a ChatGPT model.`);
-      if (relay && (!flags["seat-lan"] || flags.seat !== "web" || !party.human)) throw new Error("--transport relay needs the phone at the table: --seat web --seat-lan, with a human in the party.");
-      if (!relay && flags["seat-lan"]) throw new Error("--transport direct is for benches on this Mac: with a phone at the table, the phone carries the calls (--transport relay).");
-      return sessionOpener(flags.loop as Loop, relay ? () => relay.transport() : directFromEnv());
+      const other = used.filter((flag) => !responsesModel(flags[flag]));
+      if (other.length > 0) throw new Error(`The table posts to /v1/responses: ${other.map((flag) => `--${flag} ${flags[flag]}`).join(", ")} is not a ChatGPT model.`);
+      if (relay && !party.human) throw new Error("--seat-lan seats the phone: the party needs a human.");
+      if (relay) return sessionOpener(() => relay.transport());
+      if (used.length > 0 && !flags["dry-run"]) return sessionOpener(directFromEnv());
+      return sessionOpener(() => {
+        throw new Error("this run makes no model call");
+      });
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error));
       process.exit(2);
@@ -204,8 +200,7 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
       human: party.human,
       players: party.ai,
       choice: dmChoice,
-      ...(open ? { open } : {}),
-      craft,
+      open,
       language,
       voice: flags.voice as Voice,
       usage,
@@ -248,14 +243,14 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
 
   if (flags["dry-run"]) {
     const dm = modelDm();
-    const { mcpServers, systemPrompt, env, ...options } = sessionOptions(dm.sessionConfig(), "<empty temp dir>");
-    const shown = { ...options, mcpServers: Object.keys(mcpServers ?? {}), seatTools: dm.seatTools.map((t) => t.name), env: Object.keys(env ?? {}) };
-    console.log(`## dm\n\n${JSON.stringify(shown, null, 2)}\n\n${systemPrompt}\n`);
-    console.log(`(${String(systemPrompt).length} characters of system prompt; the players' prompts: npm run play:ai-party -- --dry-run)`);
+    const config = dm.sessionConfig();
+    const { instructions, ...body } = requestBody({ model: config.choice.model, effort: config.choice.effort, instructions: config.systemPrompt, history: [], tools: config.tools.map(functionTool) });
+    const shown = { ...body, tools: (body.tools as Array<{ name: string }>).map((t) => t.name) };
+    console.log(`## dm\n\n${JSON.stringify(shown, null, 2)}\n\n${String(instructions)}\n`);
+    console.log(`(${String(instructions).length} characters of system prompt)`);
     console.log(`\nSettings:\n${Object.entries(settings.provenance).map(([name, s]) => `- ${name}: ${s.value} (${s.from})`).join("\n")}`);
     process.exit(0);
   }
-  if (flags.dm === "model" || flags.players === "model") refuseApiKey();
   // Scripted players never move the caravan (AGT-80): on a campaign, the road needs model players or you at the keyboard.
   // The card bench's scripted seat does move it (AGT-123), so `play:card` alone passes.
   if (campaign && flags.players === "scripted" && flags.seat !== "ink" && flags.seat !== "web" && !play.bench) {
@@ -462,7 +457,7 @@ Ctrl+C here stops the run after the decision in flight.`);
   // A pack with a campaign file runs the living world: the AI players get the road tools (AGT-80).
   const livingWorld = campaign !== undefined;
   const players: PlayerAgent[] = party.ai.map((handle) =>
-    flags.players === "scripted" ? new ScriptedPlayer(handle, play.bench ? { card: play.bench.card } : {}) : new ModelPlayer({ handle, card: party.cards.get(handle)!, characterClass: party.classes.get(handle)!, choice: playerChoice, ...(open ? { open } : {}), language, withHuman: Boolean(party.human), ...(party.human ? { human: party.human } : {}), russianNames: party.russianNames, usage, livingWorld }),
+    flags.players === "scripted" ? new ScriptedPlayer(handle, play.bench ? { card: play.bench.card } : {}) : new ModelPlayer({ handle, card: party.cards.get(handle)!, characterClass: party.classes.get(handle)!, choice: playerChoice, open, language, withHuman: Boolean(party.human), ...(party.human ? { human: party.human } : {}), russianNames: party.russianNames, usage, livingWorld }),
   );
   const fights = Object.fromEntries(pack.adventure.scenes.flatMap((s) => (s.encounters[0] ? [[s.id, s.encounters[0].encounter]] : [])));
   // A scripted whole-adventure run walks every scene (AGT-39); a scene run ends after its first fight.
@@ -540,14 +535,14 @@ Ctrl+C here stops the run after the decision in flight.`);
             card: party.humanCard ?? "",
             language,
             choice: { model: flags["suggest-model"], effort: "low" },
-            ...(open ? { open } : {}),
+            open,
             usage,
           }),
         }
       : {}),
     // The person card's look in the hero's words (AGT-127), on the same terms as the suggestions.
     ...((ink || web) && party.human && !flags["no-describe"] && flags.players === "model"
-      ? { describer: new Describer({ handle: party.human, card: party.humanCard ?? "", language, choice: { model: flags["describe-model"], effort: "low" }, ...(open ? { open } : {}), usage }) }
+      ? { describer: new Describer({ handle: party.human, card: party.humanCard ?? "", language, choice: { model: flags["describe-model"], effort: "low" }, open, usage }) }
       : {}),
     ...(campaign
       ? {
@@ -658,7 +653,7 @@ Ctrl+C here stops the run after the decision in flight.`);
     `- Scenes: ${played.join(", ")} of ${pack.adventure.title} (${path.relative(REPO, path.resolve(flags.pack))}), seed ${engine.seed}`,
     `- Settings: ${settings.profile ? `profile ${settings.profile.name}; ` : ""}build ${record.build.table_commit.slice(0, 7)}${record.build.dirty ? " with local changes" : ""}, engine ${record.build.engine_rev.slice(0, 7)}, contract ${record.build.contract}`,
     `- Played: ${run?.scenes.join(", ") || "none"}${run && run.passedOver.length > 0 ? `; passed over: ${run.passedOver.join(", ")}` : ""}`,
-    `- DM: ${who(flags.dm, dmChoice)}${flags.dm === "model" ? `, craft guidance in the ${craft === "prompt" ? "system prompt" : "skills"}` : ""}`,
+    `- DM: ${who(flags.dm, dmChoice)}`,
     ...(language === "en" ? [] : [`- Language of the DM's and the AI players' lines: ${language}`]),
     `- AI players: ${party.ai.join(", ")}, ${who(flags.players, playerChoice)}; ${party.human ? `${party.human} ${ink ? "played in the terminal UI" : web ? "played in the browser window" : "on a scripted seat"}` : "no human at the table"}`,
     ...(ink || web ? [`- Your decisions the engine refused: ${run?.humanRejections ?? "n/a"}`] : []),
@@ -734,11 +729,11 @@ export function endScreen(ended: string, stop: StopKind | null | undefined, lang
     case "stalled":
       return { text: `Stopped: ${ended}`, todo: "The table stopped moving. The run folder keeps everything so far: send report.md back to the thread." };
     case "usage_limit":
-      return { text: `Stopped: ${ended}`, todo: "The Claude subscription's limit is spent: run again after it resets." };
+      return { text: `Stopped: ${ended}`, todo: "The ChatGPT plan's limit is spent: run again after it resets." };
     case "offline":
-      return { text: `Stopped: ${ended}`, todo: "Claude couldn't be reached: check the network and run again." };
+      return { text: `Stopped: ${ended}`, todo: "ChatGPT couldn't be reached: check the network and run again." };
     case "login":
-      return { text: `Stopped: ${ended}`, todo: "Claude's sign-in has expired: run claude, then /login, and run again." };
+      return { text: `Stopped: ${ended}`, todo: "The ChatGPT sign-in has expired: sign in again in Fine Print on your phone, and run again." };
     default:
       return { text: `The run is over: ${ended}` };
   }
@@ -750,9 +745,9 @@ export function endScreen(ended: string, stop: StopKind | null | undefined, lang
  */
 export function playingRu(p: { title: string; scenes: number; ai: string[]; human?: { name: string; you: boolean }; dmModel: boolean; playersModel: boolean }): string {
   const scenes = plural(p.scenes, "сцена", "сцены", "сцен");
-  const claude = [...(p.dmModel ? ["Рассказчика"] : []), ...(p.playersModel ? p.ai.map(accusative) : [])];
+  const byModel = [...(p.dmModel ? ["Рассказчика"] : []), ...(p.playersModel ? p.ai.map(accusative) : [])];
   const you = p.human?.you ? ` Вы — ${p.human.name}.` : "";
-  return `Играем «${p.title}», ${scenes}.${you}${claude.length ? ` За ${joinedRu(claude)} играет Claude.` : ""}`;
+  return `Играем «${p.title}», ${scenes}.${you}${byModel.length ? ` За ${joinedRu(byModel)} играет ChatGPT.` : ""}`;
 }
 
 /** «Торва, Марен и Ильза». */
@@ -782,7 +777,7 @@ function endScreenRu(ended: string, stop: StopKind | null | undefined): { text: 
     case "offline":
       return { text: `Игра остановлена: ${why}`, todo: "Всё сыгранное сохранено. Проверьте интернет и запустите игру снова." };
     case "login":
-      return { text: `Игра остановлена: ${why}`, todo: "Всё сыгранное сохранено. Войдите в Claude снова и запустите игру." };
+      return { text: `Игра остановлена: ${why}`, todo: "Всё сыгранное сохранено. Войдите в ChatGPT снова в «Мелком шрифте» на телефоне и запустите игру." };
     default:
       return { text: `${UI_WORDS.ru.runOver}: ${why}` };
   }
