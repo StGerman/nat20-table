@@ -1,6 +1,7 @@
 // Reads one streamed response (AGT-149): the SSE payloads a transport hands over, verbatim, into the
 // response's output items, its usage and how it ended. A `RESTART` drops everything read so far.
 import type { OutputItem, ResponseUsage } from "./items.ts";
+import { STOP_CODES } from "./errors.ts";
 import { RESTART, type CallEnd, type ResponsesCall } from "./transport.ts";
 
 export interface ReadResponse {
@@ -40,6 +41,7 @@ export async function readResponse(call: ResponsesCall, signal: AbortSignal, onP
     if (signal.aborted) throw signal.reason;
     if (payload === RESTART) {
       reading = fresh();
+      firstAt = undefined;
       continue;
     }
     firstAt ??= performance.now();
@@ -56,7 +58,10 @@ export async function readResponse(call: ResponsesCall, signal: AbortSignal, onP
  */
 function endOf(end: CallEnd, reading: Reading): CallEnd {
   if (end.status !== 200) return end;
-  if (reading.failure) return { status: reading.failure.code ? 400 : 500, ...(reading.failure.code ? { code: reading.failure.code } : {}), message: reading.failure.message };
+  if (reading.failure) {
+    const { code, message } = reading.failure;
+    return { status: (code && STOP_CODES[code]) || 500, ...(code ? { code } : {}), message };
+  }
   return reading.finished ? end : { status: 0, message: "the stream ended before response.completed" };
 }
 
@@ -83,6 +88,8 @@ function take(reading: Reading, payload: string, onPartial?: OnPartial): void {
     case "response.output_item.done":
       if (item) reading.items.push(item);
       return;
+    // An incomplete response (an output limit, a filter) is an answer too: its output is what there is.
+    case "response.incomplete":
     case "response.completed": {
       const response = event.response as { output?: OutputItem[]; usage?: ResponseUsage; model?: string } | undefined;
       if (response?.output && response.output.length > 0) reading.completed = response.output;

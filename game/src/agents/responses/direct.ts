@@ -121,7 +121,8 @@ export async function* sseData(stream: ReadableStream<Uint8Array>): AsyncGenerat
   const decoder = new TextDecoder();
   let buffer = "";
   for await (const chunk of stream) {
-    buffer += decoder.decode(chunk, { stream: true }).replace(/\r\n/g, "\n");
+    // Line ends are made plain on the whole buffer, so a CRLF split between two chunks still ends an event.
+    buffer = (buffer + decoder.decode(chunk, { stream: true })).replace(/\r\n/g, "\n");
     let end: number;
     while ((end = buffer.indexOf("\n\n")) >= 0) {
       const event = buffer.slice(0, end);
@@ -131,6 +132,7 @@ export async function* sseData(stream: ReadableStream<Uint8Array>): AsyncGenerat
     }
   }
   // A last event with no blank line after it.
+  buffer = (buffer + decoder.decode()).replace(/\r\n/g, "\n");
   const data = buffer.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /, ""));
   if (data.length > 0) yield data.join("\n");
 }

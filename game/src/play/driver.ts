@@ -174,7 +174,15 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
     if (flags.loop === "claude") return undefined;
     try {
       if (craft === "skills") throw new Error("--craft skills needs the Claude loop: the Responses loop has no skills.");
-      const claude = (["dm-model", "player-model", "suggest-model", "describe-model"] as const).filter((flag) => !responsesModel(flags[flag]));
+      // Only the agents this run opens: the suggester and describer exist with a human at a model table.
+      const helpers = (flags.seat === "ink" || flags.seat === "web") && flags.players === "model";
+      const used = [
+        ...(flags.dm === "model" ? (["dm-model"] as const) : []),
+        ...(flags.players === "model" ? (["player-model"] as const) : []),
+        ...(helpers && !flags["no-suggest"] ? (["suggest-model"] as const) : []),
+        ...(helpers && !flags["no-describe"] ? (["describe-model"] as const) : []),
+      ];
+      const claude = used.filter((flag) => !responsesModel(flags[flag]));
       if (claude.length > 0) throw new Error(`--loop responses posts to /v1/responses: ${claude.map((flag) => `--${flag} ${flags[flag]}`).join(", ")} is not a ChatGPT model.`);
       if (relay && (!flags["seat-lan"] || flags.seat !== "web" || !party.human)) throw new Error("--transport relay needs the phone at the table: --seat web --seat-lan, with a human in the party.");
       if (!relay && flags["seat-lan"]) throw new Error("--transport direct is for benches on this Mac: with a phone at the table, the phone carries the calls (--transport relay).");
