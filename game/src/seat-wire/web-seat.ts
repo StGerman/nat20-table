@@ -9,6 +9,7 @@ import { appendFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { networkInterfaces } from "node:os";
 import path from "node:path";
+import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { Handle } from "@nat20-table/engine-client";
 import type { Language } from "../agents/language.ts";
@@ -20,6 +21,9 @@ import { CLOSE_REPLACED, HostMessageSchema, PageMessageSchema, WIRE_HASH, WIRE_V
 
 /** The file of everything the window was sent: one `{seq, seat, event}` per event, one `{seat, message}` per other message (an ask, a preview, suggestions), in order. A resend on resume is not written again. */
 export const SEAT_WIRE_JSONL = "seat-wire.jsonl";
+
+/** The largest frame a window may send: a bigger one drops the window, not the table. */
+const MAX_PAYLOAD = 64 * 1024;
 
 /** The origins a window may connect from: the Tauri shell's page (design §3). A client with no origin is a local program, as in the tests. */
 export const SHELL_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
@@ -70,6 +74,8 @@ export class WebSeat implements Seat {
   private open: OpenAsk | undefined;
   private asks = 0;
   private server: WebSocketServer | undefined;
+  /** The socket server for upgrades a shared listener hands over (`upgrade`), made on the first. */
+  private attached: WebSocketServer | undefined;
   private client: WebSocket | undefined;
   /** `pause` commands the window sent with no ask open, for the loop's next look (`takeCommands`). */
   private readonly commands: Array<"pause"> = [];
@@ -93,16 +99,11 @@ export class WebSeat implements Seat {
 
   /** Starts listening (on 127.0.0.1 unless `host` says otherwise) and gives the port and the token a window connects with. */
   listen(): Promise<{ port: number; token: string }> {
-    const origins = this.options.origins ?? SHELL_ORIGINS;
     const server = new WebSocketServer({
       host: this.options.host ?? "127.0.0.1",
       port: this.options.port ?? 0,
-      maxPayload: 64 * 1024,
-      verifyClient: ({ req, origin }: { req: IncomingMessage; origin: string }) => {
-        const token = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("token") ?? "";
-        const allowed = !origin || origins.includes(origin);
-        return allowed && sameToken(token, this.token);
-      },
+      maxPayload: MAX_PAYLOAD,
+      verifyClient: ({ req, origin }: { req: IncomingMessage; origin: string }) => this.admits(req, origin),
     });
     this.server = server;
     server.on("connection", (ws) => this.connected(ws));
@@ -118,9 +119,32 @@ export class WebSeat implements Seat {
     });
   }
 
+  /**
+   * Takes one upgrade from a listener that is not the seat's own (`listenTable`, CON-34): the same
+   * token and origin check as `listen()`, then the same window. A refused request gets a 401.
+   */
+  upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
+    if (!this.admits(req, req.headers.origin ?? "")) {
+      socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    this.attached ??= new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
+    this.attached.handleUpgrade(req, socket, head, (ws) => this.connected(ws));
+  }
+
+  /** The token and the origin a window must bring: no origin (a local program), or an allowed one. */
+  private admits(req: IncomingMessage, origin: string): boolean {
+    const origins = this.options.origins ?? SHELL_ORIGINS;
+    const token = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("token") ?? "";
+    const allowed = !origin || origins.includes(origin);
+    return allowed && sameToken(token, this.token);
+  }
+
   /** Stops listening and closes the window's socket. An open ask stays unanswered. */
   close(): Promise<void> {
     this.client?.close();
+    this.attached?.close();
+    this.attached = undefined;
     this.ink.stop();
     const server = this.server;
     this.server = undefined;
