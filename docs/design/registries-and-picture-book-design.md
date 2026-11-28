@@ -139,12 +139,13 @@ A named person standing in a scene is a creature already (table #477), and the e
 
 Stas's card in the scene pictures thread («Как сводим сцену и карточку?», option «Плюс слияние позже»): road cards use the same picture mechanism as places now. Scene and card become one entity in a later milestone, which Lev designs.
 
-A road card carries `pictures[]` in the place record's shape (§4.2: `file`, `time`, `when`, `people`, `shows`, `shows_ru`, `focus`). The files sit beside its deck in `pictures/` (`worlds/wend/deck/pictures/`, or a pack's `deck/pictures/`): 1200 by 1600 JPEG, at most 450 KB.
+A road card carries `pictures[]` in the place record's shape (§4.2: `file`, `time`, `when`, `people`, `shows`, `shows_ru`, `focus`). The files sit beside its deck in `pictures/` (`worlds/wend/deck/pictures/`, or a pack's `deck/pictures/`): 1200 by 1600 JPEG, at most 450 KB. The page build copies them, as it copies the places' pictures, to `cards/<world or pack>/<file>`, which is the URL `SeatCard.plate` names. `pack:check` fails on a card picture whose file is missing.
 
 - **The same pick.** When a card is played, the table runs §5.1's pick over the card's entries:
   - `time` from the watch;
   - `when` from the party's deeds;
-  - `people` checked against the card's `cast` and `tells`.
+  - `people` checked against the card's `cast`, with `owner` resolved to the caravan's owner. `cast` is who is there (API-58). `tells` is only who is named or spoken of, so it never counts.
+  - A card whose people come in through its own fight, such as the Millbeck bridge with Col and Dunn in `tells`, leaves `people` empty. Such a card is drawn before either of them can die, so its picture never shows a dead man.
 
   A card with no fitting entry has no picture, and neither does any card the Narrator writes during play.
 - **The same limits (§5.3).** A card's picture shows only what the card's `text` tells. It shows nothing countable unless the text gives the number, and it never hints at a choice gated by `if` or `unless`. Its `shows` line goes into the Narrator's brief for that card, beside the card's text. Zoya reads each one against its card before it ships.
