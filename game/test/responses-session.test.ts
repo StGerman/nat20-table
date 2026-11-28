@@ -208,10 +208,12 @@ test("a coded server error mid-stream and a rate limit that is not the plan's ar
 
 test("a turn cut while its tools run runs none of the rest, and the caller hears it at once", async () => {
   const ran: string[] = [];
+  let toolDone = false;
   const slow = [
     seatTool("roll_check", "Check.", { who: z.string(), skill: z.string() }, async () => {
       ran.push("roll_check");
       await new Promise((r) => setTimeout(r, 200));
+      toolDone = true;
       return reply("r1");
     }),
     seatTool("narrate", "Tell.", { text: z.string() }, async () => {
@@ -220,9 +222,8 @@ test("a turn cut while its tools run runs none of the rest, and the caller hears
     }),
   ];
   const both = new FakeTransport(() => answer([{ call: "roll_check", args: { who: "bren", skill: "x" } }, { call: "narrate", args: { text: "t" } }]));
-  const started = Date.now();
   await assert.rejects(session(both, { tools: slow, turnTimeoutMs: 50 }).turn("x", "summary"), TurnTimeout);
-  assert.ok(Date.now() - started < 180, "the caller did not wait for the tool");
+  assert.equal(toolDone, false, "the caller did not wait for the tool");
   await new Promise((r) => setTimeout(r, 250));
   assert.deepEqual(ran, ["roll_check"]);
 });
