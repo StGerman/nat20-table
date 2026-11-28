@@ -28,7 +28,7 @@ The engine changes no further than 0104 already asks. The seat wire, which is ou
 |---|---|---|
 | 1 | Rule 3: a seat's `map` holds a sign, name, road, note or drawing only when the seat's player world view holds its place, road or note id. A drawing's file is refused unless that seat's last `map` names it | test, no model (seat-map unit test, the file route) |
 | 2 | The bases carry no sign, no lettering, no note, no drawing, and no road to a place that can be undiscovered (the list comes from `map.json`: today `slope_track`, `barrow_path`, `sheep_trail`, `salt_road`) | test, no model (the bake's base step draws none); Zoya looks once: a person |
-| 3 | Never ahead of the telling (0104 rule 3): with a scripted DM, a company line first reaches the seat after the narration of the beat that wrote its deed, at The Way Back's bridge and in Mill s3 on both endings | test, no model (seat-wire replay) |
+| 3 | Never ahead of the telling (0104 rule 3): with a scripted DM, a company line and its strike first reach the seat after the narration that covers its deed's event. Tested at The Way Back's bridge, in Mill s3 on both endings (where the fight's end is held for `combat_over` while earlier turns are narrated), and on a seat that reattaches between the deed and its narration | test, no model (seat-wire replay) |
 | 4 | Every note, drawing, name, sign and road has a position on its sheet in both languages, and `layout.json`'s words hash matches the words | test, no model (`pack:check`) |
 | 5 | The page: the button, the opening sheet and zoom, pinch and drag, the switch, the legend, the dot, «Показать» opening the note, the draw-in once, Reduce Motion, dark | test, no model (Playwright WebKit) |
 | 6 | On Stas's iPhone at the opening zoom, the bridge stack reads after paying and after the board | a person (Stas) |
@@ -61,7 +61,7 @@ The engine changes no further than 0104 already asks. The seat wire, which is ou
 | Drawings | the Dead Man's and the company's, with captions; a drawing set `over` a note strikes it (the quill strikes the bridge's B8 line, the wolf the mill's), and one with `mark` stands in place of its place's sign | the page, from the table's file route | as their note (0104) |
 | The party's mark | a ring in the page's accent; the one thing that is not on the paper | the page | always |
 
-**The mark** stands at the scene's place record's `in` (MAP-39), or else at `world.at`'s place. On a road it sits on that road's polyline at (miles − `miles_left`) / miles. On an undiscovered road only the mark is drawn, never the road.
+**The mark** stands at the scene's place record's `in` (MAP-39), or else at `world.at`'s place. On a road it sits on that road's polyline, measured from `came_from`: the polyline is turned to start at `came_from` before the mark goes in at (miles − `miles_left`) / miles. So 9 miles left on the 12-mile bridge road, coming back from the bridge, is 75% of the way from Wendford, not 25%. The page test covers the return trip and turning back. On an undiscovered road only the mark is drawn, never the road.
 
 ## 5. Data and state (questions 3 and 4)
 
@@ -113,7 +113,10 @@ interface SeatMap {
 
 **Rules,** each one a test can check:
 
-1. **After a narration.** When a narration beat ends, the table rebuilds the seat's map and sends it if anything changed. It also sends it when a seat attaches. A line already in the world view waits for the next narration (row 3).
+1. **Only what has been told.** The table keeps a *told-through* mark per seat: the highest engine event seq in a narrated part that has reached that seat. A company line, and the drawing or strike it brings, is in the seat's map only when its deed's `deed_remembered` event (DM view) is at or below that mark.
+   - Any narration may end, yet the deed's outcome can still be untold. A fight's end, for example, is held back for the `combat_over` wake while the turns before it are narrated (`narrateNew`, `game/src/table/loop.ts`). That deed waits for the `combat_over` narration.
+   - When a narrated part reaches the seat, the table rebuilds the seat's map and sends it if anything changed.
+   - A seat that attaches gets the map at its told-through mark, never the world view's latest, so a reconnect shows nothing untold (row 3).
 2. **`fresh`.** A line is fresh when this map holds it and the last map sent to this seat in this session did not. Nothing is fresh when a seat attaches or a game loads.
 3. **Never stored** (0104 rule 7). Nothing about the map is saved. A window remembers which lines it has animated until it reloads.
 4. **Gated drawings.** `src` is `/map/drawings/<id>.webp`, which the table serves only for ids in that seat's last `map` (row 1). The bases are public.
@@ -164,7 +167,7 @@ Zoya's words (§12). "The Dead Man" is a nickname, not a name: the same word as 
 | A stale layout, or an id with no position | nothing; the build does not pass | `pack:check` names the id |
 | A drawing's file is missing | its caption alone | `pack:check` names the file |
 | A base fails to load | the overlay on plain paper | nothing |
-| The Narrator never tells the outcome | the line shows after the next narration | a trace finds it (0104, Revisit) |
+| The Narrator never tells the outcome | the line waits until a told part covers its deed's event, which may be never | a trace finds a deed with no line shown (0104, Revisit) |
 | A pack with no world memory | no «Карта» button | none today: Fair in Wend and The Way Back run campaigns, the Mill a site (0075) |
 
 ## 8. Out
