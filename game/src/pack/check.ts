@@ -8,6 +8,7 @@ import { GameEngine, REPO } from "../engine.ts";
 import { Adventure, CARD_SECTIONS, FORMAT_VERSIONS, STAT_BLOCKS_SINCE } from "./adventure.ts";
 import { goodsWithoutRu, readCampaign, rosterProblems, seatCards, worldDir } from "./campaign.ts";
 import { packWorld, type PersonRecord, skeletonFile, withPeople, worldPeople } from "./read.ts";
+import { packPlaceProblems } from "./place-records.ts";
 import { checkPlaces } from "./places.ts";
 
 /** Every pack in the repository: each folder of `scenarios/`. */
@@ -219,6 +220,12 @@ export async function checkPack(dir: string, options: { binary?: string; pregens
     ["stat block entry", adventure.stat_blocks.map((s) => s.id)],
   ] as const) {
     for (const id of duplicates([...list])) problem(`${what} ${id} is listed twice`);
+  }
+  // The world's place records (MAP-39): every scene stands in one, and its file's anchors come from it.
+  try {
+    for (const text of packPlaceProblems(dir, packWorld(dir, adventure), adventure.scenes, new Set(people.keys()))) problem(text);
+  } catch (error) {
+    problem(`the world's places can't be read: ${(error as Error).message}`);
   }
   // What a window shows of each scene's place (CON-26); a picture named and not drawn yet is no fault.
   const places = checkPlaces(dir, sceneIdList);

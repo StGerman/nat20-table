@@ -1,0 +1,79 @@
+{
+    "_comment": "The town is Saltmouth on the map; wendmouth is only its id.",
+    "id": "wendmouth_quay",
+    "in": "wendmouth",
+    "name": "Saltmouth fair ground",
+    "name_ru": "Ярмарочное поле в Солтмуте",
+    "ground": "open",
+    "look": "Inside the town gate, trodden ground and stall boards on trestles, smelling of salt; down the lane the old quay, where the boats lie on the mud at low water.",
+    "look_ru": "За городскими воротами вытоптанная земля и прилавки из досок на козлах, пахнет солью; ниже по переулку старая пристань, где в отлив лодки лежат на иле.",
+    "anchors": [
+        {
+            "id": "by_the_wagon",
+            "name": "by the wagon at the fair ground",
+            "name_ru": "у фургона",
+            "kind": "landmark",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "fair_gate",
+            "name": "the town gate",
+            "name_ru": "городские ворота",
+            "kind": "edge",
+            "position_ft": {
+                "x_ft": -25.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "the_stalls",
+            "name": "the stalls",
+            "name_ru": "торговые ряды",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 15.0,
+                "y_ft": 10.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    10.0,
+                    8.0
+                ],
+                [
+                    20.0,
+                    8.0
+                ],
+                [
+                    20.0,
+                    12.0
+                ],
+                [
+                    10.0,
+                    12.0
+                ]
+            ],
+            "solid": true,
+            "cover": "half",
+            "height_ft": 4.0
+        },
+        {
+            "id": "the_quay",
+            "name": "the quay",
+            "name_ru": "пристань",
+            "kind": "edge",
+            "position_ft": {
+                "x_ft": 40.0,
+                "y_ft": -10.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "pictures": [],
+    "plans": []
+}

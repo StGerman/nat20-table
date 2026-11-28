@@ -1,0 +1,274 @@
+{
+    "_comment": "name_ru is provisional: Stas is choosing between «площадь» and «луг» for the green (2026-11-28).",
+    "id": "wendford_green",
+    "in": "wendford",
+    "name": "Wendford green",
+    "name_ru": "Площадь в Вендфорде",
+    "ground": "open",
+    "look": "Forty roofs, and in the middle a well with a crank, an old oak and the reeve's porch, one step higher than the neighbours'; past the last house the river runs loud at the ford.",
+    "look_ru": "Сорок крыш, а посередине колодец с воротом, старый дуб и крыльцо старосты, на ступеньку выше, чем у соседей; за крайним домом у брода шумит река.",
+    "anchors": [
+        {
+            "id": "green_well",
+            "name": "the well on the green",
+            "name_ru": "колодец на лугу",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    -2.5,
+                    -2.5
+                ],
+                [
+                    2.5,
+                    -2.5
+                ],
+                [
+                    2.5,
+                    2.5
+                ],
+                [
+                    -2.5,
+                    2.5
+                ]
+            ],
+            "solid": true,
+            "cover": "half",
+            "height_ft": 3.0
+        },
+        {
+            "id": "well_bucket",
+            "name": "the well bucket",
+            "name_ru": "ведро у колодца",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 5.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    4.5,
+                    -0.5
+                ],
+                [
+                    5.5,
+                    -0.5
+                ],
+                [
+                    5.5,
+                    0.5
+                ],
+                [
+                    4.5,
+                    0.5
+                ]
+            ],
+            "solid": false,
+            "height_ft": 1.5
+        },
+        {
+            "id": "well_bench",
+            "name": "the bench by the well",
+            "name_ru": "скамья у колодца",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": -5.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    -2.0,
+                    -5.75
+                ],
+                [
+                    2.0,
+                    -5.75
+                ],
+                [
+                    2.0,
+                    -4.25
+                ],
+                [
+                    -2.0,
+                    -4.25
+                ]
+            ],
+            "solid": true,
+            "height_ft": 1.5
+        },
+        {
+            "id": "well_trough",
+            "name": "the trough by the well",
+            "name_ru": "корыто у колодца",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 5.0,
+                "y_ft": -5.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    3.0,
+                    -6.0
+                ],
+                [
+                    7.0,
+                    -6.0
+                ],
+                [
+                    7.0,
+                    -4.0
+                ],
+                [
+                    3.0,
+                    -4.0
+                ]
+            ],
+            "solid": true,
+            "cover": "half",
+            "height_ft": 2.0
+        },
+        {
+            "id": "reeve_porch",
+            "name": "the reeve's porch",
+            "name_ru": "крыльцо старосты",
+            "kind": "landmark",
+            "position_ft": {
+                "x_ft": 20.0,
+                "y_ft": 10.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "old_oak",
+            "name": "the old oak",
+            "name_ru": "старый дуб",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": -15.0,
+                "y_ft": 10.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    -17.0,
+                    8.0
+                ],
+                [
+                    -13.0,
+                    8.0
+                ],
+                [
+                    -13.0,
+                    12.0
+                ],
+                [
+                    -17.0,
+                    12.0
+                ]
+            ],
+            "solid": true,
+            "cover": "three_quarters",
+            "height_ft": 40.0
+        },
+        {
+            "id": "mill_lane",
+            "name": "the lane to the mill",
+            "name_ru": "дорога к мельнице",
+            "kind": "edge",
+            "position_ft": {
+                "x_ft": 40.0,
+                "y_ft": -5.0,
+                "z_ft": 0.0
+            },
+            "leads_to": "mill_road"
+        },
+        {
+            "id": "by_the_wagon",
+            "name": "by the wagon on the green",
+            "name_ru": "у фургона",
+            "kind": "landmark",
+            "position_ft": {
+                "x_ft": -10.0,
+                "y_ft": -10.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "alehouse_door",
+            "name": "the alehouse door",
+            "name_ru": "дверь пивной",
+            "kind": "landmark",
+            "position_ft": {
+                "x_ft": -30.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "the_ford",
+            "name": "the ford",
+            "name_ru": "брод",
+            "kind": "edge",
+            "position_ft": {
+                "x_ft": 30.0,
+                "y_ft": -15.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "pictures": [
+        {
+            "file": "green-after.jpg",
+            "time": "day",
+            "when": "wenna_saved",
+            "people": [
+                "bertil_pell",
+                "wenna_thorne"
+            ],
+            "shows": "Bertil Pell holds Wenna under the old oak, his crutch dropped in the grass by a jug.",
+            "shows_ru": "Бертил Пелл обнимает Венну под старым дубом; костыль брошен в траву рядом с кувшином.",
+            "focus": {
+                "x": 0.48,
+                "y": 0.33
+            }
+        },
+        {
+            "file": "green.jpg",
+            "time": "day",
+            "people": [
+                "osric_hale",
+                "bertil_pell"
+            ],
+            "shows": "Under the old oak a man in a good brown coat, tally sticks under his arm, looks straight at you; beside him a big floury man on a crutch, his leg in splints, looks away up the lane; women by the well watch, and a cart of sacks waits by the tree.",
+            "shows_ru": "Под старым дубом человек в хорошей коричневой куртке, с бирками под мышкой, смотрит прямо на вас; рядом грузный мужчина в муке, на костыле, с ногой в лубке, смотрит куда-то вдаль по дороге; женщины у колодца наблюдают, у дерева ждёт тележка с мешками.",
+            "focus": {
+                "x": 0.5,
+                "y": 0.4
+            }
+        }
+    ],
+    "plans": [
+        {
+            "file": "green-day-light.jpg",
+            "time": "day",
+            "theme": "light"
+        },
+        {
+            "file": "green-day-dark.jpg",
+            "time": "day",
+            "theme": "dark"
+        },
+        {
+            "file": "green-night-light.jpg",
+            "time": "night",
+            "theme": "light"
+        }
+    ]
+}

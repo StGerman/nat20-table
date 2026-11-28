@@ -6,6 +6,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { AnchorUsed, Spot } from "./place-records.ts";
 
 /** The skeleton versions this game reads. A format change adds one and keeps reading the old. */
 export const FORMAT_VERSIONS = [1, 2] as const;
@@ -169,6 +170,11 @@ const Scene = z
     target_minutes: z.number().int().positive().describe("The scene's share of the run (scope §3)."),
     prose: packPath.describe("Read-aloud opening, what the characters can notice, how to run it."),
     npcs: z.array(id).default([]).describe("NPCs present, by id."),
+    place: id
+      .optional()
+      .describe("The scene's place (MAP-39): a record in `worlds/<world>/places/<id>.json`. With it, the scene file's `anchors` are generated from `anchors_used` and `spots` (`npm run pack:places`)."),
+    anchors_used: z.array(AnchorUsed).default([]).describe("The place anchors this scene shows, in the scene file's order: it filters and renames, it never moves one."),
+    spots: z.array(Spot).default([]).describe("Start points of this scene's own, in the place's frame, after the place anchors."),
     checks: z.array(CheckHint).default([]),
     encounters: z.array(EncounterHint).default([]),
     rest: z

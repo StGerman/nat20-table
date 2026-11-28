@@ -1,0 +1,190 @@
+{
+    "id": "mill_cellar",
+    "in": "pells_mill",
+    "name": "The mill cellar",
+    "name_ru": "Подвал мельницы",
+    "ground": "cellar",
+    "look": "A low stone cellar under the mill, lit by a single lantern: grain bins along the walls, and at the far end the millstone over its pit.",
+    "look_ru": "Низкий каменный подвал под мельницей, горит один фонарь: вдоль стен лари для зерна, в дальнем конце жёрнов над ямой.",
+    "anchors": [
+        {
+            "id": "cellar_stairs",
+            "name": "the cellar stairs",
+            "name_ru": "лестница в подвал",
+            "kind": "door",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            },
+            "leads_to": "mill_storeroom"
+        },
+        {
+            "id": "stairs_foot",
+            "name": "the foot of the stairs",
+            "name_ru": "низ лестницы",
+            "kind": "landmark",
+            "position_ft": {
+                "x_ft": 5.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "stairs_landing",
+            "name": "the stair landing",
+            "name_ru": "площадка лестницы",
+            "kind": "landmark",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": -10.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "stairs_top",
+            "name": "the top of the stairs",
+            "name_ru": "верх лестницы",
+            "kind": "landmark",
+            "position_ft": {
+                "x_ft": 5.0,
+                "y_ft": -10.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "millstone",
+            "name": "the millstone",
+            "name_ru": "жёрнов",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 35.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    -3.0,
+                    32.0
+                ],
+                [
+                    3.0,
+                    32.0
+                ],
+                [
+                    3.0,
+                    38.0
+                ],
+                [
+                    -3.0,
+                    38.0
+                ]
+            ],
+            "solid": true,
+            "cover": "half",
+            "height_ft": 3.0
+        },
+        {
+            "id": "grain_chute",
+            "name": "the grain chute",
+            "name_ru": "жёлоб для зерна",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 30.0,
+                "y_ft": 30.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    28.5,
+                    28.5
+                ],
+                [
+                    31.5,
+                    28.5
+                ],
+                [
+                    31.5,
+                    31.5
+                ],
+                [
+                    28.5,
+                    31.5
+                ]
+            ],
+            "solid": false,
+            "height_ft": 8.0
+        },
+        {
+            "id": "back_door",
+            "name": "the back door",
+            "name_ru": "задняя дверь",
+            "kind": "landmark",
+            "position_ft": {
+                "x_ft": -30.0,
+                "y_ft": 35.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "flour_bins",
+            "name": "the flour bins",
+            "name_ru": "лари с мукой",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": -15.0,
+                "y_ft": 15.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    -18.0,
+                    13.5
+                ],
+                [
+                    -12.0,
+                    13.5
+                ],
+                [
+                    -12.0,
+                    16.5
+                ],
+                [
+                    -18.0,
+                    16.5
+                ]
+            ],
+            "solid": true,
+            "cover": "half",
+            "height_ft": 3.5
+        },
+        {
+            "id": "hatch_ladder",
+            "name": "the ladder under the storeroom hatch",
+            "name_ru": "лестница у люка",
+            "kind": "door",
+            "position_ft": {
+                "x_ft": -20.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            },
+            "leads_to": "mill_storeroom"
+        }
+    ],
+    "pictures": [
+        {
+            "file": "cellar.jpg",
+            "time": "any",
+            "people": [
+                "gritch"
+            ],
+            "shows": "By one lantern a girl in a floury apron kneels at a hand quern with a rope round her waist, shouting; beside her a big grinning goblin in a dented iron cap, a patched sheepskin cloak and a gilt chain holds out an open hand; the great millstone stands behind them.",
+            "shows_ru": "При свете одного фонаря девушка в фартуке, белом от муки, стоит на коленях у ручной мельницы, на поясе верёвка, и кричит; рядом ухмыляется крупный гоблин в помятой железной шапке, в плаще из латаных шкур, с цепью под золото, и протягивает открытую ладонь; за ними большой жёрнов.",
+            "focus": {
+                "x": 0.52,
+                "y": 0.38
+            }
+        }
+    ],
+    "plans": []
+}

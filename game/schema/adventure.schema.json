@@ -404,6 +404,85 @@
               "pattern": "^[A-Za-z0-9_-]+$"
             }
           },
+          "place": {
+            "description": "The scene's place (MAP-39): a record in `worlds/<world>/places/<id>.json`. With it, the scene file's `anchors` are generated from `anchors_used` and `spots` (`npm run pack:places`).",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "anchors_used": {
+            "default": [],
+            "description": "The place anchors this scene shows, in the scene file's order: it filters and renames, it never moves one.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "anchor": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]+$",
+                  "description": "The place anchor's id."
+                },
+                "id": {
+                  "description": "The id this scene knows it by, when that differs (the wagon packs' the_well is the green's green_well).",
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]+$"
+                },
+                "name": {
+                  "description": "The scene's own name for it, such as Odda's empty stall.",
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "anchor"
+              ],
+              "additionalProperties": false,
+              "description": "A place anchor the scene shows: a scene filters and renames, it never moves one."
+            }
+          },
+          "spots": {
+            "default": [],
+            "description": "Start points of this scene's own, in the place's frame, after the place anchors.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]+$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "position_ft": {
+                  "type": "object",
+                  "properties": {
+                    "x_ft": {
+                      "type": "number"
+                    },
+                    "y_ft": {
+                      "type": "number"
+                    },
+                    "z_ft": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x_ft",
+                    "y_ft",
+                    "z_ft"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "position_ft"
+              ],
+              "additionalProperties": false
+            }
+          },
           "checks": {
             "default": [],
             "type": "array",

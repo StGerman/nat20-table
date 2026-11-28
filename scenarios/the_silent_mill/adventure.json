@@ -47,6 +47,8 @@
     "scenes": [
         {
             "id": "s1_village_green",
+            "place": "wendford_green",
+            "anchors_used": [{ "anchor": "green_well" }, { "anchor": "reeve_porch" }, { "anchor": "old_oak" }, { "anchor": "mill_lane" }],
             "title": "The village green",
             "beat": "social",
             "target_minutes": 10,
@@ -60,6 +62,8 @@
         },
         {
             "id": "s2_mill_road",
+            "place": "mill_road",
+            "anchors_used": [{ "anchor": "road_fork" }, { "anchor": "fork_stone" }, { "anchor": "fork_ditch" }, { "anchor": "fork_stile" }, { "anchor": "hedge_bend" }, { "anchor": "mill_gate" }],
             "title": "The mill road",
             "beat": "exploration",
             "target_minutes": 10,
@@ -72,6 +76,8 @@
         },
         {
             "id": "s3_mill_yard",
+            "place": "mill_yard",
+            "anchors_used": [{ "anchor": "yard_gate" }, { "anchor": "gatepost" }, { "anchor": "lane_end" }, { "anchor": "hedge_gap" }, { "anchor": "woodpile" }, { "anchor": "mill_door" }, { "anchor": "kennel" }, { "anchor": "water_trough" }, { "anchor": "mill_wheel" }],
             "title": "The mill yard",
             "beat": "fight",
             "target_minutes": 25,
@@ -90,6 +96,8 @@
         },
         {
             "id": "s4_captured_goblin",
+            "place": "mill_storeroom",
+            "anchors_used": [{ "anchor": "storeroom_door" }, { "anchor": "grain_sacks" }, { "anchor": "flour_barrels" }, { "anchor": "cold_hearth" }, { "anchor": "prisoner_post" }, { "anchor": "cellar_hatch" }],
             "title": "The captured goblin",
             "beat": "social",
             "target_minutes": 10,
@@ -104,6 +112,8 @@
         },
         {
             "id": "s5_mill_cellar",
+            "place": "mill_cellar",
+            "anchors_used": [{ "anchor": "cellar_stairs" }, { "anchor": "stairs_foot" }, { "anchor": "stairs_landing" }, { "anchor": "stairs_top" }, { "anchor": "millstone" }, { "anchor": "grain_chute" }, { "anchor": "back_door" }, { "anchor": "flour_bins" }, { "anchor": "hatch_ladder" }],
             "title": "The mill cellar",
             "beat": "fight",
             "target_minutes": 30,
@@ -114,6 +124,8 @@
         },
         {
             "id": "s6_wrap_up",
+            "place": "wendford_green",
+            "anchors_used": [{ "anchor": "green_well" }, { "anchor": "well_bucket" }, { "anchor": "well_bench" }, { "anchor": "well_trough" }, { "anchor": "reeve_porch" }, { "anchor": "old_oak" }, { "anchor": "mill_lane" }],
             "title": "Back on the green",
             "beat": "narrative",
             "target_minutes": 5,
@@ -124,8 +136,8 @@
     ],
     "anchors_ru": {
         "back_door": "задняя дверь",
-        "cellar_hatch": "люк в погреб",
-        "cellar_stairs": "лестница в погреб",
+        "cellar_hatch": "люк в подвал",
+        "cellar_stairs": "лестница в подвал",
         "cold_hearth": "холодный очаг",
         "flour_barrels": "бочки с мукой",
         "flour_bins": "лари с мукой",
@@ -139,7 +151,7 @@
         "hatch_ladder": "лестница у люка",
         "hedge_bend": "поворот у живой изгороди",
         "hedge_gap": "дыра в изгороди",
-        "kennel": "псарня",
+        "kennel": "собачья будка",
         "lane_end": "конец проулка",
         "mill_door": "дверь мельницы",
         "mill_gate": "ворота мельницы",

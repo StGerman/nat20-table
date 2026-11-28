@@ -1,0 +1,188 @@
+{
+    "id": "mill_storeroom",
+    "in": "pells_mill",
+    "name": "The mill's storeroom",
+    "name_ru": "Кладовая мельницы",
+    "ground": "indoors",
+    "look": "A long, dim storeroom white with flour: sacks slit open, grain trodden into the boards, barrels by a cold hearth, a hatch open in the floor over a ladder, and at the far end a stair going down into the dark.",
+    "look_ru": "Длинная полутёмная кладовая, белая от муки: мешки вспороты, зерно втоптано в доски, у холодного очага бочки, в полу открыт люк над приставной лестницей, а в дальнем конце ступени уходят вниз, в темноту.",
+    "anchors": [
+        {
+            "id": "storeroom_door",
+            "name": "the storeroom door",
+            "name_ru": "дверь кладовой",
+            "kind": "door",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            },
+            "leads_to": "mill_yard"
+        },
+        {
+            "id": "grain_sacks",
+            "name": "the grain sacks",
+            "name_ru": "мешки с зерном",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 5.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    3.5,
+                    -1.5
+                ],
+                [
+                    6.5,
+                    -1.5
+                ],
+                [
+                    6.5,
+                    1.5
+                ],
+                [
+                    3.5,
+                    1.5
+                ]
+            ],
+            "solid": true,
+            "cover": "half",
+            "height_ft": 3.0
+        },
+        {
+            "id": "flour_barrels",
+            "name": "the flour barrels",
+            "name_ru": "бочки с мукой",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": -5.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    -1.5,
+                    -6.5
+                ],
+                [
+                    1.5,
+                    -6.5
+                ],
+                [
+                    1.5,
+                    -3.5
+                ],
+                [
+                    -1.5,
+                    -3.5
+                ]
+            ],
+            "solid": true,
+            "cover": "half",
+            "height_ft": 3.5
+        },
+        {
+            "id": "cold_hearth",
+            "name": "the cold hearth",
+            "name_ru": "холодный очаг",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 5.0,
+                "y_ft": -5.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    3.0,
+                    -6.0
+                ],
+                [
+                    7.0,
+                    -6.0
+                ],
+                [
+                    7.0,
+                    -4.0
+                ],
+                [
+                    3.0,
+                    -4.0
+                ]
+            ],
+            "solid": true,
+            "cover": "half",
+            "height_ft": 3.0
+        },
+        {
+            "id": "prisoner_post",
+            "name": "the post the prisoner is tied to",
+            "name_ru": "столб для пленника",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 15.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    14.5,
+                    -0.5
+                ],
+                [
+                    15.5,
+                    -0.5
+                ],
+                [
+                    15.5,
+                    0.5
+                ],
+                [
+                    14.5,
+                    0.5
+                ]
+            ],
+            "solid": true,
+            "height_ft": 7.0
+        },
+        {
+            "id": "cellar_hatch",
+            "name": "the cellar hatch",
+            "name_ru": "люк в подвал",
+            "kind": "door",
+            "position_ft": {
+                "x_ft": 15.0,
+                "y_ft": -10.0,
+                "z_ft": 0.0
+            },
+            "leads_to": "mill_cellar"
+        }
+    ],
+    "pictures": [
+        {
+            "file": "storeroom-snitt.jpg",
+            "time": "any",
+            "when": "snitt_yielded",
+            "people": [],
+            "shows": "Your prisoner sits by the open hatch, one wrist roped to a post, grinning; one eye is bigger than the other, and a scuffed belt bag hangs across his chest.",
+            "shows_ru": "Ваш пленник сидит у открытого люка, одно запястье привязано к столбу, и скалится; один глаз у него больше другого, через грудь висит потёртая бананка.",
+            "focus": {
+                "x": 0.47,
+                "y": 0.47
+            }
+        },
+        {
+            "file": "storeroom.jpg",
+            "time": "any",
+            "people": [],
+            "shows": "An empty storeroom white with flour: slit sacks, grain spilt from one, clawed prints across the boards, a broom by the door, and lamplight coming up the ladder through the open hatch.",
+            "shows_ru": "Пустая кладовая, вся в муке: вспоротые мешки, из одного просыпалось зерно, по доскам следы когтистых лап, у двери метла, а из открытого люка по лестнице поднимается свет лампы.",
+            "focus": {
+                "x": 0.57,
+                "y": 0.68
+            }
+        }
+    ],
+    "plans": []
+}
