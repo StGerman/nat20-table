@@ -47,8 +47,11 @@ export function worldPeople(dir: string, adventure: Adventure): Map<string, Pers
   const world = packWorld(dir, adventure);
   const file = world ? path.join(world, "npcs.json") : undefined;
   if (!file || !existsSync(file)) return new Map();
-  const people = (JSON.parse(readFileSync(file, "utf8")) as { npcs?: PersonRecord[] }).npcs ?? [];
-  return new Map(people.map((p) => [p.id, p]));
+  const people = (JSON.parse(readFileSync(file, "utf8")) as { npcs?: unknown }).npcs ?? [];
+  if (!Array.isArray(people) || people.some((p) => typeof p?.id !== "string" || typeof p?.name !== "string")) {
+    throw new Error(`${file}: npcs is not a list of records with an id and a name`);
+  }
+  return new Map((people as PersonRecord[]).map((p) => [p.id, p]));
 }
 
 /**

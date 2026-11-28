@@ -384,4 +384,27 @@ test("a Mill person comes from the world's record: names joined, an unknown pers
   } finally {
     faceless.close();
   }
+
+  // A portrait outside the folder, and a people file that does not parse, are reported, not thrown.
+  const outside = planted((_skeleton, pack) => {
+    cpSync(path.join(REPO, "worlds/wend"), path.join(pack, "worlds/wend"), { recursive: true });
+    const file = path.join(pack, "worlds/wend/npcs.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace('"portrait": "gritch.jpg"', '"portrait": "../map.json"'));
+  });
+  try {
+    const report = await checkPack(outside.pack);
+    assert.ok(report.problems.includes('person gritch\'s portrait "../map.json" is not a plain .jpg file name'), report.problems.join("\n"));
+  } finally {
+    outside.close();
+  }
+  const broken = planted((_skeleton, pack) => {
+    cpSync(path.join(REPO, "worlds/wend"), path.join(pack, "worlds/wend"), { recursive: true });
+    writeFileSync(path.join(pack, "worlds/wend/npcs.json"), '{"npcs": [],}');
+  });
+  try {
+    const report = await checkPack(broken.pack);
+    assert.ok(report.problems.some((p) => p.startsWith("the world's people file does not read")), report.problems.join("\n"));
+  } finally {
+    broken.close();
+  }
 });
