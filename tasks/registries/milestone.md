@@ -18,7 +18,8 @@ One record per person and one per place, and the page that shows them as a book.
 2. The Mac's wide window is an open book: the right page is the place's picture with its name in the system serif, and it turns with the reading.
 3. «Где все» is the nearer layer: a second page that slides over the story, with dots and a one-time hint. Under the lens lies the place's painted plan («План землемера», day or night, light or dark) or its drawn layout.
 4. Type and marks by decision 0098: Literata for everything the Narrator says, the system font for the table's controls, Lucide marks always beside a word, "Roll no. 11" on the page while `r11` stays in the log.
-5. The SwiftUI shell takes the page's colours: the page's accent instead of the system blue, the page's HP colours, a flat story background, glass that reads on dark.
+5. The party's map (MAP-40, design `docs/design/party-map-design.md`, decisions 0104 and 0106): «Карта» by a button and as the third page after «Где все», the Dead Man's pencil corrected in the company's ink.
+6. The SwiftUI shell takes the page's colours: the page's accent instead of the system blue, the page's HP colours, a flat story background, glass that reads on dark.
 
 Design: `docs/design/registries-and-picture-book-design.md`. Inputs: the type page [Fine Print Type](https://claude.ai/artifact/8ES1MCH37c58PVsex4rLRj), the design system [Fine Print](https://claude.ai/artifact/4JAabAo9XsvNAPPzVgKMsB), the scene style `/mnt/project-files/assets/generations/scene-style-v1/STYLE.md`, the plate picks `/mnt/project-files/assets/generations/scenes-v1/picks/`, the scene-map page https://claude.ai/artifact/GhBDV6JZMuER1TcHsLUtgN, and the half-built opener `/mnt/project-files/engine/picture-book/chapter-opener-2026-11-27.patch`.
 
@@ -29,7 +30,7 @@ Design: `docs/design/registries-and-picture-book-design.md`. Inputs: the type pa
 - The player fact "what we learned in this place": deferred again (design §9).
 - Printer's signs other than the drop cap (§, †, three dots): still proposed by decision 0098.
 - The 8 stock places for the living world (design §9.8).
-- Any change to the engine wire or the contract crate.
+- Any change to the engine wire or the contract crate, except one: 0104's margin notes in the world view, MAP-40's PR 1 (Stas put MAP-40 in this milestone, 2026-11-28).
 
 # Exit criterion
 
@@ -44,6 +45,7 @@ Each row names its lowest layer (decision 0080).
 7. After each Mill person's death (the deeds are written today), Scene 6 has its line for the dead and Scene 5 writes no `wenna_saved` beside `killed_wenna_thorne` (MAP-31): test, no model. The Narrator tells it plainly: a live run smaller than an exit run.
 8. Vera (fallback) reads the new lines: the title page of an unpainted place, the map hint, "roll no. 11", a person's card: a person.
 9. Scene-size live runs on one build, judge on: Scene 3 into 4 on both yard endings, a death into Scene 6; then Stas plays *The Silent Mill* Scene 1 to 6 on his iPhone on the same build: live runs smaller than an exit run, then a person. In place of 0043's all-AI full run, which sees no page and may roll neither a surrender nor a death (decision 0101).
+10. The party's map, MAP-40's rows (design §2): Rule 3 on the seat's map and its drawings, bases with nothing that can be hidden, no company line before the narration that tells its deed, every position fresh, the page's button and swipe: test, no model. The bridge stack on Stas's iPhone and Vera's read: a person. The Narrator tells the outcome before its line shows: inside row 9's live runs.
 
 # Tasks
 
@@ -57,7 +59,8 @@ Written 2026-11-28 after Stas accepted the design's §9 (card, "Да, все"), 
 6. CON-30 «Где все» as the second page (PR 6), on AGT-159
 7. CON-31 the shell's colours and the Mac's right page (PR 7), on CON-29
 8. MAP-31 the deaths, reading side (PR 8), beside them, after Zoya's board
-9. AGT-160 the exit runs, last
+9. MAP-40 the party's map (its own four PRs, design `party-map-design.md` §11), added by Stas 2026-11-28; its PR 4 on CON-28 and CON-30
+10. AGT-160 the exit runs, last
 
 CON-26 and CON-27 (moved in from Glass Table by decision 0099) close when MAP-38, MAP-39, AGT-159 and CON-29 take their open items.
 

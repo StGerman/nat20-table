@@ -16,6 +16,8 @@ Done means:
 - The lens draws over the place's painted plan for the time and theme where one exists (the green, the yard), else over the layout render.
 - A one-time hint, about 70 pt («Смахните влево — там карта: кто где стоит.», English first), gone after the first swipe or press on the dots (Stas 2026-11-28).
 - Names on the map stay hidden until the narration names the person.
+- The pager takes more than two pages: MAP-40's PR 4 adds «Карта» as the third, after «Где все» (Stas, 2026-11-28).
+- The hint no longer calls «Где все» a map, because «Карта» is now the party's map: its words go to Zoya and Vera before this PR.
 
 Check: the page by swipe and by dots, the hint once, the plan by time and theme, Reduce Motion: test, no model (Playwright WebKit). Vera on the hint: a person.
 
