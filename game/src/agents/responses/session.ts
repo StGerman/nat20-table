@@ -163,7 +163,7 @@ export class ResponsesSession implements TurnSession {
         turn.addCall(started, response, turnTracer() !== undefined);
         return response;
       }
-      if (!retryable(response.end) || attempt >= RETRY_DELAYS_MS.length) throw errorOf(this.config.agent, response.end);
+      if (!retryable(response.end) || attempt >= RETRY_DELAYS_MS.length) throw errorOf(this.config.agent, response.end, this.config.transport.signInFix);
       await sleep(RETRY_DELAYS_MS[attempt]!);
       if (signal.aborted) throw signal.reason;
     }

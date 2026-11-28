@@ -4,9 +4,9 @@
 /** The plan's usage limit was reached (decision 0036): the run stops cleanly, no retry. */
 export class UsageLimitReached extends Error {
   readonly resetsAt: number | undefined;
-  constructor(resetsAt: number | undefined) {
+  constructor(resetsAt: number | undefined, provider = "ChatGPT") {
     super(
-      `The ChatGPT plan's usage limit was reached${resetsAt ? `; it resets at ${new Date(resetsAt * 1000).toISOString()}` : ""}.`,
+      `The ${provider} plan's usage limit was reached${resetsAt ? `; it resets at ${new Date(resetsAt * 1000).toISOString()}` : ""}.`,
     );
     this.resetsAt = resetsAt;
   }

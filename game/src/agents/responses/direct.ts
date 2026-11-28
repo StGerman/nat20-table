@@ -24,6 +24,7 @@ export interface DirectOptions {
 }
 
 export class DirectTransport implements ResponsesTransport {
+  readonly signInFix = "Refresh the ChatGPT sign-in in NAT20_CHATGPT_TOKEN_FILE, then start the run again.";
   private readonly options: DirectOptions;
   private readonly fetch: typeof fetch;
   private refreshing: Promise<boolean> | undefined;
@@ -105,7 +106,13 @@ export class DirectTransport implements ResponsesTransport {
 
 /** The token file, refused when it is missing or has no access token (before the run, `directFromEnv`). */
 export function readTokenFile(file: string): TokenFile {
-  const kept = JSON.parse(readFileSync(file, "utf8")) as Partial<TokenFile>;
+  let kept: Partial<TokenFile>;
+  try {
+    kept = JSON.parse(readFileSync(file, "utf8")) as Partial<TokenFile>;
+  } catch (error) {
+    // Never the parser's own message: it quotes the start of the file, which can be a token.
+    throw new Error(`${file} ${(error as NodeJS.ErrnoException).code === "ENOENT" ? "does not exist" : "is not a JSON sign-in"}`);
+  }
   if (typeof kept.access_token !== "string" || kept.access_token === "") throw new Error(`${file} has no access_token`);
   return kept as TokenFile;
 }

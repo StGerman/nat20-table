@@ -43,8 +43,8 @@ export { reply, seatTool, setTurnTracer, turnTracer };
 export type { CallToolResult, Effort, ModelChoice, SeatTool, SessionConfig, TurnResult, TurnSession };
 
 /**
- * The Claude loop's own settings, beside the shared ones: only the narration judge and the
- * all-AI prompt check run on it (decision 0091); no seat at the table does (AGT-149).
+ * The Claude loop's own settings, beside the shared ones: only the narration judge runs on it
+ * (decision 0091); no seat at the table does (decision 0108).
  */
 export interface AgentConfig extends SessionConfig {
   /** Local plugin folders whose skills this session may load. */
@@ -394,7 +394,7 @@ export class AgentSession {
       }
       case "rate_limit_event":
         if (message.rate_limit_info.status === "rejected") {
-          this.fail(new UsageLimitReached(message.rate_limit_info.resetsAt));
+          this.fail(new UsageLimitReached(message.rate_limit_info.resetsAt, "Claude"));
         }
         return;
       case "assistant": {
