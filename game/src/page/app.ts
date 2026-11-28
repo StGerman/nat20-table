@@ -1,7 +1,8 @@
 // The Glass Table page (AGT-142, AGT-143, design §5.2): the story column as the content layer, and
 // over it the control layer in glass: the title, turn pill and tools on top («Рассказ | Где все»,
-// «Лист», «Люди»), the portrait rail on the left, the dock at the bottom (chips, the sheet of moves,
-// the capsule with health and the turn's budget), the roll stage over all. It
+// «Люди»), the portrait rail on the left, the dock at the bottom (chips, the sheet of moves, the
+// capsule with the hero's face in its health ring, which opens «Лист», and the turn's budget), the
+// roll stage over all. It
 // draws from the wire's data, not from the terminal's lines (Stas, 2026-11-21); every word it shows
 // is the host's or one of the page's labels in UI_WORDS. It talks to nothing but the seat wire.
 import { createElement as h, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -113,7 +114,8 @@ export function App({ view, send, settled, shell }: AppProps): ReactNode {
     if (intent.kind === "command" && intent.name === "sheet") wantSheet.current = true;
     return send(intent);
   };
-  // «Лист» asks the seat for a fresh sheet when the table waits on the human, as /sheet does.
+  // The hero's face (in the dock, and on the rail) opens «Лист» (Stas, 2026-11-28), and asks the seat
+  // for a fresh sheet when the table waits on the human, as /sheet does.
   const openSheet = () => {
     blurTyping();
     if (panel === "sheet") return setPanel(undefined);
@@ -154,14 +156,14 @@ export function App({ view, send, settled, shell }: AppProps): ReactNode {
     lens && looks ? h(Lens, { view, looks }) : h(Story, { view, open: setPerson, pop: setPop }),
     h("div", { className: "edge top", "aria-hidden": true }),
     h("div", { className: "edge bottom", "aria-hidden": true }),
-    h(Top, { view, panel, lens: lens && looks !== undefined, canLens: looks !== undefined, setLens: (on: boolean) => (blurTyping(), setLens(on)), openSheet, togglePeople: () => toggle("people") }),
+    h(Top, { view, panel, lens: lens && looks !== undefined, canLens: looks !== undefined, setLens: (on: boolean) => (blurTyping(), setLens(on)), togglePeople: () => toggle("people") }),
     h(Rail, { view, openSheet, lens: () => setLens(true) }),
     panel === "people" ? h(PeopleList, { view, open: setPerson, close: () => setPanel(undefined) }) : null,
     panel === "sheet" ? h(CharSheet, { view, finish, choose, close: () => setPanel(undefined) }) : null,
     person ? h(PersonCard, { key: person, view, id: person, close: () => setPerson(undefined) }) : null,
     view.overlay ? h(Overlay, { key: view.overlay.n, overlay: view.overlay, words: ui(view) }) : null,
     pop ? h(RollPop, { pop, rolls: view.rolls, close: () => setPop(undefined) }) : null,
-    h(DockView, { view, send: ask }),
+    h(DockView, { view, send: ask, sheet: { open: panel === "sheet", toggle: openSheet } }),
     view.stage ? h(Stage, { key: view.stage, roll: view.rolls[view.stage], finish, settled }) : null,
   );
 }
@@ -174,8 +176,8 @@ const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)"
 
 type Panel = "people" | "sheet";
 
-/** The title with where the story is, the turn pill, the «Рассказ | Где все» switch, «Лист» and «Люди». */
-function Top({ view, panel, lens, canLens, setLens, openSheet, togglePeople }: { view: PageView; panel?: Panel; lens: boolean; canLens: boolean; setLens(on: boolean): void; openSheet(): void; togglePeople(): void }): ReactNode {
+/** The title with where the story is, the turn pill, the «Рассказ | Где все» switch and «Люди». */
+function Top({ view, panel, lens, canLens, setLens, togglePeople }: { view: PageView; panel?: Panel; lens: boolean; canLens: boolean; setLens(on: boolean): void; togglePeople(): void }): ReactNode {
   const s = view.situation?.situation;
   const words = ui(view).panel;
   const mine = s?.mode === "combat" && s.turn === view.hello?.handle;
@@ -209,7 +211,6 @@ function Top({ view, panel, lens, canLens, setLens, openSheet, togglePeople }: {
       h(
         "div",
         { className: "tools glass" },
-        h("button", { type: "button", "data-test": "sheet", "aria-pressed": panel === "sheet", onClick: openSheet }, ui(view).page.sheet),
         h("button", { type: "button", "data-test": "people", "aria-pressed": panel === "people", onClick: togglePeople }, peopleWords(view).title),
       ),
     ),
@@ -589,7 +590,13 @@ function Overlay({ overlay, words, onClose }: { overlay: NonNullable<PageView["o
   );
 }
 
-function DockView({ view, send }: { view: PageView; send(intent: PlayerIntent): boolean }): ReactNode {
+/** «Лист» as the hero's face opens it: whether it is open, and the press. */
+interface SheetToggle {
+  open: boolean;
+  toggle(): void;
+}
+
+function DockView({ view, send, sheet }: { view: PageView; send(intent: PlayerIntent): boolean; sheet: SheetToggle }): ReactNode {
   const words = ui(view);
   const dock = view.dock;
   const [all, setAll] = useState(false);
@@ -635,7 +642,7 @@ function DockView({ view, send }: { view: PageView; send(intent: PlayerIntent): 
       { className: "dock-glass glass" },
       view.card ? h(CardDock, { key: view.card.card.text, view, card: view.card, send }) : null,
       sheetOpen ? h(Sheet, { view, dock, options, prompt, words, send, choose }) : null,
-      h(Bar, { view, send }),
+      h(Bar, { view, send, sheet }),
     ),
   );
 }
@@ -718,19 +725,19 @@ function Sheet({ view, dock, options, prompt, words, send, choose }: { view: Pag
   );
 }
 
-/** The capsule bar: the human's initial and health, the line they type in, and on a fight turn what is left of it. */
-function Bar({ view, send }: { view: PageView; send(intent: PlayerIntent): boolean }): ReactNode {
+/** The capsule bar: the human's face in its health ring, the line they type in, and on a fight turn what is left of it. */
+function Bar({ view, send, sheet }: { view: PageView; send(intent: PlayerIntent): boolean; sheet: SheetToggle }): ReactNode {
   const words = ui(view);
   const me = view.situation?.situation?.me;
   const handle = view.hello?.handle ?? "";
   const name = named(view, handle);
   const budget = view.dock.form === "moves" && view.dock.prompt.kind === "combat_turn" ? view.dock.options?.budget : undefined;
   // The story's last line says the run is over; the bar does not say it twice (the stop card is AGT-144).
-  if (view.dock.form === "ended") return h("div", { className: "dock-bar ended" }, h(HealthRing, { handle, name, me, words }), me ? h(Health, { me, words }) : null);
+  if (view.dock.form === "ended") return h("div", { className: "dock-bar ended" }, h(HealthRing, { handle, name, me, words, sheet }), me ? h(Health, { me, words }) : null);
   return h(
     "div",
     { className: "dock-bar" },
-    h(HealthRing, { handle, name, me, words }),
+    h(HealthRing, { handle, name, me, words, sheet }),
     me ? h(Health, { me, words }) : null,
     h(Capsule, { key: "ask" in view.dock ? view.dock.ask : "none", view, send }),
     budget
@@ -748,16 +755,26 @@ function Bar({ view, send }: { view: PageView; send(intent: PlayerIntent): boole
 /**
  * The human's face in a ring that is their Hit Points, as the Activity rings are (Stas, 2026-11-28): full
  * and green when whole, red at a quarter or less. On a phone the ring alone says it, and the number and
- * bar beside it give their room to the typing line; the number stays in the ring's label.
+ * bar beside it give their room to the typing line; the number stays in the ring's label. A press on
+ * the face opens «Лист», the sheet with what the hero carries (Stas, 2026-11-28): the top bar has no
+ * «Лист» of its own.
  */
-function HealthRing({ handle, name, me, words }: { handle: string; name: string; me: Situation["me"] | undefined; words: UiWords }): ReactNode {
-  if (!me) return h(Medal, { handle, name, className: "me" });
-  const share = Math.max(0, Math.min(1, me.hp / Math.max(1, me.hp_max)));
-  const low = me.hp_max > 0 && me.hp * 4 <= me.hp_max;
-  const label = `${words.page.health} ${words.page.hp(me.hp, me.hp_max)}`;
+function HealthRing({ handle, name, me, words, sheet }: { handle: string; name: string; me: Situation["me"] | undefined; words: UiWords; sheet: SheetToggle }): ReactNode {
+  const share = me ? Math.max(0, Math.min(1, me.hp / Math.max(1, me.hp_max))) : undefined;
+  const low = me !== undefined && me.hp_max > 0 && me.hp * 4 <= me.hp_max;
+  const label = [words.page.sheet, me ? `${words.page.health} ${words.page.hp(me.hp, me.hp_max)}` : undefined].filter(Boolean).join(" · ");
   return h(
-    "span",
-    { className: `hp-ring${low ? " low" : ""}`, style: { "--hp": String(share) }, role: "img", "aria-label": label, title: label, "data-test": "hp-ring" },
+    "button",
+    {
+      type: "button",
+      className: ["hp-ring", me ? undefined : "bare", low ? "low" : undefined].filter(Boolean).join(" "),
+      ...(share !== undefined ? { style: { "--hp": String(share) } } : {}),
+      "aria-label": label,
+      "aria-pressed": sheet.open,
+      title: label,
+      "data-test": "sheet",
+      onClick: sheet.toggle,
+    },
     h(Medal, { handle, name, className: "me" }),
   );
 }

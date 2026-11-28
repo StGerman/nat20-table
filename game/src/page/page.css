@@ -205,7 +205,8 @@ button { cursor: pointer; }
 
 .dock-bar { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 10px; }
 .dock-bar .ended { flex: 1; padding: 0 10px; font-weight: 600; }
-.hp-ring { position: relative; flex-shrink: 0; display: inline-grid; place-items: center; padding: 5px; border-radius: 50%; }
+.hp-ring { position: relative; flex-shrink: 0; display: inline-grid; place-items: center; padding: 5px; border: 0; background: none; border-radius: 50%; }
+.hp-ring.bare::before { display: none; }
 .hp-ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
   background: conic-gradient(var(--heal) calc(var(--hp, 1) * 360deg), var(--fill-2) 0);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));

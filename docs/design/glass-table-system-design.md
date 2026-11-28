@@ -144,9 +144,9 @@ A recorded `seat-wire.jsonl` replayed through it gives the exact screen at any `
 | Layer | Parts |
 |---|---|
 | Content | story column, place headings, speech rows, name tokens, roll tokens |
-| Control, top | title, turn pill, «Рассказ / Где все» switch, «Лист», «Люди» |
+| Control, top | title, turn pill, «Рассказ / Где все» switch, «Люди» |
 | Control, side | portrait rail, «Рядом» medallion |
-| Control, bottom | the dock: input capsule, chips, sheet of moves, waiting pill, card, moment |
+| Control, bottom | the dock: the hero's face in its health ring (opens «Лист», Stas 2026-11-28), input capsule, chips, sheet of moves, waiting pill, card, moment |
 | Over | roll stage, popovers, inspectors, lenses |
 | Shell | menu bar with a command and a key for every dock action |
 
