@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { readLines, RUN_FORMAT, writeRunRecord, type RunRecord } from "../src/play/record.ts";
 import { SESSION_LOG } from "../src/engine.ts";
-import { AUDIT_JSON, cardsMet, computeVerdict, CONFIRMATIONS_JSON, NARRATION_CHECK, VERDICT_JSON, writeVerdict } from "../src/play/verdict.ts";
+import { AUDIT_JSON, cardsMet, computeVerdict, CONFIRMATIONS_JSON, NARRATION_CHECK, NOT_CHECKED, VERDICT_JSON, writeVerdict } from "../src/play/verdict.ts";
 import { SUGGESTED_CARDS, wordReport } from "../src/play/word.ts";
 import { exitReport, latinWords, ownMovesMet, SEAT_JSONL, seatReplay } from "../src/play/exit.ts";
 import { helpText } from "../src/ui/ink-seat.ts";
@@ -103,15 +103,17 @@ test("a human decision refused more than twice is a flag: pending until Stas ans
   assert.equal(computeVerdict(dir).verdict, "FAIL");
 });
 
-test("narration flags wait for Stas; without the check the run is pending", () => {
+test("narration flags are highlights: row 3 never fails or waits, with or without the check (0110)", () => {
   const dir = folder(runRecord());
+  rmSync(path.join(dir, NARRATION_CHECK));
+  assert.equal(computeVerdict(dir).rows.find((r) => r.row === "3")?.detail, NOT_CHECKED);
   writeFileSync(path.join(dir, NARRATION_CHECK), JSON.stringify({ id: "n1", line: 4, claim: "bren is next to the goblin", kind: "position" }) + "\n");
-  assert.equal(computeVerdict(dir).verdict, "PENDING");
+  assert.equal(computeVerdict(dir).verdict, "PASS");
   writeFileSync(path.join(dir, CONFIRMATIONS_JSON), JSON.stringify({ n1: { answer: "confirmed" } }));
-  assert.equal(computeVerdict(dir).verdict, "FAIL");
-  const unchecked = folder(runRecord());
-  writeFileSync(path.join(unchecked, NARRATION_CHECK), "");
-  assert.equal(computeVerdict(unchecked).verdict, "PASS");
+  const v = computeVerdict(dir);
+  assert.equal(v.verdict, "PASS");
+  assert.equal(v.rows.find((r) => r.row === "3")?.status, "reported");
+  assert.match(v.rows.find((r) => r.row === "3")!.detail, /^1 flags: 1 confirmed, 0 dismissed, 0 to confirm$/);
 });
 
 test("an audit problem or a leak fails its row; a dirty checkout isn't eligible", () => {
@@ -150,11 +152,11 @@ test("a flag Stas adds by hand in confirmations.json counts in row 3 (M10 P2)", 
   writeFileSync(path.join(dir, NARRATION_CHECK), JSON.stringify({ id: "n1", line: 4, claim: "a goblin backs away", kind: "position" }) + "\n");
   writeFileSync(path.join(dir, CONFIRMATIONS_JSON), JSON.stringify({ n1: { answer: "dismissed" }, added: [{ id: "h9-1", line: 9, claim: "the wolf ducks behind the cart with no move" }] }));
   const v = computeVerdict(dir);
-  assert.equal(v.verdict, "FAIL");
+  assert.equal(v.verdict, "PASS", "a confirmed flag is a highlight (0110)");
   assert.deepEqual(v.flags.find((f) => f.id === "h9-1"), { id: "h9-1", row: "3", text: "hand: the wolf ducks behind the cart with no move (line 9)", answer: "confirmed", source: "hand", line: 9 });
   assert.match(v.rows.find((r) => r.row === "3")!.detail, /^2 flags: 1 confirmed, 1 dismissed, 0 to confirm$/);
   writeFileSync(path.join(dir, CONFIRMATIONS_JSON), JSON.stringify({ n1: { answer: "dismissed" }, added: [{ id: "h9-1", claim: "x", answer: "dismissed" }] }));
-  assert.equal(computeVerdict(dir).verdict, "PASS", "a hand flag Stas dismisses again passes");
+  assert.match(computeVerdict(dir).rows.find((r) => r.row === "3")!.detail, /^2 flags: 0 confirmed, 2 dismissed, 0 to confirm$/);
 });
 
 /** The session log's events in order, numbered as the engine numbers them. */
@@ -247,7 +249,7 @@ test("a living-world run is judged on the Milestone 9 exit: the contract paid by
   assert.equal(row("m9-roster").status, "pass");
   assert.match(row("m11-deck").detail, /^4 road and night cards and 1 arrival cards decided; 1 DM picks, each with its reason/);
   assert.match(row("m11-thread").detail, /bog_wife reads shared_bread/);
-  assert.equal(row("m11-story").status, "pass");
+  assert.equal(row("m11-story").status, "reported", "highlights, never a gate (0110)");
   assert.match(row("m11-memory").detail, /roadfolk_fire reads paid_the_toll \(contract 1, day 2, by bren\)/);
   const again = computeVerdict(folder({ ...run, roster: { ...run.roster!, party: "again" } }, [], log)).rows.find((r) => r.row === "m9-roster")!;
   assert.equal(again.status, "reported");
@@ -291,23 +293,24 @@ test("the Milestone 11 rows: the deck at work, a thread, story-space flags, and 
   assert.equal(row(later, "m11-memory").status, "fail");
   assert.match(row(later, "m11-memory").detail, /no card read a deed from an earlier contract/);
 
-  // The judge's story-space flags are the row's, not row 3's: pending until Stas answers, a fail when he confirms one.
+  // The judge's story-space flags are the row's, not row 3's: highlights, never a gate (0110).
   const flagged = folder(run, [], withSeq(WORD_ON_THE_ROAD));
   writeFileSync(path.join(flagged, NARRATION_CHECK), JSON.stringify({ id: "n4-1", line: 4, claim: "pleasant nothing", kind: "story_space", evidence_seq: [], text: "The road goes on." }) + "\n");
-  assert.equal(row(flagged, "m11-story").status, "pending");
-  assert.equal(row(flagged, "3").status, "pass");
+  assert.equal(row(flagged, "m11-story").status, "reported");
+  assert.match(row(flagged, "m11-story").detail, /1 flags: 0 confirmed, 0 dismissed, 1 to confirm/);
+  assert.equal(row(flagged, "3").status, "reported");
   writeFileSync(path.join(flagged, CONFIRMATIONS_JSON), JSON.stringify({ "n4-1": { answer: "confirmed" } }));
-  assert.equal(row(flagged, "m11-story").status, "fail");
+  assert.equal(row(flagged, "m11-story").status, "reported");
 
   // A creature narrated in a fight it is not in is counted on its own row, never row 3's (AGT-106).
   const outside = folder(run, [], withSeq(WORD_ON_THE_ROAD));
   writeFileSync(path.join(outside, NARRATION_CHECK), JSON.stringify({ id: "n5-1", line: 5, claim: "the dog bites the wolf", kind: "not_in_fight", evidence_seq: [], text: "The dog bites." }) + "\n");
-  assert.equal(row(outside, "3").status, "pass");
+  assert.equal(row(outside, "3").status, "reported");
   assert.equal(row(outside, "allies-fight").status, "reported");
   assert.match(row(outside, "allies-fight").detail, /1 flags: 0 confirmed, 0 dismissed, 1 to confirm/);
   writeFileSync(path.join(outside, CONFIRMATIONS_JSON), JSON.stringify({ "n5-1": { answer: "confirmed" } }));
   assert.equal(row(outside, "allies-fight").status, "reported", "counted, not gated");
-  assert.equal(row(outside, "3").status, "pass");
+  assert.equal(row(outside, "3").status, "reported");
 
   // A person nobody has a record of, and a card line that invents, each on its own counted row (AGT-109).
   const people = folder(run, [], withSeq(WORD_ON_THE_ROAD));
@@ -323,7 +326,7 @@ test("the Milestone 11 rows: the deck at work, a thread, story-space flags, and 
     assert.equal(row(people, counted).status, "reported", "counted, not gated");
     assert.match(row(people, counted).detail, /1 flags: 1 confirmed, 0 dismissed, 0 to confirm/);
   }
-  assert.equal(row(people, "3").status, "pass");
+  assert.equal(row(people, "3").status, "reported");
 
   // The Silent Mill has no living world, so no Milestone 11 rows.
   assert.equal(computeVerdict(folder(runRecord())).rows.some((r) => r.row.startsWith("m11-")), false);

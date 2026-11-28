@@ -151,15 +151,24 @@ function auditRows(audit: { passed: boolean; output: string } | undefined): Verd
   ];
 }
 
-/** Row 3: the narration check's flags (AGT-9), each confirmed or dismissed by Stas. */
+/**
+ * Row 3: the narration check's flags (AGT-9), highlights for Stas and never a gate (decision 0110):
+ * Dina's `/dina check` writes them after the run, and Stas may confirm or dismiss each.
+ */
 function narrationRow(dir: string, flags: Flag[]): VerdictRow {
-  const title = "No narration contradicts engine state or inventory";
-  if (!existsSync(path.join(dir, NARRATION_CHECK))) return { row: "3", title, status: "pending", detail: "the narration check hasn't run" };
-  const mine = flags.filter((f) => f.row === "3");
+  const title = "No narration contradicts engine state or inventory (highlights, not gated)";
+  if (!existsSync(path.join(dir, NARRATION_CHECK))) return { row: "3", title, status: "reported", detail: NOT_CHECKED };
+  return { row: "3", title, status: "reported", detail: flagCount(flags.filter((f) => f.row === "3")) };
+}
+
+/** What a judged row says before Dina has read the run. */
+export const NOT_CHECKED = "not checked yet: /dina check <run>";
+
+/** A row's flags as counts of Stas's answers. */
+function flagCount(mine: Flag[]): string {
   const confirmed = mine.filter((f) => f.answer === "confirmed").length;
   const open = mine.filter((f) => !f.answer).length;
-  const detail = `${mine.length} flags: ${confirmed} confirmed, ${mine.length - confirmed - open} dismissed, ${open} to confirm`;
-  return { row: "3", title, status: confirmed > 0 ? "fail" : open > 0 ? "pending" : "pass", detail };
+  return `${mine.length} flags: ${confirmed} confirmed, ${mine.length - confirmed - open} dismissed, ${open} to confirm`;
 }
 
 /** The judge's kinds that are counted, not gated ("Allies in fights" §6.4): the row each counts on, and its title. */
@@ -174,11 +183,8 @@ const COUNTED: Record<string, { row: string; title: string }> = {
 
 /** One counted row: its flags, Stas's answers, and never a fail. */
 function countedRow(dir: string, flags: Flag[], { row, title }: { row: string; title: string }): VerdictRow {
-  if (!existsSync(path.join(dir, NARRATION_CHECK))) return { row, title, status: "reported", detail: "the narration check hasn't run" };
-  const mine = flags.filter((f) => f.row === row);
-  const confirmed = mine.filter((f) => f.answer === "confirmed").length;
-  const open = mine.filter((f) => !f.answer).length;
-  return { row, title, status: "reported", detail: `${mine.length} flags: ${confirmed} confirmed, ${mine.length - confirmed - open} dismissed, ${open} to confirm` };
+  if (!existsSync(path.join(dir, NARRATION_CHECK))) return { row, title, status: "reported", detail: NOT_CHECKED };
+  return { row, title, status: "reported", detail: flagCount(flags.filter((f) => f.row === row)) };
 }
 
 /**
@@ -395,17 +401,13 @@ export function wordRows(run: RunRecord, log: Event[], flags: Flag[], judged: bo
     detail: `${done.length} deeds written${done.length > 0 ? ` (${done.map((d) => d.deed).join(", ")})` : ""}; ${paid.length > 0 ? paid.join("; ") : "no later card read one"}`,
   };
 
-  const mine = flags.filter((f) => f.row === "m11-story");
-  const confirmed = mine.filter((f) => f.answer === "confirmed").length;
-  const open = mine.filter((f) => !f.answer).length;
-  const story: VerdictRow = !judged
-    ? { row: "m11-story", title: "Story-space: no pleasant nothing that Stas confirms", status: "pending", detail: "the narration check hasn't run" }
-    : {
-        row: "m11-story",
-        title: "Story-space: no pleasant nothing that Stas confirms",
-        status: confirmed > 0 ? "fail" : open > 0 ? "pending" : "pass",
-        detail: `${mine.length} flags: ${confirmed} confirmed, ${mine.length - confirmed - open} dismissed, ${open} to confirm`,
-      };
+  // The judge's story-space flags: highlights, never a gate (decision 0110).
+  const story: VerdictRow = {
+    row: "m11-story",
+    title: "Story-space: no pleasant nothing (highlights, not gated)",
+    status: "reported",
+    detail: judged ? flagCount(flags.filter((f) => f.row === "m11-story")) : NOT_CHECKED,
+  };
 
   // The world remembers: a card reads a deed this run did not write, so an earlier contract did.
   const remembered = cards.flatMap((c) => c.reads.filter((d) => !done.some((x) => x.deed === d.deed)).map((d) => `${c.card} reads ${d.deed} (contract ${d.contract}, day ${d.day}${d.by.length > 0 ? `, by ${d.by.join(", ")}` : ""})`));

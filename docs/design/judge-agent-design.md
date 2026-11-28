@@ -58,7 +58,7 @@ Why the gate goes, from `nat20-runs`: all 6 flags Stas ever confirmed came on 10
 
 ## 5. How she runs
 
-One command: `/dina check <run>`. `.claude/agents/dina.md` (`model: haiku`) plus `.claude/skills/dina/` with one reference, `rules.md`: today's `JUDGE_PROMPT`, story-space, card and carried-question texts, moved verbatim from `judge.ts`, so one copy exists.
+One command: `/dina check <run>`. `.claude/agents/dina.md` (`model: haiku`) plus `.claude/skills/dina/SKILL.md`. The rules (`JUDGE_PROMPT`, story-space, card and carried-question texts) stay in `judge.ts` and are written at the top of `narration-batches.md`, so one copy exists and the story-space line already names the run's human.
 
 1. Run end keeps audit, leak scan and digest, all model-free, and writes no check.
 2. `npm run audit:narration -- <run> --batches` writes `narration-batches.md`: the batches, card pairs and the carried question, exactly as `judge.ts` builds them.
