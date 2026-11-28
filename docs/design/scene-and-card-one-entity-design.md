@@ -13,7 +13,7 @@ Goals, from the ask:
 
 ## 1. Summary
 
-The full merge changes nothing a player sees. The pictures change what a player sees, and AGT-159 already ships them: a card shows the picture of the place it is met in, where that place has a picture that fits. Today none of the wagon packs' places does. Highsteads, Saltmouth and the road have no pictures, and the green's two show people that the wagon packs' Wendford scene does not stand there. Under the full merge the player sees the same page, the same choices and the same rolls, on a new schema, a new loader, a breaking contract line, 64 migrated files and a full exit pair on two packs. Two things a merge would seem to bring could be retold the next day. One is a card choice that leads into a place you can walk around in. The other is a card that waits while the party looks around first. Neither needs one format. Each is one mechanism on today's files, and each should wait for the first milestone whose content needs it.
+The full merge changes nothing a player sees. The pictures change what a player sees, and AGT-159 (still open) is planned to bring them: once it lands, a card shows the picture of the place it is met in, where that place has a picture that fits. Today none of the wagon packs' places does. Highsteads, Saltmouth and the road have no pictures, and the green's two show people that the wagon packs' Wendford scene does not stand there. Under the full merge the player sees the same page, the same choices and the same rolls, on a new schema, a new loader, a breaking contract line, 64 migrated files and a full exit pair on two packs. Two things a merge would seem to bring could be retold the next day. One is a card choice that leads into a place you can walk around in. The other is a card that waits while the party looks around first. Neither needs one format. Each is one mechanism on today's files, and each should wait for the first milestone whose content needs it.
 
 The moment a player would retell, if those two mechanisms are ever built: "We wouldn't pay the toll men, so we went up the beck to ford it, and found the shepherd's drowned sheep in the reeds. We spent a whole evening there." The full merge makes no such moment.
 
@@ -29,7 +29,7 @@ Checked against main a4396ee. Five differences were given with the ask, and two 
 | A person has one record (names, look, portrait) | skeleton `npcs[].person`, scene creature `npc` | `cast`, `tells`, a fight's `npc` | MAP-38 |
 | A deed has one book | a check's `remember`, a fight's `on_end`, `killed_<npc>` (API-57) | a choice's `remember`, `killed_<npc>`, `own_move_<card>` | M13 (0075): Wendford's arrival cards read the Mill's scene deeds |
 | The engine rolls every check | `request_check` on a scene check | a choice's `check` effect | Rule 4 |
-| A picture by place, time, deeds, people | the place's `pictures` | the same shape and the same pick | AGT-159 (Stas, 2026-11-28) |
+| A picture by place, time, deeds, people | the place's `pictures` | the same shape and the same pick | planned in AGT-159, open (Stas, 2026-11-28) |
 
 The rest of the corrections:
 
@@ -98,7 +98,7 @@ The contract defines the moment. The engine reads one kind of file. `load_scene`
 
 ### C. No merge: the place, the people, the deed book and the pictures are shared (taken for pictures)
 
-The registries milestone shares the place and the people records. M13 shares the deed book. AGT-159 shares the picture. Optionally, one docs PR adds a section to `scenarios/README.md`, "A scene and its cards". It is one table: the facts both share (place, people, deeds, pictures), the field name each uses, and the three real differences of §2.2.
+The registries milestone shares the place and the people records. M13 shares the deed book. AGT-159, once it lands, shares the picture. Optionally, one docs PR adds a section to `scenarios/README.md`, "A scene and its cards". It is one table: the facts both share (place, people, deeds, pictures), the field name each uses, and the three real differences of §2.2.
 - Pro: costs nothing beyond what Stas already chose. On the page a card and a scene already read as one book: a picture in the line, a chapter for a new place.
 - Pro: a new author learns one model, "a scene is where you are, a card is what you meet there", and the 50 cards already fit it.
 - Con: Stas still edits two kinds of file.
