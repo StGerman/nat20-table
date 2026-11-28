@@ -64,14 +64,23 @@ export class RelayHub {
   private readonly options: RelayHubOptions;
   private relay: WebSocket | undefined;
   private next = 0;
+  /** Turns whose clocks stop while no relay is here (CON-36). */
+  private readonly watchers = new Set<(held: boolean) => void>();
 
   constructor(options: RelayHubOptions = {}) {
     this.options = options;
   }
 
-  /** The transport `ResponsesSession` posts through. */
+  /** The transport `ResponsesSession` posts through; calls are held while no relay is here. */
   transport(): ResponsesTransport {
-    return { post: (body, signal) => this.call(body, signal) };
+    return {
+      post: (body, signal) => this.call(body, signal),
+      watch: (listener) => {
+        this.watchers.add(listener);
+        listener(this.relay === undefined);
+        return () => void this.watchers.delete(listener);
+      },
+    };
   }
 
   /** Whether a relay is here and said a good `hello`. */
@@ -153,6 +162,7 @@ export class RelayHub {
       if (ws !== this.relay) return;
       this.relay = undefined;
       // Nothing fails and no timer runs out: the calls wait for the next relay.
+      for (const watcher of this.watchers) watcher(true);
       if (this.calls.size > 0) this.options.onState?.("waiting");
     });
   }
@@ -165,6 +175,7 @@ export class RelayHub {
     this.send({ type: "welcome" });
     this.options.onState?.("ready");
     for (const [id, call] of this.calls) this.dispatch(id, call);
+    for (const watcher of this.watchers) watcher(false);
   }
 
   private send(message: TableMessage): void {

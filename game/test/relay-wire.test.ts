@@ -10,6 +10,7 @@ import { test } from "node:test";
 import WebSocket from "ws";
 import { z } from "zod";
 import { ResponsesSession } from "../src/agents/responses/session.ts";
+import { TurnTimeout } from "../src/errors.ts";
 import type { ScriptedAnswer } from "../src/agents/responses/transport.ts";
 import { reply, seatTool } from "../src/agents/sdk-session.ts";
 import { listenTable, tableLink, type TableListener } from "../src/play/listener.ts";
@@ -74,9 +75,19 @@ const tools = [
 ];
 const scene = (_b: Record<string, unknown>, n: number) => (n === 1 ? answer([{ call: "roll_check", args: { who: "bren", skill: "athletics" } }]) : n === 2 ? answer([{ call: "narrate", args: { text: "Брен перелез." } }]) : answer([{ text: "Готово." }]));
 
-function narrator(hub: RelayHub): ResponsesSession {
-  return new ResponsesSession({ agent: "dm", choice: { model: "gpt-6.1-terra", effort: "medium" }, systemPrompt: "Narrator.", tools, transport: hub.transport(), sleep: async () => undefined });
+function narrator(hub: RelayHub, turnTimeoutMs?: number): ResponsesSession {
+  return new ResponsesSession({
+    agent: "dm",
+    choice: { model: "gpt-6.1-terra", effort: "medium" },
+    systemPrompt: "Narrator.",
+    tools,
+    transport: hub.transport(),
+    sleep: async () => undefined,
+    ...(turnTimeoutMs ? { turnTimeoutMs } : {}),
+  });
 }
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const relayUrl = (listener: TableListener, token: string) => `ws://127.0.0.1:${listener.port}/relay?relay=${token}`;
 
@@ -162,4 +173,37 @@ test("the app's link carries the relay token apart from the seat's, and the page
   const link = new URL(tableLink("192.168.1.5", 5000, "seat", "relay"));
   assert.equal(link.searchParams.get("token"), "seat");
   assert.equal(link.searchParams.get("relay"), "relay");
+});
+
+test("a locked phone is a pause, not a timeout: a turn waits past its limit while no relay is here, then completes (CON-36)", async () => {
+  const { hub, listener } = await table();
+  try {
+    const pending = narrator(hub, 50).turn("Bren climbs.", "summary");
+    await pause(200);
+    const device = new Device(scene);
+    await device.connect(relayUrl(listener, hub.token));
+    assert.equal((await pending).final, "Готово.");
+  } finally {
+    hub.close();
+    await listener.close();
+  }
+});
+
+test("the limit starts over when the phone is back, and still holds while it is here (CON-36)", async () => {
+  const { hub, listener } = await table();
+  const first = new Device(() => "hold");
+  try {
+    await first.connect(relayUrl(listener, hub.token));
+    const pending = narrator(hub, 120).turn("Bren climbs.", "summary");
+    await pause(80);
+    first.ws?.terminate();
+    await pause(300);
+    const second = new Device(() => "hold");
+    await second.connect(relayUrl(listener, hub.token));
+    await assert.rejects(pending, TurnTimeout, "a model that never answers still times out");
+    assert.equal(second.calls.length, 1, "the call went out again before the limit ran out");
+  } finally {
+    hub.close();
+    await listener.close();
+  }
 });
