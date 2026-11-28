@@ -57,7 +57,7 @@ function campaignMill(world: Record<string, unknown>, edit: (skeleton: Adventure
     edit(skeleton);
     // The Wend place NPCs stand by the wagon: every scene a place loads has that anchor, here a spot of the scene's own (MAP-39).
     for (const scene of ["s1_village_green", "s2_mill_road"]) {
-      const spot = { id: "by_the_wagon", name: "by the wagon", position_ft: { x_ft: 0, y_ft: 5, z_ft: 0 } };
+      const spot = { id: "by_the_wagon", name: "by the wagon", position_ft: { x_ft: -10, y_ft: -10, z_ft: 0 } };
       const entry = skeleton.scenes.find((s) => s.id === scene)!;
       (entry.spots ??= []).push(spot);
       const file = path.join(pack, "scenes", `${scene}.json`);
