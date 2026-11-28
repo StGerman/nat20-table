@@ -176,7 +176,7 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
       if (craft === "skills") throw new Error("--craft skills needs the Claude loop: the Responses loop has no skills.");
       const claude = (["dm-model", "player-model", "suggest-model", "describe-model"] as const).filter((flag) => !responsesModel(flags[flag]));
       if (claude.length > 0) throw new Error(`--loop responses posts to /v1/responses: ${claude.map((flag) => `--${flag} ${flags[flag]}`).join(", ")} is not a ChatGPT model.`);
-      if (relay && !flags["seat-lan"]) throw new Error("--transport relay needs the phone at the table: --seat web --seat-lan.");
+      if (relay && (!flags["seat-lan"] || flags.seat !== "web" || !party.human)) throw new Error("--transport relay needs the phone at the table: --seat web --seat-lan, with a human in the party.");
       if (!relay && flags["seat-lan"]) throw new Error("--transport direct is for benches on this Mac: with a phone at the table, the phone carries the calls (--transport relay).");
       return sessionOpener(flags.loop as Loop, relay ? () => relay.transport() : directFromEnv());
     } catch (error) {
@@ -310,25 +310,31 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
               process.exit(2);
             });
             pageHost = { origin: listener.origins[0]!, close: () => listener.close() };
-            const seat = new WebSeat(party.human!, { runDir, run: path.basename(runDir), language, names: seatNames, title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, party: everyone, record: drawnTo, onQuit: () => quit(), origins: listener.origins });
+            const seat = new WebSeat(party.human!, { runDir, run: path.basename(runDir), language, names: seatNames, title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, party: everyone, record: drawnTo, onQuit: () => quit(), origins: listener.origins, sameHost: true });
             listener.route(DEFAULT_ROUTE, (req, socket, head) => seat.upgrade(req, socket, head));
             if (relay) {
               listener.route("/relay", (req, socket, head) => relay.upgrade(req, socket, head));
               const words = UI_WORDS[language];
-              // The waiting line goes when the phone is back; any other busy line is the table's own.
-              let waiting = false;
+              // The phone's line stands over the table's own busy line, which comes back when the phone does.
+              let covered: { line: string | undefined } | undefined;
               relayState = (state) => {
-                if (state === "ready" && !waiting) return;
-                waiting = state !== "ready";
-                seat.busy(state === "waiting" ? words.waitingForPhone : state === "signed_out" ? words.phoneSignedOut : undefined);
+                if (state === "ready") {
+                  if (covered) seat.busy(covered.line);
+                  covered = undefined;
+                  return;
+                }
+                covered ??= { line: seat.busyLine };
+                seat.busy(state === "waiting" ? words.waitingForPhone : words.phoneSignedOut);
               };
+              // A call made before the seat listened (the casting's) already waits.
+              if (relay.state && relay.state !== "ready") relayState(relay.state);
             }
             const addresses = lanAddresses();
             const links = (addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => tableLink(address, listener.port, seat.token, relay?.token));
             const copied = copyToClipboard(links[0]!);
             console.log(`The table waits for the phone. Open this link on the iPhone${copied ? " (it is on this Mac's clipboard: paste it in Fine Print)" : ""}${links.length > 1 ? ", one per network this Mac is on" : ""}:
 ${links.join("\n")}
-The old app (shell/): ${addresses.map((address) => `ws://${address}:${listener.port}/?token=${seat.token}`).join(" ")}
+The old app (shell/): ${(addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => `ws://${address}:${listener.port}/?token=${seat.token}`).join(" ")}
 In the simulator on this Mac: ${tableLink("127.0.0.1", listener.port, seat.token, relay?.token)}
 Anyone on this network who has the link can sit at this table until the run ends.
 Ctrl+C here stops the run after the decision in flight.`);

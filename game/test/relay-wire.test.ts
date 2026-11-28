@@ -163,3 +163,10 @@ test("the app's link carries the relay token apart from the seat's, and the page
   assert.equal(link.searchParams.get("token"), "seat");
   assert.equal(link.searchParams.get("relay"), "relay");
 });
+
+test("a closed hub takes no call: the call ends at once with no answer", async () => {
+  const hub = new RelayHub();
+  hub.close();
+  const call = hub.transport().post({}, new AbortController().signal);
+  assert.deepEqual(await call.done, { status: 0 });
+});

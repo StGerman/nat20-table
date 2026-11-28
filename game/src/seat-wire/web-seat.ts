@@ -55,6 +55,8 @@ export interface WebSeatOptions {
    * that network unencrypted, so a caller that widens this allows no origin at all (`origins: []`).
    */
   host?: string;
+  /** Also lets in a page whose origin is the host the request came to: the listener serves the page itself (CON-34). */
+  sameHost?: boolean;
 }
 
 interface OpenAsk {
@@ -136,7 +138,9 @@ export class WebSeat implements Seat {
   private admits(req: IncomingMessage, origin: string): boolean {
     const origins = this.options.origins ?? SHELL_ORIGINS;
     const token = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("token") ?? "";
-    const allowed = !origin || origins.includes(origin);
+    // A page the table's own listener served, by whatever name it was reached (a `.local` name, a new address).
+    const ownPage = this.options.sameHost === true && origin === `http://${req.headers.host ?? ""}`;
+    const allowed = !origin || ownPage || origins.includes(origin);
     return allowed && sameToken(token, this.token);
   }
 
@@ -171,6 +175,11 @@ export class WebSeat implements Seat {
       this.open = { id, prompt, resolve };
       this.emit({ type: "ask", id, prompt });
     });
+  }
+
+  /** The busy line the window shows now, if any. */
+  get busyLine(): string | undefined {
+    return this.last.busy;
   }
 
   busy(on: string | undefined): void {

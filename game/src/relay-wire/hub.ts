@@ -63,6 +63,7 @@ export class RelayHub {
   private readonly server = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   private readonly options: RelayHubOptions;
   private relay: WebSocket | undefined;
+  private closed = false;
   private next = 0;
 
   constructor(options: RelayHubOptions = {}) {
@@ -79,6 +80,12 @@ export class RelayHub {
     return this.relay !== undefined;
   }
 
+  /** What the table waits on now, for a seat that starts listening late: nothing, or the phone. */
+  get state(): RelayState | undefined {
+    if (this.ready) return "ready";
+    return this.calls.size > 0 ? "waiting" : undefined;
+  }
+
   /**
    * Takes an upgrade on `/relay` (Rule 3, structural): only with the relay token, and only from a
    * program that sends no `Origin` (every browser WebSocket sends one), so the page can never be a relay.
@@ -93,6 +100,7 @@ export class RelayHub {
   }
 
   close(): void {
+    this.closed = true;
     for (const call of this.calls.values()) call.finish({ status: 0 });
     this.calls.clear();
     this.relay?.close();
@@ -111,13 +119,19 @@ export class RelayHub {
       resolveDone(end);
     };
     const call: Call = { body, sink, sent: false, finish };
-    this.calls.set(id, call);
-    signal.addEventListener("abort", () => {
+    const abort = () => {
       if (!this.calls.has(id)) return;
-      this.send({ type: "cancel", id });
+      if (call.sent) this.send({ type: "cancel", id });
       call.finish({ status: 0 });
-    }, { once: true });
-    if (signal.aborted) call.finish({ status: 0 });
+    };
+    call.finish = (end) => {
+      signal.removeEventListener("abort", abort);
+      finish(end);
+    };
+    this.calls.set(id, call);
+    signal.addEventListener("abort", abort, { once: true });
+    // A closed hub takes no call: no relay can ever come.
+    if (signal.aborted || this.closed) call.finish({ status: 0 });
     else if (this.relay) this.dispatch(id, call);
     else this.options.onState?.("waiting");
     return { events: sink.read(), done };
