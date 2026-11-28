@@ -206,9 +206,32 @@ test("the limit starts over when the phone is back, and still holds while it is 
     hub.close();
     await listener.close();
   }
+});
+
 test("a closed hub takes no call: the call ends at once with no answer", async () => {
   const hub = new RelayHub();
   hub.close();
   const call = hub.transport().post({}, new AbortController().signal);
   assert.deepEqual(await call.done, { status: 0 });
+});
+
+test("a phone signed out holds the calls with the clock stopped; its hello after a sign-in sends them again (CON-36)", async () => {
+  const { hub, listener, states } = await table();
+  let signedIn = false;
+  const device = new Device((body, n) => (signedIn ? scene(body, n - 1) : "hold"));
+  try {
+    await device.connect(relayUrl(listener, hub.token));
+    const pending = narrator(hub, 50).turn("Bren climbs.", "summary");
+    while (device.calls.length === 0) await pause(5);
+    device.ws?.send(JSON.stringify({ type: "signed_out" }));
+    await pause(200);
+    signedIn = true;
+    device.ws?.send(JSON.stringify({ type: "hello", wire: RELAY_VERSION, hash: RELAY_HASH }));
+    assert.equal((await pending).final, "Готово.", "the turn waited past its limit while signed out");
+    assert.equal(device.calls[1]!.id, device.calls[0]!.id, "the held call went out again");
+    assert.deepEqual(states, ["ready", "signed_out", "ready"]);
+  } finally {
+    hub.close();
+    await listener.close();
+  }
 });
