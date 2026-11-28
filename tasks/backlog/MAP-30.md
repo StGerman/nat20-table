@@ -5,7 +5,7 @@ title: "Fair in Wend's prose agrees with its four days: no night at Wendford"
 pri: P1
 dest: Ours
 size: XS
-state: todo
+state: partial
 area: "7. Maps and scenario (E7)"
 ---
 
@@ -20,4 +20,4 @@ No agent sees `day_limit`: it only ends the run (`game/src/table/loop.ts`). The 
 
 ## Status
 
-todo. Filed 2026-11-20 by Stas's ask («заводи баг и приоритезирую его через Яна в следующую итерацию»); after the tech talk, since the stage tag `play-2026-12-02` is frozen.
+partial. The prose fix is in table/map-30-wend-days (2026-11-28): Odda's line at the Highsteads names the plan (Wendford by noon, two nights on the river road, then the fair); Wendford is a midday stop on day 2, its notice line no longer offers a free camp, and its How to run it says Odda names the cost of a night there; Odda's page has a "Keeps the days" paragraph for any camp before evening. Zoya's board check passed after three rewrites; Vera read the changed lines. Closes on the next full Fair in Wend run that reaches the fair on day 4 with no night at Wendford. Filed 2026-11-20 by Stas's ask («заводи баг и приоритезирую его через Яна в следующую итерацию»).
