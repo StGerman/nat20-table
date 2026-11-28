@@ -726,11 +726,11 @@ function Bar({ view, send }: { view: PageView; send(intent: PlayerIntent): boole
   const name = named(view, handle);
   const budget = view.dock.form === "moves" && view.dock.prompt.kind === "combat_turn" ? view.dock.options?.budget : undefined;
   // The story's last line says the run is over; the bar does not say it twice (the stop card is AGT-144).
-  if (view.dock.form === "ended") return h("div", { className: "dock-bar ended" }, h(Medal, { handle, name, className: "me" }), me ? h(Health, { me, words }) : null);
+  if (view.dock.form === "ended") return h("div", { className: "dock-bar ended" }, h(HealthRing, { handle, name, me, words }), me ? h(Health, { me, words }) : null);
   return h(
     "div",
     { className: "dock-bar" },
-    h(Medal, { handle, name, className: "me" }),
+    h(HealthRing, { handle, name, me, words }),
     me ? h(Health, { me, words }) : null,
     h(Capsule, { key: "ask" in view.dock ? view.dock.ask : "none", view, send }),
     budget
@@ -742,6 +742,23 @@ function Bar({ view, send }: { view: PageView; send(intent: PlayerIntent): boole
           h("span", { className: `b path${budget.movement_ft > 0 ? "" : " spent"}` }, h("i", null, budget.movement_ft), words.page.feet(budget.movement_ft).replace(/^\d+\s*/, "")),
         )
       : null,
+  );
+}
+
+/**
+ * The human's face in a ring that is their Hit Points, as the Activity rings are (Stas, 2026-11-28): full
+ * and green when whole, red at a quarter or less. On a phone the ring alone says it, and the number and
+ * bar beside it give their room to the typing line; the number stays in the ring's label.
+ */
+function HealthRing({ handle, name, me, words }: { handle: string; name: string; me: Situation["me"] | undefined; words: UiWords }): ReactNode {
+  if (!me) return h(Medal, { handle, name, className: "me" });
+  const share = Math.max(0, Math.min(1, me.hp / Math.max(1, me.hp_max)));
+  const low = me.hp_max > 0 && me.hp * 4 <= me.hp_max;
+  const label = `${words.page.health} ${words.page.hp(me.hp, me.hp_max)}`;
+  return h(
+    "span",
+    { className: `hp-ring${low ? " low" : ""}`, style: { "--hp": String(share) }, role: "img", "aria-label": label, title: label, "data-test": "hp-ring" },
+    h(Medal, { handle, name, className: "me" }),
   );
 }
 
