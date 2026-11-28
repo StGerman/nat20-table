@@ -33,7 +33,7 @@ Only the fourth stage needs a model. It is also the last thing in the table repo
 Gaps:
 
 1. **Langfuse cannot judge on its own.** It holds model input and output, not the engine's state. "Read the logs from Langfuse" works for *why* a line is wrong, not *whether*. The judge reads the run folder; Langfuse is its second source.
-2. **No terra run is in Langfuse yet.** Every traced session from 11-15 to 11-27 is Claude. The Responses loop traces through `turn-session.ts` (table #538), but nobody has seen a terra run land. The first terra run after #538 must be checked for `dm.*` traces with input, output and `narrate` calls.
+2. **No terra run is in Langfuse yet.** Every traced session from 11-15 to 11-27 is Claude. The Responses loop does send its turns (`responses/turn.ts`, the same `TracedTurn` shape), but the terra runs on Stas's Mac on 11-28 printed `tracing: off`: the shell sets two of the three `LANGFUSE_*` variables, so `.env` is ignored. Once all three come from one place, the first terra run must be checked for `dm.*` traces with input, output and `narrate` calls.
 3. **A run folder needs its digest.** Run end writes it today only as part of the narration check. It has to stay at run end, model-free, for every run.
 4. **Scores won't compare one to one.** Same rules text, but one Claude Code context over all batches instead of a fresh SDK session per batch, and the session's model and effort instead of Opus low. Section 5 is how we find out how far off it is.
 
