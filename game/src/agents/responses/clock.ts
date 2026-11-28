@@ -1,6 +1,7 @@
-// A turn's clock (CON-36; nat20-app `docs/system-design.md` §4.3): its limit counts from the latest
-// send. While the phone that carries the calls is away the clock stands still, and when the calls go
-// out again it starts over, so a locked phone is a pause, never a timeout.
+// A turn's clock (CON-36; nat20-app `docs/system-design.md` §4.3): the turn's limit, as the Claude loop
+// has it, for the whole turn. While the phone that carries the calls is away or signed out the clock
+// stands still, and when the calls go out again (resent) it starts over from that send, so a locked
+// phone is a pause, never a timeout.
 import type { ResponsesTransport } from "./transport.ts";
 
 export class TurnClock {

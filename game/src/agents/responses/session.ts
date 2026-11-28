@@ -56,7 +56,7 @@ export class ResponsesSession implements TurnSession {
     const controller = new AbortController();
     this.latest = controller;
     const limit = this.config.turnTimeoutsMs?.[purpose] ?? this.config.turnTimeoutMs;
-    const clock = new TurnClock(limit, () => controller.abort(new TurnTimeout(`${this.config.agent}: no answer within ${limit} ms of the latest send`)), this.config.transport);
+    const clock = new TurnClock(limit, () => controller.abort(new TurnTimeout(`${this.config.agent}: turn timed out after ${limit} ms, time without the phone not counted`)), this.config.transport);
     return new Promise<TurnResult>((resolve, reject) => {
       // Settled for the caller: by a settling tool, by the turn's end, or by a timeout or cancel.
       let answered = false;

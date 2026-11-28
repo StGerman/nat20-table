@@ -16,6 +16,4 @@ Check: a drop mid-call is resent on return and the turn completes; a cancelled c
 
 ## Status
 
-todo. Written 2026-11-28 from decision 0105.
-
-2026-11-28: in this PR (nat20-app `docs/system-design.md` §4.3): a turn's clock (`game/src/agents/responses/clock.ts`) stands still while the relay is away and starts over when the calls go out again; the relay half of the rows (resend with the same id and body, cancelled not resent, no `offline` on a drop) is in CON-34's PR. The waiting and signed-out lines went in with CON-34 and still need Vera. Still open: Stas locks his phone mid-scene.
+partial. A turn's clock (`game/src/agents/responses/clock.ts`) stands still while the phone is away or signed out, and the turn's limit starts over when the calls go out again; a signed-out phone drops the call it held, says `hello` again after a sign-in, and the held calls go out again. The relay half of the rows (resend with the same id and body, a cancelled call not resent, no `offline` on a drop) is in CON-34. Open: Vera on the waiting and signed-out lines, and Stas locking his phone mid-scene.

@@ -69,6 +69,8 @@ export class RelayHub {
   private signedOut = false;
   private closed = false;
   private next = 0;
+  /** The state the seat was last told. */
+  private told: RelayState | undefined;
   /** Turns whose clocks stop while no relay is here (CON-36). */
   private readonly watchers = new Set<(held: boolean) => void>();
 
@@ -132,12 +134,14 @@ export class RelayHub {
       sink.end();
       resolveDone(end);
       // The last call that waited for a phone ended without one: nothing waits now.
-      if (this.calls.size === 0 && !this.ready && !this.closed) this.options.onState?.("idle");
+      // A signed-out phone keeps its line: it still needs a sign-in.
+      if (this.calls.size === 0 && !this.ready && !this.signedOut && !this.closed) this.tell("idle");
     };
     const call: Call = { body, sink, sent: false, finish };
     const abort = () => {
       if (!this.calls.has(id)) return;
-      if (call.sent) this.send({ type: "cancel", id });
+      // A signed-out phone already dropped the call: no cancel for an id it no longer holds.
+      if (call.sent && !this.signedOut) this.send({ type: "cancel", id });
       call.finish({ status: 0 });
     };
     call.finish = (end) => {
@@ -149,7 +153,7 @@ export class RelayHub {
     // A closed hub takes no call: no relay can ever come.
     if (signal.aborted || this.closed) call.finish({ status: 0 });
     else if (this.ready) this.dispatch(id, call);
-    else this.options.onState?.(this.signedOut ? "signed_out" : "waiting");
+    else this.tell(this.signedOut ? "signed_out" : "waiting");
     return { events: sink.read(), done };
   }
 
@@ -190,7 +194,7 @@ export class RelayHub {
       this.signedOut = false;
       // Nothing fails and no timer runs out: the calls wait for the next relay.
       for (const watcher of this.watchers) watcher(true);
-      if (this.calls.size > 0) this.options.onState?.("waiting");
+      if (this.calls.size > 0) this.tell("waiting");
     });
   }
 
@@ -202,7 +206,7 @@ export class RelayHub {
     if (this.signedOut) return;
     this.signedOut = true;
     for (const watcher of this.watchers) watcher(true);
-    this.options.onState?.("signed_out");
+    this.tell("signed_out");
   }
 
   /** A good `hello`: this device is the relay, the one before it is replaced, and every call open goes out again. */
@@ -212,9 +216,16 @@ export class RelayHub {
     this.signedOut = false;
     if (before !== ws) before?.close(CLOSE_RELAY_REPLACED, "another relay took this table");
     this.send({ type: "welcome" });
-    this.options.onState?.("ready");
+    this.tell("ready");
     for (const [id, call] of this.calls) this.dispatch(id, call);
     for (const watcher of this.watchers) watcher(false);
+  }
+
+  /** Tells the seat the state, once per change. */
+  private tell(state: RelayState): void {
+    if (state === this.told) return;
+    this.told = state;
+    this.options.onState?.(state);
   }
 
   private send(message: TableMessage): void {

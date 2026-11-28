@@ -194,10 +194,10 @@ test("the limit starts over when the phone is back, and still holds while it is 
   const first = new Device(() => "hold");
   try {
     await first.connect(relayUrl(listener, hub.token));
-    const pending = narrator(hub, 600).turn("Bren climbs.", "summary");
+    const pending = narrator(hub, 1500).turn("Bren climbs.", "summary");
     await pause(400);
     first.ws?.terminate();
-    await pause(1200);
+    await pause(2500);
     const second = new Device(() => "hold");
     await second.connect(relayUrl(listener, hub.token));
     await assert.rejects(pending, TurnTimeout, "a model that never answers still times out");
@@ -229,7 +229,7 @@ test("a phone signed out holds the calls with the clock stopped; its hello after
     device.ws?.send(JSON.stringify({ type: "hello", wire: RELAY_VERSION, hash: RELAY_HASH }));
     assert.equal((await pending).final, "Готово.", "the turn waited past its limit while signed out");
     assert.equal(device.calls[1]!.id, device.calls[0]!.id, "the held call went out again");
-    assert.deepEqual(states, ["ready", "signed_out", "ready"]);
+    assert.deepEqual(states, ["ready", "signed_out", "ready"], "each state told once");
   } finally {
     hub.close();
     await listener.close();
