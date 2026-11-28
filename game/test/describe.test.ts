@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { State } from "@nat20-table/engine-client";
 import { Describer, describedLine, describePrompt } from "../src/agents/describe.ts";
-import type { SessionConfig } from "../src/agents/sdk-session.ts";
+import type { SessionConfig } from "../src/agents/turn-session.ts";
 import { described, TableLoop } from "../src/table/loop.ts";
 import { ScriptedDm } from "../src/table/scripted.ts";
 import { testTable } from "./helpers.ts";

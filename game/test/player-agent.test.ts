@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { declaration, ModelPlayer, PLAYER_LONG_WAKE_TIMEOUT_MS, PLAYER_TURN_TIMEOUT_MS, playerPrompt, promptCard, rulesPrimer } from "../src/agents/player.ts";
 import { dmPrompt } from "../src/agents/dm.ts";
 import { readPack, readSkeleton } from "../src/pack/read.ts";
-import { sessionOptions } from "../src/agents/sdk-session.ts";
+import { functionTool } from "../src/agents/responses/tools.ts";
 import { REPO } from "../src/engine.ts";
 import { TurnCancelled, TurnTimeout } from "../src/errors.ts";
 import { addressLines, castParty, fightLines, talkLines } from "../src/play/run.ts";
@@ -23,7 +23,7 @@ import { testTable } from "./helpers.ts";
 import { StandIn, type Script as PlayerScript } from "./stand-in.ts";
 
 const MILL = path.join(REPO, "scenarios/the_silent_mill");
-const CHOICE = { model: "claude-sonnet-5-5", effort: "low" } as const;
+const CHOICE = { model: "gpt-6.1-terra", effort: "low" } as const;
 
 type Script = PlayerScript<PlayerWake>;
 
@@ -68,13 +68,10 @@ test("a model player's session has its own prompt with its card, its nine seat t
   // Out of a fight the mood is calm: danger talk waits for a fight or a real sign of one (AGT-71).
   assert.match(player.systemPrompt, /Read the moment, and let Maren's mood follow it/);
   assert.match(player.systemPrompt, /don't set off for the next place until the party has decided to go/);
-  const options = sessionOptions({ agent: "maren", choice: CHOICE, systemPrompt: player.systemPrompt, tools: player.seatTools }, "/empty");
-  assert.deepEqual(options.tools, []);
-  assert.deepEqual(options.settingSources, []);
-  assert.deepEqual(options.skills, []);
+  // The model gets the seat's tools and no other (the Responses loop has no built-in or hosted tools).
   assert.deepEqual(
-    options.allowedTools,
-    ["my_sheet", "look", "legal_actions", "submit_decision", "move", "end_turn", "react", "say", "note"].map((t) => `mcp__table__${t}`),
+    player.seatTools.map(functionTool).map((t) => t.name),
+    ["my_sheet", "look", "legal_actions", "submit_decision", "move", "end_turn", "react", "say", "note"],
   );
   for (const tool of player.seatTools) {
     for (const field of ["viewer", "actor", "prompt_id"]) assert.ok(!(field in tool.inputSchema), `${tool.name} takes ${field}`);

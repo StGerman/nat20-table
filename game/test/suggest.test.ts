@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { Suggester, suggestionRows, suggestPrompt } from "../src/agents/suggest.ts";
-import type { SessionConfig } from "../src/agents/sdk-session.ts";
+import type { SessionConfig } from "../src/agents/turn-session.ts";
 import { TurnCancelled } from "../src/errors.ts";
 import { TableLoop } from "../src/table/loop.ts";
 import { ScriptedDm } from "../src/table/scripted.ts";

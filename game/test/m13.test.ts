@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { REPO } from "../src/paths.ts";
-import type { SessionConfig, TurnSession } from "../src/agents/sdk-session.ts";
+import type { SessionConfig, TurnSession } from "../src/agents/turn-session.ts";
 import { NARRATION_DIGEST, type DigestRecord } from "../src/check/digest.ts";
 import { ASK_PROMPT, CARRIED_QUESTION, JUDGE_CHOICE, ModelJudge, ScriptedJudge } from "../src/check/judge.ts";
 import { narrationCheck } from "../src/check/narration.ts";

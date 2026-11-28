@@ -2,7 +2,7 @@
 // calls the agent's own seat tools the way a model would, so the agent's bindings, the loop and the
 // engine all run for real.
 import assert from "node:assert/strict";
-import type { SessionConfig, TurnResult, TurnSession } from "../src/agents/sdk-session.ts";
+import type { SessionConfig, TurnResult, TurnSession } from "../src/agents/turn-session.ts";
 import type { UsageRecord } from "../src/usage.ts";
 
 /** Calls one of the session's tools as the model would, and gives back its answer. */

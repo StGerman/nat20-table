@@ -12,7 +12,7 @@ import { z } from "zod";
 import { ResponsesSession } from "../src/agents/responses/session.ts";
 import { TurnTimeout } from "../src/errors.ts";
 import type { ScriptedAnswer } from "../src/agents/responses/transport.ts";
-import { reply, seatTool } from "../src/agents/sdk-session.ts";
+import { reply, seatTool } from "../src/agents/turn-session.ts";
 import { listenTable, tableLink, type TableListener } from "../src/play/listener.ts";
 import { RelayHub, type RelayState } from "../src/relay-wire/hub.ts";
 import { CLOSE_RELAY_REFUSED, CLOSE_RELAY_REPLACED, RELAY_HASH, RELAY_VERSION, TableMessageSchema, type TableMessage } from "../src/relay-wire/schema.ts";
