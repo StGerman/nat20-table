@@ -110,3 +110,44 @@ test("a seat that trusts its own host lets in a page by any name the listener wa
     await listener.close();
   }
 });
+
+test("a request-target the URL parser refuses is dropped, and the table goes on", async () => {
+  const listener = await listenTable({ pageDir: builtPage() });
+  try {
+    const { connect } = await import("node:net");
+    await new Promise<void>((resolve) => {
+      const socket = connect(listener.port, "127.0.0.1", () => socket.write("GET http://[ HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"));
+      socket.on("close", () => resolve());
+      socket.on("error", () => resolve());
+      socket.resume();
+    });
+    assert.equal((await fetch(`http://127.0.0.1:${listener.port}/index.html`)).status, 200, "still serving");
+  } finally {
+    await listener.close();
+  }
+});
+
+test("a line over the busy line keeps the table's own lines under it, and the latest comes back", async () => {
+  const listener = await listenTable({ pageDir: builtPage() });
+  const seat = new WebSeat("bren", { runDir: mkdtempSync(path.join(tmpdir(), "nat20-listener-")), run: "overlay", origins: listener.origins });
+  listener.route(DEFAULT_ROUTE, (req, socket, head) => seat.upgrade(req, socket, head));
+  const busy: Array<string | undefined> = [];
+  const ws = new WebSocket(`ws://127.0.0.1:${listener.port}/?token=${seat.token}`);
+  ws.on("message", (raw) => {
+    const message = JSON.parse(String(raw)) as { type: string; on?: string };
+    if (message.type === "busy") busy.push(message.on);
+  });
+  try {
+    await new Promise((resolve) => ws.once("open", resolve));
+    seat.busy("thinking");
+    seat.overlay("waiting for the phone");
+    seat.busy("the engine is starting");
+    seat.overlay(undefined);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(busy, ["thinking", "waiting for the phone", "the engine is starting"]);
+  } finally {
+    ws.close();
+    await seat.close();
+    await listener.close();
+  }
+});

@@ -27,7 +27,13 @@ export function pageBuilt(root = PAGE_DIR): Promise<void> {
 /** Answers a GET with a file of the built page, or 404: read only, nothing outside `root`. */
 export function pageHandler(root = PAGE_DIR): (req: IncomingMessage, res: ServerResponse) => void {
   return (req, res) => {
-    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://127.0.0.1");
+    } catch {
+      res.writeHead(400).end();
+      return;
+    }
     const file = path.resolve(root, `.${url.pathname}`.replace(/\/$/, "/index.html"));
     if (!file.startsWith(root + path.sep) || !existsSync(file) || !statSync(file).isFile()) {
       res.writeHead(404).end();

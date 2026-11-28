@@ -7,6 +7,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
+import { requestUrl } from "../play/listener.ts";
 import { RESTART, type CallEnd, type ResponsesCall, type ResponsesTransport } from "../agents/responses/transport.ts";
 import { CLOSE_RELAY_REFUSED, CLOSE_RELAY_REPLACED, DeviceMessageSchema, RELAY_HASH, RELAY_VERSION, type TableMessage } from "./schema.ts";
 
@@ -47,7 +48,8 @@ interface Call {
   sent: boolean;
 }
 
-export type RelayState = "waiting" | "ready" | "signed_out";
+/** `idle`: nothing waits on the phone, though none is here. */
+export type RelayState = "waiting" | "ready" | "signed_out" | "idle";
 
 export interface RelayHubOptions {
   /** Told when the table waits for the phone (`waiting`), and when it is back (`ready`) or signed out. */
@@ -103,7 +105,7 @@ export class RelayHub {
    * program that sends no `Origin` (every browser WebSocket sends one), so the page can never be a relay.
    */
   upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
-    const given = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("relay") ?? "";
+    const given = requestUrl(req)?.searchParams.get("relay") ?? "";
     if (req.headers.origin !== undefined || !same(given, this.token)) {
       socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
       return;
@@ -129,6 +131,8 @@ export class RelayHub {
       if (!this.calls.delete(id)) return;
       sink.end();
       resolveDone(end);
+      // The last call that waited for a phone ended without one: nothing waits now.
+      if (this.calls.size === 0 && !this.ready && !this.closed) this.options.onState?.("idle");
     };
     const call: Call = { body, sink, sent: false, finish };
     const abort = () => {
