@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { GameEngine, REPO } from "../src/engine.ts";
 import { type Adventure, SCHEMA_FILE, schemaText } from "../src/pack/adventure.ts";
 import { checkPack, repoPacks } from "../src/pack/check.ts";
+import { writePackPlaces } from "../src/pack/place-records.ts";
 import { readSkeleton, skeletonFile } from "../src/pack/read.ts";
 import { peopleBook } from "../src/pack/campaign.ts";
 import { SeatNames } from "../src/table/seat-lines.ts";
@@ -441,6 +442,11 @@ test("a scene's anchors come from its place record: a stale file, an unknown anc
       (_pack, skeleton) => void (skeleton.scenes[2]!.spots ??= []).push({ id: "by_the_trough", name: "by the trough", position_ft: { x_ft: 16, y_ft: 21, z_ft: 0 } }),
       /scene s3_mill_yard: spot by_the_trough starts within 5 ft of water_trough/,
     ],
+    [
+      "inside a long prop",
+      (_pack, skeleton) => void (skeleton.scenes[2]!.spots ??= []).push({ id: "on_the_wheel", name: "on the wheel", position_ft: { x_ft: -40, y_ft: 51, z_ft: 0 } }),
+      /scene s3_mill_yard: spot on_the_wheel starts within 5 ft of mill_wheel/,
+    ],
   ];
   for (const [what, edit, expected] of cases) {
     const pack = withWorld(edit);
@@ -450,5 +456,20 @@ test("a scene's anchors come from its place record: a stale file, an unknown anc
     } finally {
       pack.close();
     }
+  }
+});
+
+test("pack:places refuses a bad place record and an unknown place, writing nothing (MAP-39)", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "pack-places-"));
+  try {
+    const world = path.join(root, "world");
+    cpSync(path.join(REPO, "worlds/wend"), world, { recursive: true });
+    const file = path.join(world, "places/mill_yard.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace('"height_ft": 15.0', '"height": 15.0'));
+    assert.throws(() => writePackPlaces(MILL, world, [{ id: "s3_mill_yard", place: "mill_yard", anchors_used: [], spots: [] }]), /places\/mill_yard\.json/);
+    cpSync(path.join(REPO, "worlds/wend/places/mill_yard.json"), file);
+    assert.throws(() => writePackPlaces(MILL, world, [{ id: "s3_mill_yard", place: "mill_yrad", anchors_used: [], spots: [] }]), /names place mill_yrad/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

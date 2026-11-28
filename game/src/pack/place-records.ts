@@ -222,7 +222,7 @@ export function packPlaceProblems(dir: string, worldDir: string | undefined, sce
     if (missing.length > 0) continue;
     const props = place.anchors.filter((a) => a.kind === "prop");
     for (const spot of s.spots) {
-      const near = props.find((p) => Math.hypot(p.position_ft.x_ft - spot.position_ft.x_ft, p.position_ft.y_ft - spot.position_ft.y_ft) < 5);
+      const near = props.find((p) => clearance(spot.position_ft, p) < 5);
       if (near) problems.push(`scene ${s.id}: spot ${spot.id} starts within 5 ft of ${near.id}`);
     }
     const anchors = sceneAnchors(place, s.anchors_used, s.spots);
@@ -236,9 +236,29 @@ export function packPlaceProblems(dir: string, worldDir: string | undefined, sce
   return problems;
 }
 
-/** Writes every scene file's anchors from its place; the files changed. */
+/** How far a point stands from a prop, in feet: 0 inside its footprint, else to its nearest edge. */
+function clearance(at: { x_ft: number; y_ft: number }, prop: PlaceRecord["anchors"][number]): number {
+  const poly = prop.footprint_ft ?? [[prop.position_ft.x_ft, prop.position_ft.y_ft]];
+  const { x_ft: x, y_ft: y } = at;
+  let inside = false;
+  let best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i]!;
+    const [xj, yj] = poly[j]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    const dx = xj - xi;
+    const dy = yj - yi;
+    const t = dx === 0 && dy === 0 ? 0 : Math.max(0, Math.min(1, ((x - xi) * dx + (y - yi) * dy) / (dx * dx + dy * dy)));
+    best = Math.min(best, Math.hypot(x - (xi + t * dx), y - (yi + t * dy)));
+  }
+  return inside && poly.length >= 3 ? 0 : best;
+}
+
+/** Writes every scene file's anchors from its place; the files changed. Throws on a bad record or an unknown place, writing nothing. */
 export function writePackPlaces(dir: string, worldDir: string, scenes: readonly ScenePlace[]): string[] {
-  const { places } = readPlaceRecords(worldDir);
+  const { places, problems } = readPlaceRecords(worldDir);
+  const unknown = scenes.filter((s) => s.place && !places.has(s.place)).map((s) => `scene ${s.id} names place ${s.place}, which no valid record holds`);
+  if (problems.length + unknown.length > 0) throw new Error([...problems, ...unknown].join("\n"));
   const changed: string[] = [];
   for (const s of scenes) {
     const place = s.place ? places.get(s.place) : undefined;
