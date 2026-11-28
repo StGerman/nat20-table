@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { GameEngine, REPO } from "../src/engine.ts";
 import { type Adventure, SCHEMA_FILE, schemaText } from "../src/pack/adventure.ts";
 import { checkPack, repoPacks } from "../src/pack/check.ts";
+import { writePackPlaces } from "../src/pack/place-records.ts";
 import { readSkeleton, skeletonFile } from "../src/pack/read.ts";
 import { peopleBook } from "../src/pack/campaign.ts";
 import { SeatNames } from "../src/table/seat-lines.ts";
@@ -54,11 +55,14 @@ function campaignMill(world: Record<string, unknown>, edit: (skeleton: Adventure
     // A road pack carries its titles in Russian too (MAP-19).
     for (const scene of skeleton.scenes) scene.title_ru = `сцена ${scene.id}`;
     edit(skeleton);
-    // The Wend place NPCs stand by the wagon: every scene a place loads has that anchor.
+    // The Wend place NPCs stand by the wagon: every scene a place loads has that anchor, here a spot of the scene's own (MAP-39).
     for (const scene of ["s1_village_green", "s2_mill_road"]) {
+      const spot = { id: "by_the_wagon", name: "by the wagon", position_ft: { x_ft: -10, y_ft: -10, z_ft: 0 } };
+      const entry = skeleton.scenes.find((s) => s.id === scene)!;
+      (entry.spots ??= []).push(spot);
       const file = path.join(pack, "scenes", `${scene}.json`);
       const json = readJson(file);
-      json.anchors.push({ id: "by_the_wagon", name: "by the wagon", position_ft: { x_ft: 0, y_ft: 5, z_ft: 0 } });
+      json.anchors.push(spot);
       writeFileSync(file, JSON.stringify(json, null, 4));
     }
     // The Mill's own site (ENG-44) belongs to the pack with no campaign; a campaign names its world instead.
@@ -406,5 +410,66 @@ test("a Mill person comes from the world's record: names joined, an unknown pers
     assert.ok(report.problems.some((p) => p.startsWith("the world's people file does not read")), report.problems.join("\n"));
   } finally {
     broken.close();
+  }
+});
+
+test("a scene's anchors come from its place record: a stale file, an unknown anchor, a door to nowhere and a spot on a prop are caught (MAP-39)", async () => {
+  const withWorld = (edit: (pack: string, skeleton: Adventure) => void) =>
+    planted((skeleton, pack) => {
+      cpSync(path.join(REPO, "worlds/wend"), path.join(pack, "worlds/wend"), { recursive: true });
+      edit(pack, skeleton);
+    });
+  const cases: Array<[string, (pack: string, skeleton: Adventure) => void, RegExp]> = [
+    [
+      "stale",
+      (pack) => {
+        const file = path.join(pack, "worlds/wend/places/mill_yard.json");
+        writeFileSync(file, readFileSync(file, "utf8").replace('"x_ft": 15.0', '"x_ft": 16.0'));
+      },
+      /scenes\/s3_mill_yard\.json: its anchors are not the ones place mill_yard gives: run npm run pack:places/,
+    ],
+    ["unknown", (_pack, skeleton) => void skeleton.scenes[1]!.anchors_used.push({ anchor: "no_such_thing" }), /scene s2_mill_road uses anchor no_such_thing, which place mill_road doesn't have/],
+    [
+      "door",
+      (pack) => {
+        const file = path.join(pack, "worlds/wend/places/mill_cellar.json");
+        writeFileSync(file, readFileSync(file, "utf8").replace('"leads_to": "mill_storeroom"', '"leads_to": "the_moon"'));
+      },
+      /leads to the_moon, which is no place/,
+    ],
+    [
+      "spot",
+      (_pack, skeleton) => void (skeleton.scenes[2]!.spots ??= []).push({ id: "by_the_trough", name: "by the trough", position_ft: { x_ft: 16, y_ft: 21, z_ft: 0 } }),
+      /scene s3_mill_yard: spot by_the_trough starts within 5 ft of water_trough/,
+    ],
+    [
+      "inside a long prop",
+      (_pack, skeleton) => void (skeleton.scenes[2]!.spots ??= []).push({ id: "on_the_wheel", name: "on the wheel", position_ft: { x_ft: -40, y_ft: 51, z_ft: 0 } }),
+      /scene s3_mill_yard: spot on_the_wheel starts within 5 ft of mill_wheel/,
+    ],
+  ];
+  for (const [what, edit, expected] of cases) {
+    const pack = withWorld(edit);
+    try {
+      const report = await checkPack(pack.pack);
+      assert.ok(report.problems.some((p) => expected.test(p)), `${what}: ${report.problems.join("\n")}`);
+    } finally {
+      pack.close();
+    }
+  }
+});
+
+test("pack:places refuses a bad place record and an unknown place, writing nothing (MAP-39)", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "pack-places-"));
+  try {
+    const world = path.join(root, "world");
+    cpSync(path.join(REPO, "worlds/wend"), world, { recursive: true });
+    const file = path.join(world, "places/mill_yard.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace('"height_ft": 15.0', '"height": 15.0'));
+    assert.throws(() => writePackPlaces(MILL, world, [{ id: "s3_mill_yard", place: "mill_yard", anchors_used: [], spots: [] }]), /places\/mill_yard\.json/);
+    cpSync(path.join(REPO, "worlds/wend/places/mill_yard.json"), file);
+    assert.throws(() => writePackPlaces(MILL, world, [{ id: "s3_mill_yard", place: "mill_yrad", anchors_used: [], spots: [] }]), /names place mill_yrad/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

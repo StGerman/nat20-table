@@ -5,7 +5,7 @@ title: "Place records: one file per place, scenes name their place and spots, th
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: partial
 area: "7. Maps and scenario (E7)"
 ---
 
@@ -24,4 +24,11 @@ Takes over CON-26's open items on the road and yard pictures.
 
 ## Status
 
-todo. Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11, after Stas accepted its §9 recommendations (card in the thread, 2026-11-28).
+partial (2026-11-28, branch `table/registries-map-39-place-records`):
+- 8 records in `worlds/wend/places/`, with looks by Zoya and three line fixes after Vera (fallback), geometry fields on every prop, `leads_to` on every door, pictures in pick order and plans for the green and the yard.
+- The skeletons name `place` and `anchors_used` per scene; the scene files' `anchors` are generated (`npm run pack:places`, Stas's card 2026-11-28: "Generated, checked like npm run gen"), so the engine's scene format is unchanged. `pack:check` fails on a stale file, an unknown anchor, a door to no place, a spot within 5 ft of a prop or a lettered one, and a missing picture or plan.
+- One green: the wagon packs' four anchors move by (-10, -10) into the Mill's frame; every distance inside a scene is unchanged.
+
+Open: `plates/index.json` and `places.ts` move to the records with the picture pick and `SeatPlace` (PR 3), so the page keeps its four old plates until then. From Zoya's read, for Stas: the mill lane anchor stands east (x +40) where the s1 prose and the plans put it west past the oak; the s2 success line says the lookouts are "watching the lane", against the s3 ambush line; the green's Russian name waits on «площадь» or «луг»; the green-after picture's crutch has fork tines.
+
+Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11, after Stas accepted its §9 recommendations (card in the thread, 2026-11-28).

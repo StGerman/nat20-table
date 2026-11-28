@@ -185,6 +185,8 @@
     "scenes": [
         {
             "id": "twb_wendmouth",
+            "place": "wendmouth_quay",
+            "anchors_used": [{ "anchor": "by_the_wagon", "name": "by Fenn's wagon" }, { "anchor": "fair_gate" }, { "anchor": "the_stalls", "id": "odda_stall", "name": "Odda's empty stall" }, { "anchor": "the_quay" }],
             "title": "Saltmouth, the fair's last evening",
             "title_ru": "Солтмут, последний вечер ярмарки",
             "beat": "social",
@@ -204,6 +206,8 @@
         },
         {
             "id": "twb_road",
+            "place": "river_road",
+            "anchors_used": [{ "anchor": "by_the_wagon" }, { "anchor": "ahead" }, { "anchor": "behind" }, { "anchor": "roadside" }],
             "title": "On the road",
             "title_ru": "В дороге",
             "beat": "exploration",
@@ -216,6 +220,8 @@
         },
         {
             "id": "twb_wendford",
+            "place": "wendford_green",
+            "anchors_used": [{ "anchor": "by_the_wagon" }, { "anchor": "green_well", "id": "the_well", "name": "the well" }, { "anchor": "alehouse_door" }, { "anchor": "the_ford" }],
             "title": "Wendford",
             "title_ru": "Вендфорд",
             "beat": "social",
@@ -234,6 +240,8 @@
         },
         {
             "id": "twb_highsteads",
+            "place": "highsteads_yard",
+            "anchors_used": [{ "anchor": "by_the_wagon" }, { "anchor": "fold_gate" }, { "anchor": "farmhouse_door" }, { "anchor": "track_down" }],
             "title": "The Highsteads",
             "title_ru": "Хайстедс",
             "beat": "narrative",
