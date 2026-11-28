@@ -59,7 +59,7 @@ The engine changes no further than 0104 already asks. The seat wire, which is ou
 | Signs | each place's surveyor's sign (`glyphs.ts` `signSvg`), except a place whose drawing is its mark (the fire ring) | the page | its place is in `world.places` |
 | Names | the surveyor's lettering, in Literata | the page | with its sign; water and terrain names (River Wend, Millbeck, Hollin Hills) always |
 | Later roads | every road in `map.json` whose far end is undiscovered at the start: today `slope_track`, `barrow_path`, `sheep_trail` and `salt_road` (the generator's `hiddenRoads` holds only two, so the bake reads `map.json`) | the page, along the baked polyline | the road is in `world.roads` |
-| Notes | the stranger's pencil (Caveat) and the company's ink (Bad Script), struck where a showing note is written over them | the page, at the frozen anchor | the seat's 0104 `world.notes` holds them |
+| Notes | the stranger's pencil (Bad Script) and the company's ink (Caveat), struck where a showing note is written over them | the page, at the frozen anchor | the seat's 0104 `world.notes` holds them |
 | Drawings | the Dead Man's and the company's, with captions; a drawing set `over` a note strikes it (the quill strikes the bridge's B8 line, the wolf the mill's), and one with `mark` stands in place of its place's sign | the page, from the table's file route | as their note (0104) |
 | The party's mark | a ring in the page's accent; the one thing that is not on the paper | the page | always |
 
@@ -213,7 +213,7 @@ Stas merged this page as proposed (table #533) and then answered in the thread, 
 5. **Dark theme: open.** Stas asked what the paper is (§6.2 now says). The two ways:
    - a. the light sheet dimmed to 85% on the dark ground. One bake, as the pictures do. Recommended;
    - b. a dark sheet: dark paper, light lines. A second bake per sheet, and both hands recoloured.
-6. **Two more faces,** Caveat and Bad Script (OFL), for the map's hands only: **first into the design guide** «Fine Print» (https://claude.ai/artifact/4JAabAo9XsvNAPPzVgKMsB), where Stas looks at them. Only then do they go into the page, and 0098 widens.
+6. **Two more faces,** Bad Script and Caveat (OFL), for the map's hands only: **first into the design guide** «Fine Print» (https://claude.ai/artifact/4JAabAo9XsvNAPPzVgKMsB), where Stas looks at them. Only then do they go into the page, and 0098 widens. Stas picked them there and swapped them (2026-11-28: «bedscript для мертвеца и caveat для партии»): the Dead Man writes in Bad Script, the company in Caveat. Bad Script has tall letters, so the pencil is set smaller than the ink (33.6 against 39.5 sheet px) and still reads as the larger hand. The page ships both files itself: in the Claude app a page's Google Fonts did not load.
 7. **The generator lives in the repo,** `tools/mapgen/` (Stas: «Генератор сохраняем в repo»). It moves in PR 2 with its inputs (§5.1). The coast study stays in the project files until the coast changes again.
 8. **MAP-40 joins this milestone:** yes. §2's rows join the milestone's exit, row 7 runs inside AGT-160's runs, and the milestone's "no contract change" line gains its one exception, 0104's notes in the world view (PR 1).
 9. **The first client: open.** Stas asked which other options there are:
