@@ -16,8 +16,9 @@ Done means:
 - A drop cap on the first narration paragraph after the opener, the text's face, the accent colour, three lines on the phone, four on the Mac.
 - A title page for an unpainted place: the name, the place's `look` in italics, then the drop cap.
 - A person's first naming in a chapter puts their 44 px face at the start of that line, on the phone and on the Mac.
+- A road card's picture (design §5.5) stands in the line above the card's text and opens no chapter; on the Mac the right page turns to it while the card is open, then back to the place.
 
-Check: opener once per place and again on a changed picture, the title page, the drop cap, Reduce Motion, a meeting in the line: test, no model (Playwright WebKit, `game/e2e/`). The shell tour's pictures, light and dark, next to the prototype's: a person (Stas). Vera on a title page and a meeting: a person.
+Check: opener once per place and again on a changed picture, the title page, the drop cap, Reduce Motion, a meeting in the line, a card's picture in the line with no chapter: test, no model (Playwright WebKit, `game/e2e/`). The shell tour's pictures, light and dark, next to the prototype's: a person (Stas). Vera on a title page and a meeting: a person.
 
 Takes over CON-27's open items on the drop cap and meetings.
 
