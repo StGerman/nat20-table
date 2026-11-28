@@ -16,7 +16,7 @@ export class TurnClock {
     this.limit = limit;
     this.expire = expire;
     this.unwatch = limit ? transport.watch?.((held) => this.hold(held)) : undefined;
-    if (!this.held) this.restart();
+    if (!this.held && !this.timer) this.restart();
   }
 
   stop(): void {
@@ -25,10 +25,12 @@ export class TurnClock {
     this.unwatch?.();
   }
 
+  /** Stops the clock while held; starts it over only when it was held, so a relay that merely changes hands gives no new time. */
   private hold(held: boolean): void {
+    const was = this.held;
     this.held = held;
     if (held && this.timer) clearTimeout(this.timer);
-    else if (!held) this.restart();
+    else if (!held && was) this.restart();
   }
 
   private restart(): void {

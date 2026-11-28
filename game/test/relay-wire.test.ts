@@ -178,8 +178,8 @@ test("the app's link carries the relay token apart from the seat's, and the page
 test("a locked phone is a pause, not a timeout: a turn waits past its limit while no relay is here, then completes (CON-36)", async () => {
   const { hub, listener } = await table();
   try {
-    const pending = narrator(hub, 50).turn("Bren climbs.", "summary");
-    await pause(200);
+    const pending = narrator(hub, 300).turn("Bren climbs.", "summary");
+    await pause(1000);
     const device = new Device(scene);
     await device.connect(relayUrl(listener, hub.token));
     assert.equal((await pending).final, "Готово.");
@@ -194,14 +194,14 @@ test("the limit starts over when the phone is back, and still holds while it is 
   const first = new Device(() => "hold");
   try {
     await first.connect(relayUrl(listener, hub.token));
-    const pending = narrator(hub, 120).turn("Bren climbs.", "summary");
-    await pause(80);
+    const pending = narrator(hub, 600).turn("Bren climbs.", "summary");
+    await pause(400);
     first.ws?.terminate();
-    await pause(300);
+    await pause(1200);
     const second = new Device(() => "hold");
     await second.connect(relayUrl(listener, hub.token));
     await assert.rejects(pending, TurnTimeout, "a model that never answers still times out");
-    assert.equal(second.calls.length, 1, "the call went out again before the limit ran out");
+    assert.equal(second.calls.length, 1, "the call went out again: the time away did not count");
   } finally {
     hub.close();
     await listener.close();
@@ -221,10 +221,10 @@ test("a phone signed out holds the calls with the clock stopped; its hello after
   const device = new Device((body, n) => (signedIn ? scene(body, n - 1) : "hold"));
   try {
     await device.connect(relayUrl(listener, hub.token));
-    const pending = narrator(hub, 50).turn("Bren climbs.", "summary");
+    const pending = narrator(hub, 300).turn("Bren climbs.", "summary");
     while (device.calls.length === 0) await pause(5);
     device.ws?.send(JSON.stringify({ type: "signed_out" }));
-    await pause(200);
+    await pause(1000);
     signedIn = true;
     device.ws?.send(JSON.stringify({ type: "hello", wire: RELAY_VERSION, hash: RELAY_HASH }));
     assert.equal((await pending).final, "Готово.", "the turn waited past its limit while signed out");

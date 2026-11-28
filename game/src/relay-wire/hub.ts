@@ -174,7 +174,10 @@ export class RelayHub {
       else if (message.type === "done") this.calls.get(message.id)?.finish({ status: message.status, ...(message.code ? { code: message.code } : {}) });
       else if (message.type === "signed_out") this.signOut();
       // A `hello` again on the same socket: the phone signed in again, and the held calls go out.
-      else if (message.type === "hello" && this.signedOut) this.welcome(ws);
+      else if (message.type === "hello" && this.signedOut) {
+        if (message.wire !== RELAY_VERSION || message.hash !== RELAY_HASH) return void ws.close(CLOSE_RELAY_REFUSED, "wrong hello");
+        this.welcome(ws);
+      }
     });
     ws.on("close", () => {
       clearTimeout(timer);
@@ -192,6 +195,7 @@ export class RelayHub {
    * in. Until then the calls wait and the turns' clocks stand still, as for a phone away.
    */
   private signOut(): void {
+    if (this.signedOut) return;
     this.signedOut = true;
     for (const watcher of this.watchers) watcher(true);
     this.options.onState?.("signed_out");
