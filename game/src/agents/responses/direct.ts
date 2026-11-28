@@ -9,7 +9,7 @@ export const RESPONSES_URL = "https://api.openai.com/v1/responses";
 const TOKEN_URL = "https://auth.openai.com/api/accounts/oauth/token";
 
 /** The sign-in a developer keeps on their Mac: what the Mac sign-in spike wrote. */
-interface TokenFile {
+export interface TokenFile {
   access_token: string;
   refresh_token?: string;
   client_id?: string;
@@ -26,6 +26,7 @@ export interface DirectOptions {
 export class DirectTransport implements ResponsesTransport {
   private readonly options: DirectOptions;
   private readonly fetch: typeof fetch;
+  private refreshing: Promise<boolean> | undefined;
 
   constructor(options: DirectOptions) {
     this.options = options;
@@ -37,12 +38,22 @@ export class DirectTransport implements ResponsesTransport {
     const done = new Promise<CallEnd>((resolve) => (finish = resolve));
     const self = this;
     async function* events(): AsyncGenerator<string> {
+      const sent = self.read().access_token;
       let response = await self.send(body, signal);
       // One refresh and one try again on a 401, as the device does (CON-35).
-      if (response && response.status === 401 && (await self.refresh())) response = await self.send(body, signal);
+      if (response?.status === 401) {
+        await response.body?.cancel();
+        if (await self.refresh(sent)) response = await self.send(body, signal);
+      }
       if (!response) return finish({ status: 0 });
       if (response.status !== 200 || !response.body) return finish(await endOf(response));
-      yield* sseData(response.body);
+      try {
+        yield* sseData(response.body);
+      } catch (error) {
+        // The connection dropped mid-stream: no answer, tried again like one that never came.
+        if (signal.aborted) throw signal.reason;
+        return finish({ status: 0, message: error instanceof Error ? error.message : String(error) });
+      }
       finish({ status: 200 });
     }
     return { events: events(), done };
@@ -50,6 +61,7 @@ export class DirectTransport implements ResponsesTransport {
 
   private async send(body: object, signal: AbortSignal): Promise<Response | undefined> {
     const token = this.read().access_token;
+    if (signal.aborted) throw signal.reason;
     try {
       return await this.fetch(this.options.url ?? RESPONSES_URL, {
         method: "POST",
@@ -63,22 +75,39 @@ export class DirectTransport implements ResponsesTransport {
     }
   }
 
-  /** Refreshes the token file's access token; false when it cannot. */
-  private async refresh(): Promise<boolean> {
+  /**
+   * Refreshes the token file's access token after a 401 on `rejected`; false when it cannot. Every
+   * agent shares one transport, so a 401 that several calls get at once spends the rotating refresh
+   * token once: the others wait on the same refresh, and one that comes after it finds a new token.
+   */
+  private refresh(rejected: string): Promise<boolean> {
+    if (this.read().access_token !== rejected) return Promise.resolve(true);
+    this.refreshing ??= this.refreshOnce().finally(() => (this.refreshing = undefined));
+    return this.refreshing;
+  }
+
+  private async refreshOnce(): Promise<boolean> {
     const kept = this.read();
     if (!kept.refresh_token || !kept.client_id) return false;
     const form = new URLSearchParams({ grant_type: "refresh_token", client_id: kept.client_id, refresh_token: kept.refresh_token, resource: "https://api.openai.com/v1" });
     const response = await this.fetch(TOKEN_URL, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: form }).catch(() => undefined);
     if (!response || response.status !== 200) return false;
-    const grant = (await response.json()) as { access_token?: string; refresh_token?: string };
+    const grant = (await response.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string };
     if (!grant.access_token) return false;
     writeFileSync(this.options.file, JSON.stringify({ ...kept, access_token: grant.access_token, refresh_token: grant.refresh_token ?? kept.refresh_token }), { mode: 0o600 });
     return true;
   }
 
   private read(): TokenFile {
-    return JSON.parse(readFileSync(this.options.file, "utf8")) as TokenFile;
+    return readTokenFile(this.options.file);
   }
+}
+
+/** The token file, refused when it is missing or has no access token (before the run, `directFromEnv`). */
+export function readTokenFile(file: string): TokenFile {
+  const kept = JSON.parse(readFileSync(file, "utf8")) as Partial<TokenFile>;
+  if (typeof kept.access_token !== "string" || kept.access_token === "") throw new Error(`${file} has no access_token`);
+  return kept as TokenFile;
 }
 
 /** A refused call's status and its error's code, never anything about the account. */
@@ -101,4 +130,7 @@ export async function* sseData(stream: ReadableStream<Uint8Array>): AsyncGenerat
       if (data.length > 0) yield data.join("\n");
     }
   }
+  // A last event with no blank line after it.
+  const data = buffer.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /, ""));
+  if (data.length > 0) yield data.join("\n");
 }

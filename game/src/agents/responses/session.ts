@@ -120,12 +120,12 @@ export class ResponsesSession implements TurnSession {
       this.history.push({ type: "function_call_output", call_id: call.call_id, output });
       turn.addTool(call.name, started, turnTracer() ? { input, output, refused: result.isError === true } : undefined);
       const settles = result._meta?.settles_as ?? call.name;
-      if (result.isError || turn.settledAt !== undefined) continue;
-      if (this.config.settleOn?.[turn.purpose]?.includes(settles)) {
+      if (result.isError) continue;
+      if (this.config.stopOn?.[turn.purpose]?.includes(settles)) stop = true;
+      if (turn.settledAt === undefined && this.config.settleOn?.[turn.purpose]?.includes(settles)) {
         turn.settledAt = performance.now();
         outcome.answer(this.result(turn, "ok"));
       }
-      if (this.config.stopOn?.[turn.purpose]?.includes(settles)) stop = true;
     }
     return stop;
   }
@@ -139,7 +139,7 @@ export class ResponsesSession implements TurnSession {
       history: this.history,
       tools: this.tools,
     });
-    const sleep = this.config.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    const sleep = this.config.sleep ?? ((ms: number) => abortableSleep(ms, signal));
     for (let attempt = 0; ; attempt += 1) {
       const started = turn.nextStart();
       const onPartial = this.running?.turn.settledAt === undefined ? this.config.onPartial : undefined;
@@ -177,4 +177,20 @@ function outcomeOf(error: Error, answered: boolean): UsageRecord["outcome"] {
   if (error instanceof TurnTimeout) return "timeout";
   if (error instanceof UsageLimitReached) return "limit";
   return "failed";
+}
+
+/** Waits `ms`, or rejects with the signal's reason as soon as it aborts (a cancel during a retry's wait). */
+function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", stop, { once: true });
+  });
 }

@@ -3,7 +3,7 @@
 // ChatGPT takes, the whole history goes each call, a settling `narrate` ends the Narrator's narrate
 // wake with no further call, errors become the table's stops, and a restarted call is read afresh.
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -153,4 +153,44 @@ test("DirectTransport posts over HTTP with the token from its file, and the fake
   } finally {
     fake.server.close();
   }
+});
+
+test("a usage limit that comes mid-stream is a usage limit, not tried again; a stream cut short is tried again", async () => {
+  const limited = new FakeTransport(() => ({ events: [JSON.stringify({ type: "error", code: "subscription_sharing_usage_limit_exceeded", message: "limit" })] }));
+  await assert.rejects(session(limited).turn("x", "summary"), UsageLimitReached);
+  assert.equal(limited.bodies.length, 1);
+  const cut = new FakeTransport((_b, n) => (n === 1 ? { events: response([{ text: "half" }]).slice(0, -1) } : answer([{ text: "whole" }])));
+  assert.equal((await session(cut).turn("x", "summary")).final, "whole");
+  assert.equal(cut.bodies.length, 2);
+});
+
+test("a cancel during a retry's wait ends the turn at once", async () => {
+  const down = new FakeTransport(() => ({ events: [], status: 503 }));
+  const dm = new ResponsesSession({ agent: "dm", choice: { model: "gpt-6.1-terra", effort: "medium" }, systemPrompt: "x", tools: seat(), transport: down });
+  const started = Date.now();
+  const pending = dm.turn("x", "summary");
+  setTimeout(() => dm.cancel(), 30);
+  await assert.rejects(pending, TurnCancelled);
+  assert.ok(Date.now() - started < 900, "not after the 1 s wait");
+});
+
+test("DirectTransport refreshes once for 401s that come together, and keeps the rotated token", async () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "nat20-token-")), "chatgpt.json");
+  writeFileSync(file, JSON.stringify({ access_token: "old", refresh_token: "R1", client_id: "oaiapp_1" }));
+  let refreshes = 0;
+  const fake: typeof fetch = async (url, init) => {
+    if (String(url).includes("oauth/token")) {
+      refreshes += 1;
+      await new Promise((r) => setTimeout(r, 20));
+      return new Response(JSON.stringify({ access_token: "new", refresh_token: "R2" }), { status: 200 });
+    }
+    const auth = new Headers(init?.headers).get("authorization");
+    if (auth !== "Bearer new") return new Response("{}", { status: 401 });
+    return new Response(response([{ text: "ok" }]).map((d) => `data: ${d}\n\n`).join(""), { status: 200 });
+  };
+  const transport = new DirectTransport({ file, url: "https://responses.test/v1/responses", fetch: fake });
+  const turns = await Promise.all([session(transport).turn("a", "summary"), session(transport).turn("b", "summary"), session(transport).turn("c", "summary")]);
+  assert.deepEqual(turns.map((t) => t.final), ["ok", "ok", "ok"]);
+  assert.equal(refreshes, 1);
+  assert.match(readFileSync(file, "utf8"), /"refresh_token":"R2"/);
 });

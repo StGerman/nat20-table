@@ -21,13 +21,15 @@ interface Reading {
   completed: OutputItem[] | undefined;
   usage: ResponseUsage | undefined;
   model: string | undefined;
-  failure: string | undefined;
+  failure: { message: string; code?: string } | undefined;
+  /** Whether `response.completed` came: a stream cut short without it is no answer. */
+  finished: boolean;
   /** Function calls streaming now, by item id: the tool's name and the arguments so far. */
   partial: Map<string, { name: string; json: string }>;
 }
 
 function fresh(): Reading {
-  return { items: [], completed: undefined, usage: undefined, model: undefined, failure: undefined, partial: new Map() };
+  return { items: [], completed: undefined, usage: undefined, model: undefined, failure: undefined, finished: false, partial: new Map() };
 }
 
 /** Reads the call to its end. An abort of `signal` stops it with the signal's reason. */
@@ -44,9 +46,18 @@ export async function readResponse(call: ResponsesCall, signal: AbortSignal, onP
     take(reading, payload, onPartial);
   }
   if (signal.aborted) throw signal.reason;
-  const end = await call.done;
-  const failed = end.status === 200 && reading.failure ? { status: 500, message: reading.failure } : {};
-  return { output: reading.completed ?? reading.items, usage: reading.usage, model: reading.model, firstAt, end: { ...end, ...failed } };
+  return { output: reading.completed ?? reading.items, usage: reading.usage, model: reading.model, firstAt, end: endOf(await call.done, reading) };
+}
+
+/**
+ * How the call ended, from the stream's own word when the status says 200: a failure event keeps its
+ * code (a usage limit mid-stream is still a usage limit), and a stream with no `response.completed`
+ * was cut short, which is no answer (status 0) and is tried again.
+ */
+function endOf(end: CallEnd, reading: Reading): CallEnd {
+  if (end.status !== 200) return end;
+  if (reading.failure) return { status: reading.failure.code ? 400 : 500, ...(reading.failure.code ? { code: reading.failure.code } : {}), message: reading.failure.message };
+  return reading.finished ? end : { status: 0, message: "the stream ended before response.completed" };
 }
 
 /** Takes one SSE payload into the reading; a payload that is not JSON is skipped. */
@@ -77,12 +88,13 @@ function take(reading: Reading, payload: string, onPartial?: OnPartial): void {
       if (response?.output && response.output.length > 0) reading.completed = response.output;
       reading.usage = response?.usage;
       reading.model = response?.model;
+      reading.finished = true;
       return;
     }
     case "response.failed":
     case "error": {
-      const error = (event.response as { error?: { message?: string } } | undefined)?.error ?? (event as { message?: string });
-      reading.failure = String(error?.message ?? "the response failed");
+      const error = (event.response as { error?: { message?: string; code?: string } } | undefined)?.error ?? (event as { message?: string; code?: string });
+      reading.failure = { message: String(error?.message ?? "the response failed"), ...(error?.code ? { code: String(error.code) } : {}) };
       return;
     }
     default:
