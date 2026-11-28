@@ -72,6 +72,7 @@ import { audit, castParty, endState, guards, partyRoster, refuseApiKey, reportSe
 import { resolveSettings, SettingError, type SettingName, type Settings } from "./settings.ts";
 import { setTurnTracer } from "../agents/sdk-session.ts";
 import { directFromEnv, sessionOpener, type Loop } from "../agents/responses/open.ts";
+import { RelayHub, type RelayState } from "../relay-wire/hub.ts";
 import { tracerFromEnv } from "../tracing.ts";
 import { uploadStage } from "./upload.ts";
 import { AUDIT_JSON, verdictBlock, writeVerdict } from "./verdict.ts";
@@ -165,11 +166,17 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   const craft = flags.craft as CraftMode;
   // The agents' loop (AGT-149): the Claude loop unless the run asks for the Responses loop, which is
   // refused here, before anything starts, when it cannot run.
+  // With the relay, the phone at the table carries every model call (CON-34, decision 0105): the seat's
+  // listener takes it at `/relay`, and the table's busy line says when it waits for the phone.
+  let relayState: ((state: RelayState) => void) | undefined;
+  const relay = flags.loop === "responses" && flags.transport === "relay" ? new RelayHub({ onState: (state) => relayState?.(state) }) : undefined;
   const open = (() => {
     if (flags.loop === "claude") return undefined;
     try {
       if (craft === "skills") throw new Error("--craft skills needs the Claude loop: the Responses loop has no skills.");
-      return sessionOpener(flags.loop as Loop, directFromEnv());
+      if (relay && !flags["seat-lan"]) throw new Error("--transport relay needs the phone at the table: --seat web --seat-lan.");
+      if (!relay && flags["seat-lan"]) throw new Error("--transport direct is for benches on this Mac: with a phone at the table, the phone carries the calls (--transport relay).");
+      return sessionOpener(flags.loop as Loop, relay ? () => relay.transport() : directFromEnv());
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error));
       process.exit(2);
@@ -303,13 +310,24 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
             pageHost = { origin: listener.origins[0]!, close: () => listener.close() };
             const seat = new WebSeat(party.human!, { runDir, run: path.basename(runDir), language, names: seatNames, title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, party: everyone, record: drawnTo, onQuit: () => quit(), origins: listener.origins });
             listener.route(DEFAULT_ROUTE, (req, socket, head) => seat.upgrade(req, socket, head));
+            if (relay) {
+              listener.route("/relay", (req, socket, head) => relay.upgrade(req, socket, head));
+              const words = UI_WORDS[language];
+              // The waiting line goes when the phone is back; any other busy line is the table's own.
+              let waiting = false;
+              relayState = (state) => {
+                if (state === "ready" && !waiting) return;
+                waiting = state !== "ready";
+                seat.busy(state === "waiting" ? words.waitingForPhone : state === "signed_out" ? words.phoneSignedOut : undefined);
+              };
+            }
             const addresses = lanAddresses();
-            const links = (addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => tableLink(address, listener.port, seat.token));
+            const links = (addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => tableLink(address, listener.port, seat.token, relay?.token));
             const copied = copyToClipboard(links[0]!);
             console.log(`The table waits for the phone. Open this link on the iPhone${copied ? " (it is on this Mac's clipboard: paste it in Fine Print)" : ""}${links.length > 1 ? ", one per network this Mac is on" : ""}:
 ${links.join("\n")}
 The old app (shell/): ${addresses.map((address) => `ws://${address}:${listener.port}/?token=${seat.token}`).join(" ")}
-In the simulator on this Mac: ${tableLink("127.0.0.1", listener.port, seat.token)}
+In the simulator on this Mac: ${tableLink("127.0.0.1", listener.port, seat.token, relay?.token)}
 Anyone on this network who has the link can sit at this table until the run ends.
 Ctrl+C here stops the run after the decision in flight.`);
             return seat;
@@ -361,6 +379,7 @@ Ctrl+C here stops the run after the decision in flight.`);
       ink?.stop();
       await web?.close();
       await pageHost?.close();
+  relay?.close();
       throw error;
     }
   })();
@@ -662,6 +681,7 @@ Ctrl+C here stops the run after the decision in flight.`);
   }
   await web?.close();
   await pageHost?.close();
+  relay?.close();
   // The report is the DM's view (monster Hit Points, lines said to AI players only), so the terminal
   // you just played in shows only how the run ended; the rest stays in the run folder.
   const kept = record.roster ? `\n${record.roster.saved_sha256 ? `Your party is saved as ${record.roster.name}: --roster ${record.roster.name} plays it again.` : `The party was not saved (${record.roster.not_saved}).`}` : "";

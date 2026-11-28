@@ -67,8 +67,12 @@ export async function listenTable(options: ListenOptions = {}): Promise<TableLis
   };
 }
 
-/** The link the Fine Print app takes (nat20-app design §4.4): where the table is and the seat's token. */
-export function tableLink(host: string, port: number, token: string): string {
-  const query = new URLSearchParams({ host, port: String(port), token });
+/**
+ * The link the Fine Print app takes (nat20-app design §4.4): where the table is, the seat's token, and
+ * the relay's when the phone carries the model calls. The app keeps the relay token in Swift; the
+ * page's address never has it.
+ */
+export function tableLink(host: string, port: number, token: string, relay?: string): string {
+  const query = new URLSearchParams({ host, port: String(port), token, ...(relay ? { relay } : {}) });
   return `fineprint://table?${query.toString()}`;
 }
