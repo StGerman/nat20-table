@@ -1,0 +1,104 @@
+// `DirectTransport` (decision 0105, design §4.2): posts from this Mac with a developer's own ChatGPT
+// token, for benches and all-AI runs. A developer tool, never shipped, never the default, never with a
+// phone at the table (the phone is the relay then). The token comes from a file the run names by path;
+// the path, never the token, is all a run records.
+import { readFileSync, writeFileSync } from "node:fs";
+import type { CallEnd, ResponsesCall, ResponsesTransport } from "./transport.ts";
+
+export const RESPONSES_URL = "https://api.openai.com/v1/responses";
+const TOKEN_URL = "https://auth.openai.com/api/accounts/oauth/token";
+
+/** The sign-in a developer keeps on their Mac: what the Mac sign-in spike wrote. */
+interface TokenFile {
+  access_token: string;
+  refresh_token?: string;
+  client_id?: string;
+}
+
+export interface DirectOptions {
+  /** The token file (`NAT20_CHATGPT_TOKEN_FILE`). */
+  file: string;
+  /** Where to post; a test points it at the fake server. */
+  url?: string;
+  fetch?: typeof fetch;
+}
+
+export class DirectTransport implements ResponsesTransport {
+  private readonly options: DirectOptions;
+  private readonly fetch: typeof fetch;
+
+  constructor(options: DirectOptions) {
+    this.options = options;
+    this.fetch = options.fetch ?? fetch;
+  }
+
+  post(body: object, signal: AbortSignal): ResponsesCall {
+    let finish: (end: CallEnd) => void = () => undefined;
+    const done = new Promise<CallEnd>((resolve) => (finish = resolve));
+    const self = this;
+    async function* events(): AsyncGenerator<string> {
+      let response = await self.send(body, signal);
+      // One refresh and one try again on a 401, as the device does (CON-35).
+      if (response && response.status === 401 && (await self.refresh())) response = await self.send(body, signal);
+      if (!response) return finish({ status: 0 });
+      if (response.status !== 200 || !response.body) return finish(await endOf(response));
+      yield* sseData(response.body);
+      finish({ status: 200 });
+    }
+    return { events: events(), done };
+  }
+
+  private async send(body: object, signal: AbortSignal): Promise<Response | undefined> {
+    const token = this.read().access_token;
+    try {
+      return await this.fetch(this.options.url ?? RESPONSES_URL, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "text/event-stream" },
+        body: JSON.stringify(body),
+        signal,
+      });
+    } catch (error) {
+      if (signal.aborted) throw signal.reason;
+      return undefined;
+    }
+  }
+
+  /** Refreshes the token file's access token; false when it cannot. */
+  private async refresh(): Promise<boolean> {
+    const kept = this.read();
+    if (!kept.refresh_token || !kept.client_id) return false;
+    const form = new URLSearchParams({ grant_type: "refresh_token", client_id: kept.client_id, refresh_token: kept.refresh_token, resource: "https://api.openai.com/v1" });
+    const response = await this.fetch(TOKEN_URL, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: form }).catch(() => undefined);
+    if (!response || response.status !== 200) return false;
+    const grant = (await response.json()) as { access_token?: string; refresh_token?: string };
+    if (!grant.access_token) return false;
+    writeFileSync(this.options.file, JSON.stringify({ ...kept, access_token: grant.access_token, refresh_token: grant.refresh_token ?? kept.refresh_token }), { mode: 0o600 });
+    return true;
+  }
+
+  private read(): TokenFile {
+    return JSON.parse(readFileSync(this.options.file, "utf8")) as TokenFile;
+  }
+}
+
+/** A refused call's status and its error's code, never anything about the account. */
+async function endOf(response: Response): Promise<CallEnd> {
+  const body = (await response.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
+  return { status: response.status, ...(body.error?.code ? { code: body.error.code } : {}), ...(body.error?.message ? { message: body.error.message } : {}) };
+}
+
+/** Each SSE event's `data:` payload, its lines joined, verbatim. */
+export async function* sseData(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for await (const chunk of stream) {
+    buffer += decoder.decode(chunk, { stream: true }).replace(/\r\n/g, "\n");
+    let end: number;
+    while ((end = buffer.indexOf("\n\n")) >= 0) {
+      const event = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const data = event.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /, ""));
+      if (data.length > 0) yield data.join("\n");
+    }
+  }
+}
