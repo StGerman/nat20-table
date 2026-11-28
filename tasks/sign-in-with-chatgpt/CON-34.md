@@ -18,8 +18,4 @@ Check, each a test with no model: AGT-149's rows pass over `RelayTransport` and 
 
 ## Status
 
-todo. Written 2026-11-28 from decision 0105 (table #521, merged by Stas).
-
-2026-11-28: first half in this PR (nat20-app `docs/system-design.md` §4.4, §8 PR 3): one listener (`game/src/play/listener.ts`) serves the page and the seat wire on one port with `--seat-lan`, the page connects back to the host it came from, and the run prints and copies a `fineprint://table?host&port&token` link. The relay half (`/relay`, `RelayHub`, `RelayTransport`, the relay token in the link) follows after AGT-149.
-
-2026-11-28: second half (nat20-app `docs/system-design.md` §4.3, §4.5): `game/src/relay-wire/` (messages, hash, `RelayHub`, `RelayTransport`), `/relay` on the listener behind its own token and no `Origin`, the relay token in the `fineprint://` link, the waiting and signed-out lines on the seat, and `npm run play:phone` (`game/profiles/phone.json`, every agent on terra). Still open: the no-token scan of a run folder, logs and environment (scope §4 row 16), and a turn timeout that pauses while the phone is away (CON-36).
+partial. One listener serves the page, the seat wire and `/relay` on one port (`game/src/play/listener.ts`); `RelayHub` and `RelayTransport` are in `game/src/relay-wire/`; the relay has its own token, in the `fineprint://` link and never in the page's address; `npm run play:phone` runs every agent on terra with the phone as seat and relay. Open: the no-token scan of a run folder, logs and environment (scope §4 row 16), and Vera on the waiting and signed-out lines.
