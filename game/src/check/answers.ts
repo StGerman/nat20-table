@@ -2,7 +2,7 @@
 // written out for her (`narration-batches.md`), and her answers (`judge-answers.json`) read back
 // through the `Judge` interface, so `narrationCheck` numbers, keeps and reports them as it always
 // has. No model is called here: Dina is a Claude Code agent (`/dina check <run>`) outside the table.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { readDigest } from "./digest.ts";
 import {
@@ -42,6 +42,8 @@ export interface JudgeAnswers {
  * carried question, each under the key its answer takes. Writes the digest first if it is missing.
  */
 export async function writeRequests(pack: string, dir: string): Promise<{ ok: boolean; line: string }> {
+  // Answers to an earlier set of questions never meet the new ones: they go with their questions.
+  rmSync(path.join(dir, JUDGE_ANSWERS), { force: true });
   const digest = ensureDigest(pack, dir);
   if (!digest.ok) return { ok: false, line: digest.line! };
   const run = readDigest(dir);
@@ -95,22 +97,31 @@ async function cardPairs(dir: string): Promise<Array<{ authored: string; shown: 
 export class FileJudge implements Judge {
   private readonly answers: JudgeAnswers;
   private readonly storySpace: boolean;
+  /** Why the file couldn't be read: the first call stops the check with it, so the old check is set aside as for any judge that fails. */
+  private readonly unread: string | undefined;
   private batch = 0;
   private cardAt = 0;
 
-  constructor(answers: JudgeAnswers, storySpace: boolean) {
+  constructor(answers: JudgeAnswers, storySpace: boolean, unread?: string) {
     this.answers = answers;
     this.storySpace = storySpace;
+    this.unread = unread;
   }
 
-  /** Dina's answers for the run in `dir`. */
+  /** Dina's answers for the run in `dir`; a missing or unreadable file fails the check's first call, never here. */
   static of(dir: string): FileJudge {
     const file = path.join(dir, JUDGE_ANSWERS);
-    if (!existsSync(file)) throw new Error(`no ${JUDGE_ANSWERS} in ${dir}: run /dina check first`);
-    return new FileJudge(JSON.parse(readFileSync(file, "utf8")) as JudgeAnswers, storySpaceOf(dir) !== undefined);
+    const space = storySpaceOf(dir) !== undefined;
+    if (!existsSync(file)) return new FileJudge({ batches: {} }, space, `no ${JUDGE_ANSWERS} in ${dir}: run /dina check first`);
+    try {
+      return new FileJudge(JSON.parse(readFileSync(file, "utf8")) as JudgeAnswers, space);
+    } catch (error) {
+      return new FileJudge({ batches: {} }, space, `${JUDGE_ANSWERS} is not JSON: ${(error as Error).message}`);
+    }
   }
 
   async judge(batch: string, lines: number[]): Promise<JudgeReport> {
+    if (this.unread) throw new Error(this.unread);
     const key = `b${++this.batch}`;
     const got = REPORT_SHAPE.safeParse(this.answers.batches?.[key]);
     if (!got.success) throw new Error(`${JUDGE_ANSWERS} has no valid ${key}: ${got.error.issues[0]?.message ?? "missing"}`);
@@ -118,6 +129,7 @@ export class FileJudge implements Judge {
   }
 
   async card(): Promise<CardVerdict> {
+    if (this.unread) throw new Error(this.unread);
     const key = `c${++this.cardAt}`;
     const got = CARD_SHAPE.safeParse(this.answers.cards?.[key]);
     if (!got.success) throw new Error(`${JUDGE_ANSWERS} has no valid ${key}`);
@@ -125,6 +137,7 @@ export class FileJudge implements Judge {
   }
 
   async ask(_text: string, lines: number[]): Promise<JudgeAnswer> {
+    if (this.unread) throw new Error(this.unread);
     const got = ANSWER_SHAPE.safeParse(this.answers.question);
     if (!got.success) throw new Error(`${JUDGE_ANSWERS} has no valid question`);
     // A line outside the ones given answers nothing, as with a model's answer.

@@ -64,3 +64,22 @@ test("Dina's answers become today's narration-check.jsonl; a missing batch stops
   assert.equal(short.ok, false);
   assert.match(short.lines[0], new RegExp(`has no valid b${all.length}`));
 });
+
+test("an unreadable answers file sets the old check aside like any failed judge; new questions drop old answers", async () => {
+  const dir = plantedRun();
+  await writeRequests(PACK, dir);
+  const all = batches(readDigest(dir));
+  writeFileSync(path.join(dir, JUDGE_ANSWERS), JSON.stringify({ batches: Object.fromEntries(all.map((_, i) => [`b${i + 1}`, { flags: [] }])) }));
+  assert.ok((await narrationCheck(PACK, dir, FileJudge.of(dir))).ok);
+  assert.ok(existsSync(path.join(dir, NARRATION_CHECK)));
+  writeFileSync(path.join(dir, JUDGE_ANSWERS), "{ not json");
+  const broken = await narrationCheck(PACK, dir, FileJudge.of(dir));
+  assert.equal(broken.ok, false);
+  assert.match(broken.lines[0], /is not JSON/);
+  assert.ok(!existsSync(path.join(dir, NARRATION_CHECK)), "no stale check stays current");
+  // Writing the questions again removes answers to the old ones.
+  await writeRequests(PACK, dir);
+  assert.ok(!existsSync(path.join(dir, JUDGE_ANSWERS)));
+  assert.match((await narrationCheck(PACK, dir, FileJudge.of(dir))).lines[0], /run \/dina check first/);
+});
+
