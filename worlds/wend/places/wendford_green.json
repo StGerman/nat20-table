@@ -183,8 +183,8 @@
             "name_ru": "дорога к мельнице",
             "kind": "edge",
             "position_ft": {
-                "x_ft": 40.0,
-                "y_ft": -5.0,
+                "x_ft": -40.0,
+                "y_ft": 5.0,
                 "z_ft": 0.0
             },
             "leads_to": "mill_road"

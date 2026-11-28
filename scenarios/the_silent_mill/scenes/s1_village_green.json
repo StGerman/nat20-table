@@ -33,8 +33,8 @@
             "id": "mill_lane",
             "name": "the lane to the mill",
             "position_ft": {
-                "x_ft": 40.0,
-                "y_ft": -5.0,
+                "x_ft": -40.0,
+                "y_ft": 5.0,
                 "z_ft": 0.0
             }
         }
