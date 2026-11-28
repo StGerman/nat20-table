@@ -194,3 +194,35 @@ test("DirectTransport refreshes once for 401s that come together, and keeps the 
   assert.equal(refreshes, 1);
   assert.match(readFileSync(file, "utf8"), /"refresh_token":"R2"/);
 });
+
+test("a coded server error mid-stream and a rate limit that is not the plan's are tried again; an incomplete response is an answer", async () => {
+  const failed = JSON.stringify({ type: "response.failed", response: { error: { code: "server_error", message: "boom" } } });
+  const flaky = new FakeTransport((_b, n) => (n === 1 ? { events: [failed] } : n === 2 ? { events: [], status: 429, code: "rate_limit_exceeded" } : answer([{ text: "back" }])));
+  assert.equal((await session(flaky).turn("x", "summary")).final, "back");
+  assert.equal(flaky.bodies.length, 3);
+  const incomplete = response([{ text: "half a line" }]).map((p) => p.replace('"response.completed"', '"response.incomplete"'));
+  const cut = new FakeTransport(() => ({ events: incomplete }));
+  assert.equal((await session(cut).turn("x", "summary")).final, "half a line");
+  assert.equal(cut.bodies.length, 1);
+});
+
+test("a turn cut while its tools run runs none of the rest, and the caller hears it at once", async () => {
+  const ran: string[] = [];
+  const slow = [
+    seatTool("roll_check", "Check.", { who: z.string(), skill: z.string() }, async () => {
+      ran.push("roll_check");
+      await new Promise((r) => setTimeout(r, 200));
+      return reply("r1");
+    }),
+    seatTool("narrate", "Tell.", { text: z.string() }, async () => {
+      ran.push("narrate");
+      return reply("told");
+    }),
+  ];
+  const both = new FakeTransport(() => answer([{ call: "roll_check", args: { who: "bren", skill: "x" } }, { call: "narrate", args: { text: "t" } }]));
+  const started = Date.now();
+  await assert.rejects(session(both, { tools: slow, turnTimeoutMs: 50 }).turn("x", "summary"), TurnTimeout);
+  assert.ok(Date.now() - started < 180, "the caller did not wait for the tool");
+  await new Promise((r) => setTimeout(r, 250));
+  assert.deepEqual(ran, ["roll_check"]);
+});

@@ -58,20 +58,32 @@ export class ResponsesSession implements TurnSession {
     const limit = this.config.turnTimeoutsMs?.[purpose] ?? this.config.turnTimeoutMs;
     const clock = new TurnClock(limit, () => controller.abort(new TurnTimeout(`${this.config.agent}: no answer within ${limit} ms of the latest send`)), this.config.transport);
     return new Promise<TurnResult>((resolve, reject) => {
+      // Settled for the caller: by a settling tool, by the turn's end, or by a timeout or cancel.
       let answered = false;
+      let cut = false;
       const answer = (result: TurnResult) => {
         answered = true;
         resolve(result);
       };
+      // The caller hears a timeout or a cancel at once; the loop stops at its next step.
+      controller.signal.addEventListener(
+        "abort",
+        () => {
+          if (answered) return;
+          cut = true;
+          reject(controller.signal.reason);
+        },
+        { once: true },
+      );
       const run = this.queue.then(async () => {
         this.running = { turn, controller };
         try {
           await this.loop(turn, controller.signal, { answer });
-          this.finish(turn, answered ? "drained" : "ok", answered ? undefined : answer);
+          this.finish(turn, answered ? "drained" : cut ? outcomeOf(controller.signal.reason as Error, false) : "ok", answered || cut ? undefined : answer);
         } catch (error) {
           const why = error instanceof Error ? error : new Error(String(error));
           this.finish(turn, outcomeOf(why, answered), undefined);
-          if (!answered) reject(why);
+          if (!answered && !cut) reject(why);
         } finally {
           clock.stop();
           this.running = undefined;
@@ -104,7 +116,7 @@ export class ResponsesSession implements TurnSession {
       turn.texts.push(...texts);
       const calls = response.output.filter(isFunctionCall);
       if (calls.length === 0) return;
-      if (await this.runCalls(turn, calls, outcome)) return;
+      if (await this.runCalls(turn, calls, outcome, signal)) return;
     }
   }
 
@@ -112,9 +124,11 @@ export class ResponsesSession implements TurnSession {
    * Runs the response's function calls in order and answers each. Returns true when a settling call
    * also ends the loop (`stopOn`: the Narrator's `narrate` in `narrate` and `combat_over`, AGT-137).
    */
-  private async runCalls(turn: TurnRun, calls: FunctionCallItem[], outcome: Outcome): Promise<boolean> {
+  private async runCalls(turn: TurnRun, calls: FunctionCallItem[], outcome: Outcome, signal: AbortSignal): Promise<boolean> {
     let stop = false;
     for (const call of calls) {
+      // A turn cut by its limit or a cancel runs none of its remaining tools.
+      if (signal.aborted) throw signal.reason;
       const started = performance.now();
       const { input, result } = await runTool(this.config.tools, call.name, call.arguments);
       const output = result.content.map((c) => c.text).join("\n");
