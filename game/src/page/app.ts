@@ -788,7 +788,13 @@ function Capsule({ view, send }: { view: PageView; send(intent: PlayerIntent): b
         submit();
       },
     },
-    h("input", { className: "ask", value: draft, placeholder: asked, onChange: (e: { target: { value: string } }) => setDraft(e.target.value), autoFocus: !TOUCH, "aria-label": asked }),
+    h(
+      "div",
+      { className: "line" },
+      h("input", { className: "ask", value: draft, placeholder: asked, onChange: (e: { target: { value: string } }) => setDraft(e.target.value), autoFocus: !TOUCH, enterKeyHint: "send", "aria-label": asked }),
+      // What was typed goes with a tap too, not only with Enter (Stas, 2026-11-28, on the phone).
+      draft.trim() ? h("button", { type: "submit", className: "send", "aria-label": words.sendLine, title: words.sendLine }, "↑") : null,
+    ),
     notice ? h("p", { className: "notice" }, notice) : null,
     help ? h(Overlay, { overlay: { title: words.help, text: helpText(words), n: 0 }, words, onClose: () => setHelp(false) }) : null,
   );

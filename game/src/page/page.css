@@ -213,7 +213,9 @@ button { cursor: pointer; }
 .lvl i { display: block; height: 100%; border-radius: 2px; background: var(--heal); transition: width .9s cubic-bezier(.2,.8,.2,1); }
 .hp.low .lvl i { background: var(--harm); }
 .capsule { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; margin: 0; }
-.capsule .ask { width: 100%; height: 44px; border: 0; border-radius: 999px; background: var(--fill); padding: 0 16px; font-size: 16px; }
+.capsule .line { display: flex; align-items: center; gap: 8px; }
+.capsule .send { flex: none; width: 44px; height: 44px; border: 0; border-radius: 999px; background: var(--accent); color: var(--ground); font-size: 20px; font-weight: 600; line-height: 1; cursor: pointer; }
+.capsule .ask { flex: 1 1 auto; min-width: 0; width: 100%; height: 44px; border: 0; border-radius: 999px; background: var(--fill); padding: 0 16px; font-size: 16px; }
 .capsule .ask:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent); }
 .capsule .ask::placeholder { color: var(--ink-2); opacity: 1; }
 .capsule.waiting .ask::placeholder { color: var(--ink-3); font-style: italic; }
