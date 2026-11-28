@@ -1,5 +1,4 @@
 {
-    "_comment": "name_ru is provisional: Stas is choosing between «площадь» and «луг» for the green (2026-11-28).",
     "id": "wendford_green",
     "in": "wendford",
     "name": "Wendford green",
@@ -11,7 +10,7 @@
         {
             "id": "green_well",
             "name": "the well on the green",
-            "name_ru": "колодец на лугу",
+            "name_ru": "колодец на площади",
             "kind": "prop",
             "position_ft": {
                 "x_ft": 0.0,
