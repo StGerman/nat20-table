@@ -206,4 +206,9 @@ test("the limit starts over when the phone is back, and still holds while it is 
     hub.close();
     await listener.close();
   }
+test("a closed hub takes no call: the call ends at once with no answer", async () => {
+  const hub = new RelayHub();
+  hub.close();
+  const call = hub.transport().post({}, new AbortController().signal);
+  assert.deepEqual(await call.done, { status: 0 });
 });

@@ -96,3 +96,17 @@ test("the app's link names the host, the port and the seat's token, and nothing 
   assert.equal(link.host, "table");
   assert.deepEqual(Object.fromEntries(link.searchParams), { host: "192.168.1.5", port: "51234", token: "abc123" });
 });
+
+test("a seat that trusts its own host lets in a page by any name the listener was reached at", async () => {
+  const listener = await listenTable({ pageDir: builtPage() });
+  const seat = new WebSeat("bren", { runDir: mkdtempSync(path.join(tmpdir(), "nat20-listener-")), run: "same-host", origins: [], sameHost: true });
+  listener.route(DEFAULT_ROUTE, (req, socket, head) => seat.upgrade(req, socket, head));
+  try {
+    const url = `ws://127.0.0.1:${listener.port}/?token=${seat.token}`;
+    assert.equal(await opens(url, `http://127.0.0.1:${listener.port}`), true, "the origin is the host the request came to");
+    assert.equal(await opens(url, `http://mac.local:${listener.port}`), false, "an origin that is not the request's host");
+  } finally {
+    await seat.close();
+    await listener.close();
+  }
+});

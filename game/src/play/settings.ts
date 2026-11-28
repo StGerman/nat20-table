@@ -48,9 +48,9 @@ export const SETTINGS = {
   loop: { kind: "string", default: "claude", allowed: LOOPS },
   /**
    * Where a Responses call is made: `relay` hands it to the phone at the table (`--seat web --seat-lan`,
-   * CON-34), `direct` posts from this Mac with `NAT20_CHATGPT_TOKEN_FILE` (benches only, never with a phone).
+   * CON-34, the `phone` profile), `direct` (the default, for benches) posts from this Mac with `NAT20_CHATGPT_TOKEN_FILE` (benches only, never with a phone).
    */
-  transport: { kind: "string", default: "relay", allowed: ["relay", "direct"] },
+  transport: { kind: "string", default: "direct", allowed: ["direct", "relay"] },
   lang: { kind: "string", default: "en", allowed: LANGUAGES },
   /** The DM's narration voice (AGT-102): Plain by default; Fireside only when a run asks for it (`game/dm-craft/skills/voice/SKILL.md`). */
   voice: { kind: "string", default: "plain", allowed: VOICES },
