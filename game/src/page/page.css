@@ -320,6 +320,9 @@ span.face-btn { cursor: default; }
 
 /* In the Fine Print app its «leave» button stands at the top left (CON-37). */
 :root[data-app="fineprint"] .topbar { left: 68px; }
+/* A player never sees the placeholder of a picture not drawn yet, with its file name (a hint for whoever
+   draws it, on the Mac's right page): only the place's name stays. */
+:root[data-app="fineprint"] .plate-none { display: none; }
 
 /* narrow windows: the title gives way, the budget shows numbers only */
 @media (max-width: 640px) {
