@@ -50,7 +50,12 @@ button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---------- the window ---------- */
-.win { position: relative; height: 100vh; overflow: hidden; isolation: isolate; background: var(--ground); }
+/* `clip`, not `hidden`: a story line scrolled into view must not scroll the window itself, which took the
+   top bar off the phone's screen (CON-37). */
+/* A phone's notch and home bar (CON-37): the page reaches under them (`viewport-fit=cover`) and keeps its
+   controls out of them. Zero in a browser window. */
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); }
+.win { position: relative; height: var(--vvh, 100vh); overflow: clip; isolation: isolate; background: var(--ground); }
 .win.scene-road { --a1: #f6b28f; --a2: #f2cf86; --a3: #a9c3e2; }
 @media (prefers-color-scheme: dark) { .win.scene-road { --a1: #8c3f3a; --a2: #7a5a1e; --a3: #223f6e; } }
 /* No blur filter: the gradients fade out on their own, and a 46px blur under the glass cost every frame. */
@@ -63,7 +68,7 @@ button { cursor: pointer; }
 @keyframes drift { from { transform: translate3d(-2%, -1%, 0) scale(1); } to { transform: translate3d(3%, 2%, 0) scale(1.08); } }
 
 /* ---------- content layer: the story ---------- */
-.story { position: absolute; inset: 0; z-index: 1; overflow-y: auto; overscroll-behavior: contain; padding: 104px 20px calc(var(--dock-h) + 48px); }
+.story { position: absolute; inset: 0; z-index: 1; overflow-y: auto; overscroll-behavior: contain; padding: calc(104px + var(--safe-top)) 20px calc(var(--dock-h) + 48px + var(--safe-bottom)); }
 .story-col { max-width: 35rem; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
 .beat { margin: 0; animation: rise .5s cubic-bezier(.2,.8,.2,1) both; overflow-wrap: anywhere; }
 @keyframes rise { from { opacity: 0.01; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -118,9 +123,9 @@ button { cursor: pointer; }
 /* scroll edge: the story softens under the floating layer */
 .edge { position: absolute; left: 0; right: 0; z-index: 2; pointer-events: none; }
 .edge { backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); }
-.edge.top { top: 0; height: 96px; background: linear-gradient(var(--ground), transparent); opacity: .9;
+.edge.top { top: 0; height: calc(96px + var(--safe-top)); background: linear-gradient(var(--ground), transparent); opacity: .9;
   mask-image: linear-gradient(#000 40%, transparent); -webkit-mask-image: linear-gradient(#000 40%, transparent); }
-.edge.bottom { bottom: 0; height: calc(var(--dock-h) + 40px); background: linear-gradient(transparent, var(--ground) 70%); opacity: .9;
+.edge.bottom { bottom: 0; height: calc(var(--dock-h) + 40px + var(--safe-bottom)); background: linear-gradient(transparent, var(--ground) 70%); opacity: .9;
   mask-image: linear-gradient(transparent, #000 50%); -webkit-mask-image: linear-gradient(transparent, #000 50%); }
 
 /* ---------- Liquid Glass: only the floating control layer ---------- */
@@ -132,7 +137,7 @@ button { cursor: pointer; }
   .edge { display: none; }
 }
 
-.topbar { position: absolute; z-index: 5; top: 14px; left: 16px; right: 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; pointer-events: none; }
+.topbar { position: absolute; z-index: 5; top: calc(14px + var(--safe-top)); left: 16px; right: 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; pointer-events: none; }
 .topbar > * { pointer-events: auto; }
 .wintitle { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
 .wintitle b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -159,7 +164,7 @@ button { cursor: pointer; }
 .stack .medal.me { box-shadow: 0 0 0 2px var(--glass-solid); }
 
 /* ---------- the dock: chips over one glass body that holds the sheet and the capsule ---------- */
-.dock { position: absolute; z-index: 6; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(720px, calc(100% - 32px)); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.dock { position: absolute; z-index: 6; left: 50%; bottom: calc(16px + var(--safe-bottom)); transform: translateX(-50%); width: min(720px, calc(100% - 32px)); display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .dock p { margin: 0; }
 .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .chip { border: 0; min-height: 44px; padding: 5px 16px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; line-height: 1.15; text-align: left; transition: transform .15s; }
@@ -237,7 +242,7 @@ button { cursor: pointer; }
 .pop ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .pop li { font-size: 14px; color: var(--ink-2); }
 
-.overlay, .inspector, .person-card { position: fixed; z-index: 7; top: 72px; right: 16px; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - var(--dock-h) - 110px); overflow: auto; border-radius: 26px; padding: 16px 18px; }
+.overlay, .inspector, .person-card { position: fixed; z-index: 7; top: calc(72px + var(--safe-top)); right: 16px; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - var(--dock-h) - 110px - var(--safe-top) - var(--safe-bottom)); overflow: auto; border-radius: 26px; padding: 16px 18px; }
 .overlay { width: min(560px, calc(100vw - 32px)); }
 .person-card { z-index: 8; }
 .overlay header, .inspector header, .person-card header { display: flex; align-items: center; gap: 12px; }
@@ -312,6 +317,9 @@ span.face-btn { cursor: default; }
 .die-row span { margin-right: 8px; font-size: 13px; color: var(--ink-2); }
 .die-row button { border: 0; border-radius: 999px; padding: 6px 12px; font-size: 13px; background: var(--fill); }
 .die-row button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+
+/* In the Fine Print app its «leave» button stands at the top left (CON-37). */
+:root[data-app="fineprint"] .topbar { left: 68px; }
 
 /* narrow windows: the title gives way, the budget shows numbers only */
 @media (max-width: 640px) {

@@ -103,13 +103,19 @@ export function App({ view, send, settled, shell }: AppProps): ReactNode {
   if (view.refused) return h("main", { className: "refused", role: "alert" }, view.refused);
   if (!view.hello) return h("main", { className: "starting", "aria-busy": true });
   const s = view.situation?.situation;
-  const toggle = (which: Panel) => setPanel(panel === which ? undefined : which);
+  // A panel opened from the phone's keyboard closes the keyboard first: it would cover half the panel (CON-37).
+  const blurTyping = () => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined);
+  const toggle = (which: Panel) => {
+    blurTyping();
+    setPanel(panel === which ? undefined : which);
+  };
   const ask = (intent: PlayerIntent): boolean => {
     if (intent.kind === "command" && intent.name === "sheet") wantSheet.current = true;
     return send(intent);
   };
   // «Лист» asks the seat for a fresh sheet when the table waits on the human, as /sheet does.
   const openSheet = () => {
+    blurTyping();
     if (panel === "sheet") return setPanel(undefined);
     setPanel("sheet");
     if (view.ask) ask({ kind: "command", name: "sheet" });
@@ -148,7 +154,7 @@ export function App({ view, send, settled, shell }: AppProps): ReactNode {
     lens && looks ? h(Lens, { view, looks }) : h(Story, { view, open: setPerson, pop: setPop }),
     h("div", { className: "edge top", "aria-hidden": true }),
     h("div", { className: "edge bottom", "aria-hidden": true }),
-    h(Top, { view, panel, lens: lens && looks !== undefined, canLens: looks !== undefined, setLens, openSheet, togglePeople: () => toggle("people") }),
+    h(Top, { view, panel, lens: lens && looks !== undefined, canLens: looks !== undefined, setLens: (on: boolean) => (blurTyping(), setLens(on)), openSheet, togglePeople: () => toggle("people") }),
     h(Rail, { view, openSheet, lens: () => setLens(true) }),
     panel === "people" ? h(PeopleList, { view, open: setPerson, close: () => setPanel(undefined) }) : null,
     panel === "sheet" ? h(CharSheet, { view, finish, choose, close: () => setPanel(undefined) }) : null,
@@ -159,6 +165,12 @@ export function App({ view, send, settled, shell }: AppProps): ReactNode {
     view.stage ? h(Stage, { key: view.stage, roll: view.rolls[view.stage], finish, settled }) : null,
   );
 }
+
+/**
+ * A touch screen (the phone): the typing line never takes focus by itself there, or the phone's keyboard
+ * would come up over the story or a panel each time the line is drawn again (CON-37).
+ */
+const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 type Panel = "people" | "sheet";
 
@@ -776,7 +788,7 @@ function Capsule({ view, send }: { view: PageView; send(intent: PlayerIntent): b
         submit();
       },
     },
-    h("input", { className: "ask", value: draft, placeholder: asked, onChange: (e: { target: { value: string } }) => setDraft(e.target.value), autoFocus: true, "aria-label": asked }),
+    h("input", { className: "ask", value: draft, placeholder: asked, onChange: (e: { target: { value: string } }) => setDraft(e.target.value), autoFocus: !TOUCH, "aria-label": asked }),
     notice ? h("p", { className: "notice" }, notice) : null,
     help ? h(Overlay, { overlay: { title: words.help, text: helpText(words), n: 0 }, words, onClose: () => setHelp(false) }) : null,
   );
