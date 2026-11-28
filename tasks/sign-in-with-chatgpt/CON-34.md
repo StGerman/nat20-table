@@ -5,7 +5,7 @@ title: "The relay wire: the server hands each model call to the player's device"
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: partial
 ---
 
 Decision 0105 and the 4a brief §4 (StGerman/nat20-app `docs/brief.md`, §7 step 3). A second WebSocket at `/relay` on the seat's listener, with its own schema and hash in `game/src/relay-wire/messages.ts`. The messages are `hello`, `signed_out`, `call {id, body}`, `event {id, data}`, `done {id, status, code?}` and `cancel {id}`. `RelayTransport` under `ResponsesSession` sends each call there and streams the device's SSE payloads back unchanged. There is one relay per table, a second one takes the first's place, and calls are told apart by id.
