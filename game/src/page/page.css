@@ -333,11 +333,20 @@ span.face-btn { cursor: default; }
    draws it, on the Mac's right page): only the place's name stays. */
 :root[data-app="fineprint"] .plate-none { display: none; }
 
-/* narrow windows: the title gives way, the budget shows numbers only */
+/* narrow windows: the title gives way, the budget shows numbers only. The top row keeps the controls
+   alone, and the turn pill, which says how things stand and is no control, takes a row of its own
+   under them (Stas, 2026-11-28; Apple's HIG on toolbars: avoid overcrowding, aim for at most three
+   groups). In the Fine Print app the pill lines up under its «leave» button. */
 @media (max-width: 640px) {
   .dock-bar .hp { display: none; }
-  .topbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .topbar { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
   .wintitle { display: none; }
+  .toolset { grid-row: 1; }
+  .turnpill { grid-row: 2; justify-self: start; max-width: 100%; min-height: 36px; font-size: 13px; }
+  .topbar > span:empty { display: none; }
+  :root[data-app="fineprint"] .turnpill { margin-left: -52px; max-width: calc(100% + 52px); }
+  .story { padding-top: calc(124px + var(--safe-top)); }
+  .edge.top { height: calc(116px + var(--safe-top)); }
   .rail { display: none; }
   .story { padding-inline: 16px; }
   .dock-bar { flex-wrap: wrap; }
