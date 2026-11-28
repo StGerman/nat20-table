@@ -37,6 +37,7 @@ C, simplified (Stas): Dina Shuster, `/dina check <run>`, on Haiku, every flag ki
 
 - Run end writes the digest and no check; verdict row 3 is `reported` and never blocks a verdict.
 - New: `.claude/agents/dina.md`, `.claude/skills/dina/`, `npm run audit:narration -- --batches` and `--judge answers` (`FileJudge`).
+- The run analysis thread runs `/dina check` as the first step of every analysis; Dina does not look for leaks (Stas, 20:56Z).
 - Gone in PR 2: `ModelJudge`, `JUDGE_CHOICE`, `sdk-session.ts`, the `judge` Langfuse role, `@anthropic-ai/claude-agent-sdk`.
 
 ## Revisit when

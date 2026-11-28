@@ -81,7 +81,7 @@ PR 1 runs Dina on the 10 runs with Stas's answers and reports: confirmed flags s
 
 Unchanged: `narration-check.jsonl`, `npm run audit:show`, and 0091's principle that terra never grades itself.
 
-## 8. Questions for Stas
+## 8. Answered by Stas (2026-11-28 20:56Z)
 
-1. **Rule 3 in her read.** Should Dina also look for leaks said in words ("he has 3 HP left") in the player-facing text? Recommendation: no; the leak scan stays, and she highlights one only if she happens on it.
-2. **Who runs her.** The run analysis thread, first step of every analysis (recommended), or you on your Mac with `/dina check`?
+1. **Leaks said in words:** no. The leak scan stays the only check for Rule 3; Dina does not read player-facing text for leaks.
+2. **Who runs her:** the run analysis thread, as the first step of every analysis.
