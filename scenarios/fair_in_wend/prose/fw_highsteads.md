@@ -1,6 +1,6 @@
 # The Highsteads
 
-**Read aloud.** Evening at the Highsteads: wind off the hills, peat smoke, sheep complaining behind a stone wall. Odda Vell's wagon stands in the farmyard, heaped with sacks of the hill farms' wheat under an oiled cloth, two big horses steaming in the cold. Odda counts a day's pay into each of your hands, coin by coin, and nods at the track that drops away down the slope towards Wendford. "Fair starts the day after tomorrow. We go at first light. Wheat doesn't walk."
+**Read aloud.** Evening at the Highsteads: wind off the hills, peat smoke, sheep complaining behind a stone wall. Odda Vell's wagon stands in the farmyard, heaped with sacks of the hill farms' wheat under an oiled cloth, two big horses steaming in the cold. Odda counts a day's pay into each of your hands, coin by coin, and nods at the track that drops away down the slope towards Wendford. "Wendford by noon tomorrow. Two nights on the river road, then the fair. We go at first light. Wheat doesn't walk."
 
 **What the characters can notice.**
 - The track down is steep, rutted and ten miles long; the wagon will take the morning on it.
