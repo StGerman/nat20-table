@@ -71,7 +71,7 @@ import { readRoster, replayRoster, ROSTER_NAME, rosterLine, rosterRefusal, saveR
 import { audit, castParty, endState, guards, partyRoster, refuseApiKey, reportSections, runFolder, scenePlan, startAt, suggestionLine, timingLines, type Casting, type PackParty } from "./run.ts";
 import { resolveSettings, SettingError, type SettingName, type Settings } from "./settings.ts";
 import { setTurnTracer } from "../agents/sdk-session.ts";
-import { directFromEnv, sessionOpener, type Loop } from "../agents/responses/open.ts";
+import { directFromEnv, responsesModel, sessionOpener, type Loop } from "../agents/responses/open.ts";
 import { RelayHub, type RelayState } from "../relay-wire/hub.ts";
 import { tracerFromEnv } from "../tracing.ts";
 import { uploadStage } from "./upload.ts";
@@ -174,6 +174,8 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
     if (flags.loop === "claude") return undefined;
     try {
       if (craft === "skills") throw new Error("--craft skills needs the Claude loop: the Responses loop has no skills.");
+      const claude = (["dm-model", "player-model", "suggest-model", "describe-model"] as const).filter((flag) => !responsesModel(flags[flag]));
+      if (claude.length > 0) throw new Error(`--loop responses posts to /v1/responses: ${claude.map((flag) => `--${flag} ${flags[flag]}`).join(", ")} is not a ChatGPT model.`);
       if (relay && !flags["seat-lan"]) throw new Error("--transport relay needs the phone at the table: --seat web --seat-lan.");
       if (!relay && flags["seat-lan"]) throw new Error("--transport direct is for benches on this Mac: with a phone at the table, the phone carries the calls (--transport relay).");
       return sessionOpener(flags.loop as Loop, relay ? () => relay.transport() : directFromEnv());

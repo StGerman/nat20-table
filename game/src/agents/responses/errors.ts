@@ -9,7 +9,7 @@ export const RETRY_DELAYS_MS = [1000, 4000, 16000];
 
 /** Whether a call that ended so is worth sending again. */
 export function retryable(end: CallEnd): boolean {
-  return end.status === 0 || end.status >= 500;
+  return end.code === undefined && (end.status === 0 || end.status >= 500);
 }
 
 /** The error a turn fails with when its call ended so and is not tried again. */
