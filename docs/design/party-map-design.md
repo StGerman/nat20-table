@@ -16,7 +16,7 @@
 
 ## 1. Summary
 
-A «Карта» button beside «Лист» and «Люди», or one more swipe on from «Где все», opens the party's map: an old surveyor's sheet in a stranger's pencil, which the company corrects in ink. It opens at the party's mark. When a choice writes one of 0104's deeds, the story gets one line after the narration, "New ink on the map.", with «Показать». «Показать» opens the sheet at that note, where the pencil is struck through and the ink appears.
+A «Карта» button beside «Люди», or one more swipe on from «Где все», opens the party's map: an old surveyor's sheet in a stranger's pencil, which the company corrects in ink. It opens at the party's mark. When a choice writes one of 0104's deeds, the story gets one line after the narration, "New ink on the map.", with «Показать». «Показать» opens the sheet at that note, where the pencil is struck through and the ink appears.
 
 **The retelling:** "The map said the bridge was free. We crossed it out and wrote that we paid, and on the way back we crossed out our own line."
 
@@ -38,7 +38,8 @@ The engine changes no further than 0104 already asks. The seat wire, which is ou
 ## 3. Where it sits (question 1)
 
 - **A button and a swipe** (Stas, 2026-11-28: «Я хочу и свайп и кнопке»).
-  - «Карта» / "Map" stands among the top tools beside «Лист» and «Люди», with the Lucide `map` mark. The word is in `UI_WORDS` already. The button opens the map from anywhere.
+  - «Карта» / "Map" stands among the top tools beside «Люди», with the Lucide `map` mark. The word is in `UI_WORDS` already. The button opens the map from anywhere.
+  - «Лист» is no longer a button: tapping the hero's portrait opens the character sheet and the inventory (Stas, 2026-11-28, in the 4a thread: «По нажатию на портрет можно открыть чарник и инвентарь, кнопку лист можно тогда убрать»). That is the client's work, not MAP-40's; «Карта» takes no space from it.
   - The map is also the third page of the swipe: the story, «Где все», «Карта». It slides over «Где все» as «Где все» slides over the story (CON-30), and the dots become three. On the Mac, the same order with a two-finger swipe on the trackpad.
   - On the phone it fills the screen; on the Mac it lies over the story page, and the right page keeps the place's picture.
   - **Pan or page.** On the map a drag pans the sheet. The swipe back to «Где все» belongs to the pager only when the sheet is panned to its left edge, as in Photos, or when the swipe starts at the screen's left edge. At the opening zoom the sheet is wider than the screen, so the edge swipe is the way back that always works; the button and the dots work too.
@@ -207,7 +208,7 @@ Zoya's words (§12). "The Dead Man" is a nickname, not a name: the same word as 
 Stas merged this page as proposed (table #533) and then answered in the thread, 2026-11-28 20:03Z. Items he did not remark on stand as proposed.
 
 1. **How the map is drawn:** a baked base with no letters, and an overlay the client draws from the seat's `map` (decision 0106, C). As proposed.
-2. **Where it sits:** both. Stas: «Я хочу и свайп и кнопке». The «Карта» button beside «Лист» and «Люди», and the third page of the swipe after «Где все» (§3). It is still not reached by zooming «Где все».
+2. **Where it sits:** both. Stas: «Я хочу и свайп и кнопке». The «Карта» button beside «Люди» («Лист» goes, §3), and the third page of the swipe after «Где все» (§3). It is still not reached by zooming «Где все».
 3. **Which sheet opens:** the one with the party's mark, the area sheet first, at the sheet's height, centred on the mark. As proposed.
 4. **How a new line is noticed:** a dot on «Карта» and one story line after the narration, with «Показать». As proposed. With the swipe, the dot stands on the button only; the page dots do not carry it.
 5. **Dark theme: open.** Stas asked what the paper is (§6.2 now says). The two ways:
@@ -265,6 +266,8 @@ Her closing note: "Hollin Hills labels land. My lettering amendment needs that c
 > «Мы сделали запись на карте.» This sounds like a clerk at a counter.
 > «Окрестности Вендфорда · Долина Венда». "Is the dot a separator, or one long title?"
 > On a phone I would have to zoom in to tell the two apart. [the bridge stack]
+
+Vera read the bar with «Лист» in it. «Лист» has since gone to the hero's portrait (§3), so the button stands beside «Люди» alone; her test of the bar is owed again with the client's real bar (MAP-40, PR 4).
 
 These led to the legend, story-line and tab changes above. The bridge stack on a phone stays row 6 and §9's cheap test.
 
