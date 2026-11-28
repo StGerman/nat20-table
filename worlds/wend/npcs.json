@@ -965,7 +965,7 @@
             "look": "A small girl in a brown school dress with a lace collar, with a slate, who does sums out loud.",
             "look_ru": "Девочка в коричневом школьном платье с кружевным воротничком, с грифельной доской; считает вслух.",
             "heard": "They say the reeve's niece does sums faster than anyone on the green, when she wants to.",
-            "heard_ru": "Говорят, племянница старосты считает быстрее всех на лугу, когда захочет.",
+            "heard_ru": "Говорят, племянница старосты считает быстрее всех на площади, когда захочет.",
             "portrait": "nell_hale.jpg",
             "remembers": [
                 {
@@ -1032,8 +1032,8 @@
                     "deed": "gave_osric_no_name",
                     "you": "You said nothing while the green would not believe her.",
                     "company": "Your company said nothing while the green would not believe her.",
-                    "you_ru": "Вы сами промолчали, когда на лугу ей не верили.",
-                    "company_ru": "Ваш отряд промолчал, когда на лугу ей не верили."
+                    "you_ru": "Вы сами промолчали, когда на площади ей не верили.",
+                    "company_ru": "Ваш отряд промолчал, когда на площади ей не верили."
                 }
             ],
             "notes": "Bertil Pell's niece and apprentice from The Silent Mill (same id there). Lives at Wendford but has no place here: she stands only on the two mill cards, so a world where the Mill was never played never spawns her."
