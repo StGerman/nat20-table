@@ -3,7 +3,7 @@
 - **Status:** Proposed. Lev Neiman, 2026-11-28, main a4396ee. Author's read: this page carries no verdict on itself.
 - **Milestone:** none yet. Stas asked for it as a milestone after People, places and the picture book (`tasks/registries/`); no scope exists, so the goals below come from the ask. §9 recommends not opening it as written.
 - **Asked by:** Stas, 2026-11-28: «Хочу чтобы карточка могла использовать ту же механику картинок что и сцена, для меня это одно и то же если честно. Я бы в целом хотел свести их к одной сущности. В чём сейчас ключевые различия?» After he was shown the differences he chose "pictures now, full merge later". Card pictures (the place picture's shape: file, time, deeds, people, `shows`; picked by the same function; shown in the story line, opening no chapter) go into the registries milestone's PR 3 (AGT-159). This page does not design them. AGT-159's text on main does not say so yet.
-- **Decision draft:** `docs/decisions/0107-scene-and-card-one-entity.md`.
+- **Decision draft:** `docs/decisions/0108-scene-and-card-one-entity.md`.
 - **Read by:** §16, empty until the calling thread quotes Zoya and Vera.
 
 Goals, from the ask:

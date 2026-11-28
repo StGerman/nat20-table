@@ -1,4 +1,4 @@
-# 0107. A scene and a card stay two uses of shared records; no merge milestone
+# 0108. A scene and a card stay two uses of shared records; no merge milestone
 
 - **Status:** Proposed
 - **Date:** 2026-11-28
