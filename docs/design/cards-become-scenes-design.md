@@ -97,7 +97,7 @@ The generator (PR 2) writes one engine scene file per drawn scene for each pack 
 - **The base scene of its place in that pack:** anchors, creatures, checks, encounters, spawns.
   - Wendford, Saltmouth and Highsteads entries take the pack's place scene, so Wendford keeps `alehouse_talk` on the visit.
   - Road, night and bridge entries take the pack's road scene at `river_road`. That is the stock road place for all 31 until Zoya draws more (§16, question 7).
-- **Plus the scene's people:** every person a choice's fight names, as a neutral creature with `npc` at the fight's `from` anchor (Col and Dunn at the bridge, `ahead`). Other askers (Rufus, the bog-wife) need a stat block Zoya picks; until then they are spoken of, as today (§16, question 8).
+- **Plus the scene's people:** every person a choice's fight names, as a neutral creature with `npc` at the fight's `from` anchor (Col and Dunn at the bridge, `ahead`). Askers with no fight (Rufus, the bog-wife) also stand as neutral creatures with `npc`, on a stat block Zoya picks in PR 2b (Stas, 2026-11-28, §16 question 8: «Руфус и болотница делаем»).
 
 A drawn scene's `id` is its entry's id. No pack scene may share it, and a choice's `fight.from` must name an anchor of the base scene. `pack:check` checks both.
 
@@ -198,7 +198,6 @@ The most likely to sink the milestone first, each with its cheapest test.
 ## 14. Out
 
 - **The stake (M20).** Its design is written against cards and needs redoing against drawn scenes before it is built (Yan). It comes after this milestone, if Stas takes it (§15, §16 question 1).
-- **Askers with no fight** (Rufus, the bog-wife) standing as creatures: Zoya picks their stat blocks, as content after the conversion.
 - **New places for road scenes** (the bridge, a camp, the slope track), and the 8 stock places (registries §9.8).
 - **Drawing the Mill's scenes,** or a deck in a site pack.
 - **Card pictures:** AGT-159, unchanged by this.
@@ -248,7 +247,7 @@ The code this touches:
 5. **A free-play fight with the scene's people settles the decision on that fight's branch** at the fight's end, writing that branch's deeds (rule 9). Do you accept? Recommended: yes. Otherwise a fight at the bridge loses `crossed_millbeck` and `toll_men_fought`, and with them `the_fair_gate`, Wendford's card and `bridge_again`.
 6. **`give` and `steal` with a drawn scene's people are refused while its question is open,** and the decision is put (rule 10). Do you accept? Recommended: yes. It is the one settling act the engine can see, so a test with no model holds it.
 7. **The road's places.** All 31 road, night and bridge scenes stand at `river_road` until Zoya draws more. Which come first? Recommended: the Millbeck bridge and a roadside camp, which holds 9 of the 11 night scenes, as content rows after the milestone.
-8. **Askers as creatures.** The generator stands every person a choice's fight names (today only Col and Dunn). Askers with no fight (Rufus, the bog-wife) wait for Zoya's stat blocks, entry by entry, after the milestone. Do you accept that split? Recommended: yes.
+8. **Askers as creatures. Answered (Stas, 2026-11-28, «Восемь и Руфус и болотница делаем»):** inside the milestone. The generator stands every person a choice's fight names (Col and Dunn), and Rufus and the bog-wife stand too, on stat blocks Zoya picks in PR 2b.
 9. **The 50 problem blocks are content in this milestone** (PR 2b, Zoya's), outside Yan's price. Do you accept them in, and have Yan reprice? Recommended: yes. Without them the Narrator has no deadline and no list of settling acts.
 10. **An arrival loads its drawn scene instead of the place's own,** with the place's checks and creatures copied in, so Wendford keeps its alehouse. Do you accept? Recommended: yes.
 11. **A new narration judge check, `settled_in_narration`,** reported and not gating at first. Do you accept? Recommended: yes. It is the only layer that sees Zoya's break 3.
