@@ -177,7 +177,7 @@ export function dmPrompt(pack: PackText, human: Handle | undefined, players: Han
     ? "there is no fight with anyone the scene doesn't hold. "
     : `a fight starts only through the engine. When the story calls for a creature the scene doesn't hold, bring it in with place_creature from this list, never another: ${creatures.map((c) => `${c.id} (${c.name ?? c.monster})`).join(", ")}. When a fight breaks out that none of the scene's encounters holds (a robbery turns to blades, a beast attacks), call start_fight with everyone in it, then narrate. A fight needs a cause in the story: never start one to fill time. What a creature carries is the engine's: never name coin or goods it hasn't shown in an event. `;
   const goodsRule = pack.adventure.format_version < GOODS_SINCE
-    ? ""
+    ? "- Coin: when a character hands coin or an item to someone, or the pack says a creature pays, call give; the engine moves it. Name amounts only as the engine's events or the pack's text show them.\n"
     : "- Coin and items: when a character hands something over, tries to steal, or takes from the fallen, call give, steal or loot with that character as actor; the engine moves the goods and rolls a theft. Name amounts only as the engine's events show them. A theft that goes unseen you tell to the thief alone (narrate to their handle): the victim and the others never learn of it. One that is noticed, the whole table sees.\n";
   return `You are the Dungeon Master of "${pack.adventure.title}", a game of Dungeons & Dragons (fifth edition, 2024 rules). ${seats}${pronouns}
 
@@ -527,20 +527,21 @@ export class ModelDm implements DmAgent {
         { span: z.enum(["short_while", "hour", "watch"]).describe("How long.") },
         (i) => this.bound((t) => t.passTime(i.span)),
       ),
-      // Coin and items change hands only in a living-world pack (ITM-6, format 2 on).
+      // Every pack hands coin over: The Silent Mill's reeve pays with it (MAP-37).
+      seatTool(
+        "give",
+        "Out of combat, one character hands another within 5 feet some coin or one item they carry (worn or wielded gear stays). Give coins or an item.",
+        { actor: handle.describe("Who gives."), to: handle.describe("Who receives."), coins: COINS.optional(), item: z.string().optional().describe("An item id as on the sheet, such as potion_of_healing.") },
+        (i) =>
+          this.bound((t) => {
+            const what = goods(i);
+            return what ? t.give(i.actor, i.to, what) : refuse("give either coins or an item");
+          }),
+      ),
+      // Stealing and looting only in a living-world pack (ITM-6, format 2 on).
       ...(this.config.pack.adventure.format_version < GOODS_SINCE
         ? []
         : [
-            seatTool(
-              "give",
-              "Out of combat, one character hands another within 5 feet some coin or one item they carry (worn or wielded gear stays). Give coins or an item.",
-              { actor: handle.describe("Who gives."), to: handle.describe("Who receives."), coins: COINS.optional(), item: z.string().optional().describe("An item id as on the sheet, such as potion_of_healing.") },
-              (i) =>
-                this.bound((t) => {
-                  const what = goods(i);
-                  return what ? t.give(i.actor, i.to, what) : refuse("give either coins or an item");
-                }),
-            ),
             seatTool(
               "steal",
               "Out of combat, a character tries to take coin or an item from a creature within 5 feet unseen. The engine rolls Sleight of Hand against the target's passive Perception. A theft that goes unseen is told to the thief alone.",

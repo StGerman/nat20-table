@@ -6,7 +6,7 @@
 
 **Wants.** Wenna home, the wheel turning, and the village calm. He also wants the mill earning, because he paid for its new millstone this spring and Bertil can only repay him from the mill's takings.
 
-**Knows and tells.** When the wheel stopped (two days ago, mid-morning), that Wenna went up alone because Bertil is laid up, the way to the mill. He offers payment from the common chest for her safe return.
+**Knows and tells.** When the wheel stopped (two days ago, mid-morning), that Wenna went up alone because Bertil is laid up, the way to the mill. He offers twenty gold pieces from the common chest for her safe return. The chest holds forty. Pressed with a good reason he goes to thirty ("Well, now. Thirty, and the village will hear it was my idea."); only a hard bargain gets all forty ("The whole chest, then. Don't let the widows hear of it."). His first answer on the pay is his last.
 
 **Hides.** The loan, which makes him look like he cares more for money than for the girl (Insight). That Abel the shepherd saw clawed tracks and big dog prints on the mill lane two days ago, which he kept quiet so the village wouldn't panic (Persuasion).
 
