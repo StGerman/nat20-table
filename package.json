@@ -22,7 +22,6 @@
     "pack:check": "node --experimental-strip-types --no-warnings game/src/pack/cli.ts check",
     "pack:places": "node --experimental-strip-types --no-warnings game/src/pack/cli.ts places",
     "pack:schema": "node --experimental-strip-types --no-warnings game/src/pack/cli.ts schema",
-    "play:ai-party": "node --experimental-strip-types --no-warnings game/src/play/ai-party.ts",
     "play:scene": "node --experimental-strip-types --no-warnings game/src/play/scene.ts",
     "play:card": "node --experimental-strip-types --no-warnings game/src/play/card.ts",
     "play:wagon-table": "node --experimental-strip-types --no-warnings game/src/play/wagon-table.ts",
