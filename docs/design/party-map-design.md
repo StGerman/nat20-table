@@ -1,6 +1,6 @@
 # The party's map in the app: system design
 
-- **Status:** Accepted. Stas merged it (table #533) and answered §10 on 2026-11-28 and 2026-12-03. Still proposed: the mark for «Где все» (§10.11).
+- **Status:** Accepted. Stas merged it (table #533) and answered every item of §10 on 2026-11-28 and 2026-12-03.
 - **Date:** 2026-11-28, main 86639f7; Stas's answers folded in on main a66275d
 - **Milestone:** `tasks/registries/milestone.md` (Stas, 2026-11-28, §10.8). Task MAP-40.
 - **Asked by:** Stas, 2026-11-28, card «Сейчас: дизайн»: "write MAP-40 and a short design: where the map sits in the app, its layers, its data; for my review before any code"
@@ -237,7 +237,7 @@ Stas merged this page as proposed (table #533) and then answered in the thread, 
    - b. **Swift draws the overlay** from the seat's lines (0106 C in Swift): the two hands as font files in the app with `OFL.txt`, strikes, leaders and names drawn by Swift, and the pencil's grain as a layer effect. A word change needs no rebake, but the drawing code lives twice, in the generator and in the app, and Core Text can set a line a little wider than the Chromium that laid it out.
 
    What follows: the pieces are per language and per theme (§10.5); the app ships no hand fonts, so they live with the generator only (§10.6); `SeatMap` lists pieces with their words as VoiceOver labels (§5.2); the table serves a piece only while the seat's map names it (row 1).
-11. **The marks.** Stas, 2026-12-03, «Да»: Lucide `map` goes to «Карта». «Где все» needs another mark from Lucide 0.378.0. Proposed: `land-plot`, a plot with a surveyor's flag, as on the surveyor's plan; the others shown were `person-standing`, `locate-fixed` and `scan-eye` (`out/phone/where-all-mark-options.png`).
+11. **The marks.** Stas, 2026-12-03, «Да»: Lucide `map` goes to «Карта». «Где все» takes another mark from Lucide 0.378.0: `land-plot`, a plot with a surveyor's flag, as on the surveyor's plan (Stas, 2026-12-03: «land-plot - подходит»). The others shown were `person-standing`, `locate-fixed` and `scan-eye` (`out/phone/where-all-mark-options.png`).
 
 ## 11. PRs
 
