@@ -122,7 +122,8 @@ export class ResponsesSession implements TurnSession {
 
   /**
    * Runs the response's function calls in order and answers each. Returns true when a settling call
-   * also ends the loop (`stopOn`: the Narrator's `narrate` in `narrate` and `combat_over`, AGT-137).
+   * also ends the loop (`stopOn`: the Narrator's wakes in `DM_STOP_ON`, AGT-137). The rest of that
+   * response's calls still run first.
    */
   private async runCalls(turn: TurnRun, calls: FunctionCallItem[], outcome: Outcome, signal: AbortSignal): Promise<boolean> {
     let stop = false;
