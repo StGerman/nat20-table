@@ -1,6 +1,7 @@
 // How a Responses call that did not answer 200 ends a turn (AGT-149, design §4.1). The device has
 // already refreshed and retried a 401 once (CON-35), so a 401 here is a stop; a server error or no
-// answer is tried again a few times; a 400 is a bug of ours.
+// answer is tried again a few times; a 400 is a bug of ours. (An expired token also gets a 400, so
+// `DirectTransport` refreshes one before the call and reports a failed refresh as a 401.)
 import { ConnectionLost, LoginExpired, PlanNotEligible, UsageLimitReached } from "../../errors.ts";
 import type { CallEnd } from "./transport.ts";
 

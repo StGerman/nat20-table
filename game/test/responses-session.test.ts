@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { z } from "zod";
-import { DirectTransport } from "../src/agents/responses/direct.ts";
+import { DirectTransport, expired } from "../src/agents/responses/direct.ts";
 import { ResponsesSession, type ResponsesConfig } from "../src/agents/responses/session.ts";
 import { FakeTransport, RESTART, type ResponsesTransport, type ScriptedAnswer } from "../src/agents/responses/transport.ts";
 import { reply, seatTool, type SessionConfig } from "../src/agents/turn-session.ts";
@@ -193,6 +193,40 @@ test("DirectTransport refreshes once for 401s that come together, and keeps the 
   assert.deepEqual(turns.map((t) => t.final), ["ok", "ok", "ok"]);
   assert.equal(refreshes, 1);
   assert.match(readFileSync(file, "utf8"), /"refresh_token":"R2"/);
+});
+
+test("DirectTransport refreshes a token past its expiry before the call, since the API answers it with a 400", async () => {
+  const jwt = (exp: number) => `h.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.s`;
+  const now = Math.floor(Date.now() / 1000);
+  assert.equal(expired(jwt(now - 10)), true);
+  assert.equal(expired(jwt(now + 3600)), false);
+  assert.equal(expired("not-a-jwt"), false, "a token that is no JWT is left to the 401 path");
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "nat20-token-")), "chatgpt.json");
+  writeFileSync(file, JSON.stringify({ access_token: jwt(now - 10), refresh_token: "R1", client_id: "oaiapp_1" }));
+  const fresh = jwt(now + 3600);
+  const fake: typeof fetch = async (url, init) => {
+    if (String(url).includes("oauth/token")) return new Response(JSON.stringify({ access_token: fresh, refresh_token: "R2" }), { status: 200 });
+    if (new Headers(init?.headers).get("authorization") !== `Bearer ${fresh}`) return new Response("{}", { status: 400 });
+    return new Response(response([{ text: "ok" }]).map((d) => `data: ${d}\n\n`).join(""), { status: 200 });
+  };
+  const transport = new DirectTransport({ file, url: "https://responses.test/v1/responses", fetch: fake });
+  assert.equal((await session(transport).turn("a", "summary")).final, "ok");
+  assert.match(readFileSync(file, "utf8"), /"refresh_token":"R2"/);
+});
+
+test("an expired token whose refresh fails stops the turn as a sign-in and is never sent", async () => {
+  const jwt = (exp: number) => `h.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.s`;
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "nat20-token-")), "chatgpt.json");
+  writeFileSync(file, JSON.stringify({ access_token: jwt(Math.floor(Date.now() / 1000) - 10), refresh_token: "R1", client_id: "oaiapp_1" }));
+  let posts = 0;
+  const fake: typeof fetch = async (url) => {
+    if (String(url).includes("oauth/token")) return new Response("{}", { status: 400 });
+    posts += 1;
+    return new Response("{}", { status: 400 });
+  };
+  const transport = new DirectTransport({ file, url: "https://responses.test/v1/responses", fetch: fake });
+  await assert.rejects(session(transport).turn("a", "summary"), LoginExpired);
+  assert.equal(posts, 0, "the stale token is never sent");
 });
 
 test("a coded server error mid-stream and a rate limit that is not the plan's are tried again; an incomplete response is an answer", async () => {
