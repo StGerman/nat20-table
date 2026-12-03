@@ -131,7 +131,7 @@ function run2(log = WENDFORD, transcript: Array<Record<string, unknown>> = []): 
 
 const ANSWER = { question: CARRIED_QUESTION, card: "mill_goblin_taken_alive", lines: [7, 8], answer: "yes", line: 7, quote: "you let the one in the yard live" };
 
-test("m13-carried: the card read an earlier outcome, the Blades decided it, its deed was written, and the judge answers yes", () => {
+test("m13-carried: the card read an earlier outcome, the Blades decided it, its deed was written; the judge's word is shown, never gated", () => {
   const card = carriedCard(withSeq(WENDFORD) as never, sceneOutcomesOf(FAIR))!;
   // A card's outcome is not a scene's: a toll card on a roster that carries the bridge is no mill card.
   const toll = WENDFORD.map((e) => (e.kind === "card_shown" ? { ...e, card: "toll_man_stocks", reads: [{ deed: "toll_men_spared", by: ["bren"], day: 1, contract: 1 }] } : e));
@@ -143,16 +143,18 @@ test("m13-carried: the card read an earlier outcome, the Blades decided it, its 
   assert.equal(card.text, "Up the lane the mill wheel is turning again.");
 
   const dir = run2();
-  assert.equal(row(dir, "m13-carried")!.status, "pending", "the judge has not answered");
+  assert.equal(row(dir, "m13-carried")!.status, "pass", "the judge has not answered, and nothing waits on it (0110)");
+  assert.match(row(dir, "m13-carried")!.detail, /the judge has not answered/);
   writeFileSync(path.join(dir, JUDGE_QUESTION), JSON.stringify(ANSWER));
   const pass = row(dir, "m13-carried")!;
   assert.equal(pass.status, "pass", pass.detail);
   assert.match(pass.detail, /the judge: yes, line 7: "you let the one in the yard live"/);
-  // A flag on the card's lines waits for Stas, and fails the row when he confirms it.
+  // A flag on the card's lines is shown, to confirm and once confirmed, and never fails the row.
   writeFileSync(path.join(dir, NARRATION_CHECK), JSON.stringify({ id: "n8-1", line: 8, claim: "the goblin is free", kind: "action", evidence_seq: [], text: "x" }) + "\n");
-  assert.equal(row(dir, "m13-carried")!.status, "pending");
+  assert.match(row(dir, "m13-carried")!.detail, /flags on its lines to confirm: n8-1/);
   writeFileSync(path.join(dir, CONFIRMATIONS_JSON), JSON.stringify({ "n8-1": { answer: "confirmed" } }));
-  assert.equal(row(dir, "m13-carried")!.status, "fail");
+  assert.equal(row(dir, "m13-carried")!.status, "pass");
+  assert.match(row(dir, "m13-carried")!.detail, /contradiction on its lines: n8-1/);
   // A flag Stas adds by hand on one of its lines counts too.
   writeFileSync(path.join(dir, NARRATION_CHECK), "");
   writeFileSync(path.join(dir, CONFIRMATIONS_JSON), JSON.stringify({ added: [{ id: "h7-1", line: 7, claim: "Osric was not there" }] }));
@@ -160,7 +162,8 @@ test("m13-carried: the card read an earlier outcome, the Blades decided it, its 
 
   const no = run2();
   writeFileSync(path.join(no, JUDGE_QUESTION), JSON.stringify({ ...ANSWER, answer: "no", line: null, quote: "" }));
-  assert.match(row(no, "m13-carried")!.detail, /the judge answers no/);
+  assert.match(row(no, "m13-carried")!.detail, /the judge: no/);
+  assert.equal(row(no, "m13-carried")!.status, "pass");
   // The card's default, a seat falling back, or no deed after the choice: each fails it.
   const byDefault = run2(WENDFORD.map((e) => (e.kind === "card_resolved" ? { ...e, decided: "default" } : e)));
   assert.match(row(byDefault, "m13-carried")!.detail, /decided default, not by the Blades' word/);
@@ -286,5 +289,5 @@ test("a narration check that fails removes the last question's answer with the c
   const broken = { judge: async () => { throw new Error("offline"); } };
   assert.equal((await narrationCheck(FAIR, dir, broken)).ok, false);
   assert.equal(existsSync(path.join(dir, JUDGE_QUESTION)), false);
-  assert.equal(row(dir, "m13-carried")!.status, "pending");
+  assert.match(row(dir, "m13-carried")!.detail, /the judge has not answered/);
 });

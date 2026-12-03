@@ -1,6 +1,6 @@
 {
     "id": "s6_wrap_up",
-    "description": "The Silent Mill, Scene 6 (narrative, 5 min): back on the village green with the apprentice. The reeve pays, the wheel turns again, and the epilogue leaves a hook for a next session. The same green as Scene 1.",
+    "description": "The Silent Mill, Scene 6 (narrative, 5 min): back on the village green with the apprentice. Osric carries the common chest, 40 GP, and pays the sum the Scene 1 bargain set: 20, 30 or 40. The wheel turns again, and the epilogue leaves a hook for a next session. The same green as Scene 1.",
     "anchors": [
         {
             "id": "green_well",
@@ -60,8 +60,8 @@
             "id": "mill_lane",
             "name": "the lane to the mill",
             "position_ft": {
-                "x_ft": 40.0,
-                "y_ft": -5.0,
+                "x_ft": -40.0,
+                "y_ft": 5.0,
                 "z_ft": 0.0
             }
         }
@@ -75,6 +75,11 @@
             "at": {
                 "kind": "anchor",
                 "anchor": "reeve_porch"
+            },
+            "carries": {
+                "coins": {
+                    "gp": 40
+                }
             },
             "npc": "osric_hale"
         },

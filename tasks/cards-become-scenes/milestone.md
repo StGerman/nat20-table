@@ -1,0 +1,62 @@
+---
+type: Milestone
+title: "Cards become scenes"
+description: "Every card is a drawn scene: the deck is generated from scenes and stays only as the Narrator's draw by zone and moment; a draw loads a scene at its place with its people standing in it, played free until its question is decided; no number until Stas gives one"
+state: open
+---
+
+# Goal
+
+The wagon stops at the Millbeck bridge and the bridge is a place the party stands in: Col and Dunn stand there, the opening tells what they want, the party talks, looks and reads them while the Narrator calls the dice, and the written choices come only when an act would settle the toll, the world acts, or the party moves on (Stas, 2026-11-28 20:20Z: «В сцене игра свободная»; «Карточка в движок не заходит — тоже проблема»).
+
+- Every one of the 50 cards becomes a scene with `draw`, `problem` and `decision` blocks; the deck files and 89 engine scene files are generated from them.
+- A drawn scene's question stays open until its decision (Zoya's amendment, accepted by Stas, design §16 question 2).
+- Whoever asks stands as a creature with `npc`: Col and Dunn by the fight they are named in, Rufus and the bog-wife on stat blocks Zoya picks (question 8).
+- The road scenes stand at three new places besides `river_road`: the roadside camp, the hill track and the Millbeck toll bridge (question 7).
+- New cards are blocked until MAP-42; new scenes may be written to design §3 from MAP-41 on.
+
+Design: `docs/design/cards-become-scenes-design.md` (Proposed), decision `docs/decisions/0109-cards-become-scenes.md` (Proposed), both in table #536. Stas answered all 13 of the design's §16 questions on 2026-11-28.
+
+# Out
+
+- The stake (M20): its design is written against cards and is redone for drawn scenes after this milestone, if Stas takes it (question 1).
+- «Камень A» (table #417, scope and design, no task files on main): waits for this milestone, and its 15 cards are rewritten as drawn scenes before its rows are written.
+- The other stock places of registries design §9.8 (ford, crossroads, farmyard, inn yard, forest clearing, roadside ruins); a barrows place, until a barrows story wants one.
+- Drawing the Mill's scenes, or a deck in a site pack.
+- Card pictures: AGT-159, unchanged.
+
+# Exit criterion
+
+Each row names its lowest layer (decision 0080). Rows 1 to 11 are the design's §12; row 12 comes from Stas's answer to question 7.
+
+1. Each of the 50 cards is a scene with `draw`, `problem` and `decision`; the deck files regenerated from them equal today's byte for byte, except `text` where a question was written: test, no model.
+2. Each generated scene file equals its base scene plus its people (design §7), and `pack:check` fails on a stale one or an incomplete problem block: test, no model.
+3. Rules 2 to 5 on a seeded world, for every zone and moment, at an arrival, with a pile of one and with the scout: test, no model (fixture `drawn_scene.jsonl` and a scripted walk in `game/test/campaign-loop.test.ts`).
+4. Rules 6 and 7: at a Wendford arrival, a scene check and a move before the decision; a proposal to move on puts it first; the arrival's pay waits for it (ENG-35): test, no model.
+5. The bridge's pay-offs: a scripted free-play fight with Col writes `toll_men_fought` and `crossed_millbeck` and adds `peddlers_mark`; `the_fair_gate`, `wendford.json:88` and `bridge_again` are then drawable. A `give` to Col is refused and the decision is put. Paying through it writes `paid_the_toll` once and moves 20 copper once: test, no model.
+6. Rule 8: for every card and every deed set its conditions read, the choices offered and the effects resolved equal today's, with the human asked first: test, no model (the deck tests and the card bench, pointed at drawn scenes).
+7. Rule 13: a roster saved on main before the conversion loads and draws the same next entry: test, no model.
+8. Rule 3: no player view or seat line carries a drawn scene's id, problem block, note, effects or DCs, nor its decision before it is put: test, no model (the visibility scan, a seat-wire replay).
+9. A live Narrator picks by 0089, tells the ask in the opening, puts the decision when an act would settle or the world acts, and does not settle in narration (`settled_in_narration` reported, not gating). One leg, one night (`rufus_offer`) and one arrival of *Fair in Wend*, timed; more than a third of 120 minutes fails it: a live run smaller than an exit run.
+10. Stas at Wendford, then the bridge: he asks at the alehouse before going on, and at the bridge the `we_know` choice is offered; he is asked first. The same small run with him at the seat: a person.
+11. The exit pair (0043): *Fair in Wend* all AI, then *The Way Back* with Stas, on one build, each within 120 minutes; Stas plays his half only after the all-AI half passed: full runs.
+12. The 9 night scenes stand at the roadside camp, the 12 slope and barrow scenes at the hill track, `millbeck_bridge` and `bridge_again` at the Millbeck toll bridge, and the 9 lowland day scenes at `river_road`; `pack:check` holds the three new places by MAP-39's rules: test, no model.
+
+# Tasks
+
+Written 2026-11-28 from design §15 after Stas answered §16, in PR order. Rows land only with table #536 (see Status).
+
+1. MAP-41 the drawn-scene format and `pack:check` §3 (PR 1); may land now, beside Sign in with ChatGPT
+2. MAP-42 the generator `pack:scenes`, the conversion of 50 cards, the people stood (PR 2), on MAP-41
+3. MAP-43 the 47 problem blocks, Rufus's and the bog-wife's stat blocks, the `alehouse_talk` line (PR 2b), on MAP-42
+4. MAP-44 three road places: roadside camp, hill track, Millbeck toll bridge (PR 2c), on MAP-42 and MAP-39, starting right after the scene-pictures-from-portraits work
+5. API-64 the contract: `put_decision`, `DeckState.drawn`, `DecisionOpen` (PR 3), beside MAP-42
+6. ENG-52 the server and world crate: rules 2 to 5, 7, 9, 10, 13 (PR 4), on API-64 and MAP-42
+7. AGT-161 the loop, the Narrator's prompt and tools, the judge's `settled_in_narration` (PR 5), on ENG-52, AGT-149 and AGT-159
+8. AGT-162 the runs: rows 9 and 10, then the exit pair, last
+
+# Status
+
+open, no number. Opened 2026-11-28 on Stas's decision (design header) and his answers to §16. Order (Yan, design §15, §17): Sign in with ChatGPT ‖ registries ‖ MAP-41 to ENG-52 now → AGT-161 and the exit after AGT-149 and AGT-159 → M20 for scenes, if taken → «Камень A» rewritten as drawn scenes → Arachas plus glue → the Mill plus glue. Cost in `docs/roadmap.md`.
+
+These rows were written in the design's own PR, before the design merged, as the registries rows were; they reach main only if table #536 merges (amendment on `docs/roadmap.md`).

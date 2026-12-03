@@ -26,7 +26,7 @@ function planted(edit: (places: Places, plates: string) => void): { pack: string
 test("the Mill's places are read in the run's language, each picture and plan under the pack's folder", () => {
   const ru = readPlaces(MILL, "ru");
   assert.deepEqual([...ru.keys()], SCENES);
-  assert.deepEqual(ru.get("s1_village_green"), { name: "Луг в Вендфорде", plate: "the_silent_mill/green.jpg", plan: "the_silent_mill/green" });
+  assert.deepEqual(ru.get("s1_village_green"), { name: "Площадь в Вендфорде", plate: "the_silent_mill/green.jpg", plan: "the_silent_mill/green" });
   assert.equal(readPlaces(MILL, "en").get("s1_village_green")?.name, "The village green");
   // Two scenes at one place share its plan and not its picture.
   assert.equal(ru.get("s6_wrap_up")?.plan, ru.get("s1_village_green")?.plan);

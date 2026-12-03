@@ -60,8 +60,7 @@ import { copyToClipboard, openInBrowser, servePage, type PageHost } from "./page
 import { glyphsFor } from "../ui/panel.ts";
 import { pickOnScreen, savedCharacters } from "../ui/pick.ts";
 import { usageBlock, UsageLog } from "../usage.ts";
-import { ScriptedJudge } from "../check/judge.ts";
-import { modelJudgeFor, narrationCheck } from "../check/narration.ts";
+import { narrationDigest } from "../check/narration.ts";
 import { SUGGESTED_CARDS, wordReport } from "./word.ts";
 import { exitReport, SEAT_JSONL } from "./exit.ts";
 import { m13Report } from "./m13.ts";
@@ -639,11 +638,11 @@ Ctrl+C here stops the run after the decision in flight.`);
   const checked = flags["no-audit"] ? undefined : await checking(named.audit, () => audit(flags.pack, runDir));
   if (checked && !checked.passed) ink?.check(named.audit, "failed");
   if (checked) writeFileSync(path.join(runDir, AUDIT_JSON), JSON.stringify(checked, null, 2) + "\n");
-  // The narration check (AGT-9): a run with a scripted DM has nothing a model judge should read.
-  const narration = flags["no-audit"] ? undefined : await checking(named.narration, () => narrationCheck(flags.pack, runDir, flags.dm === "model" ? modelJudgeFor(runDir) : new ScriptedJudge()));
+  // The narration check's model-free half: the digest. Dina reads it after the run (decision 0110).
+  const narration = flags["no-audit"] ? undefined : await checking(named.narration, () => narrationDigest(flags.pack, runDir));
   ink?.check(named.report, "running");
   await breath();
-  // The judge's turns; at most 10 s if Langfuse does not answer.
+  // The last turns; at most 10 s if Langfuse does not answer.
   await tracer?.flush();
 
   const sessionLog = readLines<Event>(path.join(runDir, SESSION_LOG));

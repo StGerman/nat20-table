@@ -56,7 +56,9 @@
             "npcs": ["osric_hale", "bertil_pell"],
             "checks": [
                 { "check": "reeve_insight", "intent": "Reading the reeve: whether he is telling everything, what he really wants." },
-                { "check": "reeve_persuasion", "intent": "Pressing the reeve for anything more he knows, kindly or with good reasons." }
+                { "check": "reeve_persuasion", "intent": "Pressing the reeve for anything more he knows, kindly or with good reasons." },
+                { "check": "reeve_bargain", "intent": "Asking the reeve for more pay than he offers: thirty gold, or a little more." },
+                { "check": "reeve_bargain_chest", "intent": "Asking the reeve for the whole common chest: forty gold." }
             ],
             "exits": [{ "to": "s2_mill_road", "when": "The party sets off up the mill lane.", "carry": "party" }]
         },
@@ -147,7 +149,7 @@
         "gatepost": "столб ворот",
         "grain_chute": "жёлоб для зерна",
         "grain_sacks": "мешки с зерном",
-        "green_well": "колодец на лугу",
+        "green_well": "колодец на площади",
         "hatch_ladder": "лестница у люка",
         "hedge_bend": "поворот у живой изгороди",
         "hedge_gap": "дыра в изгороди",
