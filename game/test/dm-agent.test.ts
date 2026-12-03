@@ -57,6 +57,7 @@ const DM_TOOLS = [
   "end_combat",
   "offer_surrender",
   "spawn",
+  "give",
   "request_check",
   "help",
   "short_rest",
@@ -85,6 +86,9 @@ test("the DM's prompt holds the rules, the craft guidance and the whole pack; it
   // the millstone", and the engine never moved him (TASKS.md AGT-53).
   assert.match(dm.systemPrompt, /No creature backs away, flees, ducks behind something or closes in unless the engine shows it moving: a hit alone moves nobody\./);
   assert.match(dm.systemPrompt, /in a fight only bren moves, on bren's turn/);
+  // Run full-2026-11-19T22-00-58-292Z: 79 of 160 DM calls were a closing summary after narrate
+  // ("Я рассказал, как..."), heard by nobody (AGT-137).
+  assert.match(dm.systemPrompt, /once your last tool call is done, stop: no closing words, no summary of what you narrated\. Only a message that asks for your final answer \("The scene is over", road cards as JSON\) gets one\./);
   for (const skill of craftSkills()) assert.ok(dm.systemPrompt.includes(skill.body), `the ${skill.name} craft text is in the prompt`);
   const options = sessionOptions({ agent: "dm", choice: CHOICE, systemPrompt: dm.systemPrompt, tools: dm.seatTools }, "/empty");
   assert.deepEqual(options.tools, []);
@@ -451,21 +455,24 @@ test("a pack with a creature list gives the DM place_creature and start_fight, a
   const dm = new ModelDm({ pack, human: PARTY.human, players: PARTY.ai, choice: CHOICE });
   const names = dm.seatTools.map((t) => t.name);
   assert.deepEqual(names, [...DM_TOOLS.slice(0, DM_TOOLS.indexOf("spawn") + 1), "place_creature", "start_fight", ...DM_TOOLS.slice(DM_TOOLS.indexOf("spawn") + 1)]);
-  assert.doesNotMatch(dm.systemPrompt, /- Coin and items:/, "format 1 has no goods tools");
+  assert.doesNotMatch(dm.systemPrompt, /- Coin and items:/, "format 1 has no steal or loot");
   assert.match(dm.systemPrompt, /place_creature from this list, never another: road_wolf \(Grey wolf\)/);
   assert.doesNotMatch(dm.systemPrompt, /there is no fight with anyone the scene doesn't hold/);
   // The Silent Mill lists none, so its DM keeps the old rule and tools.
   assert.match(new ModelDm({ pack: PACK, human: PARTY.human, players: PARTY.ai, choice: CHOICE }).systemPrompt, /there is no fight with anyone the scene doesn't hold/);
 });
 
-test("a format 2 pack gives the DM give, steal and loot, and the rule that an unseen theft is the thief's alone (ITM-6)", async () => {
+test("every pack gives the DM give, a format 2 pack steal and loot too, and the rule that an unseen theft is the thief's alone (ITM-6)", async () => {
   const pack = { ...PACK, adventure: { ...PACK.adventure, format_version: 2 } };
   const dm = new ModelDm({ pack, human: PARTY.human, players: PARTY.ai, choice: CHOICE });
   const names = dm.seatTools.map((t) => t.name);
   for (const tool of ["give", "steal", "loot"]) assert.ok(names.includes(tool), tool);
   assert.ok(!names.includes("place_creature"), "no creature list, no place_creature");
   assert.match(dm.systemPrompt, /A theft that goes unseen you tell to the thief alone/);
-  assert.ok(!new ModelDm({ pack: PACK, human: PARTY.human, players: PARTY.ai, choice: CHOICE }).seatTools.some((t) => t.name === "steal"), "The Silent Mill has none");
+  const mill = new ModelDm({ pack: PACK, human: PARTY.human, players: PARTY.ai, choice: CHOICE });
+  assert.ok(!mill.seatTools.some((t) => t.name === "steal" || t.name === "loot"), "The Silent Mill has no steal or loot");
+  assert.ok(mill.seatTools.some((t) => t.name === "give"), "but its reeve pays with give (MAP-37)");
+  assert.match(mill.systemPrompt, /- Coin: when a character hands coin/);
 });
 
 test("on the road the DM has no load_scene or end_adventure, and the scenes rule says the journey loads them (AGT-80, AGT-81)", () => {

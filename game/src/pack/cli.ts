@@ -1,6 +1,7 @@
 // The pack commands (M6 step 8, TASKS.md MAP-4):
 //   npm run pack:check -- [pack ...]   checks each pack; every pack in `scenarios/` when none is named
 //   npm run pack:schema                writes `game/schema/adventure.schema.json` from `adventure.ts`
+//   npm run pack:places -- [pack ...]  writes each scene file's anchors from its place record (MAP-39)
 // The check starts the engine, so it needs `cargo build -p nat20-api-server` first. It exits 1 when
 // any pack has a problem.
 import { writeFileSync } from "node:fs";
@@ -8,6 +9,8 @@ import path from "node:path";
 import { REPO } from "../engine.ts";
 import { SCHEMA_FILE, schemaText } from "./adventure.ts";
 import { checkPack, repoPacks } from "./check.ts";
+import { writePackPlaces } from "./place-records.ts";
+import { packWorld, readSkeleton } from "./read.ts";
 
 async function check(packs: string[]): Promise<number> {
   let failed = 0;
@@ -32,10 +35,17 @@ async function check(packs: string[]): Promise<number> {
 const [command, ...args] = process.argv.slice(2);
 if (command === "check") {
   process.exitCode = await check(args);
+} else if (command === "places") {
+  for (const pack of args.length > 0 ? args : repoPacks()) {
+    const adventure = readSkeleton(pack);
+    const world = packWorld(pack, adventure);
+    if (!world) continue;
+    for (const file of writePackPlaces(pack, world, adventure.scenes)) console.log(`wrote ${path.relative(REPO, file)}`);
+  }
 } else if (command === "schema") {
   writeFileSync(SCHEMA_FILE, schemaText());
   console.log(`wrote ${path.relative(REPO, SCHEMA_FILE)}`);
 } else {
-  console.error("usage: cli.ts check [pack ...] | cli.ts schema");
+  console.error("usage: cli.ts check [pack ...] | cli.ts places [pack ...] | cli.ts schema");
   process.exitCode = 2;
 }

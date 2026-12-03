@@ -43,6 +43,10 @@ Zoya keeps the quests connected and on the storytelling bible (`.claude/agents/z
 
 Yan keeps the plan and what it costs: `tasks/`, `docs/roadmap.md`, scope and decision drafts, and edits nothing else (`.claude/agents/yan.md`; `/yan sweep | tender | scope <milestone> | roadmap | plan <milestone or task>`; decision 0065). Run a sweep before a milestone opens or closes and quote it in the PR. Cloud threads: use the fallback described for Vera, with the body of `yan.md`.
 
+## Fact-checker: Dina Shuster
+
+Dina reads a finished run's narration against the engine's record and highlights what contradicts it (`.claude/agents/dina.md`; `/dina check <run>`; decision 0110). Her flags are highlights, never a gate. A run analysis thread runs her first. Cloud threads: use the fallback described for Vera, with the body of `dina.md` and `model: haiku`.
+
 ## Game designer: Lev Neiman
 
 Lev designs how the world carries what the party did, and reads cards and runs for whether it came back (`.claude/agents/lev.md`; `/lev design <milestone or topic> | play <pack> | trace <run>`). He writes only Proposed drafts in `docs/design/` and `docs/decisions/`, advises on refining a decision and challenges one when the record shows it works against the player (Stas decides), and sets the goals for a contract change and proposes it without editing the crate. Run `design` for a milestone's system design, then ask Zoya for the board with the draft among her files and take its player-facing lines to Vera, and quote both in it before it goes to Stas (decision 0069). Recommended: `play` on a new or changed pack or deck, `trace` on a milestone's exit runs. He never grades his own design: Vera, the narration judge and Stas's verdict stay independent of him. He runs on Fable only: never pass another model when calling him. Cloud threads: use the fallback described for Vera, with the body of `lev.md` and `model: fable`.
@@ -135,7 +139,7 @@ text UI ⇄ game loop ⇄ AI DM agent, AI player agents
 
 - Dependencies point down only. `nat20-api-contract` depends on serde, serde_json and schemars and nothing else. `nat20_core` depends on nothing of ours. Nothing depends on `game/`.
 - One engine process per game session. The core registry is a process-wide global.
-- The text UI reaches the game loop only through one boundary: player-facing events out, player intents in. A future web or mobile client replaces the UI behind that boundary over its own network contract (protobuf + Connect or AG-UI, chosen when a real client is planned; `docs/decisions/0016-client-contract-deferred.md`). No client ever talks to the engine.
+- The text UI reaches the game loop only through one boundary: player-facing events out, player intents in. The Glass Table page sits behind that boundary on the seat wire (decision 0090), inside a SwiftUI shell on the iPhone and the Mac that holds no game logic (decision 0093). A remote seat, a second human or a client in another language reopens the wire (protobuf + Connect or AG-UI; `docs/decisions/0016-client-contract-deferred.md`). No client ever talks to the engine.
 
 ## Rule 1: contract first
 
@@ -232,7 +236,7 @@ Upstream declines AI-authored contributions, so nothing goes upstream and the fo
 - A PR that makes or changes a decision with real alternatives adds or updates its record in `docs/decisions/` (options with pros and cons, who decided, when to revisit) in the same PR.
 - Never skip, disable or quarantine a test to get green. Never push an empty commit to retrigger CI.
 - From 2026-11-15 (decision 0080), two things. Every exit row in a milestone scope or design first drafted from that date names the lowest layer that tests it: a test with no model, a live run smaller than the exit run, a full run, or a person. And when a full run fails from that date, its analysis says whether a test with no model could have seen it; if one could, the fix's PR adds that test, and the rerun the exit pair's rules require is still played.
-- CI jobs: `contract-fresh`, `contract-compat`, `contract-pure`, `world-pure`, `tasks`, `rust-lint`, `rust-test`, `rust-test-arm64`, `visibility`, `ts`, `deny`, `advisories` (not gating), and the weekly non-blocking `core-drift`; `ci-ok` passes only when every gating job passed or was skipped on purpose, and is the one required check. Each job's purpose is in design §5.3; why CI is shaped this way is decision 0022.
+- CI jobs: `contract-fresh`, `contract-compat`, `contract-pure`, `world-pure`, `tasks`, `rust-lint`, `rust-test`, `rust-test-arm64`, `visibility`, `ts`, `page`, `deny`, `advisories` (not gating), and the weekly non-blocking `core-drift`; `ci-ok` passes only when every gating job passed or was skipped on purpose, and is the one required check. Each job's purpose is in design §5.3; why CI is shaped this way is decision 0022.
 
 ## Rule 9: dependencies
 

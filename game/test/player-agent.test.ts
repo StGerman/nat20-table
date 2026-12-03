@@ -9,11 +9,11 @@ import path from "node:path";
 import { test } from "node:test";
 import { declaration, ModelPlayer, PLAYER_LONG_WAKE_TIMEOUT_MS, PLAYER_TURN_TIMEOUT_MS, playerPrompt, promptCard, rulesPrimer } from "../src/agents/player.ts";
 import { dmPrompt } from "../src/agents/dm.ts";
-import { readPack } from "../src/pack/read.ts";
+import { readPack, readSkeleton } from "../src/pack/read.ts";
 import { sessionOptions } from "../src/agents/sdk-session.ts";
 import { REPO } from "../src/engine.ts";
 import { TurnCancelled, TurnTimeout } from "../src/errors.ts";
-import { addressLines, castParty, talkLines } from "../src/play/run.ts";
+import { addressLines, castParty, fightLines, talkLines } from "../src/play/run.ts";
 import { packIds } from "../src/table/guards.ts";
 import { TableLoop } from "../src/table/loop.ts";
 import { ScriptedDm, ScriptedSeat } from "../src/table/scripted.ts";
@@ -87,7 +87,13 @@ test("a model player passes as a normal answer, plays from its card's Talk and s
   const prompt = playerPrompt("maren", card, "cleric");
   assert.match(prompt, /If not, just PASS: that is a normal answer/);
   assert.match(prompt, /your card's "Talk and silence" and "With the party", and your notes/);
-  assert.match(prompt, /Don't repeat what someone else already said/);
+  assert.match(prompt, /Speak to change something: something Maren saw or knows/);
+  assert.match(prompt, /never hand the speaker's words back/);
+  assert.match(prompt, /A question put to someone the DM plays is theirs to answer after this round/);
+  assert.match(prompt, /What you raised your hand for is still yours/);
+  assert.match(prompt, /not a line to deliver/);
+  assert.match(prompt, /it is a habit, not an opener/);
+  assert.match(prompt, /words in quotes there are lost, so if Maren has something to say, say it with say first/);
   assert.match(prompt, /usually one call: submit_decision with the option .*, a line in say if Maren would speak, and end_turn: true/);
   assert.match(prompt, /The line reacts to what happened since your last turn/);
   assert.match(prompt, /"Do you raise your hand\?": .*Call no tool: your final answer starts with SPEAK \(a line to say\), BOTH \(a line and a deed\), ACT: and one sentence/);
@@ -230,10 +236,11 @@ test("a campaign's place NPCs get their Russian names in the DM's name line, nev
   // Every roster person once, the pack's own Merchant left to the pack (MAP-24).
   const roster = people.filter((p) => p.id !== "odda_vell").map((p) => `${p.id}: ${p.name_ru}`);
   assert.ok(roster.includes("tam: Тэм") && roster.includes("fenn_lusk: торговец солью Фенн Ласк"));
-  assert.deepEqual(pack.placeNames, [...roster, ...places]);
+  // The world's peoples (API-63) after its people: the DM writes the roadfolk's name as the seat underlines it.
+  assert.deepEqual(pack.placeNames, [...roster, "roadfolk: коррины", ...places]);
   const party = castParty(wend);
   const dm = dmPrompt(pack, "bren", party.ai, "prompt", "ru");
-  assert.match(dm, /odda_vell: торговка зерном Одда Велл; shepherd_gwyn: пастушка Гвин; osric_hale: староста Осрик Хейл; warden_brannock: смотритель ярмарки Браннок; fenn_lusk: торговец солью Фенн Ласк;.*; wenna_thorne: подмастерье Венна Торн; wendmouth: Солтмут;/);
+  assert.match(dm, /odda_vell: торговка зерном Одда Велл; shepherd_gwyn: пастушка Гвин; osric_hale: староста Осрик Хейл; warden_brannock: смотритель ярмарки Браннок; fenn_lusk: торговец солью Фенн Ласк;.*; wenna_thorne: подмастерье Венна Торн; bertil_pell: мельник Бертил Пелл; snitt: Снитт; gritch: Гритч, вожак Крапивного Зуба; roadfolk: коррины; wendmouth: Солтмут;/);
   // The pack's glossary reaches the DM's Russian prompt alone (AGT-85, F4 «оилскиновый плащ»).
   assert.match(dm, /Words in Russian: write these words of the prose as given here: oilskin coat: промасленный плащ; Bald Hill: Лысая гора;/);
   assert.equal(dm.match(/odda_vell:/g)?.length, 1, "the Merchant named once");
@@ -348,10 +355,10 @@ test("a player's prompt follows the table's four rules: at the table, the rules,
 test("a player's prompt says nothing of what lies ahead: no scenario id, foe or count of fights (Rule 3, AGT-52)", () => {
   const all = castParty(MILL, "none");
   const { dmOnly, shown } = packIds(MILL);
-  const adventure = JSON.parse(readFileSync(path.join(MILL, "adventure.json"), "utf8")) as { npcs: Array<{ id: string; name: string }> };
+  const adventure = readSkeleton(MILL);
   const party = new Set(all.ai);
   const ids = [...dmOnly, ...[...shown].filter((id) => !party.has(id))];
-  const names = [...adventure.npcs.flatMap((n) => [n.id, n.name.split(/[ ,]/)[0]]), "Goblin", "Wolf", "Rat", "Gritch"];
+  const names = [...adventure.npcs.flatMap((n) => [n.id, (n.name ?? n.id).split(/[ ,]/)[0]!]), "Goblin", "Wolf", "Rat", "Gritch"];
   for (const handle of all.ai) {
     const card = all.cards.get(handle)!;
     const rules = playerPrompt(handle, card, all.classes.get(handle)!, "en", false).replace(promptCard(card), "");
@@ -637,4 +644,9 @@ test("an AI player knows the DM's you is the human's character, never its own", 
   assert.match(prompt, /In the DM's narration to the whole table, "you" means Bren, never Maren/);
   assert.match(playerPrompt("maren", card, "cleric"), /"you" means the human's character, never Maren/, "a human's handle unknown: the rule still holds");
   assert.doesNotMatch(playerPrompt("maren", card, "cleric", "en", false), /"you" means/, "no human, no rule");
+});
+
+test("fightLines counts fight talk with no target, and says nothing with no fight", () => {
+  assert.deepEqual(fightLines({ reactions: [], fight: { rounds: 4, lines: 9 } }, []), ["- Fight talk: 9 AI lines in 4 combat rounds, 2.25 a round"]);
+  assert.deepEqual(fightLines({ reactions: [], fight: { rounds: 0, lines: 0 } }, []), []);
 });

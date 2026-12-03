@@ -11,8 +11,9 @@ use nat20_api_contract::{
     Ability, CaravanView, CardChoiceDm, CardChoiceView, CardDecided, CardDm, CardSaid, CardTarget,
     CardWhen, CargoView, CarriedItem, Carries, ClockView, Coins, DeedDm, ErrorCode, EscortBlade,
     EscortDm, EscortView, EventKind, Handle, LegView, MilesToday, NpcAttitude, NpcDm, NpcRemembers,
-    NpcSeen, OfferedCard, OwnMoveDm, Pace, PlaceDm, ReachView, RejectReason, RoadDm, RosterWorld,
-    Side, Skill, Terrain, TripLegView, TripView, WagonView, Watch, WorldDm, WorldPosition,
+    NpcSeen, OfferedCard, OwnMoveDm, Pace, PeopleView, PlaceDm, ReachView, RejectReason, RoadDm,
+    RosterWorld, Side, Skill, Terrain, TripLegView, TripView, WagonView, Watch, WorldDm,
+    WorldPosition,
 };
 use nat20_world as world;
 use serde::de::DeserializeOwned;
@@ -328,11 +329,14 @@ impl Campaign {
                     npc.id
                 )));
             }
-            let taken = file.creatures.iter().any(|c| c.handle.0 == npc.id)
-                || file
-                    .spawns
-                    .iter()
-                    .any(|s| s.creatures.iter().any(|c| c.handle.0 == npc.id));
+            // A scene that places this same person itself (`npc` names them, as the Silent Mill's
+            // green places its reeve) stands them there; the world then leaves them be
+            // (`npcs_arrive` skips a handle the scene already has).
+            let other = |c: &nat20_api_contract::SceneCreature| {
+                c.handle.0 == npc.id && c.npc.as_deref() != Some(npc.id.as_str())
+            };
+            let taken = file.creatures.iter().any(other)
+                || file.spawns.iter().any(|s| s.creatures.iter().any(other));
             if taken || self.party.iter().any(|h| h.0 == npc.id) {
                 return Err(bad(format!(
                     "The NPC id {} is already a creature's handle in scene {scene_id}.",
@@ -970,6 +974,7 @@ impl Campaign {
                         names: d.names.clone(),
                         look: d.look.clone(),
                         heard: d.heard.clone(),
+                        people: d.people.clone(),
                         remembers: d
                             .remembers
                             .iter()
@@ -1001,6 +1006,15 @@ impl Campaign {
                             .collect(),
                         heard_by: s.heard.iter().cloned().map(Handle).collect(),
                     })
+                })
+                .collect(),
+            peoples: w
+                .peoples
+                .iter()
+                .map(|p| PeopleView {
+                    id: p.id.clone(),
+                    name: p.name.clone(),
+                    line: p.line.clone(),
                 })
                 .collect(),
         }

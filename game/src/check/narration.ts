@@ -9,7 +9,7 @@
 // `--judge scripted` reports nothing and calls no model, for a thread or a test.
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { NARRATION_DIGEST, readDigest, runDigest } from "./digest.ts";
+import { NARRATION_DIGEST, readDigest, runDigest, type DigestRecord, type DigestRun } from "./digest.ts";
 import { judgeCards, judgeRun, ModelJudge, type CheckLine, type Judge } from "./judge.ts";
 import { CONFIRMATIONS_JSON, NARRATION_CHECK } from "../play/verdict.ts";
 import { readLines as readRecords, readRunRecord, RUN_JSON } from "../play/record.ts";
@@ -34,8 +34,48 @@ export interface NarrationCheck {
  * also asked the story-space question about the human's character (AGT-91).
  */
 export function modelJudgeFor(dir: string): ModelJudge {
+  const storySpace = storySpaceOf(dir);
+  return new ModelJudge(storySpace ? { storySpace } : {});
+}
+
+/** Whether the run in `dir` is asked the story-space question, and about whom: a living-world run only. */
+export function storySpaceOf(dir: string): { human?: string } | undefined {
   const run = existsSync(path.join(dir, RUN_JSON)) ? readRunRecord(dir) : undefined;
-  return new ModelJudge(run?.campaign ? { storySpace: run.seats.human ? { human: run.seats.human } : {} } : {});
+  if (!run?.campaign) return undefined;
+  return run.seats.human ? { human: run.seats.human } : {};
+}
+
+/**
+ * The Milestone 13 question for the run in `dir` (AGT-104), when its roster carries the party and
+ * the DM spoke around the carried card: the lines asked about and the question's text.
+ */
+export function carriedQuestion(pack: string, dir: string, run: DigestRun): { card: string; numbers: number[]; lines: DigestRecord[]; text: string } | undefined {
+  const record = existsSync(path.join(dir, RUN_JSON)) ? readRunRecord(dir) : undefined;
+  if (record?.roster?.party !== "continue") return undefined;
+  const card = carriedCard(readRecords<Event>(path.join(dir, SESSION_LOG)), sceneOutcomesOf(pack));
+  if (!card) return undefined;
+  const lines = cardLines(run.digests, card, readRecords<TranscriptRecord>(path.join(dir, "transcript.jsonl")));
+  if (lines.length === 0) return undefined;
+  return { card: card.card, numbers: lines.map((d) => d.line), lines, text: questionText(card, lines) };
+}
+
+/** The run end's narration stage: the digest only, and where the check comes from (decision 0110). */
+export function narrationDigest(pack: string, dir: string): NarrationCheck {
+  const digest = ensureDigest(pack, dir);
+  if (!digest.ok) return { ok: false, lines: [digest.line!] };
+  return { ok: true, lines: [`Narration check: ${readDigest(dir).digests.length} narration lines in the digest; Dina reads them after the run (/dina check ${path.basename(path.resolve(dir))}).`] };
+}
+
+/** Writes the digest if it is missing: the model-free half of the check, run at every run's end. */
+export function ensureDigest(pack: string, dir: string): { ok: boolean; line?: string } {
+  if (!existsSync(path.join(dir, NARRATION_DIGEST))) {
+    // A replay that diverges still writes its digest (and exits 1): the run record below says where.
+    const digest = runDigest(pack, dir);
+    if (!existsSync(path.join(dir, NARRATION_DIGEST))) return { ok: false, line: `Narration check: the digest failed, so the judge can't read the run. ${digest.output}` };
+  }
+  const run = readDigest(dir);
+  if (run.diverged) return { ok: false, line: `Narration check: the engine log didn't replay (${run.diverged}), so the judge can't read the run.` };
+  return { ok: true };
 }
 
 /**
@@ -60,13 +100,9 @@ async function checkWith(pack: string, dir: string, judge: Judge): Promise<Narra
   // The question's answer goes with the check it came from: a check that fails leaves neither.
   const question = path.join(dir, JUDGE_QUESTION);
   rmSync(question, { force: true });
-  if (!existsSync(path.join(dir, NARRATION_DIGEST))) {
-    // A replay that diverges still writes its digest (and exits 1): the run record below says where.
-    const digest = runDigest(pack, dir);
-    if (!existsSync(path.join(dir, NARRATION_DIGEST))) return { ok: false, lines: [`Narration check: the digest failed, so the judge didn't run. ${digest.output}`] };
-  }
+  const digest = ensureDigest(pack, dir);
+  if (!digest.ok) return { ok: false, lines: [digest.line!] };
   const run = readDigest(dir);
-  if (run.diverged) return { ok: false, lines: [`Narration check: the engine log didn't replay (${run.diverged}), so the judge didn't run.`] };
   let found;
   try {
     found = await judgeRun(run, judge);
@@ -77,23 +113,18 @@ async function checkWith(pack: string, dir: string, judge: Judge): Promise<Narra
     return { ok: false, lines: [`Narration check: the judge stopped: ${(error as Error).message}. Run it again with npm run audit:narration -- ${dir}`] };
   }
   // The Milestone 13 question (AGT-104): on a carried roster, does the DM name what the party did at the mill?
-  const record = existsSync(path.join(dir, RUN_JSON)) ? readRunRecord(dir) : undefined;
-  const card = record?.roster?.party === "continue" && judge.ask ? carriedCard(readRecords<Event>(path.join(dir, SESSION_LOG)), sceneOutcomesOf(pack)) : undefined;
+  const q = judge.ask ? carriedQuestion(pack, dir, run) : undefined;
   let asked: CarriedAnswer | undefined;
-  if (card && judge.ask) {
-    const lines = cardLines(run.digests, card, readRecords<TranscriptRecord>(path.join(dir, "transcript.jsonl")));
-    if (lines.length > 0) {
-      try {
-        const numbers = lines.map((d) => d.line);
-        const said = await judge.ask(questionText(card, lines), numbers);
-        // The quote is evidence only if it stands on the line it names: otherwise the line itself is kept.
-        const text = lines.find((d) => d.line === said.line)?.text ?? "";
-        const plain = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
-        const quote = said.answer === "yes" && (said.quote.trim() === "" || !plain(text).includes(plain(said.quote))) ? text : said.quote;
-        asked = { question: CARRIED_QUESTION, card: card.card, lines: numbers, ...said, quote };
-      } catch (error) {
-        return { ok: false, lines: [`Narration check: the judge stopped on the question: ${(error as Error).message}. Run it again with npm run audit:narration -- ${dir}`] };
-      }
+  if (q && judge.ask) {
+    try {
+      const said = await judge.ask(q.text, q.numbers);
+      // The quote is evidence only if it stands on the line it names: otherwise the line itself is kept.
+      const text = q.lines.find((d) => d.line === said.line)?.text ?? "";
+      const plain = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
+      const quote = said.answer === "yes" && (said.quote.trim() === "" || !plain(text).includes(plain(said.quote))) ? text : said.quote;
+      asked = { question: CARRIED_QUESTION, card: q.card, lines: q.numbers, ...said, quote };
+    } catch (error) {
+      return { ok: false, lines: [`Narration check: the judge stopped on the question: ${(error as Error).message}. Run it again with npm run audit:narration -- ${dir}`] };
     }
   }
   writeFileSync(current, found.map((f) => JSON.stringify(f) + "\n").join(""));

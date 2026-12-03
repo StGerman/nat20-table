@@ -1,0 +1,260 @@
+{
+    "id": "mill_yard",
+    "in": "pells_mill",
+    "name": "The mill yard",
+    "name_ru": "Двор мельницы",
+    "ground": "yard",
+    "look": "A cobbled yard through an open gate: a woodpile, an empty kennel with its chain run out, a stone trough, and the mill wheel standing still, dripping; the mill door stands ajar.",
+    "look_ru": "За распахнутыми воротами мощёный двор: поленница, пустая будка с цепью, вытянутой во всю длину, каменное корыто и мельничное колесо: стоит, с него капает; дверь мельницы приоткрыта.",
+    "anchors": [
+        {
+            "id": "yard_gate",
+            "name": "the yard gate",
+            "name_ru": "ворота двора",
+            "kind": "door",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            },
+            "leads_to": "mill_road"
+        },
+        {
+            "id": "gatepost",
+            "name": "the gatepost",
+            "name_ru": "столб ворот",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 5.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    4.5,
+                    -0.5
+                ],
+                [
+                    5.5,
+                    -0.5
+                ],
+                [
+                    5.5,
+                    0.5
+                ],
+                [
+                    4.5,
+                    0.5
+                ]
+            ],
+            "solid": true,
+            "cover": "half",
+            "height_ft": 5.0
+        },
+        {
+            "id": "lane_end",
+            "name": "the end of the lane",
+            "name_ru": "конец проулка",
+            "kind": "edge",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": -10.0,
+                "z_ft": 0.0
+            },
+            "leads_to": "mill_road"
+        },
+        {
+            "id": "hedge_gap",
+            "name": "the gap in the hedge",
+            "name_ru": "дыра в изгороди",
+            "kind": "edge",
+            "position_ft": {
+                "x_ft": 5.0,
+                "y_ft": -10.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "woodpile",
+            "name": "the woodpile",
+            "name_ru": "поленница",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": -25.0,
+                "y_ft": 35.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    -29.0,
+                    33.5
+                ],
+                [
+                    -21.0,
+                    33.5
+                ],
+                [
+                    -21.0,
+                    36.5
+                ],
+                [
+                    -29.0,
+                    36.5
+                ]
+            ],
+            "solid": true,
+            "cover": "half",
+            "height_ft": 4.0
+        },
+        {
+            "id": "mill_door",
+            "name": "the mill door",
+            "name_ru": "дверь мельницы",
+            "kind": "door",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 45.0,
+                "z_ft": 0.0
+            },
+            "leads_to": "mill_storeroom"
+        },
+        {
+            "id": "kennel",
+            "name": "the kennel",
+            "name_ru": "собачья будка",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 35.0,
+                "y_ft": 30.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    32.5,
+                    27.5
+                ],
+                [
+                    37.5,
+                    27.5
+                ],
+                [
+                    37.5,
+                    32.5
+                ],
+                [
+                    32.5,
+                    32.5
+                ]
+            ],
+            "solid": true,
+            "cover": "three_quarters",
+            "height_ft": 5.0
+        },
+        {
+            "id": "water_trough",
+            "name": "the water trough",
+            "name_ru": "водопойное корыто",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": 15.0,
+                "y_ft": 20.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    12.0,
+                    19.0
+                ],
+                [
+                    18.0,
+                    19.0
+                ],
+                [
+                    18.0,
+                    21.0
+                ],
+                [
+                    12.0,
+                    21.0
+                ]
+            ],
+            "solid": true,
+            "cover": "half",
+            "height_ft": 2.5
+        },
+        {
+            "id": "mill_wheel",
+            "name": "the still mill wheel",
+            "name_ru": "мельничное колесо",
+            "kind": "prop",
+            "position_ft": {
+                "x_ft": -40.0,
+                "y_ft": 45.0,
+                "z_ft": 0.0
+            },
+            "footprint_ft": [
+                [
+                    -41.5,
+                    38.0
+                ],
+                [
+                    -38.5,
+                    38.0
+                ],
+                [
+                    -38.5,
+                    52.0
+                ],
+                [
+                    -41.5,
+                    52.0
+                ]
+            ],
+            "solid": true,
+            "cover": "total",
+            "height_ft": 15.0
+        }
+    ],
+    "pictures": [
+        {
+            "file": "mill-road-lookouts.jpg",
+            "time": "day",
+            "when": "party_ambushes",
+            "people": [],
+            "shows": "Goblins idle in the yard: one squats on the woodpile with a kettle on its head, picking its teeth with a knife, another stands in the mill doorway with a knife; only a rook on the gatepost looks your way.",
+            "shows_ru": "Гоблины во дворе бездельничают: один сидит на поленнице с чайником на голове и ковыряет ножом в зубах, другой стоит в дверях мельницы с ножом; в вашу сторону смотрит только грач на столбе ворот.",
+            "focus": {
+                "x": 0.55,
+                "y": 0.45
+            }
+        },
+        {
+            "file": "mill-yard.jpg",
+            "time": "day",
+            "people": [],
+            "shows": "A wolf in the yard has seen you and comes on, head low; on the step of the mill door a goblin with a kettle for a helmet picks its teeth with a knife; the wheel stands still by the woodpile.",
+            "shows_ru": "Волк во дворе заметил вас и идёт, пригнув голову; на пороге мельницы гоблин с чайником вместо шлема ковыряет ножом в зубах; у поленницы стоит неподвижное колесо.",
+            "focus": {
+                "x": 0.5,
+                "y": 0.57
+            }
+        }
+    ],
+    "plans": [
+        {
+            "file": "mill-yard-day-light.jpg",
+            "time": "day",
+            "theme": "light"
+        },
+        {
+            "file": "mill-yard-day-dark.jpg",
+            "time": "day",
+            "theme": "dark"
+        },
+        {
+            "file": "mill-yard-night-light.jpg",
+            "time": "night",
+            "theme": "light"
+        }
+    ]
+}

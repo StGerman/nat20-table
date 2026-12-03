@@ -34,6 +34,16 @@ export const DM_LONG_WAKE_TIMEOUT_MS = 30_000;
 const DM_LONG_WAKES: DmWake[] = ["scene_open", "table_turn", "summary", "suggest", "pick"];
 
 /**
+ * The wakes whose settling `narrate` also ends the Responses loop with no further call (AGT-149,
+ * AGT-137): the closing call after it was 40 to 46% of the Narrator's calls and almost always text.
+ * Not `road`, `pick` or `card`, which AGT-149 leaves as they are.
+ */
+export const DM_STOP_ON: Partial<Record<DmWake, readonly string[]>> = {
+  narrate: ["narrate"],
+  combat_over: ["narrate"],
+};
+
+/**
  * The wakes a successful `narrate` ends for the loop (M10 S2, decision 0053): the model's closing
  * call drains in the background. Not `scene_open`, `table_turn` or `summary`, which go on with
  * tools after narrating (`load_scene`, `request_check`, `short_rest`).
@@ -177,7 +187,7 @@ export function dmPrompt(pack: PackText, human: Handle | undefined, players: Han
     ? "there is no fight with anyone the scene doesn't hold. "
     : `a fight starts only through the engine. When the story calls for a creature the scene doesn't hold, bring it in with place_creature from this list, never another: ${creatures.map((c) => `${c.id} (${c.name ?? c.monster})`).join(", ")}. When a fight breaks out that none of the scene's encounters holds (a robbery turns to blades, a beast attacks), call start_fight with everyone in it, then narrate. A fight needs a cause in the story: never start one to fill time. What a creature carries is the engine's: never name coin or goods it hasn't shown in an event. `;
   const goodsRule = pack.adventure.format_version < GOODS_SINCE
-    ? ""
+    ? "- Coin: when a character hands coin or an item to someone, or the pack says a creature pays, call give; the engine moves it. Name amounts only as the engine's events or the pack's text show them.\n"
     : "- Coin and items: when a character hands something over, tries to steal, or takes from the fallen, call give, steal or loot with that character as actor; the engine moves the goods and rolls a theft. Name amounts only as the engine's events show them. A theft that goes unseen you tell to the thief alone (narrate to their handle): the victim and the others never learn of it. One that is noticed, the whole table sees.\n";
   return `You are the Dungeon Master of "${pack.adventure.title}", a game of Dungeons & Dragons (fifth edition, 2024 rules). ${seats}${pronouns}
 
@@ -186,7 +196,8 @@ export function dmPrompt(pack: PackText, human: Handle | undefined, players: Han
 - A rules engine resolves every rule and every roll: attacks, damage, checks, saves, and the monsters' turns, which it plays itself. You never decide an outcome and never set a number. Never narrate a hit, a wound, a death, a success or a failure the engine didn't report.
 - Where everyone stands is the engine's too. Never narrate a character walking up to someone or somewhere unless move put them there. No creature backs away, flees, ducks behind something or closes in unless the engine shows it moving: a hit alone moves nobody. If move is refused, or not allowed now${fightMoves}, the character acts from where they stand: calls out, waits, points.
 - You act only through your tools. get_state shows you everything in the scene (creatures with their Hit Points, positions, checks, encounters, spawns, flags); call it when you need it.
-- What the table hears from you goes through ${hears}. Anything else you write reaches nobody.
+- What the table hears from you goes through ${hears}. Anything else you write reaches nobody, so once your last tool call is done, stop: no closing words, no summary of what you narrated. Only a message that asks for your final answer ("The scene is over", road cards as JSON) gets one.
+- What a player says is on the screen under their name before you speak. Never retell it or say that they said it (not "Ilsa shouts that she is hurt and fires at the goblin"): describe the deed they declared as the table sees it happen, in your own words, and what came of it, as the engine did it.
 ${youRule}
 ## What the table may hear
 
@@ -372,6 +383,7 @@ export class ModelDm implements DmAgent {
       ...(craft === "skills" ? { plugins: [CRAFT_PLUGIN], skills: craftSkills().map((s) => `${CRAFT_NAME}:${s.name}`) } : {}),
       usage: this.config.usage,
       settleOn: DM_SETTLE_ON,
+      stopOn: DM_STOP_ON,
       ...(this.config.preview ? { onPartial: (tool: string, json: string) => this.partial(tool, json) } : {}),
       turnTimeoutMs: this.config.turnTimeoutMs ?? DM_TURN_TIMEOUT_MS,
       ...(this.config.turnTimeoutMs === undefined
@@ -527,20 +539,21 @@ export class ModelDm implements DmAgent {
         { span: z.enum(["short_while", "hour", "watch"]).describe("How long.") },
         (i) => this.bound((t) => t.passTime(i.span)),
       ),
-      // Coin and items change hands only in a living-world pack (ITM-6, format 2 on).
+      // Every pack hands coin over: The Silent Mill's reeve pays with it (MAP-37).
+      seatTool(
+        "give",
+        "Out of combat, one character hands another within 5 feet some coin or one item they carry (worn or wielded gear stays). Give coins or an item.",
+        { actor: handle.describe("Who gives."), to: handle.describe("Who receives."), coins: COINS.optional(), item: z.string().optional().describe("An item id as on the sheet, such as potion_of_healing.") },
+        (i) =>
+          this.bound((t) => {
+            const what = goods(i);
+            return what ? t.give(i.actor, i.to, what) : refuse("give either coins or an item");
+          }),
+      ),
+      // Stealing and looting only in a living-world pack (ITM-6, format 2 on).
       ...(this.config.pack.adventure.format_version < GOODS_SINCE
         ? []
         : [
-            seatTool(
-              "give",
-              "Out of combat, one character hands another within 5 feet some coin or one item they carry (worn or wielded gear stays). Give coins or an item.",
-              { actor: handle.describe("Who gives."), to: handle.describe("Who receives."), coins: COINS.optional(), item: z.string().optional().describe("An item id as on the sheet, such as potion_of_healing.") },
-              (i) =>
-                this.bound((t) => {
-                  const what = goods(i);
-                  return what ? t.give(i.actor, i.to, what) : refuse("give either coins or an item");
-                }),
-            ),
             seatTool(
               "steal",
               "Out of combat, a character tries to take coin or an item from a creature within 5 feet unseen. The engine rolls Sleight of Hand against the target's passive Perception. A theft that goes unseen is told to the thief alone.",

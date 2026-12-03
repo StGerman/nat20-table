@@ -9,6 +9,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { LANGUAGES } from "../agents/language.ts";
 import { VOICES } from "../agents/dm.ts";
+import { LOOPS } from "../agents/responses/open.ts";
 import { REPO } from "../paths.ts";
 import { priced } from "../usage.ts";
 
@@ -43,6 +44,13 @@ export const SETTINGS = {
   "dm-effort": { kind: "string", default: "medium", allowed: EFFORTS },
   effort: { kind: "string", default: "low", allowed: EFFORTS },
   craft: { kind: "string", default: "prompt", allowed: ["prompt", "skills"] },
+  /** The agents' loop (AGT-149, nat20-app design §3): the Claude loop, or the table's own Responses loop over a transport. */
+  loop: { kind: "string", default: "claude", allowed: LOOPS },
+  /**
+   * Where a Responses call is made: `relay` hands it to the phone at the table (`--seat web --seat-lan`,
+   * CON-34, the `phone` profile), `direct` (the default, for benches) posts from this Mac with `NAT20_CHATGPT_TOKEN_FILE` (benches only, never with a phone).
+   */
+  transport: { kind: "string", default: "direct", allowed: ["direct", "relay"] },
   lang: { kind: "string", default: "en", allowed: LANGUAGES },
   /** The DM's narration voice (AGT-102): Plain by default; Fireside only when a run asks for it (`game/dm-craft/skills/voice/SKILL.md`). */
   voice: { kind: "string", default: "plain", allowed: VOICES },
@@ -50,7 +58,9 @@ export const SETTINGS = {
   pack: { kind: "string", default: path.join(REPO, "scenarios/the_silent_mill") },
   dm: { kind: "string", default: "model", allowed: ["model", "scripted"] },
   players: { kind: "string", default: "model", allowed: ["model", "scripted"] },
-  seat: { kind: "string", default: "scripted", allowed: ["scripted", "ink", "ai"] },
+  seat: { kind: "string", default: "scripted", allowed: ["scripted", "ink", "web", "ai"] },
+  /** With `--seat web`: no browser window. The seat wire listens on the home network and the run prints the link the app on a phone connects with (decision 0093). The link's token is the only guard there and is not encrypted: for a network you trust. */
+  "seat-lan": { kind: "bool", default: false },
   /** The character the human plays (AGT-35), by handle: skips the pick list. The pack's seat when unset. */
   play: { kind: "string" },
   out: { kind: "string", default: path.join(REPO, "runs") },

@@ -14,7 +14,8 @@
 //
 // Settings (game/src/play/settings.ts): --profile NAME|PATH, --scene ID, --scenes ID,ID, --seed N,
 // --dm-model, --player-model, --dm-effort, --effort (the AI players'), --craft prompt|skills (D10),
-// --dm-timeout-ms, --pack DIR, --dm scripted and --players scripted (no model), --seat scripted|ink,
+// --dm-timeout-ms, --pack DIR, --dm scripted and --players scripted (no model), --seat scripted|ink|web
+// (web, AGT-144: the human plays in a browser window on the built page, `npm run page:build` first),
 // --dry-run (prints the DM's prompt and session settings, starts nothing), --no-audit (no audit and
 // no narration check), --out DIR,
 // --max-steps N, --lang en|ru (decision 0038), --verbose (with --seat ink: AGT-37), --time-limit-min N,
@@ -44,6 +45,7 @@ import { sessionOptions } from "../agents/sdk-session.ts";
 import { GameEngine, REPO, SESSION_LOG } from "../engine.ts";
 import { readCampaign, seatCards } from "../pack/campaign.ts";
 import { readPack } from "../pack/read.ts";
+import { readPlaces } from "../pack/places.ts";
 import { TableLoop, type Progress, type RunReport } from "../table/loop.ts";
 import { benchDm, chainDm, chainScenes, roadDm, ScriptedPlayer, ScriptedSeat, walkOnDm, type ScriptedPlayerPolicy, type SeatPolicy } from "../table/scripted.ts";
 import { TableState } from "../table/state.ts";
@@ -52,11 +54,13 @@ import { Transcript } from "../table/transcript.ts";
 import type { DmAgent, PlayerAgent, Seat, StopKind } from "../table/types.ts";
 import type { Instance } from "ink";
 import { InkSeat } from "../ui/ink-seat.ts";
+import { lanAddresses, WebSeat } from "../seat-wire/web-seat.ts";
+import { DEFAULT_ROUTE, listenTable, tableLink } from "./listener.ts";
+import { copyToClipboard, openInBrowser, servePage, type PageHost } from "./page-host.ts";
 import { glyphsFor } from "../ui/panel.ts";
 import { pickOnScreen, savedCharacters } from "../ui/pick.ts";
 import { usageBlock, UsageLog } from "../usage.ts";
-import { ScriptedJudge } from "../check/judge.ts";
-import { modelJudgeFor, narrationCheck } from "../check/narration.ts";
+import { narrationDigest } from "../check/narration.ts";
 import { SUGGESTED_CARDS, wordReport } from "./word.ts";
 import { exitReport, SEAT_JSONL } from "./exit.ts";
 import { m13Report } from "./m13.ts";
@@ -66,6 +70,8 @@ import { readRoster, replayRoster, ROSTER_NAME, rosterLine, rosterRefusal, saveR
 import { audit, castParty, endState, guards, partyRoster, refuseApiKey, reportSections, runFolder, scenePlan, startAt, suggestionLine, timingLines, type Casting, type PackParty } from "./run.ts";
 import { resolveSettings, SettingError, type SettingName, type Settings } from "./settings.ts";
 import { setTurnTracer } from "../agents/sdk-session.ts";
+import { directFromEnv, responsesModel, sessionOpener, type Loop } from "../agents/responses/open.ts";
+import { RelayHub, type RelayState } from "../relay-wire/hub.ts";
 import { tracerFromEnv } from "../tracing.ts";
 import { uploadStage } from "./upload.ts";
 import { AUDIT_JSON, verdictBlock, writeVerdict } from "./verdict.ts";
@@ -125,6 +131,10 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
     console.error("--play names the human's character, and --seat ai has no human.");
     process.exit(2);
   }
+  if (flags["seat-lan"] && flags.seat !== "web") {
+    console.error("--seat-lan opens the web seat to the home network: it needs --seat web.");
+    process.exit(2);
+  }
   const casting: Casting = flags.seat === "ai" ? "none" : flags.play ? { play: flags.play } : "default";
   let party: PackParty;
   try {
@@ -153,6 +163,38 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   const dmChoice = { model: flags["dm-model"], effort: flags["dm-effort"] as EffortLevel };
   const playerChoice = { model: flags["player-model"], effort: flags.effort as EffortLevel };
   const craft = flags.craft as CraftMode;
+  // The agents' loop (AGT-149): the Claude loop unless the run asks for the Responses loop, which is
+  // refused here, before anything starts, when it cannot run.
+  // With the relay, the phone at the table carries every model call (CON-34, decision 0105): the seat's
+  // listener takes it at `/relay`, and the table's busy line says when it waits for the phone.
+  let relayState: ((state: RelayState) => void) | undefined;
+  const relay = flags.loop === "responses" && flags.transport === "relay" ? new RelayHub({ onState: (state) => relayState?.(state) }) : undefined;
+  if (flags.loop === "claude" && flags.transport !== "direct") {
+    console.error("--transport is for the Responses loop: add --loop responses (or use npm run play:phone).");
+    process.exit(2);
+  }
+  const open = (() => {
+    if (flags.loop === "claude") return undefined;
+    try {
+      if (craft === "skills") throw new Error("--craft skills needs the Claude loop: the Responses loop has no skills.");
+      // Only the agents this run opens: the suggester and describer exist with a human at a model table.
+      const helpers = (flags.seat === "ink" || flags.seat === "web") && flags.players === "model";
+      const used = [
+        ...(flags.dm === "model" ? (["dm-model"] as const) : []),
+        ...(flags.players === "model" ? (["player-model"] as const) : []),
+        ...(helpers && !flags["no-suggest"] ? (["suggest-model"] as const) : []),
+        ...(helpers && !flags["no-describe"] ? (["describe-model"] as const) : []),
+      ];
+      const claude = used.filter((flag) => !responsesModel(flags[flag]));
+      if (claude.length > 0) throw new Error(`--loop responses posts to /v1/responses: ${claude.map((flag) => `--${flag} ${flags[flag]}`).join(", ")} is not a ChatGPT model.`);
+      if (relay && (!flags["seat-lan"] || flags.seat !== "web" || !party.human)) throw new Error("--transport relay needs the phone at the table: --seat web --seat-lan, with a human in the party.");
+      if (!relay && flags["seat-lan"]) throw new Error("--transport direct is for benches on this Mac: with a phone at the table, the phone carries the calls (--transport relay).");
+      return sessionOpener(flags.loop as Loop, relay ? () => relay.transport() : directFromEnv());
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(2);
+    }
+  })();
   const language = flags.lang as Language;
   const modelDm = (usage?: UsageLog, preview?: (text: string | undefined) => void) =>
     new ModelDm({
@@ -161,6 +203,7 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
       human: party.human,
       players: party.ai,
       choice: dmChoice,
+      ...(open ? { open } : {}),
       craft,
       language,
       voice: flags.voice as Voice,
@@ -214,8 +257,8 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   if (flags.dm === "model" || flags.players === "model") refuseApiKey();
   // Scripted players never move the caravan (AGT-80): on a campaign, the road needs model players or you at the keyboard.
   // The card bench's scripted seat does move it (AGT-123), so `play:card` alone passes.
-  if (campaign && flags.players === "scripted" && flags.seat !== "ink" && !play.bench) {
-    console.error(`${flags.pack} is a campaign: scripted players never move the caravan, so play it with --players model or --seat ink.`);
+  if (campaign && flags.players === "scripted" && flags.seat !== "ink" && flags.seat !== "web" && !play.bench) {
+    console.error(`${flags.pack} is a campaign: scripted players never move the caravan, so play it with --players model, --seat ink or --seat web.`);
     process.exit(2);
   }
   if (flags.seat === "ink" && !(process.stdin.isTTY && process.stdout.isTTY)) {
@@ -262,12 +305,62 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
     flags.seat === "ink" && party.human
       ? new InkSeat(party.human, { onQuit: () => quit(), verbose: flags.verbose, glyphs: glyphsFor(process.env, party.glyphs), title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, language, names: seatNames, record: drawnTo })
       : undefined;
+  // The browser window (AGT-144): the built page on 127.0.0.1, the seat wire letting in only that origin.
+  let pageHost: PageHost | undefined;
+  const web =
+    flags.seat === "web" && party.human
+      ? await (async () => {
+          // A phone on the home network (decision 0105, CON-34): one listener serves the page and the
+          // seat wire on one port, so the Fine Print app loads the page from this Mac and the page
+          // connects back to it. The old shell (`shell/`, decision 0093) brings its own page and still
+          // connects with no origin. The Mac stays awake for the run's life either way (`keepAwake`),
+          // so a phone that sleeps finds the table where it left it.
+          if (flags["seat-lan"]) {
+            const listener = await listenTable({ host: "0.0.0.0" }).catch((error: unknown) => {
+              console.error(error instanceof Error ? error.message : String(error));
+              process.exit(2);
+            });
+            pageHost = { origin: listener.origins[0]!, close: () => listener.close() };
+            const seat = new WebSeat(party.human!, { runDir, run: path.basename(runDir), language, names: seatNames, title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, party: everyone, record: drawnTo, onQuit: () => quit(), origins: listener.origins, sameHost: true });
+            listener.route(DEFAULT_ROUTE, (req, socket, head) => seat.upgrade(req, socket, head));
+            if (relay) {
+              listener.route("/relay", (req, socket, head) => relay.upgrade(req, socket, head));
+              const words = UI_WORDS[language];
+              // The phone's line stands over the table's own busy line, which comes back when the phone does.
+              relayState = (state) =>
+                seat.overlay(state === "waiting" ? words.waitingForPhone : state === "signed_out" ? words.phoneSignedOut : undefined);
+              // A call made before the seat listened (the casting's) already waits.
+              if (relay.state && relay.state !== "ready") relayState(relay.state);
+            }
+            const addresses = lanAddresses();
+            const links = (addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => tableLink(address, listener.port, seat.token, relay?.token));
+            const copied = copyToClipboard(links[0]!);
+            console.log(`The table waits for the phone. Open this link on the iPhone${copied ? " (it is on this Mac's clipboard: paste it in Fine Print)" : ""}${links.length > 1 ? ", one per network this Mac is on" : ""}:
+${links.join("\n")}
+The old app (shell/): ${(addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => `ws://${address}:${listener.port}/?token=${seat.token}`).join(" ")}
+In the simulator on this Mac: ${tableLink("127.0.0.1", listener.port, seat.token, relay?.token)}
+Anyone on this network who has the link can sit at this table until the run ends.
+Ctrl+C here stops the run after the decision in flight.`);
+            return seat;
+          }
+          pageHost = await servePage().catch((error: unknown) => {
+            console.error(error instanceof Error ? error.message : String(error));
+            process.exit(2);
+          });
+          const seat = new WebSeat(party.human!, { runDir, run: path.basename(runDir), language, names: seatNames, title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, party: everyone, record: drawnTo, onQuit: () => quit(), origins: [pageHost.origin] });
+          const { port, token } = await seat.listen();
+          const url = `${pageHost.origin}/index.html?port=${port}&token=${token}`;
+          console.log(`The table is in your browser${openInBrowser(url) ? "" : ": open"} ${url}
+Ctrl+C here stops the run after the decision in flight.`);
+          return seat;
+        })()
+      : undefined;
   // Interactive even if CI is set in the shell: Ink would otherwise draw only the last frame. The
   // seat owns the alternate screen (AGT-69, decision 0054): the terminal comes back as it was when
   // it stops, and everything printed after that lands on the normal screen.
   if (ink && screen) ink.adopt(screen);
   else ink?.start({ interactive: true, alternateScreen: true });
-  ink?.busy(UI_WORDS[language].engineStarting);
+  (ink ?? web)?.busy(UI_WORDS[language].engineStarting);
 
   const usage = new UsageLog(path.join(runDir, "usage.jsonl"));
   // Langfuse tracing (AGT-16): on with the LANGFUSE_* keys, and only when a model plays a seat.
@@ -295,6 +388,9 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
     } catch (error) {
       engine?.close();
       ink?.stop();
+      await web?.close();
+      relay?.close();
+      await pageHost?.close();
       throw error;
     }
   })();
@@ -333,7 +429,7 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   writeRunRecord(runDir, record);
 
   const transcript = new Transcript(path.join(runDir, "transcript.jsonl"), () => engine.logHead);
-  const seat: Seat | undefined = ink ?? (party.human ? new ScriptedSeat(party.human, [], play.bench?.seat ?? ScriptedSeat.fight, party.ai) : undefined);
+  const seat: Seat | undefined = ink ?? web ?? (party.human ? new ScriptedSeat(party.human, [], play.bench?.seat ?? ScriptedSeat.fight, party.ai) : undefined);
   const table = new TableState({
     engine,
     human: party.human,
@@ -358,12 +454,14 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
     if (table.ended) process.exit(130);
     console.log("\nStopping after the decision in flight (Ctrl+C again exits at once).");
     table.end("stopped with Ctrl+C", "operator");
+    // The window's open ask ends now, as the terminal's does: nobody need answer it for the table to stop.
+    web?.stopAsking(UI_WORDS[language].stoppedAtHost);
   };
   if (!ink) process.on("SIGINT", interrupted);
   // A pack with a campaign file runs the living world: the AI players get the road tools (AGT-80).
   const livingWorld = campaign !== undefined;
   const players: PlayerAgent[] = party.ai.map((handle) =>
-    flags.players === "scripted" ? new ScriptedPlayer(handle, play.bench ? { card: play.bench.card } : {}) : new ModelPlayer({ handle, card: party.cards.get(handle)!, characterClass: party.classes.get(handle)!, choice: playerChoice, language, withHuman: Boolean(party.human), ...(party.human ? { human: party.human } : {}), russianNames: party.russianNames, usage, livingWorld }),
+    flags.players === "scripted" ? new ScriptedPlayer(handle, play.bench ? { card: play.bench.card } : {}) : new ModelPlayer({ handle, card: party.cards.get(handle)!, characterClass: party.classes.get(handle)!, choice: playerChoice, ...(open ? { open } : {}), language, withHuman: Boolean(party.human), ...(party.human ? { human: party.human } : {}), russianNames: party.russianNames, usage, livingWorld }),
   );
   const fights = Object.fromEntries(pack.adventure.scenes.flatMap((s) => (s.encounters[0] ? [[s.id, s.encounters[0].encounter]] : [])));
   // A scripted whole-adventure run walks every scene (AGT-39); a scene run ends after its first fight.
@@ -377,7 +475,7 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
       ? chainDm(chainScenes(pack.adventure.scenes), everyone, everyone[0])
       : walkOnDm(pack.adventure.scenes.map((s) => s.id), fights, everyone);
   // The narration preview (M10 S4) reaches the terminal seat only, unless --no-preview.
-  const dm: DmAgent = flags.dm === "scripted" ? scripted() : modelDm(usage, ink && !flags["no-preview"] ? (text) => ink.preview(text) : undefined);
+  const dm: DmAgent = flags.dm === "scripted" ? scripted() : modelDm(usage, !flags["no-preview"] ? (ink ? (text) => ink.preview(text) : web ? (text) => web.preview(text) : undefined) : undefined);
 
   // The time limit runs from the first scene's load; the loop stops between decisions, so a wake in
   // flight finishes or times out first.
@@ -390,11 +488,13 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
       // The table keeps the first reason, so the quit that frees a waiting prompt doesn't replace it.
       const stop = () => {
         table.end(`the ${limit}-minute time limit`, "time_limit");
-        ink?.stopAsking(UI_WORDS[language].timeLimit(limit));
+        (ink ?? web)?.stopAsking(UI_WORDS[language].timeLimit(limit));
       };
       if (limit > 0) deadline = setTimeout(stop, limit * 60_000);
     }
     // A seat shows the scene's number in its header, or on the road the place's name; the terminal prints progress only when nobody plays in it.
+    // The window's human sits at this terminal too: no scene ids there either (Rule 3).
+    if (web) return;
     if (ink) {
       if (p.kind === "scene_start" && campaign) {
         const scene = pack.adventure.scenes.find((s) => s.id === p.scene);
@@ -423,27 +523,30 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
     // The creatures the DM may bring in beyond the scene files (AGT-24).
     statBlocks: pack.adventure.stat_blocks,
     maxSteps: flags["max-steps"],
-    // The situation panel (AGT-36) is drawn only at the terminal.
-    situation: ink !== undefined,
+    // The situation panel (AGT-36) is drawn at the terminal and in the window.
+    situation: ink !== undefined || web !== undefined,
+    // The window's picture of each scene's place (CON-26).
+    ...(web ? { places: readPlaces(flags.pack, language) } : {}),
     names: party.names,
     stallRounds: flags["stall-rounds"],
     onProgress: progress,
     usage,
     // Three moves out of a fight for the human at the terminal (AGT-49), from a model only when the players are models.
-    ...(ink && party.human && !flags["no-suggest"] && flags.players === "model"
+    ...((ink || web) && party.human && !flags["no-suggest"] && flags.players === "model"
       ? {
           suggester: new Suggester({
             handle: party.human,
             card: party.humanCard ?? "",
             language,
             choice: { model: flags["suggest-model"], effort: "low" },
+            ...(open ? { open } : {}),
             usage,
           }),
         }
       : {}),
     // The person card's look in the hero's words (AGT-127), on the same terms as the suggestions.
-    ...(ink && party.human && !flags["no-describe"] && flags.players === "model"
-      ? { describer: new Describer({ handle: party.human, card: party.humanCard ?? "", language, choice: { model: flags["describe-model"], effort: "low" }, usage }) }
+    ...((ink || web) && party.human && !flags["no-describe"] && flags.players === "model"
+      ? { describer: new Describer({ handle: party.human, card: party.humanCard ?? "", language, choice: { model: flags["describe-model"], effort: "low" }, ...(open ? { open } : {}), usage }) }
       : {}),
     ...(campaign
       ? {
@@ -472,10 +575,10 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   const playing = (text: string) => (ink ? ink.note(text) : console.log(text));
   playing(
     language === "ru"
-      ? playingRu({ title: pack.adventure.title_ru ?? pack.adventure.title, scenes: played.length, ai: party.ai.map((h) => seatNames.who(h)), human: party.human ? { name: seatNames.who(party.human), you: Boolean(ink) } : undefined, dmModel: flags.dm !== "scripted", playersModel: flags.players !== "scripted" })
-      : `Playing ${played.join(", ")} of ${pack.adventure.title} (seed ${engine.seed}${settings.profile ? `, profile ${settings.profile.name}` : ""}): DM ${who(flags.dm, dmChoice)}, ${party.ai.join(", ")} ${who(flags.players, playerChoice)}, ${party.human ? `${party.human} ${ink ? "played by you" : "scripted"}` : "no human"}. Run folder ${path.relative(process.cwd(), runDir)}/.`,
+      ? playingRu({ title: pack.adventure.title_ru ?? pack.adventure.title, scenes: played.length, ai: party.ai.map((h) => seatNames.who(h)), human: party.human ? { name: seatNames.who(party.human), you: Boolean(ink || web) } : undefined, dmModel: flags.dm !== "scripted", playersModel: flags.players !== "scripted" })
+      : `Playing ${played.join(", ")} of ${pack.adventure.title} (seed ${engine.seed}${settings.profile ? `, profile ${settings.profile.name}` : ""}): DM ${who(flags.dm, dmChoice)}, ${party.ai.join(", ")} ${who(flags.players, playerChoice)}, ${party.human ? `${party.human} ${ink || web ? "played by you" : "scripted"}` : "no human"}. Run folder ${path.relative(process.cwd(), runDir)}/.`,
   );
-  ink?.busy(undefined);
+  (ink ?? web)?.busy(undefined);
   let run: RunReport | undefined;
   let failure: unknown;
   try {
@@ -540,11 +643,11 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   const checked = flags["no-audit"] ? undefined : await checking(named.audit, () => audit(flags.pack, runDir));
   if (checked && !checked.passed) ink?.check(named.audit, "failed");
   if (checked) writeFileSync(path.join(runDir, AUDIT_JSON), JSON.stringify(checked, null, 2) + "\n");
-  // The narration check (AGT-9): a run with a scripted DM has nothing a model judge should read.
-  const narration = flags["no-audit"] ? undefined : await checking(named.narration, () => narrationCheck(flags.pack, runDir, flags.dm === "model" ? modelJudgeFor(runDir) : new ScriptedJudge()));
+  // The narration check's model-free half: the digest. Dina reads it after the run (decision 0110).
+  const narration = flags["no-audit"] ? undefined : await checking(named.narration, () => narrationDigest(flags.pack, runDir));
   ink?.check(named.report, "running");
   await breath();
-  // The judge's turns; at most 10 s if Langfuse does not answer.
+  // The last turns; at most 10 s if Langfuse does not answer.
   await tracer?.flush();
 
   const sessionLog = readLines<Event>(path.join(runDir, SESSION_LOG));
@@ -556,8 +659,8 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
     `- Played: ${run?.scenes.join(", ") || "none"}${run && run.passedOver.length > 0 ? `; passed over: ${run.passedOver.join(", ")}` : ""}`,
     `- DM: ${who(flags.dm, dmChoice)}${flags.dm === "model" ? `, craft guidance in the ${craft === "prompt" ? "system prompt" : "skills"}` : ""}`,
     ...(language === "en" ? [] : [`- Language of the DM's and the AI players' lines: ${language}`]),
-    `- AI players: ${party.ai.join(", ")}, ${who(flags.players, playerChoice)}; ${party.human ? `${party.human} ${ink ? "played in the terminal UI" : "on a scripted seat"}` : "no human at the table"}`,
-    ...(ink ? [`- Your decisions the engine refused: ${run?.humanRejections ?? "n/a"}`] : []),
+    `- AI players: ${party.ai.join(", ")}, ${who(flags.players, playerChoice)}; ${party.human ? `${party.human} ${ink ? "played in the terminal UI" : web ? "played in the browser window" : "on a scripted seat"}` : "no human at the table"}`,
+    ...(ink || web ? [`- Your decisions the engine refused: ${run?.humanRejections ?? "n/a"}`] : []),
     ...(run?.suggestions ? [`- ${suggestionLine(run.suggestions)}`] : []),
     ...(record.roster ? [`- ${rosterReport(record.roster)}`] : []),
     ...(tracer ? [`- Tracing: on, Langfuse session ${record.run_id}`] : []),
@@ -587,10 +690,13 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
     ink.stop();
     console.log(usageLines);
   }
+  await web?.close();
+  relay?.close();
+  await pageHost?.close();
   // The report is the DM's view (monster Hit Points, lines said to AI players only), so the terminal
   // you just played in shows only how the run ended; the rest stays in the run folder.
   const kept = record.roster ? `\n${record.roster.saved_sha256 ? `Your party is saved as ${record.roster.name}: --roster ${record.roster.name} plays it again.` : `The party was not saved (${record.roster.not_saved}).`}` : "";
-  console.log(ink ? `\nThe run is over: ${record.ended}. ${verdictLine}${kept}\n${written}` : `\n${[...verdictBlock(verdict).slice(1, -1), "", report].join("\n")}\n\n${written}`);
+  console.log(ink || web ? `\nThe run is over: ${record.ended}. ${verdictLine}${kept}\n${written}` : `\n${[...verdictBlock(verdict).slice(1, -1), "", report].join("\n")}\n\n${written}`);
   for (const line of uploaded) console.log(line);
   process.exitCode = failure || (checked && !checked.passed) ? 1 : 0;
 }

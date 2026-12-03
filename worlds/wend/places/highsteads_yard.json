@@ -1,0 +1,57 @@
+{
+    "id": "highsteads_yard",
+    "in": "highsteads",
+    "name": "The Highsteads",
+    "name_ru": "Хайстедс",
+    "ground": "yard",
+    "look": "A farmyard under the hills, wind and peat smoke, sheep complaining behind a stone wall; above the farms, on the top of Bald Hill, a ring of fire-blackened stones.",
+    "look_ru": "Двор фермы под холмами, ветер и торфяной дым, за каменной оградой ворчат овцы; выше хуторов, на макушке Лысой горы, кольцо почерневших от огня камней.",
+    "anchors": [
+        {
+            "id": "by_the_wagon",
+            "name": "by the wagon",
+            "name_ru": "у фургона",
+            "kind": "landmark",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "fold_gate",
+            "name": "the sheepfold gate",
+            "name_ru": "ворота овчарни",
+            "kind": "landmark",
+            "position_ft": {
+                "x_ft": 20.0,
+                "y_ft": 10.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "farmhouse_door",
+            "name": "the farmhouse door",
+            "name_ru": "дверь фермы",
+            "kind": "landmark",
+            "position_ft": {
+                "x_ft": -20.0,
+                "y_ft": 10.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "track_down",
+            "name": "the head of the track down",
+            "name_ru": "начало спуска",
+            "kind": "edge",
+            "position_ft": {
+                "x_ft": 40.0,
+                "y_ft": -5.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "pictures": [],
+    "plans": []
+}

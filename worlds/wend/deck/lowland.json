@@ -395,8 +395,8 @@
             "zone": "lowland",
             "target": "caravan",
             "owner_pick": "hold",
-            "text": "A light wagon with yellow wheels and two fresh horses comes up fast behind. Its driver, a young man in a very good coat, raises his hat and asks the wagon to pull onto the verge: first wheat at the fair gets the best price.",
-            "text_ru": "Сзади быстро нагоняет лёгкий фургон с жёлтыми колёсами и парой свежих лошадей. Правит молодой человек в очень хорошем сюртуке. Он приподнимает шляпу и просит съехать на обочину: кто первым привезёт пшеницу на ярмарку, тот возьмёт лучшую цену.",
+            "text": "A light wagon with yellow wheels and two fresh horses comes up fast behind. Its driver, a young man in a very good coat, raises a hand and asks the wagon to pull onto the verge: first wheat at the fair gets the best price.",
+            "text_ru": "Сзади быстро нагоняет лёгкий фургон с жёлтыми колёсами и парой свежих лошадей. Правит молодой человек в очень хорошем сюртуке. Он поднимает руку и просит съехать на обочину: кто первым привезёт пшеницу на ярмарку, тот возьмёт лучшую цену.",
             "note": "Rufus, the Saltmouth factor, buying the harvest on paper before it reaches the fair. Something learned goes out of date: Odda's twenty autumns of being first no longer work, because Rufus's buyers have already signed. If he passes, tell it at the fair as Odda's silence, never as a lesson. Joke: he hands Odda a printed calling card, and she uses it to wedge a sack. Bren admires the horses; Torva knows exactly what kind of man buys debts. If Odda is dead (odda_vell_dead), he has heard, takes off his hat for her, and asks the Blades instead; the joke stays on him, never on her.",
             "choices": [
                 {
@@ -671,9 +671,9 @@
             "target": "blades",
             "chained": true,
             "once": true,
-            "text": "The peddler with the shaking hands catches up with the camp after dark and sees the grey lantern stitched on a Blade's sleeve, the sign of their old company. He goes quiet, then asks whether any of the company are still alive.",
-            "text_ru": "Коробейник с трясущимися руками догоняет стоянку после темноты и видит серый фонарь, вышитый на рукаве одного из наёмников: так метил себя их старый отряд. Он замолкает, потом спрашивает, жив ли ещё кто-нибудь из отряда.",
-            "note": "Tobin carried a battle-mage's books in the lord's border war, the war the Grey Lanterns fought in. Told about the company and its dead, he laughs and cries in one breath and remembers a red-scaled girl with a notebook (Ilsa's hook). Read well, his hands: he froze at a breach and a fire spell went wrong; read badly, a cheerful lie. Whatever they choose, from now on he tells every alehouse the Grey Lanterns are the last honest company in the kingdom.",
+            "text": "The peddler with the shaking hands comes up to the camp after dark and sees the sign of their company on the Blades' sleeves: seven small crosses stitched in a row. He counts them twice, goes quiet, then asks whether that is all who are left.",
+            "text_ru": "Коробейник с трясущимися руками выходит к стоянке, когда уже стемнело, и видит на рукавах наёмников знак отряда: семь вышитых крестиков в ряд. Он пересчитывает их дважды, замолкает, потом спрашивает, неужели это все, кто остался.",
+            "note": "Tobin carried a battle-mage's books in the lord's border war, the war the Undersigned fought in; he knew the company when it was forty and knows these faces. He has not heard of the sheet: he reads the crosses as the living. If they tell him, a companion tells it as Holt told it (lore), never the human's character. Told about the company and its dead, he laughs and cries in one breath and remembers a red-scaled girl with a notebook (Ilsa's hook). Read well, his hands: he froze at a breach and a fire spell went wrong; read badly, a cheerful lie. Whatever they choose, from now on he tells every alehouse the Undersigned are the last honest company in the kingdom.",
             "choices": [
                 {
                     "id": "tell",
@@ -734,8 +734,8 @@
             "target": "blades",
             "chained": true,
             "once": true,
-            "text": "The silent pilgrim stops the Blades with a raised hand and draws in the mud with her staff: a bridge, a man in a helmet too big for him holding a notched stick, a second man with a cudgel, and a coin passing from a man in a very good coat to both of them.",
-            "text_ru": "Молчаливая паломница поднимает руку, останавливая наёмников, и чертит посохом в грязи: мост, человек в шлеме не по размеру с биркой с зарубками, второй с дубиной, и монета, которая переходит к обоим от человека в очень хорошем сюртуке.",
+            "text": "The silent pilgrim stops the Blades with a raised hand and draws in the mud with her staff: a bridge, a man in a knitted hat holding a notched stick, a second man with a cudgel, and a coin passing from a man in a very good coat to both of them.",
+            "text_ru": "Молчаливая паломница поднимает руку, останавливая наёмников, и чертит посохом в грязи: мост, человек в вязаной шапке, с биркой в зарубках, второй с дубиной, и монета, которая переходит к обоим от человека в очень хорошем сюртуке.",
             "note": "Sister Agna, who cannot say it. If asked, the DM says what the drawing shows and nothing more: the notched stick is Col's tally, the coat is Rufus's. Read well, the Blades know who set the toll men on the bridge, and Rufus wants his due and Odda's mark can use it. The silent witness and the loud one, Tobin, reach the same truth by different roads. If Odda is dead (odda_vell_dead), the drawing is for the Blades alone; the mark is hers still.",
             "choices": [
                 {

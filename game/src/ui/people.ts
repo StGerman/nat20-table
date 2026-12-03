@@ -5,7 +5,12 @@
 // (rule N8), so every card state is tested without a terminal.
 import type { HealthBand, State } from "@nat20-table/engine-client";
 import type { Language } from "../agents/language.ts";
-import { lineKey, type PeopleBook, type SeatNames } from "../table/seat-lines.ts";
+import type { PeopleBook, SeatNames } from "../table/seat-lines.ts";
+
+/** The key of a person's run-language line in a `PeopleBook`: by person and line (0067), since two people can share an English line. */
+export function lineKey(id: string, en: string): string {
+  return `${id}\u0000${en}`;
+}
 
 /** Where a person stands for the viewer. */
 export type PersonState = "here" | "elsewhere" | "companion" | "heard" | "unconscious" | "dead";
@@ -49,13 +54,15 @@ export function peopleOf(state: State, names: SeatNames, book: PeopleBook = name
     const health = inScene.get(p.handle);
     out.push({ id: p.handle, name: ru ? names.who(p.handle) : (p.names[0] ?? names.person(p.handle)), forms: [...p.names], state: "companion", ...(look ? { look } : {}), remembers: [], ...(health ? { health, inScene: true } : {}) });
   }
+  // The pack's forms of a person the world also knows (the reeve's «староста»), beside the world's.
+  const packForms = new Map((book.npcs ?? []).map((n) => [n.id, n.names]));
   for (const n of state.world?.npcs ?? []) {
     const health = inScene.get(n.id);
     const state_: PersonState = !n.alive ? "dead" : health === "down" ? "unconscious" : health ? "here" : "elsewhere";
     out.push({
       id: n.id,
       name: ru ? names.who(n.id) : (n.names?.[0] ?? n.name),
-      forms: n.names ?? [],
+      forms: [...new Set([...(n.names ?? []), ...(packForms.get(n.id) ?? [])])],
       state: state_,
       ...(n.look ? { look: line(n.id, n.look) } : {}),
       // None on a dead person's card (rule N6).
@@ -64,6 +71,14 @@ export function peopleOf(state: State, names: SeatNames, book: PeopleBook = name
       ...(health ? { inScene: true } : {}),
       ...(state_ !== "here" && state_ !== "unconscious" && n.last_seen ? { lastSeen: names.place(n.last_seen, state.world?.places.find((p) => p.id === n.last_seen)?.name) } : {}),
     });
+  }
+  // The pack's own NPCs a scene places (the Silent Mill's reeve and miller): here while they stand
+  // in the scene, as the engine has them; the world's NPCs above are already listed.
+  const listed = new Set(out.map((p) => p.id));
+  for (const n of book.npcs ?? []) {
+    const health = inScene.get(n.id);
+    if (!health || listed.has(n.id)) continue;
+    out.push({ id: n.id, name: ru ? names.who(n.id) : (n.names[0] ?? names.person(n.id)), forms: [...n.names], state: health === "down" ? "unconscious" : "here", remembers: [], health, inScene: true });
   }
   for (const n of state.world?.heard ?? []) {
     out.push({ id: n.id, name: ru ? names.who(n.id) : (n.names?.[0] ?? n.name), forms: n.names ?? [], state: "heard", ...(n.heard ? { heard: line(n.id, n.heard) } : {}), remembers: [] });
@@ -131,6 +146,8 @@ export function nameSpans(text: string, people: readonly Person[]): NameSpan[] {
 
 /** The person card's words and the `/кто` lists', per language. */
 export interface PeopleWords {
+  /** The window's name for the people list (the terminal's `/кто`). */
+  title: string;
   here: string;
   elsewhere: string;
   lastSeen(place: string): string;
@@ -147,6 +164,7 @@ export interface PeopleWords {
 
 export const PEOPLE_WORDS: Record<Language, PeopleWords> = {
   en: {
+    title: "People",
     here: "Here with you now.",
     elsewhere: "Not here now.",
     lastSeen: (place) => `Last seen at ${place}.`,
@@ -161,6 +179,7 @@ export const PEOPLE_WORDS: Record<Language, PeopleWords> = {
     nobody: "You know nobody by name yet.",
   },
   ru: {
+    title: "Люди",
     here: "Сейчас рядом с вами.",
     elsewhere: "Сейчас не рядом.",
     lastSeen: (place) => `Последняя встреча: ${place}.`,

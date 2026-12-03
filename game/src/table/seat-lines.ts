@@ -9,6 +9,9 @@ import type { Language } from "../agents/language.ts";
 import { coinPhrase, eventLine, titled, yourLine } from "../view.ts";
 import { plural } from "./plural.ts";
 import { SKILLS_RU } from "./words.ts";
+import { lineKey } from "../ui/people.ts";
+
+export { lineKey };
 
 /** The table's Russian words for engine ids (`ru/options.json`). */
 export interface RuDictionary {
@@ -18,6 +21,8 @@ export interface RuDictionary {
   variants: Record<string, string>;
   /** Option ids to the rule's summary on the action card. */
   summaries: Record<string, string>;
+  /** Level-up choice ids (a spell, a feat, a skill) to the line under the choice (AGT-146). */
+  level_up: Record<string, string>;
   /** Spells, items, features, resources and effects by id. */
   things: Record<string, string>;
   /** Creature kinds by the handle's stem (`wolf` for `wolf_2`) or the stat block's id. */
@@ -59,11 +64,8 @@ export interface PeopleBook {
   /** Each person's run-language lines, keyed by `lineKey(person, English line)`. */
   lines: ReadonlyMap<string, string>;
   party: ReadonlyArray<{ handle: string; names: readonly string[]; look?: string; look_ru?: string }>;
-}
-
-/** The key of a person's run-language line in a `PeopleBook`: by person and line (0067), since two people can share an English line. */
-export function lineKey(id: string, en: string): string {
-  return `${id}\u0000${en}`;
+  /** The pack's own NPCs that a scene places as creatures (`npc` on a scene creature), with every form of their names. */
+  npcs?: ReadonlyArray<{ id: string; names: readonly string[] }>;
 }
 
 export const NO_PEOPLE: PeopleBook = { lines: new Map(), party: [] };
@@ -152,6 +154,11 @@ export class SeatNames {
     if (this.language === "en") return name;
     const skill = id.split("/").at(-1) as Skill;
     return ruDictionary().variants[id] ?? SKILLS_RU[skill] ?? name;
+  }
+
+  /** The line under a level-up choice (AGT-146): the dictionary's at a Russian seat, which shows no English line. */
+  levelUpLine(id: string, summary: string | null | undefined): string | undefined {
+    return this.language === "ru" ? ruDictionary().level_up[id] : (summary ?? undefined);
   }
 
   /** An option's rule summary for the action card. */

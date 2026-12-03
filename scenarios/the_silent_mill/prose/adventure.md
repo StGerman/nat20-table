@@ -18,7 +18,7 @@ The wheel of Pell's mill stopped turning two days ago. The miller's apprentice, 
 - The scene files hold every check, DC, hazard, fight and spawn. When a player tries something one of the scene's check hints covers, ask for that check; otherwise use the SRD DC ladder through the engine. You never decide a success yourself.
 - Wenna is not a creature in the engine. Nothing in the cellar fight can hurt her, and no narration says it did. She is free when the cellar fight ends with the party standing.
 - No goblin flees. A goblin may surrender in the yard when the yard's surrender condition holds. In the cellar the band fights to the end, and Gritch never yields.
-- The reward is in the fiction: the reeve pays, the village feeds the party. Name no sum and change no sheet; loot is not part of this adventure.
+- The reward: the reeve pays from the common chest, and the village feeds the party. The sum is settled on the green in Scene 1 and paid in Scene 6 with `give`, so the sheet shows it. Loot is not part of this adventure.
 - Keep each scene near its target time. If a talk runs long, let an NPC close it.
 - If the party fights the band to the last in both fights, the adventure still works: Scene 4 becomes a search of the storeroom, and the boss is not warned.
 

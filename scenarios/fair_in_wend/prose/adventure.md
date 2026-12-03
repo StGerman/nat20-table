@@ -4,12 +4,12 @@ A living-world sandbox for four level 2 or 3 characters, about four game days an
 
 ## What the party is told
 
-Odda Vell, a grain factor from Saltmouth, buys the Highsteads' wheat every autumn and sells it at the Saltmouth fair. This year the hill folk talk of goblins on the move, and her usual drover has gone home with a broken arm. She has hired the Grey Lantern company as Hired Blades to see her wagon safe to the fair: two gold pieces a day each, one day paid now, the rest when the wagon stands on the fair ground. The contract is made on an evening at the Highsteads. The road runs down the slope track to Wendford, then along the river road to Saltmouth: a night here, two nights on the road, and the fair on the fourth day.
+Odda Vell, a grain factor from Saltmouth, buys the Highsteads' wheat every autumn and sells it at the Saltmouth fair. This year the hill folk talk of goblins on the move, and her usual drover has gone home with a broken arm. She has hired the Undersigned as Hired Blades to see her wagon safe to the fair: two gold pieces a day each, one day paid now, the rest when the wagon stands on the fair ground. The contract is made on an evening at the Highsteads. The road runs down the slope track to Wendford, then along the river road to Saltmouth: a night at the Highsteads, a midday stop at Wendford, two nights on the river road, and the fair on the fourth day.
 
 ## The truth (DM only)
 
 - Odda is honest and careful with coin. The contract is exactly what she said, and she pays it in full when the wagon arrives. If she dies on the road, her purse pays at the gate only if the Blades carried it in; the engine's arrival line says which. A Blade who falls on the road is paid for the days served; she says so if asked.
-- The goblins moving south are hungry, not hunting the party. They watch the slope track and take what is easy. The road cards bring them, and the wolves and men of the river road, as the engine draws them.
+- The goblins moving west are hungry, not hunting the party. They watch the slope track and take what is easy. The road cards bring them, and the wolves and men of the river road, as the engine draws them.
 - Nobody on the road knows more about the Hollow King than the rumour in the lore. The Barrow Oak is a place the hill folk avoid, except to push a copper into its roots; it is a hook for a later adventure, not for this one, and the route does not go there.
 
 ## Running this pack
