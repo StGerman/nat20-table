@@ -46,8 +46,11 @@ export const SETTINGS = {
   craft: { kind: "string", default: "prompt", allowed: ["prompt", "skills"] },
   /** The agents' loop (AGT-149, nat20-app design §3): the Claude loop, or the table's own Responses loop over a transport. */
   loop: { kind: "string", default: "claude", allowed: LOOPS },
-  /** Where a Responses call is made: `direct` posts from this Mac with `NAT20_CHATGPT_TOKEN_FILE` (benches only). */
-  transport: { kind: "string", default: "direct", allowed: ["direct"] },
+  /**
+   * Where a Responses call is made: `relay` hands it to the phone at the table (`--seat web --seat-lan`,
+   * CON-34, the `phone` profile), `direct` (the default, for benches) posts from this Mac with `NAT20_CHATGPT_TOKEN_FILE` (benches only, never with a phone).
+   */
+  transport: { kind: "string", default: "direct", allowed: ["direct", "relay"] },
   lang: { kind: "string", default: "en", allowed: LANGUAGES },
   /** The DM's narration voice (AGT-102): Plain by default; Fireside only when a run asks for it (`game/dm-craft/skills/voice/SKILL.md`). */
   voice: { kind: "string", default: "plain", allowed: VOICES },

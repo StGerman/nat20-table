@@ -131,7 +131,9 @@ function Page(): ReturnType<typeof h> {
     if (!port || native) return;
     let closed = false;
     const open = () => {
-      const ws = new WebSocket(`ws://127.0.0.1:${port}/?token=${encodeURIComponent(params.get("token") ?? "")}`);
+      // A page served by the table's own listener (the phone's, CON-34; same port as the seat) connects back to the host it came from.
+      const host = location.protocol === "http:" && location.port === port ? location.hostname : "127.0.0.1";
+      const ws = new WebSocket(`ws://${host}:${port}/?token=${encodeURIComponent(params.get("token") ?? "")}`);
       socket.current = ws;
       ws.onopen = () => ws.send(JSON.stringify({ type: "resume", seq: seq.current } satisfies PageMessage));
       ws.onmessage = (e) => {
