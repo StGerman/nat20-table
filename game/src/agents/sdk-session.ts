@@ -32,6 +32,11 @@ export const TOOL_SERVER = "table";
 /** Where every session's turns are traced (AGT-16): set only by a run command, so tests never trace. */
 let tracer: TurnTracer | undefined;
 
+/** The tracer a run command set, if any: `ResponsesSession` sends its turns there too. */
+export function turnTracer(): TurnTracer | undefined {
+  return tracer;
+}
+
 /** Sets the tracer the sessions opened from now on send their turns to; `undefined` turns it off. */
 export function setTurnTracer(next: TurnTracer | undefined): void {
   tracer = next;
@@ -104,6 +109,11 @@ export interface SessionConfig {
    * nothing it hears is recorded.
    */
   onPartial?: (tool: string, json: string) => void;
+  /**
+   * Per wake purpose, the tools whose successful call also ends the model's loop with no further call
+   * (AGT-137, AGT-149): only `ResponsesSession` reads it; the Claude loop always asks once more.
+   */
+  stopOn?: Partial<Record<string, readonly string[]>>;
   /** The SDK's `query`; a test passes a scripted stand-in, so no model is called. */
   query?: typeof query;
 }

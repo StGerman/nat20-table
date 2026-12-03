@@ -9,6 +9,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { LANGUAGES } from "../agents/language.ts";
 import { VOICES } from "../agents/dm.ts";
+import { LOOPS } from "../agents/responses/open.ts";
 import { REPO } from "../paths.ts";
 import { priced } from "../usage.ts";
 
@@ -43,6 +44,10 @@ export const SETTINGS = {
   "dm-effort": { kind: "string", default: "medium", allowed: EFFORTS },
   effort: { kind: "string", default: "low", allowed: EFFORTS },
   craft: { kind: "string", default: "prompt", allowed: ["prompt", "skills"] },
+  /** The agents' loop (AGT-149, nat20-app design §3): the Claude loop, or the table's own Responses loop over a transport. */
+  loop: { kind: "string", default: "claude", allowed: LOOPS },
+  /** Where a Responses call is made: `direct` posts from this Mac with `NAT20_CHATGPT_TOKEN_FILE` (benches only). */
+  transport: { kind: "string", default: "direct", allowed: ["direct"] },
   lang: { kind: "string", default: "en", allowed: LANGUAGES },
   /** The DM's narration voice (AGT-102): Plain by default; Fireside only when a run asks for it (`game/dm-craft/skills/voice/SKILL.md`). */
   voice: { kind: "string", default: "plain", allowed: VOICES },

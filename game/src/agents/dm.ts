@@ -34,6 +34,16 @@ export const DM_LONG_WAKE_TIMEOUT_MS = 30_000;
 const DM_LONG_WAKES: DmWake[] = ["scene_open", "table_turn", "summary", "suggest", "pick"];
 
 /**
+ * The wakes whose settling `narrate` also ends the Responses loop with no further call (AGT-149,
+ * AGT-137): the closing call after it was 40 to 46% of the Narrator's calls and almost always text.
+ * Not `road`, `pick` or `card`, which AGT-149 leaves as they are.
+ */
+export const DM_STOP_ON: Partial<Record<DmWake, readonly string[]>> = {
+  narrate: ["narrate"],
+  combat_over: ["narrate"],
+};
+
+/**
  * The wakes a successful `narrate` ends for the loop (M10 S2, decision 0053): the model's closing
  * call drains in the background. Not `scene_open`, `table_turn` or `summary`, which go on with
  * tools after narrating (`load_scene`, `request_check`, `short_rest`).
@@ -373,6 +383,7 @@ export class ModelDm implements DmAgent {
       ...(craft === "skills" ? { plugins: [CRAFT_PLUGIN], skills: craftSkills().map((s) => `${CRAFT_NAME}:${s.name}`) } : {}),
       usage: this.config.usage,
       settleOn: DM_SETTLE_ON,
+      stopOn: DM_STOP_ON,
       ...(this.config.preview ? { onPartial: (tool: string, json: string) => this.partial(tool, json) } : {}),
       turnTimeoutMs: this.config.turnTimeoutMs ?? DM_TURN_TIMEOUT_MS,
       ...(this.config.turnTimeoutMs === undefined

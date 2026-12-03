@@ -69,6 +69,7 @@ import { readRoster, replayRoster, ROSTER_NAME, rosterLine, rosterRefusal, saveR
 import { audit, castParty, endState, guards, partyRoster, refuseApiKey, reportSections, runFolder, scenePlan, startAt, suggestionLine, timingLines, type Casting, type PackParty } from "./run.ts";
 import { resolveSettings, SettingError, type SettingName, type Settings } from "./settings.ts";
 import { setTurnTracer } from "../agents/sdk-session.ts";
+import { directFromEnv, responsesModel, sessionOpener, type Loop } from "../agents/responses/open.ts";
 import { tracerFromEnv } from "../tracing.ts";
 import { uploadStage } from "./upload.ts";
 import { AUDIT_JSON, verdictBlock, writeVerdict } from "./verdict.ts";
@@ -160,6 +161,28 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   const dmChoice = { model: flags["dm-model"], effort: flags["dm-effort"] as EffortLevel };
   const playerChoice = { model: flags["player-model"], effort: flags.effort as EffortLevel };
   const craft = flags.craft as CraftMode;
+  // The agents' loop (AGT-149): the Claude loop unless the run asks for the Responses loop, which is
+  // refused here, before anything starts, when it cannot run.
+  const open = (() => {
+    if (flags.loop === "claude") return undefined;
+    try {
+      if (craft === "skills") throw new Error("--craft skills needs the Claude loop: the Responses loop has no skills.");
+      // Only the agents this run opens: the suggester and describer exist with a human at a model table.
+      const helpers = (flags.seat === "ink" || flags.seat === "web") && flags.players === "model";
+      const used = [
+        ...(flags.dm === "model" ? (["dm-model"] as const) : []),
+        ...(flags.players === "model" ? (["player-model"] as const) : []),
+        ...(helpers && !flags["no-suggest"] ? (["suggest-model"] as const) : []),
+        ...(helpers && !flags["no-describe"] ? (["describe-model"] as const) : []),
+      ];
+      const claude = used.filter((flag) => !responsesModel(flags[flag]));
+      if (claude.length > 0) throw new Error(`--loop responses posts to /v1/responses: ${claude.map((flag) => `--${flag} ${flags[flag]}`).join(", ")} is not a ChatGPT model.`);
+      return sessionOpener(flags.loop as Loop, directFromEnv());
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(2);
+    }
+  })();
   const language = flags.lang as Language;
   const modelDm = (usage?: UsageLog, preview?: (text: string | undefined) => void) =>
     new ModelDm({
@@ -168,6 +191,7 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
       human: party.human,
       players: party.ai,
       choice: dmChoice,
+      ...(open ? { open } : {}),
       craft,
       language,
       voice: flags.voice as Voice,
@@ -405,7 +429,7 @@ Ctrl+C here stops the run after the decision in flight.`);
   // A pack with a campaign file runs the living world: the AI players get the road tools (AGT-80).
   const livingWorld = campaign !== undefined;
   const players: PlayerAgent[] = party.ai.map((handle) =>
-    flags.players === "scripted" ? new ScriptedPlayer(handle, play.bench ? { card: play.bench.card } : {}) : new ModelPlayer({ handle, card: party.cards.get(handle)!, characterClass: party.classes.get(handle)!, choice: playerChoice, language, withHuman: Boolean(party.human), ...(party.human ? { human: party.human } : {}), russianNames: party.russianNames, usage, livingWorld }),
+    flags.players === "scripted" ? new ScriptedPlayer(handle, play.bench ? { card: play.bench.card } : {}) : new ModelPlayer({ handle, card: party.cards.get(handle)!, characterClass: party.classes.get(handle)!, choice: playerChoice, ...(open ? { open } : {}), language, withHuman: Boolean(party.human), ...(party.human ? { human: party.human } : {}), russianNames: party.russianNames, usage, livingWorld }),
   );
   const fights = Object.fromEntries(pack.adventure.scenes.flatMap((s) => (s.encounters[0] ? [[s.id, s.encounters[0].encounter]] : [])));
   // A scripted whole-adventure run walks every scene (AGT-39); a scene run ends after its first fight.
@@ -483,13 +507,14 @@ Ctrl+C here stops the run after the decision in flight.`);
             card: party.humanCard ?? "",
             language,
             choice: { model: flags["suggest-model"], effort: "low" },
+            ...(open ? { open } : {}),
             usage,
           }),
         }
       : {}),
     // The person card's look in the hero's words (AGT-127), on the same terms as the suggestions.
     ...((ink || web) && party.human && !flags["no-describe"] && flags.players === "model"
-      ? { describer: new Describer({ handle: party.human, card: party.humanCard ?? "", language, choice: { model: flags["describe-model"], effort: "low" }, usage }) }
+      ? { describer: new Describer({ handle: party.human, card: party.humanCard ?? "", language, choice: { model: flags["describe-model"], effort: "low" }, ...(open ? { open } : {}), usage }) }
       : {}),
     ...(campaign
       ? {

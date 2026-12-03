@@ -1,0 +1,229 @@
+// `ResponsesSession` (AGT-149; nat20-app `docs/system-design.md` §4.1, §6; scope §4 rows 2 and 3): the
+// table's own tool loop over a scripted transport, with no model. The request is what Sign in with
+// ChatGPT takes, the whole history goes each call, a settling `narrate` ends the Narrator's narrate
+// wake with no further call, errors become the table's stops, and a restarted call is read afresh.
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { z } from "zod";
+import { DirectTransport } from "../src/agents/responses/direct.ts";
+import { ResponsesSession, type ResponsesConfig } from "../src/agents/responses/session.ts";
+import { FakeTransport, RESTART, type ResponsesTransport, type ScriptedAnswer } from "../src/agents/responses/transport.ts";
+import { reply, seatTool, type SessionConfig } from "../src/agents/sdk-session.ts";
+import { ConnectionLost, LoginExpired, PlanNotEligible, TurnCancelled, TurnTimeout, UsageLimitReached } from "../src/errors.ts";
+import { answer, fakeServer, refusals, response } from "./responses-events.ts";
+
+function seat(heard: unknown[] = []) {
+  return [
+    seatTool("roll_check", "Ask the engine for a check.", { who: z.string(), skill: z.string() }, async (args) => {
+      heard.push(args);
+      return reply("r1: Athletics 14, success.");
+    }),
+    seatTool("narrate", "Tell the table what happens.", { text: z.string() }, async () => reply("told")),
+  ];
+}
+
+function session(transport: ResponsesConfig["transport"], extra: Partial<SessionConfig> = {}): ResponsesSession {
+  return new ResponsesSession({
+    agent: "dm",
+    choice: { model: "gpt-6.1-terra", effort: "medium" },
+    systemPrompt: "You are the Narrator.",
+    tools: seat(),
+    settleOn: { narrate: ["narrate"], table_turn: ["narrate"] },
+    stopOn: { narrate: ["narrate"] },
+    transport,
+    sleep: async () => undefined,
+    ...extra,
+  });
+}
+
+/** roll_check, then narrate, then text: the fake server's script. */
+const scene = (_body: Record<string, unknown>, n: number): ScriptedAnswer =>
+  n === 1 ? answer([{ reasoning: "enc1" }, { call: "roll_check", args: { who: "bren", skill: "athletics" } }]) : n === 2 ? answer([{ call: "narrate", args: { text: "Брен переваливается через ограду." } }]) : answer([{ text: "Готово." }]);
+
+test("every request is one Sign in with ChatGPT takes: streamed, not stored, the whole history, nothing it refuses", async () => {
+  const transport = new FakeTransport(scene);
+  await session(transport).turn("Bren climbs the fence.", "summary");
+  assert.equal(transport.bodies.length, 3, "a wake with no stop goes on after narrate until the model stops");
+  for (const body of transport.bodies) {
+    assert.deepEqual(refusals(body), []);
+    assert.equal(body.model, "gpt-6.1-terra");
+    assert.equal(body.instructions, "You are the Narrator.");
+    assert.deepEqual(body.include, ["reasoning.encrypted_content"]);
+    assert.deepEqual(body.reasoning, { effort: "medium" });
+    assert.deepEqual((body.tools as Array<{ name: string }>).map((t) => t.name), ["roll_check", "narrate"]);
+  }
+  const second = transport.bodies[1]!.input as Array<Record<string, unknown>>;
+  assert.deepEqual(second.map((i) => i.type ?? i.role), ["user", "reasoning", "function_call", "function_call_output"]);
+  assert.equal(second[1]!.encrypted_content, "enc1", "reasoning goes back with its encrypted content");
+  assert.equal(second[2]!.id, undefined, "no server id rides in the history");
+  assert.equal(second[3]!.output, "r1: Athletics 14, success.");
+  assert.equal((transport.bodies[2]!.input as unknown[]).length, 6);
+});
+
+test("the tools run with their parsed arguments, and the turn's text and usage come back", async () => {
+  const heard: unknown[] = [];
+  const turn = await session(new FakeTransport(scene), { tools: seat(heard) }).turn("Bren climbs.", "summary");
+  assert.deepEqual(heard, [{ who: "bren", skill: "athletics" }]);
+  assert.equal(turn.final, "Готово.");
+  assert.equal(turn.usage.api_calls, 3);
+  assert.equal(turn.usage.input_tokens, 120, "cached tokens are counted apart from input");
+  assert.equal(turn.usage.cache_read_tokens, 180);
+  assert.equal(turn.usage.output_tokens, 60);
+  assert.deepEqual(turn.usage.tools, ["roll_check", "narrate"]);
+});
+
+test("a settling narrate ends the Narrator's narrate wake with no further call (AGT-137), and the next turn sees its result", async () => {
+  const transport = new FakeTransport(scene);
+  const dm = session(transport);
+  const first = await dm.turn("Narrate the climb.", "narrate");
+  assert.equal(transport.bodies.length, 2);
+  assert.equal(first.usage.settled_early, true);
+  await dm.turn("Next.", "summary");
+  const input = transport.bodies[2]!.input as Array<Record<string, unknown>>;
+  assert.equal(input.at(-2)!.output, "told", "the narrate result stays in the history");
+  assert.deepEqual(input.at(-1), { role: "user", content: "Next." });
+});
+
+test("a refused call is a tool error the model reads, and the turn goes on", async () => {
+  const transport = new FakeTransport((_b, n) => (n === 1 ? answer([{ call: "roll_check", args: { who: 3 } }]) : answer([{ text: "ok" }])));
+  await session(transport).turn("x", "summary");
+  const output = (transport.bodies[1]!.input as Array<Record<string, unknown>>).at(-1)!;
+  assert.match(String(output.output), /Invalid arguments for roll_check/);
+});
+
+test("errors become the table's stops; a server error is tried again, three times at most", async () => {
+  const ends: Array<[ScriptedAnswer, new (...a: never[]) => Error]> = [
+    [{ events: [], status: 401 }, LoginExpired],
+    [{ events: [], status: 429, code: "subscription_sharing_usage_limit_exceeded" }, UsageLimitReached],
+    [{ events: [], status: 403, code: "subscription_sharing_user_not_eligible" }, PlanNotEligible],
+    [{ events: [], status: 503 }, ConnectionLost],
+  ];
+  for (const [end, kind] of ends) {
+    const transport = new FakeTransport(() => end);
+    await assert.rejects(session(transport).turn("x", "summary"), kind);
+    assert.equal(transport.bodies.length, end.status === 503 ? 4 : 1);
+  }
+  const flaky = new FakeTransport((_b, n) => (n === 1 ? { events: [], status: 502 } : answer([{ text: "back" }])));
+  assert.equal((await session(flaky).turn("x", "summary")).final, "back");
+});
+
+test("a restarted call drops what it streamed and is read afresh", async () => {
+  const partials: string[] = [];
+  const first = response([{ call: "narrate", args: { text: "half" } }]).slice(0, 3);
+  const transport = new FakeTransport((_b, n) => (n === 1 ? { events: [...first, RESTART, ...response([{ text: "whole" }])] } : answer([{ text: "no" }])));
+  const turn = await session(transport, { onPartial: (_tool, json) => partials.push(json) }).turn("x", "summary");
+  assert.equal(turn.final, "whole");
+  assert.equal(turn.usage.api_calls, 1);
+  assert.ok(partials.length > 0, "the first attempt's preview was told");
+});
+
+test("a turn past its limit fails with TurnTimeout, a cancelled one with TurnCancelled, and the session goes on", async () => {
+  // A call that never answers until it is aborted.
+  const never: ResponsesTransport = {
+    post: (_body, signal) => ({
+      events: (async function* () {
+        await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
+        yield "{}";
+      })(),
+      done: new Promise(() => undefined),
+    }),
+  };
+  const slow = session(never, { turnTimeoutMs: 5 });
+  await assert.rejects(slow.turn("x", "summary"), TurnTimeout);
+  const cancelled = session(never);
+  const pending = cancelled.turn("x", "summary");
+  cancelled.cancel();
+  await assert.rejects(pending, TurnCancelled);
+  const after = await session(new FakeTransport(() => answer([{ text: "still here" }]))).turn("x", "summary");
+  assert.equal(after.final, "still here");
+});
+
+test("DirectTransport posts over HTTP with the token from its file, and the fake server accepts every call", async () => {
+  const fake = await fakeServer(scene);
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "nat20-token-")), "chatgpt.json");
+  writeFileSync(file, JSON.stringify({ access_token: "test-token" }));
+  try {
+    const turn = await session(new DirectTransport({ file, url: fake.url })).turn("Bren climbs.", "summary");
+    assert.equal(turn.final, "Готово.");
+    assert.equal(fake.heard.length, 3);
+    assert.ok(fake.heard.every((h) => h.auth === "Bearer test-token"));
+  } finally {
+    fake.server.close();
+  }
+});
+
+test("a usage limit that comes mid-stream is a usage limit, not tried again; a stream cut short is tried again", async () => {
+  const limited = new FakeTransport(() => ({ events: [JSON.stringify({ type: "error", code: "subscription_sharing_usage_limit_exceeded", message: "limit" })] }));
+  await assert.rejects(session(limited).turn("x", "summary"), UsageLimitReached);
+  assert.equal(limited.bodies.length, 1);
+  const cut = new FakeTransport((_b, n) => (n === 1 ? { events: response([{ text: "half" }]).slice(0, -1) } : answer([{ text: "whole" }])));
+  assert.equal((await session(cut).turn("x", "summary")).final, "whole");
+  assert.equal(cut.bodies.length, 2);
+});
+
+test("a cancel during a retry's wait ends the turn at once", async () => {
+  const down = new FakeTransport(() => ({ events: [], status: 503 }));
+  const dm = new ResponsesSession({ agent: "dm", choice: { model: "gpt-6.1-terra", effort: "medium" }, systemPrompt: "x", tools: seat(), transport: down });
+  const started = Date.now();
+  const pending = dm.turn("x", "summary");
+  setTimeout(() => dm.cancel(), 30);
+  await assert.rejects(pending, TurnCancelled);
+  assert.ok(Date.now() - started < 900, "not after the 1 s wait");
+});
+
+test("DirectTransport refreshes once for 401s that come together, and keeps the rotated token", async () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "nat20-token-")), "chatgpt.json");
+  writeFileSync(file, JSON.stringify({ access_token: "old", refresh_token: "R1", client_id: "oaiapp_1" }));
+  let refreshes = 0;
+  const fake: typeof fetch = async (url, init) => {
+    if (String(url).includes("oauth/token")) {
+      refreshes += 1;
+      await new Promise((r) => setTimeout(r, 20));
+      return new Response(JSON.stringify({ access_token: "new", refresh_token: "R2" }), { status: 200 });
+    }
+    const auth = new Headers(init?.headers).get("authorization");
+    if (auth !== "Bearer new") return new Response("{}", { status: 401 });
+    return new Response(response([{ text: "ok" }]).map((d) => `data: ${d}\n\n`).join(""), { status: 200 });
+  };
+  const transport = new DirectTransport({ file, url: "https://responses.test/v1/responses", fetch: fake });
+  const turns = await Promise.all([session(transport).turn("a", "summary"), session(transport).turn("b", "summary"), session(transport).turn("c", "summary")]);
+  assert.deepEqual(turns.map((t) => t.final), ["ok", "ok", "ok"]);
+  assert.equal(refreshes, 1);
+  assert.match(readFileSync(file, "utf8"), /"refresh_token":"R2"/);
+});
+
+test("a coded server error mid-stream and a rate limit that is not the plan's are tried again; an incomplete response is an answer", async () => {
+  const failed = JSON.stringify({ type: "response.failed", response: { error: { code: "server_error", message: "boom" } } });
+  const flaky = new FakeTransport((_b, n) => (n === 1 ? { events: [failed] } : n === 2 ? { events: [], status: 429, code: "rate_limit_exceeded" } : answer([{ text: "back" }])));
+  assert.equal((await session(flaky).turn("x", "summary")).final, "back");
+  assert.equal(flaky.bodies.length, 3);
+  const incomplete = response([{ text: "half a line" }]).map((p) => p.replace('"response.completed"', '"response.incomplete"'));
+  const cut = new FakeTransport(() => ({ events: incomplete }));
+  assert.equal((await session(cut).turn("x", "summary")).final, "half a line");
+  assert.equal(cut.bodies.length, 1);
+});
+
+test("a turn cut while its tools run runs none of the rest, and the caller hears it at once", async () => {
+  const ran: string[] = [];
+  let toolDone = false;
+  const slow = [
+    seatTool("roll_check", "Check.", { who: z.string(), skill: z.string() }, async () => {
+      ran.push("roll_check");
+      await new Promise((r) => setTimeout(r, 200));
+      toolDone = true;
+      return reply("r1");
+    }),
+    seatTool("narrate", "Tell.", { text: z.string() }, async () => {
+      ran.push("narrate");
+      return reply("told");
+    }),
+  ];
+  const both = new FakeTransport(() => answer([{ call: "roll_check", args: { who: "bren", skill: "x" } }, { call: "narrate", args: { text: "t" } }]));
+  await assert.rejects(session(both, { tools: slow, turnTimeoutMs: 50 }).turn("x", "summary"), TurnTimeout);
+  assert.equal(toolDone, false, "the caller did not wait for the tool");
+  await new Promise((r) => setTimeout(r, 250));
+  assert.deepEqual(ran, ["roll_check"]);
+});

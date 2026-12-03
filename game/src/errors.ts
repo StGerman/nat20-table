@@ -22,6 +22,17 @@ export class LoginExpired extends Error {
   }
 }
 
+/**
+ * The player's ChatGPT plan cannot share its models with an app (`subscription_sharing_user_not_eligible`,
+ * AGT-149): like an expired login, the run stops until the player signs in with a plan that can.
+ */
+export class PlanNotEligible extends LoginExpired {
+  constructor() {
+    super("the ChatGPT plan cannot be used by apps");
+    this.message = "This ChatGPT plan cannot be used to play. Sign in with a plan that can, then start the run again.";
+  }
+}
+
 /** What the SDK says when no call can be made for want of a login. */
 export const LOGIN_FAILURE = /authenticat|oauth|not logged in|\/login|\b401\b|invalid api key/i;
 
