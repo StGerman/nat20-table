@@ -2,12 +2,14 @@
 // `run.json`, written when the run starts and again when it ends, so a crash still leaves the run's
 // identity behind. Run folders stay out of the repo (`runs/` is gitignored); they go to the runs repo.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Handle } from "@nat20-table/engine-client";
 import { REPO } from "../paths.ts";
 import type { SceneTime } from "../table/loop.ts";
 import type { StopKind } from "../table/types.ts";
+import { BenchError, benchPack } from "./bench.ts";
 import type { RosterRecord } from "./roster.ts";
 import type { Settings } from "./settings.ts";
 
@@ -91,24 +93,46 @@ export function readRunRecord(runDir: string): RunRecord {
   return JSON.parse(readFileSync(path.join(runDir, RUN_JSON), "utf8")) as RunRecord;
 }
 
+/** The cut copies `packOfRun` made in this process, by run folder: one cut a run, removed when the process ends. */
+const cuts = new Map<string, string>();
+
 /**
  * The pack a run played, as its run.json recorded it, when that path is on this machine; a run from
  * the Mac read in a thread has a path only the Mac has, and the repo's own pack stands in for it.
+ * A card bench run played a temporary copy cut to its card, gone when the command ended: the same
+ * cut is made again from the pack it was cut from, since the engine log replays only against the
+ * cut decks (AGT-150 bench, 2026-12-03). The new copy lives for this process only, so it is never a
+ * stale or half-made one. When the card is gone from the pack, the whole pack stands in, with a
+ * line on stderr saying so.
  */
 export function packOfRun(dir: string): string {
   let recorded: string | undefined;
-  let benched: string | undefined;
+  let bench: RunRecord["bench"];
   try {
     const record = readRunRecord(dir);
     recorded = record.settings.pack?.value as string | undefined;
-    benched = record.bench?.pack;
+    bench = record.bench;
   } catch {
     recorded = undefined;
   }
   if (recorded && existsSync(recorded)) return recorded;
-  // A card bench run played a temporary copy: the pack it was cut from stands in for it.
-  const cutFrom = benched === undefined ? undefined : path.resolve(REPO, benched);
-  return cutFrom && existsSync(cutFrom) ? cutFrom : path.join(REPO, "scenarios/the_silent_mill");
+  const cutFrom = bench === undefined ? undefined : path.resolve(REPO, bench.pack);
+  if (!bench || !cutFrom || !existsSync(cutFrom)) return path.join(REPO, "scenarios/the_silent_mill");
+  const run = path.resolve(dir);
+  const made = cuts.get(run);
+  if (made) return made;
+  const root = mkdtempSync(path.join(tmpdir(), "card-bench-replay-"));
+  if (cuts.size === 0) process.on("exit", () => cuts.forEach((cut) => rmSync(path.dirname(cut), { recursive: true, force: true })));
+  try {
+    const cut = benchPack(cutFrom, bench.card, root, bench.rides ?? []).dir;
+    cuts.set(run, cut);
+    return cut;
+  } catch (error) {
+    rmSync(root, { recursive: true, force: true });
+    if (!(error instanceof BenchError)) throw error;
+    console.error(`${path.basename(run)}: the bench's cut of ${bench.pack} can't be made again (${error.message}); the whole pack stands in, and the engine log may not replay against it.`);
+    return cutFrom;
+  }
 }
 
 /** A run's Langfuse tags (AGT-16), as run.json recorded them: profile, pack and roster; none without a run.json. */
