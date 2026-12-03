@@ -1,0 +1,14 @@
+{
+  "_comment": "Variant 4a (decision 0105; nat20-app docs/system-design.md §4.5): the iPhone at the table is the human's seat and carries every model call with its own ChatGPT sign-in; this Mac holds no token. Every agent on terra (Stas, 2026-11-28; the model mix later). npm run play:phone, then open the printed link in Fine Print.",
+  "loop": "responses",
+  "transport": "relay",
+  "dm-model": "gpt-6.1-terra",
+  "dm-effort": "medium",
+  "player-model": "gpt-6.1-terra",
+  "suggest-model": "gpt-6.1-terra",
+  "describe-model": "gpt-6.1-terra",
+  "effort": "low",
+  "lang": "ru",
+  "seat": "web",
+  "seat-lan": true
+}

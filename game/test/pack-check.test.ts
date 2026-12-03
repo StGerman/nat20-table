@@ -7,10 +7,14 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writ
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { REPO } from "../src/engine.ts";
+import { GameEngine, REPO } from "../src/engine.ts";
 import { type Adventure, SCHEMA_FILE, schemaText } from "../src/pack/adventure.ts";
 import { checkPack, repoPacks } from "../src/pack/check.ts";
-import { skeletonFile } from "../src/pack/read.ts";
+import { writePackPlaces } from "../src/pack/place-records.ts";
+import { readSkeleton, skeletonFile } from "../src/pack/read.ts";
+import { peopleBook } from "../src/pack/campaign.ts";
+import { SeatNames } from "../src/table/seat-lines.ts";
+import { peopleOf } from "../src/ui/people.ts";
 
 const MILL = path.join(REPO, "scenarios/the_silent_mill");
 
@@ -38,8 +42,9 @@ test("every pack in scenarios/ passes the pack check and loads every scene", asy
     assert.deepEqual(report.problems, [], pack);
     const skeleton = readJson(skeletonFile(pack)) as Adventure;
     assert.deepEqual(report.loaded, skeleton.scenes.map((s) => s.id));
-    // The deck's warnings are listed and never fail the check (MAP-11): The Silent Mill has no deck.
-    if (pack === MILL) assert.deepEqual(report.warnings, []);
+    // The deck's warnings are listed and never fail the check (MAP-11): The Silent Mill has no deck,
+    // and names two pictures of places that are not drawn yet (CON-26).
+    if (pack === MILL) assert.deepEqual(report.warnings, ["plates/mill-road.jpg (The mill road) is not drawn yet", "plates/mill-yard.jpg (The mill yard) is not drawn yet"]);
     else assert.ok(report.warnings.every((w) => /two or more are recommended$|names no custom it keeps or breaks$/.test(w)), report.warnings.join("\n"));
   }
 });
@@ -50,11 +55,14 @@ function campaignMill(world: Record<string, unknown>, edit: (skeleton: Adventure
     // A road pack carries its titles in Russian too (MAP-19).
     for (const scene of skeleton.scenes) scene.title_ru = `сцена ${scene.id}`;
     edit(skeleton);
-    // The Wend place NPCs stand by the wagon: every scene a place loads has that anchor.
+    // The Wend place NPCs stand by the wagon: every scene a place loads has that anchor, here a spot of the scene's own (MAP-39).
     for (const scene of ["s1_village_green", "s2_mill_road"]) {
+      const spot = { id: "by_the_wagon", name: "by the wagon", position_ft: { x_ft: -10, y_ft: -10, z_ft: 0 } };
+      const entry = skeleton.scenes.find((s) => s.id === scene)!;
+      (entry.spots ??= []).push(spot);
       const file = path.join(pack, "scenes", `${scene}.json`);
       const json = readJson(file);
-      json.anchors.push({ id: "by_the_wagon", name: "by the wagon", position_ft: { x_ft: 0, y_ft: 5, z_ft: 0 } });
+      json.anchors.push(spot);
       writeFileSync(file, JSON.stringify(json, null, 4));
     }
     // The Mill's own site (ENG-44) belongs to the pack with no campaign; a campaign names its world instead.
@@ -285,5 +293,183 @@ test("the pack:check command prints each problem and exits 1", () => {
     assert.match(run.stdout, /1 problem\(s\)\n {2}- format_version 3 is not one this game reads/);
   } finally {
     close();
+  }
+});
+
+test("on a Wend campaign, the reeve the green places is met, keeps the pack's forms, and a later scene leaves him out once he is dead to the world", async () => {
+  const mill = campaignMill(WEND, (s) => {
+    for (const scene of s.scenes) scene.exits = [];
+  });
+  const runDir = mkdtempSync(path.join(tmpdir(), "mill-"));
+  const engine = await GameEngine.start({ pack: mill.pack, runDir, seed: 1 });
+  try {
+    assert.ok((await engine.request("dm", { cmd: "load_scene", scene_id: "s1_village_green" })).ok);
+    const started = await engine.request("dm", { cmd: "start_campaign", party: ["bren", "torva", "maren", "ilsa"] });
+    assert.ok(started.ok, started.error?.message);
+    const seen = await engine.request("bren", { cmd: "get_state" });
+    assert.ok(seen.result?.cmd === "get_state" && seen.result.state.view === "player");
+    const state = seen.result.state;
+    const reeve = (state.world?.npcs ?? []).find((n) => n.id === "osric_hale");
+    assert.ok(reeve, "the world's reeve is one the party has met");
+    assert.equal(state.others.filter((c) => c.handle === "osric_hale").length, 1, "placed once, by the scene");
+    const adventure = JSON.parse(readFileSync(skeletonFile(mill.pack), "utf8")) as Adventure;
+    const names = new SeatNames("ru", new Map([["osric_hale", "Осрик Хейл"]]), peopleBook(mill.pack, adventure.party, adventure.npcs));
+    const person = peopleOf(state, names).find((p) => p.id === "osric_hale");
+    assert.ok(person?.forms.includes("старосте"), "the pack's forms join the world's");
+    assert.equal(peopleOf(state, names).filter((p) => p.id === "osric_hale").length, 1);
+    const saved = await engine.request("dm", { cmd: "save_roster" });
+    assert.ok(saved.result?.cmd === "save_roster");
+    // The next contract, on a world where the reeve has since died.
+    const roster = saved.result.roster;
+    const world = roster.world as unknown as { state: { contract?: unknown; memory: { npcs: Record<string, { alive: boolean }> } } };
+    delete world.state.contract;
+    (world.state.memory as { left_at?: string }).left_at = "wendford";
+    delete (roster as { contract_start?: unknown }).contract_start;
+    world.state.memory.npcs.osric_hale!.alive = false;
+    const next = await GameEngine.start({ pack: mill.pack, runDir, seed: 1, roster });
+    try {
+      const loaded = await next.request("dm", { cmd: "load_scene", scene_id: "s1_village_green" });
+      assert.ok(loaded.ok, loaded.error?.message);
+      const again = await next.request("dm", { cmd: "start_campaign", party: ["bren", "torva", "maren", "ilsa"] });
+      assert.ok(again.ok, again.error?.message);
+      // The wrap-up, later in the contract: the reeve the world knows dead is not at his porch.
+      const wrap = await next.request("dm", { cmd: "load_scene", scene_id: "s6_wrap_up", party: ["bren", "torva", "maren", "ilsa"] });
+      assert.ok(wrap.ok, wrap.error?.message);
+      const dm = await next.request("dm", { cmd: "get_state" });
+      assert.ok(dm.result?.cmd === "get_state" && dm.result.state.view === "dm");
+      const here = dm.result.state.creatures.map((c) => c.handle);
+      assert.ok(!here.includes("osric_hale"), "the dead reeve is not placed");
+      assert.ok(here.includes("bertil_pell"));
+    } finally {
+      next.close();
+    }
+  } finally {
+    engine.close();
+    rmSync(runDir, { recursive: true });
+    mill.close();
+  }
+});
+
+test("a Mill person comes from the world's record: names joined, an unknown person and a name beside a person refused, a missing portrait caught (MAP-38)", async () => {
+  const resolved = readSkeleton(MILL);
+  const reeve = resolved.npcs.find((n) => n.id === "osric_hale")!;
+  assert.equal(reeve.name, "Osric Hale, the reeve");
+  assert.ok(reeve.names?.includes("Осрика") && reeve.names.includes("старосте"), "the record's forms, then the pack's titles");
+  assert.equal(resolved.npcs.find((n) => n.id === "gritch")?.name_ru, "Гритч, вожак Крапивного Зуба");
+
+  const unknown = planted((skeleton) => {
+    skeleton.npcs.push({ id: "nobody", person: "nobody", prose: "prose/npcs/gritch.md" } as never);
+  });
+  try {
+    const report = await checkPack(unknown.pack);
+    assert.ok(report.problems.some((p) => /person nobody, whom the world's people file doesn't record/.test(p)), report.problems.join("\n"));
+  } finally {
+    unknown.close();
+  }
+
+  const twice = planted((skeleton) => {
+    skeleton.npcs[0]!.name = "Osric";
+  });
+  try {
+    const report = await checkPack(twice.pack);
+    assert.ok(report.problems.some((p) => /takes its name and name_ru from the record/.test(p)), report.problems.join("\n"));
+  } finally {
+    twice.close();
+  }
+
+  // The pack carries its own copy of the world, one face short.
+  const faceless = planted((_skeleton, pack) => {
+    cpSync(path.join(REPO, "worlds/wend"), path.join(pack, "worlds/wend"), { recursive: true });
+    rmSync(path.join(pack, "worlds/wend/portraits/gritch.jpg"));
+  });
+  try {
+    const report = await checkPack(faceless.pack);
+    assert.ok(report.problems.includes("person gritch's portrait portraits/gritch.jpg is missing"), report.problems.join("\n"));
+  } finally {
+    faceless.close();
+  }
+
+  // A portrait outside the folder, and a people file that does not parse, are reported, not thrown.
+  const outside = planted((_skeleton, pack) => {
+    cpSync(path.join(REPO, "worlds/wend"), path.join(pack, "worlds/wend"), { recursive: true });
+    const file = path.join(pack, "worlds/wend/npcs.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace('"portrait": "gritch.jpg"', '"portrait": "../map.json"'));
+  });
+  try {
+    const report = await checkPack(outside.pack);
+    assert.ok(report.problems.includes('person gritch\'s portrait "../map.json" is not a plain .jpg file name'), report.problems.join("\n"));
+  } finally {
+    outside.close();
+  }
+  const broken = planted((_skeleton, pack) => {
+    cpSync(path.join(REPO, "worlds/wend"), path.join(pack, "worlds/wend"), { recursive: true });
+    writeFileSync(path.join(pack, "worlds/wend/npcs.json"), '{"npcs": [],}');
+  });
+  try {
+    const report = await checkPack(broken.pack);
+    assert.ok(report.problems.some((p) => p.startsWith("the world's people file does not read")), report.problems.join("\n"));
+  } finally {
+    broken.close();
+  }
+});
+
+test("a scene's anchors come from its place record: a stale file, an unknown anchor, a door to nowhere and a spot on a prop are caught (MAP-39)", async () => {
+  const withWorld = (edit: (pack: string, skeleton: Adventure) => void) =>
+    planted((skeleton, pack) => {
+      cpSync(path.join(REPO, "worlds/wend"), path.join(pack, "worlds/wend"), { recursive: true });
+      edit(pack, skeleton);
+    });
+  const cases: Array<[string, (pack: string, skeleton: Adventure) => void, RegExp]> = [
+    [
+      "stale",
+      (pack) => {
+        const file = path.join(pack, "worlds/wend/places/mill_yard.json");
+        writeFileSync(file, readFileSync(file, "utf8").replace('"x_ft": 15.0', '"x_ft": 16.0'));
+      },
+      /scenes\/s3_mill_yard\.json: its anchors are not the ones place mill_yard gives: run npm run pack:places/,
+    ],
+    ["unknown", (_pack, skeleton) => void skeleton.scenes[1]!.anchors_used.push({ anchor: "no_such_thing" }), /scene s2_mill_road uses anchor no_such_thing, which place mill_road doesn't have/],
+    [
+      "door",
+      (pack) => {
+        const file = path.join(pack, "worlds/wend/places/mill_cellar.json");
+        writeFileSync(file, readFileSync(file, "utf8").replace('"leads_to": "mill_storeroom"', '"leads_to": "the_moon"'));
+      },
+      /leads to the_moon, which is no place/,
+    ],
+    [
+      "spot",
+      (_pack, skeleton) => void (skeleton.scenes[2]!.spots ??= []).push({ id: "by_the_trough", name: "by the trough", position_ft: { x_ft: 16, y_ft: 21, z_ft: 0 } }),
+      /scene s3_mill_yard: spot by_the_trough starts within 5 ft of water_trough/,
+    ],
+    [
+      "inside a long prop",
+      (_pack, skeleton) => void (skeleton.scenes[2]!.spots ??= []).push({ id: "on_the_wheel", name: "on the wheel", position_ft: { x_ft: -40, y_ft: 51, z_ft: 0 } }),
+      /scene s3_mill_yard: spot on_the_wheel starts within 5 ft of mill_wheel/,
+    ],
+  ];
+  for (const [what, edit, expected] of cases) {
+    const pack = withWorld(edit);
+    try {
+      const report = await checkPack(pack.pack);
+      assert.ok(report.problems.some((p) => expected.test(p)), `${what}: ${report.problems.join("\n")}`);
+    } finally {
+      pack.close();
+    }
+  }
+});
+
+test("pack:places refuses a bad place record and an unknown place, writing nothing (MAP-39)", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "pack-places-"));
+  try {
+    const world = path.join(root, "world");
+    cpSync(path.join(REPO, "worlds/wend"), world, { recursive: true });
+    const file = path.join(world, "places/mill_yard.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace('"height_ft": 15.0', '"height": 15.0'));
+    assert.throws(() => writePackPlaces(MILL, world, [{ id: "s3_mill_yard", place: "mill_yard", anchors_used: [], spots: [] }]), /places\/mill_yard\.json/);
+    cpSync(path.join(REPO, "worlds/wend/places/mill_yard.json"), file);
+    assert.throws(() => writePackPlaces(MILL, world, [{ id: "s3_mill_yard", place: "mill_yrad", anchors_used: [], spots: [] }]), /names place mill_yrad/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

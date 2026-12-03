@@ -45,6 +45,7 @@ import { sessionOptions } from "../agents/sdk-session.ts";
 import { GameEngine, REPO, SESSION_LOG } from "../engine.ts";
 import { readCampaign, seatCards } from "../pack/campaign.ts";
 import { readPack } from "../pack/read.ts";
+import { readPlaces } from "../pack/places.ts";
 import { TableLoop, type Progress, type RunReport } from "../table/loop.ts";
 import { benchDm, chainDm, chainScenes, roadDm, ScriptedPlayer, ScriptedSeat, walkOnDm, type ScriptedPlayerPolicy, type SeatPolicy } from "../table/scripted.ts";
 import { TableState } from "../table/state.ts";
@@ -53,13 +54,13 @@ import { Transcript } from "../table/transcript.ts";
 import type { DmAgent, PlayerAgent, Seat, StopKind } from "../table/types.ts";
 import type { Instance } from "ink";
 import { InkSeat } from "../ui/ink-seat.ts";
-import { WebSeat } from "../seat-wire/web-seat.ts";
-import { openInBrowser, servePage, type PageHost } from "./page-host.ts";
+import { lanAddresses, WebSeat } from "../seat-wire/web-seat.ts";
+import { DEFAULT_ROUTE, listenTable, tableLink } from "./listener.ts";
+import { copyToClipboard, openInBrowser, servePage, type PageHost } from "./page-host.ts";
 import { glyphsFor } from "../ui/panel.ts";
 import { pickOnScreen, savedCharacters } from "../ui/pick.ts";
 import { usageBlock, UsageLog } from "../usage.ts";
-import { ScriptedJudge } from "../check/judge.ts";
-import { modelJudgeFor, narrationCheck } from "../check/narration.ts";
+import { narrationDigest } from "../check/narration.ts";
 import { SUGGESTED_CARDS, wordReport } from "./word.ts";
 import { exitReport, SEAT_JSONL } from "./exit.ts";
 import { m13Report } from "./m13.ts";
@@ -69,6 +70,8 @@ import { readRoster, replayRoster, ROSTER_NAME, rosterLine, rosterRefusal, saveR
 import { audit, castParty, endState, guards, partyRoster, refuseApiKey, reportSections, runFolder, scenePlan, startAt, suggestionLine, timingLines, type Casting, type PackParty } from "./run.ts";
 import { resolveSettings, SettingError, type SettingName, type Settings } from "./settings.ts";
 import { setTurnTracer } from "../agents/sdk-session.ts";
+import { directFromEnv, responsesModel, sessionOpener, type Loop } from "../agents/responses/open.ts";
+import { RelayHub, type RelayState } from "../relay-wire/hub.ts";
 import { tracerFromEnv } from "../tracing.ts";
 import { uploadStage } from "./upload.ts";
 import { AUDIT_JSON, verdictBlock, writeVerdict } from "./verdict.ts";
@@ -128,6 +131,10 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
     console.error("--play names the human's character, and --seat ai has no human.");
     process.exit(2);
   }
+  if (flags["seat-lan"] && flags.seat !== "web") {
+    console.error("--seat-lan opens the web seat to the home network: it needs --seat web.");
+    process.exit(2);
+  }
   const casting: Casting = flags.seat === "ai" ? "none" : flags.play ? { play: flags.play } : "default";
   let party: PackParty;
   try {
@@ -156,6 +163,38 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   const dmChoice = { model: flags["dm-model"], effort: flags["dm-effort"] as EffortLevel };
   const playerChoice = { model: flags["player-model"], effort: flags.effort as EffortLevel };
   const craft = flags.craft as CraftMode;
+  // The agents' loop (AGT-149): the Claude loop unless the run asks for the Responses loop, which is
+  // refused here, before anything starts, when it cannot run.
+  // With the relay, the phone at the table carries every model call (CON-34, decision 0105): the seat's
+  // listener takes it at `/relay`, and the table's busy line says when it waits for the phone.
+  let relayState: ((state: RelayState) => void) | undefined;
+  const relay = flags.loop === "responses" && flags.transport === "relay" ? new RelayHub({ onState: (state) => relayState?.(state) }) : undefined;
+  if (flags.loop === "claude" && flags.transport !== "direct") {
+    console.error("--transport is for the Responses loop: add --loop responses (or use npm run play:phone).");
+    process.exit(2);
+  }
+  const open = (() => {
+    if (flags.loop === "claude") return undefined;
+    try {
+      if (craft === "skills") throw new Error("--craft skills needs the Claude loop: the Responses loop has no skills.");
+      // Only the agents this run opens: the suggester and describer exist with a human at a model table.
+      const helpers = (flags.seat === "ink" || flags.seat === "web") && flags.players === "model";
+      const used = [
+        ...(flags.dm === "model" ? (["dm-model"] as const) : []),
+        ...(flags.players === "model" ? (["player-model"] as const) : []),
+        ...(helpers && !flags["no-suggest"] ? (["suggest-model"] as const) : []),
+        ...(helpers && !flags["no-describe"] ? (["describe-model"] as const) : []),
+      ];
+      const claude = used.filter((flag) => !responsesModel(flags[flag]));
+      if (claude.length > 0) throw new Error(`--loop responses posts to /v1/responses: ${claude.map((flag) => `--${flag} ${flags[flag]}`).join(", ")} is not a ChatGPT model.`);
+      if (relay && (!flags["seat-lan"] || flags.seat !== "web" || !party.human)) throw new Error("--transport relay needs the phone at the table: --seat web --seat-lan, with a human in the party.");
+      if (!relay && flags["seat-lan"]) throw new Error("--transport direct is for benches on this Mac: with a phone at the table, the phone carries the calls (--transport relay).");
+      return sessionOpener(flags.loop as Loop, relay ? () => relay.transport() : directFromEnv());
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(2);
+    }
+  })();
   const language = flags.lang as Language;
   const modelDm = (usage?: UsageLog, preview?: (text: string | undefined) => void) =>
     new ModelDm({
@@ -164,6 +203,7 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
       human: party.human,
       players: party.ai,
       choice: dmChoice,
+      ...(open ? { open } : {}),
       craft,
       language,
       voice: flags.voice as Voice,
@@ -270,6 +310,39 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   const web =
     flags.seat === "web" && party.human
       ? await (async () => {
+          // A phone on the home network (decision 0105, CON-34): one listener serves the page and the
+          // seat wire on one port, so the Fine Print app loads the page from this Mac and the page
+          // connects back to it. The old shell (`shell/`, decision 0093) brings its own page and still
+          // connects with no origin. The Mac stays awake for the run's life either way (`keepAwake`),
+          // so a phone that sleeps finds the table where it left it.
+          if (flags["seat-lan"]) {
+            const listener = await listenTable({ host: "0.0.0.0" }).catch((error: unknown) => {
+              console.error(error instanceof Error ? error.message : String(error));
+              process.exit(2);
+            });
+            pageHost = { origin: listener.origins[0]!, close: () => listener.close() };
+            const seat = new WebSeat(party.human!, { runDir, run: path.basename(runDir), language, names: seatNames, title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, party: everyone, record: drawnTo, onQuit: () => quit(), origins: listener.origins, sameHost: true });
+            listener.route(DEFAULT_ROUTE, (req, socket, head) => seat.upgrade(req, socket, head));
+            if (relay) {
+              listener.route("/relay", (req, socket, head) => relay.upgrade(req, socket, head));
+              const words = UI_WORDS[language];
+              // The phone's line stands over the table's own busy line, which comes back when the phone does.
+              relayState = (state) =>
+                seat.overlay(state === "waiting" ? words.waitingForPhone : state === "signed_out" ? words.phoneSignedOut : undefined);
+              // A call made before the seat listened (the casting's) already waits.
+              if (relay.state && relay.state !== "ready") relayState(relay.state);
+            }
+            const addresses = lanAddresses();
+            const links = (addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => tableLink(address, listener.port, seat.token, relay?.token));
+            const copied = copyToClipboard(links[0]!);
+            console.log(`The table waits for the phone. Open this link on the iPhone${copied ? " (it is on this Mac's clipboard: paste it in Fine Print)" : ""}${links.length > 1 ? ", one per network this Mac is on" : ""}:
+${links.join("\n")}
+The old app (shell/): ${(addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => `ws://${address}:${listener.port}/?token=${seat.token}`).join(" ")}
+In the simulator on this Mac: ${tableLink("127.0.0.1", listener.port, seat.token, relay?.token)}
+Anyone on this network who has the link can sit at this table until the run ends.
+Ctrl+C here stops the run after the decision in flight.`);
+            return seat;
+          }
           pageHost = await servePage().catch((error: unknown) => {
             console.error(error instanceof Error ? error.message : String(error));
             process.exit(2);
@@ -316,6 +389,7 @@ Ctrl+C here stops the run after the decision in flight.`);
       engine?.close();
       ink?.stop();
       await web?.close();
+      relay?.close();
       await pageHost?.close();
       throw error;
     }
@@ -387,7 +461,7 @@ Ctrl+C here stops the run after the decision in flight.`);
   // A pack with a campaign file runs the living world: the AI players get the road tools (AGT-80).
   const livingWorld = campaign !== undefined;
   const players: PlayerAgent[] = party.ai.map((handle) =>
-    flags.players === "scripted" ? new ScriptedPlayer(handle, play.bench ? { card: play.bench.card } : {}) : new ModelPlayer({ handle, card: party.cards.get(handle)!, characterClass: party.classes.get(handle)!, choice: playerChoice, language, withHuman: Boolean(party.human), ...(party.human ? { human: party.human } : {}), russianNames: party.russianNames, usage, livingWorld }),
+    flags.players === "scripted" ? new ScriptedPlayer(handle, play.bench ? { card: play.bench.card } : {}) : new ModelPlayer({ handle, card: party.cards.get(handle)!, characterClass: party.classes.get(handle)!, choice: playerChoice, ...(open ? { open } : {}), language, withHuman: Boolean(party.human), ...(party.human ? { human: party.human } : {}), russianNames: party.russianNames, usage, livingWorld }),
   );
   const fights = Object.fromEntries(pack.adventure.scenes.flatMap((s) => (s.encounters[0] ? [[s.id, s.encounters[0].encounter]] : [])));
   // A scripted whole-adventure run walks every scene (AGT-39); a scene run ends after its first fight.
@@ -451,6 +525,8 @@ Ctrl+C here stops the run after the decision in flight.`);
     maxSteps: flags["max-steps"],
     // The situation panel (AGT-36) is drawn at the terminal and in the window.
     situation: ink !== undefined || web !== undefined,
+    // The window's picture of each scene's place (CON-26).
+    ...(web ? { places: readPlaces(flags.pack, language) } : {}),
     names: party.names,
     stallRounds: flags["stall-rounds"],
     onProgress: progress,
@@ -463,13 +539,14 @@ Ctrl+C here stops the run after the decision in flight.`);
             card: party.humanCard ?? "",
             language,
             choice: { model: flags["suggest-model"], effort: "low" },
+            ...(open ? { open } : {}),
             usage,
           }),
         }
       : {}),
     // The person card's look in the hero's words (AGT-127), on the same terms as the suggestions.
     ...((ink || web) && party.human && !flags["no-describe"] && flags.players === "model"
-      ? { describer: new Describer({ handle: party.human, card: party.humanCard ?? "", language, choice: { model: flags["describe-model"], effort: "low" }, usage }) }
+      ? { describer: new Describer({ handle: party.human, card: party.humanCard ?? "", language, choice: { model: flags["describe-model"], effort: "low" }, ...(open ? { open } : {}), usage }) }
       : {}),
     ...(campaign
       ? {
@@ -566,11 +643,11 @@ Ctrl+C here stops the run after the decision in flight.`);
   const checked = flags["no-audit"] ? undefined : await checking(named.audit, () => audit(flags.pack, runDir));
   if (checked && !checked.passed) ink?.check(named.audit, "failed");
   if (checked) writeFileSync(path.join(runDir, AUDIT_JSON), JSON.stringify(checked, null, 2) + "\n");
-  // The narration check (AGT-9): a run with a scripted DM has nothing a model judge should read.
-  const narration = flags["no-audit"] ? undefined : await checking(named.narration, () => narrationCheck(flags.pack, runDir, flags.dm === "model" ? modelJudgeFor(runDir) : new ScriptedJudge()));
+  // The narration check's model-free half: the digest. Dina reads it after the run (decision 0110).
+  const narration = flags["no-audit"] ? undefined : await checking(named.narration, () => narrationDigest(flags.pack, runDir));
   ink?.check(named.report, "running");
   await breath();
-  // The judge's turns; at most 10 s if Langfuse does not answer.
+  // The last turns; at most 10 s if Langfuse does not answer.
   await tracer?.flush();
 
   const sessionLog = readLines<Event>(path.join(runDir, SESSION_LOG));
@@ -614,6 +691,7 @@ Ctrl+C here stops the run after the decision in flight.`);
     console.log(usageLines);
   }
   await web?.close();
+  relay?.close();
   await pageHost?.close();
   // The report is the DM's view (monster Hit Points, lines said to AI players only), so the terminal
   // you just played in shows only how the run ended; the rest stays in the run folder.

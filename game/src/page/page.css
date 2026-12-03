@@ -80,6 +80,21 @@ button { cursor: pointer; }
 .say.act .say-text { font-style: italic; }
 .say.mine .medal { background: var(--accent); color: var(--on-accent); box-shadow: none; }
 .beat.place, .info .place { align-self: center; text-align: center; font-size: 12px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); margin: 0; padding: 4px 0; }
+/* A new place opens with its picture (CON-27): from edge to edge of a phone's page, the place's
+   name under it. Taller than the window it is cut, top and bottom alike. A picture not drawn yet
+   is a dashed frame that says so over the file's name. */
+.beat.plate { margin: 0.5rem 0 0; display: flex; flex-direction: column; gap: 8px; scroll-margin-top: 8px; }
+.beat.plate img { display: block; width: 100%; aspect-ratio: 3 / 4; max-height: 64vh; object-fit: cover; border-radius: 14px; background: var(--fill-2); }
+/* A browser's page has its bar over the story's top: the picture stops under it. */
+.win:not(.native) .beat.plate { scroll-margin-top: 84px; }
+.beat.plate figcaption { text-align: center; font-size: 12px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); padding: 4px 0; }
+.plate-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; aspect-ratio: 3 / 2; padding: 16px; border: 1px dashed var(--ink-3); border-radius: 14px; text-align: center; font: 13px/1.45 var(--sans); color: var(--ink-2); overflow-wrap: anywhere; }
+.plate-none b { font-weight: 600; color: var(--ink); }
+@media (max-width: 499px) {
+  .win.native .beat.plate { margin-inline: -20px; }
+  .win.native .beat.plate img { border-radius: 0; }
+  .win.native .beat.plate .plate-none { margin-inline: 20px; }
+}
 .beat.info { display: flex; flex-direction: column; gap: 0.4rem; }
 .beat.info p:not(.place) { margin: 0; font-family: var(--serif); font-size: 1.12rem; line-height: 1.55; color: var(--ink-2); }
 .beat.info.now p:not(.place) { color: var(--ink); }
@@ -140,6 +155,7 @@ button { cursor: pointer; }
 .medal { display: inline-grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; font-family: var(--serif); font-size: 18px; font-weight: 600; color: var(--ink); background: var(--fill-2); box-shadow: inset 0 0 0 2px var(--ink-2); }
 .medal.small { width: 28px; height: 28px; font-size: 13px; box-shadow: inset 0 0 0 1.5px var(--ink-2); background: var(--glass-solid); }
 .medal.me { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.medal.foe .dot { width: 30%; height: 30%; border-radius: 50%; background: var(--harm); }
 .stack .medal.me { box-shadow: 0 0 0 2px var(--glass-solid); }
 
 /* ---------- the dock: chips over one glass body that holds the sheet and the capsule ---------- */
@@ -231,6 +247,8 @@ button { cursor: pointer; }
 .inspector h3 { font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-3); margin: 14px 0 6px; }
 .inspector .person { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; padding: 4px 0; background: none; text-align: left; font-size: 15px; }
 .inspector .person .medal, .person-card header .medal { width: 36px; height: 36px; font-size: 16px; }
+/* Their face on the card is large enough to know them by (CON-27). */
+.person-card header .medal.face { width: 56px; height: 56px; }
 .inspector .person:hover { color: var(--accent); }
 .person-card p { margin: 8px 0 0; font-size: 14px; }
 .person-card .remembers { color: var(--ink); }
@@ -262,10 +280,17 @@ span.face-btn { cursor: default; }
 .lens .anchor rect { fill: var(--fill-2); stroke: var(--ink-3); stroke-width: 0.15; }
 .lens .anchor text { font: 500 1.3px var(--sans); fill: var(--ink-2); text-anchor: middle; }
 .lens .who .disc { fill: var(--glass-solid); stroke: var(--glass-line); stroke-width: 0.2; }
+/* No portrait is drawn for this one yet (CON-26): a dashed ring; its file is in the list below.
+   Before the rings of a foe and of the human, which keep their colour over it. */
+.lens .who.noface .disc { stroke: var(--ink-3); stroke-dasharray: 0.45 0.35; }
 .lens .who.hostile .disc { stroke: var(--harm); stroke-width: 0.3; }
 .lens .who.me .disc { stroke: var(--accent); stroke-width: 0.4; }
 .lens .who.down { opacity: 0.35; }
+.missing { position: absolute; left: 16px; bottom: calc(var(--dock-h) + 16px); z-index: 2; max-width: calc(100% - 32px); padding: 6px 10px; border: 1px dashed var(--ink-3); border-radius: 10px; background: color-mix(in srgb, var(--ground) 72%, transparent); font: 12px/1.45 var(--sans); color: var(--ink-2); }
+.missing p { margin: 0; overflow-wrap: anywhere; }
+.missing b { font-weight: 600; color: var(--ink); }
 .lens .who .label { font: 600 1.3px var(--sans); fill: var(--ink); text-anchor: middle; }
+.lens .who .dot { fill: var(--harm); }
 .lens .who .ini { font: 600 2.2px var(--serif); fill: var(--ink); text-anchor: middle; }
 .lens.road .route { margin: 0; max-width: 100%; max-height: 100%; overflow: auto; padding: 20px 24px; border-radius: 24px; white-space: pre; font: 13px/1.55 ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink); }
 
@@ -299,3 +324,37 @@ span.face-btn { cursor: default; }
   .budget { width: 100%; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { *, .ambient { animation: none !important; scroll-behavior: auto !important; } }
+
+/* ---------- inside a native shell (decision 0093): content only, and the document scrolls,
+   so the shell's own bars can follow it and float over the text ---------- */
+html.native, html.native body { height: auto; min-height: 0; overflow: visible; }
+html.native body { overflow-x: hidden; }
+.win.native { height: auto; min-height: 100vh; overflow: visible; }
+/* A short story is only as tall as its words: a taller page would scroll them under the shell's title. */
+.win.native.show-story { min-height: 0; }
+/* The shell's sheet stands over the lower half: the story ends above it. */
+html.native.under-sheet .win.native .story { padding-bottom: 46vh; }
+/* An open book has the picture of the place on its right page: the story keeps the name only. */
+html.native.book .beat.plate img, html.native.book .beat.plate .plate-none { display: none; }
+/* «Где все» on a phone: the yard near twice the screen's width, so a face and its name can be read;
+   the page scrolls both ways under a finger. A page wider than a phone (a Mac's window, or the
+   right page of its open book) or wider than it is tall draws a foot between 8 px, a little under
+   the phone's scale so that a village green fits the book's right page, and 18 px: the whole yard
+   in its middle where it fits at that, and where it does not the page scrolls, as on the phone. */
+html.native:has(.win.show-where .lens.yard) body { overflow-x: auto; }
+.win.native .lens.yard { position: relative; inset: auto; display: flex; justify-content: center; box-sizing: border-box; width: max-content; min-width: 100%; padding: 12px; }
+.win.native .lens.yard svg { display: block; flex: none; width: 185vw; max-width: none; height: auto; }
+@media (min-aspect-ratio: 1/1), (min-width: 500px) {
+  .win.native .lens.yard { align-items: center; min-height: 100vh; }
+  .win.native .lens.yard svg { width: clamp(var(--ft) * 8px, min(100vw - 24px, (100vh - 24px) * var(--ft) / var(--ft-h)), var(--ft) * 18px); }
+}
+/* The list of what is not drawn stays in a corner of the page while the yard scrolls under it. */
+.win.native .missing { position: fixed; left: 12px; bottom: 12px; max-width: calc(100vw - 24px); }
+.win.native .ambient { position: fixed; }
+/* `--covered`: how much of the page's foot the shell's own controls stand over (its moves, the typing line). */
+.win.native .story { position: relative; inset: auto; overflow: visible; padding: 12px 20px calc(24px + var(--covered, 0px)); }
+/* A page as wide as a Mac's: the first line stands clear of the window's top, which in full screen has no title bar over it. */
+@media (min-width: 500px) { .win.native .story { padding-top: 36px; } }
+/* «Лист» keeps to a column a line can be read across, however wide the window. */
+.win.native .inspector { position: relative; inset: auto; width: auto; max-width: min(42rem, calc(100% - 32px)); max-height: none; margin: 12px auto 24px; }
+.win.native .inspector .close { display: none; }

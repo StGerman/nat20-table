@@ -89,6 +89,8 @@ const PRICES: Record<string, { input: number; output: number; cacheRead: number 
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.2 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01 },
+  // The player's ChatGPT plan pays (decision 0091): listed so a run may name it, at no API price.
+  "gpt-6.1-terra": { input: 0, output: 0, cacheRead: 0 },
 };
 
 /** Whether the price table lists `model`: a run's settings refuse one it doesn't (M7 spec §4.1). */

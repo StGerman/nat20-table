@@ -453,6 +453,8 @@ export interface UiWords {
   mouseOn: string;
   noCommand(name: string, commands: string): string;
   busy: string;
+  /** In a window whose seat another window took: where the game is now, that nothing is lost, and how to play here again. */
+  elsewhere: string;
   pausedTyped: string;
   answerYesNo: string;
   /** The echo of y or n on a reaction. */
@@ -499,6 +501,10 @@ export interface UiWords {
   panelTitle: string;
   /** The input row while the engine starts. */
   engineStarting: string;
+  /** The input row while the table waits for the phone that carries the model calls (CON-34, CON-36). */
+  waitingForPhone: string;
+  /** The input row while the phone that carries the model calls is signed out of ChatGPT. */
+  phoneSignedOut: string;
   /** The picker's one row when nothing matches the draft. */
   noCommandStarts(draft: string): string;
   /** How many commands the picker shows of how many match, when some are cut. */
@@ -538,6 +544,11 @@ export interface UiWords {
     /** «Где все»: the human's own token, and the ring of where they can walk this turn. */
     you: string;
     walk: string;
+    /** In the story, where a new place opens with its picture and the picture is not drawn yet (CON-27): over the file's name. The shell's own line says the same (shell/Shared/Words.swift). */
+    noPlate: string;
+    /** What is not drawn yet, before its own name (CON-26): the place's plan, the portraits of those here. */
+    noPlan: string;
+    noFaces: string;
     /** «Лист» before the seat has shown a sheet, or since the character changed: when a fresh one comes. */
     sheetLater: string;
     /** The die finish switch in «Лист» (the terminal has no die). */
@@ -546,6 +557,8 @@ export interface UiWords {
   };
   panel: {
     explore: string;
+    /** Out of a fight with hostiles in sight (the yard before its fight starts): never «Без боя» then. */
+    foes: string;
     paused: string;
     party: string;
     round(n: number): string;
@@ -608,6 +621,7 @@ export const UI_WORDS: Record<Language, UiWords> = {
     },
     noCommand: (name, commands) => `There is no /${name}. Commands: ${commands}`,
     busy: "The table is busy: wait for your prompt. A command typed now is answered when it comes.",
+    elsewhere: "The game is open on another device or in another tab. Nothing is lost: reload this page to play here.",
     pausedTyped: "Paused: only commands until /pause again.",
     answerYesNo: "Answer y or n (да or нет), or the number of a reaction.",
     yes: "yes",
@@ -662,6 +676,8 @@ export const UI_WORDS: Record<Language, UiWords> = {
     overlayKeys: (name, scroll, fresh) => `${name} · Esc closes${scroll ? " · Shift+↑/↓" : ""}${fresh > 0 ? ` · ↓ ${fresh} new` : ""}`,
     fresh: (count) => (count > 0 ? `↓ ${count} new · End to follow` : "↓ End to follow"),
     engineStarting: "The engine is starting",
+    waitingForPhone: "Waiting for your phone: open Fine Print",
+    phoneSignedOut: "Sign in with ChatGPT in Fine Print on your phone",
     stoppingFor: (why) => `Stopping: ${why}.`,
     timeLimit: (minutes) => `the ${minutes}-minute time limit`,
     stoppedAtHost: "it was stopped on the computer",
@@ -695,12 +711,16 @@ export const UI_WORDS: Record<Language, UiWords> = {
       near: "Near",
       you: "you",
       walk: "You can get here this turn",
+      noPlate: "The picture of the place is not drawn yet",
+      noPlan: "No plan of the place:",
+      noFaces: "No portraits:",
       sheetLater: "A fresh sheet comes when the table comes to you.",
       die: "Die",
       finish: { chrome: "mirror", wire: "wire", glass: "glass" },
     },
     panel: {
       explore: "Explore",
+      foes: "Foes in sight",
       paused: "Paused",
       party: " · party: ",
       round: (n) => `Round ${n}`,
@@ -759,6 +779,7 @@ export const UI_WORDS: Record<Language, UiWords> = {
     },
     noCommand: (name, commands) => `Команды /${name} нет. Есть такие: ${commands}`,
     busy: "Стол занят: дождитесь своей очереди. Команда, набранная сейчас, сработает, когда очередь придёт.",
+    elsewhere: "Игра открыта на другом устройстве или в другой вкладке. Ничего не потеряно: чтобы играть здесь, обновите страницу.",
     pausedTyped: "Пауза: пока только команды, до следующего /pause.",
     answerYesNo: "Ответьте «да» или «нет» или номером ответного хода.",
     yes: "да",
@@ -813,6 +834,8 @@ export const UI_WORDS: Record<Language, UiWords> = {
     overlayKeys: (name, scroll, fresh) => `${name} · Esc закрывает${scroll ? " · Shift+↑/↓" : ""}${fresh > 0 ? ` · ↓ новых: ${fresh}` : ""}`,
     fresh: (count) => (count > 0 ? `↓ новых: ${count} · End — к ним` : "↓ End — к последним"),
     engineStarting: "Стол готовится",
+    waitingForPhone: "Стол ждёт телефон: откройте «Мелкий шрифт»",
+    phoneSignedOut: "Войдите в ChatGPT в «Мелком шрифте» на телефоне",
     stoppingFor: (why) => `Игра останавливается: ${why}.`,
     timeLimit: (minutes) => `вышло отведённое время, ${plural(minutes, "минута", "минуты", "минут")}`,
     stoppedAtHost: "её остановили на компьютере",
@@ -846,12 +869,16 @@ export const UI_WORDS: Record<Language, UiWords> = {
       near: "Рядом",
       you: "вы",
       walk: "Сюда дойдёте за этот ход",
+      noPlate: "Картина места не нарисована",
+      noPlan: "Нет плана места:",
+      noFaces: "Нет портретов:",
       sheetLater: "Свежий лист придёт, когда очередь дойдёт до вас.",
       die: "Кубик",
       finish: { chrome: "зеркальный", wire: "проволочный", glass: "стеклянный" },
     },
     panel: {
       explore: "Без боя",
+      foes: "Враги рядом",
       paused: "Пауза",
       party: " · отряд: ",
       round: (n) => `Раунд ${n}`,

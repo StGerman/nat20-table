@@ -141,6 +141,22 @@ const reportInput = {
     .describe("Props the lines mention that the engine doesn't track, listed and not flagged."),
 };
 
+/**
+ * What a batch's report keeps, whoever wrote it: flags and props on the batch's own lines only.
+ * The story-space kind is asked only of a living-world run (AGT-91); invented_on_card is the card
+ * check's, never a narration line's; unknown_person needs the world's people in the batch (AGT-109).
+ */
+export function keptReport(report: { flags: JudgeFlag[]; untracked?: UntrackedProp[] }, batch: string, lines: number[], storySpace: boolean): JudgeReport {
+  const people = batch.includes(PEOPLE_FULL);
+  const flags = report.flags.filter((f) => lines.includes(f.line) && (storySpace || f.kind !== "story_space") && f.kind !== "invented_on_card" && (people || f.kind !== "unknown_person"));
+  return { flags, untracked: (report.untracked ?? []).filter((u) => lines.includes(u.line)) };
+}
+
+/** The shapes of a report, a card verdict and an answer, for a model's tool and for Dina's answers file. */
+export const REPORT_SHAPE = z.object(reportInput);
+export const CARD_SHAPE = z.object(cardInput);
+export const ANSWER_SHAPE = z.object(answerInput);
+
 /** The judge on a model: one fresh session a batch, with the `report` tool and nothing else. */
 export class ModelJudge implements Judge {
   private readonly choice: ModelChoice;
@@ -166,12 +182,8 @@ export class ModelJudge implements Judge {
     for (let attempt = 1; attempt <= 2; attempt++) {
       let got: JudgeReport | undefined;
       const report = seatTool("report", "Report the contradictions in the lines given (and the untracked props). Call it exactly once.", reportInput, async (args) => {
-        // The story-space kind is asked only of a living-world run (AGT-91).
-        // invented_on_card is the card check's, never a narration line's, and unknown_person needs
-        // the world's people in the batch (AGT-109).
-        const people = batch.includes(PEOPLE_FULL);
-        const flags = args.flags.filter((f) => lines.includes(f.line) && (this.storySpace || f.kind !== "story_space") && f.kind !== "invented_on_card" && (people || f.kind !== "unknown_person"));
-        got = { flags, untracked: (args.untracked ?? []).filter((u) => lines.includes(u.line)) };
+        got = keptReport(args, batch, lines, this.storySpace);
+        const flags = got.flags;
         return reply(`Reported ${flags.length} contradictions.`);
       });
       const session = this.open({ agent: "judge", role: "judge", choice: this.choice, systemPrompt: this.systemPrompt, tools: [report], turnTimeoutMs: this.turnTimeoutMs });

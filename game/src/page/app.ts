@@ -4,14 +4,16 @@
 // the capsule with health and the turn's budget), the roll stage over all. It
 // draws from the wire's data, not from the terminal's lines (Stas, 2026-11-21); every word it shows
 // is the host's or one of the page's labels in UI_WORDS. It talks to nothing but the seat wire.
-import { createElement as h, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createElement as h, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { COMMAND_HELP, readLine } from "../ui/input.ts";
 import { UI_WORDS, type UiWords } from "../table/words.ts";
 import type { HumanPrompt, PlayerIntent, TableEvent } from "../table/types.ts";
 import type { Choice } from "../table/choices.ts";
 import { nameSpans, PEOPLE_WORDS, personCard, type Person, type PersonState } from "../ui/people.ts";
 import { FINISHES, mount, type Die, type Finish } from "./d20.ts";
-import { faceOf } from "./portraits.ts";
+import { faceFile, faceOf } from "./portraits.ts";
+import { chipsOf, costOf, named, placeholder, shownName, ui } from "./chrome.ts";
+import { ME_SPOTS, PLACE_SPOTS, placeLabels, TOKEN_SPOTS } from "./labels.ts";
 import { meOf, placed, type CardView, type Dock, type PageView, type RollToken, type StoryLine } from "./reduce.ts";
 
 export interface AppProps {
@@ -20,25 +22,21 @@ export interface AppProps {
   send(intent: PlayerIntent): boolean;
   /** The roll stage has shown the human's roll. */
   settled(): void;
+  /** Inside a native shell (decision 0093): the page draws content only, and the shell draws every control. */
+  shell?: Shell;
+}
+
+/** What a native shell asks of the page, and what the page tells it was touched. */
+export interface Shell {
+  /** Which content this web view draws. */
+  show: "story" | "where" | "sheet" | "people";
+  open(what: { what: "rolls"; rolls: RollToken[] } | { what: "person"; name: string; rows: string[]; face?: string } | { what: "lines"; title: string; rows: string[] } | { what: "none" }): void;
 }
 
 type Options = Extract<TableEvent, { kind: "options" }>;
 type Situation = NonNullable<Extract<TableEvent, { kind: "situation" }>["situation"]>;
 /** The roll tokens a popover shows, and where it opens. */
 type Pop = { ids: string[]; x: number; y: number };
-
-function ui(view: PageView): UiWords {
-  return UI_WORDS[view.hello?.language ?? "en"];
-}
-
-function named(view: PageView, handle: string): string {
-  return view.hello?.names?.[handle] ?? handle.charAt(0).toUpperCase() + handle.slice(1);
-}
-
-/** A creature's name as the panel shows it: the seat's name for a foe («волк 1»), else the party's. */
-function shownName(view: PageView, s: Situation | undefined, handle: string): string {
-  return s?.shown?.[handle] ?? s?.creatures.find((c) => c.handle === handle)?.name ?? named(view, handle);
-}
 
 const FINISH_KEY = "nat20.die-finish";
 
@@ -52,7 +50,7 @@ function savedFinish(): Finish {
   }
 }
 
-export function App({ view, send, settled }: AppProps): ReactNode {
+export function App({ view, send, settled, shell }: AppProps): ReactNode {
   const [finish, setFinish] = useState<Finish>(savedFinish);
   /** The person card open, by id; the inspector open («Люди» or «Лист»); the lens over the story. */
   const [person, setPerson] = useState<string>();
@@ -80,6 +78,20 @@ export function App({ view, send, settled }: AppProps): ReactNode {
       setPanel("sheet");
     }
   }, [sheetN]);
+  // Inside a native shell what the seat answered a command with (/options, /where) is the shell's
+  // sheet, and it goes when the page's own overlay would: the table moved on.
+  const overlayN = view.overlay ? view.overlay.n : 0;
+  useEffect(() => {
+    if (shell?.show !== "story") return;
+    if (view.overlay) shell.open({ what: "lines", title: view.overlay.title, rows: view.overlay.text.split("\n").filter((row) => row.trim() !== "") });
+    else shell.open({ what: "none" });
+  }, [overlayN]);
+  // On a phone the yard is drawn wider than the screen and panned with a finger: it opens on the
+  // human's own character, and follows them when they walk.
+  const at = view.situation?.positions?.me;
+  useEffect(() => {
+    if (shell?.show === "where") document.querySelector(".lens.yard .who.me")?.scrollIntoView({ block: "center", inline: "center" });
+  }, [at?.x_ft, at?.y_ft, view.hello !== undefined]);
   const choose = (next: Finish) => {
     setFinish(next);
     try {
@@ -103,6 +115,32 @@ export function App({ view, send, settled }: AppProps): ReactNode {
     if (view.ask) ask({ kind: "command", name: "sheet" });
   };
   const looks = lensOf(view);
+  if (shell) {
+    // The shell opens what the content was touched on: a roll's lines, a person's card.
+    const rolls = (p: Pop) => shell.open({ what: "rolls", rolls: p.ids.map((id) => view.rolls[id]).filter((r) => r !== undefined) });
+    const who = (id: string) => {
+      const p = view.people.find((q) => q.id === id);
+      if (!p) return;
+      const [name, ...rows] = personCard(p, peopleWords(view)).slice(0, -1);
+      // Their face goes with the card as the page draws it itself (CON-27): the shell holds no portraits.
+      const face = faceOf(p.id);
+      shell.open({ what: "person", name, rows, ...(face ? { face } : {}) });
+    };
+    const content =
+      shell.show === "where" ? (looks ? h(Lens, { view, looks }) : null)
+      : shell.show === "sheet" ? h(CharSheet, { view, finish, choose, close: () => undefined })
+      : shell.show === "people" ? h(PeopleList, { view, open: who, close: () => undefined })
+      : h(Story, { view, open: who, pop: rolls });
+    return h(
+      "main",
+      { className: `win native show-${shell.show} ${s?.mode === "combat" ? "scene-fight" : "scene-road"}`, lang: view.hello.language },
+      h("div", { className: "ambient", "aria-hidden": true }),
+      content,
+      // The finish is chosen on «Лист», which is another page in a native shell: the story's page
+      // reads the choice as each roll takes the stage, not once when it was loaded.
+      view.stage && shell.show === "story" ? h(Stage, { key: view.stage, roll: view.rolls[view.stage], finish: savedFinish(), settled }) : null,
+    );
+  }
   return h(
     "main",
     { className: `win ${s?.mode === "combat" ? "scene-fight" : "scene-road"}`, lang: view.hello.language },
@@ -129,7 +167,7 @@ function Top({ view, panel, lens, canLens, setLens, openSheet, togglePeople }: {
   const s = view.situation?.situation;
   const words = ui(view).panel;
   const mine = s?.mode === "combat" && s.turn === view.hello?.handle;
-  const pill = s?.mode === "combat" ? [s.round !== undefined ? words.round(s.round) : undefined, mine ? words.yourTurn : s.turn ? words.turnOf(shownName(view, s, s.turn)) : undefined].filter(Boolean).join(" · ") : s ? words.explore : undefined;
+  const pill = s?.mode === "combat" ? [s.round !== undefined ? words.round(s.round) : undefined, mine ? words.yourTurn : s.turn ? words.turnOf(shownName(view, s, s.turn)) : undefined].filter(Boolean).join(" · ") : s ? (s.creatures.some((c) => c.side === "hostile" && c.health !== "down") ? words.foes : words.explore) : undefined;
   // Who acts now and next, in initiative order.
   const order = s?.mode === "combat" ? [s.turn, ...s.next].filter((x): x is string => x !== undefined).slice(0, 5) : [];
   // The road's place line already leads with the day.
@@ -144,7 +182,7 @@ function Top({ view, panel, lens, canLens, setLens, openSheet, togglePeople }: {
           { className: `turnpill pill glass${mine ? " mine" : " calm"}`, role: "status", "data-test": "turn" },
           h("i", { className: "mark", "aria-hidden": true }),
           h("span", null, pill),
-          order.length > 0 ? h("span", { className: "stack", "aria-hidden": true }, order.map((handle) => h(Medal, { key: handle, handle, name: shownName(view, s, handle), className: `small${handle === view.hello?.handle ? " me" : ""}`, title: shownName(view, s, handle) }))) : null,
+          order.length > 0 ? h("span", { className: "stack", "aria-hidden": true }, order.map((handle) => h(Medal, { key: handle, handle, kind: s?.creatures.find((c) => c.handle === handle)?.kind, name: shownName(view, s, handle), className: `small${handle === view.hello?.handle ? " me" : ""}`, title: shownName(view, s, handle), foe: s?.creatures.some((c) => c.handle === handle && c.side === "hostile") }))) : null,
         )
       : h("span"),
     h(
@@ -176,9 +214,11 @@ function initial(name: string): string {
 }
 
 /** A round face: the portrait when the page has one for the handle, else the initial. */
-function Medal({ handle, name, className, title }: { handle?: string; name: string; className?: string; title?: string }): ReactNode {
-  const face = faceOf(handle);
-  return h("span", { className: ["medal", className, face ? "face" : undefined].filter(Boolean).join(" "), "aria-hidden": true, ...(title ? { title } : {}) }, face ? h("img", { src: face, alt: "", draggable: false }) : initial(name));
+function Medal({ handle, kind, name, className, title, foe }: { handle?: string; kind?: string; name: string; className?: string; title?: string; foe?: boolean }): ReactNode {
+  const face = faceOf(handle, kind);
+  // A foe with no portrait is a plain red dot: its initial read as a word («В» as «враг», Vera, 2026-11-21).
+  const inside = face ? h("img", { src: face, alt: "", draggable: false }) : foe ? h("i", { className: "dot" }) : initial(name);
+  return h("span", { className: ["medal", className, face ? "face" : undefined, foe && !face ? "foe" : undefined].filter(Boolean).join(" "), "aria-hidden": true, ...(title ? { title } : {}) }, inside);
 }
 
 /** The portrait rail (design §5.2, the control layer's side): the human, then the party, each ringed
@@ -207,14 +247,14 @@ function Rail({ view, openSheet, lens }: { view: PageView; openSheet(): void; le
       h("button", { type: "button", className: `face-btn ${mine}${now(me)}`.trim(), "data-handle": me, title: myLabel, "aria-label": myLabel, onClick: openSheet }, h(Medal, { handle: me, name: myName })),
       party.map((c) => {
         const label = `${c.name} · ${words.panel.health[c.health]}`;
-        return h("span", { key: c.handle, className: `face-btn ${ring(c.health)}${now(c.handle)}`.trim(), "data-handle": c.handle, "data-health": c.health, title: label, role: "img", "aria-label": label }, h(Medal, { handle: c.handle, name: c.name }));
+        return h("span", { key: c.handle, className: `face-btn ${ring(c.health)}${now(c.handle)}`.trim(), "data-handle": c.handle, "data-health": c.health, title: label, role: "img", "aria-label": label }, h(Medal, { handle: c.handle, kind: c.kind, name: c.name }));
       }),
     ),
     near.length > 0
       ? h(
           "button",
           { type: "button", className: "near glass", "data-test": "near", title: `${words.page.near}: ${near.map((c) => shownName(view, s, c.handle)).join(", ")}`, "aria-label": `${words.page.near}: ${near.length}`, onClick: lens },
-          h(Medal, { handle: near[0].handle, name: shownName(view, s, near[0].handle) }),
+          h(Medal, { handle: near[0].handle, kind: near[0].kind, name: shownName(view, s, near[0].handle), foe: true }),
           near.length > 1 ? h("b", { className: "count" }, near.length) : null,
         )
       : null,
@@ -251,16 +291,39 @@ function Lens({ view, looks }: { view: PageView; looks: Looks }): ReactNode {
   // North is up: the engine's y grows away from the viewer, the screen's grows down.
   const X = (x: number) => x - x0;
   const Y = (y: number) => y1 - y;
-  const token = (handle: string, name: string, at: { x_ft: number; y_ft: number }, cls: string, title: string, label: string) => {
-    const face = faceOf(handle);
+  // Every name takes the first place around its mark that no other name or mark covers: creatures
+  // stand five feet apart and a name is wider than that (Stas, 2026-11-21).
+  const names = who.map(({ handle }) => ({ handle, name: shownName(view, s, handle) }));
+  const placed = new Map(
+    placeLabels(
+      [
+        { key: `who:${me}`, text: words.you, size: 1.3, x: X(p.me.x_ft), y: Y(p.me.y_ft), spots: ME_SPOTS },
+        ...who.map(({ handle, at }, i) => ({ key: `who:${handle}`, text: names[i]!.name, size: 1.3, x: X(at.x_ft), y: Y(at.y_ft), spots: TOKEN_SPOTS })),
+        ...p.anchors.map((a) => ({ key: `place:${a.id}`, text: a.name, size: 1.3, x: X(a.position_ft.x_ft), y: Y(a.position_ft.y_ft), spots: PLACE_SPOTS })),
+      ],
+      [{ x: X(p.me.x_ft), y: Y(p.me.y_ft), r: 1.9 }, ...who.map(({ at }) => ({ x: X(at.x_ft), y: Y(at.y_ft), r: 1.9 })), ...p.anchors.map((a) => ({ x: X(a.position_ft.x_ft), y: Y(a.position_ft.y_ft), r: 0.75 }))],
+    ).map((l) => [l.key, l]),
+  );
+  const labelAt = (key: string, x: number, y: number) => {
+    const l = placed.get(key)!;
+    // A style, so the lens CSS's `text-anchor: middle` gives way.
+    return { x: l.x - x, y: l.y - y, style: { textAnchor: l.anchor } };
+  };
+  const token = (handle: string, name: string, at: { x_ft: number; y_ft: number }, cls: string, title: string, label: string, kind?: string) => {
+    const face = faceOf(handle, kind);
     const id = `clip-${handle}`;
     return h(
       "g",
-      { key: handle, className: `who ${cls}`, "data-handle": handle, transform: `translate(${X(at.x_ft)} ${Y(at.y_ft)})` },
+      { key: handle, className: `who ${cls}${face ? "" : " noface"}`, "data-handle": handle, transform: `translate(${X(at.x_ft)} ${Y(at.y_ft)})` },
       h("title", null, title),
       h("circle", { r: 1.9, className: "disc" }),
-      face ? [h("clipPath", { key: "c", id }, h("circle", { r: 1.65 })), h("image", { key: "i", href: face, x: -1.65, y: -1.65, width: 3.3, height: 3.3, clipPath: `url(#${id})` })] : h("text", { className: "ini", dy: "0.35em" }, initial(name)),
-      h("text", { className: "label", y: cls === "me" ? -2.6 : 3.6 }, label),
+      face
+        ? [h("clipPath", { key: "c", id }, h("circle", { r: 1.65 })), h("image", { key: "i", href: face, x: -1.65, y: -1.65, width: 3.3, height: 3.3, clipPath: `url(#${id})` })]
+        : // A foe with no portrait is a plain red dot, its name below: an initial read as a word («В», Vera).
+          cls.startsWith("hostile")
+          ? h("circle", { r: 0.8, className: "dot" })
+          : h("text", { className: "ini", dy: "0.35em" }, initial(name)),
+      h("text", { className: "label", ...labelAt(`who:${handle}`, X(at.x_ft), Y(at.y_ft)) }, label),
     );
   };
   return h(
@@ -268,7 +331,8 @@ function Lens({ view, looks }: { view: PageView; looks: Looks }): ReactNode {
     { className: "lens yard", "data-test": "lens" },
     h(
       "svg",
-      { viewBox: `0 0 ${x1 - x0} ${y1 - y0}`, role: "img", "aria-label": words.where },
+      // The yard's size in feet, for the native shell's scale (page.css).
+      { viewBox: `0 0 ${x1 - x0} ${y1 - y0}`, role: "img", "aria-label": words.where, style: { "--ft": x1 - x0, "--ft-h": y1 - y0 } as CSSProperties },
       walk > 0
         ? h(
             "g",
@@ -277,19 +341,41 @@ function Lens({ view, looks }: { view: PageView; looks: Looks }): ReactNode {
             h("text", { x: X(p.me.x_ft), y: Y(p.me.y_ft) - walk - 1.2 }, words.walk),
           )
         : null,
-      p.anchors.map((a) => {
-        // A place someone stands on keeps its name above them, clear of theirs below (and of «вы» above the human).
-        const near = (at: { x_ft: number; y_ft: number }) => Math.hypot(at.x_ft - a.position_ft.x_ft, at.y_ft - a.position_ft.y_ft) < 4;
-        const y = near(p.me) ? -4.3 : who.some((w) => near(w.at)) ? -2.6 : 2.6;
-        return h("g", { key: a.id, className: "anchor", transform: `translate(${X(a.position_ft.x_ft)} ${Y(a.position_ft.y_ft)})` }, h("rect", { x: -0.75, y: -0.75, width: 1.5, height: 1.5, rx: 0.3 }), h("text", { y }, a.name));
-      }),
-      who.map(({ handle, at, c }) => {
-        const name = shownName(view, s, handle);
+      p.anchors.map((a) =>
+        h(
+          "g",
+          { key: a.id, className: "anchor", "data-anchor": a.id, transform: `translate(${X(a.position_ft.x_ft)} ${Y(a.position_ft.y_ft)})` },
+          h("rect", { x: -0.75, y: -0.75, width: 1.5, height: 1.5, rx: 0.3 }),
+          h("text", labelAt(`place:${a.id}`, X(a.position_ft.x_ft), Y(a.position_ft.y_ft)), a.name),
+        ),
+      ),
+      who.map(({ handle, at, c }, i) => {
+        const name = names[i]!.name;
         // One the panel no longer lists has left the fight: drawn faded where it was last.
-        return token(handle, name, at, `${c?.side ?? "gone"}${!c || c.health === "down" ? " down" : ""}`, [name, c ? ui(view).panel.health[c.health] : undefined].filter(Boolean).join(" · "), name);
+        return token(handle, name, at, `${c?.side ?? "gone"}${!c || c.health === "down" ? " down" : ""}`, [name, c ? ui(view).panel.health[c.health] : undefined].filter(Boolean).join(" · "), name, c?.kind);
       }),
       token(me, named(view, me), p.me, "me", named(view, me), words.you),
     ),
+    h(Missing, { view, handles: [me, ...who.map((w) => w.handle)] }),
+  );
+}
+
+/**
+ * What is not drawn yet, by its type and its own name (CON-26, Stas 2026-11-25): the place's plan
+ * under «Где все», and the portraits of those standing here. Read off a picture of the window, it
+ * says which file to draw.
+ */
+function Missing({ view, handles }: { view: PageView; handles: string[] }): ReactNode {
+  const words = ui(view).page;
+  const plan = view.situation?.place?.plan;
+  const kindOf = (handle: string) => view.situation?.situation?.creatures.find((c) => c.handle === handle)?.kind;
+  const faces = [...new Set(handles.filter((handle) => !faceOf(handle, kindOf(handle))).map(faceFile))].sort();
+  if (!plan && faces.length === 0) return null;
+  return h(
+    "div",
+    { className: "missing", "data-test": "missing" },
+    plan ? h("p", { "data-missing": "plan" }, h("b", null, words.noPlan), " ", plan) : null,
+    faces.length > 0 ? h("p", { "data-missing": "faces" }, h("b", null, words.noFaces), " ", faces.join(", ")) : null,
   );
 }
 
@@ -346,17 +432,27 @@ function CharSheet({ view, finish, choose, close }: { view: PageView; finish: Fi
 
 function Story({ view, open, pop }: { view: PageView; open(id: string): void; pop(p: Pop): void }): ReactNode {
   const box = useRef<HTMLElement>(null);
+  /** The picture of a place the page has already stopped at. */
+  const stopped = useRef<number | undefined>(undefined);
+  // A place that opened since the human last answered: its picture, which the story is read from.
+  const opener = view.story.find((line) => line.beat === "plate" && line.id >= view.fresh)?.id;
   // The newest line sits just above the dock: the column's bottom padding is the dock's height.
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const down = () => el.scrollTo?.({ top: el.scrollHeight });
+    // A new place is read from its picture down (CON-27): the page stops at the picture once, when
+    // it comes, and whatever comes after is shown from the end as before.
+    const plate = opener !== undefined && stopped.current !== opener ? el.querySelector(`[data-row="${opener}"]`) : null;
+    if (opener !== undefined) stopped.current = opener;
+    // Inside a native shell the document scrolls, so the shell's bars can follow it.
+    const end = () => (document.documentElement.classList.contains("native") ? scrollTo({ top: document.documentElement.scrollHeight }) : el.scrollTo?.({ top: el.scrollHeight }));
+    const down = () => (plate ? plate.scrollIntoView?.({ block: "start" }) : end());
     down();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(down);
     ro.observe(el.firstElementChild ?? el);
     return () => ro.disconnect();
-  }, [view.story.length, view.preview]);
+  }, [view.story.length, view.preview, opener]);
   return h(
     "section",
     { ref: box, className: "story", "aria-live": "polite", "aria-relevant": "additions" },
@@ -397,12 +493,30 @@ function Row({ line, now, view, open, pop }: { line: StoryLine; now: boolean; vi
       );
     case "place":
       return h("p", { className: cls, "data-row": line.id }, line.text);
+    case "plate":
+      return h(Plate, { line, cls, none: ui(view).page.noPlate });
     case "info":
       return h("div", { className: cls, "data-row": line.id }, line.title ? h("p", { className: "place" }, line.title) : null, line.text.split("\n").map((t, i) => h("p", { key: i }, spans(t, view.people, open))));
     case "fact":
     case "end":
       return h("p", { className: cls, "data-row": line.id }, spans(line.text, view.people, open), tokens(line.rolls));
   }
+}
+
+/**
+ * The picture a new place opens with (CON-27), the place's name lettered under it. A picture the
+ * page's files do not hold is a placeholder that says so over the file's name, as the Mac's right
+ * page does (CON-26): read off a picture of the screen, it tells which file to draw.
+ */
+function Plate({ line, cls, none }: { line: StoryLine; cls: string; none: string }): ReactNode {
+  const [gone, setGone] = useState(false);
+  const file = line.title ?? "";
+  return h(
+    "figure",
+    { className: `${cls}${gone ? " undrawn" : ""}`, "data-row": line.id, "data-plate": file },
+    gone ? h("div", { className: "plate-none", "data-missing": "plate" }, h("b", null, none), h("span", null, file)) : h("img", { src: `plates/${file}`, alt: "", draggable: false, onError: () => setGone(true) }),
+    h("figcaption", null, line.text),
+  );
 }
 
 /**
@@ -461,37 +575,6 @@ function Overlay({ overlay, words, onClose }: { overlay: NonNullable<PageView["o
     h("header", null, h("h2", null, overlay.title), h("button", { className: "close", onClick: close, "aria-label": words.page.close }, "×")),
     h("pre", null, overlay.text),
   );
-}
-
-/** What a move costs, in the panel's words: the sheet's group and the chip's second line. */
-function costOf(choice: Choice, words: UiWords): { group: "action" | "bonus" | "path" | "free"; label?: string } {
-  const c = choice.about?.cost;
-  const id = choice.about?.id;
-  if (c?.spell_slot) return { group: c.bonus_action > 0 ? "bonus" : "action", label: words.panel.slot(c.spell_slot) };
-  if (c && c.action > 0) return { group: "action", label: words.panel.action };
-  if (c && c.bonus_action > 0) return { group: "bonus", label: words.panel.bonusAction };
-  if (id === "move" || choice.act?.kind === "move" || choice.act?.kind === "dash_move") return { group: "path", label: words.page.path };
-  return { group: "free" };
-}
-
-/** The few moves the chips offer on a fight turn: a strike at a foe in reach first, then a bonus action, then the rest in the engine's order. */
-function chipsOf(choices: Choice[], fight: boolean): Choice[] {
-  const rest = choices.filter((c) => c.about?.id !== "end_turn");
-  if (!fight) return rest.length <= 4 ? rest : rest.slice(0, 3);
-  const rank = (c: Choice) => {
-    const id = c.about?.id ?? "";
-    const direct = c.act !== undefined;
-    if (/^(melee_attack|ranged_attack)(\/|$)/.test(id) && direct && c.target?.side === "hostile") return 0;
-    if (c.about?.cost?.spell_slot !== undefined && direct) return 1;
-    if ((c.about?.cost?.bonus_action ?? 0) > 0) return 2;
-    if (id === "move") return 4;
-    return 3;
-  };
-  return rest
-    .map((c, i) => ({ c, i }))
-    .sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i)
-    .slice(0, 3)
-    .map(({ c }) => c);
 }
 
 function DockView({ view, send }: { view: PageView; send(intent: PlayerIntent): boolean }): ReactNode {
@@ -569,14 +652,20 @@ function Chip({ choice, words, choose }: { choice: Choice; words: UiWords; choos
 
 /** The sheet of moves: every choice of the list, by what it costs on a fight turn, and what the engine says is not open now. */
 function Sheet({ view, dock, options, prompt, words, send, choose }: { view: PageView; dock: Dock; options?: Options; prompt?: HumanPrompt; words: UiWords; send(intent: PlayerIntent): boolean; choose(n: number): void }): ReactNode {
-  if (dock.form === "reaction")
+  if (dock.form === "reaction") {
+    // One answer on offer: yes takes it, and the button says what it is. Several: each is its own
+    // button, sent by its number, as the terminal takes a reaction's number.
+    const answers = dock.reaction?.options ?? [];
     return h(
       "div",
       { className: "sheet moves" },
       dock.reaction ? h("p", { className: "sheet-lead" }, dock.reaction.summary) : null,
-      h("button", { type: "button", className: "move", onClick: () => send({ kind: "reaction", take: true }) }, h("span", { className: "move-text" }, h("b", null, words.yes))),
-      h("button", { type: "button", className: "move", onClick: () => send({ kind: "reaction", take: false }) }, h("span", { className: "move-text" }, h("b", null, words.no))),
+      answers.length > 1
+        ? answers.map((label, i) => h("button", { key: i, type: "button", className: "move", "data-answer": i + 1, onClick: () => send({ kind: "option", number: i + 1 }) }, h("span", { className: "move-text" }, h("b", null, label))))
+        : h("button", { type: "button", className: "move", "data-answer": "yes", onClick: () => send({ kind: "reaction", take: true }) }, h("span", { className: "move-text" }, h("b", null, words.yes), answers[0] ? h("span", null, answers[0]) : null)),
+      h("button", { type: "button", className: "move", "data-answer": "no", onClick: () => send({ kind: "reaction", take: false }) }, h("span", { className: "move-text" }, h("b", null, words.no))),
     );
+  }
   if (dock.form === "answer") return h("div", { className: "sheet" }, h("p", { className: "sheet-lead question" }, dock.question));
   const choices = options?.choices ?? [];
   const fight = options?.budget !== undefined && prompt?.kind !== "pick";
@@ -654,28 +743,6 @@ function Health({ me, words }: { me: Situation["me"]; words: UiWords }): ReactNo
     h("b", null, words.page.hp(me.hp, me.hp_max)),
     h("span", { className: "lvl" }, h("i", { style: { width: `${Math.max(0, Math.min(100, (100 * me.hp) / Math.max(1, me.hp_max)))}%` } })),
   );
-}
-
-/** What the capsule asks: the question of the open ask, or who the table waits on. */
-function placeholder(view: PageView, words: UiWords): string {
-  const name = named(view, view.hello?.handle ?? "");
-  const dock = view.dock;
-  switch (dock.form) {
-    case "waiting":
-      return words.page.waiting(dock.on);
-    case "paused":
-      return words.panel.paused;
-    case "answer":
-      return words.page.answer;
-    case "input":
-      return words.page.ask(name);
-    case "reaction":
-      return words.page.orOwn;
-    case "moves":
-      return dock.prompt.kind === "combat_turn" || dock.prompt.kind === "surrender" ? words.page.ask(name) : words.page.orOwn;
-    case "ended":
-      return "";
-  }
 }
 
 /** The input capsule: what the human types, read as the terminal reads it. */
@@ -776,13 +843,13 @@ function PeopleList({ view, open, close }: { view: PageView; open(id: string): v
         "section",
         { key: title },
         h("h3", null, title),
-        people.map((p) => h("button", { key: p.id, type: "button", className: "person", "data-person": p.id, onClick: () => open(p.id) }, h("span", { className: "medal", "aria-hidden": true }, initial(p.name)), p.name)),
+        people.map((p) => h("button", { key: p.id, type: "button", className: "person", "data-person": p.id, onClick: () => open(p.id) }, h(Medal, { handle: p.id, name: p.name }), p.name)),
       ),
     ),
   );
 }
 
-/** "What your character knows" of one person: the terminal's person card, with their initial. */
+/** "What your character knows" of one person: the terminal's person card, with their face, or their initial where none is drawn. */
 function PersonCard({ view, id, close }: { view: PageView; id: string; close(): void }): ReactNode {
   const p = view.people.find((q) => q.id === id);
   if (!p) return null;
@@ -791,7 +858,7 @@ function PersonCard({ view, id, close }: { view: PageView; id: string; close(): 
   return h(
     "aside",
     { className: "person-card glass", role: "dialog", "aria-label": name, "data-test": "person-card", "data-person": id },
-    h("header", null, h("span", { className: "medal", "aria-hidden": true }, initial(p.name)), h("h2", null, name), h("button", { className: "close", onClick: close, "aria-label": ui(view).page.close }, "×")),
+    h("header", null, h(Medal, { handle: p.id, name: p.name }), h("h2", null, name), h("button", { className: "close", onClick: close, "aria-label": ui(view).page.close }, "×")),
     rows.map((row, i) => h("p", { key: i, className: row.startsWith(`${peopleWords(view).remembers}:`) ? "remembers" : "line" }, row)),
   );
 }

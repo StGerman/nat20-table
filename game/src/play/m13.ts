@@ -165,8 +165,8 @@ export function writtenRow(run: RunRecord, log: Event[], outcomes: Set<string>):
 
 /**
  * `m13-carried` (run 2): an arrival card that read an outcome of an earlier contract was decided by
- * the Blades' word, no seat falling back, and its choice wrote a deed; the judge answers yes to
- * the question and no flag on its lines stands.
+ * the Blades' word, no seat falling back, and its choice wrote a deed. The judge's answer to the
+ * question and the flags on its lines are shown, never gated (decision 0110).
  */
 export function carriedRow(run: RunRecord, log: Event[], transcript: TranscriptRecord[], scene: Set<string>, answer: CarriedAnswer | undefined, flags: Flag[], judged: boolean, brought?: DeedRead[]): VerdictRow {
   const title = "Carried: a card reads what the party did at the mill, the Blades decide it, and the DM names it";
@@ -186,20 +186,22 @@ export function carriedRow(run: RunRecord, log: Event[], transcript: TranscriptR
     ...(!card.decided ? ["not decided"] : !word ? [`decided ${card.decided.how}, not by the Blades' word`] : []),
     ...(fellBack.length > 0 ? [`fallback words from ${fellBack.join(", ")}`] : []),
     ...(card.decided && card.wrote.length === 0 ? ["its choice wrote no deed"] : []),
-    ...(judged && answer?.answer === "no" ? ["the judge answers no"] : []),
   ];
   const lines = new Set(answer?.lines ?? []);
   // Row 3's flags on the card's lines: the judge's and those Stas added by hand.
   const onIt = flags.filter((f) => f.row === "3" && f.line !== undefined && lines.has(f.line));
+  // The judge's word and the flags on its lines are highlights, never a gate (decision 0110).
   const confirmed = onIt.filter((f) => f.answer === "confirmed");
   const open = onIt.filter((f) => !f.answer);
-  if (confirmed.length > 0) fails.push(`contradiction on its lines: ${confirmed.map((f) => f.id).join(", ")}`);
   // The pair is bound by the roster: run 2 loads the file run 1's m13-written row says it saved.
   const head = `roster ${run.roster.name} loaded ${run.roster.loaded_sha256?.slice(0, 12) ?? "?"}; ${card.card} read ${card.reads.map((d) => `${d.deed} (contract ${d.contract}, day ${d.day})`).join(", ")}${card.decided ? `; decided ${card.decided.choice} (${card.decided.how})` : ""}${card.wrote.length > 0 ? `; wrote ${card.wrote.join(", ")}` : ""}`;
   const judgeSays = !judged || !answer ? "the judge has not answered" : answer.answer === "yes" ? `the judge: yes, line ${answer.line}: "${answer.quote}"` : "the judge: no";
-  const detail = `${head}; ${judgeSays}${open.length > 0 ? `; flags on its lines to confirm: ${open.map((f) => f.id).join(", ")}` : ""}${fails.length > 0 ? `; ${fails.join("; ")}` : ""}`;
-  if (fails.length > 0) return { row: "m13-carried", title, status: "fail", detail };
-  return { row: "m13-carried", title, status: !judged || !answer || open.length > 0 ? "pending" : "pass", detail };
+  const highlights = [
+    ...(confirmed.length > 0 ? [`contradiction on its lines: ${confirmed.map((f) => f.id).join(", ")}`] : []),
+    ...(open.length > 0 ? [`flags on its lines to confirm: ${open.map((f) => f.id).join(", ")}`] : []),
+  ];
+  const detail = [head, judgeSays, ...highlights, ...fails].join("; ");
+  return { row: "m13-carried", title, status: fails.length > 0 ? "fail" : "pass", detail };
 }
 
 /** `m13-readable` (run 2, manual): the Vera fallback's and Zoya's reads of the card as the seat showed it, quoted; the verdict is Stas's. */

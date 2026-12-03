@@ -12,7 +12,7 @@ import { Adventure, russianNames } from "../pack/adventure.ts";
 import { knownPlaceNames, peopleBook, shortRu, worldSeatNames } from "../pack/campaign.ts";
 import type { PeopleBook } from "../table/seat-lines.ts";
 import { titled } from "../view.ts";
-import { skeletonFile } from "../pack/read.ts";
+import { readSkeleton, skeletonFile } from "../pack/read.ts";
 import { narrationGuard, packIds, speechGuard } from "../table/guards.ts";
 import type { FightReaction, RunReport, SceneChoice, SceneTime, SuggestionCounts, TalkRound } from "../table/loop.ts";
 import type { TextGuard } from "../table/state.ts";
@@ -24,7 +24,7 @@ import type { RunRecord } from "./record.ts";
 export const TARGET_P95_MS = { player: 10_000, dm: 6_000 };
 
 /** Talk-round targets (party talk §2, goals 2 and 5): the silent share of AI player slots, the first line's p50, the round's p95. */
-export const TALK_TARGETS = { silentShare: 0.3, firstLineP50Ms: 7_000, roundP95Ms: 20_000, fightLinesPerRound: 0.5 };
+export const TALK_TARGETS = { silentShare: 0.3, firstLineP50Ms: 7_000, roundP95Ms: 20_000 };
 
 export interface PackParty {
   /** The human's character; absent for a table with no human (`--seat ai`, AGT-40). */
@@ -122,7 +122,7 @@ export type Casting = "default" | "none" | { play: Handle };
 
 /** The party of a scenario pack's skeleton, cast per `casting`, with the AI players' cards read from the pack. */
 export function castParty(pack: string, casting: Casting = "default"): PackParty {
-  const adventure = Adventure.parse(JSON.parse(readFileSync(skeletonFile(pack), "utf8")));
+  const adventure = readSkeleton(pack);
   const human =
     casting === "none" ? undefined : typeof casting === "object" ? casting.play : adventure.party.find((p) => p.seat === "human")?.handle;
   if (casting !== "none" && !human) throw new Error(`${pack}: the party has no human seat`);
@@ -147,7 +147,7 @@ export function castParty(pack: string, casting: Casting = "default"): PackParty
   for (const p of ai) if (!classes.has(p.handle)) throw new Error(`${pack}: party ${p.handle} has an AI seat and no pregen in the first scene, so no class`);
   const humanEntry = adventure.party.find((p) => p.handle === human);
   const humanCard = humanEntry?.card ? readFileSync(path.resolve(pack, humanEntry.card), "utf8") : undefined;
-  return { ...(human ? { human } : {}), ...(humanCard ? { humanCard } : {}), ai: ai.map((p) => p.handle), cards, names, classes, russianNames: [...russianNames(adventure, { npcs: false }), ...knownPlaceNames(pack)], glyphs: adventure.glyphs, seatRu: seatRuNames(pack, adventure), people: peopleBook(pack, adventure.party) };
+  return { ...(human ? { human } : {}), ...(humanCard ? { humanCard } : {}), ai: ai.map((p) => p.handle), cards, names, classes, russianNames: [...russianNames(adventure, { npcs: false }), ...knownPlaceNames(pack)], glyphs: adventure.glyphs, seatRu: seatRuNames(pack, adventure), people: peopleBook(pack, adventure.party, adventure.npcs) };
 }
 
 /** One line of the pick list (AGT-35): a party member as a player picking a pregen sees it. */
@@ -172,7 +172,7 @@ export interface RosterEntry {
  * species, class and level from its pregen in the first scene, and the first line of its Goal.
  */
 export function partyRoster(pack: string, pregens = process.env.NAT20_PREGENS_DIR ?? path.join(REPO, "pregens")): RosterEntry[] {
-  const adventure = Adventure.parse(JSON.parse(readFileSync(skeletonFile(pack), "utf8")));
+  const adventure = readSkeleton(pack);
   const sheets = pregenSheets(pack, adventure, pregens);
   // "nat20_core::class.fighter" reads "Fighter".
   const named = (id: string) => (id.split(".").at(-1) ?? id).replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
@@ -298,15 +298,16 @@ export function talkLines(rounds: TalkRound[], scenes: readonly SceneTime[] = []
 }
 
 /**
- * The report's lines on talk in fights (party talk goal 4, §5): the AI players' lines per combat
- * round, on their own turns and between them, and how the reactions between turns went (R1).
+ * The report's lines on talk in fights (party talk §5): the AI players' lines per combat round, on
+ * their own turns and between them, counted with no target (goal 4 dropped, Stas 2026-11-24), and
+ * how the reactions between turns went (R1).
  */
 export function fightLines(run: Pick<RunReport, "reactions" | "fight">, usage: UsageRecord[]): string[] {
   if (run.fight.rounds === 0) return [];
   const count = (pick: (r: FightReaction) => number) => run.reactions.reduce((n, r) => n + pick(r), 0);
   const barks = usage.filter((u) => u.purpose === "bark").map((u) => u.wall_ms);
   return [
-    `- Fight talk: ${run.fight.lines} AI lines in ${run.fight.rounds} combat rounds, ${(run.fight.lines / run.fight.rounds).toFixed(2)} a round (target about ${TALK_TARGETS.fightLinesPerRound})`,
+    `- Fight talk: ${run.fight.lines} AI lines in ${run.fight.rounds} combat rounds, ${(run.fight.lines / run.fight.rounds).toFixed(2)} a round`,
     ...(run.reactions.length > 0
       ? [
           `- Fight reactions: triggers ${run.reactions.length}; bark wakes ${count((r) => r.woke.length)}; lines shown ${count((r) => (r.spoke ? 1 : 0))}, passed ${count((r) => r.passed.length)}, beaten by another's line ${count((r) => r.beaten.length)}, cancelled or timed out ${count((r) => r.cut.length)}; bark wake p50 ${percentile(barks, 50) || "n/a"} ms, p95 ${percentile(barks, 95) || "n/a"} ms`,

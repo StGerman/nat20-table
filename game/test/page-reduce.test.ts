@@ -10,7 +10,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { HostMessageSchema, WIRE_HASH, WIRE_VERSION, type HostMessage } from "../src/seat-wire/schema.ts";
-import { answered, EMPTY, meOf, placed, reduce, settle, type PageView } from "../src/page/reduce.ts";
+import { chromeOf } from "../src/page/chrome.ts";
+import { answered, EMPTY, meOf, placed, reduce, replaced, settle, type PageView } from "../src/page/reduce.ts";
 import { NAMES_RU, NARRATION, narratedFight, TALK } from "./page-wires.ts";
 import type { HumanPrompt, PlayerIntent, TableEvent } from "../src/table/types.ts";
 import { InkSeat } from "../src/ui/ink-seat.ts";
@@ -257,6 +258,21 @@ test("page reducer: the dead of the first frame with people were told before; an
   assert.deepEqual(v.untold, []);
 });
 
+test("page reducer: a window whose seat another window took offers no move, says where the game is and keeps its story", () => {
+  let v = reduce(EMPTY, hello(WIRES[0]));
+  // The recorded yard up to its first ask: a story on the page and a turn open.
+  for (const r of WIRES[0].records) {
+    v = reduce(v, HostMessageSchema.parse(r.event ? { type: "event", seq: r.seq, event: r.event } : r.message));
+    if (v.ask) break;
+  }
+  assert.ok(v.ask && v.story.length > 0);
+  const gone = replaced(v, "The game is open on another device or in another tab.");
+  assert.equal(gone.ask, undefined);
+  assert.deepEqual(gone.dock, { form: "waiting", on: "The game is open on another device or in another tab." });
+  assert.deepEqual(gone.story, v.story);
+  assert.equal(gone.seq, v.seq);
+});
+
 test("page reducer: an answer the host refuses reopens its ask; one it takes does not", () => {
   let v = reduce(EMPTY, hello(WIRES[0]));
   v = reduce(v, HostMessageSchema.parse({ type: "ask", id: "a1", prompt: { kind: "combat_turn" } }));
@@ -358,11 +374,56 @@ test("page reducer: a sheet goes to «Лист», not over the story, and is old
   v = reduce(v, HostMessageSchema.parse({ type: "ask", id: "a1", prompt: { kind: "explore" } }));
   v = reduce(v, HostMessageSchema.parse({ type: "event", seq: 2, event: { kind: "info", title: "Где вы", text: "У фургона." } }));
   assert.equal(v.overlay?.title, "Где вы");
+  // A native shell asks the seat for a sheet only while this holds (CON-22): not on every touch of «Лист».
+  assert.equal(chromeOf(v).sheetStale, true, "no sheet yet");
   v = reduce(v, HostMessageSchema.parse({ type: "event", seq: 3, event: { kind: "info", title: "Лист персонажа", text: "Брен: человек, воин, уровень 2\nЗдоровье 20 из 20" } }));
   assert.equal(v.overlay, undefined, "the sheet is not an overlay, and takes the place of the last one");
   assert.equal(v.sheet?.n, 1);
   assert.equal(v.sheet?.me, meOf(v), "fresh while the character is as it was");
+  assert.equal(chromeOf(v).sheetStale, false);
   v = reduce(v, HostMessageSchema.parse({ type: "event", seq: 4, event: me(12) }));
   assert.notEqual(v.sheet?.me, meOf(v), "old once the character changed");
+  assert.equal(chromeOf(v).sheetStale, true);
   assert.equal(v.story.length, 0, "nothing in the story");
+  // The purse is on the sheet and not on the panel's line: a sheet is old once anything happened.
+  v = reduce(v, HostMessageSchema.parse({ type: "event", seq: 5, event: { kind: "info", title: "Лист персонажа", text: "Брен: человек, воин, уровень 2\nЗдоровье 12 из 20" } }));
+  assert.equal(chromeOf(v).sheetStale, false, "fresh again");
+  v = reduce(v, HostMessageSchema.parse({ type: "event", seq: 6, event: me(12) }));
+  assert.equal(chromeOf(v).sheetStale, false, "the same frame sent again changes nothing");
+  v = reduce(v, HostMessageSchema.parse({ type: "event", seq: 7, event: { kind: "narration", speaker: "dm", text: "Торговец отсчитывает жалованье." } }));
+  assert.equal(chromeOf(v).sheetStale, true, "old once a line was told");
+});
+
+test("a new place opens the story with its picture, above the narration that told the place, and the same place opens once (CON-27)", () => {
+  const story = (name: string) => {
+    const records = readFileSync(path.join(FIXTURES, name), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { seat: string; seq?: number; event?: TableEvent; message?: HostMessage });
+    let v = reduce(EMPTY, HostMessageSchema.parse({ type: "hello", wire: 1, hash: "", run: "", language: "ru", handle: records[0].seat, title: "" }));
+    for (const r of records) v = settle(reduce(v, HostMessageSchema.parse(r.event ? { type: "event", seq: r.seq, event: r.event } : r.message)));
+    return v.story;
+  };
+  const green = story("green.seat-wire.jsonl");
+  const plates = green.filter((line) => line.beat === "plate");
+  // The green, then the road: the fight on the road is the same place and opens nothing.
+  assert.deepEqual(plates.map((line) => [line.text, line.title]), [["Луг в Вендфорде", "the_silent_mill/green.jpg"], ["Дорога к мельнице", "the_silent_mill/mill-road.jpg"]]);
+  // The seat names the place after its opening is told: the picture stands over those words, and the run opens with it.
+  assert.equal(green[0].beat, "plate");
+  for (const plate of plates) assert.equal(green[green.indexOf(plate) + 1].beat, "narration");
+  // What the human said on the green stays under the green's words, over the road's picture.
+  assert.equal(green[green.indexOf(plates[1]) - 1].beat, "words");
+  assert.equal(new Set(green.map((line) => line.id)).size, green.length);
+  // A wire recorded before places were told opens with none.
+  assert.equal(story("yard.seat-wire.jsonl").some((line) => line.beat === "plate"), false);
+});
+
+test("a place reached by an answer that leaves no row opens under the words of the place before it, not over them (CON-27)", () => {
+  // The green wire with the human's words replaced by a pick by number: nothing then lies between the green's narration and the road's.
+  const records = readFileSync(path.join(FIXTURES, "green.seat-wire.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { seat: string; seq?: number; event?: TableEvent; message?: HostMessage });
+  let v = reduce(EMPTY, HostMessageSchema.parse({ type: "hello", wire: 1, hash: "", run: "", language: "ru", handle: records[0].seat, title: "" }));
+  for (const r of records) {
+    const event = r.event?.kind === "said" ? ({ kind: "said", intent: { kind: "option", number: 1 }, text: "1" } as TableEvent) : r.event;
+    v = settle(reduce(v, HostMessageSchema.parse(event ? { type: "event", seq: r.seq, event } : r.message)));
+  }
+  assert.equal(v.story.some((line) => line.beat === "words"), false);
+  const beats = v.story.map((line) => (line.beat === "plate" ? line.title : line.beat));
+  assert.deepEqual(beats.slice(0, 4), ["the_silent_mill/green.jpg", "narration", "the_silent_mill/mill-road.jpg", "narration"]);
 });

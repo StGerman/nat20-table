@@ -6,6 +6,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { AnchorUsed, Spot } from "./place-records.ts";
 
 /** The skeleton versions this game reads. A format change adds one and keeps reading the old. */
 export const FORMAT_VERSIONS = [1, 2] as const;
@@ -14,8 +15,9 @@ export const FORMAT_VERSIONS = [1, 2] as const;
 export const STAT_BLOCKS_SINCE = 2;
 
 /**
- * The first format whose coin and items change hands at the table (ITM-6): its DM gets `give`,
- * `steal` and `loot`. *The Silent Mill* (format 1) keeps the Demo Run's scope, where loot is out.
+ * The first format whose coin and items change hands at the table beyond `give` (ITM-6): its DM
+ * gets `steal` and `loot`. *The Silent Mill* (format 1) keeps the Demo Run's scope, where loot is
+ * out; every format's DM has `give`, so the Mill's reeve can pay (MAP-37).
  */
 export const GOODS_SINCE = 2;
 
@@ -71,8 +73,19 @@ const Npc = z
   .strictObject({
     _comment: comment,
     id,
-    name: z.string().min(1).describe("What the characters call them."),
-    name_ru: z.string().min(1).optional().describe("What a Russian run calls them (AGT-38), such as «староста Осрик Хейл»."),
+    person: id
+      .optional()
+      .describe(
+        "The person's record in the world's people file (MAP-38), `worlds/<site map>/npcs.json`, by id: their name, Russian name, name forms, look and portrait come from it, and the entry keeps only what is the pack's (prose, creatures, its own title forms in `names`). Must equal `id`.",
+      ),
+    name: z.string().min(1).optional().describe("What the characters call them. Only without `person`, and then required."),
+    name_ru: z.string().min(1).optional().describe("What a Russian run calls them (AGT-38), such as «староста Осрик Хейл». Only without `person`."),
+    names: z
+      .array(z.string().min(1))
+      .optional()
+      .describe(
+        "Every form of their name the story may use, in each language and case («Осрик», «Осрика», «старосте»): the seat makes each a name token while a scene places them. With `person`, only the pack's own forms (a title such as «староста» that the world's cards may use for someone else); the record's forms come first.",
+      ),
     prose: packPath.describe("Who they are, voice, wants, what they know and tell, what they hide."),
     stat_block: id
       .optional()
@@ -86,6 +99,12 @@ const Npc = z
         "When the NPC is also an engine creature (it can be fought, talked down or captured): the scene and handle it has. Several entries when any one of them may become the NPC, such as whichever goblin surrenders.",
       ),
   })
+  .refine((npc) => npc.person !== undefined || npc.name !== undefined, { message: "an NPC with no person needs a name", path: ["name"] })
+  .refine((npc) => npc.person === undefined || (npc.name === undefined && npc.name_ru === undefined), {
+    message: "an NPC with a person takes its name and name_ru from the record",
+    path: ["person"],
+  })
+  .refine((npc) => npc.person === undefined || npc.person === npc.id, { message: "person must equal the NPC's id", path: ["person"] })
   .describe("A named NPC.");
 
 const coin = z.number().int().nonnegative().optional();
@@ -152,6 +171,11 @@ const Scene = z
     target_minutes: z.number().int().positive().describe("The scene's share of the run (scope §3)."),
     prose: packPath.describe("Read-aloud opening, what the characters can notice, how to run it."),
     npcs: z.array(id).default([]).describe("NPCs present, by id."),
+    place: id
+      .optional()
+      .describe("The scene's place (MAP-39): a record in `worlds/<world>/places/<id>.json`. With it, the scene file's `anchors` are generated from `anchors_used` and `spots` (`npm run pack:places`)."),
+    anchors_used: z.array(AnchorUsed).default([]).describe("The place anchors this scene shows, in the scene file's order: it filters and renames, it never moves one."),
+    spots: z.array(Spot).default([]).describe("Start points of this scene's own, in the place's frame, after the place anchors."),
     checks: z.array(CheckHint).default([]),
     encounters: z.array(EncounterHint).default([]),
     rest: z

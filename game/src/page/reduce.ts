@@ -48,6 +48,8 @@ export type Beat =
   | "fact"
   /** A heading in the story: a round, a scene, where the road is. */
   | "place"
+  /** The picture a new place opens with (CON-27): `text` is the place's name, `title` the picture, `<pack>/<file>`. */
+  | "plate"
   /** Words the table shows as they are: a road card's, the road's. */
   | "info"
   /** The run is over. */
@@ -143,8 +145,9 @@ export interface PageView {
   /** A command's answer laid over the story (/sheet, /where, /log, /usage). */
   overlay?: { title: string; text: string; data?: Extract<TableEvent, { kind: "info" }>; n: number };
   /** The character sheet the seat showed last (/sheet): «Лист» draws it, and `n` counts each new one.
-   *  `me` is the panel's line on the character when it came: once that changes, the sheet is old. */
-  sheet?: { title: string; text: string; n: number; me: string };
+   *  `me` is the panel's line on the character when it came: once that changes, the sheet is old.
+   *  `at` is how much had happened by then (`happened`), for what that line does not hold. */
+  sheet?: { title: string; text: string; n: number; me: string; at: number };
   /** What the human's character perceives: the panel, positions, the road. */
   situation?: Situation;
   /** The newest panel frame, waiting for the narration of the step before it or for the next decision. */
@@ -164,6 +167,8 @@ export interface PageView {
   sawPeople: boolean;
   /** How many story rows there were when the panel was last refreshed. */
   looked: number;
+  /** The picture of the place the story last opened with, `<pack>/<file>`: the same place opens once. */
+  plate?: string;
   /** The speaker of the message the last row belongs to. */
   speaker?: string;
   /** The first row since the human last answered: the rows before it are read (the story dims them). */
@@ -246,6 +251,14 @@ export function answered(view: PageView): PageView {
   if (!view.ask) return view;
   const v = { ...view, ask: undefined, sent: view.ask };
   return { ...v, dock: v.dock.form === "ended" ? v.dock : { form: "waiting", ...(v.busy ? { on: v.busy } : {}) } };
+}
+
+/**
+ * Another window took the seat (`CLOSE_REPLACED`): this one offers no move, since none would reach
+ * the table, and says where the game is. The story stays as it was.
+ */
+export function replaced(view: PageView, text: string): PageView {
+  return { ...view, ask: undefined, sent: undefined, busy: text, dock: view.dock.form === "ended" ? view.dock : { form: "waiting", on: text } };
 }
 
 /** How the seat labels a character: the host's names, else the handle as the terminal shows it. */
@@ -336,7 +349,7 @@ function shown(v: PageView, event: TableEvent): PageView {
     }
     case "info":
       // A sheet is a command's answer too: it takes the place of the one laid over the story.
-      if (SHEETS.has(event.title)) return { ...v, overlay: undefined, sheet: { title: event.title, text: event.text, n: (v.sheet?.n ?? 0) + 1, me: meOf(v) } };
+      if (SHEETS.has(event.title)) return { ...v, overlay: undefined, sheet: { title: event.title, text: event.text, n: (v.sheet?.n ?? 0) + 1, me: meOf(v), at: happened(v) } };
       if (OVERLAYS.has(event.title)) return { ...v, overlay: { title: event.title, text: event.text, data: event, n: (v.overlay?.n ?? 0) + 1 } };
       if (REFUSED.has(event.title)) return { ...v, refusal: event.text };
       if (event.card) v = { ...v, card: cardOf(v.card, event.card) };
@@ -496,7 +509,23 @@ function situation(v: PageView, event: Situation): PageView {
     else if (!untold.includes(p.id)) untold.push(p.id);
   }
   const next: PageView = { ...v, situation: event.situation ? event : (v.situation ?? event), looked: v.story.length, told, untold, alive, sawPeople: v.sawPeople || first, ...(endsTurn(v, event) ? { options: undefined } : {}) };
-  return { ...next, people: peopleNow(next) };
+  const out = { ...next, people: peopleNow(next) };
+  return event.place && event.place.plate !== v.plate ? opened(out, event.place, v.looked) : out;
+}
+
+/**
+ * A new place opens with its picture (CON-27; Stas, 2026-11-24: a chapter opener). The seat shows
+ * the place only once its opening is told, so the row goes above the narration that told it: the
+ * picture stands over the words that describe it, as in a book. Only the narration that came
+ * since the window was last told where things stand (`since`) and since the human last answered
+ * is the new place's: an answer by number leaves no row, and the words of the place before it
+ * then lie right above, with nothing between (Copilot on table #506).
+ */
+function opened(v: PageView, place: NonNullable<Situation["place"]>, since: number): PageView {
+  let at = v.story.length;
+  while (at > since && v.story[at - 1].beat === "narration" && v.story[at - 1].id >= v.fresh) at--;
+  const row: StoryLine = { id: v.next, beat: "plate", text: place.name, title: place.plate, rolls: [] };
+  return { ...v, story: [...v.story.slice(0, at), row, ...v.story.slice(at)], next: v.next + 1, looked: v.story.length + 1, plate: place.plate };
 }
 
 /** A fresh frame shows the human's fight turn over while its turn block stands (panel.ts `endsTurn`, kept here: panel.ts reads the palette file). */
@@ -508,6 +537,13 @@ function endsTurn(v: PageView, event: Situation): boolean {
 /** The panel's line on the human's character, to tell whether a sheet still holds. */
 export function meOf(v: PageView): string {
   return JSON.stringify((v.frame ?? v.situation)?.situation?.me ?? null);
+}
+
+/** How much has happened at the table: the story's lines, shown or held for their narration. A
+ *  sheet also holds what the panel's line does not (the purse, experience, uses left), and each
+ *  change to those comes with a line; the lists and frames the host sends again with an ask add none. */
+export function happened(v: PageView): number {
+  return v.story.length + v.held.length;
 }
 
 function peopleNow(v: PageView): Person[] {

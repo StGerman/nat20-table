@@ -1,0 +1,57 @@
+{
+    "_comment": "Any stretch of the Wend road the wagon stops on, not the map.json road of the same name.",
+    "id": "river_road",
+    "name": "The road",
+    "name_ru": "Дорога",
+    "ground": "open",
+    "look": "A cart road between two ditches, its ruts older than any mending.",
+    "look_ru": "Тележная дорога между двух канав, колеи на ней старше любой починки.",
+    "anchors": [
+        {
+            "id": "by_the_wagon",
+            "name": "by the wagon",
+            "name_ru": "у фургона",
+            "kind": "landmark",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "ahead",
+            "name": "up the road",
+            "name_ru": "дальше по дороге",
+            "kind": "edge",
+            "position_ft": {
+                "x_ft": 30.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "behind",
+            "name": "back down the road",
+            "name_ru": "назад по дороге",
+            "kind": "edge",
+            "position_ft": {
+                "x_ft": -30.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "roadside",
+            "name": "the roadside",
+            "name_ru": "обочина",
+            "kind": "landmark",
+            "position_ft": {
+                "x_ft": 15.0,
+                "y_ft": 10.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "pictures": [],
+    "plans": []
+}
