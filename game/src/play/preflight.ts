@@ -1,12 +1,13 @@
-// Checks that a Mac is ready for the Milestone 6 live runs (runbook Part 1) without calling a model:
-// `npm run preflight`. Each line is one Part 1 item, with what to do when it fails. The one thing it
-// changes is the engine build: it builds the binary the runs start, so that binary matches the
-// checkout. It runs the same in a terminal and through Remote Control, and exits 1 when a live run
-// would fail to start or would bill the API instead of the Claude plan (decision 0036).
+// Checks that a Mac is ready for live runs (runbook Part 1) without calling a model: `npm run preflight`.
+// Each line is one Part 1 item, with what to do when it fails. The one thing it changes is the engine
+// build: it builds the binary the runs start, so that binary matches the checkout. It runs the same in
+// a terminal and through Remote Control, and exits 1 when a live run would fail to start, or when the
+// narration judge (still on Claude, decision 0091) would bill the API instead of the Claude plan.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 // Node built-ins and our own dependency-free modules only: the preflight must run before `npm ci`.
+import { readTokenFile } from "../agents/responses/direct.ts";
 import { agentEnv } from "../agents/env.ts";
 import { engineBinary, prebuiltEngine, REPO } from "../paths.ts";
 
@@ -35,9 +36,9 @@ function node(): Check {
 }
 
 function packages(): Check {
-  const sdk = path.join(REPO, "node_modules/@anthropic-ai/claude-agent-sdk/package.json");
-  const ok = existsSync(sdk);
-  return { ok, what: "Node packages", detail: ok ? `Agent SDK ${JSON.parse(readFileSync(sdk, "utf8")).version}` : "not installed", fix: "npm ci" };
+  const zod = path.join(REPO, "node_modules/zod/package.json");
+  const ok = existsSync(zod);
+  return { ok, what: "Node packages", detail: ok ? "installed" : "not installed", fix: "npm ci" };
 }
 
 function rust(): Check {
@@ -84,12 +85,20 @@ function engine(): Check {
   };
 }
 
+/**
+ * Where the model calls come from (AGT-149, decision 0105): the phone carries them in a phone run, and
+ * a run on this Mac alone posts with a ChatGPT sign-in kept in a file. No Claude login is used.
+ */
+/**
+ * The narration judge still runs on Claude at the end of a run with a model DM (decision 0091), until
+ * it leaves the run for the dev process (Stas, 2026-11-28): its login is checked for that alone.
+ */
 function claudeCode(): Check[] {
   // With the environment the agents get, so the login checked is the one they will use.
   const env = agentEnv(process.env);
   const version = sh("claude", ["--version"], env);
   if (version.error || version.status !== 0) {
-    return [{ ok: false, what: "Claude Code", detail: "claude not found", fix: "npm install -g @anthropic-ai/claude-code" }];
+    return [{ ok: false, what: "Claude Code, for the narration judge", detail: "claude not found", fix: "npm install -g @anthropic-ai/claude-code" }];
   }
   let status: { loggedIn?: boolean; authMethod?: string } = {};
   try {
@@ -99,7 +108,7 @@ function claudeCode(): Check[] {
   }
   const apiKey = /api.?key/i.test(status.authMethod ?? "");
   return [
-    { ok: true, what: "Claude Code", detail: version.stdout.trim() },
+    { ok: true, what: "Claude Code, for the narration judge", detail: version.stdout.trim() },
     {
       ok: status.loggedIn === true && !apiKey,
       what: "Claude Code logged in with your subscription",
@@ -118,6 +127,17 @@ function noApiKey(): Check {
     fix: "unset ANTHROPIC_API_KEY, and remove it from ~/.zshrc",
   };
 }
+function chatgpt(): Check {
+  const file = process.env.NAT20_CHATGPT_TOKEN_FILE;
+  if (!file) return { ok: "note", what: "ChatGPT", detail: "the phone carries the calls (npm run play:phone); runs on this Mac alone need NAT20_CHATGPT_TOKEN_FILE" };
+  try {
+    readTokenFile(file);
+    return { ok: true, what: "ChatGPT sign-in for runs on this Mac", detail: rel(file) };
+  } catch (error) {
+    return { ok: false, what: "ChatGPT sign-in for runs on this Mac", detail: error instanceof Error ? error.message : String(error), fix: "point NAT20_CHATGPT_TOKEN_FILE at a ChatGPT sign-in, or unset it and play with the phone" };
+  }
+}
+
 
 function terminal(): Check {
   const tty = Boolean(process.stdin.isTTY && process.stdout.isTTY);
@@ -166,8 +186,8 @@ function checkout(): Check {
   return { ok: "note", what: "Checkout", detail: `${branch} at ${head}${dirty ? ", with local changes" : ""}` };
 }
 
-const checks = [node(), packages(), rust(), engine(), ...claudeCode(), noApiKey(), terminal(), ...[power()].filter((c) => c !== undefined), runsRepo(), checkout()];
-console.log("Preflight for the Milestone 6 live runs (docs/runbook/first-local-run.md, Part 1). Nothing here calls a model.\n");
+const checks = [node(), packages(), rust(), engine(), chatgpt(), ...claudeCode(), noApiKey(), terminal(), ...[power()].filter((c) => c !== undefined), runsRepo(), checkout()];
+console.log("Preflight for live runs (docs/runbook/first-local-run.md, Part 1). Nothing here calls a model.\n");
 for (const c of checks) {
   console.log(`${c.ok === "note" ? "·" : c.ok ? "✓" : "✗"} ${c.what}: ${c.detail}`);
   if (c.ok === false && c.fix) console.log(`    fix: ${c.fix}`);

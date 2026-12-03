@@ -3,7 +3,7 @@
 // so a run's report reads both loops alike.
 import type { TracedTool, TurnTracer } from "../../tracing.ts";
 import { apiEquivalentUsd, type UsageRecord } from "../../usage.ts";
-import type { SessionConfig } from "../sdk-session.ts";
+import type { SessionConfig } from "../turn-session.ts";
 import type { ReadResponse } from "./stream.ts";
 
 interface Call {

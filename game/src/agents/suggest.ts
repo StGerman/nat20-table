@@ -8,7 +8,8 @@ import type { Handle } from "@nat20-table/engine-client";
 import { UsageLimitReached } from "../errors.ts";
 import type { Language } from "./language.ts";
 import { promptCard } from "./player.ts";
-import { AgentSession, type ModelChoice, type SessionConfig, type TurnSession } from "./sdk-session.ts";
+import { type ModelChoice, type SessionConfig, type TurnSession } from "./turn-session.ts";
+import { noSession } from "./turn-session.ts";
 import type { UsageLog } from "../usage.ts";
 
 /** A suggestion call that runs longer gives up silently (§7.1). */
@@ -21,7 +22,7 @@ export const SUGGESTIONS = 3;
 export const SUGGESTION_MAX = 60;
 
 /** The default model and effort (§7.1): Haiku at low effort. */
-export const SUGGEST_CHOICE: ModelChoice = { model: "claude-haiku-5-5", effort: "low" };
+export const SUGGEST_CHOICE: ModelChoice = { model: "gpt-6.1-terra", effort: "low" };
 
 export interface SuggesterConfig {
   /** The human's character. */
@@ -34,7 +35,7 @@ export interface SuggesterConfig {
   usage?: UsageLog;
   /** The call's limit; `SUGGEST_TIMEOUT_MS` by default. */
   timeoutMs?: number;
-  /** Opens a session; `AgentSession` by default. Tests pass a stand-in, so no model is called. */
+  /** Opens the seat's session: a `ResponsesSession` over the run's transport (AGT-149), or a stand-in in tests. */
   open?: (config: SessionConfig) => TurnSession;
 }
 
@@ -89,7 +90,7 @@ export class Suggester {
    * call timed out, was cancelled or failed. A plan limit still stops the run, as for every agent.
    */
   async suggest(briefing: string): Promise<string[] | undefined> {
-    this.session ??= (this.config.open ?? ((c) => new AgentSession(c)))(this.sessionConfig());
+    this.session ??= (this.config.open ?? noSession)(this.sessionConfig());
     const session = this.session;
     try {
       const result = await session.turn(briefing, "suggest");

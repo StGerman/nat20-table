@@ -10,13 +10,14 @@ import { hasNumber } from "../table/guards.ts";
 import type { UsageLog } from "../usage.ts";
 import type { Language } from "./language.ts";
 import { promptCard } from "./player.ts";
-import { AgentSession, type ModelChoice, type SessionConfig, type TurnSession } from "./sdk-session.ts";
+import { type ModelChoice, type SessionConfig, type TurnSession } from "./turn-session.ts";
+import { noSession } from "./turn-session.ts";
 
 /** A call that runs longer gives up silently, and the authored line stays (§6.3). */
 export const DESCRIBE_TIMEOUT_MS = 5_000;
 
 /** The default model and effort (§6.3): Haiku at low effort. */
-export const DESCRIBE_CHOICE: ModelChoice = { model: "claude-haiku-5-5", effort: "low" };
+export const DESCRIBE_CHOICE: ModelChoice = { model: "gpt-6.1-terra", effort: "low" };
 
 /** A reworded line may be at most this many times its source's length (rule N10). */
 export const DESCRIBE_STRETCH = 1.5;
@@ -30,7 +31,7 @@ export interface DescriberConfig {
   choice?: ModelChoice;
   usage?: UsageLog;
   timeoutMs?: number;
-  /** Opens a session; `AgentSession` by default. Tests pass a stand-in, so no model is called. */
+  /** Opens the seat's session: a `ResponsesSession` over the run's transport (AGT-149), or a stand-in in tests. */
   open?: (config: SessionConfig) => TurnSession;
 }
 
@@ -191,7 +192,7 @@ export class Describer {
     }
     let session: TurnSession | undefined;
     try {
-      this.session ??= (this.config.open ?? ((c) => new AgentSession(c)))(this.sessionConfig());
+      this.session ??= (this.config.open ?? noSession)(this.sessionConfig());
       session = this.session;
       const result = await session.turn(authored, "describe");
       const line = result.final.trim();

@@ -993,7 +993,7 @@ test("the plan's usage limit stops the run cleanly and says so", async () => {
     players: { torva: {}, maren: {}, ilsa: { combat: async () => Promise.reject(new UsageLimitReached(undefined)) } },
     dm: fightAtOnce,
   });
-  assert.equal(report.ended, "The Claude plan's usage limit was reached.");
+  assert.equal(report.ended, "The ChatGPT plan's usage limit was reached.");
   assert.deepEqual(seat.shown.at(-1), { kind: "end", text: report.ended });
   assert.ok(runLines(t, "system").includes(`run ended: ${report.ended}`));
   assert.equal(report.stop, "usage_limit");
@@ -1010,7 +1010,7 @@ test("an expired Claude login stops the run cleanly, names the fix, and counts n
     dm: fightAtOnce,
   });
   assert.equal(report.stop, "login");
-  assert.match(report.ended, /login expired or is missing \(OAuth session expired\)\. Run `claude`/);
+  assert.match(report.ended, /sign-in expired or is missing \(OAuth session expired\)\. Sign in again in Fine Print/);
   assert.deepEqual(seat.shown.at(-1), { kind: "end", text: report.ended });
 });
 

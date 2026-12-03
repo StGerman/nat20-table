@@ -1,7 +1,8 @@
 // The preflight (runbook Part 1, `npm run preflight`): it reports, never leaks, what the shell holds.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { checkBinary, engineBinary, engineEnv, prebuiltEngine, REPO } from "../src/paths.ts";
@@ -19,6 +20,20 @@ test("the preflight fails on an API key in the shell, says how to fix it, and ne
   assert.doesNotMatch(run.stdout + run.stderr, new RegExp(key));
 });
 
+
+test("the preflight fails on a broken ChatGPT sign-in file, says how to fix it, and never prints a token", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "nat20-preflight-"));
+  const file = path.join(dir, "chatgpt.json");
+  writeFileSync(file, "eyJsecret-access-token-not-json");
+  const run = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", path.join(REPO, "game/src/play/preflight.ts")], {
+    // The engine named, so the preflight doesn't build it here.
+    env: { ...process.env, NAT20_CHATGPT_TOKEN_FILE: file, NAT20_API_SERVER: engineBinary() },
+    encoding: "utf8",
+  });
+  assert.equal(run.status, 1, run.stdout);
+  assert.match(run.stdout, /✗ ChatGPT sign-in for runs on this Mac: .*is not a JSON sign-in\n {4}fix: point NAT20_CHATGPT_TOKEN_FILE/);
+  assert.doesNotMatch(run.stdout + run.stderr, /eyJsecret|secret-access-token/, "never the file's start, which can be a token");
+});
 test("the preflight loads with no package installed: it imports Node built-ins and our own such modules only", () => {
   const seen = new Set<string>();
   const visit = (file: string) => {

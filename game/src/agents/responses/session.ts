@@ -4,7 +4,7 @@
 // decides where the call is made (the player's device, this Mac, or a script).
 import { TurnCancelled, TurnTimeout, UsageLimitReached } from "../../errors.ts";
 import type { UsageRecord } from "../../usage.ts";
-import { turnTracer, type SessionConfig, type TurnResult, type TurnSession } from "../sdk-session.ts";
+import { turnTracer, type SessionConfig, type TurnResult, type TurnSession } from "../turn-session.ts";
 import { TurnClock } from "./clock.ts";
 import { errorOf, RETRY_DELAYS_MS, retryable } from "./errors.ts";
 import { forHistory, isFunctionCall, textOf, type FunctionCallItem } from "./items.ts";
@@ -163,7 +163,7 @@ export class ResponsesSession implements TurnSession {
         turn.addCall(started, response, turnTracer() !== undefined);
         return response;
       }
-      if (!retryable(response.end) || attempt >= RETRY_DELAYS_MS.length) throw errorOf(this.config.agent, response.end);
+      if (!retryable(response.end) || attempt >= RETRY_DELAYS_MS.length) throw errorOf(this.config.agent, response.end, this.config.transport.signInFix);
       await sleep(RETRY_DELAYS_MS[attempt]!);
       if (signal.aborted) throw signal.reason;
     }

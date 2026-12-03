@@ -11,7 +11,7 @@ import { z } from "zod";
 import { DirectTransport } from "../src/agents/responses/direct.ts";
 import { ResponsesSession, type ResponsesConfig } from "../src/agents/responses/session.ts";
 import { FakeTransport, RESTART, type ResponsesTransport, type ScriptedAnswer } from "../src/agents/responses/transport.ts";
-import { reply, seatTool, type SessionConfig } from "../src/agents/sdk-session.ts";
+import { reply, seatTool, type SessionConfig } from "../src/agents/turn-session.ts";
 import { ConnectionLost, LoginExpired, PlanNotEligible, TurnCancelled, TurnTimeout, UsageLimitReached } from "../src/errors.ts";
 import { answer, fakeServer, refusals, response } from "./responses-events.ts";
 

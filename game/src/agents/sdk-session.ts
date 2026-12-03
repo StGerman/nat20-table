@@ -9,8 +9,6 @@ import path from "node:path";
 import {
   createSdkMcpServer,
   query,
-  tool,
-  type EffortLevel,
   type Options,
   type Query,
   type SDKMessage,
@@ -18,109 +16,50 @@ import {
   type SDKUserMessage,
   type SdkMcpToolDefinition,
 } from "@anthropic-ai/claude-agent-sdk";
-import type { z, ZodRawShape } from "zod";
 import { ConnectionLost, LOGIN_FAILURE, LoginExpired, TurnCancelled, TurnTimeout, UsageLimitReached } from "../errors.ts";
 import { agentEnv } from "./env.ts";
-import type { Role, TracedTool, TurnTracer } from "../tracing.ts";
-import { apiEquivalentUsd, type UsageLog, type UsageRecord } from "../usage.ts";
+import type { TracedTool } from "../tracing.ts";
+import {
+  reply,
+  seatTool,
+  setTurnTracer,
+  turnTracer,
+  type CallToolResult,
+  type Effort,
+  type ModelChoice,
+  type SeatTool,
+  type SessionConfig,
+  type TurnResult,
+  type TurnSession,
+} from "./turn-session.ts";
+import { apiEquivalentUsd, type UsageRecord } from "../usage.ts";
 
 export { ConnectionLost, LoginExpired, TurnCancelled, TurnTimeout, UsageLimitReached };
 
 /** The MCP server name every seat's tools live under; the model sees `mcp__table__<tool>`. */
 export const TOOL_SERVER = "table";
 
-/** Where every session's turns are traced (AGT-16): set only by a run command, so tests never trace. */
-let tracer: TurnTracer | undefined;
-
-/** The tracer a run command set, if any: `ResponsesSession` sends its turns there too. */
-export function turnTracer(): TurnTracer | undefined {
-  return tracer;
-}
-
-/** Sets the tracer the sessions opened from now on send their turns to; `undefined` turns it off. */
-export function setTurnTracer(next: TurnTracer | undefined): void {
-  tracer = next;
-}
-
-/** A model and effort for one agent. Config, not code (decision 0032). */
-export interface ModelChoice {
-  model: string;
-  effort: EffortLevel;
-}
-
-/** A tool of one seat's MCP server. Tools with different input shapes share one list. */
-export type SeatTool = SdkMcpToolDefinition<any>;
+export { reply, seatTool, setTurnTracer, turnTracer };
+export type { CallToolResult, Effort, ModelChoice, SeatTool, SessionConfig, TurnResult, TurnSession };
 
 /**
- * Defines a seat tool. The SDK's `tool()` types each tool by its own input shape, which a shared
- * list can't hold under strict function types, so the definition is widened here, once.
+ * The Claude loop's own settings, beside the shared ones: only the narration judge runs on it
+ * (decision 0091); no seat at the table does (decision 0108).
  */
-export function seatTool<Shape extends ZodRawShape>(
-  name: string,
-  description: string,
-  input: Shape,
-  handler: (args: z.infer<z.ZodObject<Shape>>) => Promise<CallToolResult>,
-): SeatTool {
-  return tool(name, description, input, handler as never) as unknown as SeatTool;
-}
-
-/**
- * A tool's answer: text for the model, flagged as an error when the call was refused. `_meta.settles_as`
- * names the tool a call counts as for `settleOn` (M10 S3: a `submit_decision` that also ended the turn
- * settles as `end_turn`).
- */
-export type CallToolResult = { content: Array<{ type: "text"; text: string }>; isError?: boolean; _meta?: { settles_as?: string } };
-
-/** A text answer for a tool call. */
-export function reply(text: string, isError = false): CallToolResult {
-  return isError ? { content: [{ type: "text", text }], isError } : { content: [{ type: "text", text }] };
-}
-
-export interface SessionConfig {
-  /** The seat: `dm` or a character handle. */
-  agent: string;
-  /** What the seat is, for a trace's name (AGT-16): the seat's own name goes in as a value. */
-  role?: Role;
-  choice: ModelChoice;
-  systemPrompt: string;
-  tools: SeatTool[];
-  /** Local plugin folders whose skills this session may load (D10: the DM's craft guidance). */
+export interface AgentConfig extends SessionConfig {
+  /** Local plugin folders whose skills this session may load. */
   plugins?: string[];
   /** Skills to enable from those plugins, by name. */
   skills?: string[];
   /** The working directory; an empty temporary one when omitted, so no file is in reach. */
   cwd?: string;
-  /** Where usage records go. */
-  usage?: UsageLog;
-  /** A turn that runs longer is interrupted and fails with `TurnTimeout` (spec §6). */
-  turnTimeoutMs?: number;
-  /** A longer or shorter limit for turns of some purposes, in place of `turnTimeoutMs`. */
-  turnTimeoutsMs?: Partial<Record<string, number>>;
-  /**
-   * Per wake purpose, the tools whose successful call ends the turn for the caller (M10 S2,
-   * decision 0053): `turn()` resolves at once, and the SDK turn drains in the background, its
-   * closing call never counted as a timeout. The usage record is written when the drain ends,
-   * with every token.
-   */
-  settleOn?: Partial<Record<string, readonly string[]>>;
-  /**
-   * Told each growing fragment of a seat tool's input while the model writes it (M10 S4): the
-   * tool's name and its input JSON so far, not yet valid. Turns on the SDK's partial messages;
-   * nothing it hears is recorded.
-   */
-  onPartial?: (tool: string, json: string) => void;
-  /**
-   * Per wake purpose, the tools whose successful call also ends the model's loop with no further call
-   * (AGT-137, AGT-149): only `ResponsesSession` reads it; the Claude loop always asks once more.
-   */
-  stopOn?: Partial<Record<string, readonly string[]>>;
   /** The SDK's `query`; a test passes a scripted stand-in, so no model is called. */
   query?: typeof query;
 }
 
 /** The SDK options for a seat. Kept separate so a test can check the isolation without a model. */
-export function sessionOptions(config: SessionConfig, cwd: string): Options {
-  const server = createSdkMcpServer({ name: TOOL_SERVER, version: "1.0.0", tools: config.tools });
+export function sessionOptions(config: AgentConfig, cwd: string): Options {
+  const server = createSdkMcpServer({ name: TOOL_SERVER, version: "1.0.0", tools: config.tools as Array<SdkMcpToolDefinition<any>> });
   const skills = config.skills ?? [];
   return {
     model: config.choice.model,
@@ -149,25 +88,6 @@ export function sessionOptions(config: SessionConfig, cwd: string): Options {
     env: agentEnv(process.env),
     ...(config.onPartial ? { includePartialMessages: true } : {}),
   };
-}
-
-/** What an agent needs from a session: `AgentSession`, or a stand-in in tests. */
-export interface TurnSession {
-  turn(message: string, purpose: string): Promise<TurnResult>;
-  close(): Promise<void>;
-  /** A timed-out turn's result is still to come, so a tool call now is that turn's (`AgentSession`). */
-  readonly settling?: boolean;
-  /** Interrupts the turn in flight, if any, which fails with `TurnCancelled` (AGT-34). */
-  cancel?(): void;
-}
-
-/** What a turn produced. */
-export interface TurnResult {
-  /** Everything the agent wrote in the turn, between tool calls included. */
-  text: string;
-  /** Its last message alone: the answer a declaration or a summary asks for. */
-  final: string;
-  usage: UsageRecord;
 }
 
 interface PendingTurn {
@@ -247,7 +167,7 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
 }
 
 export class AgentSession {
-  readonly config: SessionConfig;
+  readonly config: AgentConfig;
   private readonly inbox = new Inbox();
   private readonly query: Query;
   private readonly pump: Promise<void>;
@@ -281,7 +201,7 @@ export class AgentSession {
     return this.stale > 0 || this.draining !== undefined;
   }
 
-  constructor(config: SessionConfig) {
+  constructor(config: AgentConfig) {
     this.config = config;
     const cwd = config.cwd ?? mkdtempSync(path.join(tmpdir(), `nat20-${config.agent}-`));
     this.tools = config.tools.map((tool) => this.timed(tool));
@@ -422,7 +342,7 @@ export class AgentSession {
             call.toolMs += now - started;
             call.toolsDone = now;
           }
-          if (turn && tracer) {
+          if (turn && turnTracer()) {
             const output = answer ? answer.content.map((c) => c.text).join("\n") : "the tool threw";
             turn.toolCalls.push({ name: tool.name, call: requestedBy, started: epoch(started), ended: epoch(performance.now()), input: args, output, refused: !answer || answer.isError === true });
           }
@@ -474,7 +394,7 @@ export class AgentSession {
       }
       case "rate_limit_event":
         if (message.rate_limit_info.status === "rejected") {
-          this.fail(new UsageLimitReached(message.rate_limit_info.resetsAt));
+          this.fail(new UsageLimitReached(message.rate_limit_info.resetsAt, "Claude"));
         }
         return;
       case "assistant": {
@@ -497,7 +417,7 @@ export class AgentSession {
           turn.timeline.push(call);
         }
         call.ended = now;
-        if (tracer) call.content.push(...api.content);
+        if (turnTracer()) call.content.push(...api.content);
         for (const block of api.content) {
           if (block.type === "text") turn.texts.push(block.text);
           if (block.type === "tool_use") {
@@ -529,7 +449,7 @@ export class AgentSession {
           // login), or its error list for any other result.
           const why = (message.subtype === "success" ? message.result : message.errors.join("; ")).trim();
           this.settle(
-            LOGIN_FAILURE.test(why) ? new LoginExpired(why) : new Error(`${this.config.agent}: turn failed (${message.subtype}${why ? `: ${why}` : ""})`),
+            LOGIN_FAILURE.test(why) ? new LoginExpired(why, "Run `claude` in a terminal to sign in again, then run again.") : new Error(`${this.config.agent}: turn failed (${message.subtype}${why ? `: ${why}` : ""})`),
           );
           return;
         }
@@ -559,7 +479,7 @@ export class AgentSession {
    * After the caller has its answer: tracing never adds to a turn's time.
    */
   private trace(turn: PendingTurn, usage: UsageRecord, final?: string): void {
-    const sink = tracer;
+    const sink = turnTracer();
     if (!sink) return;
     const first = usage.calls?.[0]?.first_token_ms;
     setImmediate(() => sink.turn({

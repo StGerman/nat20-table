@@ -30,6 +30,8 @@ export interface ResponsesTransport {
    * Returns the unsubscribe. A transport that never holds leaves it out.
    */
   watch?(listener: (held: boolean) => void): () => void;
+  /** What to do when the sign-in is refused, if not the phone's (the default): `DirectTransport`'s token file. */
+  readonly signInFix?: string;
 }
 
 /** One scripted answer: its SSE payloads, and how the call ends (200 by default). */

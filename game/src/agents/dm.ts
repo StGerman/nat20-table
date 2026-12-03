@@ -18,7 +18,8 @@ import type { DmAgent, DmWake, ToolOutcome } from "../table/types.ts";
 import type { UsageLog } from "../usage.ts";
 import { dmLanguage, type Language } from "./language.ts";
 import { previewFor } from "./preview.ts";
-import { AgentSession, reply, seatTool, type CallToolResult, type ModelChoice, type SeatTool, type SessionConfig, type TurnSession } from "./sdk-session.ts";
+import { reply, seatTool, type CallToolResult, type ModelChoice, type SeatTool, type SessionConfig, type TurnSession } from "./turn-session.ts";
+import { noSession } from "./turn-session.ts";
 
 /** A DM turn that runs longer falls back to the engine lines alone (spec §6). */
 export const DM_TURN_TIMEOUT_MS = 12_000;
@@ -66,15 +67,6 @@ export const DM_CARD_WORDS_TIMEOUT_MS = 30_000;
 
 /** The DM's craft guidance (D10): our own text, one skill per file, for the DM session only. */
 export const CRAFT_PLUGIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../dm-craft");
-
-/** The craft plugin's name, as its `plugin.json` gives it: skills are named `<plugin>:<skill>`. */
-const CRAFT_NAME = "nat20-dm-craft";
-
-/**
- * How the craft guidance reaches the DM: in its system prompt, or as skills the SDK loads from our
- * plugin folder (D10: skills once the step 1 spike shows they load with no setting sources).
- */
-export type CraftMode = "prompt" | "skills";
 
 /** Each skill's own ability (SRD 5.2.1, Skills), so the DM names only the skill. */
 const SKILL_ABILITY: Record<Skill, Ability> = {
@@ -149,7 +141,7 @@ export type Voice = (typeof VOICES)[number];
 /** The line a Fireside run adds to the prompt; a Plain run's prompt is byte for byte without it. */
 export const FIRESIDE_LINE = "This run asks for the Fireside voice.";
 
-export function dmPrompt(pack: PackText, human: Handle | undefined, players: Handle[], craft: CraftMode, language: Language = "en", voice: Voice = "plain"): string {
+export function dmPrompt(pack: PackText, human: Handle | undefined, players: Handle[], language: Language = "en", voice: Voice = "plain"): string {
   const party = [...(human ? [human] : []), ...players];
   // A table with no human (M7 spec §4.2, AGT-40): every character is an AI player, nobody is asked
   // anything, and a surrender is the DM's call.
@@ -173,15 +165,8 @@ export function dmPrompt(pack: PackText, human: Handle | undefined, players: Han
     ? `- Surrender: while get_state shows a surrender is available, the human decides whether to accept it. Narrate the foes begging for their lives, then call offer_surrender with the handles get_state lists as surrendering; never ask about it with ask_human. The table asks the human at once, and nothing happens in the fight before the answer: accepted, the fight ends and you narrate it; refused, you hear so and narrate the fight going on. The AI players may speak to it, but only ${human} decides. When ${human} is down, you decide: end_combat with surrender, or fight on.`
     : "- Surrender: while get_state shows a surrender is available, you decide, as no human sits at this table: narrate the foes begging for their lives, then end_combat with surrender to accept it, or narrate the fight going on. The AI players may speak to it.";
   const skills = craftSkills();
-  const guidance =
-    craft === "prompt"
-      ? ["## DM craft", "", ...skills.flatMap((s) => [`### ${s.name}`, "", s.body, ""])]
-      : [
-          "## DM craft",
-          "",
-          `Your craft skills hold how to run the table well: ${skills.map((s) => `${CRAFT_NAME}:${s.name} (${s.description})`).join("; ")}. Load the one a situation needs, once per scene.`,
-          "",
-        ];
+  // The craft guidance (D10) sits in the system prompt, where it stays cached with the rest.
+  const guidance = ["## DM craft", "", ...skills.flatMap((s) => [`### ${s.name}`, "", s.body, ""])];
   const creatures = pack.adventure.stat_blocks ?? [];
   const improvised = creatures.length === 0
     ? "there is no fight with anyone the scene doesn't hold. "
@@ -240,8 +225,6 @@ export interface ModelDmConfig {
   /** The AI players' characters. */
   players: Handle[];
   choice: ModelChoice;
-  /** Default `prompt` (D10). */
-  craft?: CraftMode;
   /** What the table hears from the DM is written in; default `en` (decision 0038). */
   language?: Language;
   /** The narration voice; default `plain` (AGT-102). */
@@ -249,7 +232,7 @@ export interface ModelDmConfig {
   usage?: UsageLog;
   /** Every wake's limit. Default `DM_TURN_TIMEOUT_MS`, and `DM_LONG_WAKE_TIMEOUT_MS` for the long wakes. */
   turnTimeoutMs?: number;
-  /** Opens a session; `AgentSession` by default. Tests pass one that calls the tools as a model would. */
+  /** Opens the seat's session: a `ResponsesSession` over the run's transport (AGT-149), or a stand-in in tests. */
   open?: (config: SessionConfig) => TurnSession;
   /**
    * Shows the human's seat the narration as it is written (M10 S4, AGT-66): complete sentences of
@@ -330,7 +313,7 @@ export class ModelDm implements DmAgent {
 
   constructor(config: ModelDmConfig) {
     this.config = config;
-    const prompt = dmPrompt(config.pack, config.human, config.players, config.craft ?? "prompt", config.language, config.voice);
+    const prompt = dmPrompt(config.pack, config.human, config.players, config.language, config.voice);
     this.systemPrompt = config.livingWorld ? `${prompt.replace(SCENES_LINE, ROAD_SCENES_LINE)}\n\n${DM_ROAD_PROMPT}\n\n${storySpacePrompt(config.human)}` : prompt;
     this.seatTools = this.defineTools();
   }
@@ -373,14 +356,12 @@ export class ModelDm implements DmAgent {
 
   /** What each of its sessions is opened with; the run command's dry run prints it. */
   sessionConfig(): SessionConfig {
-    const craft = this.config.craft ?? "prompt";
     return {
       agent: "dm",
       role: "dm",
       choice: this.config.choice,
       systemPrompt: this.systemPrompt,
       tools: this.seatTools,
-      ...(craft === "skills" ? { plugins: [CRAFT_PLUGIN], skills: craftSkills().map((s) => `${CRAFT_NAME}:${s.name}`) } : {}),
       usage: this.config.usage,
       settleOn: DM_SETTLE_ON,
       stopOn: DM_STOP_ON,
@@ -411,7 +392,7 @@ export class ModelDm implements DmAgent {
   }
 
   private openSession(): TurnSession {
-    return (this.config.open ?? ((c) => new AgentSession(c)))(this.sessionConfig());
+    return (this.config.open ?? noSession)(this.sessionConfig());
   }
 
   /** A new session's first lines: the scene as it stands, the story so far, and its memory. */

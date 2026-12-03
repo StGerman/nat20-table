@@ -20,8 +20,8 @@ export function retryable(end: CallEnd): boolean {
 }
 
 /** The error a turn fails with when its call ended so and is not tried again. */
-export function errorOf(agent: string, end: CallEnd): Error {
-  if (end.status === 401) return new LoginExpired(`ChatGPT answered 401${end.code ? ` ${end.code}` : ""}`);
+export function errorOf(agent: string, end: CallEnd, signInFix?: string): Error {
+  if (end.status === 401) return new LoginExpired(`ChatGPT answered 401${end.code ? ` ${end.code}` : ""}`, signInFix);
   if (end.code === "subscription_sharing_usage_limit_exceeded") return new UsageLimitReached(undefined);
   if (end.code === "subscription_sharing_user_not_eligible") return new PlanNotEligible();
   if (end.status === 0 || end.status === 429 || end.status >= 500) return new ConnectionLost(`${agent}: no answer from the model (${end.status || "no connection"})`);
