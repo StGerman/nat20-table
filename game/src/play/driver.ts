@@ -72,7 +72,8 @@ import { resolveSettings, SettingError, type SettingName, type Settings } from "
 import { setTurnTracer, type Effort } from "../agents/turn-session.ts";
 import { directFromEnv, responsesModel, sessionOpener } from "../agents/responses/open.ts";
 import { RelayHub, type RelayState } from "../relay-wire/hub.ts";
-import { tracerFromEnv } from "../tracing.ts";
+import { promptsFromEnv, tracerFromEnv } from "../tracing.ts";
+import { promptsLine, type Prompt } from "../agents/prompts.ts";
 import { uploadStage } from "./upload.ts";
 import { AUDIT_JSON, verdictBlock, writeVerdict } from "./verdict.ts";
 
@@ -237,6 +238,16 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   if (flags["replay-journey"] && !again) {
     console.error(`--roster ${flags.roster}: this party has no journey to play again yet.`);
     process.exit(2);
+  }
+  // The prompts (AGT-152): the files, or a bench's Langfuse label; read before anything starts.
+  let prompts: Prompt[] = [];
+  if (flags.dm === "model" || flags.players === "model") {
+    try {
+      prompts = await promptsFromEnv();
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(2);
+    }
   }
   let partyChoice: "continue" | "new" | "again" = saved && !flags["new-party"] ? (flags["replay-journey"] ? "again" : "continue") : "new";
 
@@ -659,6 +670,7 @@ Ctrl+C here stops the run after the decision in flight.`);
     ...(run?.suggestions ? [`- ${suggestionLine(run.suggestions)}`] : []),
     ...(record.roster ? [`- ${rosterReport(record.roster)}`] : []),
     ...(tracer ? [`- Tracing: on, Langfuse session ${record.run_id}`] : []),
+    ...(prompts.length > 0 ? [`- ${promptsLine(prompts)}`] : []),
     ...reportSections({ run, failure, transcript: transcript.records, usage: usage.records, endState: end, audit: checked }),
     ...wordReport(runDir, sessionLog),
     ...exitReport(record, sessionLog, transcript.records, usage.records),

@@ -4,9 +4,6 @@
 // class, and it has no tool but these. One
 // session per scene: at a scene change it closes the session, and the next one starts from its
 // sheet, its own notes and the summaries it wrote, so its context stays bounded by one scene.
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Handle } from "@nat20-table/engine-client";
 import { z } from "zod";
 import { NOTE_KINDS, type NoteKind } from "../table/state.ts";
@@ -15,6 +12,7 @@ import type { PlayerAgent, PlayerWake, ToolOutcome } from "../table/types.ts";
 import type { UsageLog } from "../usage.ts";
 import { TurnCancelled, TurnTimeout, UsageLimitReached } from "../errors.ts";
 import { playerLanguage, type Language } from "./language.ts";
+import { partNames, promptPart } from "./prompts.ts";
 import { reply, seatTool, type CallToolResult, type ModelChoice, type SeatTool, type SessionConfig, type TurnSession } from "./turn-session.ts";
 import { noSession } from "./turn-session.ts";
 
@@ -35,22 +33,19 @@ const PLAYER_LONG_WAKES: PlayerWake[] = ["combat_turn", "granted"];
 export const PLAYER_SETTLE_ON: Partial<Record<PlayerWake, readonly string[]>> = { combat_turn: ["end_turn"] };
 
 /**
- * The players' rules primer (AGT-52): the 2024 rules a player needs at this table, and one block per
- * class, in our own words from SRD 5.2.1 and kept to what the engine does.
- */
-const PRIMER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "primer");
-
-/**
- * The rules primer for a character of `characterClass` (`fighter`): the common rules, then its class
- * block. A class with no block throws, so no player sits down without its class's rules.
+ * The rules primer for a character of `characterClass` (`fighter`) (AGT-52): the common rules, then
+ * its class block, from the `player` prompt (AGT-152). A class with no block throws, so no player
+ * sits down without its class's rules.
  */
 export function rulesPrimer(characterClass: string): string {
-  const block = path.join(PRIMER, `${characterClass}.md`);
-  if (!/^[a-z_]+$/.test(characterClass) || !existsSync(block)) {
-    throw new Error(`no rules primer block for class ${JSON.stringify(characterClass)}: add game/src/agents/primer/<class>.md`);
+  if (!/^[a-z_]+$/.test(characterClass) || NOT_CLASS.has(characterClass) || !partNames("player").includes(characterClass)) {
+    throw new Error(`no rules primer block for class ${JSON.stringify(characterClass)}: add a "# ${characterClass}" part to game/prompts/player.md`);
   }
-  return `${readFileSync(path.join(PRIMER, "rules.md"), "utf8").trim()}\n\n${readFileSync(block, "utf8").trim()}`;
+  return `${promptPart("player", "rules")}\n\n${promptPart("player", characterClass)}`;
 }
+
+/** The parts of the `player` prompt that are not a class block. */
+const NOT_CLASS = new Set(["rules", "character", "team", "model"]);
 
 /** How much of its notes a new session is seeded with; older notes live on in the summaries. */
 const NOTES_BUDGET = 2_000;
@@ -115,6 +110,8 @@ export function playerPrompt(handle: Handle, fullCard: string, characterClass: s
   const name = cardName(handle, fullCard);
   const russianVoice = RUSSIAN_VOICE.exec(fullCard)?.[1].trim();
   const card = promptCard(fullCard);
+  // The lines the model at the table needs (AGT-152), tried in Langfuse first; empty adds nothing.
+  const model = promptPart("player", "model");
   // A table with no human has only AI players, and a round starts from the DM (M7 spec §4.2, AGT-40).
   const others = human ? "A human and other AI players play the other characters." : "Other AI players play the other characters.";
   const after = human ? "after the human's character acted" : "after the DM narrated";
@@ -139,27 +136,9 @@ Who ${name} is, from your personality card:
 
 ${card.trim()}
 
-- ${name}'s temperament shapes what ${name} says and risks. Play it fully, but never throw ${name}'s life, or a companion's, away for a moment of drama.
-- Personality first, and the party still holds. ${name} meets a plan, a rest or a companion in danger in ${name}'s own way: eagerly, grudgingly, for a price, or with a sneer. However selfish or cold ${name} is, you as the player find ${name}'s own reason to stick with the party (their own skin, a share, a debt, pride, a grudge against the foe): temperament shapes how ${name} goes along, never whether the party holds together.
-- What your card says ${name} does or teases is how ${name} is, not a line to deliver: let it show in what ${name} does when the moment calls for it, and leave it when it is already on the table, in your words, a companion's or the DM's. The same goes for a word or phrase your card gives ${name}: it is a habit, not an opener, and most lines go without it.
+${promptPart("player", "character", { name })}
 
-## Play as a team
-
-The party survives together or not at all. Decide together, in the table talk you already have:
-- Before the party heads into the unknown, propose what to do, or agree with or question someone else's plan. Say in plain words what ${name} can still do ("I've no prayers left", "I can mend one more wound").
-- When you are hurt or spent, say so and ask for a rest before going on. If a companion asks, back them unless something presses.
-- Spend limited powers when they turn a fight, and keep something back when you can: you never know what comes next.
-- In a fight, call it: name the foe you go for, call for help, call the retreat. Join the foe your companions are hitting until it falls.
-- A fallen companion comes first: get them up if you can.
-- Don't fight alone in the open: stay where companions can help you and fewer foes can reach you, and fall back together when the fight turns.
-- Argue in character if you disagree, then go with what the party decides.
-- When the party agrees on something (a plan, a rule, who does what), write it down with note as a plan, and follow it later, also in a new scene. If it goes against what ${name} believes or would never do, ${name} comes first: say so aloud, in character, and don't just ignore it.
-
-Read the moment, and let ${name}'s mood follow it:
-- Talk, a village, a meal, a road in daylight: nothing threatens the party, so ${name} is at ease, curious and fully in character. Leave falling, lifting the fallen and weapons at the ready for a fight, or for a real sign of danger you were told about.
-- Stay in the scene you are in. While its people are still talking, listen and answer them; don't set off for the next place until the party has decided to go.
-- React to what happens in front of ${name}, including what the other characters say and do: a rude word to a villager, a joke, a strange request. ${name} may laugh, wince, step in, apologise for a companion or keep out of it, as ${name} would.
-- When a fight starts or a real threat shows, the mood changes at once: then the rules above about fighting together apply.
+${promptPart("player", "team", { name })}${model ? `\n\n${model}` : ""}
 
 ## How this table works
 
