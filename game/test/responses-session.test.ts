@@ -214,6 +214,21 @@ test("DirectTransport refreshes a token past its expiry before the call, since t
   assert.match(readFileSync(file, "utf8"), /"refresh_token":"R2"/);
 });
 
+test("an expired token whose refresh fails stops the turn as a sign-in and is never sent", async () => {
+  const jwt = (exp: number) => `h.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.s`;
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "nat20-token-")), "chatgpt.json");
+  writeFileSync(file, JSON.stringify({ access_token: jwt(Math.floor(Date.now() / 1000) - 10), refresh_token: "R1", client_id: "oaiapp_1" }));
+  let posts = 0;
+  const fake: typeof fetch = async (url) => {
+    if (String(url).includes("oauth/token")) return new Response("{}", { status: 400 });
+    posts += 1;
+    return new Response("{}", { status: 400 });
+  };
+  const transport = new DirectTransport({ file, url: "https://responses.test/v1/responses", fetch: fake });
+  await assert.rejects(session(transport).turn("a", "summary"), LoginExpired);
+  assert.equal(posts, 0, "the stale token is never sent");
+});
+
 test("a coded server error mid-stream and a rate limit that is not the plan's are tried again; an incomplete response is an answer", async () => {
   const failed = JSON.stringify({ type: "response.failed", response: { error: { code: "server_error", message: "boom" } } });
   const flaky = new FakeTransport((_b, n) => (n === 1 ? { events: [failed] } : n === 2 ? { events: [], status: 429, code: "rate_limit_exceeded" } : answer([{ text: "back" }])));

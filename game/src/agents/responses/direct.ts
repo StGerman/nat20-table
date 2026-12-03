@@ -28,6 +28,8 @@ export class DirectTransport implements ResponsesTransport {
   private readonly options: DirectOptions;
   private readonly fetch: typeof fetch;
   private refreshing: Promise<boolean> | undefined;
+  /** The access token the last refresh of this transport wrote. */
+  private issued: string | undefined;
 
   constructor(options: DirectOptions) {
     this.options = options;
@@ -39,9 +41,12 @@ export class DirectTransport implements ResponsesTransport {
     const done = new Promise<CallEnd>((resolve) => (finish = resolve));
     const self = this;
     async function* events(): AsyncGenerator<string> {
-      // A token past its expiry gets a 400, not a 401, from the API (bench 2026-12-03): refresh it first.
+      // A token past its expiry gets a 400, not a 401, from the API (bench 2026-12-03): refresh it
+      // first, and stop as a sign-in when that fails. A token this transport was just given is never
+      // refreshed again here, so a clock running ahead can't spend the refresh token on every call.
+      if (signal.aborted) throw signal.reason;
       const stale = self.read().access_token;
-      if (expired(stale)) await self.refresh(stale);
+      if (stale !== self.issued && expired(stale) && !(await self.refresh(stale))) return finish({ status: 401 });
       const sent = self.read().access_token;
       let response = await self.send(body, signal);
       // One refresh and one try again on a 401, as the device does (CON-35).
@@ -80,7 +85,8 @@ export class DirectTransport implements ResponsesTransport {
   }
 
   /**
-   * Refreshes the token file's access token after a 401 on `rejected`; false when it cannot. Every
+   * Refreshes the token file's access token when `rejected` got a 401 or is past its expiry; false
+   * when it cannot. Every
    * agent shares one transport, so a 401 that several calls get at once spends the rotating refresh
    * token once: the others wait on the same refresh, and one that comes after it finds a new token.
    */
@@ -91,6 +97,15 @@ export class DirectTransport implements ResponsesTransport {
   }
 
   private async refreshOnce(): Promise<boolean> {
+    try {
+      return await this.refreshFile();
+    } catch {
+      // An unreadable or unwritable token file is a sign-in that can't be refreshed, never a hang.
+      return false;
+    }
+  }
+
+  private async refreshFile(): Promise<boolean> {
     const kept = this.read();
     if (!kept.refresh_token || !kept.client_id) return false;
     const form = new URLSearchParams({ grant_type: "refresh_token", client_id: kept.client_id, refresh_token: kept.refresh_token, resource: "https://api.openai.com/v1" });
@@ -99,6 +114,7 @@ export class DirectTransport implements ResponsesTransport {
     const grant = (await response.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string };
     if (!grant.access_token) return false;
     writeFileSync(this.options.file, JSON.stringify({ ...kept, access_token: grant.access_token, refresh_token: grant.refresh_token ?? kept.refresh_token }), { mode: 0o600 });
+    this.issued = grant.access_token;
     return true;
   }
 
