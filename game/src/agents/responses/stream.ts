@@ -15,7 +15,7 @@ export interface ReadResponse {
 }
 
 /** Told each growing fragment of a function call's arguments: the tool's name and the JSON so far. */
-export type OnPartial = (tool: string, json: string) => void;
+type OnPartial = (tool: string, json: string) => void;
 
 interface Reading {
   items: OutputItem[];

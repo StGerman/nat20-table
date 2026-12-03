@@ -7,9 +7,9 @@ import path from "node:path";
 import { EngineClient, type Command, type Event, type Response, type Roster, type Site, type Viewer } from "@nat20-table/engine-client";
 import { engineBinary, engineEnv } from "./paths.ts";
 
-export { engineBinary, REPO } from "./paths.ts";
+export { REPO } from "./paths.ts";
 
-export interface EngineStart {
+interface EngineStart {
   /** The scenario pack: its `scenes/` are the engine's scenes. */
   pack: string;
   /** Where the run's files go: `engine-log.jsonl`, `engine-stderr.log`, `session-log.jsonl`. */

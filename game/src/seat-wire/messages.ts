@@ -20,7 +20,7 @@ export const CLOSE_REPLACED = 4001;
 const COMMANDS = ["sheet", "where", "map", "options", "log", "usage", "pause", "suggest", "quit"] as const;
 
 /** What the human sends at an open ask: `PlayerIntent` (game/src/table/types.ts). */
-export const PlayerIntentSchema = z.discriminatedUnion("kind", [
+const PlayerIntentSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("text"),
     text: z.string().min(1).max(2000),

@@ -107,7 +107,7 @@ export function asTold(people: readonly Person[], told: (id: string) => boolean,
 }
 
 /** A piece of a story row: plain text, or a listed form of a person, underlined. */
-export interface NameSpan {
+interface NameSpan {
   text: string;
   person?: string;
 }
@@ -145,7 +145,7 @@ export function nameSpans(text: string, people: readonly Person[]): NameSpan[] {
 }
 
 /** The person card's words and the `/кто` lists', per language. */
-export interface PeopleWords {
+interface PeopleWords {
   /** The window's name for the people list (the terminal's `/кто`). */
   title: string;
   here: string;

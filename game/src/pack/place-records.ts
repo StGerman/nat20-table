@@ -58,7 +58,7 @@ const Plan = z.strictObject({
   theme: z.enum(["light", "dark"]),
 });
 
-export const PlaceRecord = z
+const PlaceRecord = z
   .strictObject({
     _comment: z.string().optional(),
     id,
@@ -73,7 +73,7 @@ export const PlaceRecord = z
     plans: z.array(Plan).default([]),
   })
   .describe("One place of a world (MAP-39).");
-export type PlaceRecord = z.infer<typeof PlaceRecord>;
+type PlaceRecord = z.infer<typeof PlaceRecord>;
 
 /** One place anchor a scene shows, as its skeleton entry lists it. */
 export const AnchorUsed = z
@@ -94,14 +94,14 @@ export const Spot = z.strictObject({
 export type Spot = z.infer<typeof Spot>;
 
 /** An anchor as the engine's scene file holds it. */
-export interface EngineAnchor {
+interface EngineAnchor {
   id: string;
   name: string;
   position_ft: { x_ft: number; y_ft: number; z_ft: number };
 }
 
 /** The world's place records, by id, with each file's problems; none for a world with no `places/`. */
-export function readPlaceRecords(worldDir: string): { places: Map<string, PlaceRecord>; problems: string[] } {
+function readPlaceRecords(worldDir: string): { places: Map<string, PlaceRecord>; problems: string[] } {
   const dir = path.join(worldDir, "places");
   const places = new Map<string, PlaceRecord>();
   const problems: string[] = [];
@@ -126,7 +126,7 @@ export function readPlaceRecords(worldDir: string): { places: Map<string, PlaceR
 }
 
 /** The scene's engine anchors: the place anchors it shows, in its order, then its own spots. */
-export function sceneAnchors(place: PlaceRecord, used: readonly AnchorUsed[], spots: readonly Spot[]): EngineAnchor[] {
+function sceneAnchors(place: PlaceRecord, used: readonly AnchorUsed[], spots: readonly Spot[]): EngineAnchor[] {
   const byId = new Map(place.anchors.map((a) => [a.id, a]));
   return [
     ...used.map((u) => {
@@ -139,7 +139,7 @@ export function sceneAnchors(place: PlaceRecord, used: readonly AnchorUsed[], sp
 }
 
 /** What is wrong with one place record against the world: its map place, its files, its doors. */
-export function placeProblems(place: PlaceRecord, worldDir: string, mapPlaces: ReadonlySet<string>, placeIds: ReadonlySet<string>, people: ReadonlySet<string>): string[] {
+function placeProblems(place: PlaceRecord, worldDir: string, mapPlaces: ReadonlySet<string>, placeIds: ReadonlySet<string>, people: ReadonlySet<string>): string[] {
   const problems: string[] = [];
   const at = `place ${place.id}`;
   if (place.in && !mapPlaces.has(place.in)) problems.push(`${at} lies in ${place.in}, which the map does not have`);
@@ -158,12 +158,12 @@ export function placeProblems(place: PlaceRecord, worldDir: string, mapPlaces: R
  * A scene file as JSON in the repo's layout (Python's `json.dumps(indent=4)`, the files' writer):
  * 4 spaces, and every whole number of feet written with `.0`.
  */
-export function sceneJson(scene: unknown): string {
+function sceneJson(scene: unknown): string {
   return JSON.stringify(scene, null, 4).replace(/("[a-z_]*_ft": )(-?\d+)(?=,?\n)/g, "$1$2.0") + "\n";
 }
 
 /** Writes `anchors` of one scene file from its place; true when the file changed. */
-export function writeSceneAnchors(sceneFile: string, anchors: EngineAnchor[]): boolean {
+function writeSceneAnchors(sceneFile: string, anchors: EngineAnchor[]): boolean {
   const before = readFileSync(sceneFile, "utf8");
   const scene = JSON.parse(before) as { anchors?: EngineAnchor[] };
   scene.anchors = anchors;
@@ -174,7 +174,7 @@ export function writeSceneAnchors(sceneFile: string, anchors: EngineAnchor[]): b
 }
 
 /** A skeleton scene's place links, as `adventure.ts` reads them. */
-export interface ScenePlace {
+interface ScenePlace {
   id: string;
   place?: string;
   anchors_used: AnchorUsed[];

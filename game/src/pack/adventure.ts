@@ -254,7 +254,7 @@ export type StatBlockEntry = z.infer<typeof StatBlock>;
 export const SCHEMA_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../schema/adventure.schema.json");
 
 /** The skeleton's JSON Schema. */
-export function adventureSchema(): Record<string, unknown> {
+function adventureSchema(): Record<string, unknown> {
   return {
     $comment: "Generated from game/src/pack/adventure.ts by `npm run pack:schema`. Do not edit by hand.",
     ...z.toJSONSchema(Adventure, { io: "input" }),

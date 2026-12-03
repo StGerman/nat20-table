@@ -38,7 +38,7 @@ export function handAnswer(text: string): Hand {
 }
 
 /** A line the loop reads for names: the human's names anyone it mentions; the DM's only those it speaks to. */
-export interface NamingLine {
+interface NamingLine {
   text: string;
   /** Only a name the line speaks to counts («Ильса, что скажешь?»), not one it tells about («Ильса читает»). */
   addressOnly?: boolean;
@@ -122,7 +122,7 @@ export interface Address {
 export type HandedOff = Address & { raised: boolean };
 
 /** The rest of a talk round after a floor wake's addresses (`handOff`). */
-export interface AfterAddresses {
+interface AfterAddresses {
   /** The raised hands still to speak, in order; a moved addressee is first. */
   queue: Handle[];
   /** The round's one hand-off, when these addresses made it: its addressee has the floor next. */

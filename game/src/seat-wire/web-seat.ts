@@ -24,7 +24,7 @@ export const SEAT_WIRE_JSONL = "seat-wire.jsonl";
 /** The largest frame a window may send: a bigger one drops the window, not the table. */
 const MAX_PAYLOAD = 64 * 1024;
 
-export interface WebSeatOptions {
+interface WebSeatOptions {
   /** The run folder: `seat-wire.jsonl` goes here. */
   runDir: string;
   /** The run's id, for `hello`. */

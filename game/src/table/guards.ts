@@ -306,7 +306,7 @@ interface SceneFileIds {
 type Consequence = { kind: string; flag?: string };
 
 /** A pack's ids, split by who may hear them. */
-export interface PackIds {
+interface PackIds {
   /** Checks, hazards, encounters, spawns, flags, stat blocks and DM-only kinds. */
   dmOnly: Set<string>;
   /** What every player is shown: scene ids, places and creature handles. */

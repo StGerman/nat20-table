@@ -7,7 +7,7 @@ import { DeviceMessageSchema, RELAY_VERSION, TableMessageSchema } from "./messag
 export * from "./messages.ts";
 
 /** The wire as JSON Schema: what the Swift relay is built against. */
-export function relaySchema(): Record<string, unknown> {
+function relaySchema(): Record<string, unknown> {
   return { version: RELAY_VERSION, device: z.toJSONSchema(DeviceMessageSchema), table: z.toJSONSchema(TableMessageSchema) };
 }
 

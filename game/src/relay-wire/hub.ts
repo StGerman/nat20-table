@@ -51,7 +51,7 @@ interface Call {
 /** `idle`: nothing waits on the phone, though none is here. */
 export type RelayState = "waiting" | "ready" | "signed_out" | "idle";
 
-export interface RelayHubOptions {
+interface RelayHubOptions {
   /** Told when the table waits for the phone (`waiting`), and when it is back (`ready`) or signed out. */
   onState?: (state: RelayState) => void;
   /** How long a new relay has to say `hello`; 5 s by default. */

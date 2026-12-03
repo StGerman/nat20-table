@@ -13,18 +13,18 @@ import { noSession } from "./turn-session.ts";
 import type { UsageLog } from "../usage.ts";
 
 /** A suggestion call that runs longer gives up silently (§7.1). */
-export const SUGGEST_TIMEOUT_MS = 5_000;
+const SUGGEST_TIMEOUT_MS = 5_000;
 
 /** How many moves one call offers (S2: three, plus the human's own row). */
-export const SUGGESTIONS = 3;
+const SUGGESTIONS = 3;
 
 /** The longest a suggestion may be to fit its row after `❯ 1. ` at 80 columns (§7.5). */
-export const SUGGESTION_MAX = 60;
+const SUGGESTION_MAX = 60;
 
 /** The default model and effort (§7.1): Haiku at low effort. */
-export const SUGGEST_CHOICE: ModelChoice = { model: "gpt-6.1-terra", effort: "low" };
+const SUGGEST_CHOICE: ModelChoice = { model: "gpt-6.1-terra", effort: "low" };
 
-export interface SuggesterConfig {
+interface SuggesterConfig {
   /** The human's character. */
   handle: Handle;
   /** Its personality card from the pack (CHR-5), as an AI player for it would get it. */

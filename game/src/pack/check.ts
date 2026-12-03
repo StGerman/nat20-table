@@ -20,7 +20,7 @@ export function repoPacks(): string[] {
     .sort();
 }
 
-export interface PackReport {
+interface PackReport {
   pack: string;
   title?: string;
   /** Scenes the engine loaded, in order. */

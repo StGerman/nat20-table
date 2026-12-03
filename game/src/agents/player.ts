@@ -30,7 +30,7 @@ const PLAYER_LONG_WAKES: PlayerWake[] = ["combat_turn", "granted"];
  * A combat turn ends for the loop once the player ended it (M10 S2, S3; decision 0053): with
  * `end_turn`, or a `submit_decision` that ended it too. The closing call drains in the background.
  */
-export const PLAYER_SETTLE_ON: Partial<Record<PlayerWake, readonly string[]>> = { combat_turn: ["end_turn"] };
+const PLAYER_SETTLE_ON: Partial<Record<PlayerWake, readonly string[]>> = { combat_turn: ["end_turn"] };
 
 /**
  * The rules primer for a character of `characterClass` (`fighter`) (AGT-52): the common rules, then
@@ -48,7 +48,7 @@ export function rulesPrimer(characterClass: string): string {
 /** How much of its notes a new session is seeded with; older notes live on in the summaries. */
 const NOTES_BUDGET = 2_000;
 
-export interface ModelPlayerConfig {
+interface ModelPlayerConfig {
   handle: Handle;
   /** The character's personality card from the scenario pack (CHR-5), as Markdown. */
   card: string;

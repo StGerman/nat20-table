@@ -346,7 +346,7 @@ export function walkOnDm(order: string[], fights: Record<string, string>, party:
 }
 
 /** One scene of an adventure as `chainDm` plays it, from the scenario pack. */
-export interface ChainScene {
+interface ChainScene {
   id: string;
   /** The fight to start when the scene opens, if any. */
   fight?: string;

@@ -22,7 +22,7 @@ import type { Event } from "@nat20-table/engine-client";
 /** An earlier check, moved aside while a new one runs: its answers carry over only to the same flags. */
 export const PREVIOUS_CHECK = "narration-check.previous.jsonl";
 
-export interface NarrationCheck {
+interface NarrationCheck {
   /** Both stages ran: `narration-check.jsonl` is written. */
   ok: boolean;
   /** What to print and put in the report. */
@@ -152,7 +152,7 @@ function readLines(file: string): CheckLine[] {
  * to another claim. An answer Stas gave stays only where the new flag of that id is the same line,
  * kind and claim; any other answer to an old flag is dropped, and the flag asks him again.
  */
-export function dropStaleAnswers(dir: string, before: CheckLine[], after: CheckLine[]): void {
+function dropStaleAnswers(dir: string, before: CheckLine[], after: CheckLine[]): void {
   const file = path.join(dir, CONFIRMATIONS_JSON);
   if (!existsSync(file)) return;
   const answers = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;

@@ -5,17 +5,17 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import type { CallEnd, ResponsesCall, ResponsesTransport } from "./transport.ts";
 
-export const RESPONSES_URL = "https://api.openai.com/v1/responses";
+const RESPONSES_URL = "https://api.openai.com/v1/responses";
 const TOKEN_URL = "https://auth.openai.com/api/accounts/oauth/token";
 
 /** The sign-in a developer keeps on their Mac: what the Mac sign-in spike wrote. */
-export interface TokenFile {
+interface TokenFile {
   access_token: string;
   refresh_token?: string;
   client_id?: string;
 }
 
-export interface DirectOptions {
+interface DirectOptions {
   /** The token file (`NAT20_CHATGPT_TOKEN_FILE`). */
   file: string;
   /** Where to post; a test points it at the fake server. */
@@ -124,7 +124,7 @@ async function endOf(response: Response): Promise<CallEnd> {
 }
 
 /** Each SSE event's `data:` payload, its lines joined, verbatim. */
-export async function* sseData(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+async function* sseData(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const decoder = new TextDecoder();
   let buffer = "";
   for await (const chunk of stream) {

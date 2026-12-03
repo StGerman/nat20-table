@@ -447,7 +447,7 @@ function add(v: PageView, rows: Row[]): PageView {
  * to the action, a fight's turn-order rolls to its start. The joined line's own words stay with its
  * token (the token shows them), so no roll is lost.
  */
-export function joined<T extends Row>(before: T[], rows: Row[], rolls: Record<string, RollToken>): T[] {
+function joined<T extends Row>(before: T[], rows: Row[], rolls: Record<string, RollToken>): T[] {
   const out = [...before];
   for (const row of rows) {
     const last = out.at(-1);
