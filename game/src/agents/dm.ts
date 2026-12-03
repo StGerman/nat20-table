@@ -1,4 +1,4 @@
-// The DM agent on the Claude Agent SDK (M6 spec §3.2, §3.3, §3.6, §3.7, step 10; TASKS.md AGT-4,
+// The DM agent on the table's Responses loop (M6 spec §3.2, §3.3, §3.6, §3.7, step 10; TASKS.md AGT-4,
 // AGT-6, AGT-21). It runs the table through the DM's tools: it narrates, maps the players' words to
 // engine calls, picks checks from the pack or the SRD ladder, moves the story along the skeleton's
 // exits, and remembers what it established in fiction. The engine decides every outcome (Rule 4);

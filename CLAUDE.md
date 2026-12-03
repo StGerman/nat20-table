@@ -4,7 +4,7 @@ This file guides Claude Code (claude.ai/code) when working in this repository.
 
 ## What this is
 
-An AI-run D&D 5e game (2024 rules, SRD 5.2.1). An AI DM agent and AI player agents (Claude Agent SDK), plus one human player, play through a text UI. Every rule is resolved by the Nat20 rules engine (`nat20_core`, upstream https://github.com/MadsWedendahlKruse/nat20, our long-lived fork https://github.com/StGerman/nat20), which this repo (https://github.com/StGerman/nat20-table) wraps in a typed JSON-lines API over stdio.
+An AI-run D&D 5e game (2024 rules, SRD 5.2.1). An AI DM agent and AI player agents (the table's own Responses loop on ChatGPT, decision 0105), plus one human player, play through a text UI. Every rule is resolved by the Nat20 rules engine (`nat20_core`, upstream https://github.com/MadsWedendahlKruse/nat20, our long-lived fork https://github.com/StGerman/nat20), which this repo (https://github.com/StGerman/nat20-table) wraps in a typed JSON-lines API over stdio.
 
 This file holds the rules and points to everything else. When it disagrees with a doc, this file wins and the doc gets fixed.
 

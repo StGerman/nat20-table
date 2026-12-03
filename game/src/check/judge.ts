@@ -1,15 +1,11 @@
 // The narration check's judge (M7 spec §4.3, design §3.4, TASKS.md AGT-9): it reads the DM's
 // narration lines with the engine state the digest laid out for each, and reports the lines that
-// contradict it through one tool, `report`. It is neither the DM nor a player: it has no game tool,
-// its output reaches no agent, and it changes nothing. Each batch of lines is a fresh session, so
-// its context never grows; CI runs a scripted judge and never calls a model.
+// contradict it. It is neither the DM nor a player: its output reaches no agent, and it changes
+// nothing. The judge is Dina, a dev-process agent outside the table (decision 0110): her answers
+// come back through `FileJudge` (answers.ts); CI runs a scripted judge and never calls a model.
 import { z } from "zod";
-import { AgentSession, reply, seatTool, type ModelChoice, type SessionConfig, type TurnSession } from "../agents/sdk-session.ts";
 import type { TranscriptRecord } from "../table/types.ts";
 import type { DigestRecord, DigestRun, Item } from "./digest.ts";
-
-/** Opus 5.5 at low effort (Stas, D3). */
-export const JUDGE_CHOICE: ModelChoice = { model: "claude-opus-5-5", effort: "low" };
 
 /** Narration lines a call (design §3.4): about 15 calls for a full run. */
 export const BATCH_LINES = 10;
@@ -152,90 +148,10 @@ export function keptReport(report: { flags: JudgeFlag[]; untracked?: UntrackedPr
   return { flags, untracked: (report.untracked ?? []).filter((u) => lines.includes(u.line)) };
 }
 
-/** The shapes of a report, a card verdict and an answer, for a model's tool and for Dina's answers file. */
+/** The shapes of a report, a card verdict and an answer in Dina's answers file. */
 export const REPORT_SHAPE = z.object(reportInput);
 export const CARD_SHAPE = z.object(cardInput);
 export const ANSWER_SHAPE = z.object(answerInput);
-
-/** The judge on a model: one fresh session a batch, with the `report` tool and nothing else. */
-export class ModelJudge implements Judge {
-  private readonly choice: ModelChoice;
-  private readonly open: (config: SessionConfig) => TurnSession;
-  private readonly turnTimeoutMs: number;
-  /** The system prompt: the contradictions, and the story-space question in a living-world run. */
-  readonly systemPrompt: string;
-  private readonly storySpace: boolean;
-
-  constructor(
-    options: { choice?: ModelChoice; open?: (config: SessionConfig) => TurnSession; turnTimeoutMs?: number; storySpace?: { human?: string } } = {},
-  ) {
-    this.choice = options.choice ?? JUDGE_CHOICE;
-    this.open = options.open ?? ((c) => new AgentSession(c));
-    this.turnTimeoutMs = options.turnTimeoutMs ?? 300_000;
-    this.storySpace = options.storySpace !== undefined;
-    this.systemPrompt = options.storySpace ? `${JUDGE_PROMPT}\n\n${storySpacePrompt(options.storySpace.human)}` : JUDGE_PROMPT;
-  }
-
-  async judge(batch: string, lines: number[]): Promise<JudgeReport> {
-    // A batch with no report is asked again once in a new session: a turn that forgets the tool
-    // is the model's slip, not an answer.
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      let got: JudgeReport | undefined;
-      const report = seatTool("report", "Report the contradictions in the lines given (and the untracked props). Call it exactly once.", reportInput, async (args) => {
-        got = keptReport(args, batch, lines, this.storySpace);
-        const flags = got.flags;
-        return reply(`Reported ${flags.length} contradictions.`);
-      });
-      const session = this.open({ agent: "judge", role: "judge", choice: this.choice, systemPrompt: this.systemPrompt, tools: [report], turnTimeoutMs: this.turnTimeoutMs });
-      try {
-        await session.turn(batch, "narration check");
-      } finally {
-        await session.close();
-      }
-      if (got) return got;
-    }
-    throw new Error(`the judge never called report for lines ${lines[0]} to ${lines[lines.length - 1]}`);
-  }
-
-  async card(authored: string, shown: string): Promise<CardVerdict> {
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      let got: CardVerdict | undefined;
-      const verdict = seatTool("verdict", "Say whether the shown line invents anything. Call it exactly once.", cardInput, async (args) => {
-        got = { invented: args.invented, claim: args.invented ? args.claim : "" };
-        return reply("Noted.");
-      });
-      const session = this.open({ agent: "judge", role: "judge", choice: this.choice, systemPrompt: CARD_PROMPT, tools: [verdict], turnTimeoutMs: this.turnTimeoutMs });
-      try {
-        await session.turn(`Authored: ${authored}\nShown: ${shown}`, "card check");
-      } finally {
-        await session.close();
-      }
-      if (got) return got;
-    }
-    throw new Error("the judge never gave a verdict on a card line");
-  }
-
-  async ask(text: string, lines: number[]): Promise<JudgeAnswer> {
-    // As with a batch: a turn that forgets the tool is asked again once, in a new session.
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      let got: JudgeAnswer | undefined;
-      const answer = seatTool("answer", "Answer the question yes or no, with the line and its words. Call it exactly once.", answerInput, async (args) => {
-        // A line outside the ones given answers nothing.
-        const line = args.answer === "yes" && args.line !== null && lines.includes(args.line) ? args.line : null;
-        got = line === null ? { answer: "no", line: null, quote: "" } : { answer: "yes", line, quote: args.quote };
-        return reply(`Answered ${got.answer}.`);
-      });
-      const session = this.open({ agent: "judge", role: "judge", choice: this.choice, systemPrompt: ASK_PROMPT, tools: [answer], turnTimeoutMs: this.turnTimeoutMs });
-      try {
-        await session.turn(text, "narration question");
-      } finally {
-        await session.close();
-      }
-      if (got) return got;
-    }
-    throw new Error(`the judge never answered the question on lines ${lines[0]} to ${lines[lines.length - 1]}`);
-  }
-}
 
 /** A judge for tests: fixed flags, by line, and no model. */
 export class ScriptedJudge implements Judge {

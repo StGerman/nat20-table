@@ -3,14 +3,14 @@
 // writes `narration-check.jsonl`: one line per flag for Stas to confirm or dismiss, and one per
 // untracked prop, listed and not flagged. The verdict's row 3 reads that file.
 //
-//   npm run audit:narration -- <run-dir> [--pack DIR] [--judge model|scripted]
+//   npm run audit:narration -- <run-dir> [--pack DIR] [--batches | --judge answers|scripted]
 //
-// The model judge runs on Stas's Mac under his Claude login (decision 0036), like the run itself;
-// `--judge scripted` reports nothing and calls no model, for a thread or a test.
+// The judge is Dina (`/dina check <run>`, decision 0110): `--batches` writes her questions and
+// `--judge answers` reads hers back; `--judge scripted` reports nothing, for a thread or a test.
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { NARRATION_DIGEST, readDigest, runDigest, type DigestRecord, type DigestRun } from "./digest.ts";
-import { judgeCards, judgeRun, ModelJudge, type CheckLine, type Judge } from "./judge.ts";
+import { judgeCards, judgeRun, type CheckLine, type Judge } from "./judge.ts";
 import { CONFIRMATIONS_JSON, NARRATION_CHECK } from "../play/verdict.ts";
 import { readLines as readRecords, readRunRecord, RUN_JSON } from "../play/record.ts";
 import { cardLines, carriedCard, JUDGE_QUESTION, questionText, sceneOutcomesOf, type CarriedAnswer } from "../play/m13.ts";
@@ -30,15 +30,9 @@ export interface NarrationCheck {
 }
 
 /**
- * The model judge for the run in `dir`: a living-world run (its run record names a campaign) is
- * also asked the story-space question about the human's character (AGT-91).
+ * Whether the run in `dir` is asked the story-space question, and about whom: a living-world run
+ * only (its run record names a campaign), about the human's character (AGT-91).
  */
-export function modelJudgeFor(dir: string): ModelJudge {
-  const storySpace = storySpaceOf(dir);
-  return new ModelJudge(storySpace ? { storySpace } : {});
-}
-
-/** Whether the run in `dir` is asked the story-space question, and about whom: a living-world run only. */
 export function storySpaceOf(dir: string): { human?: string } | undefined {
   const run = existsSync(path.join(dir, RUN_JSON)) ? readRunRecord(dir) : undefined;
   if (!run?.campaign) return undefined;

@@ -244,14 +244,6 @@ export function runFolder(out: string, name: string): string {
   return dir;
 }
 
-/** Refuses a model run while an API key is set: it would bill the API, not Stas's plan (decision 0036). */
-export function refuseApiKey(): void {
-  if (process.env.ANTHROPIC_API_KEY) {
-    console.error("ANTHROPIC_API_KEY is set, so the run would bill the API instead of your Claude plan (decision 0036). Unset it and run again.");
-    process.exit(2);
-  }
-}
-
 /** The audit and the leak scan over a run folder (`nat20-audit`, decision 0033). */
 export function audit(scenes: string, runDir: string): { passed: boolean; output: string } {
   // A fetched engine brings its own nat20-audit (CON-19); a checkout with Rust builds it with cargo.

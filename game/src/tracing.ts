@@ -1,6 +1,6 @@
 // Langfuse tracing of agent turns (TASKS.md AGT-16, design https://claude.ai/artifact/77VvhZkSJqdHkGr4b5FfFx).
 // Off unless the three LANGFUSE_* variables are set, in the shell or in the repo's `.env`; then
-// every turn an `AgentSession` records in `usage.jsonl` is also sent as one Langfuse trace: an
+// every turn a `ResponsesSession` records in `usage.jsonl` is also sent as one Langfuse trace: an
 // agent observation, a generation per API call and a tool observation per table tool call. Only
 // the run commands turn it on (`tracerFromEnv`), so tests never trace. Nothing reads traces back:
 // `usage.jsonl`, the transcript and the report stay the run's record.
@@ -12,7 +12,7 @@ import { REPO } from "./paths.ts";
 import type { UsageRecord } from "./usage.ts";
 
 /** Who a session is: the closed set a trace name carries. The seat's own name is a value, never a key. */
-export type Role = "dm" | "player" | "judge" | "suggest" | "describe";
+export type Role = "dm" | "player" | "suggest" | "describe";
 
 /** One API call of a traced turn. Times are epoch milliseconds. */
 export interface TracedCall {
@@ -42,7 +42,7 @@ export interface TracedTool {
   refused: boolean;
 }
 
-/** Everything a turn's trace is built from, gathered by `AgentSession` once the turn's record is written. */
+/** Everything a turn's trace is built from, gathered by `ResponsesSession` once the turn's record is written. */
 export interface TracedTurn {
   role: Role | undefined;
   seat: string;

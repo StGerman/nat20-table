@@ -1,7 +1,7 @@
 // `ResponsesSession` (AGT-149, decision 0105; nat20-app `docs/system-design.md` §4.1): the table's own
-// tool loop over a streamed `POST /v1/responses`, beside the Claude loop (`AgentSession`) and behind
-// the same `TurnSession`. Every call carries the whole history with `store: false`; the transport
-// decides where the call is made (the player's device, this Mac, or a script).
+// tool loop over a streamed `POST /v1/responses`, behind `TurnSession`. Every call carries the whole
+// history with `store: false`; the transport decides where the call is made (the player's device,
+// this Mac, or a script).
 import { TurnCancelled, TurnTimeout, UsageLimitReached } from "../../errors.ts";
 import type { UsageRecord } from "../../usage.ts";
 import { turnTracer, type SessionConfig, type TurnResult, type TurnSession } from "../turn-session.ts";

@@ -7,20 +7,6 @@ import path from "node:path";
 import { test } from "node:test";
 import { checkBinary, engineBinary, engineEnv, prebuiltEngine, REPO } from "../src/paths.ts";
 
-test("the preflight fails on an API key in the shell, says how to fix it, and never prints the key", () => {
-  const key = "sk-ant-preflight-test-key";
-  const run = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", path.join(REPO, "game/src/play/preflight.ts")], {
-    // The engine named, so the preflight doesn't build it here.
-    env: { ...process.env, ANTHROPIC_API_KEY: key, NAT20_API_SERVER: engineBinary() },
-    encoding: "utf8",
-  });
-  assert.equal(run.status, 1, run.stdout);
-  assert.match(run.stdout, /✗ No API key in the shell: ANTHROPIC_API_KEY is set, so a run would bill the API\n {4}fix: unset ANTHROPIC_API_KEY/);
-  assert.match(run.stdout, /check(s)? failed/);
-  assert.doesNotMatch(run.stdout + run.stderr, new RegExp(key));
-});
-
-
 test("the preflight fails on a broken ChatGPT sign-in file, says how to fix it, and never prints a token", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "nat20-preflight-"));
   const file = path.join(dir, "chatgpt.json");

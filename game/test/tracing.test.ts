@@ -7,10 +7,12 @@ import path from "node:path";
 import { test } from "node:test";
 import { setPrompts } from "../src/agents/prompts.ts";
 import { z } from "zod";
-import type { SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { LangfuseSpanProcessor } from "@langfuse/otel";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace-base";
-import { AgentSession, reply, seatTool, setTurnTracer } from "../src/agents/sdk-session.ts";
+import { ResponsesSession } from "../src/agents/responses/session.ts";
+import { FakeTransport } from "../src/agents/responses/transport.ts";
+import { reply, seatTool, setTurnTracer } from "../src/agents/turn-session.ts";
+import { answer } from "./responses-events.ts";
 import { halfSetInShell, langfuseEnv, langfuseTracer, type TracedTurn } from "../src/tracing.ts";
 import { tagsOfRun } from "../src/play/record.ts";
 import { UsageLog } from "../src/usage.ts";
@@ -18,29 +20,15 @@ import { UsageLog } from "../src/usage.ts";
 const narrate = seatTool("narrate", "Say this to the table.", { text: z.string() }, async ({ text }) => reply(text === "bad" ? "refused" : "said", text === "bad"));
 
 /** A stand-in model: one call that narrates twice (once refused), then a closing call with text. */
-function oneTurn(tools: () => AgentSession) {
-  return (({ prompt }: { prompt: AsyncIterable<SDKUserMessage> }) => {
-    async function* run(): AsyncGenerator<SDKMessage> {
-      for await (const message of prompt) {
-        const asking = [{ type: "tool_use", name: "mcp__table__narrate", input: { text: "hi" } }];
-        yield { type: "assistant", parent_tool_use_id: null, message: { id: "a1", model: "claude-sonnet-5-5", usage: { input_tokens: 100, output_tokens: 10, cache_read_input_tokens: 50 }, content: asking } } as never;
-        await tools().tools[0]!.handler({ text: "hi" }, {} as never);
-        await tools().tools[0]!.handler({ text: "bad" }, {} as never);
-        yield { type: "assistant", parent_tool_use_id: null, message: { id: "a2", model: "claude-sonnet-5-5", usage: { input_tokens: 20, output_tokens: 5 }, content: [{ type: "text", text: "Done." }] } } as never;
-        yield { type: "result", subtype: "success", is_error: false, result: "Done.", ttft_ms: 7, user_message_uuid: message.uuid } as never;
-      }
-    }
-    return Object.assign(run(), { interrupt: async () => undefined });
-  }) as never;
-}
+const oneTurn = (_body: Record<string, unknown>, n: number) =>
+  n % 2 === 1 ? answer([{ call: "narrate", args: { text: "hi" } }, { call: "narrate", args: { text: "bad" } }]) : answer([{ text: "Done." }]);
 
 test("a traced session hands the tracer each turn: role, seat, calls with tokens, tools with input and answer", async () => {
   const seen: TracedTurn[] = [];
   setTurnTracer({ turn: (t) => void seen.push(t), flush: async () => undefined });
   try {
     const usage = new UsageLog();
-    let s: AgentSession;
-    s = new AgentSession({ agent: "ilsa", role: "player", choice: { model: "claude-sonnet-5-5", effort: "low" }, systemPrompt: "sys", tools: [narrate], cwd: "/empty", usage, query: oneTurn(() => s) });
+    const s = new ResponsesSession({ agent: "ilsa", role: "player", choice: { model: "gpt-6.1-terra", effort: "low" }, systemPrompt: "sys", tools: [narrate], usage, transport: new FakeTransport(oneTurn), sleep: async () => undefined });
     await s.turn("first", "hand");
     await s.turn("second", "hand");
     await s.close();
@@ -55,9 +43,7 @@ test("a traced session hands the tracer each turn: role, seat, calls with tokens
     assert.equal(one.message, "first");
     assert.equal(one.final, "Done.");
     assert.deepEqual(one.usage, usage.records[0], "the trace is built from the record just written");
-    assert.deepEqual(one.calls.map((c) => [c.input, c.cacheRead, c.output]), [[100, 50, 10], [20, 0, 5]]);
-    assert.ok(one.calls[0]!.usd > 0);
-    assert.equal(one.calls[0]!.firstToken, one.started + 7);
+    assert.deepEqual(one.calls.map((c) => [c.input, c.cacheRead, c.output]), [[40, 60, 20], [40, 60, 20]]);
     assert.deepEqual(one.tools.map((t) => [t.name, t.call, t.input, t.output, t.refused]), [["narrate", 0, { text: "hi" }, "said", false], ["narrate", 0, { text: "bad" }, "refused", true]]);
   } finally {
     setTurnTracer(undefined);

@@ -1,17 +1,16 @@
 // The narration check's plumbing (M7 design §3.4, TASKS.md AGT-9) on the planted fixture
-// `m7_narration`: the digest stage through `nat20-digest`, the batches the judge reads, the model
-// judge's session handling with a stand-in session (CI never calls a model), and the file the
-// verdict's row 3 reads. Whether a real judge catches the two planted lines is checked on the Mac.
+// `m7_narration`: the digest stage through `nat20-digest`, the batches the judge reads, what a
+// judge's report keeps, and the file the verdict's row 3 reads. No model is called.
 import assert from "node:assert/strict";
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { REPO } from "../src/paths.ts";
-import type { SessionConfig, TurnSession } from "../src/agents/turn-session.ts";
+import { FileJudge } from "../src/check/answers.ts";
 import { NARRATION_DIGEST, readDigest } from "../src/check/digest.ts";
-import { batches, JUDGE_CHOICE, JUDGE_PROMPT, ModelJudge, ScriptedJudge, type JudgeFlag } from "../src/check/judge.ts";
-import { modelJudgeFor, narrationCheck, PREVIOUS_CHECK } from "../src/check/narration.ts";
+import { batches, JUDGE_PROMPT, ScriptedJudge, storySpacePrompt, type JudgeFlag } from "../src/check/judge.ts";
+import { narrationCheck, PREVIOUS_CHECK, storySpaceOf } from "../src/check/narration.ts";
 import { RUN_FORMAT, RUN_JSON } from "../src/play/record.ts";
 import { CONFIRMATIONS_JSON, NARRATION_CHECK } from "../src/play/verdict.ts";
 import type { DigestRecord, DigestRun } from "../src/check/digest.ts";
@@ -81,62 +80,18 @@ test("a run whose engine log no longer replays gets no narration check, so row 3
   assert.ok(!existsSync(path.join(dir, NARRATION_CHECK)));
 });
 
-/** A stand-in session: each turn runs `answer` with the session's tools, as the model would call them. */
-function standIn(answer: (tools: SessionConfig["tools"], message: string, opened: number) => Promise<void>) {
-  const opened: SessionConfig[] = [];
-  let closed = 0;
-  const open = (config: SessionConfig): TurnSession => {
-    opened.push(config);
-    const n = opened.length;
-    return {
-      turn: async (message) => {
-        await answer(config.tools, message, n);
-        return { text: "", final: "", usage: {} as never };
-      },
-      close: async () => void (closed += 1),
-    };
-  };
-  return { open, opened, closed: () => closed };
-}
+/** Dina's answers for one batch (`b1`), read back as the check reads them (decision 0110). */
+const answered = (report: Record<string, unknown>, storySpace = false) => new FileJudge({ batches: { b1: report } }, storySpace);
 
-const call = (tools: SessionConfig["tools"], args: Record<string, unknown>) => tools.find((t) => t.name === "report")!.handler(args, {});
-
-test("the model judge opens a fresh session a batch with the report tool alone, and keeps only flags on its own lines (AGT-9)", async () => {
-  const s = standIn(async (tools, message) => {
-    const lines = [...message.matchAll(/^## Line (\d+)/gm)].map((m) => Number(m[1]));
-    await call(tools, {
-      flags: [
-        { line: lines[0], claim: "c", kind: "hp", evidence_seq: [3] },
-        { line: 999, claim: "not in this batch", kind: "hp", evidence_seq: [] },
-      ],
-      untracked: [{ line: lines[1], item: "a loaf of bread" }],
-    });
-  });
-  const judge = new ModelJudge({ open: s.open });
-  const report = await judge.judge("## Line 4 (to the table)\nx\n\n## Line 5 (to the table)\ny", [4, 5]);
+test("a judge keeps only flags and props on its own batch's lines (AGT-9)", async () => {
+  const report = await answered({
+    flags: [
+      { line: 4, claim: "c", kind: "hp", evidence_seq: [3] },
+      { line: 999, claim: "not in this batch", kind: "hp", evidence_seq: [] },
+    ],
+    untracked: [{ line: 5, item: "a loaf of bread" }, { line: 999, item: "a cart" }],
+  }).judge("## Line 4 (to the table)\nx\n\n## Line 5 (to the table)\ny", [4, 5]);
   assert.deepEqual(report, { flags: [{ line: 4, claim: "c", kind: "hp", evidence_seq: [3] }], untracked: [{ line: 5, item: "a loaf of bread" }] });
-  await judge.judge("## Line 6 (to the table)\nz", [6]);
-  assert.equal(s.opened.length, 2, "one session a batch");
-  assert.equal(s.closed(), 2);
-  for (const config of s.opened) {
-    assert.equal(config.systemPrompt, JUDGE_PROMPT);
-    assert.deepEqual(config.choice, JUDGE_CHOICE);
-    assert.deepEqual(config.tools.map((t) => t.name), ["report"]);
-  }
-  assert.deepEqual(JUDGE_CHOICE, { model: "claude-opus-5-5", effort: "low" });
-});
-
-test("a batch the model judge never reports on is asked once more, then the check stops (AGT-9)", async () => {
-  let turns = 0;
-  const once = standIn(async (tools, _message, n) => {
-    turns += 1;
-    if (n === 2) await call(tools, { flags: [] });
-  });
-  assert.deepEqual(await new ModelJudge({ open: once.open }).judge("## Line 1\nx", [1]), { flags: [], untracked: [] });
-  assert.equal(turns, 2);
-  const never = standIn(async () => undefined);
-  await assert.rejects(new ModelJudge({ open: never.open }).judge("## Line 1\nx", [1]), /never called report for lines 1 to 1/);
-  assert.equal(never.opened.length, 2);
 });
 
 test("the judge's prompt keeps to spec §4.3: the kinds, the three inventory flags, and untracked props (AGT-9)", () => {
@@ -194,23 +149,18 @@ test("lines said at one log head across a batch boundary carry their engine line
 });
 
 test("a living-world run's judge is also asked the story-space question about the human's character; others drop that kind (AGT-91)", async () => {
-  const s = standIn(async (tools) => {
-    await call(tools, { flags: [{ line: 1, claim: "pleasant nothing", kind: "story_space", evidence_seq: [] }] });
-  });
-  const road = new ModelJudge({ open: s.open, storySpace: { human: "bren" } });
-  assert.match(road.systemPrompt, /story_space: a line that opens a scene/);
-  assert.match(road.systemPrompt, /the human's character \(bren in the party list\)/);
-  assert.equal((await road.judge("## Line 1\nx", [1])).flags[0]!.kind, "story_space");
-  assert.match(new ModelJudge({ storySpace: {} }).systemPrompt, /any party member \(no human is at this table\)/);
-  const mill = new ModelJudge({ open: s.open });
-  assert.equal(mill.systemPrompt, JUDGE_PROMPT);
-  assert.deepEqual((await mill.judge("## Line 1\nx", [1])).flags, [], "The Silent Mill is not asked it");
+  const pleasant = { flags: [{ line: 1, claim: "pleasant nothing", kind: "story_space", evidence_seq: [] }] };
+  assert.equal((await answered(pleasant, true).judge("## Line 1\nx", [1])).flags[0]!.kind, "story_space");
+  assert.deepEqual((await answered(pleasant).judge("## Line 1\nx", [1])).flags, [], "The Silent Mill is not asked it");
+  assert.match(storySpacePrompt("bren"), /story_space: a line that opens a scene/);
+  assert.match(storySpacePrompt("bren"), /the human's character \(bren in the party list\)/);
+  assert.match(storySpacePrompt(undefined), /any party member \(no human is at this table\)/);
 
-  // The judge for a run folder follows its run record: a campaign is asked, The Silent Mill is not.
+  // The run folder says which: a campaign is asked, The Silent Mill is not.
   const dir = mkdtempSync(path.join(tmpdir(), "judge-for-"));
-  assert.equal(modelJudgeFor(dir).systemPrompt, JUDGE_PROMPT, "no run record: the plain judge");
+  assert.equal(storySpaceOf(dir), undefined, "no run record: the plain judge");
   writeFileSync(path.join(dir, RUN_JSON), JSON.stringify({ run_format: RUN_FORMAT, seats: { human: "bren", ai: [] }, campaign: { start_day: 1, day_limit: 3 } }));
-  assert.match(modelJudgeFor(dir).systemPrompt, /bren in the party list/);
+  assert.deepEqual(storySpaceOf(dir), { human: "bren" });
 });
 
 test("a dog that bites in a fight that holds no dog is a not_in_fight flag: the batch shows who is in the fight (AGT-106)", async () => {
@@ -226,10 +176,7 @@ test("a dog that bites in a fight that holds no dog is a not_in_fight flag: the 
   const [calm] = batches({ party: [], digests: [{ ...record, mode: "explore", fight: [] }, { ...record, line: 8, fight: undefined }] } as unknown as DigestRun);
   assert.doesNotMatch(calm.text, /In the fight/);
   const bite: JudgeFlag = { line: 7, claim: "the dog bites the wolf", kind: "not_in_fight", evidence_seq: [] };
-  const s = standIn(async (tools) => {
-    await call(tools, { flags: [bite] });
-  });
-  assert.deepEqual((await new ModelJudge({ open: s.open }).judge(batch.text, [7])).flags, [bite]);
+  assert.deepEqual((await answered({ flags: [bite] }).judge(batch.text, [7])).flags, [bite]);
 });
 
 test("a named person nobody has a record of is an unknown_person flag: the batch lists the world's people, every form (AGT-109)", async () => {
@@ -249,14 +196,10 @@ test("a named person nobody has a record of is an unknown_person flag: the batch
   const [plain] = batches({ party: [], digests: [{ ...record, people: undefined }] } as unknown as DigestRun);
   assert.doesNotMatch(plain.text, /The world's people/);
   const stranger: JudgeFlag = { line: 3, claim: "Garrick waves the party over", kind: "unknown_person", evidence_seq: [] };
-  const s = standIn(async (tools) => {
-    // The card check's kind is never a narration line's.
-    await call(tools, { flags: [stranger, { line: 3, claim: "x", kind: "invented_on_card", evidence_seq: [] }] });
-  });
-  assert.deepEqual((await new ModelJudge({ open: s.open }).judge(batch.text, [3, 4])).flags, [stranger]);
+  // The card check's kind is never a narration line's.
+  assert.deepEqual((await answered({ flags: [stranger, { line: 3, claim: "x", kind: "invented_on_card", evidence_seq: [] }] }).judge(batch.text, [3, 4])).flags, [stranger]);
   // A batch with no people list (the Silent Mill) drops the kind: a wrong name there is identity.
-  const t = standIn(async (tools) => void (await call(tools, { flags: [stranger] })));
-  assert.deepEqual((await new ModelJudge({ open: t.open }).judge(plain.text, [3])).flags, []);
+  assert.deepEqual((await answered({ flags: [stranger] }).judge(plain.text, [3])).flags, []);
   assert.match(JUDGE_PROMPT, /A party member called by a wrong name is identity/);
   // A death between two lines of one batch prints the list again, with the change.
   const dead = { ...record, line: 4, people: [{ ...record.people![0], alive: false }, record.people![1]] };
@@ -280,11 +223,8 @@ test("each card line the describer reworded goes to the judge beside its authore
   const flags = readFileSync(path.join(dir, NARRATION_CHECK), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   assert.deepEqual(flags, [{ id: "c2-1", line: 2, claim: "a debt to the miller", kind: "invented_on_card", evidence_seq: [], text: "Wendford's headman, who owes the miller money. (authored: The headman of Wendford.)" }]);
   assert.ok(check.lines.some((l) => l.startsWith("- c2-1 (card line 2, invented_on_card): a debt to the miller.")));
-  // The model judge: a session of its own with the verdict tool alone.
-  const s = standIn(async (tools, message) => {
-    assert.match(message, /^Authored: The headman of Wendford\.\nShown: /);
-    await tools.find((t) => t.name === "verdict")!.handler({ invented: true, claim: "a debt" }, {});
-  });
-  assert.deepEqual(await new ModelJudge({ open: s.open }).card("The headman of Wendford.", "Wendford's headman, who owes money."), { invented: true, claim: "a debt" });
-  assert.deepEqual(s.opened.map((c) => c.tools.map((t) => t.name)), [["verdict"]]);
+  // Dina's verdict on a card pair: a claim only with an invention.
+  const cards = new FileJudge({ batches: {}, cards: { c1: { invented: true, claim: "a debt" }, c2: { invented: false, claim: "ignored" } } }, false);
+  assert.deepEqual(await cards.card(), { invented: true, claim: "a debt" });
+  assert.deepEqual(await cards.card(), { invented: false, claim: "" });
 });

@@ -1,4 +1,4 @@
-// An AI player on the Claude Agent SDK (M6 spec §3.2, §3.6, step 9; TASKS.md AGT-5, AGT-6, AGT-21,
+// An AI player on the table's Responses loop (M6 spec §3.2, §3.6, step 9; TASKS.md AGT-5, AGT-6, AGT-21,
 // CHR-5, AGT-52). It plays one character through the seat tools the orchestrator bound to that
 // character: its system prompt is our own text, its personality card and the rules primer for its
 // class, and it has no tool but these. One
