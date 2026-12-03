@@ -87,6 +87,17 @@ test("a settling narrate ends the Narrator's narrate wake with no further call (
   assert.deepEqual(input.at(-1), { role: "user", content: "Next." });
 });
 
+test("a call that comes in the same response as the settling one still runs before the loop ends (AGT-150)", async () => {
+  const heard: unknown[] = [];
+  // The settling narrate first, then a check in the same response: a stop never cuts the response short.
+  const transport = new FakeTransport(() => answer([{ call: "narrate", args: { text: "Брен слушает." } }, { call: "roll_check", args: { who: "bren", skill: "insight" } }]));
+  await session(transport, { tools: seat(heard) }).turn("Narrate.", "narrate");
+  // The turn was answered when narrate settled it; the response's other call runs right after.
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(heard, [{ who: "bren", skill: "insight" }]);
+  assert.equal(transport.bodies.length, 1, "no closing call");
+});
+
 test("a refused call is a tool error the model reads, and the turn goes on", async () => {
   const transport = new FakeTransport((_b, n) => (n === 1 ? answer([{ call: "roll_check", args: { who: 3 } }]) : answer([{ text: "ok" }])));
   await session(transport).turn("x", "summary");

@@ -33,13 +33,19 @@ export const DM_LONG_WAKE_TIMEOUT_MS = 30_000;
 const DM_LONG_WAKES: DmWake[] = ["scene_open", "table_turn", "summary", "suggest", "pick"];
 
 /**
- * The wakes whose settling `narrate` also ends the Responses loop with no further call (AGT-149,
+ * The wakes whose settling call also ends the Responses loop with no further call (AGT-149,
  * AGT-137): the closing call after it was 40 to 46% of the Narrator's calls and almost always text.
- * Not `road`, `pick` or `card`, which AGT-149 leaves as they are.
+ * `card` and `card_words` too: on terra their closing calls were empty in every run of the AGT-150
+ * bench (2026-12-03), since the card's opening and the answer to a player's words come last. After
+ * the settling tool every tool but `remember` was refused already, as the wake had ended for the
+ * table; a `remember` in a later response is what a stop gives up (see the tool).
+ * Not `road` or `pick` (not measured yet), nor `scene_open`, which may go on with tools.
  */
 export const DM_STOP_ON: Partial<Record<DmWake, readonly string[]>> = {
   narrate: ["narrate"],
   combat_over: ["narrate"],
+  card: ["narrate"],
+  card_words: ["own_move_or_answer"],
 };
 
 /**
@@ -656,10 +662,12 @@ export class ModelDm implements DmAgent {
       ),
       seatTool(
         "remember",
-        "Keep a fact you established in fiction for the rest of the adventure. Fiction only: no Hit Points, Armor Class or DCs. When you answer a player's words with own_move_or_answer, never keep how the attempt turned out: the roll and the card record that.",
+        "Keep a fact you established in fiction for the rest of the adventure. Fiction only: no Hit Points, Armor Class or DCs. Call it before the narration or the answer that ends your wake: after that call you are not asked again. When you answer a player's words with own_move_or_answer, never keep how the attempt turned out: the roll and the card record that.",
         { fact: z.string() },
         // Memory changes no state at the table, so it is kept after a settling tool ended the turn
-        // too (run 2026-11-13: two facts lost after own_move_or_answer).
+        // too (run 2026-11-13: two facts lost after own_move_or_answer). In the wakes of
+        // `DM_STOP_ON` the loop makes no call after the settling tool, so there a fact is kept only
+        // when it comes before that tool or in the same response: the tool's text says so.
         (i) => {
           const t = this.current ?? this.lastTools;
           if (!t) return Promise.resolve(reply("not now: nothing is waiting on you", true));

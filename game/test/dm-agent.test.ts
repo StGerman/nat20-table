@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { functionTool } from "../src/agents/responses/tools.ts";
-import { craftSkills, DM_SETTLE_ON, DM_LONG_WAKE_TIMEOUT_MS, DM_TURN_TIMEOUT_MS, dmPrompt, FIRESIDE_LINE, ModelDm } from "../src/agents/dm.ts";
+import { craftSkills, DM_SETTLE_ON, DM_STOP_ON, DM_LONG_WAKE_TIMEOUT_MS, DM_TURN_TIMEOUT_MS, dmPrompt, FIRESIDE_LINE, ModelDm } from "../src/agents/dm.ts";
 import { ModelPlayer } from "../src/agents/player.ts";
 import { REPO } from "../src/engine.ts";
 import { TurnTimeout } from "../src/errors.ts";
@@ -511,4 +511,11 @@ test("the wakes that narrate last end on their narration, never on the cap (AGT-
   assert.deepEqual(DM_SETTLE_ON.card_words, ["own_move_or_answer"]);
   // The long wakes keep calling tools after they narrate: they run to their own cap.
   for (const wake of ["scene_open", "table_turn", "summary", "suggest"] as const) assert.equal(DM_SETTLE_ON[wake], undefined, wake);
+});
+
+test("the wakes whose last call is their narration end the loop on it, with no empty closing call (AGT-137, AGT-150)", () => {
+  for (const wake of ["narrate", "combat_over", "card"] as const) assert.deepEqual(DM_STOP_ON[wake], ["narrate"], wake);
+  assert.deepEqual(DM_STOP_ON.card_words, ["own_move_or_answer"]);
+  // These go on with tools after a narration, so their loop runs until the model stops.
+  for (const wake of ["scene_open", "table_turn", "summary", "map_combat", "surrender_words"] as const) assert.equal(DM_STOP_ON[wake], undefined, wake);
 });
