@@ -3,11 +3,13 @@
 // identity behind. Run folders stay out of the repo (`runs/` is gitignored); they go to the runs repo.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Handle } from "@nat20-table/engine-client";
 import { REPO } from "../paths.ts";
 import type { SceneTime } from "../table/loop.ts";
 import type { StopKind } from "../table/types.ts";
+import { benchPack } from "./bench.ts";
 import type { RosterRecord } from "./roster.ts";
 import type { Settings } from "./settings.ts";
 
@@ -94,21 +96,32 @@ export function readRunRecord(runDir: string): RunRecord {
 /**
  * The pack a run played, as its run.json recorded it, when that path is on this machine; a run from
  * the Mac read in a thread has a path only the Mac has, and the repo's own pack stands in for it.
+ * A card bench run played a temporary copy cut to its card, gone when the command ended: the same
+ * cut is made again from the pack it was cut from, in a temporary folder kept for that run, since
+ * the engine log replays only against the cut decks (AGT-150 bench, 2026-12-03).
  */
 export function packOfRun(dir: string): string {
   let recorded: string | undefined;
-  let benched: string | undefined;
+  let bench: RunRecord["bench"];
   try {
     const record = readRunRecord(dir);
     recorded = record.settings.pack?.value as string | undefined;
-    benched = record.bench?.pack;
+    bench = record.bench;
   } catch {
     recorded = undefined;
   }
   if (recorded && existsSync(recorded)) return recorded;
-  // A card bench run played a temporary copy: the pack it was cut from stands in for it.
-  const cutFrom = benched === undefined ? undefined : path.resolve(REPO, benched);
-  return cutFrom && existsSync(cutFrom) ? cutFrom : path.join(REPO, "scenarios/the_silent_mill");
+  const cutFrom = bench === undefined ? undefined : path.resolve(REPO, bench.pack);
+  if (!bench || !cutFrom || !existsSync(cutFrom)) return path.join(REPO, "scenarios/the_silent_mill");
+  const root = path.join(tmpdir(), "card-bench-replay", path.basename(path.resolve(dir)));
+  const again = path.join(root, path.basename(cutFrom));
+  if (existsSync(again)) return again;
+  try {
+    return benchPack(cutFrom, bench.card, root, bench.rides ?? []).dir;
+  } catch {
+    // The card is gone from the pack since the run: the whole pack stands in, as before.
+    return cutFrom;
+  }
 }
 
 /** A run's Langfuse tags (AGT-16), as run.json recorded them: profile, pack and roster; none without a run.json. */
