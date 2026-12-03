@@ -78,8 +78,8 @@ In the table below, "the page" means the client: the native app since 2026-12-03
 | The surveyor's names | `worlds/wend/sheets/names.json` (from `notes/place-names.json`) | 3 KB |
 | Four bases: two sheets, light and dark (§10.5) | `worlds/wend/sheets/{area,region}-{light,dark}.webp` | 342 and 402 KB at WebP q85 for the light ones, measured with the signs still in; cap 450 KB each |
 | Positions: per sheet, each sign's foot, each road's polyline, each name's and note block's anchor per language, and `words`, a hash of the words laid out | `worlds/wend/sheets/layout.json` | about 10 KB |
-| Drawings, light and dark | `worlds/wend/sheets/drawings/<theme>/<id>.webp` | 67 to 243 KB each as PNG today; cap 150 KB |
-| Pieces (§10.10): each sign, name, later road, note line and strike, cut to its box, transparent, per language and theme | `worlds/wend/sheets/pieces/<lang>/<theme>/<id>.webp`, placed by `layout.json` | measured and capped in PR 2 |
+| Drawings, light and dark, with no letters (a caption is its own piece) | `worlds/wend/sheets/drawings/<theme>/<id>.webp` | 67 to 243 KB each as PNG today; cap 150 KB |
+| Pieces (§10.10): each sign, name, later road, note line, strike and drawing's caption, cut to its box, transparent, per language and theme | `worlds/wend/sheets/pieces/<lang>/<theme>/<id>.webp`, placed by `layout.json` | measured and capped in PR 2 |
 | The two hands, Latin and Cyrillic, each with its `OFL.txt` | `tools/mapgen/fonts/`, for the bake only; the app ships none (§10.6) | TTF 251 and 180 KB |
 
 **The generator moves into the repo** (Stas, 2026-11-28, §10.7), as `tools/mapgen/`:
@@ -116,7 +116,7 @@ interface SeatMap {
     mark?: [number, number];
     pieces: Array<{                         // baked pieces (§10.10), in drawing order
       id: string;                           // its file: /map/pieces/<lang>/<theme>/<id>.webp, or a drawing's
-      kind: "sign" | "name" | "road" | "line" | "strike" | "drawing";
+      kind: "sign" | "name" | "road" | "line" | "strike" | "caption" | "drawing";
       at: [number, number]; box: [number, number];   // top-left and size, sheet px
       hand?: "stranger" | "company";
       label?: string;                       // its words, for VoiceOver
@@ -255,7 +255,7 @@ In order, one concern each. Rows and sizes are Yan's.
    - Before: the seat carries `road` and no map.
    - After: `seat-map.ts` builds `SeatMap`, sent after narration and on attach, with `fresh` and the gated route for pieces and drawings.
    - How: unit tests for rows 1 and 3, with a scripted DM.
-4. **nat20-app: «Карта» in the native client** (§10.9). On PR 3.
+4. **nat20-app: «Карта» in the native client** (§10.9). Its own PR in nat20-app, after PR 3, whose `SeatMap` it reads.
    - Before: no map in the app.
    - After: the button and the third swipe page after «Где все», the base in a zoomable view with pinch and pan and the pager at the sheet's edge, the baked pieces laid over it by id (§10.10), the switch, the legend, the dot, «Показать», the draw-in, and the light and dark sheets. `SeatMap` as Swift types, written by hand from the table's TypeScript.
    - How: XCTest UI tests on the simulator (row 5); Vera (row 8); Stas on his iPhone (row 6).

@@ -50,7 +50,7 @@ C's base and C's data, with B's pieces for the overlay (Stas, 2026-11-28 and 202
 
 - **The base** holds only what is the same for every party at every moment, baked once per sheet and theme with no letters.
 - **The seat's `map`** carries what shows, with its position, picked from the seat's player world view, as in C. So Rule 3 still follows from what the seat is sent, not from which files exist.
-- **The overlay** is baked per item, not per state: each sign, name, later road, note line, strike and drawing is one transparent piece at its frozen place, per language and theme. The native client shows a piece by its id and draws nothing but the party's mark. This answers B's chain con: a strike is its own piece, so a chain is a set of ids, not a picture per state.
+- **The overlay** is baked per item, not per state: each sign, name, later road, note line, strike, drawing and drawing's caption is one transparent piece at its frozen place; the lettered ones per language and theme, a drawing per theme. The native client shows a piece by its id and draws nothing but the party's mark. This answers B's chain con: a strike is its own piece, so a chain is a set of ids, not a picture per state.
 
 Why B over C now: the client is native SwiftUI, so C would put the drawing code in Swift beside the generator's TypeScript, with the hand fonts in the app and Core Text's metrics against Chromium's. With pieces there is one drawer, and the phone shows exactly what Vera and Zoya read in the bake. The price is a rebake on every word change, which `npm run map:bake` and `pack:check` already carry.
 
