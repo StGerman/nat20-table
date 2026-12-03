@@ -13,7 +13,7 @@ An AI-run D&D 5e table (2024 rules, SRD 5.2.1): an AI DM and AI players, plus on
 
 On an Apple Silicon Mac, with no Rust toolchain:
 
-1. Install Node 22.6 or later (`brew install node`, or the installer from nodejs.org) and Claude Code (`npm install -g @anthropic-ai/claude-code`), then run `claude` and sign in with your own Claude plan. The agents run on that login, never on an API key: a run refuses to start while `ANTHROPIC_API_KEY` is set.
+1. Install Node 22.6 or later (`brew install node`, or the installer from nodejs.org). The agents run on your own ChatGPT sign-in, carried by the phone app (`npm run play:phone`) or kept in the file `NAT20_CHATGPT_TOKEN_FILE` names; `npm run preflight` says which.
 2. Clone and fetch the engine from the latest release:
    ```bash
    git clone https://github.com/StGerman/nat20-table && cd nat20-table
@@ -22,7 +22,7 @@ On an Apple Silicon Mac, with no Rust toolchain:
    ```
 3. Play: `npm run play:scene -- --seat ink` is one fight in the mill yard, with you as Bren; `npm run play:demo` is the whole adventure, one to two hours. Add `--lang ru` for Russian. Every run writes its folder under `runs/`, with `audit.json`: each roll the table spoke of, checked against the engine's log.
 
-A run uses your plan's limits like any long Claude Code session. With a Rust toolchain, a cargo build of this checkout wins over the fetched engine.
+A run uses your ChatGPT plan's limits. With a Rust toolchain, a cargo build of this checkout wins over the fetched engine.
 
 ## Develop
 

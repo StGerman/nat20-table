@@ -7,9 +7,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { REPO } from "../src/paths.ts";
-import type { SessionConfig, TurnSession } from "../src/agents/turn-session.ts";
+import { FileJudge } from "../src/check/answers.ts";
 import { NARRATION_DIGEST, type DigestRecord } from "../src/check/digest.ts";
-import { ASK_PROMPT, CARRIED_QUESTION, JUDGE_CHOICE, ModelJudge, ScriptedJudge } from "../src/check/judge.ts";
+import { CARRIED_QUESTION, ScriptedJudge } from "../src/check/judge.ts";
 import { narrationCheck } from "../src/check/narration.ts";
 import { SESSION_LOG } from "../src/engine.ts";
 import { deedKinds, effectOutcomes, worldSources } from "../src/play/deeds.ts";
@@ -250,26 +250,12 @@ test("the narration check asks the judge the carried question on the card's line
   assert.equal(existsSync(path.join(first, JUDGE_QUESTION)), false);
 });
 
-test("the model judge answers the question in a session of its own with the answer tool alone, and a line outside the card's is no", async () => {
-  const opened: SessionConfig[] = [];
-  let reply: Record<string, unknown> = { answer: "yes", line: 7, quote: "you let him live" };
-  const open = (config: SessionConfig): TurnSession => {
-    opened.push(config);
-    return {
-      turn: async () => {
-        await config.tools.find((t) => t.name === "answer")!.handler(reply, {});
-        return { text: "", final: "", usage: {} as never };
-      },
-      close: async () => undefined,
-    };
-  };
-  const judge = new ModelJudge({ open });
-  assert.deepEqual(await judge.ask("q", [7, 8]), { answer: "yes", line: 7, quote: "you let him live" });
-  assert.equal(opened[0]!.systemPrompt, ASK_PROMPT);
-  assert.deepEqual(opened[0]!.choice, JUDGE_CHOICE);
-  assert.deepEqual(opened[0]!.tools.map((t) => t.name), ["answer"]);
-  reply = { answer: "yes", line: 99, quote: "elsewhere" };
-  assert.deepEqual(await judge.ask("q", [7, 8]), { answer: "no", line: null, quote: "" });
+test("Dina's answer to the question keeps its line and words, and a line outside the card's is no", async () => {
+  const yes = new FileJudge({ batches: {}, question: { answer: "yes", line: 7, quote: "you let him live" } }, false);
+  assert.deepEqual(await yes.ask("q", [7, 8]), { answer: "yes", line: 7, quote: "you let him live" });
+  const elsewhere = new FileJudge({ batches: {}, question: { answer: "yes", line: 99, quote: "elsewhere" } }, false);
+  assert.deepEqual(await elsewhere.ask("q", [7, 8]), { answer: "no", line: null, quote: "" });
+  await assert.rejects(new FileJudge({ batches: {} }, false).ask("q", [7]), /has no valid question/);
 });
 
 test("a card drawn in the request that settled the card before it starts its lines at its own framing, not that card's settling", () => {

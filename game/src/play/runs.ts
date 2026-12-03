@@ -2,7 +2,7 @@
 // and writes its own file, so a run cut off in a stage is finished later without a replay:
 //   npm run runs:verdict -- <run-dir>   recomputes verdict.json and the verdict block in report.md
 //   npm run runs:finish -- <run-dir>    runs the stages whose files are missing (the audit, the
-//                                       narration check, the report), then the verdict
+//                                       narration digest, the report), then the verdict
 //   npm run runs:upload [-- <run-dir>]  uploads the folder to the runs repo, or every folder in runs/
 //   npm run runs:seat -- <run-dir>      prints what a seat would have drawn in an all-AI run, from
 //                                       the opening to its first own-move card (AGT-103: run 1's Vera read)
@@ -11,11 +11,12 @@
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { REPO } from "../paths.ts";
-import { modelJudgeFor, narrationCheck } from "../check/narration.ts";
+import { NARRATION_DIGEST } from "../check/digest.ts";
+import { narrationDigest } from "../check/narration.ts";
 import { packOfRun, readRunRecord } from "./record.ts";
-import { audit, refuseApiKey, timingLines } from "./run.ts";
+import { audit, timingLines } from "./run.ts";
 import { UPLOAD_SETUP, uploadRun, uploadTarget } from "./upload.ts";
-import { AUDIT_JSON, NARRATION_CHECK, writeVerdict } from "./verdict.ts";
+import { AUDIT_JSON, writeVerdict } from "./verdict.ts";
 import { seatReplay } from "./exit.ts";
 
 const [stage, dir] = process.argv.slice(2);
@@ -49,10 +50,10 @@ if (stage === "finish" && !existsSync(path.join(dir, AUDIT_JSON))) {
   console.log(`Running the audit and leak scan over ${dir}`);
   writeFileSync(path.join(dir, AUDIT_JSON), JSON.stringify(audit(pack, dir), null, 2) + "\n");
 }
-if (stage === "finish" && !existsSync(path.join(dir, NARRATION_CHECK))) {
-  console.log(`Running the narration check over ${dir}`);
-  refuseApiKey();
-  for (const line of (await narrationCheck(pack, dir, modelJudgeFor(dir))).lines) console.log(line);
+// The digest only: the narration check is Dina's, outside the table (decision 0110).
+if (stage === "finish" && !existsSync(path.join(dir, NARRATION_DIGEST))) {
+  console.log(`Writing the narration digest for ${dir}`);
+  for (const line of narrationDigest(pack, dir).lines) console.log(line);
 }
 if (stage === "finish" && !existsSync(path.join(dir, "report.md"))) {
   // The run stopped before its report: the timing table from run.json stands in for it. The

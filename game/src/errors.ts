@@ -14,7 +14,7 @@ export class UsageLimitReached extends Error {
 
 /**
  * The sign-in is missing or expired, so no model call can succeed until the player signs in again
- * (the phone's ChatGPT sign-in at the table; Claude's for the narration judge). Like the usage limit,
+ * (the phone's ChatGPT sign-in, or the token file on this Mac). Like the usage limit,
  * the run stops cleanly and counts neither way.
  */
 export class LoginExpired extends Error {
