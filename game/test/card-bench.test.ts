@@ -344,6 +344,21 @@ test("play:card runs end to end with a scripted DM: it passes the scripted-playe
     const hills = JSON.parse(readFileSync(path.join(cut, "worlds/wend/deck/hills.json"), "utf8")) as { cards: Array<{ id: string }> };
     assert.deepEqual(hills.cards.map((c) => c.id), ["bog_wifes_toll"]);
     assert.equal(packOfRun(path.join(out, "runs", folder!)), cut);
+    // A card since gone from the pack can't be cut again: the whole pack stands in, and one line says so, once.
+    const gone = path.join(out, "gone");
+    mkdirSync(gone);
+    writeFileSync(path.join(gone, "run.json"), JSON.stringify({ ...record, bench: { ...record.bench, card: "no_such_card" } }));
+    const said: string[] = [];
+    const error = console.error;
+    console.error = (line: string) => void said.push(line);
+    try {
+      assert.equal(packOfRun(gone), WAY_BACK);
+      assert.equal(packOfRun(gone), WAY_BACK);
+    } finally {
+      console.error = error;
+    }
+    assert.equal(said.length, 1, said.join("\n"));
+    assert.match(said[0]!, /^gone: the bench's cut of scenarios\/the_way_back can't be made again \(.*no_such_card/);
     const scene = spawnSync(process.execPath, [...node, path.join(REPO, "game/src/play/full.ts"), "--dm", "scripted", "--players", "scripted", "--pack", FAIR, "--no-upload", "--out", path.join(out, "other")], { encoding: "utf8" });
     assert.equal(scene.status, 2);
     assert.match(scene.stderr, /scripted players never move the caravan/);
