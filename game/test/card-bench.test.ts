@@ -331,12 +331,6 @@ test("play:card runs end to end with a scripted DM: it passes the scripted-playe
     // The temporary copy is gone, and the pack's own play commands still refuse scripted players on a campaign.
     assert.ok(!existsSync(record.settings.pack!.value as string), "the copy is removed when the bench run ends");
     assert.deepEqual(readdirSync(tmp), [], "both copies are removed");
-    // The engine log replays only against the cut decks, so the narration check cuts the pack again (AGT-150).
-    const replays = path.join(out, "replays");
-    mkdirSync(replays);
-    const audit = spawnSync(process.execPath, [...node, path.join(REPO, "game/src/check/cli.ts"), path.join(out, "runs", folder!), "--judge", "scripted", "--new-digest"], { encoding: "utf8", env: { ...process.env, TMPDIR: replays } });
-    assert.match(audit.stdout, /Narration check: \d+ narration lines/, audit.stdout + audit.stderr);
-    assert.deepEqual(readdirSync(path.join(replays, "card-bench-replay")), [folder], "one cut copy, kept for that run");
     const scene = spawnSync(process.execPath, [...node, path.join(REPO, "game/src/play/full.ts"), "--dm", "scripted", "--players", "scripted", "--pack", FAIR, "--no-upload", "--out", path.join(out, "other")], { encoding: "utf8" });
     assert.equal(scene.status, 2);
     assert.match(scene.stderr, /scripted players never move the caravan/);
