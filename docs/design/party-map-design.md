@@ -143,7 +143,7 @@ interface SeatMap {
 ### 6.1 Phone and Mac
 
 - **The opening view.** The map opens, by the button or the swipe, on the sheet named in `open`, zoomed so the sheet's height fills the layer, centred on the mark.
-  - On a 390 x 844 pt phone the layer is about 640 pt tall, so the Wend opens about 1100 pt wide, at 0.4 pt per sheet pixel. The pencil (33.6 sheet px) then sets at about 14 pt and the ink (39.5 sheet px) at about 17 pt.
+  - On a 390 x 844 pt phone the layer is about 640 pt tall, so the Wend opens about 1160 pt wide, at about 0.42 pt per sheet pixel. The pencil (33.6 sheet px) then sets at about 14 pt and the ink (39.5 sheet px) at about 17 pt.
   - Pinch runs from the whole sheet up to 2 device pixels per sheet pixel; drag pans. On the Mac, pinch on the trackpad and scroll to pan.
   - No new dependency.
 - **All raster.** With the pieces (§10.10) the letters are pictures too. At the opening zoom a 3x phone shows about 1.2 device pixels per sheet pixel, so they stay sharp; zoomed further, they soften with the hachures. A 2x bake costs about 4x the bytes, so it waits for row 6.

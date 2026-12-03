@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (2026-12-03)
 - **Date:** 2026-11-28
-- **Decided by:** Stas, in part. He asked for MAP-40 and a short design on 2026-11-28 (card «Сейчас: дизайн»: "where the map sits in the app, its layers, its data; for my review before any code"). Lev Neiman proposed option C in `docs/design/party-map-design.md` §4 and §10.1. Stas merged the design (table #533) and answered its §10 in the thread on 2026-11-28: C as proposed, the generator in the repo, the two hands through the design guide first. On 2026-12-03 he picked the client: native SwiftUI in nat20-app (design §10.9). That fired this record's own revisit line, so he was asked how the native client draws the overlay: B's pieces or C drawn in Swift (design §10.10). He chose the pieces on a card the same night («Печь кусочки»), and a dark sheet for the dark theme («Темный лист, выглядит топ!», design §10.5).
+- **Decided by:** Stas. He asked for MAP-40 and a short design on 2026-11-28 (card «Сейчас: дизайн»: "where the map sits in the app, its layers, its data; for my review before any code"). Lev Neiman proposed option C in `docs/design/party-map-design.md` §4 and §10.1. Stas merged the design (table #533) and answered its §10 in the thread on 2026-11-28: C as proposed, the generator in the repo, the two hands through the design guide first. On 2026-12-03 he picked the client: native SwiftUI in nat20-app (design §10.9). That fired this record's own revisit line, so he was asked how the native client draws the overlay: B's pieces or C drawn in Swift (design §10.10). He chose the pieces on a card the same night («Печь кусочки»), and a dark sheet for the dark theme («Темный лист, выглядит топ!», design §10.5).
 
 ## Context
 
@@ -66,7 +66,7 @@ Why B over C now: the client is native SwiftUI, so C would put the drawing code 
 
 ## Revisit when
 
-- A playtester or Stas finds a line on the page set wider than its block, more than once. Then bake the note blocks (B).
+- A playtester or Stas finds a line on the page set wider than its block, more than once. Then bake the note blocks (B). Answered by B's pieces on 2026-12-03: a baked piece is set by the generator only.
 - The coast changes again. Then the coast study follows the generator into the repo, with its Python tooling decided then.
 - nat20-app draws the table natively instead of loading the page. Then the overlay moves to Swift, and B's thin client is worth more. Fired on 2026-12-03 (design §10.9); answered with B's pieces (§10.10).
 - Words change so often that rebaking the pieces slows the threads that write them, or the pieces outgrow a base's size per language and theme. Then weigh C in Swift again.

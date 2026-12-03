@@ -20,7 +20,7 @@ Done means, in the design's §11 order:
 - PR 4, nat20-app, native SwiftUI (Stas, 2026-12-03, design §10.9): «Карта» beside «Люди» («Лист» goes to the hero's portrait, Stas 2026-11-28), and the third swipe page after «Где все» with three dots (Stas, 2026-11-28: «Я хочу и свайп и кнопке»), open the map on the phone and the Mac, on the sheet with the party's mark; the baked pieces shown by id over the base (Stas, 2026-12-03: «Печь кусочки», design §10.10); `SeatMap` as hand-written Swift types; a drag pans the sheet, and the pager takes a swipe only at the sheet's left edge or from the screen's edge; pinch and pan; the sheet switch; the legend in both hands; a dot and one story line with «Показать» for a new company line; the strike drawn in once; Reduce Motion; the dark sheet under dark.
 
 Check (each row names its lowest layer, decision 0080):
-1. Rule 3 on the seat's map and the drawing route: test, no model.
+1. Rule 3 on the seat's map and the route for pieces and drawings: test, no model.
 2. The bases carry nothing that can be hidden: test, no model; Zoya looks once: a person.
 3. A company line never reaches the seat before the narration that covers its deed's event (The Way Back's bridge, Mill s3 both endings with the fight's end held for `combat_over`, a reattach between deed and narration): test, no model (seat-wire replay).
 4. Every id has a position on its sheet in both languages and the layout is fresh: test, no model (`pack:check`).
