@@ -43,7 +43,7 @@ export const SETTINGS = {
   "dm-effort": { kind: "string", default: "medium", allowed: EFFORTS },
   effort: { kind: "string", default: "low", allowed: EFFORTS },
   lang: { kind: "string", default: "en", allowed: LANGUAGES },
-  /** The DM's narration voice (AGT-102): Plain by default; Fireside only when a run asks for it (`game/dm-craft/skills/voice/SKILL.md`). */
+  /** The DM's narration voice (AGT-102): Plain by default; Fireside only when a run asks for it (the `voice` part of `game/prompts/dm.md`). */
   voice: { kind: "string", default: "plain", allowed: VOICES },
   "dm-timeout-ms": { kind: "int" },
   pack: { kind: "string", default: path.join(REPO, "scenarios/the_silent_mill") },

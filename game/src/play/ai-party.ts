@@ -26,7 +26,8 @@ import { ScriptedPlayer, ScriptedSeat, yardDm } from "../table/scripted.ts";
 import { TableState } from "../table/state.ts";
 import { Transcript } from "../table/transcript.ts";
 import type { PlayerAgent } from "../table/types.ts";
-import { tracerFromEnv } from "../tracing.ts";
+import { promptsFromEnv, tracerFromEnv } from "../tracing.ts";
+import { promptsLine } from "../agents/prompts.ts";
 import { UsageLog } from "../usage.ts";
 import { uploadStage } from "./upload.ts";
 import { audit, endState, guards, castParty, reportSections, runFolder } from "./run.ts";
@@ -94,9 +95,17 @@ const open = scripted
 
 const runDir = runFolder(flags.out!, "ai-party");
 const usage = new UsageLog(path.join(runDir, "usage.jsonl"));
+// The prompts (AGT-152): the files, or a bench's Langfuse label; read before anything starts.
+const prompts = scripted
+  ? []
+  : await promptsFromEnv().catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(2);
+    });
 // Langfuse tracing (AGT-16): on with the LANGFUSE_* keys, and only when model players sit.
 const tracer = scripted ? undefined : await tracerFromEnv({ sessionId: path.basename(runDir), tags: ["ai-party", flags.scene!] });
 setTurnTracer(tracer);
+
 const engine = await GameEngine.start({ pack: flags.scenes!, runDir, seed: flags.seed === undefined ? undefined : Number(flags.seed) });
 const transcript = new Transcript(path.join(runDir, "transcript.jsonl"), () => engine.logHead);
 const table = new TableState({
@@ -137,6 +146,7 @@ const report = [
   `- ${party.human} on a scripted seat; the DM scripted`,
   ...(language === "en" ? [] : [`- Language of the AI players' lines: ${language}`]),
   ...(tracer ? [`- Tracing: on, Langfuse session ${path.basename(runDir)}`] : []),
+  ...(prompts.length > 0 ? [`- ${promptsLine(prompts)}`] : []),
   ...reportSections({ run, failure, transcript: transcript.records, usage: usage.records, endState: end, audit: checked }),
 ].join("\n");
 writeFileSync(path.join(runDir, "report.md"), report + "\n");

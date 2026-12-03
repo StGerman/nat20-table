@@ -5,9 +5,6 @@
 // everything it says to the table passes the narration guard first. One session per scene: the
 // next one starts from the scene's state, its memory and its summaries, with the same system
 // prompt (the rules, the craft guidance, the whole pack), so the prompt stays cached.
-import { readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Ability, Goods, Handle, Skill } from "@nat20-table/engine-client";
 import { z } from "zod";
 import { TurnTimeout, UsageLimitReached } from "../errors.ts";
@@ -18,6 +15,7 @@ import type { DmAgent, DmWake, ToolOutcome } from "../table/types.ts";
 import type { UsageLog } from "../usage.ts";
 import { dmLanguage, type Language } from "./language.ts";
 import { previewFor } from "./preview.ts";
+import { partNames, promptPart } from "./prompts.ts";
 import { reply, seatTool, type CallToolResult, type ModelChoice, type SeatTool, type SessionConfig, type TurnSession } from "./turn-session.ts";
 import { noSession } from "./turn-session.ts";
 
@@ -65,9 +63,6 @@ export const DM_SETTLE_ON: Partial<Record<DmWake, readonly string[]>> = {
  */
 export const DM_CARD_WORDS_TIMEOUT_MS = 30_000;
 
-/** The DM's craft guidance (D10): our own text, one skill per file, for the DM session only. */
-export const CRAFT_PLUGIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../dm-craft");
-
 /** Each skill's own ability (SRD 5.2.1, Skills), so the DM names only the skill. */
 const SKILL_ABILITY: Record<Skill, Ability> = {
   acrobatics: "dexterity",
@@ -94,19 +89,11 @@ const SKILLS = Object.keys(SKILL_ABILITY) as [Skill, ...Skill[]];
 /** The SRD DC ladder (SRD 5.2.1, Difficulty Class). */
 const LADDER = [5, 10, 15, 20, 25, 30];
 
-/** The craft skills in the plugin folder: name, when to use it, and its text. */
-export function craftSkills(dir = CRAFT_PLUGIN): Array<{ name: string; description: string; body: string }> {
-  const skills = path.join(dir, "skills");
-  return readdirSync(skills, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort()
-    .map((name) => {
-      const text = readFileSync(path.join(skills, name, "SKILL.md"), "utf8");
-      const [, front = "", body = text] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text) ?? [];
-      const description = /^description:\s*(.+)$/m.exec(front)?.[1].trim() ?? "";
-      return { name, description, body: body.trim() };
-    });
+/** The DM's craft guidance (D10): our own text, the craft parts of the `dm` prompt (AGT-152), in file order. */
+export function craftSkills(): Array<{ name: string; body: string }> {
+  return partNames("dm")
+    .filter((name) => name !== "model")
+    .map((name) => ({ name, body: promptPart("dm", name) }));
 }
 
 /** The DM's system prompt: the same for every session of a run. */
@@ -166,7 +153,9 @@ export function dmPrompt(pack: PackText, human: Handle | undefined, players: Han
     : "- Surrender: while get_state shows a surrender is available, you decide, as no human sits at this table: narrate the foes begging for their lives, then end_combat with surrender to accept it, or narrate the fight going on. The AI players may speak to it.";
   const skills = craftSkills();
   // The craft guidance (D10) sits in the system prompt, where it stays cached with the rest.
-  const guidance = ["## DM craft", "", ...skills.flatMap((s) => [`### ${s.name}`, "", s.body, ""])];
+  // The lines the model at the table needs (AGT-152), tried in Langfuse first; empty adds nothing.
+  const model = promptPart("dm", "model");
+  const guidance = ["## DM craft", "", ...skills.flatMap((s) => [`### ${s.name}`, "", s.body, ""]), ...(model ? [model, ""] : [])];
   const creatures = pack.adventure.stat_blocks ?? [];
   const improvised = creatures.length === 0
     ? "there is no fight with anyone the scene doesn't hold. "

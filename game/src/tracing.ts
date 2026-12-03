@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
+import { promptLink, promptSource, usePrompts, type Prompt } from "./agents/prompts.ts";
 import { REPO } from "./paths.ts";
 import type { UsageRecord } from "./usage.ts";
 
@@ -154,6 +155,8 @@ export async function langfuseTracer(run: TraceRun, processor: Processor): Promi
               { asType: "agent", startTime: at(t.started) },
             );
             const parent = { parentSpanContext: root.otelSpan.spanContext() };
+            // Each generation links its role's prompt version, so Langfuse shows scores per version (AGT-152).
+            const link = promptLink(t.role);
             t.calls.forEach((c, i) => {
               const asked = t.tools.filter((tool) => tool.call === i - 1);
               const generation = startObservation(
@@ -164,6 +167,7 @@ export async function langfuseTracer(run: TraceRun, processor: Processor): Promi
                   output: c.content,
                   usageDetails: { input: c.input, output: c.output, cache_read_input_tokens: c.cacheRead, cache_creation_input_tokens: c.cacheWrite },
                   costDetails: { total: c.usd },
+                  ...(link ? { prompt: link } : {}),
                   ...(c.firstToken !== undefined ? { completionStartTime: at(c.firstToken) } : {}),
                 },
                 { asType: "generation", startTime: at(c.started), ...parent },
@@ -195,4 +199,13 @@ export async function langfuseTracer(run: TraceRun, processor: Processor): Promi
       clearTimeout(timer);
     },
   };
+}
+
+/**
+ * The run's prompts (AGT-152): the files, or with `PROMPTS=langfuse:<label>` that label's versions
+ * from Langfuse, read with the same keys as the traces. Throws when a label can't be read.
+ */
+export async function promptsFromEnv(env: NodeJS.ProcessEnv = process.env): Promise<Prompt[]> {
+  const source = promptSource(env);
+  return usePrompts(source, source.kind === "langfuse" ? langfuseEnv(env) : undefined);
 }

@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { setPrompts } from "../src/agents/prompts.ts";
 import { z } from "zod";
 import type { SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { LangfuseSpanProcessor } from "@langfuse/otel";
@@ -64,6 +65,8 @@ test("a traced session hands the tracer each turn: role, seat, calls with tokens
 });
 
 test("the tracer makes one trace a turn: an agent named by role and purpose, a generation per call, a tool per call", async () => {
+  // The player prompt's version the run plays (AGT-152); every generation links it.
+  setPrompts([{ name: "player", text: "# model\n", version: 3, label: "staging" }]);
   const exporter = new InMemorySpanExporter();
   const tracer = await langfuseTracer({ sessionId: "full-2026-11-12T20-00-00-000Z", tags: ["cheap"] }, new LangfuseSpanProcessor({ exporter, exportMode: "immediate" }));
   const t0 = Date.parse("2026-11-12T20:00:00Z");
@@ -99,6 +102,11 @@ test("the tracer makes one trace a turn: an agent named by role and purpose, a g
   assert.equal(generations.length, 2);
   assert.equal(generations[0]!.startTime[0], t0 / 1000, "spans keep the turn's own times");
   assert.match(String(generations[0]!.attributes["langfuse.observation.cost_details"]), /0\.008/);
+  for (const g of generations) {
+    assert.equal(g.attributes["langfuse.observation.prompt.name"], "player", "each generation links its role's prompt");
+    assert.equal(g.attributes["langfuse.observation.prompt.version"], 3);
+  }
+  setPrompts(undefined);
   assert.equal(byName.get("narrate")!.attributes["langfuse.observation.level"], "WARNING", "a refused tool call is flagged");
 });
 
