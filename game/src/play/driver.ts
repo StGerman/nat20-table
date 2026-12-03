@@ -55,8 +55,8 @@ import type { DmAgent, PlayerAgent, Seat, StopKind } from "../table/types.ts";
 import type { Instance } from "ink";
 import { InkSeat } from "../ui/ink-seat.ts";
 import { lanAddresses, WebSeat } from "../seat-wire/web-seat.ts";
-import { DEFAULT_ROUTE, listenTable, tableLink } from "./listener.ts";
-import { copyToClipboard, openInBrowser, servePage, type PageHost } from "./page-host.ts";
+import { DEFAULT_ROUTE, listenTable, tableLink, type TableListener } from "./listener.ts";
+import { copyToClipboard, openInBrowser } from "./page-host.ts";
 import { glyphsFor } from "../ui/panel.ts";
 import { pickOnScreen, savedCharacters } from "../ui/pick.ts";
 import { usageBlock, UsageLog } from "../usage.ts";
@@ -311,52 +311,47 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
     flags.seat === "ink" && party.human
       ? new InkSeat(party.human, { onQuit: () => quit(), verbose: flags.verbose, glyphs: glyphsFor(process.env, party.glyphs), title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, language, names: seatNames, record: drawnTo })
       : undefined;
-  // The browser window (AGT-144): the built page on 127.0.0.1, the seat wire letting in only that origin.
-  let pageHost: PageHost | undefined;
+  // The page's window (AGT-144, CON-34): one listener serves the built page and the seat wire on one
+  // port, on 127.0.0.1 for a browser on this Mac, or on the home network for a phone (`--seat-lan`,
+  // decision 0105), where the Fine Print app loads the page from this Mac and it connects back. The
+  // old shell (`shell/`, decision 0093) brings its own page and connects with no origin. The Mac
+  // stays awake for the run's life either way (`keepAwake`), so a phone that sleeps finds the table
+  // where it left it.
+  let listener: TableListener | undefined;
   const web =
     flags.seat === "web" && party.human
       ? await (async () => {
-          // A phone on the home network (decision 0105, CON-34): one listener serves the page and the
-          // seat wire on one port, so the Fine Print app loads the page from this Mac and the page
-          // connects back to it. The old shell (`shell/`, decision 0093) brings its own page and still
-          // connects with no origin. The Mac stays awake for the run's life either way (`keepAwake`),
-          // so a phone that sleeps finds the table where it left it.
-          if (flags["seat-lan"]) {
-            const listener = await listenTable({ host: "0.0.0.0" }).catch((error: unknown) => {
-              console.error(error instanceof Error ? error.message : String(error));
-              process.exit(2);
-            });
-            pageHost = { origin: listener.origins[0]!, close: () => listener.close() };
-            const seat = new WebSeat(party.human!, { runDir, run: path.basename(runDir), language, names: seatNames, title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, party: everyone, record: drawnTo, onQuit: () => quit(), origins: listener.origins, sameHost: true });
-            listener.route(DEFAULT_ROUTE, (req, socket, head) => seat.upgrade(req, socket, head));
-            if (relay) {
-              listener.route("/relay", (req, socket, head) => relay.upgrade(req, socket, head));
-              const words = UI_WORDS[language];
-              // The phone's line stands over the table's own busy line, which comes back when the phone does.
-              relayState = (state) =>
-                seat.overlay(state === "waiting" ? words.waitingForPhone : state === "signed_out" ? words.phoneSignedOut : undefined);
-              // A call made before the seat listened (the casting's) already waits.
-              if (relay.state && relay.state !== "ready") relayState(relay.state);
-            }
-            const addresses = lanAddresses();
-            const links = (addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => tableLink(address, listener.port, seat.token, relay?.token));
-            const copied = copyToClipboard(links[0]!);
-            console.log(`The table waits for the phone. Open this link on the iPhone${copied ? " (it is on this Mac's clipboard: paste it in Fine Print)" : ""}${links.length > 1 ? ", one per network this Mac is on" : ""}:
-${links.join("\n")}
-The old app (shell/): ${(addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => `ws://${address}:${listener.port}/?token=${seat.token}`).join(" ")}
-In the simulator on this Mac: ${tableLink("127.0.0.1", listener.port, seat.token, relay?.token)}
-Anyone on this network who has the link can sit at this table until the run ends.
-Ctrl+C here stops the run after the decision in flight.`);
-            return seat;
-          }
-          pageHost = await servePage().catch((error: unknown) => {
+          const lan = flags["seat-lan"] === true;
+          const here = await listenTable({ host: lan ? "0.0.0.0" : "127.0.0.1" }).catch((error: unknown) => {
             console.error(error instanceof Error ? error.message : String(error));
             process.exit(2);
           });
-          const seat = new WebSeat(party.human!, { runDir, run: path.basename(runDir), language, names: seatNames, title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, party: everyone, record: drawnTo, onQuit: () => quit(), origins: [pageHost.origin] });
-          const { port, token } = await seat.listen();
-          const url = `${pageHost.origin}/index.html?port=${port}&token=${token}`;
-          console.log(`The table is in your browser${openInBrowser(url) ? "" : ": open"} ${url}
+          listener = here;
+          const seat = new WebSeat(party.human!, { runDir, run: path.basename(runDir), language, names: seatNames, title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, party: everyone, record: drawnTo, onQuit: () => quit(), origins: here.origins, sameHost: lan });
+          here.route(DEFAULT_ROUTE, (req, socket, head) => seat.upgrade(req, socket, head));
+          if (!lan) {
+            const url = `${here.origins[0]}/index.html?port=${here.port}&token=${seat.token}`;
+            console.log(`The table is in your browser${openInBrowser(url) ? "" : ": open"} ${url}
+Ctrl+C here stops the run after the decision in flight.`);
+            return seat;
+          }
+          if (relay) {
+            here.route("/relay", (req, socket, head) => relay.upgrade(req, socket, head));
+            const words = UI_WORDS[language];
+            // The phone's line stands over the table's own busy line, which comes back when the phone does.
+            relayState = (state) =>
+              seat.overlay(state === "waiting" ? words.waitingForPhone : state === "signed_out" ? words.phoneSignedOut : undefined);
+            // A call made before the seat listened (the casting's) already waits.
+            if (relay.state && relay.state !== "ready") relayState(relay.state);
+          }
+          const addresses = lanAddresses();
+          const links = (addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => tableLink(address, here.port, seat.token, relay?.token));
+          const copied = copyToClipboard(links[0]!);
+          console.log(`The table waits for the phone. Open this link on the iPhone${copied ? " (it is on this Mac's clipboard: paste it in Fine Print)" : ""}${links.length > 1 ? ", one per network this Mac is on" : ""}:
+${links.join("\n")}
+The old app (shell/): ${(addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => `ws://${address}:${here.port}/?token=${seat.token}`).join(" ")}
+In the simulator on this Mac: ${tableLink("127.0.0.1", here.port, seat.token, relay?.token)}
+Anyone on this network who has the link can sit at this table until the run ends.
 Ctrl+C here stops the run after the decision in flight.`);
           return seat;
         })()
@@ -396,7 +391,7 @@ Ctrl+C here stops the run after the decision in flight.`);
       ink?.stop();
       await web?.close();
       relay?.close();
-      await pageHost?.close();
+      await listener?.close();
       throw error;
     }
   })();
@@ -699,7 +694,7 @@ Ctrl+C here stops the run after the decision in flight.`);
   }
   await web?.close();
   relay?.close();
-  await pageHost?.close();
+  await listener?.close();
   // The report is the DM's view (monster Hit Points, lines said to AI players only), so the terminal
   // you just played in shows only how the run ended; the rest stays in the run folder.
   const kept = record.roster ? `\n${record.roster.saved_sha256 ? `Your party is saved as ${record.roster.name}: --roster ${record.roster.name} plays it again.` : `The party was not saved (${record.roster.not_saved}).`}` : "";
