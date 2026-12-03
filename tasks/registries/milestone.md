@@ -45,7 +45,7 @@ Each row names its lowest layer (decision 0080).
 7. After each Mill person's death (the deeds are written today), Scene 6 has its line for the dead and Scene 5 writes no `wenna_saved` beside `killed_wenna_thorne` (MAP-31): test, no model. The Narrator tells it plainly: a live run smaller than an exit run.
 8. Vera (fallback) reads the new lines: the title page of an unpainted place, the map hint, "roll no. 11", a person's card: a person.
 9. Scene-size live runs on one build, judge on: Scene 3 into 4 on both yard endings, a death into Scene 6; then Stas plays *The Silent Mill* Scene 1 to 6 on his iPhone on the same build: live runs smaller than an exit run, then a person. In place of 0043's all-AI full run, which sees no page and may roll neither a surrender nor a death (decision 0101).
-10. The party's map, MAP-40's rows (design §2): Rule 3 on the seat's map and its drawings, bases with nothing that can be hidden, no company line before the narration that tells its deed, every position fresh, the page's button and swipe: test, no model. The bridge stack on Stas's iPhone and Vera's read: a person. The Narrator tells the outcome before its line shows: inside row 9's live runs.
+10. The party's map, MAP-40's rows (design §2): Rule 3 on the seat's map and its drawings, bases with nothing that can be hidden, no company line before the narration that tells its deed, every position fresh, the client's button and swipe (native SwiftUI in nat20-app, Stas 2026-12-03): test, no model. The bridge stack on Stas's iPhone and Vera's read: a person. The Narrator tells the outcome before its line shows: inside row 9's live runs.
 
 # Tasks
 
@@ -59,7 +59,7 @@ Written 2026-11-28 after Stas accepted the design's §9 (card, "Да, все"), 
 6. CON-30 «Где все» as the second page (PR 6), on AGT-159
 7. CON-31 the shell's colours and the Mac's right page (PR 7), on CON-29
 8. MAP-31 the deaths, reading side (PR 8), beside them, after Zoya's board
-9. MAP-40 the party's map (its own four PRs, design `party-map-design.md` §11), added by Stas 2026-11-28; its PR 4 on CON-28 and CON-30
+9. MAP-40 the party's map (its own four PRs, design `party-map-design.md` §11), added by Stas 2026-11-28; its PR 4 in nat20-app, native SwiftUI (Stas, 2026-12-03)
 10. AGT-160 the exit runs, last
 
 CON-26 and CON-27 (moved in from Glass Table by decision 0099) close when MAP-38, MAP-39, AGT-159 and CON-29 take their open items.
