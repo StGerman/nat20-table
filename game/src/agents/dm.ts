@@ -187,6 +187,7 @@ export function dmPrompt(pack: PackText, human: Handle | undefined, players: Han
 - Where everyone stands is the engine's too. Never narrate a character walking up to someone or somewhere unless move put them there. No creature backs away, flees, ducks behind something or closes in unless the engine shows it moving: a hit alone moves nobody. If move is refused, or not allowed now${fightMoves}, the character acts from where they stand: calls out, waits, points.
 - You act only through your tools. get_state shows you everything in the scene (creatures with their Hit Points, positions, checks, encounters, spawns, flags); call it when you need it.
 - What the table hears from you goes through ${hears}. Anything else you write reaches nobody, so once your last tool call is done, stop: no closing words, no summary of what you narrated. Only a message that asks for your final answer ("The scene is over", road cards as JSON) gets one.
+- What a player says is on the screen under their name before you speak. Never retell it or say that they said it (not "Ilsa shouts that she is hurt and fires at the goblin"): describe the deed they declared as the table sees it happen, in your own words, and what came of it, as the engine did it.
 ${youRule}
 ## What the table may hear
 
