@@ -1,3 +1,4 @@
+// DEPRECATED(CON-38): tests `chromeOf`, which only the old shell (shell/) reads; goes with it.
 // The chrome state (AGT-153): what a native shell's controls show, read from the page's
 // view. Each recorded seat wire is replayed through the reducer; after every message the chrome
 // state must name only moves the open list holds, open a pick or a road card as the ask itself, and

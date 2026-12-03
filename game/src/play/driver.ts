@@ -345,6 +345,7 @@ Ctrl+C here stops the run after the decision in flight.`);
             if (relay.state && relay.state !== "ready") relayState(relay.state);
           }
           const addresses = lanAddresses();
+          // DEPRECATED(CON-38): the "old app" line serves shell/ and goes with it.
           const links = (addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => tableLink(address, here.port, seat.token, relay?.token));
           const copied = copyToClipboard(links[0]!);
           console.log(`The table waits for the phone. Open this link on the iPhone${copied ? " (it is on this Mac's clipboard: paste it in Fine Print)" : ""}${links.length > 1 ? ", one per network this Mac is on" : ""}:

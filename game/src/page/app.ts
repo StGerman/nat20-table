@@ -23,7 +23,7 @@ export interface AppProps {
   send(intent: PlayerIntent): boolean;
   /** The roll stage has shown the human's roll. */
   settled(): void;
-  /** Inside a native shell (decision 0093): the page draws content only, and the shell draws every control. */
+  /** DEPRECATED(CON-38): the old shell's only (shell/); goes with it. Inside a native shell (decision 0093): the page draws content only, and the shell draws every control. */
   shell?: Shell;
 }
 

@@ -56,4 +56,5 @@ What is left, which PR did what, what it waits on.
 - A closed task stays where it is with `state: done` or `wont-do`. It never moves to `docs/tasks-done.md`.
 - A task changes milestone by `git mv tasks/<old>/<ID>.md tasks/<new>/`.
 - A new milestone is a new folder with its `milestone.md` (`type: Milestone`, `title`, `description`, `state`: `open`, `done`, `closed` or `dropped`, and `number` once Stas gives it one). `npm run tasks` lists milestones by `number`, unnumbered ones after them, the backlog last. When its exit criterion holds and none of its tasks is open, its `state` becomes `done` and its Status gives the date.
+- Code that has to go but cannot go yet carries one comment where it starts: `DEPRECATED(<task-id>): <why, and what replaces it>`, and the task lists each marked place. The task's PR removes them all; `git grep "DEPRECATED("` finds what is left.
 - No change log and no committed index. The PR title and `git log -- tasks/` are the history; `npm run tasks` is the index.
