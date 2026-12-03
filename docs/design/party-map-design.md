@@ -1,8 +1,8 @@
 # The party's map in the app: system design
 
-- **Status:** Proposed
-- **Date:** 2026-11-28, main 86639f7
-- **Milestone:** `tasks/registries/milestone.md`, if Stas agrees (§10.8). Task MAP-40.
+- **Status:** Accepted in part. Stas merged it (table #533) and answered §10 on 2026-11-28; §10.5 (the dark theme) and §10.9 (the first client) are open.
+- **Date:** 2026-11-28, main 86639f7; Stas's answers folded in on main a66275d
+- **Milestone:** `tasks/registries/milestone.md` (Stas, 2026-11-28, §10.8). Task MAP-40.
 - **Asked by:** Stas, 2026-11-28, card «Сейчас: дизайн»: "write MAP-40 and a short design: where the map sits in the app, its layers, its data; for my review before any code"
 - **Builds on:**
   - decision 0104: the margin notes and their contract goals, which this design builds on without redesigning;
@@ -11,12 +11,12 @@
   - decision 0105: the client loads the table's page;
   - the picture-book design §6.4 («Где все»);
   - MAP-39: the place records.
-- **Decision:** [0106](../decisions/0106-party-map-base-and-live-overlay.md) (Proposed): a baked base and a live overlay
+- **Decision:** [0106](../decisions/0106-party-map-base-and-live-overlay.md) (Proposed until §10.9): a baked base and a live overlay
 - **Read by:** see §12. Lev's own read of this page is the author's read and grades nothing.
 
 ## 1. Summary
 
-A «Карта» button beside «Лист» and «Люди» opens the party's map: an old surveyor's sheet in a stranger's pencil, which the company corrects in ink. It opens at the party's mark. When a choice writes one of 0104's deeds, the story gets one line after the narration, "New ink on the map.", with «Показать». «Показать» opens the sheet at that note, where the pencil is struck through and the ink appears.
+A «Карта» button beside «Люди», or one more swipe on from «Где все», opens the party's map: an old surveyor's sheet in a stranger's pencil, which the company corrects in ink. It opens at the party's mark. When a choice writes one of 0104's deeds, the story gets one line after the narration, "New ink on the map.", with «Показать». «Показать» opens the sheet at that note, where the pencil is struck through and the ink appears.
 
 **The retelling:** "The map said the bridge was free. We crossed it out and wrote that we paid, and on the way back we crossed out our own line."
 
@@ -30,22 +30,25 @@ The engine changes no further than 0104 already asks. The seat wire, which is ou
 | 2 | The bases carry no sign, no lettering, no note, no drawing, and no road to a place that can be undiscovered (the list comes from `map.json`: today `slope_track`, `barrow_path`, `sheep_trail`, `salt_road`) | test, no model (the bake's base step draws none); Zoya looks once: a person |
 | 3 | Never ahead of the telling (0104 rule 3): with a scripted DM, a company line and its strike first reach the seat after the narration that covers its deed's event. Tested at The Way Back's bridge, in Mill s3 on both endings (where the fight's end is held for `combat_over` while earlier turns are narrated), and on a seat that reattaches between the deed and its narration | test, no model (seat-wire replay) |
 | 4 | Every note, drawing, name, sign and road has a position on its sheet in both languages, and `layout.json`'s words hash matches the words | test, no model (`pack:check`) |
-| 5 | The page: the button, the opening sheet and zoom, pinch and drag, the switch, the legend, the dot, «Показать» opening the note, the draw-in once, Reduce Motion, dark | test, no model (Playwright WebKit) |
+| 5 | The page: the button, the swipe on from «Где все» and back at the sheet's edge, the three dots, the opening sheet and zoom, pinch and drag, the switch, the legend, the dot, «Показать» opening the note, the draw-in once, Reduce Motion, dark | test, no model (Playwright WebKit) |
 | 6 | On Stas's iPhone at the opening zoom, the bridge stack reads after paying and after the board | a person (Stas) |
 | 7 | The Narrator has told the outcome a line records before the line appears | a live run smaller than an exit run (The Way Back's bridge, and Mill s3 into s4, judge on) |
 | 8 | Vera reads §6.3 and a screenshot of the bridge | a person |
 
 ## 3. Where it sits (question 1)
 
-- **A button, not a gesture.**
-  - «Карта» / "Map" stands among the top tools beside «Лист» and «Люди», with the Lucide `map` mark. The word is in `UI_WORDS` already.
-  - It opens a layer over the story, as «Лист» does: full screen on the phone, over the story page on the Mac. The Mac's right page keeps the place's picture.
-  - Vera found neither the swipe nor the dots on their own; she finds a word.
+- **A button and a swipe** (Stas, 2026-11-28: «Я хочу и свайп и кнопке»).
+  - «Карта» / "Map" stands among the top tools beside «Люди», with the Lucide `map` mark. The word is in `UI_WORDS` already. The button opens the map from anywhere.
+  - «Лист» is no longer a button: tapping the hero's portrait opens the character sheet and the inventory (Stas, 2026-11-28, in the 4a thread: «По нажатию на портрет можно открыть чарник и инвентарь, кнопку лист можно тогда убрать»). That is the client's work, not MAP-40's; «Карта» takes no space from it.
+  - The map is also the third page of the swipe: the story, «Где все», «Карта». It slides over «Где все» as «Где все» slides over the story (CON-30), and the dots become three. On the Mac, the same order with a two-finger swipe on the trackpad.
+  - On the phone it fills the screen; on the Mac it lies over the story page, and the right page keeps the place's picture.
+  - **Pan or page.** On the map a drag pans the sheet. The swipe back to «Где все» belongs to the pager only when the sheet is panned to its left edge, as in Photos, or when the swipe starts at the screen's left edge. At the opening zoom the sheet is wider than the screen, so the edge swipe is the way back that always works; the button and the dots work too.
+  - Vera found neither the swipe nor the dots on their own; she finds a word. The swipe is for the player who has learned it.
 - **Two scales, kept apart.**
   - «Где все» stays the near scale: this scene, in feet, one swipe from the story (CON-30). «Карта» is the far scale: the valley, and what the party learned there.
-  - They do not zoom into each other. The sheets are projected (0102) and the plans are in feet, so no single frame runs from one to the other.
+  - They stand next to each other in the swipe, but they do not zoom into each other. The sheets are projected (0102) and the plans are in feet, so no single frame runs from one to the other.
   - What links them is the party's mark, which stands on the map place of the scene's place record (§4).
-- **The first client: the page** (`game/src/page/`).
+- **The first client: the page** (`game/src/page/`), if Stas agrees (§10.9).
   - The old SwiftUI shell, nat20-app (0105: it "loads the page that the table server serves") and a browser in a checkout all load it.
   - Playwright tests it with no model, and no Swift code changes.
 
@@ -57,7 +60,7 @@ The engine changes no further than 0104 already asks. The seat wire, which is ou
 | Signs | each place's surveyor's sign (`glyphs.ts` `signSvg`), except a place whose drawing is its mark (the fire ring) | the page | its place is in `world.places` |
 | Names | the surveyor's lettering, in Literata | the page | with its sign; water and terrain names (River Wend, Millbeck, Hollin Hills) always |
 | Later roads | every road in `map.json` whose far end is undiscovered at the start: today `slope_track`, `barrow_path`, `sheep_trail` and `salt_road` (the generator's `hiddenRoads` holds only two, so the bake reads `map.json`) | the page, along the baked polyline | the road is in `world.roads` |
-| Notes | the stranger's pencil (Caveat) and the company's ink (Bad Script), struck where a showing note is written over them | the page, at the frozen anchor | the seat's 0104 `world.notes` holds them |
+| Notes | the stranger's pencil (Bad Script) and the company's ink (Caveat), struck where a showing note is written over them | the page, at the frozen anchor | the seat's 0104 `world.notes` holds them |
 | Drawings | the Dead Man's and the company's, with captions; a drawing set `over` a note strikes it (the quill strikes the bridge's B8 line, the wolf the mill's), and one with `mark` stands in place of its place's sign | the page, from the table's file route | as their note (0104) |
 | The party's mark | a ring in the page's accent; the one thing that is not on the paper | the page | always |
 
@@ -74,14 +77,22 @@ The engine changes no further than 0104 already asks. The seat wire, which is ou
 | Two bases | `worlds/wend/sheets/{area,region}.webp` | 342 and 402 KB at WebP q85, measured with the signs still in; cap 450 KB each |
 | Positions: per sheet, each sign's foot, each road's polyline, each name's and note block's anchor per language, and `words`, a hash of the words laid out | `worlds/wend/sheets/layout.json` | about 10 KB |
 | Drawings | `worlds/wend/sheets/drawings/<id>.webp` | 67 to 243 KB each as PNG today; cap 150 KB |
-| The two hands, Latin and Cyrillic, each with its `OFL.txt` | `game/src/page/fonts/` (Literata comes with CON-28) | TTF 251 and 180 KB; cap 150 KB for both |
+| The two hands, Latin and Cyrillic, each with its `OFL.txt`, once Stas accepts them in the design guide (§10.6) | `game/src/page/fonts/` (Literata comes with CON-28) | TTF 251 and 180 KB; cap 150 KB for both |
+
+**The generator moves into the repo** (Stas, 2026-11-28, §10.7), as `tools/mapgen/`:
+- the pipeline: `working.ts`, `notes.ts`, `glyphs.ts`, `project.ts`, `lib.ts`, `region.ts`, `area.ts`, `paint.ts`, `control.ts`, `views.json`, `styles/`, and `render-signs.sh` as `npm run map:bake`;
+- its data: `notes/place-names.json` and the frozen layouts, until PR 1 and PR 2 move them to `worlds/wend/`;
+- the faces it bakes with, each with its `OFL.txt`;
+- its inputs from the coast study, as committed files: the relief (`wend-relief.svg`, 0.8 MB) and the height grid (`heights-seed23.npy`, 2.9 MB), under `tools/mapgen/input/`;
+- paths relative to the repo, no longer to `/mnt/project-files`; `out/` ignored. Playwright is in the repo already, so no new dependency.
 
 **What stays in the project files:**
-- the generator (`working.ts`, `notes.ts`, `glyphs.ts`, `project.ts`, `views.json`) and its heights and relief;
-- the image-model tools;
+- the coast and relief study (`coastgen/`): it is Python with numpy, scipy and scikit-image, which the repo does not carry, and the coast is settled. Its two outputs move, as above. It follows when the coast changes again, with its own tooling decision;
+- the image-model tools (`doodles.ts`, `doodle_clean.py`): they call a paid image model; their output, the cleaned drawings, is what ships;
+- `miniature.ts`, unused since the signs replaced the miniatures;
 - the previews and the reading pages.
 
-**The bake.** `render-signs.sh` gains a mode that writes a base with no glyph, no name and no hidden road, and `layout.json` from each language's fullest state.
+**The bake.** `npm run map:bake` (the moved `render-signs.sh`) gains a mode that writes a base with no glyph, no name and no hidden road, and `layout.json` from each language's fullest state.
 - The thread that changes a note's or a name's words, a sign, a road or the relief reruns it and commits the output, as with the pictures.
 - `pack:check` refuses a stale layout (row 4).
 - Previews then come from the page, as Playwright shots of the layer, so readers see what ships.
@@ -126,7 +137,7 @@ interface SeatMap {
 
 ### 6.1 Phone and Mac
 
-- **The opening view.** The layer opens on the sheet named in `open`, zoomed so the sheet's height fills the layer, centred on the mark.
+- **The opening view.** The map opens, by the button or the swipe, on the sheet named in `open`, zoomed so the sheet's height fills the layer, centred on the mark.
   - On a 390 x 844 pt phone the layer is about 640 pt tall, so the Wend opens about 1100 pt wide, at 0.4 pt per sheet pixel. The pencil (42 sheet px) then sets at about 17 pt and the ink at about 14 pt.
   - Pinch runs from the whole sheet up to 2 device pixels per sheet pixel; drag pans. On the Mac, pinch on the trackpad and scroll to pan.
   - No new dependency.
@@ -143,7 +154,7 @@ interface SeatMap {
 ### 6.2 Languages and themes
 
 - **Languages.** The base has no letters. The overlay is lettered in the seat's language, at that language's anchors.
-- **Themes.** The sheet is paper in both themes, as a picture is. Under dark it dims to 85% on the page's dark paper, and the mark takes the dark accent. One bake serves both.
+- **Themes** (open, §10.5). The sheet is a sheet of paper: cream, ruled, folded, the relief in pencil hatching and the words by hand. Proposed: it stays paper in both themes, as a picture does. Under dark it dims to 85% on the page's dark ground, and the mark takes the dark accent. One bake serves both.
 
 ### 6.3 Player-facing lines (for Vera; English first)
 
@@ -168,7 +179,7 @@ Zoya's words (§12). "The Dead Man" is a nickname, not a name: the same word as 
 | A drawing's file is missing | its caption alone | `pack:check` names the file |
 | A base fails to load | the overlay on plain paper | nothing |
 | The Narrator never tells the outcome | the line waits until a told part covers its deed's event, which may be never | a trace finds a deed with no line shown (0104, Revisit) |
-| A pack with no world memory | no «Карта» button | none today: Fair in Wend and The Way Back run campaigns, the Mill a site (0075) |
+| A pack with no world memory | no «Карта» button and no third page | none today: Fair in Wend and The Way Back run campaigns, the Mill a site (0075) |
 
 ## 8. Out
 
@@ -188,19 +199,29 @@ Zoya's words (§12). "The Dead Man" is a nickname, not a name: the same word as 
 
 **The risk most likely to sink it is legibility on the phone.** Vera skimmed the bridge stack on a full-size picture ("strike on strike, ink over pencil").
 
-**The cheapest test comes before PR 4.** Take a 390 x 844 pt crop of `out/wend-region-working-notes-signs-deeds-en-k0.043.jpg` around the bridge, at the opening zoom, and send it to Stas's iPhone. If it fails there, the fix is Zoya's shorter lines or a larger hand, not code.
+**The cheapest test comes before PR 4.** Take a crop of `out/wend-region-working-notes-signs-deeds-{en,ru}-k0.043.png` around the bridge at the opening zoom, the sheet's height in the 640 pt layer of a 390 x 844 pt phone, and send it to Stas's iPhone. Sent 2026-11-28, light and dark (`worlds/wend/mapgen/out/phone/` in the project files): the Russian stack fits the width, small; the ink line nearly sits on the pencil strike above it. If it fails there, the fix is Zoya's shorter lines or a larger hand, not code.
 
-## 10. Decisions for Stas
+**The second risk is the swipe against the pan.** A player who drags the sheet and lands on «Где все» instead loses the map. The pager takes a swipe only at the sheet's edge or from the screen's edge (§3), and row 5 tests both.
 
-1. **How the map is drawn:** a baked base with no letters, and an overlay the page draws from the seat's `map` (decision 0106, C). Recommended: one picture per sheet serves both languages, a word change needs no new pictures, and Rule 3 follows from what the seat is sent.
-2. **Where it sits:** a «Карта» button beside «Лист» and «Люди» opens a layer over the story, on the phone and the Mac. It is not a third swipe page and not reached from «Где все». Recommended: Vera finds a word, not a gesture, and the two scales stay apart.
-3. **Which sheet opens:** the one with the party's mark, the area sheet first, at the sheet's height, centred on the mark. Recommended.
-4. **How a new line is noticed:** a dot on «Карта» and one story line after the narration, with «Показать». The legend is the forewarning, and the dot shows until the first opening. No second one-time hint beside CON-30's. Recommended.
-5. **Dark theme:** the paper stays paper, dimmed to 85%; one bake. Recommended.
-6. **Two more faces in the page,** Caveat and Bad Script (OFL), for the map's hands only. This widens 0098, which names Literata and the system font. Recommended: the hands are drawing, not text, and avoiding them means 0106 B.
-7. **The generator stays in the project files,** and the repo takes its output. Recommended. It moves to `tools/mapgen/` when a second world needs a sheet, or once a word fix has waited twice on the project files.
-8. **MAP-40 joins this milestone.** §2's rows become new exit rows, and row 7 runs inside AGT-160's runs. Recommended: it uses the same page, it reads the place records, and it lands after CON-28. The other way is a milestone of its own after this one.
-9. **The first client is the page,** because 0105 has nat20-app load it. Recommended. If nat20-app is to draw natively instead, PR 4 moves there.
+## 10. Decisions (Stas, 2026-11-28)
+
+Stas merged this page as proposed (table #533) and then answered in the thread, 2026-11-28 20:03Z. Items he did not remark on stand as proposed.
+
+1. **How the map is drawn:** a baked base with no letters, and an overlay the client draws from the seat's `map` (decision 0106, C). As proposed.
+2. **Where it sits:** both. Stas: «Я хочу и свайп и кнопке». The «Карта» button beside «Люди» («Лист» goes, §3), and the third page of the swipe after «Где все» (§3). It is still not reached by zooming «Где все».
+3. **Which sheet opens:** the one with the party's mark, the area sheet first, at the sheet's height, centred on the mark. As proposed.
+4. **How a new line is noticed:** a dot on «Карта» and one story line after the narration, with «Показать». As proposed. With the swipe, the dot stands on the button only; the page dots do not carry it.
+5. **Dark theme: open.** Stas asked what the paper is (§6.2 now says). The two ways:
+   - a. the light sheet dimmed to 85% on the dark ground. One bake, as the pictures do. Recommended;
+   - b. a dark sheet: dark paper, light lines. A second bake per sheet, and both hands recoloured.
+6. **Two more faces,** Bad Script and Caveat (OFL), for the map's hands only: **first into the design guide** «Fine Print» (https://claude.ai/artifact/4JAabAo9XsvNAPPzVgKMsB), where Stas looks at them. Only then do they go into the page, and 0098 widens. Stas picked them there and swapped them (2026-11-28: «bedscript для мертвеца и caveat для партии»): the Dead Man writes in Bad Script, the company in Caveat. Bad Script has tall letters, so the pencil is set smaller than the ink (33.6 against 39.5 sheet px) and still reads as the larger hand. The page ships both files itself: in the Claude app a page's Google Fonts did not load.
+7. **The generator lives in the repo,** `tools/mapgen/` (Stas: «Генератор сохраняем в repo»). It moves in PR 2 with its inputs (§5.1). The coast study stays in the project files until the coast changes again.
+8. **MAP-40 joins this milestone:** yes. §2's rows join the milestone's exit, row 7 runs inside AGT-160's runs, and the milestone's "no contract change" line gains its one exception, 0104's notes in the world view (PR 1).
+9. **The first client: open.** Stas asked which other options there are:
+   - a. the page (`game/src/page/`), which nat20-app loads (0105). One build for the iPhone, the Mac and a browser; Playwright tests with no model; no Swift. Recommended: the swipe from the story through «Где все» to «Карта» stays inside one page;
+   - b. native SwiftUI in nat20-app: the base in a zoomable view, the overlay drawn in Swift. Native pinch and inertia; but the story and «Где все» stay in the page, so the swipe crosses from the page to Swift, `SeatMap` is written again by hand in Swift (there is no Swift codegen), and tests need a Mac or a simulator;
+   - c. both at once: Swift draws the sheet and the page draws the overlay over it. Two coordinate systems kept in step; worse than either;
+   - d. the table bakes the whole sheet per state (0106 D) and any client shows a picture. Chromium at the table during play, seconds per redraw, a picture per language, no draw-in.
 
 ## 11. PRs
 
@@ -210,17 +231,17 @@ In order, one concern each. Rows and sizes are Yan's.
    - Before: the notes live only in the project files.
    - After: `worlds/wend/margin-notes.json` exists. A party seat's `world.notes` holds the notes that show, with id, hand, lines and `struck`, never `when` or `check`; the DM's view holds them all.
    - How: in Rule 1's order (crate, `protocol.md`, a fixture, CHANGELOG, `npm run gen`), then the world reader and `projection.rs`, the visibility scan's two cases, and 0104's `pack check` rules.
-2. **`table:` The map's sheets.** Beside PR 1.
-   - Before: the bases, positions, drawings and hands live only in the project files.
-   - After: `worlds/wend/sheets/` and the two fonts with `OFL.txt`, plus Rule 7's OFL line unless CON-28 has added it.
-   - How: the bake's new mode, `pack:check` rows 2 and 4, and Zoya's look at the bases.
+2. **`table:` The map's sheets and their generator.** Beside PR 1.
+   - Before: the generator, the bases, positions, drawings and hands live only in the project files.
+   - After: `tools/mapgen/` with its inputs and `npm run map:bake` (§5.1); `worlds/wend/sheets/`; the two fonts with `OFL.txt` once Stas has accepted them in the design guide (§10.6), plus Rule 7's OFL line unless CON-28 has added it.
+   - How: the move first, proven by a bake from the checkout that lays out every note and name where the frozen layouts put them and matches the project files' sheets by eye; then the bake's new mode, `pack:check` rows 2 and 4, and Zoya's look at the bases. If the move outgrows one PR, it goes first on its own.
 3. **`table:` The seat's map.** On PRs 1 and 2.
    - Before: the seat carries `road` and no map.
    - After: `seat-map.ts` builds `SeatMap`, sent after narration and on attach, with `fresh` and the gated drawing route.
    - How: unit tests for rows 1 and 3, with a scripted DM.
 4. **`table:` «Карта» on the page.** On PR 3 and CON-28.
    - Before: no map on the page.
-   - After: the button, the layer, the overlay as SVG (the drawing half of `notes.ts`, moved), pinch and pan, the switch, the legend, the dot, «Показать», the draw-in and the themes.
+   - After: the button and the third swipe page (CON-30's pager takes a third page and three dots), the overlay as SVG (the drawing half of `notes.ts`, moved), pinch and pan with the pager at the sheet's edge, the switch, the legend, the dot, «Показать», the draw-in and the themes. If Stas picks another client (§10.9), this PR moves to that client.
    - How: Playwright WebKit (row 5) and the tour pictures; Vera (row 8); Stas on his iPhone (row 6).
 
 Row 7 then runs inside AGT-160's runs.
@@ -245,6 +266,8 @@ Her closing note: "Hollin Hills labels land. My lettering amendment needs that c
 > «Мы сделали запись на карте.» This sounds like a clerk at a counter.
 > «Окрестности Вендфорда · Долина Венда». "Is the dot a separator, or one long title?"
 > On a phone I would have to zoom in to tell the two apart. [the bridge stack]
+
+Vera read the bar with «Лист» in it. «Лист» has since gone to the hero's portrait (§3), so the button stands beside «Люди» alone; her test of the bar is owed again with the client's real bar (MAP-40, PR 4).
 
 These led to the legend, story-line and tab changes above. The bridge stack on a phone stays row 6 and §9's cheap test.
 
