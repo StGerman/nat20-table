@@ -69,8 +69,44 @@ function namesParam(raw: string | null): { names?: Record<string, string> } {
   return { names: Object.fromEntries(raw.split(",").map((pair) => pair.split(":")).filter((p) => p.length === 2 && p[0] && p[1])) };
 }
 
+/**
+ * The phone's keyboard (CON-37): the window shrinks to what is left above it, so the typing line rides on
+ * the keyboard and the top bar stays, instead of the phone sliding the whole page up; the home bar's
+ * inset goes while the keyboard covers it.
+ */
+function fitKeyboard(): (() => void) | undefined {
+  const viewport = window.visualViewport;
+  if (!viewport) return undefined;
+  const root = document.documentElement;
+  const bottom = root.style.getPropertyValue("--safe-bottom");
+  const fit = () => {
+    const open = viewport.height < window.innerHeight - 120;
+    root.style.setProperty("--vvh", `${viewport.height}px`);
+    if (open) root.style.setProperty("--safe-bottom", "0px");
+    else if (bottom) root.style.setProperty("--safe-bottom", bottom);
+    else root.style.removeProperty("--safe-bottom");
+    if (window.scrollY !== 0) window.scrollTo(0, 0);
+  };
+  viewport.addEventListener("resize", fit);
+  viewport.addEventListener("scroll", fit);
+  fit();
+  return () => {
+    viewport.removeEventListener("resize", fit);
+    viewport.removeEventListener("scroll", fit);
+  };
+}
+
 function Page(): ReturnType<typeof h> {
   const params = new URLSearchParams(location.search);
+  // In the Fine Print app (nat20-app) the app's own «leave» button sits at the top left: the top bar makes room.
+  if (params.get("app") === "fineprint") document.documentElement.dataset.app = "fineprint";
+  // The app says how much of the screen its notch and home bar take, when the web view gives the page no
+  // safe-area insets of its own (CON-37).
+  for (const [param, prop] of [["top", "--safe-top"], ["bottom", "--safe-bottom"]] as const) {
+    const px = Number(params.get(param));
+    if (params.has(param) && Number.isFinite(px) && px >= 0 && px < 200) document.documentElement.style.setProperty(prop, `${px}px`);
+  }
+  useEffect(fitKeyboard, []);
   const [view, dispatch] = useReducer(step, EMPTY);
   const socket = useRef<WebSocket | undefined>(undefined);
   const seq = useRef(0);

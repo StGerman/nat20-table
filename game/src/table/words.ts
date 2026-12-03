@@ -501,6 +501,8 @@ export interface UiWords {
   panelTitle: string;
   /** The input row while the engine starts. */
   engineStarting: string;
+  /** The button that sends what was typed, on a phone with no Enter at hand (CON-37). */
+  sendLine: string;
   /** The input row while the table waits for the phone that carries the model calls (CON-34, CON-36). */
   waitingForPhone: string;
   /** The input row while the phone that carries the model calls is signed out of ChatGPT. */
@@ -676,6 +678,7 @@ export const UI_WORDS: Record<Language, UiWords> = {
     overlayKeys: (name, scroll, fresh) => `${name} · Esc closes${scroll ? " · Shift+↑/↓" : ""}${fresh > 0 ? ` · ↓ ${fresh} new` : ""}`,
     fresh: (count) => (count > 0 ? `↓ ${count} new · End to follow` : "↓ End to follow"),
     engineStarting: "The engine is starting",
+    sendLine: "Send",
     waitingForPhone: "Waiting for your phone: open Fine Print",
     phoneSignedOut: "Sign in with ChatGPT in Fine Print on your phone",
     stoppingFor: (why) => `Stopping: ${why}.`,
@@ -834,6 +837,7 @@ export const UI_WORDS: Record<Language, UiWords> = {
     overlayKeys: (name, scroll, fresh) => `${name} · Esc закрывает${scroll ? " · Shift+↑/↓" : ""}${fresh > 0 ? ` · ↓ новых: ${fresh}` : ""}`,
     fresh: (count) => (count > 0 ? `↓ новых: ${count} · End — к ним` : "↓ End — к последним"),
     engineStarting: "Стол готовится",
+    sendLine: "Отправить",
     waitingForPhone: "Стол ждёт телефон: откройте «Мелкий шрифт»",
     phoneSignedOut: "Войдите в ChatGPT в «Мелком шрифте» на телефоне",
     stoppingFor: (why) => `Игра останавливается: ${why}.`,
