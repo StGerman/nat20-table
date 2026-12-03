@@ -33,13 +33,17 @@ export const DM_LONG_WAKE_TIMEOUT_MS = 30_000;
 const DM_LONG_WAKES: DmWake[] = ["scene_open", "table_turn", "summary", "suggest", "pick"];
 
 /**
- * The wakes whose settling `narrate` also ends the Responses loop with no further call (AGT-149,
+ * The wakes whose settling call also ends the Responses loop with no further call (AGT-149,
  * AGT-137): the closing call after it was 40 to 46% of the Narrator's calls and almost always text.
- * Not `road`, `pick` or `card`, which AGT-149 leaves as they are.
+ * `card` and `card_words` too: on terra their closing calls were empty in every run of the AGT-150
+ * bench (2026-12-03), since the card's opening and the answer to a player's words come last.
+ * Not `road` or `pick` (not measured yet), nor `scene_open`, which may go on with tools.
  */
 export const DM_STOP_ON: Partial<Record<DmWake, readonly string[]>> = {
   narrate: ["narrate"],
   combat_over: ["narrate"],
+  card: ["narrate"],
+  card_words: ["own_move_or_answer"],
 };
 
 /**
