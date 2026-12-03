@@ -24,6 +24,12 @@ export interface ResponsesCall {
 export interface ResponsesTransport {
   /** POSTs one Responses request body as it is. `signal` aborts the call. */
   post(body: object, signal: AbortSignal): ResponsesCall;
+  /**
+   * Tells `listener` at once, and on every change, whether calls are held: the phone that carries them
+   * is away (CON-36). A turn's clock stops while they are, and starts over when they go out again.
+   * Returns the unsubscribe. A transport that never holds leaves it out.
+   */
+  watch?(listener: (held: boolean) => void): () => void;
 }
 
 /** One scripted answer: its SSE payloads, and how the call ends (200 by default). */

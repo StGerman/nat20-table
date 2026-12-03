@@ -20,7 +20,10 @@ const CallId = z.string().regex(/^c[0-9]{1,9}$/);
 export const DeviceMessageSchema = z.discriminatedUnion("type", [
   /** A relay is here and signed in, built against this wire. */
   z.strictObject({ type: z.literal("hello"), wire: z.int(), hash: z.string().regex(/^[0-9a-f]{64}$/) }),
-  /** No token, or its refresh failed: the table waits for a sign-in on the phone. */
+  /**
+   * No token, or its refresh failed: the device dropped the calls it held, and the table waits for a
+   * sign-in on the phone; the device says `hello` again once signed in, and the calls go out again.
+   */
   z.strictObject({ type: z.literal("signed_out") }),
   /** One SSE `data:` payload of a call, verbatim. */
   z.strictObject({ type: z.literal("event"), id: CallId, data: z.string().max(4_000_000) }),

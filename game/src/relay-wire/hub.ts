@@ -65,27 +65,41 @@ export class RelayHub {
   private readonly server = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   private readonly options: RelayHubOptions;
   private relay: WebSocket | undefined;
+  /** The relay is here but signed out of ChatGPT: calls are held until it says `hello` again. */
+  private signedOut = false;
   private closed = false;
   private next = 0;
+  /** The state the seat was last told. */
+  private told: RelayState | undefined;
+  /** Turns whose clocks stop while no relay is here (CON-36). */
+  private readonly watchers = new Set<(held: boolean) => void>();
 
   constructor(options: RelayHubOptions = {}) {
     this.options = options;
   }
 
-  /** The transport `ResponsesSession` posts through. */
+  /** The transport `ResponsesSession` posts through; calls are held while no relay is here. */
   transport(): ResponsesTransport {
-    return { post: (body, signal) => this.call(body, signal) };
+    return {
+      post: (body, signal) => this.call(body, signal),
+      watch: (listener) => {
+        this.watchers.add(listener);
+        listener(!this.ready);
+        return () => void this.watchers.delete(listener);
+      },
+    };
   }
 
-  /** Whether a relay is here and said a good `hello`. */
+  /** Whether a relay is here, signed in, and said a good `hello`. */
   get ready(): boolean {
-    return this.relay !== undefined;
+    return this.relay !== undefined && !this.signedOut;
   }
 
-  /** What the table waits on now, for a seat that starts listening late: nothing, or the phone. */
+  /** What the table waits on now, for a seat that starts listening late: nothing, the phone, or its sign-in. */
   get state(): RelayState | undefined {
     if (this.ready) return "ready";
-    return this.calls.size > 0 ? "waiting" : undefined;
+    if (this.calls.size === 0) return undefined;
+    return this.signedOut ? "signed_out" : "waiting";
   }
 
   /**
@@ -120,12 +134,14 @@ export class RelayHub {
       sink.end();
       resolveDone(end);
       // The last call that waited for a phone ended without one: nothing waits now.
-      if (this.calls.size === 0 && !this.ready && !this.closed) this.options.onState?.("idle");
+      // A signed-out phone keeps its line: it still needs a sign-in.
+      if (this.calls.size === 0 && !this.ready && !this.signedOut && !this.closed) this.tell("idle");
     };
     const call: Call = { body, sink, sent: false, finish };
     const abort = () => {
       if (!this.calls.has(id)) return;
-      if (call.sent) this.send({ type: "cancel", id });
+      // A signed-out phone already dropped the call: no cancel for an id it no longer holds.
+      if (call.sent && !this.signedOut) this.send({ type: "cancel", id });
       call.finish({ status: 0 });
     };
     call.finish = (end) => {
@@ -136,8 +152,8 @@ export class RelayHub {
     signal.addEventListener("abort", abort, { once: true });
     // A closed hub takes no call: no relay can ever come.
     if (signal.aborted || this.closed) call.finish({ status: 0 });
-    else if (this.relay) this.dispatch(id, call);
-    else this.options.onState?.("waiting");
+    else if (this.ready) this.dispatch(id, call);
+    else this.tell(this.signedOut ? "signed_out" : "waiting");
     return { events: sink.read(), done };
   }
 
@@ -164,25 +180,52 @@ export class RelayHub {
       if (ws !== this.relay) return;
       if (message.type === "event") this.calls.get(message.id)?.sink.push(message.data);
       else if (message.type === "done") this.calls.get(message.id)?.finish({ status: message.status, ...(message.code ? { code: message.code } : {}) });
-      else if (message.type === "signed_out") this.options.onState?.("signed_out");
+      else if (message.type === "signed_out") this.signOut();
+      // A `hello` again on the same socket: the phone signed in again, and the held calls go out.
+      else if (message.type === "hello" && this.signedOut) {
+        if (message.wire !== RELAY_VERSION || message.hash !== RELAY_HASH) return void ws.close(CLOSE_RELAY_REFUSED, "wrong hello");
+        this.welcome(ws);
+      }
     });
     ws.on("close", () => {
       clearTimeout(timer);
       if (ws !== this.relay) return;
       this.relay = undefined;
+      this.signedOut = false;
       // Nothing fails and no timer runs out: the calls wait for the next relay.
-      if (this.calls.size > 0) this.options.onState?.("waiting");
+      for (const watcher of this.watchers) watcher(true);
+      if (this.calls.size > 0) this.tell("waiting");
     });
+  }
+
+  /**
+   * The phone has no sign-in (CON-36): it dropped the calls it held and says `hello` again once signed
+   * in. Until then the calls wait and the turns' clocks stand still, as for a phone away.
+   */
+  private signOut(): void {
+    if (this.signedOut) return;
+    this.signedOut = true;
+    for (const watcher of this.watchers) watcher(true);
+    this.tell("signed_out");
   }
 
   /** A good `hello`: this device is the relay, the one before it is replaced, and every call open goes out again. */
   private welcome(ws: WebSocket): void {
     const before = this.relay;
     this.relay = ws;
-    before?.close(CLOSE_RELAY_REPLACED, "another relay took this table");
+    this.signedOut = false;
+    if (before !== ws) before?.close(CLOSE_RELAY_REPLACED, "another relay took this table");
     this.send({ type: "welcome" });
-    this.options.onState?.("ready");
+    this.tell("ready");
     for (const [id, call] of this.calls) this.dispatch(id, call);
+    for (const watcher of this.watchers) watcher(false);
+  }
+
+  /** Tells the seat the state, once per change. */
+  private tell(state: RelayState): void {
+    if (state === this.told) return;
+    this.told = state;
+    this.options.onState?.(state);
   }
 
   private send(message: TableMessage): void {

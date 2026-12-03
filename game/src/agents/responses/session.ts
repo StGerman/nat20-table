@@ -5,6 +5,7 @@
 import { TurnCancelled, TurnTimeout, UsageLimitReached } from "../../errors.ts";
 import type { UsageRecord } from "../../usage.ts";
 import { turnTracer, type SessionConfig, type TurnResult, type TurnSession } from "../sdk-session.ts";
+import { TurnClock } from "./clock.ts";
 import { errorOf, RETRY_DELAYS_MS, retryable } from "./errors.ts";
 import { forHistory, isFunctionCall, textOf, type FunctionCallItem } from "./items.ts";
 import { requestBody, type InputItem } from "./request.ts";
@@ -55,7 +56,7 @@ export class ResponsesSession implements TurnSession {
     const controller = new AbortController();
     this.latest = controller;
     const limit = this.config.turnTimeoutsMs?.[purpose] ?? this.config.turnTimeoutMs;
-    const timer = limit ? setTimeout(() => controller.abort(new TurnTimeout(`${this.config.agent}: turn timed out after ${limit} ms`)), limit) : undefined;
+    const clock = new TurnClock(limit, () => controller.abort(new TurnTimeout(`${this.config.agent}: turn timed out after ${limit} ms, time without the phone not counted`)), this.config.transport);
     return new Promise<TurnResult>((resolve, reject) => {
       // Settled for the caller: by a settling tool, by the turn's end, or by a timeout or cancel.
       let answered = false;
@@ -84,7 +85,7 @@ export class ResponsesSession implements TurnSession {
           this.finish(turn, outcomeOf(why, answered), undefined);
           if (!answered && !cut) reject(why);
         } finally {
-          if (timer) clearTimeout(timer);
+          clock.stop();
           this.running = undefined;
         }
       });
