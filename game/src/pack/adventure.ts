@@ -15,8 +15,9 @@ export const FORMAT_VERSIONS = [1, 2] as const;
 export const STAT_BLOCKS_SINCE = 2;
 
 /**
- * The first format whose coin and items change hands at the table (ITM-6): its DM gets `give`,
- * `steal` and `loot`. *The Silent Mill* (format 1) keeps the Demo Run's scope, where loot is out.
+ * The first format whose coin and items change hands at the table beyond `give` (ITM-6): its DM
+ * gets `steal` and `loot`. *The Silent Mill* (format 1) keeps the Demo Run's scope, where loot is
+ * out; every format's DM has `give`, so the Mill's reeve can pay (MAP-37).
  */
 export const GOODS_SINCE = 2;
 

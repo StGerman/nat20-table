@@ -5,7 +5,7 @@ title: "The Mill's reeve pays a real sum, and the pack stops telling the Narrato
 pri: P2
 dest: Ours
 size: S
-state: todo
+state: done
 area: "7. Maps and scenario (E7)"
 ---
 
@@ -32,3 +32,5 @@ Lowest layer (decision 0080): a test with no model. A seeded server test on the 
 ## Status
 
 Opened 2026-11-27 from the analysis of the 2026-11-25 run, at Stas's request.
+
+Done 2026-12-02 (Stas asked for it the same day), as the mechanism above, with one addition the mechanism missed: The Silent Mill is format 1, whose DM had no `give` tool (`GOODS_SINCE`), so every pack's DM now has `give`; `steal` and `loot` stay format 2 only. Tests: `crates/nat20-api-server/tests/mill_pay.rs` (flags on the real scenes, 20/30/40 paid, 41 refused). The live Scene 1 + Scene 6 check of the ledger entry against the flags rides on the next Mill run.
