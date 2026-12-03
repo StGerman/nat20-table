@@ -160,7 +160,7 @@ interface SeatMap {
 
 - **Languages.** The base has no letters. The overlay is lettered in the seat's language, at that language's anchors.
 - **Themes** (Stas, 2026-12-03, §10.5). Under light the sheet is cream paper: ruled, folded, the relief in pencil hatching and the words by hand. Under dark it is a dark sheet with light lines, baked on its own: the base, every piece and every drawing (mock-up: `worlds/wend/mapgen/out/phone/dark-paper-options-en.jpg` in the project files, b.). The mark takes the dark accent.
-  - On the mock-up, a recolouring of the light sheet, the two hands came out almost the same light colour. The real dark bake keeps them apart by colour as well as by shape: the pencil a cool grey, the ink a warm light tone. Zoya and Vera read the dark bridge crop once it is baked (PR 2).
+  - On the mock-up, a recolouring of the light sheet, the two hands came out almost the same light colour. The real dark bake keeps them apart by colour as well as by shape, each hand keeping its hue: the pencil a warm light grey, the ink a pale blue. Zoya and Vera read the dark bridge crop once it is baked (PR 2).
 
 ### 6.3 Player-facing lines (for Vera; English first)
 
