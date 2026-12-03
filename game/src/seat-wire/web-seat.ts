@@ -1,9 +1,8 @@
-// The window's seat (AGT-141, Glass Table design §4, decision 0090): a third `Seat` beside `InkSeat`
-// and `ScriptedSeat`. The loop does not learn that a window exists. Every event is numbered and
+// The window's seat (AGT-141, Glass Table design §4, decision 0090): the human's `Seat` beside
+// `ScriptedSeat`. The loop does not learn that a window exists. Every event is numbered and
 // appended to `seat-wire.jsonl` in the run folder before it is sent, so a reload or a dropped socket
-// replays from `seq`, and a recorded run is the page's test fixture. `seat.jsonl` is still written,
-// by a headless terminal seat fed the same events, so the language scan and Vera read an app run as
-// they read a terminal run.
+// replays from `seq`, and a recorded run is the page's test fixture. `seat.jsonl` is written by
+// `SeatRecord`, fed the same events, for the language scan and Vera.
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
@@ -16,7 +15,7 @@ import type { Language } from "../agents/language.ts";
 import type { SeatNames } from "../table/seat-lines.ts";
 import type { HumanPrompt, PlayerIntent, Seat, SuggestUpdate, TableEvent } from "../table/types.ts";
 import { UI_WORDS } from "../table/words.ts";
-import { InkSeat } from "../ui/ink-seat.ts";
+import { SeatRecord } from "./seat-record.ts";
 import { CLOSE_REPLACED, HostMessageSchema, PageMessageSchema, WIRE_HASH, WIRE_VERSION, type HostMessage } from "./schema.ts";
 
 /** The file of everything the window was sent: one `{seq, seat, event}` per event, one `{seat, message}` per other message (an ask, a preview, suggestions), in order. A resend on resume is not written again. */
@@ -34,9 +33,9 @@ export interface WebSeatOptions {
   names?: SeatNames;
   /** The adventure's title, in the run's language. */
   title?: string;
-  /** The party's handles: `hello` names each as the terminal seat does. */
+  /** The party's handles: `hello` names each as the seat's record does. */
   party?: readonly Handle[];
-  /** Each thing the terminal seat would draw, for `seat.jsonl` (as `InkSeatOptions.record`). */
+  /** Each thing the seat draws, for `seat.jsonl` (`SeatRecord`). */
   record?: (drawn: { kind: string; text: string }) => void;
   /** The window asked to stop (a `quit` with no ask open): the run command ends the table between decisions. */
   onQuit?: () => void;
@@ -67,7 +66,7 @@ export class WebSeat implements Seat {
   /** The per-launch token: a client that does not name it is refused. */
   readonly token = randomBytes(16).toString("hex");
   private readonly options: WebSeatOptions;
-  private readonly ink: InkSeat;
+  private readonly drawn: SeatRecord;
   private readonly file: string;
   private readonly events: Array<{ seq: number; event: TableEvent }> = [];
   private open: OpenAsk | undefined;
@@ -84,18 +83,16 @@ export class WebSeat implements Seat {
   private tableBusy: string | undefined;
   /** A line over it (`overlay`), if any. */
   private cover: string | undefined;
-  /** The window asked to stop with no ask open: the next ask answers quit at once, as the terminal's Ctrl+C does. */
+  /** The window asked to stop with no ask open: the next ask answers quit at once, as Ctrl+C on the host does. */
   private quitting = false;
 
   constructor(handle: Handle, options: WebSeatOptions) {
     this.handle = handle;
     this.options = options;
     this.file = path.join(options.runDir, SEAT_WIRE_JSONL);
-    this.ink = new InkSeat(handle, {
-      animate: false,
+    this.drawn = new SeatRecord(handle, {
       ...(options.language ? { language: options.language } : {}),
       ...(options.names ? { names: options.names } : {}),
-      ...(options.title ? { title: options.title } : {}),
       ...(options.record ? { record: options.record } : {}),
     });
   }
@@ -161,7 +158,6 @@ export class WebSeat implements Seat {
     this.client?.close();
     this.attached?.close();
     this.attached = undefined;
-    this.ink.stop();
     const server = this.server;
     this.server = undefined;
     return new Promise((resolve) => (server ? server.close(() => resolve()) : resolve()));
@@ -173,13 +169,13 @@ export class WebSeat implements Seat {
     const seq = this.events.length + 1;
     this.events.push({ seq, event });
     appendFileSync(this.file, JSON.stringify({ seq, seat: this.handle, event }) + "\n");
-    this.ink.show(event);
+    this.drawn.show(event);
     this.send({ type: "event", seq, event });
   }
 
   ask(prompt: HumanPrompt): Promise<PlayerIntent> {
-    // The terminal seat releases held lines for its record when the human is asked.
-    void this.ink.ask(prompt);
+    // Held lines show in the record when the human is asked.
+    this.drawn.ask(prompt);
     if (this.quitting) return Promise.resolve({ kind: "command", name: "quit" });
     const id = `a${++this.asks}`;
     this.last.suggest = undefined;
@@ -210,18 +206,17 @@ export class WebSeat implements Seat {
 
   preview(text: string | undefined): void {
     this.last.preview = text;
-    this.ink.preview(text);
     this.emit({ type: "preview", ...(text !== undefined ? { text } : {}) });
   }
 
   unnarrated(): void {
-    this.ink.unnarrated();
+    this.drawn.unnarrated();
     this.emit({ type: "unnarrated" });
   }
 
   answering(on: boolean): void {
     this.last.answering = on;
-    this.ink.answering(on);
+    this.drawn.answering(on);
     this.emit({ type: "answering", on });
   }
 
@@ -232,11 +227,10 @@ export class WebSeat implements Seat {
   }
 
   /**
-   * The host stops the table (Ctrl+C, the time limit): an open ask ends as quit, as at the terminal,
+   * The host stops the table (Ctrl+C, the time limit): an open ask ends as quit,
    * and a later one answers quit at once; the window is told why while it waits.
    */
   stopAsking(why: string): void {
-    this.ink.stopAsking(why);
     this.quitting = true;
     const open = this.open;
     this.open = undefined;
@@ -262,7 +256,7 @@ export class WebSeat implements Seat {
       setTimeout(() => before.terminate(), 1000).unref();
     }
     this.client = ws;
-    this.send({ type: "hello", wire: WIRE_VERSION, hash: WIRE_HASH, run: this.options.run, language: this.options.language ?? "en", handle: this.handle, title: this.options.title ?? "", ...(this.options.party ? { names: Object.fromEntries(this.options.party.map((h) => [h, this.ink.named(h)])) } : {}) });
+    this.send({ type: "hello", wire: WIRE_VERSION, hash: WIRE_HASH, run: this.options.run, language: this.options.language ?? "en", handle: this.handle, title: this.options.title ?? "", ...(this.options.party ? { names: Object.fromEntries(this.options.party.map((h) => [h, this.drawn.named(h)])) } : {}) });
     // A window that was replaced may still deliver a frame before it closes: only the current one is heard.
     ws.on("message", (data) => {
       if (this.client === ws) this.received(String(data));
@@ -307,7 +301,7 @@ export class WebSeat implements Seat {
       case "command":
         if (m.name === "quit") {
           this.options.onQuit?.();
-          // An open ask ends as the terminal's Ctrl+C does: the loop reads quit there.
+          // An open ask ends as Ctrl+C on the host does: the loop reads quit there.
           const open = this.open;
           this.open = undefined;
           if (open) open.resolve({ kind: "command", name: "quit" });

@@ -1,7 +1,7 @@
 // The window's screen as one pure function (AGT-142, Glass Table design §5.1): every message the
 // host sends goes through `reduce`, and what comes out is all the page draws. No DOM, no clock, no
 // network: a recorded `seat-wire.jsonl` replayed through it gives the exact screen at any `seq`.
-// It keeps the terminal seat's rules (game/src/ui/ink-seat.ts): other characters' engine lines wait
+// It keeps the seat's record rules (game/src/seat-wire/seat-record.ts): other characters' engine lines wait
 // for the narration that tells them and become its roll tokens, `unnarrated`, an ask and the kinds in
 // RELEASES show them as they are; the human's own line shows at once and its roll takes the stage
 // first; nobody is shown dead before the story has told it (`asTold`). The story is drawn from the
@@ -163,7 +163,7 @@ export interface PageView {
   told: string[];
   untold: string[];
   alive: Record<string, Person>;
-  /** A frame with people in it was seen: the dead in the first such frame were told of before (ink-seat.ts `sawPeople`). */
+  /** A frame with people in it was seen: the dead in the first such frame were told of before (the old terminal seat's `sawPeople`). */
   sawPeople: boolean;
   /** How many story rows there were when the panel was last refreshed. */
   looked: number;
@@ -178,13 +178,13 @@ export interface PageView {
 
 export const EMPTY: PageView = { seq: 0, story: [], held: [], rolls: {}, dock: { form: "waiting" }, spent: [], people: [], answering: false, told: [], untold: [], alive: {}, sawPeople: false, looked: 0, next: 0, fresh: 0 };
 
-/** The kinds that show the held engine lines above them; a narration tells them instead (ink-seat.ts RELEASES). */
+/** The kinds that show the held engine lines above them; a narration tells them instead (seat-record.ts RELEASES). */
 const RELEASES = new Set<TableEvent["kind"]>(["options", "reaction", "question", "end"]);
 /** A command's answers, shown over the story (/options too: the dock holds the list). */
 const SHEETS = new Set((["en", "ru"] as const).map((l) => SEAT_WORDS[l].sheet));
 const OVERLAYS = new Set((["en", "ru"] as const).flatMap((l) => [SEAT_WORDS[l].where, SEAT_WORDS[l].log, SEAT_WORDS[l].usage, SEAT_WORDS[l].options]));
 const REFUSED = new Set([SEAT_WORDS.en.notAccepted, SEAT_WORDS.ru.notAccepted]);
-/** The beats whose rows tell a death (ink-seat.ts TELLING). */
+/** The beats whose rows tell a death (the old terminal seat's TELLING). */
 const TELLING = new Set<Beat>(["narration", "speech", "fact", "place", "end"]);
 /** Engine lines the page leaves out: whose turn starts and ends is the turn pill's, and each word on a card lands on the card. */
 const UNSHOWN = new Set(["turn_start", "turn_end", "card_advice"]);

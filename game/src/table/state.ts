@@ -272,7 +272,7 @@ export class TableState {
   private lastList: string[] | undefined;
   private lastReaction: string[] | undefined;
 
-  /** The human's input as the terminal seat echoes it: the list line a number names, the word for yes or no, else as typed. */
+  /** The human's input as the seat echoed it: the list line a number names, the word for yes or no, else as typed. */
   echo(intent: PlayerIntent, ui: UiWords): string {
     switch (intent.kind) {
       case "text":
@@ -298,7 +298,7 @@ export class TableState {
       this.shownRolls.add(event.roll);
       if (!event.own) this.untold.push(event.roll);
     }
-    // These show the held lines as they are (the terminal seat's RELEASES, and its ask, which every `said` follows): no later narration tells them.
+    // These show the held lines as they are (the seat record's RELEASES, and its ask, which every `said` follows): no later narration tells them.
     if (event.kind === "options" || event.kind === "reaction" || event.kind === "question" || event.kind === "end" || event.kind === "said") this.untold = [];
     if (event.kind === "options") [this.lastList, this.lastReaction] = [event.lines, undefined];
     if (event.kind === "reaction") this.lastReaction = event.options.map((o, i) => `${i + 1}. ${o}`);

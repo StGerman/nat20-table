@@ -49,7 +49,7 @@ export const SETTINGS = {
   pack: { kind: "string", default: path.join(REPO, "scenarios/the_silent_mill") },
   dm: { kind: "string", default: "model", allowed: ["model", "scripted"] },
   players: { kind: "string", default: "model", allowed: ["model", "scripted"] },
-  seat: { kind: "string", default: "scripted", allowed: ["scripted", "ink", "web", "ai"] },
+  seat: { kind: "string", default: "scripted", allowed: ["scripted", "web", "ai"] },
   /** With `--seat web`: no browser window. The seat wire listens on the home network and the run prints the link the app on a phone connects with (decision 0093). The link's token is the only guard there and is not encrypted: for a network you trust. */
   "seat-lan": { kind: "bool", default: false },
   /** The character the human plays (AGT-35), by handle: skips the pick list. The pack's seat when unset. */
@@ -61,10 +61,9 @@ export const SETTINGS = {
   rosters: { kind: "string", default: path.join(REPO, "rosters") },
   /** With --roster, start the pack's pregens instead of the saved party; the saved one is replaced when the run ends. */
   "new-party": { kind: "bool", default: false },
-  /** With --roster, play the saved party's last journey again from where it began (API-51): the start screen's third answer, for a run nobody sits at. */
+  /** With --roster, play the saved party's last journey again from where it began (API-51). */
   "replay-journey": { kind: "bool", default: false },
   "max-steps": { kind: "int", default: 2000 },
-  verbose: { kind: "bool", default: false },
   /** Don't show the DM's narration as it is written (M10 S4, AGT-66). The preview is on since the spike passed on the Mac (2026-10-31). */
   "no-preview": { kind: "bool", default: false },
   /** Don't suggest the human's moves out of a fight (AGT-49, S3: on by default at the terminal; `/suggest` toggles it in play). */

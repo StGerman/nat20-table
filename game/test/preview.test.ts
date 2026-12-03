@@ -7,7 +7,6 @@ import { completeSentences, partialNarration, previewFor } from "../src/agents/p
 import { ModelDm } from "../src/agents/dm.ts";
 import { REPO } from "../src/engine.ts";
 import { readPack } from "../src/pack/read.ts";
-import { InkSeat } from "../src/ui/ink-seat.ts";
 
 test("a partial narrate input shows its complete sentences, for the table or the human only", () => {
   assert.equal(previewFor('{"to":"table","text":"The gate creaks. A goblin', "bren"), "The gate creaks.");
@@ -43,12 +42,4 @@ test("the DM shows the seat only a narrate call's readable part, once per change
   assert.deepEqual(shown, ["Dusk falls.", "Dusk falls. The gate creaks."]);
   const plain = new ModelDm({ pack, human: "bren", players: ["maren"], choice: { model: "claude-sonnet-5-5", effort: "low" } });
   assert.equal(plain.sessionConfig().onPartial, undefined, "off without a preview");
-});
-
-test("the terminal seat shows the preview dim until the narration comes", () => {
-  const seat = new InkSeat("bren", { animate: false });
-  seat.preview("Dusk falls.");
-  assert.equal(seat.getView().preview, "Dusk falls.");
-  seat.show({ kind: "narration", speaker: "dm", text: "Dusk falls over the mill." });
-  assert.equal(seat.getView().preview, undefined);
 });

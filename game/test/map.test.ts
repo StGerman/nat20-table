@@ -6,7 +6,6 @@ import type { WorldPlayer } from "@nat20-table/engine-client";
 import { TableLoop } from "../src/table/loop.ts";
 import { ScriptedDm, ScriptedPlayer, ScriptedSeat } from "../src/table/scripted.ts";
 import { situationOf } from "../src/table/situation.ts";
-import { situationRows } from "../src/ui/panel.ts";
 import { caravanAt, mapLines } from "../src/view.ts";
 import { testTable } from "./helpers.ts";
 
@@ -101,7 +100,7 @@ test("an unknown road says it is a road and where it starts, and a leg begun on 
   assert.ok(!pane.some((l) => /somewhere new|20 mi/.test(l)), pane.join("\n"));
 });
 
-test("the panel's bar says the day and where the caravan is, and the side pane draws the map out of a fight", async () => {
+test("the situation says the day and where the caravan is, and who walks ahead", async () => {
   const t = await testTable({ seed: 1, human: "bren", players: ["maren"] });
   try {
     await t.engine.request("dm", { cmd: "load_scene", scene_id: "vale_town" });
@@ -110,10 +109,6 @@ test("the panel's bar says the day and where the caravan is, and the side pane d
     assert.ok(state.result?.cmd === "get_state");
     const situation = situationOf(state.result.state, undefined)!;
     assert.match(situation.road?.where ?? "", /^Day 1, .* · Vale Town$/);
-    const text = (rows: ReturnType<typeof situationRows>) => rows.map((r) => r.map((s) => s.text).join(""));
-    assert.match(text(situationRows(situation, { columns: 80, rows: 30 }))[0], /^Day 1, .* · Vale Town/);
-    const pane = text(situationRows(situation, { columns: 140, rows: 40 }, { pane: true }));
-    assert.ok(pane.some((l) => l.startsWith("▶ Vale Town")), pane.join("\n"));
     // Who walks ahead of the caravan (AGT-90), on the bar: nobody yet, then Maren, then you.
     assert.doesNotMatch(situation.road?.where ?? "", /ahead/);
     const ahead = async (actor: string) => {
@@ -121,7 +116,7 @@ test("the panel's bar says the day and where the caravan is, and the side pane d
       assert.ok(r.ok, JSON.stringify(r));
       const s = await t.engine.request("bren", { cmd: "get_state" });
       assert.ok(s.result?.cmd === "get_state");
-      return text(situationRows(situationOf(s.result.state, undefined)!, { columns: 80, rows: 30 }))[0];
+      return situationOf(s.result.state, undefined)!.road?.where ?? "";
     };
     assert.match(await ahead("maren"), /^Day 1, .* · Vale Town · Maren walks ahead/);
     assert.match(await ahead("bren"), /^Day 1, .* · Vale Town · you walk ahead/);

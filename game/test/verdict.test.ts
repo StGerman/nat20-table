@@ -9,8 +9,6 @@ import { SESSION_LOG } from "../src/engine.ts";
 import { AUDIT_JSON, cardsMet, computeVerdict, CONFIRMATIONS_JSON, NARRATION_CHECK, NOT_CHECKED, VERDICT_JSON, writeVerdict } from "../src/play/verdict.ts";
 import { SUGGESTED_CARDS, wordReport } from "../src/play/word.ts";
 import { exitReport, latinWords, ownMovesMet, SEAT_JSONL, seatReplay } from "../src/play/exit.ts";
-import { helpText } from "../src/ui/ink-seat.ts";
-import { UI_WORDS } from "../src/table/words.ts";
 import { readSuggested } from "../src/table/loop.ts";
 import { offeredLine } from "../src/view.ts";
 import type { TranscriptRecord } from "../src/table/types.ts";
@@ -369,8 +367,6 @@ test("the Milestone 12 rows: cards after their framing; one language at a Russia
   writeFileSync(path.join(ru, SEAT_JSONL), [...seat, { at: "t", kind: "command", text: "Fn  держите (в iTerm2 — Option)" }].map((l) => JSON.stringify(l)).join("\n") + "\n");
   assert.match(row(ru, "m12-language").detail, /^1 English words in 1 lines: iTerm2;/);
   assert.deepEqual(latinWords([{ at: "t", kind: "engine", text: "r12 /sheet PgDn Ctrl Esc Fn Option" }]), []);
-  // The Russian /help, which the seat records, passes the scan.
-  assert.deepEqual(latinWords([{ at: "t", kind: "command", text: helpText(UI_WORDS.ru) }]).map((f) => f.word), []);
 
   // The report lists the own move with every seat's vote; the replay shows the card as a seat draws it.
   const report = exitReport(run, readLines(path.join(good, SESSION_LOG)), readLines(path.join(good, "transcript.jsonl")), []).join("\n");

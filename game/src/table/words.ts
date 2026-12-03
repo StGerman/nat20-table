@@ -433,7 +433,7 @@ export function refusedRu(code: ErrorCode | undefined, reason: RejectReason | un
   return (reason ? REFUSED_RU[reason] : undefined) ?? (code ? ERROR_RU[code] : undefined) ?? "Так нельзя.";
 }
 
-/** The terminal seat's own words (AGT-98): labels, prompt hints, the help, the panel, the header. */
+/** The seat's own words (AGT-98): labels, prompt hints, the help, the panel, the header. */
 export interface UiWords {
   dm: string;
   toYou: string;
