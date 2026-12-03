@@ -1,6 +1,7 @@
 ---
 version: 1
-label: staging
+label: production
+sha256: e9d809706370cee3
 ---
 # rules
 

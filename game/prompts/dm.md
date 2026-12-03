@@ -1,6 +1,7 @@
 ---
 version: 1
-label: staging
+label: production
+sha256: c744031749e4fc60
 ---
 # checks
 

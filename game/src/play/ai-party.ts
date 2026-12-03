@@ -95,11 +95,17 @@ const open = scripted
 
 const runDir = runFolder(flags.out!, "ai-party");
 const usage = new UsageLog(path.join(runDir, "usage.jsonl"));
+// The prompts (AGT-152): the files, or a bench's Langfuse label; read before anything starts.
+const prompts = scripted
+  ? []
+  : await promptsFromEnv().catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(2);
+    });
 // Langfuse tracing (AGT-16): on with the LANGFUSE_* keys, and only when model players sit.
 const tracer = scripted ? undefined : await tracerFromEnv({ sessionId: path.basename(runDir), tags: ["ai-party", flags.scene!] });
 setTurnTracer(tracer);
-// The prompts (AGT-152): the files, or a bench's Langfuse label.
-const prompts = scripted ? [] : await promptsFromEnv();
+
 const engine = await GameEngine.start({ pack: flags.scenes!, runDir, seed: flags.seed === undefined ? undefined : Number(flags.seed) });
 const transcript = new Transcript(path.join(runDir, "transcript.jsonl"), () => engine.logHead);
 const table = new TableState({

@@ -12,7 +12,7 @@ import type { PlayerAgent, PlayerWake, ToolOutcome } from "../table/types.ts";
 import type { UsageLog } from "../usage.ts";
 import { TurnCancelled, TurnTimeout, UsageLimitReached } from "../errors.ts";
 import { playerLanguage, type Language } from "./language.ts";
-import { partNames, promptPart } from "./prompts.ts";
+import { CLASS_PARTS, promptPart } from "./prompts.ts";
 import { reply, seatTool, type CallToolResult, type ModelChoice, type SeatTool, type SessionConfig, type TurnSession } from "./turn-session.ts";
 import { noSession } from "./turn-session.ts";
 
@@ -38,14 +38,12 @@ export const PLAYER_SETTLE_ON: Partial<Record<PlayerWake, readonly string[]>> = 
  * sits down without its class's rules.
  */
 export function rulesPrimer(characterClass: string): string {
-  if (!/^[a-z_]+$/.test(characterClass) || NOT_CLASS.has(characterClass) || !partNames("player").includes(characterClass)) {
-    throw new Error(`no rules primer block for class ${JSON.stringify(characterClass)}: add a "# ${characterClass}" part to game/prompts/player.md`);
+  if (!(CLASS_PARTS as readonly string[]).includes(characterClass)) {
+    throw new Error(`no rules primer block for class ${JSON.stringify(characterClass)}: add a "# ${characterClass}" part to game/prompts/player.md and to CLASS_PARTS`);
   }
   return `${promptPart("player", "rules")}\n\n${promptPart("player", characterClass)}`;
 }
 
-/** The parts of the `player` prompt that are not a class block. */
-const NOT_CLASS = new Set(["rules", "character", "team", "model"]);
 
 /** How much of its notes a new session is seeded with; older notes live on in the summaries. */
 const NOTES_BUDGET = 2_000;
@@ -111,7 +109,7 @@ export function playerPrompt(handle: Handle, fullCard: string, characterClass: s
   const russianVoice = RUSSIAN_VOICE.exec(fullCard)?.[1].trim();
   const card = promptCard(fullCard);
   // The lines the model at the table needs (AGT-152), tried in Langfuse first; empty adds nothing.
-  const model = promptPart("player", "model");
+  const model = promptPart("player", "model", { name });
   // A table with no human has only AI players, and a round starts from the DM (M7 spec §4.2, AGT-40).
   const others = human ? "A human and other AI players play the other characters." : "Other AI players play the other characters.";
   const after = human ? "after the human's character acted" : "after the DM narrated";
