@@ -1,8 +1,8 @@
-# 0106. The party's map: a baked base, and an overlay the page draws from the seat's data
+# 0106. The party's map: a baked base, and baked pieces the client shows from the seat's data
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-03)
 - **Date:** 2026-11-28
-- **Decided by:** Stas, in part. He asked for MAP-40 and a short design on 2026-11-28 (card «Сейчас: дизайн»: "where the map sits in the app, its layers, its data; for my review before any code"). Lev Neiman proposed option C in `docs/design/party-map-design.md` §4 and §10.1. Stas merged the design (table #533) and answered its §10 in the thread on 2026-11-28: C as proposed, the generator in the repo, the two hands through the design guide first. Open: which client draws the overlay (design §10.9). This record becomes Accepted when that is answered.
+- **Decided by:** Stas. He asked for MAP-40 and a short design on 2026-11-28 (card «Сейчас: дизайн»: "where the map sits in the app, its layers, its data; for my review before any code"). Lev Neiman proposed option C in `docs/design/party-map-design.md` §4 and §10.1. Stas merged the design (table #533) and answered its §10 in the thread on 2026-11-28: C as proposed, the generator in the repo, the two hands through the design guide first. On 2026-12-03 he picked the client: native SwiftUI in nat20-app (design §10.9). That fired this record's own revisit line, so he was asked how the native client draws the overlay: B's pieces or C drawn in Swift (design §10.10). He chose the pieces on a card the same night («Печь кусочки»), and a dark sheet for the dark theme («Темный лист, выглядит топ!», design §10.5).
 
 ## Context
 
@@ -14,7 +14,7 @@ Facts checked, on main 86639f7 and the project files:
 - **Sizes.** Measured on `out/*-working-signs-k0.043.png`, which still has its signs: a base without its letters weighs 402 KB (the Wend) and 342 KB (the area) as WebP q85, and 624 and 509 KB as JPEG q85. The cleaned drawings are 67 to 243 KB each as PNG.
 - **Layout.** The note blocks are laid out once, in the fullest state, and saved (`out/*-notes-layout-signs-{en,ru}-k0.043.json`), so a note never moves between states. Positions are in sheet pixels.
 - **Fonts.** The stranger writes in Bad Script, the company in Caveat (Stas swapped them on 2026-11-28), the names are in Literata. All three are SIL OFL 1.1 (the name tables of the two hands point at the OFL). The project folder has a licence file for Literata only.
-- **The client.** The SwiftUI apps, the old shell today and StGerman/nat20-app later (0105), load the page that the table server serves. So the page is the one place that draws.
+- **The client.** The SwiftUI apps, the old shell today and StGerman/nat20-app later (0105), load the page that the table server serves. So the page is the one place that draws. On 2026-12-03 Stas picked native SwiftUI for the map: "in general we are moving to a native client now" (design §10.9).
 - **The words still move.** On 2026-11-28 alone, «площадь» replaced the green's Russian name and Hollin Hills was lettered on the Wend.
 
 ## Options
@@ -46,24 +46,33 @@ The base holds only what is the same for every party at every moment: paper, gri
 
 ## Decision
 
-C, the base baked and the overlay drawn by the client, as far as Stas has answered (design §10.1). It is the smallest option that keeps up with words that change weekly. It is also the only option where Rule 3 follows from what the seat is sent, not from which files exist.
+C's base and C's data, with B's pieces for the overlay (Stas, 2026-11-28 and 2026-12-03; design §10.1 and §10.10).
+
+- **The base** holds only what is the same for every party at every moment, baked once per sheet and theme with no letters.
+- **The seat's `map`** carries what shows, with its position, picked from the seat's player world view, as in C. So Rule 3 still follows from what the seat is sent, not from which files exist.
+- **The overlay** is baked per item, not per state: each sign, name, later road, note line, strike, drawing and drawing's caption is one transparent piece at its frozen place; the lettered ones per language and theme, a drawing per theme. The native client shows a piece by its id and draws nothing but the party's mark. This answers B's chain con: a strike is its own piece, so a chain is a set of ids, not a picture per state.
+
+Why B over C now: the client is native SwiftUI, so C would put the drawing code in Swift beside the generator's TypeScript, with the hand fonts in the app and Core Text's metrics against Chromium's. With pieces there is one drawer, and the phone shows exactly what Vera and Zoya read in the bake. The price is a rebake on every word change, which `npm run map:bake` and `pack:check` already carry.
 
 ## Consequences
 
-- **Data in the repo.** `worlds/wend/margin-notes.json` holds the notes and the drawings, read by the engine (0104). `worlds/wend/sheets/` holds `names.json`, the two base pictures, `layout.json` (every position, per sheet and language, with a hash of the words it was laid out for) and `drawings/*.webp`. Caveat and Bad Script go in `game/src/page/fonts/` with their `OFL.txt`, after Stas has seen them in the design guide «Fine Print» (design §10.6).
+- **Data in the repo.** `worlds/wend/margin-notes.json` holds the notes and the drawings, read by the engine (0104). `worlds/wend/sheets/` holds `names.json`, the four base pictures (two sheets, light and dark), `layout.json` (every piece's place, per sheet and language, with a hash of the words it was laid out for), the pieces per language and theme, and the drawings per theme. Caveat and Bad Script go in `tools/mapgen/fonts/` with their `OFL.txt`, for the bake only.
 - **The generator lives in the repo,** `tools/mapgen/` with its inputs (Stas, 2026-11-28; design §5.1). Whoever changes a word, a sign or a road reruns `npm run map:bake` and commits its output. `pack:check` fails on a stale layout. The coast study stays in the project files until the coast changes again.
-- **The table** builds the seat's `map` from the seat's player world view, `layout.json` and the scene's place record. It serves a drawing's file only while the seat's map names it.
-- **Decision 0098** gains two faces in the page, for the hands on the map only. They are part of a drawing: neither the Narrator's text nor the table's.
+- **The table** builds the seat's `map` from the seat's player world view, `layout.json` and the scene's place record. It serves a piece's or a drawing's file only while the seat's map names it, so the server refuses a piece until it shows.
+- **Decision 0098** is unchanged: the app ships no hand fonts. The two faces live in the generator and reach the player only inside the pieces.
+- **The dark theme** is a second bake of every base, piece and drawing, in which the two hands keep two colours (design §6.2).
+- **nat20-app** shows the pieces in a zoomable view and carries `SeatMap` as hand-written Swift types (design §11, PR 4).
 - **Rows** are Yan's: MAP-40 and the PR list in the design's §11.
 
 ## Revisit when
 
-- A playtester or Stas finds a line on the page set wider than its block, more than once. Then bake the note blocks (B).
+- A playtester or Stas finds a line on the page set wider than its block, more than once. Then bake the note blocks (B). Answered by B's pieces on 2026-12-03: a baked piece is set by the generator only.
 - The coast changes again. Then the coast study follows the generator into the repo, with its Python tooling decided then.
-- nat20-app draws the table natively instead of loading the page. Then the overlay moves to Swift, and B's thin client is worth more.
+- nat20-app draws the table natively instead of loading the page. Then the overlay moves to Swift, and B's thin client is worth more. Fired on 2026-12-03 (design §10.9); answered with B's pieces (§10.10).
+- Words change so often that rebaking the pieces slows the threads that write them, or the pieces outgrow a base's size per language and theme. Then weigh C in Swift again.
 
 ## Sources
 
-- `docs/design/party-map-design.md` (Proposed).
+- `docs/design/party-map-design.md` (Accepted).
 - Project files `worlds/wend/mapgen/`: `working.ts`, `notes.ts`, `glyphs.ts`, `views.json`, `notes/*.json`, `out/*-signs*`, `fonts/`.
 - Decisions [0067](0067-one-language-at-the-seat.md), [0098](0098-story-type-and-page-marks.md), [0102](0102-wend-turned-a-quarter.md), [0104](0104-margin-notes-on-the-party-map.md), [0105](0105-the-device-carries-the-model-call.md).
