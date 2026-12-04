@@ -1,6 +1,6 @@
 # Snitt, the goblin who surrendered
 
-**Who.** Whichever Nettle Tooth goblin threw down its blade in the yard. Skinny, green-toothed, with more Common than the others because he did the band's haggling.
+**Who.** Whichever Nettle Tooth goblin threw down its blade in the yard. Skinny, green-toothed, with more Common than the others because he did the band's haggling. He still wears his yard mark; his scuffed belt bag, as his look in the people registry has it, is slung across his chest over it, seen once he is tied. The bell warns nobody; only a failed check does.
 
 **Voice.** Wheedling and fast, switching to Goblin when frightened. Calls the party "big masters". Bargains for everything, including his own life.
 
