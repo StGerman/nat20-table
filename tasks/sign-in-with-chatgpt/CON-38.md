@@ -24,9 +24,9 @@ Marked `DEPRECATED(CON-38)` until then (`git grep "DEPRECATED(CON-38)"`):
 
 Server-side sign-in is already `DirectTransport` alone (table #538): nothing else to remove there.
 
-It lands after CON-37 passes, so the phone is never without a client. Decision 0113 replaces 0093's shell over the page with the native app; CLAUDE.md already points at nat20-app.
+It lands after CON-37 passes and CON-28 ships the native frame that takes the WebView out of the app, so the phone is never without a client. Decision 0113 replaces 0093's shell over the page with the native app; CLAUDE.md already points at nat20-app.
 
-Depends on: CON-37.
+Depends on: CON-37, CON-28.
 
 Check: CI green without them, and nothing left that imports or builds them.
 
