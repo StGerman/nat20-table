@@ -58,7 +58,7 @@ test("a pulled file records its version and label, and round-trips to the same t
 test("the repo's files hold every part the code picks, and the model parts start empty", () => {
   for (const name of ["dm", "player"] as const) checkPrompt(readPromptFile(name));
   const dm = promptParts(readPromptFile("dm").text);
-  assert.deepEqual([...dm.keys()], ["checks", "narration", "pacing", "social-scenes", "voice", "model"]);
+  assert.deepEqual([...dm.keys()], ["checks", "narration", "fights", "pacing", "social-scenes", "voice", "model"]);
   const player = promptParts(readPromptFile("player").text);
   assert.deepEqual([...player.keys()], ["rules", "barbarian", "cleric", "fighter", "wizard", "character", "team", "model"]);
   assert.equal(dm.get("model"), "");
