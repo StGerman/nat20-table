@@ -174,6 +174,16 @@ export interface SeatPlace {
   name: string;
   plate: string;
   plan: string;
+  /** The place record's id (MAP-39), when the scene names one: never the scene id. */
+  id?: string;
+  /** What the party sees on arrival, in the run's language: a title page reads it when no picture fits. */
+  look?: string;
+  /**
+   * The place's picture the table picked when the scene opened (AGT-159): its art path
+   * (`places/<world>/<file>`, fetched at `GET /art/…`), where the eye goes for a crop, and what it
+   * shows, which the Narrator was told as fact. Absent when no picture fits: a title page.
+   */
+  picture?: { art: string; focus: { x: number; y: number }; shows: string };
 }
 
 /** The data fields an event carries beside its text (AGT-140), which the human's input record leaves out. */

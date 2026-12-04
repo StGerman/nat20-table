@@ -15,6 +15,7 @@ import { isFallen, lifts, liftsOn, turnOutcome, type Lift, type LiftChance } fro
 import { handAnswer, handOff, namedIn, speakingOrder, type Address, type Hand, type HandedOff } from "./floor.ts";
 import { doerAfter, mayReact, triggerIn, type TriggerKind } from "./reactions.ts";
 import { cardData, positionsOf, roadData, sheetData, unavailableOf, usesOf, type SeatPlace, type SeatUnavailable, type SeatUse } from "./seat-data.ts";
+import { daylightOf, pickPicture, type ScenePictures } from "../pack/place-pick.ts";
 import { situationOf } from "./situation.ts";
 import type { TableState } from "./state.ts";
 import type { Person } from "../ui/people.ts";
@@ -55,6 +56,8 @@ export interface LoopOptions {
   language?: Language;
   /** Each scene's place as a window shows it (CON-26), by scene id: sent with the human's `situation`. None by default. */
   places?: ReadonlyMap<string, SeatPlace>;
+  /** Each scene's place record and its pictures, by scene id (AGT-159): the picture is picked as the scene opens. None by default. */
+  pictures?: ReadonlyMap<string, ScenePictures>;
   /** Loop steps before the run is stopped: a safety net for scripted runs. Default 5000. */
   maxSteps?: number;
   /**
@@ -352,6 +355,9 @@ export class TableLoop {
   private readonly maxSteps: number;
   private readonly situation: boolean;
   private readonly places: ReadonlyMap<string, SeatPlace> | undefined;
+  private readonly pictures: ReadonlyMap<string, ScenePictures> | undefined;
+  /** Each opened scene's place with its record and the picture picked (AGT-159): one object, so the seat's place stays the same one. */
+  private readonly placeShown = new Map<string, SeatPlace>();
   /** The model wakes in flight, oldest first, for the seat's loading indicator. */
   private readonly waitingOn: string[] = [];
   private readonly scenes: string[] = [];
@@ -477,6 +483,7 @@ export class TableLoop {
     this.maxSteps = options.maxSteps ?? 5000;
     this.situation = options.situation ?? false;
     this.places = options.places;
+    this.pictures = options.pictures;
     this.stallRounds = options.stallRounds ?? 0;
     this.onProgress = options.onProgress ?? (() => undefined);
     this.usage = options.usage;
@@ -738,6 +745,7 @@ export class TableLoop {
     this.onProgress({ kind: "scene_start", scene: sceneId });
     // A pay that came in while the scene was held is told on its own too (ENG-35, AGT-86).
     const payLater = payNext || Boolean(this.settledLater);
+    const shows = await this.pickPlace(sceneId);
     // The opening continues from the DM's last words on the way here (M10 P1), not from scratch.
     const last = first ? undefined : this.dmTools.lastLine;
     // Read once: a scene loaded with no line on the way must not carry an older scene's words.
@@ -752,10 +760,32 @@ export class TableLoop {
           ]
         : []),
       `Scene ${sceneId} is loaded. Open it for the table: what the characters see and hear as they arrive.`,
+      ...(shows ? [`The table shows the human a picture of this place as you open it. It shows, as fact: "${shows}" Your opening must agree with it.`] : []),
       ...(payLater ? ["The merchant pays the Blades next, and you narrate that on its own: open the arrival here without the pay, the purse or any coin."] : []),
     );
     this.arrivalOpened = payLater;
     await this.settle();
+  }
+
+  /**
+   * Picks the opened scene's picture from its place record (AGT-159, registries design §5.1) and
+   * keeps it for the seat; the picture's `shows` line, for the Narrator's brief. The seat hears of
+   * the place only once its opening is told, never while a road card holds it.
+   */
+  private async pickPlace(sceneId: string): Promise<string | undefined> {
+    const scene = this.pictures?.get(sceneId);
+    if (!scene) return undefined;
+    const r = await this.table.engine.request("dm", { cmd: "get_state" });
+    const state = r.result?.cmd === "get_state" && r.result.state.view === "dm" ? r.result.state : undefined;
+    const picture = pickPicture(scene, {
+      daylight: daylightOf(state?.world?.clock.watch),
+      flags: state?.flags ?? [],
+      present: state?.creatures.map((c) => c.handle) ?? [],
+    });
+    const plate = this.places?.get(sceneId);
+    if (plate) this.placeShown.set(sceneId, { ...plate, id: scene.id, look: scene.look, ...(picture ? { picture: { art: picture.art, focus: picture.focus, shows: picture.shows } } : {}) });
+    if (picture) this.table.log("system", `picture ${picture.art} for ${sceneId}`);
+    return picture?.shows;
   }
 
   /** The combat rounds fought in a scene so far. */
@@ -2417,7 +2447,8 @@ export class TableLoop {
     // The data a window draws its lenses from (AGT-140), from the same player-view state.
     const player = seen?.view === "player" ? seen : undefined;
     const down = player && player.me.life_state !== "conscious" ? await this.humanSheet() : undefined;
-    const place = this.places?.get(this.scenes.at(-1) ?? "");
+    const scene = this.scenes.at(-1) ?? "";
+    const place = this.placeShown.get(scene) ?? this.places?.get(scene);
     this.table.show({
       kind: "situation",
       ...(situation ? { situation } : {}),

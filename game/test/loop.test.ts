@@ -160,6 +160,32 @@ test("the human's window is told the place of the scene it is in, from the pack'
   assert.ok(plain.seat.shown.filter((e) => e.kind === "situation").every((e) => !("place" in e)), "a table with no places tells none");
 });
 
+test("the window is told the picture the table picked as the scene opened, and the Narrator is told what it shows (AGT-159)", async () => {
+  const yard = { name: "The yard", plate: "pack/yard.jpg", plan: "pack/yard" };
+  const pictures = new Map([
+    [
+      "m3_s3_yard",
+      {
+        id: "yard",
+        look: "A cobbled yard.",
+        pictures: [
+          { art: "places/wend/yard-night.jpg", time: "night" as const, people: [], shows: "The yard by night.", focus: { x: 0.5, y: 0.5 } },
+          { art: "places/wend/yard-flag.jpg", time: "any" as const, when: "never_set", people: [], shows: "A flag.", focus: { x: 0.5, y: 0.5 } },
+          { art: "places/wend/yard.jpg", time: "day" as const, people: [], shows: "A wolf by the kennel.", focus: { x: 0.4, y: 0.6 } },
+        ],
+        people: {},
+      },
+    ],
+  ]);
+  const dm = trailDm();
+  const { seat } = await play({ seed: 5, scene: "m3_s1_green", players: {}, dm, situation: true, loop: { places: new Map([["m3_s3_yard", yard]]), pictures } });
+  const told = seat.shown.flatMap((e) => (e.kind === "situation" && e.place ? [e.place] : []));
+  assert.ok(told.length > 0);
+  assert.deepEqual(told[0], { ...yard, id: "yard", look: "A cobbled yard.", picture: { art: "places/wend/yard.jpg", focus: { x: 0.4, y: 0.6 }, shows: "A wolf by the kennel." } }, "the first day picture whose flag the party holds");
+  const opening = dm.briefings.filter((b) => b.wake === "scene_open").map((b) => b.briefing);
+  assert.equal(opening.filter((b) => b.includes('It shows, as fact: "A wolf by the kennel."')).length, 1, "the yard's opening, and no other, is told what the picture shows");
+});
+
 test("the scripted table plays The Silent Mill from Scene 1 to 6, and the transcript replays exactly (AGT-39)", async () => {
   // The real pack, chained scene to scene by the scripted DM; the AI players heal a downed ally
   // first. Seed 350 is one where the party gets through the cellar (most seeds don't: MON-10).

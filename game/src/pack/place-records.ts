@@ -73,7 +73,7 @@ const PlaceRecord = z
     plans: z.array(Plan).default([]),
   })
   .describe("One place of a world (MAP-39).");
-type PlaceRecord = z.infer<typeof PlaceRecord>;
+export type PlaceRecord = z.infer<typeof PlaceRecord>;
 
 /** One place anchor a scene shows, as its skeleton entry lists it. */
 export const AnchorUsed = z
@@ -101,7 +101,7 @@ interface EngineAnchor {
 }
 
 /** The world's place records, by id, with each file's problems; none for a world with no `places/`. */
-function readPlaceRecords(worldDir: string): { places: Map<string, PlaceRecord>; problems: string[] } {
+export function readPlaceRecords(worldDir: string): { places: Map<string, PlaceRecord>; problems: string[] } {
   const dir = path.join(worldDir, "places");
   const places = new Map<string, PlaceRecord>();
   const problems: string[] = [];

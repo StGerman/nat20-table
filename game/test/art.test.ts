@@ -33,7 +33,8 @@ test("/art serves what the seat was told of, to the seat's token in a header, an
   const portraits = folder({ "wolf.jpg": "wolf", "bren.jpg": "bren", "osric_hale.jpg": "osric" });
   const page = folder({ "index.html": "<!doctype html>", "main.js": "//" });
   const listener = await listenTable({ pageDir: page });
-  const seat = new WebSeat("bren", { runDir: mkdtempSync(path.join(tmpdir(), "nat20-run-")), run: "t", art: { scenarios, portraits } });
+  const worlds = folder({ "wend/places/pictures/mill-yard.jpg": "painted yard", "wend/places/pictures/cellar.jpg": "painted cellar" });
+  const seat = new WebSeat("bren", { runDir: mkdtempSync(path.join(tmpdir(), "nat20-run-")), run: "t", art: { scenarios, worlds, portraits } });
   listener.serve("/art/", (req, res) => seat.art(req, res));
   const base = `http://127.0.0.1:${listener.port}/art`;
   const get = (p: string, headers: Record<string, string> = { authorization: `Bearer ${seat.token}` }) => fetch(`${base}/${p}`, { headers });
@@ -55,6 +56,14 @@ test("/art serves what the seat was told of, to the seat's token in a header, an
     assert.equal((await get("plates/the_silent_mill/yard.jpg", { authorization: "Bearer nope" })).status, 401, "another token");
     assert.equal((await fetch(`${base}/plates/the_silent_mill/yard.jpg?token=${seat.token}`)).status, 400, "the token in a URL is refused");
     assert.equal((await fetch(`${base}/plates/the_silent_mill/yard.jpg?token=${seat.token}`, { headers: { authorization: `Bearer ${seat.token}` } })).status, 400, "even beside the header");
+    // A place's picture the table picked (AGT-159), once the place is told with it, and no other.
+    assert.equal((await get("places/wend/mill-yard.jpg")).status, 404, "no picture before the opening names it");
+    seat.show({ ...yard, place: { ...(yard as { place: object }).place, id: "mill_yard", picture: { art: "places/wend/mill-yard.jpg", focus: { x: 0.5, y: 0.5 }, shows: "A wolf." } } } as unknown as TableEvent);
+    const picture = await get("places/wend/mill-yard.jpg");
+    assert.equal(picture.status, 200);
+    assert.equal(await picture.text(), "painted yard");
+    assert.equal((await get("places/wend/cellar.jpg")).status, 404, "another place's picture");
+    assert.equal((await get("places/wend/..%2Fportraits/bren.jpg")).status, 404, "no way out of the pictures");
     // People the character has met get their faces; one only heard of does not.
     seat.show({ ...yard, place: undefined, situation: { ...(yard as { situation: object }).situation, people: [{ id: "osric_hale", name: "Osric", forms: ["Osric"], state: "elsewhere", remembers: [] }, { id: "bertil_pell", name: "Bertil", forms: [], state: "heard", remembers: [] }] } } as unknown as TableEvent);
     assert.equal((await get("portraits/osric_hale.jpg")).status, 200);

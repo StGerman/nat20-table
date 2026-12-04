@@ -13,15 +13,19 @@ import { REPO } from "../paths.ts";
 import { faceFiles } from "../page/portraits.ts";
 import type { TableEvent } from "../table/types.ts";
 
-/** Where each kind of art lies on this Mac: `plates/<pack>/<file>` under the scenarios, `portraits/<file>` beside the page. */
+/**
+ * Where each kind of art lies on this Mac: `plates/<pack>/<file>` under the scenarios,
+ * `places/<world>/<file>` in a world's place pictures (AGT-159), `portraits/<file>` beside the page.
+ */
 export interface ArtRoots {
   scenarios: string;
+  worlds: string;
   portraits: string;
 }
 
-export const ART_ROOTS: ArtRoots = { scenarios: path.join(REPO, "scenarios"), portraits: path.join(REPO, "game/src/page/portraits") };
+export const ART_ROOTS: ArtRoots = { scenarios: path.join(REPO, "scenarios"), worlds: path.join(REPO, "worlds"), portraits: path.join(REPO, "game/src/page/portraits") };
 
-/** The art this seat's data has named so far, as `plates/<pack>/<file>` and `portraits/<file>`. */
+/** The art this seat's data has named so far, as `plates/<pack>/<file>`, `places/<world>/<file>` and `portraits/<file>`. */
 export class ArtGate {
   private readonly named = new Set<string>();
 
@@ -29,6 +33,7 @@ export class ArtGate {
   see(event: TableEvent): void {
     if (event.kind !== "situation") return;
     if (event.place) this.named.add(`plates/${event.place.plate}`);
+    if (event.place?.picture) this.named.add(event.place.picture.art);
     const s = event.situation;
     // The English seat sends the engine's name for a kind as the creature's `name`; only the Russian one adds `kind`.
     const seen: Array<[string, string | undefined]> = [];
@@ -50,6 +55,8 @@ export class ArtGate {
 function fileOf(art: string, roots: ArtRoots): string | undefined {
   const plate = /^plates\/([a-z0-9_-]+)\/([a-z0-9-]+\.jpg)$/.exec(art);
   if (plate) return path.join(roots.scenarios, plate[1]!, "plates", plate[2]!);
+  const picture = /^places\/([a-z0-9_-]+)\/([a-z0-9-]+\.jpg)$/.exec(art);
+  if (picture) return path.join(roots.worlds, picture[1]!, "places", "pictures", picture[2]!);
   const face = /^portraits\/([a-z0-9_]+\.jpg)$/.exec(art);
   if (face) return path.join(roots.portraits, face[1]!);
   return undefined;
