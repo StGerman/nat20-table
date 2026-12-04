@@ -30,13 +30,14 @@ export class ArtGate {
     if (event.kind !== "situation") return;
     if (event.place) this.named.add(`plates/${event.place.plate}`);
     const s = event.situation;
+    // The English seat sends the engine's name for a kind as the creature's `name`; only the Russian one adds `kind`.
     const seen: Array<[string, string | undefined]> = [];
     if (s) {
-      seen.push([s.me.handle, s.me.kind]);
-      for (const c of s.creatures) seen.push([c.handle, c.kind]);
+      seen.push([s.me.handle, s.me.kind ?? s.me.name]);
+      for (const c of s.creatures) seen.push([c.handle, c.kind ?? c.name]);
       for (const p of s.people ?? []) if (p.state !== "heard") seen.push([p.id, undefined]);
     }
-    for (const handle of Object.keys(event.positions?.creatures ?? {})) seen.push([handle, s?.creatures.find((c) => c.handle === handle)?.kind]);
+    for (const handle of Object.keys(event.positions?.creatures ?? {})) seen.push([handle, ((c) => c?.kind ?? c?.name)(s?.creatures.find((c) => c.handle === handle))]);
     for (const [handle, kind] of seen) for (const file of faceFiles(handle, kind)) this.named.add(`portraits/${file}`);
   }
 
