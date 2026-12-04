@@ -18,6 +18,7 @@ import { SeatRecord } from "../src/seat-wire/seat-record.ts";
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
 
 interface Wire {
+  name: string;
   seat: string;
   language: "en" | "ru";
   records: Array<{ seq?: number; event?: TableEvent; message?: HostMessage }>;
@@ -25,10 +26,11 @@ interface Wire {
 
 function wire(name: string, language: "en" | "ru"): Wire {
   const records = readFileSync(path.join(FIXTURES, name), "utf8").trim().split("\n").map((l) => JSON.parse(l));
-  return { seat: records[0].seat, language, records };
+  return { name: name.replace(".seat-wire.jsonl", ""), seat: records[0].seat, language, records };
 }
 
-const WIRES = [wire("yard.seat-wire.jsonl", "en"), wire("the-way-back-ru.seat-wire.jsonl", "ru")];
+// The third is a `play:card` bench fight with the live Narrator on terra (AGT-141), recorded once on Stas's Mac.
+const WIRES = [wire("yard.seat-wire.jsonl", "en"), wire("the-way-back-ru.seat-wire.jsonl", "ru"), wire("night-wolves-ru.seat-wire.jsonl", "ru")];
 
 /** The party's handles: whoever speaks or acts in the wire. */
 function party(w: Wire): string[] {
@@ -64,7 +66,7 @@ function replay(w: Wire, check: (page: PageView, at: number) => void): PageView 
 }
 
 for (const w of WIRES) {
-  test(`page reducer: ${w.records.length} records of ${w.seat}'s ${w.language} wire draw a story with no terminal in it`, () => {
+  test(`page reducer: ${w.records.length} records of the ${w.name} wire (${w.language}) draw a story with no terminal in it`, () => {
     let checked = 0;
     replay(w, (page) => {
       for (const row of page.story) {
@@ -78,7 +80,7 @@ for (const w of WIRES) {
     assert.equal(checked, w.records.length);
   });
 
-  test(`page reducer: every roll in ${w.seat}'s ${w.language} wire reaches the story as a token`, () => {
+  test(`page reducer: every roll in the ${w.name} wire reaches the story as a token`, () => {
     const page = replay(w, () => {});
     const shown = new Set(page.story.flatMap((l) => l.rolls));
     const rolled = w.records.flatMap((r) => (r.event?.kind === "engine" && r.event.roll && (r.event.event as { kind?: string } | undefined)?.kind === "roll" ? [r.event.roll] : []));
