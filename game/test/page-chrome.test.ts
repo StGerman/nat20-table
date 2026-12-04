@@ -30,7 +30,7 @@ function chromes(name: string): Chrome[] {
   return out;
 }
 
-for (const name of ["yard.seat-wire.jsonl", "the-way-back-ru.seat-wire.jsonl"]) {
+for (const name of ["yard.seat-wire.jsonl", "the-way-back-ru.seat-wire.jsonl", "night-wolves-ru.seat-wire.jsonl"]) {
   test(`${name}: the chrome state offers only what the open list holds`, () => {
     const all = chromes(name);
     for (const c of all) {
