@@ -160,7 +160,7 @@ export interface Chrome {
   sheetStale: boolean;
 }
 
-/** DEPRECATED(CON-38): only the old shell (shell/, `shell=native`) reads it; goes with shell/. */
+/** The controls as one value: the old shell (shell/) draws from it, and the golden screens hold it (CON-42), so it stays when shell/ goes. */
 export function chromeOf(view: PageView): Chrome {
   const words = ui(view);
   const s = view.situation?.situation;

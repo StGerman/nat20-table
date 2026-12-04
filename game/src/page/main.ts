@@ -99,6 +99,7 @@ function fitKeyboard(): (() => void) | undefined {
 function Page(): ReturnType<typeof h> {
   const params = new URLSearchParams(location.search);
   // In the Fine Print app (nat20-app) the app's own «leave» button sits at the top left: the top bar makes room.
+  // DEPRECATED(CON-38): the app's WebView leaves in nat20-app PR 4 (CON-28); this mode and its CSS go with it.
   if (params.get("app") === "fineprint") document.documentElement.dataset.app = "fineprint";
   // The app says how much of the screen its notch and home bar take, when the web view gives the page no
   // safe-area insets of its own (CON-37).
@@ -114,7 +115,7 @@ function Page(): ReturnType<typeof h> {
   seq.current = view.seq;
   stage.current = view.stage;
   // DEPRECATED(CON-38): `shell=native` serves only the old shell (shell/); the Fine Print app opens the page with
-  // `?port=…&token=…` like a browser. This branch, `chromeOf` and the `.native` styles go with it.
+  // `?port=…&token=…` like a browser. This branch and the `.native` styles go with it; `chromeOf` stays for the goldens.
   // Inside a native shell (`shell=native`) the page opens no socket and draws no control: the shell
   // feeds it the host's lines and is told what its controls show after each.
   const native = params.get("shell") === "native";
