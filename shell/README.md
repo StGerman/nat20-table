@@ -1,5 +1,7 @@
 # The SwiftUI shell
 
+> DEPRECATED(CON-38): the Fine Print app in StGerman/nat20-app replaces this shell (decision 0105). It goes with the rest of CON-38 once the app has played the exit on the phone (CON-37).
+
 A SwiftUI program around the page (`game/src/page`) in a web view, for the iPhone (CON-22) and the Mac (CON-23; decision 0093, `docs/design/swiftui-shell-design.md`). It draws the tab bar, the dock, the chips, the sheets and the menu from what the page says its controls show, and holds the socket to the table. It holds no game logic: the page builds every message for the host, and the only one the shell writes itself is `resume`. No Xcode project is committed; `xcodegen generate` writes it from `project.yml`.
 
 ## Simulator

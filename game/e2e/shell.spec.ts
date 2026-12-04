@@ -1,3 +1,4 @@
+// DEPRECATED(CON-38): the old shell's `shell=native` mode; goes with shell/ (decision 0105).
 // The page inside a native shell (AGT-153; SwiftUI shell design §3, rows 1 and 2): opened with
 // `shell=native` it opens no socket and draws no bar; fed a wire that holds every kind of ask
 // through the shell's own entry points, each ask puts up a control in the chrome state, and what

@@ -100,7 +100,13 @@ export class WebSeat implements Seat {
     });
   }
 
-  /** Starts listening (on 127.0.0.1 unless `host` says otherwise) and gives the port and the token a window connects with. */
+  /**
+   * DEPRECATED(CON-38): only the old shell's replay host (`shell/ci/replay-host.ts`) and the seat-wire tests
+   * listen on the seat's own port; the table takes upgrades from its listener (`upgrade`). This,
+   * `host` and `port` go with shell/, and the tests move to `listenTable`.
+   *
+   * Starts listening (on 127.0.0.1 unless `host` says otherwise) and gives the port and the token a window connects with.
+   */
   listen(): Promise<{ port: number; token: string }> {
     const server = new WebSocketServer({
       host: this.options.host ?? "127.0.0.1",

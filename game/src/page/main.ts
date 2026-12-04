@@ -113,6 +113,8 @@ function Page(): ReturnType<typeof h> {
   const stage = useRef<string | undefined>(undefined);
   seq.current = view.seq;
   stage.current = view.stage;
+  // DEPRECATED(CON-38): `shell=native` serves only the old shell (shell/); the Fine Print app opens the page with
+  // `?port=…&token=…` like a browser. This branch, `chromeOf` and the `.native` styles go with it.
   // Inside a native shell (`shell=native`) the page opens no socket and draws no control: the shell
   // feeds it the host's lines and is told what its controls show after each.
   const native = params.get("shell") === "native";
