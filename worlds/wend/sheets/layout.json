@@ -1,0 +1,2537 @@
+{
+ "_comment": "The party map's layout (MAP-40), written by npm run map:pieces: each sheet's size and bases, and per language every piece's id, kind and box (x, y, w, h in sheet px). A piece's file is pieces/<lang>/<theme>/<id>.webp. place: the place whose discovery shows a sign, road or name; note: the margin note a line, strike, caption, drawing or leader belongs to (a strike belongs to the note it crosses, and hand is the striker's); label: its words, for VoiceOver. words: a hash of the notes' and names' words laid out.",
+ "words": "7b03ba90a8c2212cd9b0d7a6c428aa3bb985970466755f4d77528b29eea5a133",
+ "sheets": {
+  "area": {
+   "size": [
+    2048,
+    1536
+   ],
+   "base": {
+    "light": "area-light.webp",
+    "dark": "area-dark.webp"
+   },
+   "pieces": {
+    "en": [
+     {
+      "id": "area.sign.0",
+      "kind": "sign",
+      "place": "wendford",
+      "box": [
+       443,
+       957,
+       72,
+       61
+      ]
+     },
+     {
+      "id": "area.sign.1",
+      "kind": "sign",
+      "place": "pells_mill",
+      "box": [
+       542,
+       988,
+       47,
+       23
+      ]
+     },
+     {
+      "id": "area.sign.2",
+      "kind": "sign",
+      "place": "highsteads",
+      "box": [
+       1298,
+       825,
+       35,
+       28
+      ]
+     },
+     {
+      "id": "area.sign.3",
+      "kind": "sign",
+      "place": "highsteads",
+      "box": [
+       1218,
+       942,
+       35,
+       28
+      ]
+     },
+     {
+      "id": "area.sign.4",
+      "kind": "sign",
+      "place": "highsteads",
+      "box": [
+       1309,
+       951,
+       35,
+       28
+      ]
+     },
+     {
+      "id": "area.sign.6",
+      "kind": "sign",
+      "place": "barrow_oak",
+      "box": [
+       1394,
+       931,
+       45,
+       34
+      ]
+     },
+     {
+      "id": "area.sign.7",
+      "kind": "sign",
+      "place": "barrow_oak",
+      "box": [
+       1431,
+       925,
+       97,
+       99
+      ]
+     },
+     {
+      "id": "area.sign.8",
+      "kind": "sign",
+      "place": "highsteads",
+      "box": [
+       847,
+       888,
+       23,
+       23
+      ]
+     },
+     {
+      "id": "area.sign.9",
+      "kind": "sign",
+      "place": "pells_mill",
+      "box": [
+       509,
+       985,
+       18,
+       18
+      ]
+     },
+     {
+      "id": "area.road.highsteads",
+      "kind": "road",
+      "place": "highsteads",
+      "box": [
+       478,
+       888,
+       806,
+       108
+      ]
+     },
+     {
+      "id": "area.road.barrow_oak",
+      "kind": "road",
+      "place": "barrow_oak",
+      "box": [
+       1277,
+       886,
+       140,
+       64
+      ]
+     },
+     {
+      "id": "area.name.wendford_forty_households_at_the_ford",
+      "kind": "name",
+      "box": [
+       261,
+       947,
+       188,
+       69
+      ],
+      "place": "wendford",
+      "label": "Wendford"
+     },
+     {
+      "id": "area.name.pell_s_mill",
+      "kind": "name",
+      "box": [
+       646,
+       972,
+       163,
+       63
+      ],
+      "place": "pells_mill",
+      "label": "Pell's Mill"
+     },
+     {
+      "id": "area.name.a_highsteads_farm",
+      "kind": "name",
+      "box": [
+       1029,
+       799,
+       275,
+       69
+      ],
+      "place": "highsteads",
+      "label": "The Highsteads"
+     },
+     {
+      "id": "area.name.bald_hill_farm",
+      "kind": "name",
+      "box": [
+       1331,
+       733,
+       149,
+       63
+      ],
+      "place": "highsteads",
+      "label": "Bald Hill"
+     },
+     {
+      "id": "area.name.embra_s_spring",
+      "kind": "name",
+      "box": [
+       756,
+       846,
+       97,
+       56
+      ],
+      "place": "highsteads",
+      "label": "spring"
+     },
+     {
+      "id": "area.name.the_barrow_oak",
+      "kind": "name",
+      "box": [
+       1438,
+       928,
+       258,
+       63
+      ],
+      "place": "barrow_oak",
+      "label": "The Barrow Oak"
+     },
+     {
+      "id": "area.name.river_wend",
+      "kind": "name",
+      "box": [
+       189,
+       1021,
+       224,
+       100
+      ],
+      "label": "River Wend"
+     },
+     {
+      "id": "area.line.wendford.0",
+      "kind": "line",
+      "box": [
+       180,
+       747,
+       364,
+       105
+      ],
+      "hand": "stranger",
+      "note": "wendford",
+      "label": "Room over the alehouse."
+     },
+     {
+      "id": "area.line.wendford.1",
+      "kind": "line",
+      "box": [
+       160,
+       796,
+       385,
+       105
+      ],
+      "hand": "stranger",
+      "note": "wendford",
+      "label": "Water: well on the green."
+     },
+     {
+      "id": "area.leader.wendford",
+      "kind": "leader",
+      "box": [
+       475,
+       875,
+       25,
+       91
+      ],
+      "hand": "stranger",
+      "note": "wendford"
+     },
+     {
+      "id": "area.line.mill.0",
+      "kind": "line",
+      "box": [
+       661,
+       1198,
+       307,
+       105
+      ],
+      "hand": "stranger",
+      "note": "mill",
+      "label": "Up the hedged lane."
+     },
+     {
+      "id": "area.line.mill.1",
+      "kind": "line",
+      "box": [
+       660,
+       1247,
+       334,
+       106
+      ],
+      "hand": "stranger",
+      "note": "mill",
+      "label": "Where it forks, climb."
+     },
+     {
+      "id": "area.line.mill.2",
+      "kind": "line",
+      "box": [
+       659,
+       1296,
+       358,
+       107
+      ],
+      "hand": "stranger",
+      "note": "mill",
+      "label": "Mind the miller's dogs."
+     },
+     {
+      "id": "area.leader.mill",
+      "kind": "leader",
+      "box": [
+       560,
+       1020,
+       106,
+       206
+      ],
+      "hand": "stranger",
+      "note": "mill"
+     },
+     {
+      "id": "area.line.moss.0",
+      "kind": "line",
+      "box": [
+       644,
+       362,
+       417,
+       101
+      ],
+      "hand": "stranger",
+      "note": "moss",
+      "label": "Bog. They call it the Moss."
+     },
+     {
+      "id": "area.line.moss.1",
+      "kind": "line",
+      "box": [
+       648,
+       412,
+       223,
+       99
+      ],
+      "hand": "stranger",
+      "note": "moss",
+      "label": "Carry a crust."
+     },
+     {
+      "id": "area.line.moss.2",
+      "kind": "line",
+      "box": [
+       646,
+       461,
+       342,
+       100
+      ],
+      "hand": "stranger",
+      "note": "moss",
+      "label": "Someone always asks."
+     },
+     {
+      "id": "area.leader.moss",
+      "kind": "leader",
+      "box": [
+       902,
+       537,
+       38,
+       210
+      ],
+      "hand": "stranger",
+      "note": "moss"
+     },
+     {
+      "id": "area.line.highsteads.0",
+      "kind": "line",
+      "box": [
+       1286,
+       558,
+       282,
+       100
+      ],
+      "hand": "stranger",
+      "note": "highsteads",
+      "label": "Wool, honey, peat."
+     },
+     {
+      "id": "area.line.highsteads.1",
+      "kind": "line",
+      "box": [
+       1282,
+       607,
+       430,
+       100
+      ],
+      "hand": "stranger",
+      "note": "highsteads",
+      "label": "Ask Gwyn at the fold gate."
+     },
+     {
+      "id": "area.line.highsteads.2",
+      "kind": "line",
+      "box": [
+       1285,
+       656,
+       313,
+       100
+      ],
+      "hand": "stranger",
+      "note": "highsteads",
+      "label": "She knows the hills."
+     },
+     {
+      "id": "area.leader.highsteads",
+      "kind": "leader",
+      "box": [
+       1263,
+       733,
+       37,
+       143
+      ],
+      "hand": "stranger",
+      "note": "highsteads"
+     },
+     {
+      "id": "area.line.bald_hill_farm.0",
+      "kind": "line",
+      "box": [
+       1095,
+       1008,
+       278,
+       101
+      ],
+      "hand": "stranger",
+      "note": "bald_hill_farm",
+      "label": "The brothers here"
+     },
+     {
+      "id": "area.line.bald_hill_farm.1",
+      "kind": "line",
+      "box": [
+       1095,
+       1057,
+       262,
+       101
+      ],
+      "hand": "stranger",
+      "note": "bald_hill_farm",
+      "label": "sell lambs cheap."
+     },
+     {
+      "id": "area.line.bald_hill_farm.2",
+      "kind": "line",
+      "box": [
+       1090,
+       1106,
+       257,
+       101
+      ],
+      "hand": "stranger",
+      "note": "bald_hill_farm",
+      "label": "Best flock going."
+     },
+     {
+      "id": "area.leader.bald_hill_farm",
+      "kind": "leader",
+      "box": [
+       1313,
+       978,
+       21,
+       55
+      ],
+      "hand": "stranger",
+      "note": "bald_hill_farm"
+     },
+     {
+      "id": "area.drawing.d_mill_dog",
+      "kind": "drawing",
+      "box": [
+       625,
+       1007,
+       229,
+       150
+      ],
+      "hand": "stranger",
+      "note": "d_mill_dog"
+     },
+     {
+      "id": "area.drawing.d_ring_hands",
+      "kind": "drawing",
+      "box": [
+       1287,
+       781,
+       204,
+       162
+      ],
+      "hand": "stranger",
+      "note": "d_ring_hands"
+     },
+     {
+      "id": "area.strike.mill.0",
+      "kind": "strike",
+      "box": [
+       654,
+       1238,
+       319,
+       29
+      ],
+      "hand": "company",
+      "note": "mill"
+     },
+     {
+      "id": "area.strike.mill.1",
+      "kind": "strike",
+      "box": [
+       653,
+       1288,
+       346,
+       28
+      ],
+      "hand": "company",
+      "note": "mill"
+     },
+     {
+      "id": "area.strike.mill.2",
+      "kind": "strike",
+      "box": [
+       652,
+       1337,
+       370,
+       29
+      ],
+      "hand": "company",
+      "note": "mill"
+     },
+     {
+      "id": "area.strike.bald_hill_farm.0",
+      "kind": "strike",
+      "box": [
+       1088,
+       1048,
+       291,
+       24
+      ],
+      "hand": "company",
+      "note": "bald_hill_farm"
+     },
+     {
+      "id": "area.strike.bald_hill_farm.1",
+      "kind": "strike",
+      "box": [
+       1087,
+       1097,
+       277,
+       24
+      ],
+      "hand": "company",
+      "note": "bald_hill_farm"
+     },
+     {
+      "id": "area.strike.bald_hill_farm.2",
+      "kind": "strike",
+      "box": [
+       1087,
+       1146,
+       266,
+       24
+      ],
+      "hand": "company",
+      "note": "bald_hill_farm"
+     },
+     {
+      "id": "area.line.farm_no_flock.0",
+      "kind": "line",
+      "box": [
+       1122,
+       1169,
+       184,
+       87
+      ],
+      "hand": "company",
+      "note": "farm_no_flock",
+      "label": "No lambs."
+     },
+     {
+      "id": "area.line.farm_no_flock.1",
+      "kind": "line",
+      "box": [
+       1122,
+       1221,
+       449,
+       99
+      ],
+      "hand": "company",
+      "note": "farm_no_flock",
+      "label": "The goblins took the flock."
+     },
+     {
+      "id": "area.drawing.d_mill_wolf_yielded",
+      "kind": "drawing",
+      "box": [
+       625,
+       1007,
+       229,
+       150
+      ],
+      "hand": "company",
+      "note": "d_mill_wolf_yielded"
+     },
+     {
+      "id": "area.caption.d_mill_wolf_yielded.0",
+      "kind": "caption",
+      "box": [
+       575,
+       1134,
+       327,
+       83
+      ],
+      "hand": "company",
+      "note": "d_mill_wolf_yielded",
+      "label": "One goblin gave up."
+     },
+     {
+      "id": "area.drawing.d_stocks_hat",
+      "kind": "drawing",
+      "box": [
+       186,
+       1193,
+       195,
+       165
+      ],
+      "hand": "company",
+      "note": "d_stocks_hat"
+     },
+     {
+      "id": "area.caption.d_stocks_hat.0",
+      "kind": "caption",
+      "box": [
+       67,
+       1324,
+       442,
+       99
+      ],
+      "hand": "company",
+      "note": "d_stocks_hat",
+      "label": "The man from the bridge."
+     },
+     {
+      "id": "area.caption.d_stocks_hat.1",
+      "kind": "caption",
+      "box": [
+       131,
+       1378,
+       319,
+       94
+      ],
+      "hand": "company",
+      "note": "d_stocks_hat",
+      "label": "Left in the stocks."
+     },
+     {
+      "id": "area.drawing.d_mill_wolf_end",
+      "kind": "drawing",
+      "box": [
+       625,
+       1007,
+       229,
+       150
+      ],
+      "hand": "company",
+      "note": "d_mill_wolf_end"
+     },
+     {
+      "id": "area.caption.d_mill_wolf_end.0",
+      "kind": "caption",
+      "box": [
+       599,
+       1134,
+       279,
+       83
+      ],
+      "hand": "company",
+      "note": "d_mill_wolf_end",
+      "label": "Nobody gave up."
+     }
+    ],
+    "ru": [
+     {
+      "id": "area.sign.0",
+      "kind": "sign",
+      "place": "wendford",
+      "box": [
+       443,
+       957,
+       72,
+       61
+      ]
+     },
+     {
+      "id": "area.sign.1",
+      "kind": "sign",
+      "place": "pells_mill",
+      "box": [
+       542,
+       988,
+       47,
+       23
+      ]
+     },
+     {
+      "id": "area.sign.2",
+      "kind": "sign",
+      "place": "highsteads",
+      "box": [
+       1298,
+       825,
+       35,
+       28
+      ]
+     },
+     {
+      "id": "area.sign.3",
+      "kind": "sign",
+      "place": "highsteads",
+      "box": [
+       1218,
+       942,
+       35,
+       28
+      ]
+     },
+     {
+      "id": "area.sign.4",
+      "kind": "sign",
+      "place": "highsteads",
+      "box": [
+       1309,
+       951,
+       35,
+       28
+      ]
+     },
+     {
+      "id": "area.sign.6",
+      "kind": "sign",
+      "place": "barrow_oak",
+      "box": [
+       1394,
+       931,
+       45,
+       34
+      ]
+     },
+     {
+      "id": "area.sign.7",
+      "kind": "sign",
+      "place": "barrow_oak",
+      "box": [
+       1431,
+       925,
+       97,
+       99
+      ]
+     },
+     {
+      "id": "area.sign.8",
+      "kind": "sign",
+      "place": "highsteads",
+      "box": [
+       847,
+       888,
+       23,
+       23
+      ]
+     },
+     {
+      "id": "area.sign.9",
+      "kind": "sign",
+      "place": "pells_mill",
+      "box": [
+       509,
+       985,
+       18,
+       18
+      ]
+     },
+     {
+      "id": "area.road.highsteads",
+      "kind": "road",
+      "place": "highsteads",
+      "box": [
+       478,
+       888,
+       806,
+       108
+      ]
+     },
+     {
+      "id": "area.road.barrow_oak",
+      "kind": "road",
+      "place": "barrow_oak",
+      "box": [
+       1277,
+       886,
+       140,
+       64
+      ]
+     },
+     {
+      "id": "area.name.wendford_forty_households_at_the_ford",
+      "kind": "name",
+      "box": [
+       253,
+       947,
+       196,
+       69
+      ],
+      "place": "wendford",
+      "label": "Вендфорд"
+     },
+     {
+      "id": "area.name.pell_s_mill",
+      "kind": "name",
+      "box": [
+       646,
+       972,
+       288,
+       63
+      ],
+      "place": "pells_mill",
+      "label": "Мельница Пелла"
+     },
+     {
+      "id": "area.name.a_highsteads_farm",
+      "kind": "name",
+      "box": [
+       1123,
+       771,
+       181,
+       69
+      ],
+      "place": "highsteads",
+      "label": "Хайстедс"
+     },
+     {
+      "id": "area.name.bald_hill_farm",
+      "kind": "name",
+      "box": [
+       1331,
+       733,
+       195,
+       63
+      ],
+      "place": "highsteads",
+      "label": "Лысая гора"
+     },
+     {
+      "id": "area.name.embra_s_spring",
+      "kind": "name",
+      "box": [
+       746,
+       846,
+       107,
+       56
+      ],
+      "place": "highsteads",
+      "label": "родник"
+     },
+     {
+      "id": "area.name.the_barrow_oak",
+      "kind": "name",
+      "box": [
+       1438,
+       928,
+       260,
+       63
+      ],
+      "place": "barrow_oak",
+      "label": "Курганный дуб"
+     },
+     {
+      "id": "area.name.river_wend",
+      "kind": "name",
+      "box": [
+       201,
+       1024,
+       200,
+       95
+      ],
+      "label": "река Венд"
+     },
+     {
+      "id": "area.line.wendford.0",
+      "kind": "line",
+      "box": [
+       180,
+       748,
+       352,
+       105
+      ],
+      "hand": "stranger",
+      "note": "wendford",
+      "label": "Ночлег над корчмой."
+     },
+     {
+      "id": "area.line.wendford.1",
+      "kind": "line",
+      "box": [
+       180,
+       796,
+       450,
+       106
+      ],
+      "hand": "stranger",
+      "note": "wendford",
+      "label": "Вода: колодец на площади."
+     },
+     {
+      "id": "area.leader.wendford",
+      "kind": "leader",
+      "box": [
+       475,
+       875,
+       25,
+       91
+      ],
+      "hand": "stranger",
+      "note": "wendford"
+     },
+     {
+      "id": "area.line.mill.0",
+      "kind": "line",
+      "box": [
+       565,
+       1197,
+       426,
+       107
+      ],
+      "hand": "stranger",
+      "note": "mill",
+      "label": "Проулком меж изгородей."
+     },
+     {
+      "id": "area.line.mill.1",
+      "kind": "line",
+      "box": [
+       561,
+       1246,
+       367,
+       106
+      ],
+      "hand": "stranger",
+      "note": "mill",
+      "label": "На развилке — вверх."
+     },
+     {
+      "id": "area.line.mill.2",
+      "kind": "line",
+      "box": [
+       563,
+       1295,
+       505,
+       109
+      ],
+      "hand": "stranger",
+      "note": "mill",
+      "label": "Осторожно, у мельника собаки."
+     },
+     {
+      "id": "area.leader.mill",
+      "kind": "leader",
+      "box": [
+       531,
+       1023,
+       39,
+       203
+      ],
+      "hand": "stranger",
+      "note": "mill"
+     },
+     {
+      "id": "area.line.moss.0",
+      "kind": "line",
+      "box": [
+       660,
+       374,
+       431,
+       101
+      ],
+      "hand": "stranger",
+      "note": "moss",
+      "label": "Торфяник. Зовут Мшарой."
+     },
+     {
+      "id": "area.line.moss.1",
+      "kind": "line",
+      "box": [
+       657,
+       424,
+       253,
+       99
+      ],
+      "hand": "stranger",
+      "note": "moss",
+      "label": "Захвати корку."
+     },
+     {
+      "id": "area.line.moss.2",
+      "kind": "line",
+      "box": [
+       658,
+       473,
+       397,
+       100
+      ],
+      "hand": "stranger",
+      "note": "moss",
+      "label": "Кто-нибудь да попросит."
+     },
+     {
+      "id": "area.leader.moss",
+      "kind": "leader",
+      "box": [
+       902,
+       549,
+       37,
+       198
+      ],
+      "hand": "stranger",
+      "note": "moss"
+     },
+     {
+      "id": "area.line.highsteads.0",
+      "kind": "line",
+      "box": [
+       1280,
+       558,
+       296,
+       100
+      ],
+      "hand": "stranger",
+      "note": "highsteads",
+      "label": "Шерсть, мёд, торф."
+     },
+     {
+      "id": "area.line.highsteads.1",
+      "kind": "line",
+      "box": [
+       1280,
+       607,
+       453,
+       100
+      ],
+      "hand": "stranger",
+      "note": "highsteads",
+      "label": "Спроси Гвин у ворот загона."
+     },
+     {
+      "id": "area.line.highsteads.2",
+      "kind": "line",
+      "box": [
+       1280,
+       656,
+       294,
+       100
+      ],
+      "hand": "stranger",
+      "note": "highsteads",
+      "label": "Она знает холмы."
+     },
+     {
+      "id": "area.leader.highsteads",
+      "kind": "leader",
+      "box": [
+       1261,
+       733,
+       35,
+       143
+      ],
+      "hand": "stranger",
+      "note": "highsteads"
+     },
+     {
+      "id": "area.line.bald_hill_farm.0",
+      "kind": "line",
+      "box": [
+       1092,
+       1008,
+       194,
+       100
+      ],
+      "hand": "stranger",
+      "note": "bald_hill_farm",
+      "label": "Братья тут"
+     },
+     {
+      "id": "area.line.bald_hill_farm.1",
+      "kind": "line",
+      "box": [
+       1095,
+       1057,
+       392,
+       102
+      ],
+      "hand": "stranger",
+      "note": "bald_hill_farm",
+      "label": "продают ягнят задёшево."
+     },
+     {
+      "id": "area.line.bald_hill_farm.2",
+      "kind": "line",
+      "box": [
+       1094,
+       1106,
+       380,
+       101
+      ],
+      "hand": "stranger",
+      "note": "bald_hill_farm",
+      "label": "Лучшая отара в округе."
+     },
+     {
+      "id": "area.leader.bald_hill_farm",
+      "kind": "leader",
+      "box": [
+       1313,
+       978,
+       21,
+       55
+      ],
+      "hand": "stranger",
+      "note": "bald_hill_farm"
+     },
+     {
+      "id": "area.drawing.d_mill_dog",
+      "kind": "drawing",
+      "box": [
+       629,
+       1007,
+       228,
+       150
+      ],
+      "hand": "stranger",
+      "note": "d_mill_dog"
+     },
+     {
+      "id": "area.drawing.d_ring_hands",
+      "kind": "drawing",
+      "box": [
+       1287,
+       781,
+       204,
+       162
+      ],
+      "hand": "stranger",
+      "note": "d_ring_hands"
+     },
+     {
+      "id": "area.strike.mill.0",
+      "kind": "strike",
+      "box": [
+       558,
+       1237,
+       439,
+       31
+      ],
+      "hand": "company",
+      "note": "mill"
+     },
+     {
+      "id": "area.strike.mill.1",
+      "kind": "strike",
+      "box": [
+       557,
+       1286,
+       377,
+       30
+      ],
+      "hand": "company",
+      "note": "mill"
+     },
+     {
+      "id": "area.strike.mill.2",
+      "kind": "strike",
+      "box": [
+       556,
+       1335,
+       517,
+       33
+      ],
+      "hand": "company",
+      "note": "mill"
+     },
+     {
+      "id": "area.strike.bald_hill_farm.0",
+      "kind": "strike",
+      "box": [
+       1088,
+       1048,
+       200,
+       23
+      ],
+      "hand": "company",
+      "note": "bald_hill_farm"
+     },
+     {
+      "id": "area.strike.bald_hill_farm.1",
+      "kind": "strike",
+      "box": [
+       1087,
+       1097,
+       406,
+       25
+      ],
+      "hand": "company",
+      "note": "bald_hill_farm"
+     },
+     {
+      "id": "area.strike.bald_hill_farm.2",
+      "kind": "strike",
+      "box": [
+       1087,
+       1146,
+       393,
+       25
+      ],
+      "hand": "company",
+      "note": "bald_hill_farm"
+     },
+     {
+      "id": "area.line.farm_no_flock.0",
+      "kind": "line",
+      "box": [
+       1122,
+       1169,
+       213,
+       88
+      ],
+      "hand": "company",
+      "note": "farm_no_flock",
+      "label": "Ягнят нет."
+     },
+     {
+      "id": "area.line.farm_no_flock.1",
+      "kind": "line",
+      "box": [
+       1122,
+       1221,
+       394,
+       97
+      ],
+      "hand": "company",
+      "note": "farm_no_flock",
+      "label": "Отару угнали гоблины."
+     },
+     {
+      "id": "area.drawing.d_mill_wolf_yielded",
+      "kind": "drawing",
+      "box": [
+       629,
+       1007,
+       229,
+       150
+      ],
+      "hand": "company",
+      "note": "d_mill_wolf_yielded"
+     },
+     {
+      "id": "area.caption.d_mill_wolf_yielded.0",
+      "kind": "caption",
+      "box": [
+       576,
+       1134,
+       332,
+       83
+      ],
+      "hand": "company",
+      "note": "d_mill_wolf_yielded",
+      "label": "Один гоблин сдался."
+     },
+     {
+      "id": "area.drawing.d_stocks_hat",
+      "kind": "drawing",
+      "box": [
+       138,
+       1109,
+       195,
+       165
+      ],
+      "hand": "company",
+      "note": "d_stocks_hat"
+     },
+     {
+      "id": "area.caption.d_stocks_hat.0",
+      "kind": "caption",
+      "box": [
+       79,
+       1242,
+       323,
+       94
+      ],
+      "hand": "company",
+      "note": "d_stocks_hat",
+      "label": "Тот, что с моста."
+     },
+     {
+      "id": "area.caption.d_stocks_hat.1",
+      "kind": "caption",
+      "box": [
+       58,
+       1293,
+       371,
+       96
+      ],
+      "hand": "company",
+      "note": "d_stocks_hat",
+      "label": "Оставили в колодках."
+     },
+     {
+      "id": "area.drawing.d_mill_wolf_end",
+      "kind": "drawing",
+      "box": [
+       629,
+       1007,
+       229,
+       150
+      ],
+      "hand": "company",
+      "note": "d_mill_wolf_end"
+     },
+     {
+      "id": "area.caption.d_mill_wolf_end.0",
+      "kind": "caption",
+      "box": [
+       591,
+       1134,
+       303,
+       83
+      ],
+      "hand": "company",
+      "note": "d_mill_wolf_end",
+      "label": "Никто не сдался."
+     }
+    ]
+   }
+  },
+  "region": {
+   "size": [
+    2744,
+    1510
+   ],
+   "base": {
+    "light": "region-light.webp",
+    "dark": "region-dark.webp"
+   },
+   "pieces": {
+    "en": [
+     {
+      "id": "region.sign.0",
+      "kind": "sign",
+      "place": "wendmouth",
+      "box": [
+       1352,
+       721,
+       62,
+       51
+      ]
+     },
+     {
+      "id": "region.sign.1",
+      "kind": "sign",
+      "place": "wendford",
+      "box": [
+       2152,
+       689,
+       31,
+       24
+      ]
+     },
+     {
+      "id": "region.sign.2",
+      "kind": "sign",
+      "place": "pells_mill",
+      "box": [
+       2181,
+       699,
+       19,
+       13
+      ]
+     },
+     {
+      "id": "region.sign.3",
+      "kind": "sign",
+      "place": "millbeck_bridge",
+      "box": [
+       1921,
+       703,
+       21,
+       15
+      ]
+     },
+     {
+      "id": "region.sign.4",
+      "kind": "sign",
+      "place": "midwend",
+      "box": [
+       1644,
+       698,
+       33,
+       29
+      ]
+     },
+     {
+      "id": "region.road.highsteads",
+      "kind": "road",
+      "place": "highsteads",
+      "box": [
+       2170,
+       678,
+       197,
+       27
+      ]
+     },
+     {
+      "id": "region.road.barrow_oak",
+      "kind": "road",
+      "place": "barrow_oak",
+      "box": [
+       2366,
+       678,
+       34,
+       16
+      ]
+     },
+     {
+      "id": "region.name.saltmouth",
+      "kind": "name",
+      "box": [
+       1344,
+       669,
+       161,
+       59
+      ],
+      "place": "wendmouth",
+      "label": "Saltmouth"
+     },
+     {
+      "id": "region.name.wendford",
+      "kind": "name",
+      "box": [
+       2091,
+       638,
+       154,
+       59
+      ],
+      "place": "wendford",
+      "label": "Wendford"
+     },
+     {
+      "id": "region.name.midwend",
+      "kind": "name",
+      "box": [
+       1504,
+       679,
+       146,
+       59
+      ],
+      "place": "midwend",
+      "label": "Midwend"
+     },
+     {
+      "id": "region.name.millbeck",
+      "kind": "name",
+      "box": [
+       1932,
+       526,
+       74,
+       144
+      ],
+      "label": "Millbeck"
+     },
+     {
+      "id": "region.name.river_wend",
+      "kind": "name",
+      "box": [
+       1706,
+       675,
+       182,
+       65
+      ],
+      "label": "River Wend"
+     },
+     {
+      "id": "region.name.hollin_hills",
+      "kind": "name",
+      "box": [
+       2322,
+       1100,
+       305,
+       90
+      ],
+      "label": "Hollin Hills"
+     },
+     {
+      "id": "region.line.owner_mark.0",
+      "kind": "line",
+      "box": [
+       2280,
+       37,
+       379,
+       102
+      ],
+      "hand": "stranger",
+      "note": "owner_mark",
+      "label": "Dead Man's map. Hands off."
+     },
+     {
+      "id": "region.line.bridge.0",
+      "kind": "line",
+      "box": [
+       1459,
+       756,
+       393,
+       96
+      ],
+      "hand": "stranger",
+      "note": "bridge",
+      "label": "Bridge is free. Always has been."
+     },
+     {
+      "id": "region.leader.bridge",
+      "kind": "leader",
+      "box": [
+       1846,
+       712,
+       82,
+       71
+      ],
+      "hand": "stranger",
+      "note": "bridge"
+     },
+     {
+      "id": "region.line.midwend.0",
+      "kind": "line",
+      "box": [
+       1050,
+       505,
+       445,
+       97
+      ],
+      "hand": "stranger",
+      "note": "midwend",
+      "label": "The Halfway: halfway going down."
+     },
+     {
+      "id": "region.line.midwend.1",
+      "kind": "line",
+      "box": [
+       1221,
+       551,
+       273,
+       90
+      ],
+      "hand": "stranger",
+      "note": "midwend",
+      "label": "Further coming back."
+     },
+     {
+      "id": "region.leader.midwend",
+      "kind": "leader",
+      "box": [
+       1489,
+       615,
+       164,
+       99
+      ],
+      "hand": "stranger",
+      "note": "midwend"
+     },
+     {
+      "id": "region.line.old_channel.0",
+      "kind": "line",
+      "box": [
+       983,
+       959,
+       106,
+       87
+      ],
+      "hand": "stranger",
+      "note": "old_channel",
+      "label": "Border."
+     },
+     {
+      "id": "region.strike.old_channel.0",
+      "kind": "strike",
+      "box": [
+       979,
+       991,
+       115,
+       26
+      ],
+      "hand": "stranger",
+      "note": "old_channel"
+     },
+     {
+      "id": "region.line.old_channel_fix.0",
+      "kind": "line",
+      "box": [
+       728,
+       1003,
+       346,
+       92
+      ],
+      "hand": "stranger",
+      "note": "old_channel_fix",
+      "label": "Since winter: the earth bank."
+     },
+     {
+      "id": "region.line.old_channel_fix.1",
+      "kind": "line",
+      "box": [
+       803,
+       1040,
+       272,
+       89
+      ],
+      "hand": "stranger",
+      "note": "old_channel_fix",
+      "label": "Moved there by people"
+     },
+     {
+      "id": "region.line.old_channel_fix.2",
+      "kind": "line",
+      "box": [
+       794,
+       1078,
+       283,
+       89
+      ],
+      "hand": "stranger",
+      "note": "old_channel_fix",
+      "label": "who never came to look."
+     },
+     {
+      "id": "region.leader.old_channel",
+      "kind": "leader",
+      "box": [
+       1085,
+       917,
+       235,
+       69
+      ],
+      "hand": "stranger",
+      "note": "old_channel"
+     },
+     {
+      "id": "region.drawing.d_halfway_bed",
+      "kind": "drawing",
+      "box": [
+       1609,
+       453,
+       184,
+       97
+      ],
+      "hand": "stranger",
+      "note": "d_halfway_bed"
+     },
+     {
+      "id": "region.caption.d_halfway_bed.0",
+      "kind": "caption",
+      "box": [
+       1575,
+       519,
+       249,
+       88
+      ],
+      "hand": "stranger",
+      "note": "d_halfway_bed",
+      "label": "Fair week. One bed."
+     },
+     {
+      "id": "region.strike.bridge.0",
+      "kind": "strike",
+      "box": [
+       1456,
+       788,
+       402,
+       36
+      ],
+      "hand": "company",
+      "note": "bridge"
+     },
+     {
+      "id": "region.line.bridge_paid.0",
+      "kind": "line",
+      "box": [
+       1410,
+       794,
+       420,
+       93
+      ],
+      "hand": "company",
+      "note": "bridge_paid",
+      "label": "Free, it says. We paid anyway."
+     },
+     {
+      "id": "region.strike.bridge_paid.0",
+      "kind": "strike",
+      "box": [
+       1401,
+       828,
+       432,
+       37
+      ],
+      "hand": "company",
+      "note": "bridge_paid"
+     },
+     {
+      "id": "region.drawing.d_bridge_quill_paid",
+      "kind": "drawing",
+      "box": [
+       1900,
+       781,
+       130,
+       130
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_paid"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_paid.0",
+      "kind": "caption",
+      "box": [
+       1894,
+       889,
+       147,
+       71
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_paid",
+      "label": "Same toll,"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_paid.1",
+      "kind": "caption",
+      "box": [
+       1883,
+       931,
+       171,
+       71
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_paid",
+      "label": "with a seal."
+     },
+     {
+      "id": "region.line.bridge_spared.0",
+      "kind": "line",
+      "box": [
+       1405,
+       789,
+       425,
+       98
+      ],
+      "hand": "company",
+      "note": "bridge_spared",
+      "label": "Nobody paid. Nobody got hurt."
+     },
+     {
+      "id": "region.strike.bridge_spared.0",
+      "kind": "strike",
+      "box": [
+       1397,
+       828,
+       436,
+       38
+      ],
+      "hand": "company",
+      "note": "bridge_spared"
+     },
+     {
+      "id": "region.drawing.d_bridge_quill_spared",
+      "kind": "drawing",
+      "box": [
+       1903,
+       782,
+       127,
+       128
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_spared"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_spared.0",
+      "kind": "caption",
+      "box": [
+       1893,
+       891,
+       146,
+       68
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_spared",
+      "label": "Same toll,"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_spared.1",
+      "kind": "caption",
+      "box": [
+       1881,
+       932,
+       170,
+       69
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_spared",
+      "label": "with a seal."
+     },
+     {
+      "id": "region.line.bridge_fought.0",
+      "kind": "line",
+      "box": [
+       1348,
+       796,
+       481,
+       92
+      ],
+      "hand": "company",
+      "note": "bridge_fought",
+      "label": "Argued the toll. It came to cudgels."
+     },
+     {
+      "id": "region.strike.bridge_fought.0",
+      "kind": "strike",
+      "box": [
+       1339,
+       827,
+       494,
+       40
+      ],
+      "hand": "company",
+      "note": "bridge_fought"
+     },
+     {
+      "id": "region.drawing.d_bridge_quill_fought",
+      "kind": "drawing",
+      "box": [
+       1902,
+       781,
+       131,
+       131
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_fought"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_fought.0",
+      "kind": "caption",
+      "box": [
+       1891,
+       889,
+       148,
+       71
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_fought",
+      "label": "Same toll,"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_fought.1",
+      "kind": "caption",
+      "box": [
+       1878,
+       931,
+       171,
+       71
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_fought",
+      "label": "with a seal."
+     },
+     {
+      "id": "region.line.bridge_forded.0",
+      "kind": "line",
+      "box": [
+       1413,
+       795,
+       417,
+       92
+      ],
+      "hand": "company",
+      "note": "bridge_forded",
+      "label": "Went round by the ford. Wet."
+     },
+     {
+      "id": "region.strike.bridge_forded.0",
+      "kind": "strike",
+      "box": [
+       1406,
+       828,
+       427,
+       37
+      ],
+      "hand": "company",
+      "note": "bridge_forded"
+     },
+     {
+      "id": "region.drawing.d_bridge_quill_forded",
+      "kind": "drawing",
+      "box": [
+       1901,
+       782,
+       129,
+       128
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_forded"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_forded.0",
+      "kind": "caption",
+      "box": [
+       1893,
+       890,
+       147,
+       69
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_forded",
+      "label": "Same toll,"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_forded.1",
+      "kind": "caption",
+      "box": [
+       1882,
+       932,
+       170,
+       69
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_forded",
+      "label": "with a seal."
+     }
+    ],
+    "ru": [
+     {
+      "id": "region.sign.0",
+      "kind": "sign",
+      "place": "wendmouth",
+      "box": [
+       1352,
+       721,
+       62,
+       51
+      ]
+     },
+     {
+      "id": "region.sign.1",
+      "kind": "sign",
+      "place": "wendford",
+      "box": [
+       2152,
+       689,
+       31,
+       24
+      ]
+     },
+     {
+      "id": "region.sign.2",
+      "kind": "sign",
+      "place": "pells_mill",
+      "box": [
+       2181,
+       699,
+       19,
+       13
+      ]
+     },
+     {
+      "id": "region.sign.3",
+      "kind": "sign",
+      "place": "millbeck_bridge",
+      "box": [
+       1921,
+       703,
+       21,
+       15
+      ]
+     },
+     {
+      "id": "region.sign.4",
+      "kind": "sign",
+      "place": "midwend",
+      "box": [
+       1644,
+       698,
+       33,
+       29
+      ]
+     },
+     {
+      "id": "region.road.highsteads",
+      "kind": "road",
+      "place": "highsteads",
+      "box": [
+       2170,
+       678,
+       197,
+       27
+      ]
+     },
+     {
+      "id": "region.road.barrow_oak",
+      "kind": "road",
+      "place": "barrow_oak",
+      "box": [
+       2366,
+       678,
+       34,
+       16
+      ]
+     },
+     {
+      "id": "region.name.saltmouth",
+      "kind": "name",
+      "box": [
+       1344,
+       669,
+       140,
+       59
+      ],
+      "place": "wendmouth",
+      "label": "Солтмут"
+     },
+     {
+      "id": "region.name.wendford",
+      "kind": "name",
+      "box": [
+       2087,
+       638,
+       162,
+       59
+      ],
+      "place": "wendford",
+      "label": "Вендфорд"
+     },
+     {
+      "id": "region.name.midwend",
+      "kind": "name",
+      "box": [
+       1502,
+       679,
+       148,
+       59
+      ],
+      "place": "midwend",
+      "label": "Мидвенд"
+     },
+     {
+      "id": "region.name.millbeck",
+      "kind": "name",
+      "box": [
+       1931,
+       523,
+       75,
+       150
+      ],
+      "label": "Миллбек"
+     },
+     {
+      "id": "region.name.river_wend",
+      "kind": "name",
+      "box": [
+       1715,
+       675,
+       163,
+       65
+      ],
+      "label": "река Венд"
+     },
+     {
+      "id": "region.name.hollin_hills",
+      "kind": "name",
+      "box": [
+       2240,
+       1091,
+       469,
+       108
+      ],
+      "label": "Холлинские холмы"
+     },
+     {
+      "id": "region.line.owner_mark.0",
+      "kind": "line",
+      "box": [
+       2178,
+       34,
+       480,
+       108
+      ],
+      "hand": "stranger",
+      "note": "owner_mark",
+      "label": "Карта Мертвеца. Руками не трогать."
+     },
+     {
+      "id": "region.line.bridge.0",
+      "kind": "line",
+      "box": [
+       1515,
+       767,
+       439,
+       98
+      ],
+      "hand": "stranger",
+      "note": "bridge",
+      "label": "Мост бесплатный. Испокон веку."
+     },
+     {
+      "id": "region.leader.bridge",
+      "kind": "leader",
+      "box": [
+       1917,
+       718,
+       23,
+       77
+      ],
+      "hand": "stranger",
+      "note": "bridge"
+     },
+     {
+      "id": "region.line.midwend.0",
+      "kind": "line",
+      "box": [
+       1049,
+       506,
+       418,
+       95
+      ],
+      "hand": "stranger",
+      "note": "midwend",
+      "label": "«На полпути»: вниз — полпути."
+     },
+     {
+      "id": "region.line.midwend.1",
+      "kind": "line",
+      "box": [
+       1204,
+       550,
+       262,
+       91
+      ],
+      "hand": "stranger",
+      "note": "midwend",
+      "label": "Обратно — дальше."
+     },
+     {
+      "id": "region.leader.midwend",
+      "kind": "leader",
+      "box": [
+       1461,
+       615,
+       192,
+       100
+      ],
+      "hand": "stranger",
+      "note": "midwend"
+     },
+     {
+      "id": "region.line.old_channel.0",
+      "kind": "line",
+      "box": [
+       966,
+       959,
+       124,
+       87
+      ],
+      "hand": "stranger",
+      "note": "old_channel",
+      "label": "Граница."
+     },
+     {
+      "id": "region.strike.old_channel.0",
+      "kind": "strike",
+      "box": [
+       959,
+       990,
+       136,
+       27
+      ],
+      "hand": "stranger",
+      "note": "old_channel"
+     },
+     {
+      "id": "region.line.old_channel_fix.0",
+      "kind": "line",
+      "box": [
+       694,
+       1003,
+       381,
+       93
+      ],
+      "hand": "stranger",
+      "note": "old_channel_fix",
+      "label": "С зимы — по земляному валу."
+     },
+     {
+      "id": "region.line.old_channel_fix.1",
+      "kind": "line",
+      "box": [
+       898,
+       1040,
+       179,
+       85
+      ],
+      "hand": "stranger",
+      "note": "old_channel_fix",
+      "label": "Перенесли те,"
+     },
+     {
+      "id": "region.line.old_channel_fix.2",
+      "kind": "line",
+      "box": [
+       792,
+       1077,
+       286,
+       90
+      ],
+      "hand": "stranger",
+      "note": "old_channel_fix",
+      "label": "кто сюда не приезжал."
+     },
+     {
+      "id": "region.leader.old_channel",
+      "kind": "leader",
+      "box": [
+       1086,
+       917,
+       234,
+       69
+      ],
+      "hand": "stranger",
+      "note": "old_channel"
+     },
+     {
+      "id": "region.drawing.d_halfway_bed",
+      "kind": "drawing",
+      "box": [
+       1622,
+       453,
+       183,
+       97
+      ],
+      "hand": "stranger",
+      "note": "d_halfway_bed"
+     },
+     {
+      "id": "region.caption.d_halfway_bed.0",
+      "kind": "caption",
+      "box": [
+       1545,
+       518,
+       304,
+       89
+      ],
+      "hand": "stranger",
+      "note": "d_halfway_bed",
+      "label": "Ярмарочная неделя."
+     },
+     {
+      "id": "region.caption.d_halfway_bed.1",
+      "kind": "caption",
+      "box": [
+       1616,
+       559,
+       189,
+       87
+      ],
+      "hand": "stranger",
+      "note": "d_halfway_bed",
+      "label": "Кровать одна."
+     },
+     {
+      "id": "region.strike.bridge.0",
+      "kind": "strike",
+      "box": [
+       1509,
+       801,
+       450,
+       38
+      ],
+      "hand": "company",
+      "note": "bridge"
+     },
+     {
+      "id": "region.line.bridge_paid.0",
+      "kind": "line",
+      "box": [
+       1359,
+       798,
+       572,
+       104
+      ],
+      "hand": "company",
+      "note": "bridge_paid",
+      "label": "Бесплатный, написано. А мы заплатили."
+     },
+     {
+      "id": "region.strike.bridge_paid.0",
+      "kind": "strike",
+      "box": [
+       1353,
+       837,
+       582,
+       43
+      ],
+      "hand": "company",
+      "note": "bridge_paid"
+     },
+     {
+      "id": "region.drawing.d_bridge_quill_paid",
+      "kind": "drawing",
+      "box": [
+       1934,
+       781,
+       131,
+       130
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_paid"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_paid.0",
+      "kind": "caption",
+      "box": [
+       1882,
+       888,
+       239,
+       73
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_paid",
+      "label": "Пошлина та же,"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_paid.1",
+      "kind": "caption",
+      "box": [
+       1923,
+       931,
+       160,
+       71
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_paid",
+      "label": "с печатью."
+     },
+     {
+      "id": "region.line.bridge_spared.0",
+      "kind": "line",
+      "box": [
+       1352,
+       791,
+       580,
+       111
+      ],
+      "hand": "company",
+      "note": "bridge_spared",
+      "label": "Никто не заплатил. Никто не пострадал."
+     },
+     {
+      "id": "region.strike.bridge_spared.0",
+      "kind": "strike",
+      "box": [
+       1346,
+       837,
+       589,
+       43
+      ],
+      "hand": "company",
+      "note": "bridge_spared"
+     },
+     {
+      "id": "region.drawing.d_bridge_quill_spared",
+      "kind": "drawing",
+      "box": [
+       1937,
+       782,
+       128,
+       128
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_spared"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_spared.0",
+      "kind": "caption",
+      "box": [
+       1881,
+       890,
+       238,
+       69
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_spared",
+      "label": "Пошлина та же,"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_spared.1",
+      "kind": "caption",
+      "box": [
+       1921,
+       933,
+       159,
+       67
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_spared",
+      "label": "с печатью."
+     },
+     {
+      "id": "region.line.bridge_fought.0",
+      "kind": "line",
+      "box": [
+       1394,
+       806,
+       537,
+       95
+      ],
+      "hand": "company",
+      "note": "bridge_fought",
+      "label": "Поспорили о пошлине. Дошло до дубин."
+     },
+     {
+      "id": "region.strike.bridge_fought.0",
+      "kind": "strike",
+      "box": [
+       1386,
+       838,
+       549,
+       42
+      ],
+      "hand": "company",
+      "note": "bridge_fought"
+     },
+     {
+      "id": "region.drawing.d_bridge_quill_fought",
+      "kind": "drawing",
+      "box": [
+       1937,
+       781,
+       130,
+       131
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_fought"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_fought.0",
+      "kind": "caption",
+      "box": [
+       1880,
+       888,
+       239,
+       74
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_fought",
+      "label": "Пошлина та же,"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_fought.1",
+      "kind": "caption",
+      "box": [
+       1918,
+       931,
+       161,
+       71
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_fought",
+      "label": "с печатью."
+     },
+     {
+      "id": "region.line.bridge_forded.0",
+      "kind": "line",
+      "box": [
+       1606,
+       813,
+       325,
+       86
+      ],
+      "hand": "company",
+      "note": "bridge_forded",
+      "label": "Обошли бродом. Мокро."
+     },
+     {
+      "id": "region.strike.bridge_forded.0",
+      "kind": "strike",
+      "box": [
+       1599,
+       844,
+       336,
+       33
+      ],
+      "hand": "company",
+      "note": "bridge_forded"
+     },
+     {
+      "id": "region.drawing.d_bridge_quill_forded",
+      "kind": "drawing",
+      "box": [
+       1936,
+       782,
+       128,
+       128
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_forded"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_forded.0",
+      "kind": "caption",
+      "box": [
+       1882,
+       890,
+       238,
+       69
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_forded",
+      "label": "Пошлина та же,"
+     },
+     {
+      "id": "region.caption.d_bridge_quill_forded.1",
+      "kind": "caption",
+      "box": [
+       1922,
+       932,
+       160,
+       69
+      ],
+      "hand": "company",
+      "note": "d_bridge_quill_forded",
+      "label": "с печатью."
+     }
+    ]
+   }
+  }
+ }
+}

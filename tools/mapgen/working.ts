@@ -58,7 +58,12 @@ function hachures(h: ReturnType<typeof readNpy>, contours: string[], box: [numbe
   return [...groups].map(([w, ds]) => ({ w, d: ds.join("") }));
 }
 
-export async function workingCopy(name: string, k = 0.043, all = false, signs = false) {
+/** What a bake of the app's pieces asks of a sheet (MAP-40, design §5.1): `bare`, a base with no sign; `roads`, hidden
+ *  tracks drawn anyway, by layer; `signPieces`, each sign cut out on its own, transparent. */
+export interface PieceOpts { bare?: boolean; roads?: number[]; signPieces?: boolean }
+export interface SignPiece { i: number; place?: string; kind: string; name: string; box: [number, number, number, number]; png: Buffer }
+
+export async function workingCopy(name: string, k = 0.043, all = false, signs = false, opts: PieceOpts = {}) {
   const v = readJson<Record<string, View & any>>(join(HERE, "views.json"))[name];
   const region = !v.sheetBox && !!v.pad;                      // the whole turned map with its pads, skyline at the back
   const f = frame(v.angle ?? 0, v.pad ?? [0, 0, 0, 0]), npy = join(HERE, "input", "heights-seed23.npy"), h = readNpy(npy);
@@ -77,7 +82,8 @@ export async function workingCopy(name: string, k = 0.043, all = false, signs = 
     const mx = cs.map(q => q[0]), my = cs.map(q => q[1]);
     mapBox = [Math.min(...mx), Math.min(...my), Math.max(...mx) - Math.min(...mx), Math.max(...my) - Math.min(...my)];
   }
-  const hidden = all ? [] : (v.hiddenRoads ?? [52, 57]); // the slope track and the barrow path lead to undiscovered places
+  // the slope track and the barrow path lead to undiscovered places: views.json ties each hidden track to its place
+  const hidden = all ? [] : Object.keys(v.hiddenRoads ?? {}).map(Number).filter(i => !(opts.roads ?? []).includes(i));
   // 1. the plan, in map units
   const svg = readFileSync(inMapgen(v.relief), "utf8");
   const b = await launch();
@@ -153,9 +159,9 @@ export async function workingCopy(name: string, k = 0.043, all = false, signs = 
   // 3. the sheet
   const gk = (v.glyphScale ?? 1) * 0.85, feet: Record<string, [number, number]> = {};
   const shown = v.glyphs.filter((g: any) => all || !g.tie || ["wendford", "pells_mill"].includes(g.tie));
-  const glyphs = shown.map((g: any) => {
+  const glyphs = opts.bare && !opts.signPieces ? "" : shown.map((g: any, i: number) => {
     const [u, sy] = projectPoint(p, f, h, g.at[0], g.at[1], hf); feet[g.note ?? g.kind] = [u, sy];
-    return `<g data-name="${(g.note ?? g.kind).replace(/"/g, "")}" data-kind="${g.kind}" transform="translate(${u} ${sy}) scale(${gk}) translate(${-g.at[0]} ${-g.at[1]})">${(signs ? signSvg : glyphSvg)(g)}</g>`;
+    return `<g data-i="${i}" data-place="${g.place ?? g.tie ?? ""}" data-name="${(g.note ?? g.kind).replace(/"/g, "")}" data-kind="${g.kind}" transform="translate(${u} ${sy}) scale(${gk}) translate(${-g.at[0]} ${-g.at[1]})">${(signs ? signSvg : glyphSvg)(g)}</g>`;
   }).join("");
   page = await b.newPage({ viewport: { width: W, height: H } });
   const bg = "data:image/png;base64," + readFileSync(liftedPng).toString("base64");
@@ -184,19 +190,32 @@ export async function workingCopy(name: string, k = 0.043, all = false, signs = 
         <path d="M0 ${H / 2 - 2}H${W}" stroke="#6b5a40" stroke-width="3" opacity=".18"/><path d="M0 ${H / 2 + 3}H${W}" stroke="#fffaf0" stroke-width="3" opacity=".45"/></g>
       <rect width="${W}" height="${H}" fill="none" stroke="#7d6a4e" stroke-width="40" opacity=".08" filter="url(#crease)"/>
     </svg></div></body></html>`);
-  const png = join(OUT, `${name}-working-${signs ? "signs" : "code"}${all ? "-all" : ""}-k${k}.png`);
+  const png = join(OUT, `${name}-working-${opts.bare ? "bare" + (opts.roads?.length ? "-road" + opts.roads.join("-") : "") : signs ? "signs" : "code"}${all ? "-all" : ""}-k${k}.png`);
   // each glyph's box in sheet pixels, for the miniature cut-outs (miniature.ts)
   const boxes = await page.evaluate(() => [...document.querySelectorAll("g[data-name]")].map(g => {
-    const r = (g as SVGGraphicsElement).getBoundingClientRect(); return { name: g.getAttribute("data-name"), kind: g.getAttribute("data-kind"), box: [r.x, r.y, r.width, r.height] };
+    const r = (g as SVGGraphicsElement).getBoundingClientRect(); return { i: Number(g.getAttribute("data-i")), name: g.getAttribute("data-name"), kind: g.getAttribute("data-kind"), box: [r.x, r.y, r.width, r.height] };
   }).filter(b => b.box[2] > 0 && b.box[3] > 0)); // a place with no sign (the Dead Man's drawing stands there) has no box
-  await page.screenshot({ path: png }); await b.close();
+  let pieces: SignPiece[] = [];
+  if (opts.signPieces) { // every layer but the signs hidden, the paper clear: one cut-out per sign
+    await page.evaluate(() => { document.body.style.background = "transparent";
+      const top = document.querySelector("div > svg")!; for (const c of [...top.children]) if (!(c.tagName === "svg")) (c as SVGElement).style.display = "none"; });
+    for (const bx of boxes as any[]) {
+      const i: number = bx.i;
+      await page.evaluate((i: number) => { for (const g of document.querySelectorAll("g[data-name]") as NodeListOf<SVGGElement>)
+        g.style.visibility = Number(g.getAttribute("data-i")) === i ? "visible" : "hidden"; }, i);
+      const g = shown[i], pad = 4, [x, y, bw, bh] = bx.box;
+      const clip = { x: Math.max(0, Math.floor(x - pad)), y: Math.max(0, Math.floor(y - pad)), width: Math.ceil(bw + 2 * pad), height: Math.ceil(bh + 2 * pad) };
+      pieces.push({ i, place: g.place ?? g.tie, kind: g.kind, name: bx.name, box: [clip.x, clip.y, clip.width, clip.height], png: await page.screenshot({ clip, omitBackground: true }) });
+    }
+  } else await page.screenshot({ path: png });
+  await b.close();
   const feetPx = Object.fromEntries(Object.entries(feet).map(([n, [u, sy]]) => [n, [(u - x0) * scale, (sy - outY) * scale]]));
-  writeFileSync(png.replace(/\.png$/, "-feet.json"), JSON.stringify({ view: name, projection: p, window: [x0, outY, w, hh], scale, feet, feetPx, boxes }, null, 1));
-  return png;
+  if (!opts.signPieces) writeFileSync(png.replace(/\.png$/, "-feet.json"), JSON.stringify({ view: name, projection: p, window: [x0, outY, w, hh], scale, feet, feetPx, boxes }, null, 1));
+  return { png, pieces };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2), all = args.includes("--all"), signs = args.includes("--signs");
   const [name = "wendford-area-turned", k] = args.filter(a => !a.startsWith("--"));
-  console.log(await workingCopy(name, k ? Number(k) : undefined, all, signs));
+  console.log((await workingCopy(name, k ? Number(k) : undefined, all, signs)).png);
 }

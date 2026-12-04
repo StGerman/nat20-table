@@ -44,7 +44,12 @@ export function blocks(all: Note[], found: (place: string) => boolean, deeds: st
     return chain; });
 }
 
-export async function marginNotes(view: string, k = 0.043, all = false, lang: "en" | "ru" = "en", deeds: string[] = [], freeze = false, signs = false) {
+/** One cut-out the app lays over the bare base (MAP-40, design §10.10): its id, kind, hand, the note it belongs to,
+ *  its box on the sheet and a transparent PNG data URI. */
+export interface NotePiece { id: string; kind: "name" | "line" | "strike" | "caption" | "drawing" | "leader"; hand?: string; note?: string;
+  key?: string; text?: string; box: [number, number, number, number]; png: string }
+
+export async function marginNotes(view: string, k = 0.043, all = false, lang: "en" | "ru" = "en", deeds: string[] = [], freeze = false, signs = false, cut = false) {
   const v = readJson<Record<string, View & any>>(join(HERE, "views.json"))[view];
   const sheet = v.sheetBox ? "area" : "region";
   const stem = join(OUT, `${view}-working-%${all ? "-all" : ""}-k${k}`);
@@ -95,7 +100,7 @@ export async function marginNotes(view: string, k = 0.043, all = false, lang: "e
   const b = await launch(), page = await b.newPage();
   await page.setContent(`<html><head><style>@font-face{font-family:stranger;src:url(${fonts[0]})}@font-face{font-family:party;src:url(${fonts[1]})}${survey}</style></head><body><span style="font-family:stranger">a</span><span style="font-family:party">a</span><span style="font-family:survey">aб</span><i style="font-family:survey">aб</i></body></html>`);
   await page.evaluate(() => document.fonts.ready);
-  const { png: out, pos } = await page.evaluate(async ({ sheetSrc, groups, boxes, region, fonts, frozen, names, survey }: any) => {
+  const { png: out, pos, parts } = await page.evaluate(async ({ sheetSrc, groups, boxes, region, fonts, frozen, names, survey, cut }: any) => {
     const img = new Image(); img.src = sheetSrc; await img.decode();
     const W = img.width, H = img.height, size = region ? 42 : 52, margin = 40;
     for (const g of groups) if (g.sheetAt) g.px = [g.sheetAt[0] * W, g.sheetAt[1] * H];
@@ -250,39 +255,51 @@ export async function marginNotes(view: string, k = 0.043, all = false, lang: "e
       const r = run(o); if (r.total < bestRun.total) bestRun = r; }
     // 3. draw: pencil for the stranger, ink for the company; every item but the last in a block is struck through by
     //    whoever wrote the next one
-    let svg = ""; const pos: Record<string, any> = {};
+    let svg = ""; const pos: Record<string, any> = {}, parts: any[] = [];
     for (const n of placed) { if (!n.at) pos[n.key] = { x: +n.r[0].toFixed(1), y: +n.r[1].toFixed(1) };
       const rot = n.rot ? ` transform="rotate(${n.rot} ${(n.r[0] + n.r[2] / 2).toFixed(1)} ${(n.r[1] + n.r[3] / 2).toFixed(1)})"` : "";
-      svg += `<text x="${n.r[0].toFixed(1)}" y="${(n.r[1] + n.sz * 0.8).toFixed(1)}" class="survey${n.water ? " water" : ""}" style="font:${n.font}${n.ls ? `;letter-spacing:${n.ls.toFixed(1)}px` : ""}"${rot}>${n.text}</text>`; }
+      const el = `<text x="${n.r[0].toFixed(1)}" y="${(n.r[1] + n.sz * 0.8).toFixed(1)}" class="survey${n.water ? " water" : ""}" style="font:${n.font}${n.ls ? `;letter-spacing:${n.ls.toFixed(1)}px` : ""}"${rot}>${n.text}</text>`;
+      svg += el; parts.push({ id: "name." + n.key.slice(5).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""), kind: "name", key: n.key, text: n.text, svg: el }); }
     prep.forEach(({ g, rows, w }: any, k: number) => {
       const best = bestRun.chosen[k], [rx, ry] = best.r, [ax, ay] = g.px, last = (g.items?.length ?? 1) - 1;
       const rot = ((hash(g.key) % 60) / 10 - 3.5).toFixed(2), right = best.right ?? best.cx < ax - w * 0.25; // a note left of its place is written flush right
       pos[g.key] = { x: +rx.toFixed(1), y: +ry.toFixed(1), right, edge: +(rx + w).toFixed(1), ...(g.doodle ? { cx: +(rx + w / 2).toFixed(1) } : {}) };
       let pencil = "", pen = "";
-      if (g.doodle) { const dd = g.doodle, ix = rx + (w - dd.iw) / 2;
-        svg += `<g transform="rotate(${rot} ${best.cx} ${best.cy})"><image href="${dd.src}" x="${ix.toFixed(1)}" y="${ry.toFixed(1)}" width="${dd.iw.toFixed(1)}" height="${dd.ih.toFixed(1)}"${dd.flip ? ` transform="translate(${(2 * ix + dd.iw).toFixed(1)} 0) scale(-1 1)"` : ""}/>` +
-          `<g ${dd.hand === "party" ? 'filter="url(#ink)"' : 'filter="url(#pencil)" opacity=".92"'}>` +
-          rows.map((q: any) => `<text x="${(rx + w / 2).toFixed(1)}" y="${(ry + q.y + q.sz * q.base).toFixed(1)}" text-anchor="middle" class="${dd.hand}" style="font-size:${q.sz.toFixed(1)}px">${q.t}</text>`).join("") + "</g></g>";
+      if (g.doodle) { const dd = g.doodle, ix = rx + (w - dd.iw) / 2, turn = `transform="rotate(${rot} ${best.cx} ${best.cy})"`;
+        const im = `<image href="${dd.src}" x="${ix.toFixed(1)}" y="${ry.toFixed(1)}" width="${dd.iw.toFixed(1)}" height="${dd.ih.toFixed(1)}"${dd.flip ? ` transform="translate(${(2 * ix + dd.iw).toFixed(1)} 0) scale(-1 1)"` : ""}/>`;
+        const hand = dd.hand === "party" ? 'filter="url(#ink)"' : 'filter="url(#pencil)" opacity=".92"';
+        const caps = rows.map((q: any) => `<text x="${(rx + w / 2).toFixed(1)}" y="${(ry + q.y + q.sz * q.base).toFixed(1)}" text-anchor="middle" class="${dd.hand}" style="font-size:${q.sz.toFixed(1)}px">${q.t}</text>`);
+        svg += `<g ${turn}>${im}<g ${hand}>${caps.join("")}</g></g>`;
+        parts.push({ id: "drawing." + g.id, kind: "drawing", hand: dd.hand, note: g.id, svg: `<g ${turn}>${im}</g>` });
+        caps.forEach((c: string, i: number) => parts.push({ id: `caption.${g.id}.${i}`, kind: "caption", hand: dd.hand, note: g.id, text: rows[i].t, svg: `<g ${turn}><g ${hand}>${c}</g></g>` }));
         return; }
+      const turn = `transform="rotate(${rot} ${best.cx} ${best.cy})"`, row = new Map<string, number>();
       for (const q of rows) {
         const x = right ? rx + w - q.x : rx + q.x, anchor = right ? "end" : "start", y = ry + q.y + q.sz * q.base;
-        const it = g.items[q.j];
+        const it = g.items[q.j], ri = row.get(it.id) ?? 0; row.set(it.id, ri + 1);
         const t = `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" class="${it.hand}" style="font-size:${q.sz.toFixed(1)}px">${q.t}</text>`;
-        if (it.hand === "party") pen += `<g transform="rotate(${(2.4 - (hash(it.id) % 20) / 10).toFixed(2)} ${x.toFixed(1)} ${y.toFixed(1)})">${t}</g>`; else pencil += t;
+        const line = it.hand === "party" ? `<g transform="rotate(${(2.4 - (hash(it.id) % 20) / 10).toFixed(2)} ${x.toFixed(1)} ${y.toFixed(1)})">${t}</g>` : t;
+        if (it.hand === "party") pen += line; else pencil += line;
+        parts.push({ id: `line.${it.id}.${ri}`, kind: "line", hand: it.hand, note: it.id, text: q.t,
+          svg: `<g ${turn}>${it.hand === "party" ? `<g filter="url(#ink)">${line}</g>` : `<g filter="url(#pencil)" opacity=".92">${line}</g>`}</g>` });
         if (q.j < last || (q.j === last && g.struckBy)) { // the last is struck only by a drawing over it
           const by = q.j < last ? g.items[q.j + 1].hand : g.struckBy, sx = right ? x - q.w : x, sy = ry + q.y + q.sz * q.mid;
           const s = `M${(sx - 8).toFixed(1)} ${(sy + 2).toFixed(1)} L${(sx + q.w + 6).toFixed(1)} ${(sy - 3).toFixed(1)}`;
-          if (by === "party") pen += `<path d="${s}" class="strike ink"/>`; else pencil += `<path d="${s}" class="strike"/>`; }
+          const st = by === "party" ? `<path d="${s}" class="strike ink"/>` : `<path d="${s}" class="strike"/>`;
+          if (by === "party") pen += st; else pencil += st;
+          parts.push({ id: `strike.${it.id}.${ri}`, kind: "strike", hand: by, note: it.id,
+            svg: `<g ${turn}>${by === "party" ? `<g filter="url(#ink)">${st}</g>` : `<g filter="url(#pencil)" opacity=".92">${st}</g>`}</g>` }); }
       }
       svg += `<g transform="rotate(${rot} ${best.cx} ${best.cy})"><g filter="url(#pencil)" opacity=".92">${pencil}</g><g filter="url(#ink)">${pen}</g></g>`;
       if (g.leader !== false) { // from the near edge of the note toward the place, stopping short of its symbol
         const [px, py] = best.lead, L = Math.hypot(ax - px, ay - py);
         if (L > 40) { const stop = region ? 16 : 26, ex = ax - (ax - px) / L * stop, ey = ay - (ay - py) / L * stop;
           const mx = (px + ex) / 2 + (ey - py) * 0.22, my = (py + ey) / 2 - (ex - px) * 0.22;
-          svg += `<g filter="url(#pencil)" opacity=".92"><path class="lead" d="M${px.toFixed(1)} ${py.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}"/></g>`; }
+          const ld = `<g filter="url(#pencil)" opacity=".92"><path class="lead" d="M${px.toFixed(1)} ${py.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}"/></g>`;
+          svg += ld; parts.push({ id: "leader." + g.id, kind: "leader", hand: "stranger", note: g.id, svg: ld }); }
       }
     });
-    const doc = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+    const head = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
       <defs><filter id="pencil" x="-2%" y="-2%" width="104%" height="104%">
         <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="1" seed="5" result="n"/>
         <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1.5 0 0 0 1.45" result="m"/>
@@ -296,15 +313,37 @@ export async function marginNotes(view: string, k = 0.043, all = false, lang: "e
         ${survey}text.survey{fill:#3b2c1e;opacity:.9}text.survey.water{fill:#3e5a66}
         text.stranger{font-family:stranger;fill:#36322d;stroke:#36322d;stroke-width:.5}text.party{font-family:party;fill:#1f2f4d}
         .lead{fill:none;stroke:#36322d;stroke-width:2.4;stroke-linecap:round;opacity:.8;stroke-dasharray:7 8}
-        .strike{fill:none;stroke:#36322d;stroke-width:2.8;stroke-linecap:round;opacity:.9}.strike.ink{stroke:#1f2f4d;stroke-width:2;opacity:.85}</style>
-      ${svg}</svg>`;
+        .strike{fill:none;stroke:#36322d;stroke-width:2.8;stroke-linecap:round;opacity:.9}.strike.ink{stroke:#1f2f4d;stroke-width:2;opacity:.85}</style>`;
+    const doc = `${head}${svg}</svg>`;
+    if (cut) { // each part alone, cut to its box: measured live (transforms included), drawn on a clear canvas
+      const live = document.createElement("div"); live.innerHTML = `${head}${parts.map((q, i) => `<g data-p="${i}">${q.svg}</g>`).join("")}</svg>`;
+      live.style.cssText = "position:absolute;left:0;top:0"; document.body.appendChild(live); await document.fonts.ready;
+      const out: any[] = [];
+      for (let i = 0; i < parts.length; i++) { const q = parts[i], r = (live.querySelector(`g[data-p="${i}"]`) as SVGGElement).getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        const pad = 8, x = Math.max(0, Math.floor(r.x - pad)), y = Math.max(0, Math.floor(r.y - pad)),
+          w2 = Math.min(W, Math.ceil(r.x + r.width + pad)) - x, h2 = Math.min(H, Math.ceil(r.y + r.height + pad)) - y;
+        const im = new Image(); im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`${head}${q.svg}</svg>`); await im.decode();
+        const c = document.createElement("canvas"); c.width = w2; c.height = h2; const cx2 = c.getContext("2d")!; cx2.drawImage(im, -x, -y);
+        if (q.kind === "drawing") { // the sheet multiplies a drawing in; a cut-out takes its white paper away instead
+          const id = cx2.getImageData(0, 0, w2, h2), d2 = id.data;
+          for (let j = 0; j < d2.length; j += 4) { const a0 = d2[j + 3] / 255; if (!a0) continue;
+            const a = Math.max(255 - d2[j], 255 - d2[j + 1], 255 - d2[j + 2]) / 255;
+            for (let ch = 0; ch < 3; ch++) d2[j + ch] = a ? Math.round((d2[j + ch] - 255 * (1 - a)) / a) : 0;
+            d2[j + 3] = Math.round(a * a0 * 255); }
+          cx2.putImageData(id, 0, 0); }
+        const { svg: _, ...meta } = q; out.push({ ...meta, box: [x, y, w2, h2], png: c.toDataURL("image/png") }); }
+      live.remove();
+      return { png: "", pos, parts: out };
+    }
     const over = new Image(); over.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(doc); await over.decode();
     const c = document.createElement("canvas"); c.width = W; c.height = H; const cx = c.getContext("2d")!;
     cx.drawImage(img, 0, 0); cx.globalCompositeOperation = "multiply"; cx.drawImage(over, 0, 0);
-    return { png: c.toDataURL("image/png"), pos };
-  }, { sheetSrc: "data:image/png;base64," + readFileSync(base).toString("base64"), groups, boxes: info.boxes, region: sheet === "region", fonts, frozen, names, survey });
+    return { png: c.toDataURL("image/png"), pos, parts: [] };
+  }, { sheetSrc: "data:image/png;base64," + readFileSync(base).toString("base64"), groups, boxes: info.boxes, region: sheet === "region", fonts, frozen, names, survey, cut });
   if (freeze) writeFileSync(layoutFile, JSON.stringify(pos, null, 1));
   await b.close();
+  if (cut) return { parts: parts as NotePiece[] };
   const sheetFile = join(OUT, `${view}-working-notes${signs ? "-signs" : ""}${all ? "-all" : ""}${deeds.length ? "-deeds" : ""}-${lang}-k${k}.png`);
   writeFileSync(sheetFile, Buffer.from(out.split(",")[1], "base64"));
   return { file: sheetFile, base, blocks: groups.map((g: any) => g.items ? g.items.map((i: any) => i.id).join(" > ") : "drawn: " + g.id) };
