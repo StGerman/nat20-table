@@ -136,7 +136,7 @@ Rule 4 holds: no command sets a roll or its outcome. Rule 3: nothing new reaches
 
 1. `pack:check` accepts the text yard and fails on a planted one for each check of §5 item 2: test, no model.
 2. Ten openings of the text yard on terra: each stands four `goblin_warrior` and three `wolf` at the named places before the opening is told. A live run smaller than a fight.
-3. Three fights of the text yard on terra: with `party_ambushes` set the goblins roll Initiative with Disadvantage, and without it nobody does; a goblin left alone can give up by the engine's condition. A live run of one scene.
+3. Three fights of the text yard on terra: where a rolled check gave the party the ambush (or the bench set its flag) the goblins roll Initiative with Disadvantage, and where none did nobody does; a goblin left alone can give up by the engine's condition. A live run of one scene.
 4. A fixture replays `place_creature` with `npc` and `start_fight` with terms and `on_end` on three ends: a surrender taken writes `snitt_yielded`; a surrender refused and fought out, and a win with no surrender, each write `yard_to_the_end`; never both. Test, no model.
 5. Zoya reads the text yard against the JSON yard: nothing the story needs is gone. A person.
 
