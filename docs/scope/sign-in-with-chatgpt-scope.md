@@ -49,7 +49,7 @@ Each row names its lowest layer (decision 0080).
 14. A relay that drops in the middle of a call: the turn waits with no time limit, the call is resent when a relay is back, a cancelled call is not, and the run never stops as `offline` on a drop: test, no model (CON-36)
 15. The page can never open `/relay`: the seat token and a socket with a browser `Origin` get no `call`: test, no model (CON-34)
 16. No `Bearer`, token or refresh token in the run folder, the server's logs or its environment: test, no model (CON-34)
-17. The Mill's scenes 1 and 3 played to the end from the iPhone app as seat and relay, the server on Stas's Mac with no token, the Mac app not running; locking the phone mid-scene pauses the table; the audit passes: a person (CON-37)
+17. The Mill's scenes 1 and 3 played to the end from the iPhone app as seat and relay, the server on Stas's Mac with no token, the Mac app not running; locking the phone mid-scene pauses the table (moved to CON-36's check when Stas closed CON-37 without it, 2026-12-04); the audit passes: a person (CON-37)
 
 ## 5. Cost
 

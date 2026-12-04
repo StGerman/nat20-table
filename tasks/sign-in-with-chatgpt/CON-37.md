@@ -8,7 +8,7 @@ size: S
 state: done
 ---
 
-The 4a brief §1 and §7 step 7. Milestone 6's exit of *The Silent Mill*, scene 1 then scene 3, played to its end. The table server runs on Stas's Mac with no ChatGPT token. The iPhone app is the human's seat and the relay for every model call (the Narrator, the AI players, the describer and the suggester), and the Mac app is not running. Locking the phone mid-scene pauses the table. The audit passes, and there is no token in the run folder or on either wire. The run folder is copied to the project files and uploaded to nat20-runs, as every run is.
+The 4a brief §1 and §7 step 7. Milestone 6's exit of *The Silent Mill*, scene 1 then scene 3, played to its end. The table server runs on Stas's Mac with no ChatGPT token. The iPhone app is the human's seat and the relay for every model call (the Narrator, the AI players, the describer and the suggester), and the Mac app is not running. Locking the phone mid-scene pauses the table (moved to CON-36's check on 2026-12-04, when Stas closed this row without it). The audit passes, and there is no token in the run folder or on either wire. The run folder is copied to the project files and uploaded to nat20-runs, as every run is.
 
 Depends on: CON-34, CON-35, CON-36.
 

@@ -25,7 +25,7 @@ Scope `docs/scope/sign-in-with-chatgpt-scope.md` §4, each row with its lowest l
 14. A dropped relay waits with no time limit and resends on return, a cancelled call is not resent, never `offline` on a drop: test, no model (CON-36)
 15. The seat token and a browser `Origin` get no `call` on `/relay`: test, no model (CON-34)
 16. No token in the run folder, the server's logs or its environment: test, no model (CON-34)
-17. The Mill's scenes 1 and 3 from the iPhone as seat and relay, the server with no token, the Mac app not running, a locked phone pauses: a person (CON-37)
+17. The Mill's scenes 1 and 3 from the iPhone as seat and relay, the server with no token, the Mac app not running, a locked phone pauses (moved to CON-36 on 2026-12-04): a person (CON-37)
 
 # Tasks
 
