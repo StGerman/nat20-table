@@ -273,8 +273,10 @@ impl Session {
         // Roll keys are per scene; the old scene's rolls are never cited again.
         self.roll_keys.clear();
         // So are creature handles: a card fight's named NPC who lived through it stays behind,
-        // and a new creature with the same handle here is not them (ENG-36).
-        self.card_npcs.clear();
+        // and a new creature with the same handle here is not them (ENG-36). One carried in
+        // with the party is still that person, and their death here is still theirs.
+        self.card_npcs
+            .retain(|handle, _| party.iter().any(|p| p.0 == *handle));
         self.wagon_fight = None;
         // A scene creature that is a person of the story writes `killed_<npc>` as a card
         // fight's does (API-57).
@@ -1369,10 +1371,12 @@ impl Session {
         // Like a spawn, placing is not a decision: a pending prompt keeps its id.
         self.push_entries();
         result?;
-        // Its death writes `killed_<npc>`, as a scene creature's does (API-57).
-        if let Some(npc) = npc {
-            self.card_npcs.insert(handle.0.clone(), npc.clone());
-        }
+        // Its death writes `killed_<npc>`, as a scene creature's does (API-57). A creature
+        // placed as nobody is not the person who once stood under its handle and fled.
+        match npc {
+            Some(npc) => self.card_npcs.insert(handle.0.clone(), npc.clone()),
+            None => self.card_npcs.remove(&handle.0),
+        };
         Ok(CommandResult::PlaceCreature {
             state: self.state_for(viewer)?,
             handle: handle.clone(),
