@@ -14,8 +14,8 @@ import { nameSpans, PEOPLE_WORDS, personCard, type Person, type PersonState } fr
 import { FINISHES, mount, type Die, type Finish } from "./d20.ts";
 import { faceFile, faceOf } from "./portraits.ts";
 import { chipsOf, costOf, named, placeholder, shownName, ui } from "./chrome.ts";
-import { ME_SPOTS, PLACE_SPOTS, placeLabels, TOKEN_SPOTS } from "./labels.ts";
-import { meOf, placed, type CardView, type Dock, type PageView, type RollToken, type StoryLine } from "./reduce.ts";
+import { lensOf, sheetOf, yardOf, type Label, type Looks, type YardToken } from "./screen.ts";
+import { placed, type CardView, type Dock, type PageView, type RollToken, type StoryLine } from "./reduce.ts";
 
 interface AppProps {
   view: PageView;
@@ -274,69 +274,30 @@ function Rail({ view, openSheet, lens }: { view: PageView; openSheet(): void; le
   );
 }
 
-/** What «Где все» shows now: the yard in a fight or wherever positions came, else the road. */
-type Looks = { kind: "yard"; positions: NonNullable<NonNullable<PageView["situation"]>["positions"]> } | { kind: "road"; map: string[] };
-
-function lensOf(view: PageView): Looks | undefined {
-  const s = view.situation;
-  const positions = s?.positions;
-  const road = s?.situation?.road?.map;
-  if (positions && (s?.situation?.mode === "combat" || !road)) return { kind: "yard", positions };
-  if (road && road.length > 0) return { kind: "road", map: road };
-  return undefined;
-}
-
 /** «Где все» (design §5.2): the yard drawn from the engine's positions and the scene's anchors, in
- *  feet, with nothing invented between them; out of a fight, the road as the seat lays it out. */
+ *  feet, with nothing invented between them; out of a fight, the road as the seat lays it out. The
+ *  geometry and where each name sits are `yardOf`'s (screen.ts), which the goldens hold too. */
 function Lens({ view, looks }: { view: PageView; looks: Looks }): ReactNode {
   const words = ui(view).page;
   if (looks.kind === "road") return h("section", { className: "lens road", "data-test": "lens" }, h("pre", { className: "route glass" }, looks.map.join("\n")));
-  const s = view.situation?.situation;
-  const me = view.hello?.handle ?? "";
-  const p = looks.positions;
-  const who = Object.entries(p.creatures).map(([handle, at]) => ({ handle, at, c: s?.creatures.find((x) => x.handle === handle) }));
-  const budget = view.dock.form === "moves" && view.dock.prompt.kind === "combat_turn" ? view.dock.options?.budget : undefined;
-  const walk = budget?.movement_ft ?? 0;
-  const xs = [p.me.x_ft - walk, p.me.x_ft + walk, ...who.map((w) => w.at.x_ft), ...p.anchors.map((a) => a.position_ft.x_ft)];
-  const ys = [p.me.y_ft - walk, p.me.y_ft + walk, ...who.map((w) => w.at.y_ft), ...p.anchors.map((a) => a.position_ft.y_ft)];
-  const pad = 8;
-  const [x0, x1, y0, y1] = [Math.min(...xs) - pad, Math.max(...xs) + pad, Math.min(...ys) - pad, Math.max(...ys) + pad];
-  // North is up: the engine's y grows away from the viewer, the screen's grows down.
-  const X = (x: number) => x - x0;
-  const Y = (y: number) => y1 - y;
-  // Every name takes the first place around its mark that no other name or mark covers: creatures
-  // stand five feet apart and a name is wider than that (Stas, 2026-11-21).
-  const names = who.map(({ handle }) => ({ handle, name: shownName(view, s, handle) }));
-  const placed = new Map(
-    placeLabels(
-      [
-        { key: `who:${me}`, text: words.you, size: 1.3, x: X(p.me.x_ft), y: Y(p.me.y_ft), spots: ME_SPOTS },
-        ...who.map(({ handle, at }, i) => ({ key: `who:${handle}`, text: names[i]!.name, size: 1.3, x: X(at.x_ft), y: Y(at.y_ft), spots: TOKEN_SPOTS })),
-        ...p.anchors.map((a) => ({ key: `place:${a.id}`, text: a.name, size: 1.3, x: X(a.position_ft.x_ft), y: Y(a.position_ft.y_ft), spots: PLACE_SPOTS })),
-      ],
-      [{ x: X(p.me.x_ft), y: Y(p.me.y_ft), r: 1.9 }, ...who.map(({ at }) => ({ x: X(at.x_ft), y: Y(at.y_ft), r: 1.9 })), ...p.anchors.map((a) => ({ x: X(a.position_ft.x_ft), y: Y(a.position_ft.y_ft), r: 0.75 }))],
-    ).map((l) => [l.key, l]),
-  );
-  const labelAt = (key: string, x: number, y: number) => {
-    const l = placed.get(key)!;
-    // A style, so the lens CSS's `text-anchor: middle` gives way.
-    return { x: l.x - x, y: l.y - y, style: { textAnchor: l.anchor } };
-  };
-  const token = (handle: string, name: string, at: { x_ft: number; y_ft: number }, cls: string, title: string, label: string, kind?: string) => {
-    const face = faceOf(handle, kind);
-    const id = `clip-${handle}`;
+  const yard = yardOf(view, looks.positions);
+  // A style, so the lens CSS's `text-anchor: middle` gives way.
+  const labelAt = (l: Label, x: number, y: number) => ({ x: l.x - x, y: l.y - y, style: { textAnchor: l.anchor } });
+  const token = (t: YardToken) => {
+    const face = faceOf(t.handle, t.kind);
+    const id = `clip-${t.handle}`;
     return h(
       "g",
-      { key: handle, className: `who ${cls}${face ? "" : " noface"}`, "data-handle": handle, transform: `translate(${X(at.x_ft)} ${Y(at.y_ft)})` },
-      h("title", null, title),
+      { key: t.handle, className: `who ${t.cls}${face ? "" : " noface"}`, "data-handle": t.handle, transform: `translate(${t.x} ${t.y})` },
+      h("title", null, t.title),
       h("circle", { r: 1.9, className: "disc" }),
       face
         ? [h("clipPath", { key: "c", id }, h("circle", { r: 1.65 })), h("image", { key: "i", href: face, x: -1.65, y: -1.65, width: 3.3, height: 3.3, clipPath: `url(#${id})` })]
         : // A foe with no portrait is a plain red dot, its name below: an initial read as a word («В», Vera).
-          cls.startsWith("hostile")
+          t.cls.startsWith("hostile")
           ? h("circle", { r: 0.8, className: "dot" })
-          : h("text", { className: "ini", dy: "0.35em" }, initial(name)),
-      h("text", { className: "label", ...labelAt(`who:${handle}`, X(at.x_ft), Y(at.y_ft)) }, label),
+          : h("text", { className: "ini", dy: "0.35em" }, initial(t.name)),
+      h("text", { className: "label", ...labelAt(t.label, t.x, t.y) }, t.label.text),
     );
   };
   return h(
@@ -345,31 +306,27 @@ function Lens({ view, looks }: { view: PageView; looks: Looks }): ReactNode {
     h(
       "svg",
       // The yard's size in feet, for the native shell's scale (page.css).
-      { viewBox: `0 0 ${x1 - x0} ${y1 - y0}`, role: "img", "aria-label": words.where, style: { "--ft": x1 - x0, "--ft-h": y1 - y0 } as CSSProperties },
-      walk > 0
+      { viewBox: `0 0 ${yard.width} ${yard.height}`, role: "img", "aria-label": words.where, style: { "--ft": yard.width, "--ft-h": yard.height } as CSSProperties },
+      yard.walk > 0
         ? h(
             "g",
             { className: "walk" },
-            h("circle", { cx: X(p.me.x_ft), cy: Y(p.me.y_ft), r: walk }),
-            h("text", { x: X(p.me.x_ft), y: Y(p.me.y_ft) - walk - 1.2 }, words.walk),
+            h("circle", { cx: yard.me.x, cy: yard.me.y, r: yard.walk }),
+            h("text", { x: yard.me.x, y: yard.me.y - yard.walk - 1.2 }, words.walk),
           )
         : null,
-      p.anchors.map((a) =>
+      yard.anchors.map((a) =>
         h(
           "g",
-          { key: a.id, className: "anchor", "data-anchor": a.id, transform: `translate(${X(a.position_ft.x_ft)} ${Y(a.position_ft.y_ft)})` },
+          { key: a.id, className: "anchor", "data-anchor": a.id, transform: `translate(${a.x} ${a.y})` },
           h("rect", { x: -0.75, y: -0.75, width: 1.5, height: 1.5, rx: 0.3 }),
-          h("text", labelAt(`place:${a.id}`, X(a.position_ft.x_ft), Y(a.position_ft.y_ft)), a.name),
+          h("text", labelAt(a.label, a.x, a.y), a.name),
         ),
       ),
-      who.map(({ handle, at, c }, i) => {
-        const name = names[i]!.name;
-        // One the panel no longer lists has left the fight: drawn faded where it was last.
-        return token(handle, name, at, `${c?.side ?? "gone"}${!c || c.health === "down" ? " down" : ""}`, [name, c ? ui(view).panel.health[c.health] : undefined].filter(Boolean).join(" · "), name, c?.kind);
-      }),
-      token(me, named(view, me), p.me, "me", named(view, me), words.you),
+      yard.who.map(token),
+      token(yard.me),
     ),
-    h(Missing, { view, handles: [me, ...who.map((w) => w.handle)] }),
+    h(Missing, { view, handles: [yard.me.handle, ...yard.who.map((w) => w.handle)] }),
   );
 }
 
@@ -395,12 +352,8 @@ function Missing({ view, handles }: { view: PageView; handles: string[] }): Reac
 /** «Лист» (design §5.2): the character sheet the seat showed last, in its own words, and the die's finish. */
 function CharSheet({ view, finish, choose, close }: { view: PageView; finish: Finish; choose(next: Finish): void; close(): void }): ReactNode {
   const words = ui(view).page;
-  const [head, ...rows] = (view.sheet?.text ?? "").split("\n").filter((r) => r.trim() !== "");
-  const old = view.sheet !== undefined && view.sheet.me !== meOf(view);
-  const me = view.situation?.situation?.me;
-  // The seat's first line is the name, then who the character is: «Брен: человек, воин, уровень 2», "Bren, level 2 human fighter".
-  const cut = head ? /^(.+?)(?::|,)\s+(.+)$/.exec(head) : null;
-  const [title, sub] = cut ? [cut[1], cut[2]] : [head, undefined];
+  // How «Лист» reads the seat's sheet is `sheetOf`'s (screen.ts), which the goldens hold too.
+  const { title, sub, later, rows } = sheetOf(view);
   return h(
     "aside",
     { className: "inspector charsheet glass", role: "dialog", "aria-label": words.sheet, "data-test": "charsheet" },
@@ -411,27 +364,20 @@ function CharSheet({ view, finish, choose, close }: { view: PageView; finish: Fi
       h("hgroup", null, h("h2", null, title ?? words.sheet), sub ? h("p", null, sub) : null),
       h("button", { className: "close", onClick: close, "aria-label": words.close }, "×"),
     ),
-    !view.sheet || old ? h("p", { className: "line", "data-test": "sheet-later" }, words.sheetLater) : null,
+    later ? h("p", { className: "line", "data-test": "sheet-later" }, words.sheetLater) : null,
     view.sheet
       ? h(
           "dl",
           null,
-          rows.map((row, i) => {
-            // "Label: value" rows read as a label over their parts; the stats line is parts alone.
-            const m = /^([^:·]{1,40}):\s+(.*)$/.exec(row);
-            const parts = (m ? m[2] : row).split(" · ");
-            // The stats line («Здоровье 20 из 20 · Защита 19 · …») reads as tiles: a word over its number.
-            const tiles = !m && parts.length > 1 ? parts.map((part) => /^(\D+?)\s+([-+]?\d.*)$/.exec(part)) : [];
-            // The seat's sheet leads that line with Hit Points: on an old sheet they are the panel's, as
-            // the capsule shows them, so the window never says two healths at once (Vera, 2026-11-21).
-            if (tiles.length > 0 && tiles.every(Boolean))
-              return h(
-                "div",
-                { key: i, className: "tiles" },
-                tiles.map((t, j) => h("div", { key: j, className: "tile", ...(j === 0 ? { "data-test": "sheet-hp" } : {}) }, h("small", null, t![1]), h("b", null, j === 0 && old && me ? words.hp(me.hp, me.hp_max) : t![2]))),
-              );
-            return h("div", { key: i, className: "row" }, m ? h("dt", null, m[1]) : null, h("dd", null, parts.length > 1 ? parts.map((part, j) => h("span", { key: j, className: "part" }, part)) : parts[0]));
-          }),
+          rows.map((row, i) =>
+            "tiles" in row
+              ? h(
+                  "div",
+                  { key: i, className: "tiles" },
+                  row.tiles.map((t, j) => h("div", { key: j, className: "tile", ...(j === 0 ? { "data-test": "sheet-hp" } : {}) }, h("small", null, t.label), h("b", null, t.value))),
+                )
+              : h("div", { key: i, className: "row" }, row.label !== undefined ? h("dt", null, row.label) : null, h("dd", null, row.parts.length > 1 ? row.parts.map((part, j) => h("span", { key: j, className: "part" }, part)) : row.parts[0])),
+          ),
         )
       : null,
     h(

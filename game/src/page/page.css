@@ -328,7 +328,8 @@ span.face-btn { cursor: default; }
 .die-row button { border: 0; border-radius: 999px; padding: 6px 12px; font-size: 13px; background: var(--fill); }
 .die-row button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
 
-/* In the Fine Print app its «leave» button stands at the top left (CON-37). */
+/* In the Fine Print app its «leave» button stands at the top left (CON-37).
+   DEPRECATED(CON-38): every `data-app="fineprint"` rule goes with the app's WebView (nat20-app PR 4, CON-28). */
 :root[data-app="fineprint"] .topbar { left: 68px; }
 /* A player never sees the placeholder of a picture not drawn yet, with its file name (a hint for whoever
    draws it, on the Mac's right page): only the place's name stays. */

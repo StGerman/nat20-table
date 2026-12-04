@@ -1,0 +1,258 @@
+{
+  "en": {
+    "people": {
+      "title": "People"
+    },
+    "seat": {
+      "log": "Log",
+      "notAccepted": "Not accepted",
+      "options": "Options",
+      "sheet": "Sheet",
+      "usage": "Usage",
+      "where": "Where",
+      "yourTurn": "Your turn: pick a number from the list, or say what you do."
+    },
+    "ui": {
+      "no": "no",
+      "page": {
+        "allMoves": "What else",
+        "answer": "Your answer",
+        "ask": {
+          "template": "What does {0} do?"
+        },
+        "close": "Close",
+        "die": "Die",
+        "feet": {
+          "template": "{0} ft to move"
+        },
+        "fewerMoves": "Fewer",
+        "finish": {
+          "chrome": "mirror",
+          "glass": "glass",
+          "wire": "wire"
+        },
+        "free": "No cost",
+        "health": "Health",
+        "hp": {
+          "template": "{0} of {1}"
+        },
+        "near": "Near",
+        "noFaces": "No portraits:",
+        "noPlan": "No plan of the place:",
+        "noPlate": "The picture of the place is not drawn yet",
+        "notNow": "Not now",
+        "orOwn": "Or say your own",
+        "order": "turn order",
+        "path": "Moving",
+        "sheet": "Sheet",
+        "sheetLater": "A fresh sheet comes when the table comes to you.",
+        "story": "Story",
+        "waiting": {
+          "template": "{0}"
+        },
+        "walk": "You can get here this turn",
+        "where": "Who's where",
+        "you": "you"
+      },
+      "panel": {
+        "action": "Action",
+        "bonusAction": "Bonus Action",
+        "concentrating": {
+          "template": "concentrating on {0}"
+        },
+        "condition": {
+          "template": "{0}"
+        },
+        "endTurnCard": "End your turn. Whatever you didn't use is lost; your reaction comes back at the start of your next turn.",
+        "explore": "Explore",
+        "fallen": {
+          "template": "Fallen {0}"
+        },
+        "feet": {
+          "template": "{0} ft"
+        },
+        "foes": "Foes in sight",
+        "free": "free",
+        "health": {
+          "bloodied": "bloodied",
+          "down": "down",
+          "unhurt": "unhurt"
+        },
+        "hp": {
+          "template": "{0}/{1} HP"
+        },
+        "inReach": "in reach",
+        "left": {
+          "template": "{0} left"
+        },
+        "life": {
+          "template": "{0}"
+        },
+        "more": {
+          "template": "+{0} more · /where"
+        },
+        "moveCard": "Walk next to a creature or to a place. Leaving a foe's reach lets it make an opportunity attack, unless you took Disengage.",
+        "movementLeft": {
+          "template": "{0} of {1} ft left"
+        },
+        "next": {
+          "template": " · next {0}"
+        },
+        "party": " · party: ",
+        "reactionWord": "Reaction",
+        "round": {
+          "template": "Round {0}"
+        },
+        "sides": {
+          "hostile": "Foes",
+          "neutral": "Others",
+          "party": "Party"
+        },
+        "slot": {
+          "template": "level {0} slot"
+        },
+        "stale": " · stale",
+        "temp": {
+          "template": " +{0} temp"
+        },
+        "turnOf": {
+          "template": "{0}'s turn"
+        },
+        "upIn": {
+          "template": " · you are up in {0}"
+        },
+        "used": "used",
+        "yourTurn": "your turn"
+      },
+      "yes": "yes"
+    }
+  },
+  "ru": {
+    "people": {
+      "title": "Люди"
+    },
+    "seat": {
+      "log": "Последние события",
+      "notAccepted": "Не принято",
+      "options": "Что можно сделать",
+      "sheet": "Лист персонажа",
+      "usage": "Расход",
+      "where": "Где вы",
+      "yourTurn": "Ваш ход: выберите номер из списка или скажите, что делаете."
+    },
+    "ui": {
+      "no": "нет",
+      "page": {
+        "allMoves": "Что ещё можно",
+        "answer": "Ваш ответ",
+        "ask": {
+          "template": "Что делает {0}?"
+        },
+        "close": "Закрыть",
+        "die": "Кубик",
+        "feet": {
+          "template": "{0} футов пути"
+        },
+        "fewerMoves": "Свернуть",
+        "finish": {
+          "chrome": "зеркальный",
+          "glass": "стеклянный",
+          "wire": "проволочный"
+        },
+        "free": "Без затрат",
+        "health": "Здоровье",
+        "hp": {
+          "template": "{0} из {1}"
+        },
+        "near": "Рядом",
+        "noFaces": "Нет портретов:",
+        "noPlan": "Нет плана места:",
+        "noPlate": "Картина места не нарисована",
+        "notNow": "Сейчас нельзя",
+        "orOwn": "Или скажите своё",
+        "order": "порядок ходов",
+        "path": "Путь",
+        "sheet": "Лист",
+        "sheetLater": "Свежий лист придёт, когда очередь дойдёт до вас.",
+        "story": "Рассказ",
+        "waiting": {
+          "template": "{0}"
+        },
+        "walk": "Сюда дойдёте за этот ход",
+        "where": "Где все",
+        "you": "вы"
+      },
+      "panel": {
+        "action": "Действие",
+        "bonusAction": "Быстрое действие",
+        "concentrating": {
+          "template": "удерживает: {0}"
+        },
+        "condition": {
+          "by": {}
+        },
+        "endTurnCard": "Закончить ход. Неистраченное пропадает; ответный ход вернётся в начале вашего следующего хода.",
+        "explore": "Без боя",
+        "fallen": {
+          "template": "Выбыли: {0}"
+        },
+        "feet": {
+          "template": "{0} фт"
+        },
+        "foes": "Враги рядом",
+        "free": "есть",
+        "health": {
+          "bloodied": "в ранах",
+          "down": "вне боя",
+          "unhurt": "без ран"
+        },
+        "hp": {
+          "template": "здоровье {0}/{1}"
+        },
+        "inReach": "достать можно",
+        "left": {
+          "template": "осталось {0}"
+        },
+        "life": {
+          "by": {}
+        },
+        "more": {
+          "template": "ещё {0} · /where"
+        },
+        "moveCard": "Подойти к кому-то или к месту. Если уйти от врага, он может ударить вслед, если вы не отступили осторожно.",
+        "movementLeft": {
+          "template": "шагов: {0} футов из {1}"
+        },
+        "next": {
+          "template": " · дальше: {0}"
+        },
+        "party": " · отряд: ",
+        "reactionWord": "Ответ",
+        "round": {
+          "template": "Раунд {0}"
+        },
+        "sides": {
+          "hostile": "Враги",
+          "neutral": "Прочие",
+          "party": "Свои"
+        },
+        "slot": {
+          "template": "ячейка круга {0}"
+        },
+        "stale": " · давние сведения",
+        "temp": {
+          "template": " +{0} сверху"
+        },
+        "turnOf": {
+          "template": "ходит {0}"
+        },
+        "upIn": {
+          "template": " · ваш ход через {0}"
+        },
+        "used": "потрачено",
+        "yourTurn": "ваш ход"
+      },
+      "yes": "да"
+    }
+  }
+}

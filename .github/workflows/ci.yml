@@ -269,6 +269,7 @@ jobs:
         with:
           name: engine-debug
           path: dist
+      - run: npm run screens:check
       - run: chmod +x dist/nat20-api-server dist/nat20-digest && npm run check:ts
         env:
           NAT20_API_SERVER: ${{ github.workspace }}/dist/nat20-api-server
