@@ -12,7 +12,7 @@ Scope `docs/scope/sign-in-with-chatgpt-scope.md` §4, each row with its lowest l
 1. Sign-in in the iPhone app against a recorded fake auth server: host id kept across sign-ins, refresh with rotation, `invalid_grant`, sign-out revokes, tokens in the Keychain, never on the server: Swift test, no model (AGT-148)
 2. The scripted scene on `ResponsesSession` from a recorded stream shows the same lines as the scripted scene before the switch: test, no model (AGT-149)
 3. Limit, eligibility and failed-refresh errors reach the seat as stops; a 401 refreshes and retries first; a 503 retries: test, no model (AGT-149)
-4. Card bench on terra against two recorded Claude benches: at least 10 cards, judge (on Claude) within the Claude benches' spread, fewer than 1 in 10 narrations hedge: a live run smaller than the exit run (AGT-150)
+4. Card bench on terra on the table's own loop: fewer than 1 in 10 narrations hedge, calls and time reported, Zoya's, Vera's and Dina's reads recorded, no Claude baseline (decisions 0108, 0112): a live run smaller than the exit run (AGT-150)
 5. Vera (fallback) reads the lobby's ChatGPT lines and stops: a person (AGT-147)
 6. Bench run on Langfuse `staging` prompts and a run on the pulled files trace the same prompt version: a live run smaller than the exit run (AGT-152)
 7. One pair on one build (0043), both halves on terra: the all-AI half on `DirectTransport` from a fresh window within 50% of it, then Stas from the iPhone as seat and relay; the DMG if CON-21 is taken up by then: a full run (AGT-151)
@@ -40,3 +40,5 @@ open, no number. Rows written 2026-11-21 on main d63e333. Starts right after Gla
 2026-11-28: amended for decisions 0099 (Glass Table closed, its lobby, Mac report and DMG moved here) and 0100 (the table server apart from its windows, the phone finds it over Bonjour), from `docs/design/sign-in-with-chatgpt-system-design.md`. An application for hosted SIWC goes to OpenAI beside this milestone (Stas); a hosted server is its own milestone after the answer.
 
 2026-11-28: amended for decision 0105 (table #521, merged by Stas): the player's device signs in and carries each model call, and the server holds no token. AGT-148 is rewritten for the iPhone app; AGT-149 gains the transport seam; CON-34 to CON-39 are new; CON-20 is wont-do; CON-21, CON-32, CON-33 and AGT-151 carry notes. Scope §2 and §4 are amended to match (rows 1, 7, 9, 11 and 13 changed, rows 14 to 17 new).
+
+2026-12-04: row 4 reworded for decision 0112 (Stas, 07:07Z): AGT-150 is done on the terra benches alone, with no Claude bench, so nothing in the order above waits for one. AGT-141's bench fight fixture is left without a bench (its Status).
