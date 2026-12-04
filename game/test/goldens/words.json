@@ -124,6 +124,7 @@
         "used": "used",
         "yourTurn": "your turn"
       },
+      "tablePlays": "The table plays",
       "yes": "yes"
     }
   },
@@ -252,6 +253,7 @@
         "used": "потрачено",
         "yourTurn": "ваш ход"
       },
+      "tablePlays": "Стол играет",
       "yes": "да"
     }
   }

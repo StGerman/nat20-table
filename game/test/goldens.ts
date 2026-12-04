@@ -62,13 +62,13 @@ function words(value: unknown): unknown {
   return value;
 }
 
-/** The words the reducer and the screen module read: the dock's and the lens's labels, and the seat's titles the reducer knows a sheet, an overlay or a refusal by. */
+/** The words the reducer and the screen module read: the dock's and the lens's labels, and the seat's titles the reducer knows a sheet, an overlay or a refusal by. `tablePlays` is `page.waiting` with nobody named, which its template cannot say. */
 function wordsJson(): unknown {
   const of = (language: "en" | "ru") => {
     const ui = UI_WORDS[language];
     const seat = SEAT_WORDS[language];
     return {
-      ui: { page: ui.page, panel: ui.panel, yes: ui.yes, no: ui.no },
+      ui: { page: ui.page, panel: ui.panel, yes: ui.yes, no: ui.no, tablePlays: ui.page.waiting(undefined) },
       seat: { sheet: seat.sheet, where: seat.where, log: seat.log, usage: seat.usage, options: seat.options, notAccepted: seat.notAccepted, yourTurn: seat.yourTurn },
       people: { title: PEOPLE_WORDS[language].title },
     };
