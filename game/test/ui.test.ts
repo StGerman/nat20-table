@@ -19,7 +19,7 @@ test("typed lines become intents by what the table waits for", () => {
   assert.deepEqual(readLine("/Sheet", turn), { kind: "intent", intent: { kind: "command", name: "sheet" } });
   assert.deepEqual(readLine("/help", turn), { kind: "help" });
   assert.deepEqual(readLine("/usage", turn), { kind: "intent", intent: { kind: "command", name: "usage" } });
-  assert.match((readLine("/dance", turn) as { text: string }).text, /^There is no \/dance\. Commands: \/options \/sheet \/where \/map \/who \/log \/usage \/pause \/suggest \/panel \/mouse \/help \/quit$/);
+  assert.match((readLine("/dance", turn) as { text: string }).text, /^There is no \/dance\. Commands: \/options \/sheet \/where \/map \/who \/log \/usage \/suggest \/panel \/mouse \/help \/quit$/);
   assert.deepEqual(readLine("/map", turn), { kind: "intent", intent: { kind: "command", name: "map" } });
   assert.deepEqual(readLine("   ", turn), { kind: "empty" });
   // A reaction: y or n, or a reaction's number; words don't answer it.
@@ -31,9 +31,8 @@ test("typed lines become intents by what the table waits for", () => {
   assert.deepEqual(readLine("3", { kind: "answer" }), { kind: "intent", intent: { kind: "text", text: "3" } });
   assert.deepEqual(readLine("2", { kind: "pick" }), { kind: "intent", intent: { kind: "option", number: 2 } });
   assert.deepEqual(readLine("never mind, I shove him", { kind: "pick" }), { kind: "intent", intent: { kind: "text", text: "never mind, I shove him" } });
-  // Paused, or with the table busy, only commands go.
-  assert.equal(readLine("I wait", { kind: "paused" }).kind, "error");
-  assert.deepEqual(readLine("/pause", { kind: "paused" }), { kind: "intent", intent: { kind: "command", name: "pause" } });
+  // With the table busy, only commands go; /pause is gone (CON-40).
+  assert.equal(readLine("/pause", turn).kind, "error");
   assert.equal(readLine("1", undefined).kind, "error");
   assert.deepEqual(readLine("/log", undefined), { kind: "intent", intent: { kind: "command", name: "log" } });
 });

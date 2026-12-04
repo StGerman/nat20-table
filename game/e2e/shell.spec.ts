@@ -52,9 +52,6 @@ function press(kind: string, chrome: Chrome): { act: Act; intent: Record<string,
     case "explore":
       expect(dock.form).toBe("input");
       return { act: { kind: "typed", text: "Осматриваюсь" }, intent: { kind: "text", text: "Осматриваюсь" } };
-    case "paused":
-      expect(dock.form).toBe("paused");
-      return { act: { kind: "command", name: "pause" }, intent: { kind: "command", name: "pause" } };
     case "card": {
       const n = dock.card?.choices[0]?.n;
       expect(dock.card?.asked && n !== undefined).toBe(true);

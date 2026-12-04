@@ -187,7 +187,7 @@ test("seat-wire.jsonl carries no DM-view field or value: the audit's seat-wire s
   }
 });
 
-test("the seat refuses a wrong token and a foreign origin, a new window replaces the old, and a pause with no ask open waits for the loop", async () => {
+test("the seat refuses a wrong token and a foreign origin, a new window replaces the old, and a pause is no longer a command (CON-40)", async () => {
   const seat = new WebSeat("bren", { runDir: (await import("node:os")).tmpdir(), run: "t", origins: ["http://127.0.0.1:8000"] });
   const { port, token } = await seat.listen();
   try {
@@ -208,8 +208,7 @@ test("the seat refuses a wrong token and a foreign origin, a new window replaces
     ws.send("not json");
     ws.send(JSON.stringify({ type: "intent", id: "a9", intent: { kind: "text", text: "hi", extra: 1 } }));
     ws.send(JSON.stringify({ type: "command", name: "pause" }));
-    await waitFor(() => window.messages.filter((m) => m.type === "refused").length === 2);
-    await waitFor(() => seat.takeCommands().length === 1 || false, 2000).catch(() => assert.fail("the pause reaches the loop's next look"));
+    await waitFor(() => window.messages.filter((m) => m.type === "refused").length === 3);
     await window.close();
   } finally {
     await seat.close();

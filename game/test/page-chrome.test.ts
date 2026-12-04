@@ -86,7 +86,6 @@ test("on a wire that holds every kind of ask, each ask puts up a control a shell
     const control =
       kind === "reaction" ? dock.sheet?.reaction !== undefined
       : kind === "answer" ? dock.sheet?.question !== undefined
-      : kind === "paused" ? dock.form === "paused"
       : kind === "explore" ? dock.form === "input"
       : kind === "card" ? dock.card?.asked === true && dock.card.choices.every((c) => c.n !== undefined)
       : rows.length > 0;

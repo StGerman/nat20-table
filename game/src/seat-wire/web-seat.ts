@@ -75,8 +75,6 @@ export class WebSeat implements Seat {
   /** The socket server for upgrades a shared listener hands over (`upgrade`), made on the first. */
   private attached: WebSocketServer | undefined;
   private client: WebSocket | undefined;
-  /** `pause` commands the window sent with no ask open, for the loop's next look (`takeCommands`). */
-  private readonly commands: Array<"pause"> = [];
   /** The state of the optional seat methods, sent again on resume. */
   private last: { busy?: string; preview?: string; answering?: boolean; suggest?: HostMessage } = {};
   /** The table's own busy line, kept under an overlay. */
@@ -238,11 +236,6 @@ export class WebSeat implements Seat {
     open?.resolve({ kind: "command", name: "quit" });
   }
 
-  /** The `pause` commands the window sent with no ask open, taken once (the loop reads them between wakes). */
-  takeCommands(): Array<"pause"> {
-    return this.commands.splice(0);
-  }
-
   // --- The socket -------------------------------------------------------------------------------
 
   private connected(ws: WebSocket): void {
@@ -298,20 +291,15 @@ export class WebSeat implements Seat {
         open.resolve(m.intent as PlayerIntent);
         return;
       }
-      case "command":
-        if (m.name === "quit") {
-          this.options.onQuit?.();
-          // An open ask ends as Ctrl+C on the host does: the loop reads quit there.
-          const open = this.open;
-          this.open = undefined;
-          if (open) open.resolve({ kind: "command", name: "quit" });
-          else this.quitting = true;
-        } else if (this.open) {
-          const open = this.open;
-          this.open = undefined;
-          open.resolve({ kind: "command", name: "pause" });
-        } else this.commands.push("pause");
+      case "command": {
+        this.options.onQuit?.();
+        // An open ask ends as Ctrl+C on the host does: the loop reads quit there.
+        const open = this.open;
+        this.open = undefined;
+        if (open) open.resolve({ kind: "command", name: "quit" });
+        else this.quitting = true;
         return;
+      }
     }
   }
 

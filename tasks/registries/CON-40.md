@@ -5,7 +5,7 @@ title: "The pause leaves the table"
 pri: P1
 dest: Ours
 size: S
-state: todo
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -21,4 +21,4 @@ Check: `git grep -i pause` in `game/src` finds only the relay's wait; a seat-wir
 
 ## Status
 
-todo. Written 2026-12-04 after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design).
+done. Written 2026-12-04 after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design). Landed 2026-12-04: `pause` is gone from the seat wire (`command` takes `quit` only), `HumanPrompt`, the loop, the page's dock and both languages' words; `WIRE_HASH` changes with it. The relay's wait for a locked phone is the CON-36 test in `game/test/relay-wire.test.ts`, untouched. The old Mac shell's pause menu (`shell/`, DEPRECATED(CON-38)) is left as it is: it now sends a command the table refuses, and goes with `shell/` in CON-38.

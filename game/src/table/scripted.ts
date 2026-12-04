@@ -496,8 +496,6 @@ export class ScriptedSeat implements Seat {
         const about = offered?.kind === "reaction" ? reactingTo(offered.summary) : undefined;
         return { kind: "reaction", take: !(about && seat.allies.has(about)) };
       }
-      case "paused":
-        return { kind: "command", name: "pause" };
       case "surrender":
         // The scripted human accepts every surrender it is offered (decision D4).
         return { kind: "option", number: 1 };

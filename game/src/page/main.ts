@@ -20,7 +20,7 @@ import { answered, EMPTY, reduce, replaced, settle, type Built, type PageView } 
 declare const __WIRE__: Built;
 
 /** What a native shell does at the page (AGT-153, decision 0093): a pressed move, a typed line, a command. */
-type ShellAct = { kind: "option"; n: number } | { kind: "typed"; text: string } | { kind: "reaction"; take: boolean } | { kind: "command"; name: "pause" | "quit" | "sheet" };
+type ShellAct = { kind: "option"; n: number } | { kind: "typed"; text: string } | { kind: "reaction"; take: boolean } | { kind: "command"; name: "quit" | "sheet" };
 
 declare global {
   interface Window {
@@ -202,7 +202,7 @@ function Page(): ReturnType<typeof h> {
         dispatch({ type: "answered" });
         return true;
       }
-      if (intent.kind === "command" && (intent.name === "pause" || intent.name === "quit")) {
+      if (intent.kind === "command" && intent.name === "quit") {
         post({ type: "send", message: { type: "command", name: intent.name } satisfies PageMessage });
         return true;
       }
@@ -215,7 +215,7 @@ function Page(): ReturnType<typeof h> {
       dispatch({ type: "answered" });
       return true;
     }
-    if (intent.kind === "command" && (intent.name === "pause" || intent.name === "quit")) {
+    if (intent.kind === "command" && intent.name === "quit") {
       ws.send(JSON.stringify({ type: "command", name: intent.name } satisfies PageMessage));
       return true;
     }

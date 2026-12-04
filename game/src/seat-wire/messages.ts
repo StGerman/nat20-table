@@ -17,7 +17,7 @@ export const WIRE_VERSION = 1;
  */
 export const CLOSE_REPLACED = 4001;
 
-const COMMANDS = ["sheet", "where", "map", "options", "log", "usage", "pause", "suggest", "quit"] as const;
+const COMMANDS = ["sheet", "where", "map", "options", "log", "usage", "suggest", "quit"] as const;
 
 /** What the human sends at an open ask: `PlayerIntent` (game/src/table/types.ts). */
 const PlayerIntentSchema = z.discriminatedUnion("kind", [
@@ -38,8 +38,8 @@ export const PageMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("intent"), id: z.string(), intent: PlayerIntentSchema }),
   /** After a reload or a dropped socket: every event after `seq` again, then the open ask. `seq` 0 is the whole run. */
   z.strictObject({ type: z.literal("resume"), seq: z.int().min(0) }),
-  /** A command with no ask open (design §4.2): the table pauses before its next AI wake, or stops between decisions. */
-  z.strictObject({ type: z.literal("command"), name: z.enum(["pause", "quit"]) }),
+  /** A command with no ask open (design §4.2): the table stops between decisions. */
+  z.strictObject({ type: z.literal("command"), name: z.enum(["quit"]) }),
 ]);
 
 /** A seat event or prompt as the host made it: its own types live in game/src/table/types.ts. */

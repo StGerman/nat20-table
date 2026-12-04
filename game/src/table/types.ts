@@ -119,7 +119,7 @@ export type PlayerIntent =
   /** Esc on an empty line inside a follow-up pick: back to the turn's own options (AGT-48 Q5). */
   | { kind: "back" }
   | { kind: "reaction"; take: boolean }
-  | { kind: "command"; name: "sheet" | "where" | "map" | "options" | "log" | "usage" | "pause" | "suggest" | "quit" };
+  | { kind: "command"; name: "sheet" | "where" | "map" | "options" | "log" | "usage" | "suggest" | "quit" };
 
 /** Why the loop needs the human. */
 export type HumanPrompt =
@@ -133,8 +133,6 @@ export type HumanPrompt =
   | { kind: "answer" }
   /** A follow-up pick inside a numbered option: its targets, variants or aims. */
   | { kind: "pick" }
-  /** `/pause` is on and an AI player is next: only commands until `/pause` again. */
-  | { kind: "paused" }
   /** The DM offered a surrender: accept it (1), fight on (2), or say what you do (AGT-30). */
   | { kind: "surrender" }
   /** A road card waits for the human's word, asked first as a Blade (AGT-87) and last as the owner: a number, or Enter for the marked choice. */
@@ -182,11 +180,6 @@ export interface Seat {
    * closed). Not a TableEvent and not recorded: only a sent line says it came from one.
    */
   suggest?(update: SuggestUpdate): void;
-  /**
-   * Commands the human gave with no ask open (AGT-141: a window's pause control), taken once. The
-   * loop reads them before each AI wake; a seat may take commands only at a prompt.
-   */
-  takeCommands?(): Array<"pause">;
 }
 
 /** What the loop tells the seat about suggestions for the open prompt (AGT-49). */

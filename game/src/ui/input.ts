@@ -5,7 +5,7 @@ import type { HumanPrompt, PlayerIntent } from "../table/types.ts";
 import { UI_WORDS, type UiWords } from "../table/words.ts";
 
 /** The slash commands the loop answers (scope §4.5). */
-const COMMANDS = ["sheet", "where", "map", "options", "log", "usage", "pause", "suggest", "quit"] as const;
+const COMMANDS = ["sheet", "where", "map", "options", "log", "usage", "suggest", "quit"] as const;
 type CommandName = (typeof COMMANDS)[number];
 
 /**
@@ -37,7 +37,6 @@ export function readLine(line: string, prompt: HumanPrompt | undefined, ui: UiWo
     return { kind: "error", text: ui.noCommand(name, Object.keys(COMMAND_HELP).map((c) => `/${c}`).join(" ")) };
   }
   if (!prompt) return { kind: "error", text: ui.busy };
-  if (prompt.kind === "paused") return { kind: "error", text: ui.pausedTyped };
   if (prompt.kind === "reaction") {
     // да and нет too, for a table played in Russian (AGT-48).
     if (/^(y|yes|д|да)$/i.test(text)) return { kind: "intent", intent: { kind: "reaction", take: true } };
