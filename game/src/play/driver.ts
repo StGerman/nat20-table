@@ -52,6 +52,7 @@ import { Transcript } from "../table/transcript.ts";
 import type { DmAgent, PlayerAgent, Seat } from "../table/types.ts";
 import { lanAddresses, WebSeat } from "../seat-wire/web-seat.ts";
 import { DEFAULT_ROUTE, listenTable, tableLink, type TableListener } from "./listener.ts";
+import { qrLines } from "./qr.ts";
 import { copyToClipboard, openInBrowser } from "./page-host.ts";
 import { usageBlock, UsageLog } from "../usage.ts";
 import { narrationDigest } from "../check/narration.ts";
@@ -312,7 +313,10 @@ Ctrl+C here stops the run after the decision in flight.`);
           // DEPRECATED(CON-38): the "old app" line serves shell/ and goes with it.
           const links = (addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => tableLink(address, here.port, seat.token, relay?.token));
           const copied = copyToClipboard(links[0]!);
-          console.log(`The table waits for the phone. Open this link on the iPhone${copied ? " (it is on this Mac's clipboard: paste it in Fine Print)" : ""}${links.length > 1 ? ", one per network this Mac is on" : ""}:
+          // The first link as a QR code the app scans (CON-41), the same link with its tokens.
+          console.log(`Point the iPhone's camera at this code to sit at the table in Fine Print:
+${qrLines(links[0]!).join("\n")}`);
+          console.log(`The table waits for the phone. Or open this link on the iPhone${copied ? " (it is on this Mac's clipboard: paste it in Fine Print)" : ""}${links.length > 1 ? ", one per network this Mac is on" : ""}:
 ${links.join("\n")}
 The old app (shell/): ${(addresses.length > 0 ? addresses : ["127.0.0.1"]).map((address) => `ws://${address}:${here.port}/?token=${seat.token}`).join(" ")}
 In the simulator on this Mac: ${tableLink("127.0.0.1", here.port, seat.token, relay?.token)}

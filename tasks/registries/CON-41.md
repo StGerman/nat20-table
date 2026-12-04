@@ -5,7 +5,7 @@ title: "The game on the Mac shows the table's link as a QR code"
 pri: P1
 dest: Ours
 size: S
-state: todo
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -19,4 +19,4 @@ Check: the printed code decodes to the printed link: test, no model. Stas scans 
 
 ## Status
 
-todo. Written 2026-12-04 after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design).
+done. Written 2026-12-04 after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design). Landed 2026-12-04: a `--seat-lan` run prints the first link as a QR code (`game/src/play/qr.ts`, half blocks with explicit dark-on-light colours and a 4-module quiet zone) above the links it prints and copies today. Library `qrcode-generator` 2.0.4 (MIT, no dependencies); the test decodes the printed lines with `jsqr` 1.4.0 (Apache-2.0, dev only) back to the link (`game/test/qr.test.ts`). Today's app opens from the iPhone camera through its `fineprint://` scheme; the in-app scanner is CON-28's. Stas's scan stays inside CON-28's check.
