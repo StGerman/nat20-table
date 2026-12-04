@@ -9,19 +9,19 @@ state: todo
 area: "8. Agents, game loop, interface (all new)"
 ---
 
-Design §6.1 and §6.2, PR 5. Starts from `/mnt/project-files/engine/picture-book/chapter-opener-2026-11-27.patch`, rebased onto CON-27's `plate` beat, not merged as it is.
+nat20-app #13 §7.2, #14 §5.7 P1, #15 §6.3 (PR 5). In StGerman/nat20-app. Needs AGT-159 (with `look`, `focus` and `shows` on the wire) and CON-28.
 
 Done means:
-- A chapter opens when the place or its picked picture changes: the picture full width, 3:4 around `focus`, at most 70% of the screen's height, a soft shadow; the place name lettered on it in Literata with a text shadow; a parallax at 0.85 of the scroll, at most 8%, none under Reduce Motion.
-- A drop cap on the first narration paragraph after the opener, the text's face, the accent colour, three lines on the phone, four on the Mac.
-- A title page for an unpainted place: the name, the place's `look` in italics, then the drop cap.
-- A person's first naming in a chapter puts their 44 px face at the start of that line, on the phone and on the Mac.
-- A road card's picture (design §5.5) stands in the line above the card's text and opens no chapter; on the Mac the right page turns to it while the card is open, then back to the place.
+- A chapter opens when the place or its picked picture changes: the picture full bleed around `focus`, at most 70% of the screen's height, a scrim, the name in Literata; parallax 0.85, at most 8%, none under Reduce Motion. An unpainted place gets the title page: the name and its `look` in italics.
+- A drop cap on the first narration after the opener and the 44 pt face of a person met for the first time in the chapter, in one TextKit paragraph view.
+- A road card's picture in the line, opening no chapter.
+- The roll token opens what was rolled and by whom; the wireframe die plays the player's own roll once, with the engine's number.
+- The fields this needs are Swift's own (decision 0113): a `table:` PR sends the data with a tape, then this row builds them in `Screen` with tests on that tape.
 
-Check: opener once per place and again on a changed picture, the title page, the drop cap, Reduce Motion, a meeting in the line, a card's picture in the line with no chapter: test, no model (Playwright WebKit, `game/e2e/`). The shell tour's pictures, light and dark, next to the prototype's: a person (Stas). Vera on a title page and a meeting: a person.
+Check: an opener once per place and again on a changed picture, the title page, the drop cap, a meeting, a card's picture with no chapter, nothing before the narration that opens the scene, Reduce Motion: test, no model (SwiftPM on tapes, and UI tests). Tour pictures next to the canvas: a person (Stas). Vera on a title page and a meeting: a person.
 
 Takes over CON-27's open items on the drop cap and meetings.
 
 ## Status
 
-todo. Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11, after Stas accepted its §9 recommendations (card in the thread, 2026-11-28).
+todo. Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11. Rewritten 2026-12-04 for the native app after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design): the page is frozen (decision 0113), and this row is built in StGerman/nat20-app.
