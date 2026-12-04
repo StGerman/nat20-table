@@ -198,6 +198,29 @@ test("the opening of a text scene waits for the people its header says are here"
   }
 });
 
+test("a person the world remembers dead costs the Narrator no retry, and the scene opens without them", async () => {
+  const { t, dm, close } = await atTheYard();
+  try {
+    // The engine's own answer for a dead person (contract/fixtures/fight_terms.jsonl), without the fight that kills her.
+    const engine = t.table.engine as unknown as { request: (viewer: string, command: { cmd: string; npc?: string }) => Promise<unknown> };
+    const real = engine.request.bind(engine);
+    engine.request = async (viewer, command) => {
+      if (command.cmd !== "place_creature" || !command.npc) return real(viewer, command);
+      const now = (await real("dm", { cmd: "get_state" })) as { awaiting: unknown; log_head: number };
+      const error = { code: "rejected", message: `The world remembers ${command.npc} dead; the dead are not placed again.`, reason: "person_dead", retryable: true };
+      return { v: 1, id: "dead", ok: false, error, events: [], awaiting: now.awaiting, log_head: now.log_head };
+    };
+    const placed = await dm.placeCreature("goblin_warrior", "wenna", { place: "mill_door" }, undefined, "wenna_thorne");
+    assert.equal(placed.ok, false);
+    assert.match(placed.text, /wenna_thorne is dead in this world and is not placed/);
+    assert.equal(t.table.retries("dm"), 0);
+    const told = await dm.narrate("The mill gate stands open on a cobbled yard.");
+    assert.equal(told.ok, true, told.text);
+  } finally {
+    close();
+  }
+});
+
 test("a fight in a text scene carries the terms the Narrator names and the header's on_end", async () => {
   const { t, dm, close } = await atTheYard(YARD);
   try {
@@ -209,6 +232,17 @@ test("a fight in a text scene carries the terms the Narrator names and the heade
     assert.match(fled.text, /nobody flees from it/);
     const bare = await dm.startFight(["bren", "goblin_1", "goblin_2"], { surrender: { creatures: ["goblin_1", "goblin_2"] } });
     assert.match(bare.text, /a surrender needs its condition/);
+    t.table.resetRetries("dm");
+    // The slips the engine would answer by ending the Narrator's turn are answered as retries.
+    const absent = await dm.startFight(["bren", "goblin_1"], { surrender: { creatures: ["goblin_1", "goblin_2"], standing_at_most: 1 } });
+    assert.match(absent.text, /goblin_2 may give up but is not in the fight/);
+    const leader = await dm.startFight(["bren", "goblin_1", "goblin_2"], { surrender: { creatures: ["goblin_1"], leader_down: "goblin_2" } });
+    assert.match(leader.text, /the leader goblin_2 is not one of those who may give up/);
+    const share = await dm.startFight(["bren", "goblin_1", "goblin_2"], { surrender: { creatures: ["goblin_1"], hp_fraction_at_most: 50 } });
+    assert.match(share.text, /a share above 0 and below 1, not 50/);
+    assert.equal([absent, leader, share].every((r) => r.retryable), true);
+    // Five refusals are more than one decision's retries: the fight below is a new decision.
+    t.table.resetRetries("dm");
     assert.deepEqual(t.requests().filter((r) => r.cmd === "start_fight"), []);
     const fight = await dm.startFight(["bren", "torva", "maren", "ilsa", "goblin_1", "goblin_2"], {
       surprised: "foes",

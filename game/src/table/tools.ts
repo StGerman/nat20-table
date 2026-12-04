@@ -19,6 +19,7 @@ import type {
   Pace,
   MoveTarget,
   Placement,
+  RejectReason,
   Response,
   Skill,
   State,
@@ -75,6 +76,8 @@ export function send(
   okText: (r: Response) => string,
   /** Runs in the seat's turn, just before the command: an outcome it gives is answered instead. */
   guard?: () => Promise<ToolOutcome | undefined>,
+  /** A refusal the tool itself asks the engine for (a dead person at a scene's opening): it costs the seat no retry. */
+  asked?: RejectReason,
 ): Promise<ToolOutcome> {
   if (!CHANGES.has(command.cmd)) return sendNow(table, viewer, command, okText);
   // An open surrender offer holds every change until the human answers it (AGT-30). The DM's
@@ -84,11 +87,11 @@ export function send(
   }
   return table.oneAtATime(viewer, async () => {
     if (table.exhausted(viewer)) return table.spent();
-    return (await guard?.()) ?? sendNow(table, viewer, command, okText);
+    return (await guard?.()) ?? sendNow(table, viewer, command, okText, asked);
   });
 }
 
-async function sendNow(table: TableState, viewer: Viewer, command: Command, okText: (r: Response) => string): Promise<ToolOutcome> {
+async function sendNow(table: TableState, viewer: Viewer, command: Command, okText: (r: Response) => string, asked?: RejectReason): Promise<ToolOutcome> {
   const changes = CHANGES.has(command.cmd);
   let response = table.observe(await table.engine.request(viewer, command));
   if (!response.ok && response.error?.code === "stale_prompt" && "prompt_id" in command && command.prompt_id) {
@@ -107,6 +110,8 @@ async function sendNow(table: TableState, viewer: Viewer, command: Command, okTe
     return { ok: false, retryable: false, text: refusal(response) };
   }
   const retryable = response.error?.retryable ?? false;
+  // The answer the tool asked for is no slip of the seat's: no retry is counted.
+  if (asked !== undefined && response.error?.reason === asked) return { ok: false, retryable, text: refusal(response), data: response.error };
   // Not retryable: logged as a loop bug, and the decision falls back (spec §6).
   if (!retryable) table.log("error", `${viewer}: ${command.cmd} answered ${refusal(response)}`);
   // The human's own decisions have no budget: the loop counts their rejections (spec §6).
@@ -932,6 +937,8 @@ export class DmTools {
         this.table.retry("dm", `dm: place_creature name refused: ${refused}`);
         return { ok: false, retryable: true, text: `Not placed: the name ${refused}. A name is what the table calls it, nothing more.` };
       },
+      // Placing a person is how the DM learns the world remembers them dead: that answer is no slip.
+      person ? "person_dead" : undefined,
     );
     // The seat calls the creature by the DM's name, never by its handle (run 2026-11-13: «pickler»).
     if (placed.ok && given) this.table.names.learn(handle, given);
@@ -944,6 +951,7 @@ export class DmTools {
     // The world remembers them dead (API-65): the scene opens without them.
     if ((placed.data as { reason?: string } | undefined)?.reason !== "person_dead") return placed;
     this.dead.add(person);
+    this.table.log("system", `${person} is dead in this world and is not placed`);
     return { ...placed, text: `${person} is dead in this world and is not placed: the scene opens without them. Tell it so.` };
   }
 
@@ -1027,6 +1035,16 @@ export class DmTools {
         ]
       : [];
     if (surrender && triggers.length === 0) return refuse("a surrender needs its condition: standing_at_most, hp_fraction_at_most or leader_down");
+    // The engine answers a fight's ill-formed terms with a refusal that is not retryable and would
+    // end the DM's turn, so the slips a model makes are answered here, as a retry.
+    if (surrender) {
+      const outside = surrender.creatures.filter((c) => !participants.includes(c));
+      if (surrender.creatures.length === 0) return refuse("a surrender names who may give up");
+      if (outside.length > 0) return refuse(`${outside.join(", ")} may give up but ${outside.length === 1 ? "is" : "are"} not in the fight`);
+      if (surrender.leader_down !== undefined && !surrender.creatures.includes(surrender.leader_down)) return refuse(`the leader ${surrender.leader_down} is not one of those who may give up`);
+      const share = surrender.hp_fraction_at_most;
+      if (share !== undefined && !(share > 0 && share < 1)) return refuse(`hp_fraction_at_most is a share above 0 and below 1, not ${share}`);
+    }
     const command: Command = {
       cmd: "start_fight",
       participants: [...participants],
