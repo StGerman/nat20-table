@@ -751,7 +751,7 @@ export class TableLoop {
             `This run passes over ${passed.join(", ")}: the party went through on the way here, and nothing in it happened at the table. Bridge it in a sentence at most, without its checks or what they would find.`,
           ]
         : []),
-      `Scene ${sceneId} is loaded. Open it for the table: what the characters see, and what they can obviously do.`,
+      `Scene ${sceneId} is loaded. Open it for the table: what the characters see and hear as they arrive.`,
       ...(payLater ? ["The merchant pays the Blades next, and you narrate that on its own: open the arrival here without the pay, the purse or any coin."] : []),
     );
     this.arrivalOpened = payLater;

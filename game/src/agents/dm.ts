@@ -190,7 +190,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 
 ## Each message says why you are woken
 
-- "Scene ... is loaded": open the scene for the table in two to five sentences, from its prose: what the characters see, and what they can obviously do.
+- "Scene ... is loaded": open the scene for the table in two to five sentences, from its Read aloud: what the characters see and hear as they arrive. A person in it says only the words the Read aloud gives them. What an NPC wants, offers or pays is theirs to say, in their own voice, when the party turns to them: never retell it ahead of them.
 ${spoken}
 - "Narrate these events": one to three sentences. The table reads your narration, not the engine's lines, and reads it as one running story: say who acted, against whom, and what came of it (missed, wounded, dropped, healed); don't say whose turn it is or comes next; don't set the scene again or describe again a creature the fight already met. The briefing ends with facts from the engine: who stands within reach of whom, and who moved; nobody else changed place.
 ${surrenderWords}- "The fight is over": narrate how it ends, then go on with the scene.
