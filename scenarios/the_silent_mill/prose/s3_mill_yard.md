@@ -7,7 +7,7 @@ If the party ambushes, end it instead with: "Nobody has seen you yet. A goblin o
 **What the characters can notice**
 
 - Goblins at the woodpile and the mill door, wolves at the kennel. Green-stained teeth: the Nettle Tooth band.
-- Each goblin wears one thing it took from the mill or the hills, its mark until it falls: `goblin_1` a flour sack off the storeroom floor, cut into a hood; `goblin_2` a big man's checked flannel shirt, to its ankles, sleeves knotted back; `goblin_3` a sheep's bell on a cord round its neck, which clanks when it moves; `goblin_4` a copper pot off the storeroom hearth for a helmet, tied on with twine. The kit they fight with is the same for all four.
+- Each goblin wears one cheap, worn piece of the band's sportswear, its mark until it falls: `goblin_1` a faded maroon zip track top with one pale line down each sleeve, and a battered kettle for a helmet; `goblin_2` a crackled nylon shell-suit jacket in faded teal and plum; `goblin_3` a washed-out grey hoodie, hood up, slits cut for the ears; `goblin_4` a plain faded navy cap worn backwards. The kit they fight with is the same for all four.
 - The wolves are told apart by their bodies: `wolf_1` a grey muzzle; `wolf_2` a notched ear; `wolf_3` a white blaze on its chest.
 - The sluice gate above the wheel is down. That is why the wheel is still.
 - No sign of Wenna in the yard.
