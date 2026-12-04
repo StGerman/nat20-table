@@ -97,7 +97,9 @@ Two limits:
 
 A deed is a link another scene reads. Zoya's rule, from her read of the first draft (§11): **a deed that one of the engine's own outcomes decides, a fight's end or a check's success, is written by the engine on that outcome.** The Narrator never says a deed happened.
 
-- The header's `on_end` is today's list, in today's type, less the handles: `surrender` holds when the fight ended in surrender, `won` for any other party win, the first that holds writes its deed and no other does. The table sends it with the first fight the Narrator starts in the scene. A surrender the party refuses and then fights out writes `yard_to_the_end`, as today.
+- The header's `on_end` is today's list, in today's type, less the handles: `surrender` holds when the fight ended in surrender, `won` for any other party win, the first that holds writes its deed and no other does. A surrender the party refuses and then fights out writes `yard_to_the_end`, as today.
+- **Which fight.** Today the encounter's own list of participants says which fight the rules belong to, and the engine refuses a `start_fight` that would take one of them early. A text scene has no such list, so the rule is the engine's: the table sends the header's `on_end` with every fight the Narrator starts in the scene, and the engine reads it only at a party win that leaves no hostile creature standing in the scene. A first fight with one wolf writes nothing; the fight that clears the yard, or ends it in surrender, writes its deed, and then the rules are spent.
+- **No flight from such a fight.** A flight is a party win in the engine's log, so `won` would write `yard_to_the_end` over goblins that live. A fight that carries `on_end` therefore takes no `end_reasons`; the engine refuses them together.
 - A check that writes a deed stays a typed check in the header, in today's type, and the Narrator asks for it by its id as today. There is one planned (`alehouse_talk`, 0109 §7) and none on main.
 - A check that only sets a flag for the Narrator to read later becomes a sentence, and the Narrator keeps what it brought with `remember`. The roll is in the log either way; what goes is the engine's own record of what the roll meant. Where coin hangs on it (the bargain on the green), the author keeps the typed check and its flag. This is question 2.
 
@@ -108,8 +110,8 @@ The first draft let the Narrator say when a listed deed happened. Zoya's read sh
 - **`draw`** (zone, moment, `if`, `unless`): the engine draws by it. It stays data, in the header.
 - **`decision`** (choices and their effects: coin, cargo, time, Exhaustion, deeds, a fight): the engine resolves it, and coin is never the Narrator's to name (protocol §4.10; the numbers rule). It stays data, in the header, in today's choice format.
 - **`problem`** (the ask, what the world does if nobody acts, what settles it, the causes): it is prose already. It moves from a JSON block to the scene's text. `settled_by` stays keyed by choice id and `because` by deed id inside the text, so `pack:check` still finds a settling act for every choice and a cause for every deed read (0109 §8 rule 14).
-- **The 89 generated scene files** stay generated, and each becomes the bare scene of its place with the header's `checks` copied in (its `on_end` travels with the fight, §3.5). "Plus its people" (0109 §7) becomes the Narrator's placement by §3.3. `pack:check` refuses a drawn scene whose `here` lacks whoever asks or a person a choice's fight names (0109 §3 rule 8).
-- **A drawn scene at a place is told with the place's own scene text beside it,** so a Wendford arrival still has the alehouse and its check (0109 §16, question 10).
+- **The 89 generated scene files** stay generated, and each becomes the bare scene of its place with the typed `checks` copied in: the drawn scene's own and those of the pack's scene at that place, so a Wendford arrival still loads `alehouse_talk`. `pack:check` refuses an id both use. (`on_end` travels with the fight, §3.5.) "Plus its people" (0109 §7) becomes the Narrator's placement by §3.3. `pack:check` refuses a drawn scene whose `here` lacks whoever asks or a person a choice's fight names (0109 §3 rule 8).
+- **A drawn scene at a place is told with the place's own scene text beside it,** so the Narrator of a Wendford arrival still has the alehouse (0109 §16, question 10).
 - **MAP-41** becomes this file format; **MAP-43**'s 47 problem blocks become 47 texts; **MAP-44**'s "a base scene at each place" needs no writing, since a place record is enough.
 
 So "can the JSON go": for a place's or a pack's own scene, yes, down to a header of a few lines. For a drawn scene, what a card's JSON holds today (the draw and the choices) stays, as a header over text. No scene file is written by hand in either.
@@ -119,7 +121,7 @@ So "can the JSON go": for a place's or a pack's own scene, yes, down to a header
 Two additions, in one PR, with fixtures and CHANGELOG lines:
 
 1. `place_creature` gains `npc?`, a person id: DM-only, as a scene creature's.
-2. `start_fight` gains `surprised?`, `surrender?`, `end_reasons?` and `on_end?`, in the scene file's own types. Protocol §4.4's "no surprise, no surrender condition and no early end" is rewritten. The Narrator's tool carries the first three; `on_end` comes from the scene's header through the table, never from the Narrator; a `surrender` rule with no `yielded` list holds for any surrender.
+2. `start_fight` gains `surprised?`, `surrender?`, `end_reasons?` and `on_end?`, in the scene file's own types. Protocol §4.4's "no surprise, no surrender condition and no early end" is rewritten. The Narrator's tool carries the first three; `on_end` comes from the scene's header through the table, never from the Narrator; a `surrender` rule with no `yielded` list holds for any surrender; the rules are read only at a party win that leaves no hostile creature standing in the scene; `on_end` with `end_reasons` is `bad_request`.
 
 Rule 4 holds: no command sets a roll or its outcome. Rule 3: nothing new reaches a player view.
 
@@ -137,7 +139,7 @@ Rule 4 holds: no command sets a roll or its outcome. Rule 3: nothing new reaches
 1. `pack:check` accepts the text yard and fails on a planted one for each check of §5 item 2: test, no model.
 2. Ten openings of the text yard on terra: each stands four `goblin_warrior` and three `wolf` at the named places before the opening is told. A live run smaller than a fight.
 3. Three fights of the text yard on terra: where a rolled check gave the party the ambush (or the bench set its flag) the goblins roll Initiative with Disadvantage, and where none did nobody does; a goblin left alone can give up by the engine's condition. A live run of one scene.
-4. A fixture replays `place_creature` with `npc` and `start_fight` with terms and `on_end` on three ends: a surrender taken writes `snitt_yielded`; a surrender refused and fought out, and a win with no surrender, each write `yard_to_the_end`; never both. Test, no model.
+4. A fixture replays `place_creature` with `npc` and `start_fight` with terms and `on_end` on three ends: a surrender taken writes `snitt_yielded`; a surrender refused and fought out, and a win with no surrender, each write `yard_to_the_end`; never both. A first fight with one wolf writes nothing, and the yard's surrender after it still writes `snitt_yielded`. `on_end` with a flight is refused. Test, no model.
 5. Zoya reads the text yard against the JSON yard: nothing the story needs is gone. A person.
 
 Rows 2 and 3 gate the migration: if text cannot hold the yard, the 50 cards are not converted this way.
@@ -174,9 +176,9 @@ Five phrases at the yard, against a text scene:
 | 2 | «Беру последнего живым» (I take the last one alive) | the authored condition | **same**, by the terms sent at the fight's start; the engine writes `snitt_yielded` |
 | 3 | «Сколько их?» (how many are there?) | from the scene file | **same, if placed**; row 2 measures it |
 | 4 | «Кричу гоблинам: бросайте оружие, поговорим» (I shout to the goblins: drop your blades, let's talk) | talk, or the encounter as written | **better**: the Narrator may start no fight, or a fight with other terms |
-| 5 | «Пусть один убежит и приведёт нас к остальным» (let one run and lead us to the rest) | refused: the yard's fight lists no flight | **better**: flight is a term the Narrator may send, and it takes every foe still standing off the field |
+| 5 | «Пусть один убежит и приведёт нас к остальным» (let one run and lead us to the rest) | refused: the yard's fight lists no flight | **same**: the yard's fight writes deeds, so it takes no flight (§3.5). In a scene whose fight writes none, flight is a term the Narrator may send |
 
-3 of 5 better, 2 the same.
+2 of 5 better, 3 the same.
 
 ## 11. Read by
 
@@ -193,6 +195,8 @@ What it changed in this draft:
 - Her proposed amendment to the bible is question 1.
 
 She has not read this second draft; row 5 is her read of the text yard as built.
+
+**Copilot** (review of the second draft, three findings, all taken): the header's `on_end` was sent with the first fight of the scene, so one wolf killed early would have written `yard_to_the_end`; a flight would have written it over living goblins; and a drawn scene's generated file dropped its place scene's typed checks. §3.5, §3.6, §4, row 4 and phrase 5 of the litmus changed.
 
 No player-facing line changes, so there is nothing for Vera to read until row 3's fights. Lev has not read this page.
 
