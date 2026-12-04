@@ -43,4 +43,4 @@ open, no number. Rows written 2026-11-21 on main d63e333. Starts right after Gla
 
 2026-12-04: row 4 reworded for decision 0112 (Stas, 07:07Z): AGT-150 is done on the terra benches alone, with no Claude bench, so nothing in the order above waits for one. AGT-141's bench fight fixture was recorded on a terra bench fight the same day (its Status).
 
-2026-12-04: CON-37 played and closed by Stas on run `full-2026-12-04T14-09-58-920Z` (row 17), without the locked phone, which stays with CON-36 (row 14); CON-35 done. CON-21's question can now be answered.
+2026-12-04: CON-37 played and closed by Stas on run `full-2026-12-04T14-09-58-920Z` (row 17), without the locked phone, which stays open in CON-36; CON-35's live calls were that run, and it waits only for a test of `cancel`. CON-21's question can now be answered.
