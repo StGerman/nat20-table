@@ -6,7 +6,7 @@
 // address is the same across runs and caches; a URL that carries one is refused. A map piece joins
 // when MAP-40 sends one.
 import { createHash, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { REPO } from "../paths.ts";
@@ -15,7 +15,8 @@ import type { TableEvent } from "../table/types.ts";
 
 /**
  * Where each kind of art lies on this Mac: `plates/<pack>/<file>` under the scenarios,
- * `places/<world>/<file>` in a world's place pictures (AGT-159), `portraits/<file>` beside the page.
+ * `places/<world>/<file>` in a world's place pictures (AGT-159), `portraits/<file>` from a world's
+ * people when it has that face (MAP-38), else beside the page.
  */
 export interface ArtRoots {
   scenarios: string;
@@ -58,7 +59,20 @@ function fileOf(art: string, roots: ArtRoots): string | undefined {
   const picture = /^places\/([a-z0-9_-]+)\/([a-z0-9-]+\.jpg)$/.exec(art);
   if (picture) return path.join(roots.worlds, picture[1]!, "places", "pictures", picture[2]!);
   const face = /^portraits\/([a-z0-9_]+\.jpg)$/.exec(art);
-  if (face) return path.join(roots.portraits, face[1]!);
+  if (face) return worldFace(face[1]!, roots) ?? path.join(roots.portraits, face[1]!);
+  return undefined;
+}
+
+/**
+ * A person's drawn face from a world's people (MAP-38, `worlds/<world>/portraits/`), which the app
+ * shows in place of the page's older one; the party and the kinds stay beside the page.
+ */
+function worldFace(file: string, roots: ArtRoots): string | undefined {
+  if (!existsSync(roots.worlds)) return undefined;
+  for (const world of readdirSync(roots.worlds).sort()) {
+    const candidate = path.join(roots.worlds, world, "portraits", file);
+    if (existsSync(candidate)) return candidate;
+  }
   return undefined;
 }
 

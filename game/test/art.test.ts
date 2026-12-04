@@ -33,7 +33,7 @@ test("/art serves what the seat was told of, to the seat's token in a header, an
   const portraits = folder({ "wolf.jpg": "wolf", "bren.jpg": "bren", "osric_hale.jpg": "osric" });
   const page = folder({ "index.html": "<!doctype html>", "main.js": "//" });
   const listener = await listenTable({ pageDir: page });
-  const worlds = folder({ "wend/places/pictures/mill-yard.jpg": "painted yard", "wend/places/pictures/cellar.jpg": "painted cellar" });
+  const worlds = folder({ "wend/places/pictures/mill-yard.jpg": "painted yard", "wend/places/pictures/cellar.jpg": "painted cellar", "wend/portraits/osric_hale.jpg": "drawn osric" });
   const seat = new WebSeat("bren", { runDir: mkdtempSync(path.join(tmpdir(), "nat20-run-")), run: "t", art: { scenarios, worlds, portraits } });
   listener.serve("/art/", (req, res) => seat.art(req, res));
   const base = `http://127.0.0.1:${listener.port}/art`;
@@ -66,7 +66,9 @@ test("/art serves what the seat was told of, to the seat's token in a header, an
     assert.equal((await get("places/wend/..%2Fportraits/bren.jpg")).status, 404, "no way out of the pictures");
     // People the character has met get their faces; one only heard of does not.
     seat.show({ ...yard, place: undefined, situation: { ...(yard as { situation: object }).situation, people: [{ id: "osric_hale", name: "Osric", forms: ["Osric"], state: "elsewhere", remembers: [] }, { id: "bertil_pell", name: "Bertil", forms: [], state: "heard", remembers: [] }] } } as unknown as TableEvent);
-    assert.equal((await get("portraits/osric_hale.jpg")).status, 200);
+    const osric = await get("portraits/osric_hale.jpg");
+    assert.equal(osric.status, 200);
+    assert.equal(await osric.text(), "drawn osric", "a person's drawn face from the world's people comes first (MAP-38)");
   } finally {
     await listener.close();
   }
