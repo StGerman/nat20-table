@@ -15,7 +15,7 @@ import { isFallen, lifts, liftsOn, turnOutcome, type Lift, type LiftChance } fro
 import { handAnswer, handOff, namedIn, speakingOrder, type Address, type Hand, type HandedOff } from "./floor.ts";
 import { doerAfter, mayReact, triggerIn, type TriggerKind } from "./reactions.ts";
 import { cardData, positionsOf, roadData, sheetData, unavailableOf, usesOf, type SeatPlace, type SeatUnavailable, type SeatUse } from "./seat-data.ts";
-import { factsOf, pickPicture, type ScenePictures } from "../pack/place-pick.ts";
+import { factsOf, pickPicture, plansFor, type ScenePictures } from "../pack/place-pick.ts";
 import { situationOf } from "./situation.ts";
 import type { TableState } from "./state.ts";
 import type { Person } from "../ui/people.ts";
@@ -773,7 +773,9 @@ export class TableLoop {
     if (!scene) return undefined;
     const r = await this.table.engine.request("dm", { cmd: "get_state" });
     const state = r.result?.cmd === "get_state" && r.result.state.view === "dm" ? r.result.state : undefined;
-    const picture = pickPicture(scene, factsOf(state));
+    const facts = factsOf(state);
+    const picture = pickPicture(scene, facts);
+    const plan = plansFor(scene, facts.daylight);
     this.placeShown.set(sceneId, {
       name: scene.name,
       plate: picture ? picture.art.replace(/^places\//, "") : `${scene.world}/${scene.id}`,
@@ -781,6 +783,7 @@ export class TableLoop {
       id: scene.id,
       look: scene.look,
       ...(picture ? { picture: { art: picture.art, focus: picture.focus, shows: picture.shows } } : {}),
+      ...(plan ? { plan_art: plan.art, plan_frame_ft: plan.frame_ft } : {}),
     });
     if (picture) this.table.log("system", `picture ${picture.art} for ${sceneId}`);
     return picture?.shows;

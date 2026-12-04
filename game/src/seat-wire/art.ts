@@ -33,6 +33,7 @@ export class ArtGate {
   see(event: TableEvent): void {
     if (event.kind !== "situation") return;
     if (event.place?.picture) this.named.add(event.place.picture.art);
+    for (const art of Object.values(event.place?.plan_art ?? {})) this.named.add(art);
     const s = event.situation;
     // The English seat sends the engine's name for a kind as the creature's `name`; only the Russian one adds `kind`.
     const seen: Array<[string, string | undefined]> = [];
@@ -54,6 +55,8 @@ export class ArtGate {
 function fileOf(art: string, roots: ArtRoots): string | undefined {
   const picture = /^places\/([a-z0-9_-]+)\/([a-z0-9-]+\.jpg)$/.exec(art);
   if (picture) return path.join(roots.worlds, picture[1]!, "places", "pictures", picture[2]!);
+  const plan = /^plans\/([a-z0-9_-]+)\/([a-z0-9-]+\.jpg)$/.exec(art);
+  if (plan) return path.join(roots.worlds, plan[1]!, "places", "plans", plan[2]!);
   const face = /^portraits\/([a-z0-9_]+\.jpg)$/.exec(art);
   if (face) return worldFace(face[1]!, roots) ?? path.join(roots.portraits, face[1]!);
   return undefined;

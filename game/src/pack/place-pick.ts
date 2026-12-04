@@ -19,6 +19,22 @@ export interface PlacePicture {
   focus: { x: number; y: number };
 }
 
+/** The ground a painted plan covers, in feet in the place's frame, north up (CON-30). */
+export interface PlanFrame {
+  west_ft: number;
+  east_ft: number;
+  south_ft: number;
+  north_ft: number;
+}
+
+/** One painted plan of a place; `art` is the path the seat fetches it by. */
+export interface PlacePlan {
+  art: string;
+  time: "day" | "night";
+  theme: "light" | "dark";
+  frame_ft: PlanFrame;
+}
+
 /** A scene's place with its pictures in pick order, and which of the scene's creatures is which person. */
 export interface ScenePictures {
   id: string;
@@ -27,6 +43,7 @@ export interface ScenePictures {
   name: string;
   look: string;
   pictures: PlacePicture[];
+  plans: PlacePlan[];
   /** Creature handle → person id, from the scene file and its spawns. */
   people: Record<string, string>;
 }
@@ -45,6 +62,18 @@ export interface PickFacts {
  */
 export function daylightOf(watch: Watch | undefined): "day" | "night" {
   return watch === "night" || watch === "small_hours" ? "night" : "day";
+}
+
+/**
+ * The painted plans for this time of day (MAP-39, CON-30): the light one and, where drawn, the dark
+ * one, with the ground they cover. None when the place has no plan for it: Who's where draws its
+ * own layout. There are no night-dark plans (Stas, 2026-11-28): the app dims the light one.
+ */
+export function plansFor(scene: ScenePictures, daylight: "day" | "night"): { art: { light: string; dark?: string }; frame_ft: PlanFrame } | undefined {
+  const light = scene.plans.find((p) => p.time === daylight && p.theme === "light");
+  if (!light) return undefined;
+  const dark = scene.plans.find((p) => p.time === daylight && p.theme === "dark");
+  return { art: { light: light.art, ...(dark ? { dark: dark.art } : {}) }, frame_ft: light.frame_ft };
 }
 
 /**
@@ -101,6 +130,7 @@ function shownOf(place: PlaceRecord, world: string, language: "en" | "ru", peopl
       shows: ru ? p.shows_ru : p.shows,
       focus: p.focus,
     })),
+    plans: place.plans.map((p) => ({ art: `plans/${world}/${p.file}`, time: p.time, theme: p.theme, frame_ft: p.frame_ft })),
     people,
   };
 }

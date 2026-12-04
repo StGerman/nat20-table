@@ -150,8 +150,9 @@ test("the human, scripted, plays the Milestone 3 trail across five scenes, and t
 
 test("the window is told a scene's place once it opens, with the picture the table picked, and the Narrator what it shows (CON-26, AGT-159)", async () => {
   const focus = { x: 0.4, y: 0.6 };
+  const frame_ft = { west_ft: -50, east_ft: 50, south_ft: -20, north_ft: 60 };
   const pictures = new Map([
-    ["m3_s1_green", { id: "green", world: "wend", name: "The green", look: "Grass.", pictures: [], people: {} }],
+    ["m3_s1_green", { id: "green", world: "wend", name: "The green", look: "Grass.", pictures: [], plans: [], people: {} }],
     [
       "m3_s3_yard",
       {
@@ -163,6 +164,11 @@ test("the window is told a scene's place once it opens, with the picture the tab
           { art: "places/wend/yard-night.jpg", time: "night" as const, people: [], shows: "The yard by night.", focus },
           { art: "places/wend/yard-flag.jpg", time: "any" as const, when: "never_set", people: [], shows: "A flag.", focus },
           { art: "places/wend/yard.jpg", time: "day" as const, people: [], shows: "A wolf by the kennel.", focus },
+        ],
+        plans: [
+          { art: "plans/wend/yard-night.jpg", time: "night" as const, theme: "light" as const, frame_ft },
+          { art: "plans/wend/yard-day-dark.jpg", time: "day" as const, theme: "dark" as const, frame_ft },
+          { art: "plans/wend/yard-day.jpg", time: "day" as const, theme: "light" as const, frame_ft },
         ],
         people: {},
       },
@@ -176,7 +182,7 @@ test("the window is told a scene's place once it opens, with the picture the tab
   assert.deepEqual(order, [
     { name: "The green", plate: "wend/green", plan: "wend/green", id: "green", look: "Grass." },
     undefined,
-    { name: "The yard", plate: "wend/yard.jpg", plan: "wend/yard", id: "yard", look: "A cobbled yard.", picture: { art: "places/wend/yard.jpg", focus, shows: "A wolf by the kennel." } },
+    { name: "The yard", plate: "wend/yard.jpg", plan: "wend/yard", id: "yard", look: "A cobbled yard.", picture: { art: "places/wend/yard.jpg", focus, shows: "A wolf by the kennel." }, plan_art: { light: "plans/wend/yard-day.jpg", dark: "plans/wend/yard-day-dark.jpg" }, plan_frame_ft: frame_ft },
     undefined,
   ]);
   const opening = dm.briefings.filter((b) => b.wake === "scene_open").map((b) => b.briefing);
