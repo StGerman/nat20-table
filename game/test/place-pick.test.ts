@@ -60,6 +60,9 @@ test("a deed the world remembers counts as held: the Snitt storeroom after his s
   assert.equal(pickPicture(scenes.get("s4_captured_goblin")!, factsOf(dm([], ["snitt_yielded"], [])))?.art, "places/wend/storeroom-snitt.jpg");
   assert.equal(pickPicture(scenes.get("s6_wrap_up")!, factsOf(dm([], ["wenna_saved"], ["osric_hale", "bertil_pell", "wenna_thorne"])))?.art, "places/wend/green-after.jpg");
   assert.deepEqual(factsOf(undefined), { daylight: "day", flags: [], present: [] });
+  // A site session (the one-shot Mill) has no world in get_state: the deeds it wrote come from its events.
+  const site = { view: "dm", flags: [], creatures: [], world: null } as unknown as Extract<State, { view: "dm" }>;
+  assert.equal(pickPicture(scenes.get("s4_captured_goblin")!, factsOf(site, ["snitt_yielded"]))?.art, "places/wend/storeroom-snitt.jpg");
 });
 
 test("day and night from the watch; a run with no clock plays by day", () => {

@@ -49,13 +49,15 @@ export function daylightOf(watch: Watch | undefined): "day" | "night" {
 
 /**
  * The pick's facts from the DM's view of the loaded scene: a picture's `when` is held when it is a
- * session flag or a deed the world remembers (an encounter's `on_end.remember`, such as
- * `snitt_yielded`, is a deed, not a flag); the creatures in the scene; day or night from the clock.
+ * session flag or a deed (an encounter's `on_end.remember`, such as `snitt_yielded`, is a deed, not
+ * a flag): one the campaign's world remembers, or one this session wrote (`deeds`, from its
+ * `deed_remembered` events: a site session, the one-shot Mill, has no world in `get_state`); the
+ * creatures in the scene; day or night from the clock.
  */
-export function factsOf(state: Extract<State, { view: "dm" }> | undefined): PickFacts {
+export function factsOf(state: Extract<State, { view: "dm" }> | undefined, deeds: Iterable<string> = []): PickFacts {
   return {
     daylight: daylightOf(state?.world?.clock.watch),
-    flags: [...(state?.flags ?? []), ...(state?.world?.deeds ?? []).map((d) => d.deed)],
+    flags: [...new Set([...(state?.flags ?? []), ...(state?.world?.deeds ?? []).map((d) => d.deed), ...deeds])],
     present: state?.creatures.map((c) => c.handle) ?? [],
   };
 }
