@@ -287,7 +287,12 @@ final class MacTour: XCTestCase {
             // An ask that is its own list stands in the window, under the story, row by row.
             if now.control != "chips" {
                 let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'choice-' OR identifier BEGINSWITH 'row-' OR identifier BEGINSWITH 'react-answer-'"))
-                XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "the \(now.control) ask's answers stand in the window")
+                // The last ask's answer is counted before the table ends: its mark stands a moment
+                // longer, under a new count, with no rows left to press.
+                if !rows.firstMatch.waitForExistence(timeout: 10) {
+                    if mark(app)?.form == "ended" { return true }
+                    XCTFail("the \(now.control) ask's answers stand in the window")
+                }
             }
             numbers += 1
             // Where several answers are on offer, the second: each has a command of its own.
