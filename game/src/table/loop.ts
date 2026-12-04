@@ -15,7 +15,7 @@ import { isFallen, lifts, liftsOn, turnOutcome, type Lift, type LiftChance } fro
 import { handAnswer, handOff, namedIn, speakingOrder, type Address, type Hand, type HandedOff } from "./floor.ts";
 import { doerAfter, mayReact, triggerIn, type TriggerKind } from "./reactions.ts";
 import { cardData, positionsOf, roadData, sheetData, unavailableOf, usesOf, type SeatPlace, type SeatUnavailable, type SeatUse } from "./seat-data.ts";
-import { daylightOf, pickPicture, type ScenePictures } from "../pack/place-pick.ts";
+import { factsOf, pickPicture, type ScenePictures } from "../pack/place-pick.ts";
 import { situationOf } from "./situation.ts";
 import type { TableState } from "./state.ts";
 import type { Person } from "../ui/people.ts";
@@ -773,11 +773,7 @@ export class TableLoop {
     if (!scene) return undefined;
     const r = await this.table.engine.request("dm", { cmd: "get_state" });
     const state = r.result?.cmd === "get_state" && r.result.state.view === "dm" ? r.result.state : undefined;
-    const picture = pickPicture(scene, {
-      daylight: daylightOf(state?.world?.clock.watch),
-      flags: state?.flags ?? [],
-      present: state?.creatures.map((c) => c.handle) ?? [],
-    });
+    const picture = pickPicture(scene, factsOf(state));
     this.placeShown.set(sceneId, {
       name: scene.name,
       plate: picture ? picture.art.replace(/^places\//, "") : `${scene.world}/${scene.id}`,
