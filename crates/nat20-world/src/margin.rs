@@ -158,7 +158,14 @@ impl MarginFile {
             {
                 return err(format!("note {} is over {over}, which is no note", n.id));
             }
-            if self.stack(&n.id).len() > STACK_CAP {
+            let stack = self.stack(&n.id);
+            if stack.last().is_some_and(|root| root.over.is_some()) {
+                return err(format!(
+                    "note {} is written over itself, by way of over",
+                    n.id
+                ));
+            }
+            if stack.len() > STACK_CAP {
                 return err(format!(
                     "note {} stands in a stack deeper than {STACK_CAP}",
                     n.id
@@ -333,6 +340,12 @@ mod tests {
               {"id":"c","hand":"company","sheet":"area","when":"d","over":"b","en":["x"],"ru":["x"]},
               {"id":"e","hand":"company","sheet":"area","when":"d","over":"c","en":["x"],"ru":["x"]}]}"#,
             "deeper",
+        );
+        refuse(
+            r#"{"notes":[
+              {"id":"a","hand":"company","sheet":"area","when":"d","over":"b","en":["x"],"ru":["x"]},
+              {"id":"b","hand":"company","sheet":"area","when":"d","over":"a","en":["x"],"ru":["x"]}]}"#,
+            "over itself",
         );
     }
 }
