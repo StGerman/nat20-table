@@ -356,7 +356,11 @@ fn every_margin_line_waits_on_a_deed_one_choice_writes() {
                 note.id
             );
             if let Some(over) = &note.over {
-                siblings.entry(over).or_default().insert(deed);
+                assert!(
+                    siblings.entry(over).or_default().insert(deed),
+                    "{}: two lines over {over} wait on {deed}, so both would stand",
+                    world.display()
+                );
             }
         }
         // Each writer is the ways through one card, one scene encounter's `on_end` (the first
@@ -404,6 +408,38 @@ fn every_margin_line_waits_on_a_deed_one_choice_writes() {
                         .collect()
                 };
                 writers.push(vec![deeds(&check.on_success), deeds(&check.on_failure)]);
+            }
+        }
+        // A note's `check` names what the DM checks it against: a place on the map, a card or a
+        // scene of the world's packs (0104's pack check).
+        let mut checkable: BTreeSet<String> = read::<Value>(&world.join("map.json"))["places"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| p["id"].as_str().map(str::to_string))
+            .collect();
+        for dir in std::iter::once(&world).chain(&packs_here) {
+            for p in files(&dir.join("deck")) {
+                checkable.extend(
+                    read::<Value>(&p)["cards"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|c| c["id"].as_str().map(str::to_string)),
+                );
+            }
+        }
+        for path in packs_here.iter().flat_map(|p| files(&p.join("scenes"))) {
+            checkable.insert(read::<SceneFile>(&path).id);
+        }
+        for note in &margin.notes {
+            if let Some(check) = &note.check {
+                assert!(
+                    checkable.contains(check),
+                    "{}: {} is checked against {check}, which is no place, card or scene",
+                    world.display(),
+                    note.id
+                );
             }
         }
         for (over, deeds) in siblings.iter().filter(|(_, d)| d.len() > 1) {

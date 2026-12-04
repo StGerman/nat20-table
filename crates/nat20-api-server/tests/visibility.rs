@@ -201,7 +201,8 @@ fn option_summaries_name_no_dc_odds_or_target_number() {
 
 /// Decision 0104: a company line reaches a player only once the world remembers its deed, and
 /// a player sees only the notes the DM's view says show. Replays `margin_notes.jsonl` and checks
-/// every party seat after each step.
+/// every party seat after each step. A deed written in an earlier session of the fixture rides
+/// on the saved roster into the next.
 #[test]
 fn no_company_line_shows_before_its_deed() {
     let path = fixtures()
@@ -211,6 +212,7 @@ fn no_company_line_shows_before_its_deed() {
     let mut server = Server::new();
     let mut party = BTreeSet::new();
     let mut company_lines = 0;
+    let mut remembered: BTreeSet<String> = BTreeSet::new();
     for (index, request) in requests(&path).iter().enumerate() {
         let response: Value = serde_json::from_str(&server.handle_line(request)).unwrap();
         party_handles(&response, &mut party);
@@ -225,13 +227,14 @@ fn no_company_line_shows_before_its_deed() {
             &mut server,
             json!({"v": 1, "id": format!("notes-ev-{index}"), "viewer": "dm", "cmd": "events", "since": 0}),
         );
-        let remembered: BTreeSet<&str> = events["result"]["events"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|e| e["kind"] == "deed_remembered")
-            .filter_map(|e| e["deed"].as_str())
-            .collect();
+        remembered.extend(
+            events["result"]["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|e| e["kind"] == "deed_remembered")
+                .filter_map(|e| e["deed"].as_str().map(str::to_string)),
+        );
         for viewer in &party {
             let state = call(
                 &mut server,
