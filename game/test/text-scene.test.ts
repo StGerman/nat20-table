@@ -125,6 +125,12 @@ test("pack:check fails a planted text scene on each thing it holds one to", asyn
     ["a scene the skeleton doesn't list", { yard: YARD.replace("`s4_captured_goblin`", "`s4_prisoner`") }, /names `s4_prisoner`/],
     ["a person the skeleton doesn't list", { yard: YARD.replace("later: [snitt]", "later: [snit]") }, /lists npc snit, which the skeleton doesn't/],
     ["a deed nothing reads", { yard: YARD.replace("remember: yard_to_the_end", "remember: yard_cleared") }, /writes the deed yard_cleared, which nothing reads/],
+    [
+      "a deed a typed check writes and nothing reads",
+      { yard: YARD.replace("later: [snitt]", "later: [snitt]\nchecks:\n  - id: search_the_kennel\n    test: { kind: skill, skill: investigation }\n    dc: 12\n    on_success: [{ kind: remember, deed: kennel_searched }]") },
+      /writes the deed kennel_searched, which nothing reads/,
+    ],
+    ["an id in the skeleton's full syntax", { yard: YARD.replace("(`wolf`)", "(`dire-wolf`)") }, /names `dire-wolf`, which is no creature-list entry/],
     ["a way in the place doesn't have", { yard: YARD.replace("later: [snitt]", "later: [snitt]\nenter: back_door"), places: false }, /enters by back_door, which place mill_yard doesn't have/],
     ["an engine file not generated", { places: false }, /scene s3_mill_yard has no scenes\/s3_mill_yard\.json/],
     ["no list of creatures to stand it with", { edit: (s) => void (s.stat_blocks = []) }, /lists no stat_blocks to stand it with/],
@@ -185,12 +191,20 @@ test("the opening of a text scene waits for the people its header says are here"
     const wrong = await dm.placeCreature("goblin_warrior", "goblin_1", { place: "woodpile" }, undefined, "snitt");
     assert.equal(wrong.ok, false);
     assert.match(wrong.text, /snitt is not a person this scene's header lists under here \(wenna_thorne\)/);
+    // A person stands under their own id, whatever handle the Narrator gives: the seat's person card finds them by it.
     const placed = await dm.placeCreature("goblin_warrior", "wenna", { place: "mill_door" }, undefined, "wenna_thorne");
     assert.equal(placed.ok, true, placed.text);
+    assert.match(placed.text, /the handle is wenna_thorne, not wenna/);
     const sent = t.requests().filter((r) => r.cmd === "place_creature").at(-1)!;
+    assert.equal(sent.handle, "wenna_thorne");
     assert.equal(sent.npc, "wenna_thorne");
     assert.equal(sent.name, called("wenna_thorne"));
-    assert.equal(t.table.names.who("wenna"), called("wenna_thorne"));
+    assert.equal(t.table.names.who("wenna_thorne"), called("wenna_thorne"));
+    // She is one creature: a second placement places nothing and costs nothing.
+    const again = await dm.placeCreature("goblin_warrior", "wenna_2", { place: "woodpile" }, undefined, "wenna_thorne");
+    assert.match(again.text, /stands in the scene already/);
+    assert.equal(t.requests().filter((r) => r.cmd === "place_creature").length, 1);
+    assert.equal(t.table.retries("dm"), 2);
     const told = await dm.narrate("The mill gate stands open on a cobbled yard.");
     assert.equal(told.ok, true, told.text);
   } finally {
@@ -270,6 +284,13 @@ test("a creature becomes a person the header expects later, once, and the table 
     const became = await dm.becomes("goblin_2", "snitt");
     assert.equal(became.ok, true, became.text);
     assert.equal(t.table.names.who("goblin_2"), called("snitt"));
+    assert.match((await dm.becomes("goblin_1", "snitt")).text, /snitt is goblin_2 already/);
+    // Carried into the next scene, the goblin is still Snitt: a scene that says he is here opens with him.
+    t.table.resetRetries("dm");
+    dm.startWake();
+    const next = await dm.loadScene("s3_mill_yard", ["bren", "torva", "maren", "ilsa", "goblin_2"]);
+    assert.equal(next.ok, true, next.text);
+    dm.startWake();
     assert.match((await dm.becomes("goblin_1", "snitt")).text, /snitt is goblin_2 already/);
   } finally {
     close();

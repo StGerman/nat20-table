@@ -668,7 +668,7 @@ export class DmTools {
   ownMoveMade = false;
   /** The narration that answered the words, once one showed. */
   cardAnswer: string | undefined;
-  /** In the text scene being played: the person each placed creature is (MAP-45). */
+  /** The person a creature came to be (`becomes`, MAP-45), by handle. A person placed stands under their own id and needs no entry. */
   private readonly personOf = new Map<string, string>();
   /** In the text scene being played: its people the engine answered are dead. */
   private readonly dead = new Set<string>();
@@ -698,9 +698,12 @@ export class DmTools {
     this.loaded = sceneId;
   }
 
-  /** A scene has just loaded: nobody is placed in it and its opening is not told. */
-  private sceneBegins(): void {
-    this.personOf.clear();
+  /**
+   * A scene has just loaded: its opening is not told, and nobody is anyone but those carried in,
+   * who stay who they came to be (the goblin that became Snitt is Snitt in the next scene).
+   */
+  private sceneBegins(carried: readonly string[] = []): void {
+    for (const handle of [...this.personOf.keys()]) if (!carried.includes(handle)) this.personOf.delete(handle);
     this.dead.clear();
     this.opened = false;
   }
@@ -718,9 +721,10 @@ export class DmTools {
   private async unstood(): Promise<string[]> {
     const text = this.textScene();
     if (!text || this.opened || text.here.length === 0) return [];
+    // A person stands under their own id, whoever stood them there; one a creature came to be stands as that creature.
     const handles = new Set(await this.sceneHandles());
-    const standing = new Set([...this.personOf].filter(([handle]) => handles.has(handle)).map(([, person]) => person));
-    return text.here.filter((person) => !standing.has(person) && !this.dead.has(person));
+    const became = new Set([...this.personOf].filter(([handle]) => handles.has(handle)).map(([, person]) => person));
+    return text.here.filter((person) => !handles.has(person) && !became.has(person) && !this.dead.has(person));
   }
 
   /** A DM wake begins: what the wake before it loaded no longer holds its narration back. */
@@ -768,7 +772,7 @@ export class DmTools {
     if (loaded.ok) {
       this.loaded = instead ?? scene_id;
       this.loadedThisWake = true;
-      this.sceneBegins();
+      this.sceneBegins(party);
       this.ownLoad = true;
     }
     if (!instead || !loaded.ok) return loaded;
@@ -886,8 +890,11 @@ export class DmTools {
    * what it carries come from the entry, never from the DM, who names only the entry, a new handle
    * and where it stands (a place, or beside a creature). The engine finds the nearest free spot.
    */
-  async placeCreature(entry: string, handle: string, where: { place?: string; near?: string }, name?: string, person?: string): Promise<ToolOutcome> {
+  async placeCreature(entry: string, givenHandle: string, where: { place?: string; near?: string }, name?: string, person?: string): Promise<ToolOutcome> {
     const list = this.passes?.statBlocks ?? [];
+    // A person stands under their own id, whatever handle the DM gave: the seat's person card
+    // and the world find them by it.
+    const handle = person ?? givenHandle;
     // A person of the story (MAP-45): only one the scene's header says stands at its opening.
     const text = this.textScene();
     if (person && !text?.here.includes(person)) {
@@ -899,6 +906,8 @@ export class DmTools {
         text: `Not placed: ${person} is not a person this scene's header lists under here${here ? ` (${here})` : ""}. Place the creature without a person; when a creature comes to be someone the header lists under later, say so with becomes.`,
       };
     }
+    // One who stands there already (carried in, or stood by the world as the place's own) is not placed twice.
+    if (person && (await this.sceneHandles()).includes(person)) return { ok: true, text: `${person} stands in the scene already, under that handle: nothing to place.` };
     const found = list.find((s) => s.id === entry);
     if (!found) {
       return list.length === 0
@@ -929,7 +938,8 @@ export class DmTools {
         ...(found.carries ? { carries: found.carries } : {}),
         ...(person ? { npc: person } : {}),
       },
-      () => (this.table.inCombat ? `${handle} is here and joins the fight; initiative rolled` : `${handle} is here`),
+      () =>
+        `${this.table.inCombat ? `${handle} is here and joins the fight; initiative rolled` : `${handle} is here`}${person && givenHandle !== person ? `. A person stands under their own id: the handle is ${person}, not ${givenHandle}` : ""}`,
       // A name reaches every view, so it passes the narration guard: no game statistic in it.
       async () => {
         const refused = given ? this.table.narrationRefused(given) : undefined;
@@ -944,7 +954,6 @@ export class DmTools {
     if (placed.ok && given) this.table.names.learn(handle, given);
     if (!person) return placed;
     if (placed.ok) {
-      this.personOf.set(handle, person);
       if (!given && called) this.table.names.learn(handle, called);
       return placed;
     }

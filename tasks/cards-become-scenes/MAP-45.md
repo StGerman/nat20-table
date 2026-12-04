@@ -31,6 +31,8 @@ Settled on the way, in design §3.2 and `scenarios/README.md`:
 - The header also takes `title_ru`, `beat`, `target_minutes`, `rest` and `enter` (all optional); exits are sentences with the next scene's id in backticks.
 - A dead person of `here` passes the guard once the engine has refused to place them (`person_dead`): the Narrator tries, the table remembers.
 - `draw` and `decision` are accepted by the header and read by nothing until MAP-41.
+- A person of `here` stands under their own id as the handle, whatever handle the Narrator gives (the seat's person card and the world find a person by it); one who stands there already counts for the guard and is not placed twice; who a creature came to be is kept when it is carried into the next scene (Copilot on table #604).
+- Left open, for MAP-46's proof to read: after `becomes` the seat calls the goblin by the person's name, but the person's card and face do not follow, since the seat finds a person by handle and a creature's handle cannot change.
 - The header is YAML: the game gains the `yaml` package (2.9.1, ISC, no dependencies of its own).
 
 Left for the rows that convert a real scene (MAP-46 on a copy, MAP-42 for the Mill): `crates/nat20-api-server/tests/deeds.rs` reads written deeds from scene files only, so a pack whose only writer of a deed is a text header fails "every deed a card reads is written" until that test reads headers too; `game/src/play/deeds.ts` already does.

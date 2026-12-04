@@ -61,7 +61,7 @@ on_end:
 ```
 
 - The header holds only what the engine or another scene reads later. `place` and `title` are required. `here` lists the people who stand at the opening and `later` those who may come or whom a creature may come to be; `on_end` is what the world remembers of the scene's fight; `checks` holds a check a deed or coin hangs on, in the engine's scene-file type. Optional: `title_ru`, `beat`, `target_minutes`, `rest`, and `enter`, the place anchor the party comes in by (the place's first door or edge without it).
-- Everything else is sentences: who stands where ("Who is here", with the creature-list entry and the anchor in backticks), how a fight starts and can end, where the scene leads (the next scene's id in backticks). The Narrator places the creatures and names each fight's terms; the engine writes every deed.
+- Everything else is sentences: who stands where ("Who is here", with the creature-list entry and the anchor in backticks), how a fight starts and can end, where the scene leads (the next scene's id in backticks). The Narrator places the creatures and names each fight's terms; the engine writes every deed. A person of `here` stands under their own id as the creature's handle, as a scene creature that is a person does, so the seat's person card finds them.
 - The pack needs `stat_blocks` (format 2), since every creature of the scene comes from that list.
 - `npm run pack:places` writes `scenes/<id>.json`, the bare scene of the place (its anchors and the way in); never edit it. `pack:check` fails on a stale one, on a header that does not read, on an id in backticks that is no creature-list entry, anchor of the place, person, scene, check, flag or deed, and on a header deed that nothing reads.
 

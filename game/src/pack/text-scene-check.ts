@@ -107,8 +107,13 @@ export function textSceneProblems(dir: string, adventure: Adventure, textScenes:
     for (const id of backticked(scene.prose)) {
       if (!known.has(id)) problems.push(`scenes/${scene.id}.md names \`${id}\`, which is no creature-list entry, anchor of ${scene.header.place}, person, scene, check, flag or deed`);
     }
-    for (const rule of scene.header.on_end) {
-      if (!read.has(rule.remember)) problems.push(`scenes/${scene.id}.md writes the deed ${rule.remember}, which nothing reads`);
+    // Every deed the header writes: its fight's rules, and what its typed checks remember.
+    const deeds = scene.header.on_end.map((rule) => rule.remember);
+    walk(scene.header.checks, (o) => {
+      if (o.kind === "remember" && typeof o.deed === "string") deeds.push(o.deed);
+    });
+    for (const deed of new Set(deeds)) {
+      if (!read.has(deed)) problems.push(`scenes/${scene.id}.md writes the deed ${deed}, which nothing reads`);
     }
   }
   return problems;

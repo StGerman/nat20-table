@@ -76,7 +76,7 @@ on_end:
 
 The 252 lines of JSON become eight header lines and two sentences of "Who is here"; the rest is the prose the scene has today. The skeleton's scene entry (`adventure.json`) shrinks to the scene's id in the pack's order; `place`, `title`, the people and the exits move into the file.
 
-As built (MAP-45): the header also takes what the skeleton entry held and the table still reads, all optional: `title_ru` (a Russian seat shows the title), `beat`, `target_minutes` (the run report) and `rest`; and `enter`, the place anchor the party comes in by, for a place with more than one door (without it, the place's first door or edge). The exits are sentences with the next scene's id in backticks, as in the last line above: the Narrator already reads exits as text, and only the scripted Narrator read `carry`.
+As built (MAP-45): the header also takes what the skeleton entry held and the table still reads, all optional: `title_ru` (a Russian seat shows the title), `beat`, `target_minutes` (the run report) and `rest`; and `enter`, the place anchor the party comes in by, for a place with more than one door (without it, the place's first door or edge). The exits are sentences with the next scene's id in backticks, as in the last line above: the Narrator already reads exits as text, and only the scripted Narrator read `carry`. A person of `here` is placed under their own id as the handle, whatever handle the Narrator gives, because the seat's person card and the world find a person by it; a person who already stands in the scene (carried in, or stood by the world) counts for the guard and is not placed twice; a creature that came to be a `later` person stays that person when it is carried into the next scene.
 
 ### 3.3 Standing the scene
 

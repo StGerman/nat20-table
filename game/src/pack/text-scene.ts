@@ -137,9 +137,12 @@ export function endRules(header: TextSceneHeader): EndRule[] {
   return header.on_end.map((rule) => ({ when: rule.when === "surrender" ? { kind: "surrender" } : { kind: "won" }, remember: rule.remember }));
 }
 
-/** The ids in backticks in a scene's prose: what `pack:check` holds to the pack's own lists. */
+/**
+ * The ids in backticks in a scene's prose, in the skeleton's own id syntax (letters, digits, `_`
+ * and `-`): what `pack:check` holds to the pack's own lists.
+ */
 export function backticked(prose: string): string[] {
-  return [...new Set([...prose.matchAll(/`([a-z][a-z0-9_]*)`/g)].map((m) => m[1]!))];
+  return [...new Set([...prose.matchAll(/`([A-Za-z0-9_-]+)`/g)].map((m) => m[1]!))];
 }
 
 /** What the table reads of each text scene's header, with each person's name in the run's language. */
