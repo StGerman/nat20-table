@@ -1887,14 +1887,14 @@ export class TableLoop {
       // A road card's fight on the way to a place whose opening waits (AGT-100): the opening tells the arrival.
       this.openLater ? "Narrate how it ends." : "Narrate how it ends, then go on with the scene.",
     );
+    this.table.fightOpen = false;
     await this.table.flush();
   }
 
-  /** Creature names a fight has shown (AGT-166), kept until its narration starts over: a name may come back. */
+  /** Creature names a fight has shown (AGT-166), kept for the whole fight: a name may come back. */
   private fightNamesSeen = new Set<string>();
 
   private fightNames(part: readonly Event[]): string[] {
-    if (this.table.fightNarrations.length === 0) this.fightNamesSeen.clear();
     for (const event of part) for (const name of Object.values(eventNames(event, this.table.names))) this.fightNamesSeen.add(name);
     return [...this.fightNamesSeen, ...this.table.names.all];
   }
@@ -1924,6 +1924,12 @@ export class TableLoop {
     }
     const cut = pc ? events.findIndex((e) => e.kind === "turn_end" && e.actor === pc) : -1;
     const parts = cut >= 0 ? [events.slice(0, cut + 1), events.slice(cut + 1)] : [events];
+    // A fight's first narrated turn starts its record of words and names (AGT-166).
+    if (!this.table.fightOpen) {
+      this.table.fightOpen = true;
+      this.table.fightNarrations = [];
+      this.fightNamesSeen.clear();
+    }
     for (const part of parts) {
       if (!part.some((e) => !QUIET.has(e.kind))) continue;
       // The next turn's opening lines show after the narration of what came before them.
