@@ -5,7 +5,7 @@ title: "The app builds its own screen: the Screen module, green against the gold
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -21,4 +21,5 @@ Check: every checkpoint of every tape equal both ways on the ported keys, with S
 
 ## Status
 
-todo. Written 2026-12-04 after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design).
+done. Written 2026-12-04 after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design).
+Landed in nat20-app #17 (2026-12-04): every checkpoint of the five tapes equal both ways at table `0157c6b`, the Swift-only allowlist empty; `Feed` holds the `hello.seq` mark (a refused `hello` shows at once) and stops on a fault; `Words.generated.swift` carries plural forms, closed sets and missing values (this repo's `words.json`, CON-42); SwiftLint rules `screen_pure_imports` and `screen_no_world`; the weekly `goldens-drift` job (needs the `TABLE_READ_TOKEN` secret, Stas sets it). Not yet ported: `placed`, a roll's sentence, which CON-29 (PR 5) brings. Goldens move to `main` in nat20-app #19.
