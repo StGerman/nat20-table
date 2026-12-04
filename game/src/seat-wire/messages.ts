@@ -36,7 +36,7 @@ const PlayerIntentSchema = z.discriminatedUnion("kind", [
 export const PageMessageSchema = z.discriminatedUnion("type", [
   /** The answer to the open ask with this id. */
   z.strictObject({ type: z.literal("intent"), id: z.string(), intent: PlayerIntentSchema }),
-  /** After a reload or a dropped socket: every event after `seq` again, then the open ask. `seq` 0 is the whole run. */
+  /** After a reload or a dropped socket: every event after `seq` again, with each ask and `unnarrated` in its place, then what stands now. `seq` 0 is the whole run. */
   z.strictObject({ type: z.literal("resume"), seq: z.int().min(0) }),
   /** A command with no ask open (design §4.2): the table stops between decisions. */
   z.strictObject({ type: z.literal("command"), name: z.enum(["quit"]) }),
@@ -51,6 +51,8 @@ export const HostMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("hello"),
     wire: z.int(),
     hash: z.string(),
+    /** The table's last event `seq` when this window connected (CON-42): the window has caught up once it has drawn this one. */
+    seq: z.int().min(0).optional(),
     run: z.string(),
     language: z.enum(["en", "ru"]),
     handle: z.string(),

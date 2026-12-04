@@ -15,6 +15,7 @@ import type { Language } from "../agents/language.ts";
 import type { SeatNames } from "../table/seat-lines.ts";
 import type { HumanPrompt, PlayerIntent, Seat, SuggestUpdate, TableEvent } from "../table/types.ts";
 import { UI_WORDS } from "../table/words.ts";
+import { SeatLog } from "./seat-log.ts";
 import { SeatRecord } from "./seat-record.ts";
 import { CLOSE_REPLACED, HostMessageSchema, PageMessageSchema, WIRE_HASH, WIRE_VERSION, type HostMessage } from "./schema.ts";
 
@@ -68,15 +69,14 @@ export class WebSeat implements Seat {
   private readonly options: WebSeatOptions;
   private readonly drawn: SeatRecord;
   private readonly file: string;
-  private readonly events: Array<{ seq: number; event: TableEvent }> = [];
+  /** What a resume sends again (CON-42): every event, ask and `unnarrated` in place, then what stands now. */
+  private readonly log = new SeatLog();
   private open: OpenAsk | undefined;
   private asks = 0;
   private server: WebSocketServer | undefined;
   /** The socket server for upgrades a shared listener hands over (`upgrade`), made on the first. */
   private attached: WebSocketServer | undefined;
   private client: WebSocket | undefined;
-  /** The state of the optional seat methods, sent again on resume. */
-  private last: { busy?: string; preview?: string; answering?: boolean; suggest?: HostMessage } = {};
   /** The table's own busy line, kept under an overlay. */
   private tableBusy: string | undefined;
   /** A line over it (`overlay`), if any. */
@@ -164,8 +164,7 @@ export class WebSeat implements Seat {
   // --- Seat -------------------------------------------------------------------------------------
 
   show(event: TableEvent): void {
-    const seq = this.events.length + 1;
-    this.events.push({ seq, event });
+    const seq = this.log.event(event);
     appendFileSync(this.file, JSON.stringify({ seq, seat: this.handle, event }) + "\n");
     this.drawn.show(event);
     this.send({ type: "event", seq, event });
@@ -176,7 +175,6 @@ export class WebSeat implements Seat {
     this.drawn.ask(prompt);
     if (this.quitting) return Promise.resolve({ kind: "command", name: "quit" });
     const id = `a${++this.asks}`;
-    this.last.suggest = undefined;
     return new Promise((resolve) => {
       this.open = { id, prompt, resolve };
       this.emit({ type: "ask", id, prompt });
@@ -198,12 +196,10 @@ export class WebSeat implements Seat {
   }
 
   private showBusy(on: string | undefined): void {
-    this.last.busy = on;
     this.emit({ type: "busy", ...(on !== undefined ? { on } : {}) });
   }
 
   preview(text: string | undefined): void {
-    this.last.preview = text;
     this.emit({ type: "preview", ...(text !== undefined ? { text } : {}) });
   }
 
@@ -213,14 +209,12 @@ export class WebSeat implements Seat {
   }
 
   answering(on: boolean): void {
-    this.last.answering = on;
     this.drawn.answering(on);
     this.emit({ type: "answering", on });
   }
 
   suggest(update: SuggestUpdate): void {
     const message: HostMessage = update.kind === "rows" ? { type: "suggest", state: "rows", rows: update.rows } : { type: "suggest", state: update.kind };
-    this.last.suggest = message;
     this.emit(message);
   }
 
@@ -232,6 +226,7 @@ export class WebSeat implements Seat {
     this.quitting = true;
     const open = this.open;
     this.open = undefined;
+    this.log.closed();
     this.busy(UI_WORDS[this.options.language ?? "en"].stoppingFor(why));
     open?.resolve({ kind: "command", name: "quit" });
   }
@@ -249,7 +244,7 @@ export class WebSeat implements Seat {
       setTimeout(() => before.terminate(), 1000).unref();
     }
     this.client = ws;
-    this.send({ type: "hello", wire: WIRE_VERSION, hash: WIRE_HASH, run: this.options.run, language: this.options.language ?? "en", handle: this.handle, title: this.options.title ?? "", ...(this.options.party ? { names: Object.fromEntries(this.options.party.map((h) => [h, this.drawn.named(h)])) } : {}) });
+    this.send({ type: "hello", wire: WIRE_VERSION, hash: WIRE_HASH, seq: this.log.seq, run: this.options.run, language: this.options.language ?? "en", handle: this.handle, title: this.options.title ?? "", ...(this.options.party ? { names: Object.fromEntries(this.options.party.map((h) => [h, this.drawn.named(h)])) } : {}) });
     // A window that was replaced may still deliver a frame before it closes: only the current one is heard.
     ws.on("message", (data) => {
       if (this.client === ws) this.received(String(data));
@@ -277,17 +272,13 @@ export class WebSeat implements Seat {
     const m = message.data;
     switch (m.type) {
       case "resume":
-        for (const e of this.events) if (e.seq > m.seq) this.send({ type: "event", seq: e.seq, event: e.event });
-        if (this.last.busy !== undefined) this.send({ type: "busy", on: this.last.busy });
-        if (this.last.preview !== undefined) this.send({ type: "preview", text: this.last.preview });
-        if (this.last.answering) this.send({ type: "answering", on: true });
-        if (this.open) this.send({ type: "ask", id: this.open.id, prompt: this.open.prompt });
-        if (this.open && this.last.suggest) this.send(this.last.suggest);
+        for (const message of this.log.resume(m.seq)) this.send(message);
         return;
       case "intent": {
         const open = this.open;
         if (!open || open.id !== m.id) return this.send({ type: "refused", why: `no open ask ${m.id}` });
         this.open = undefined;
+        this.log.closed();
         open.resolve(m.intent as PlayerIntent);
         return;
       }
@@ -296,6 +287,7 @@ export class WebSeat implements Seat {
         // An open ask ends as Ctrl+C on the host does: the loop reads quit there.
         const open = this.open;
         this.open = undefined;
+        this.log.closed();
         if (open) open.resolve({ kind: "command", name: "quit" });
         else this.quitting = true;
         return;
@@ -305,6 +297,7 @@ export class WebSeat implements Seat {
 
   /** Writes a message other than an event to `seat-wire.jsonl` before it is sent, so the audit scans everything the window saw. */
   private emit(message: HostMessage): void {
+    this.log.message(message);
     appendFileSync(this.file, JSON.stringify({ seat: this.handle, message }) + "\n");
     this.send(message);
   }
