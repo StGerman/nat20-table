@@ -292,3 +292,132 @@ fn wendford_meets_the_party_with_the_card_its_yard_wrote() {
     assert!(pile(&["yard_to_the_end"]).is_empty());
     assert!(pile(&[]).is_empty());
 }
+
+/// The deed sets one way through a card choice's effects can write: a branch (`success`,
+/// `failure`, any list of effects under an effect) is one way or the other, never both.
+fn paths(effects: &Value) -> Vec<BTreeSet<String>> {
+    let mut out = vec![BTreeSet::new()];
+    for effect in effects.as_array().into_iter().flatten() {
+        let mut own = BTreeSet::new();
+        if effect["do"] == "remember"
+            && let Some(deed) = effect["deed"].as_str()
+        {
+            own.insert(deed.to_owned());
+        }
+        let branches: Vec<Vec<BTreeSet<String>>> = effect
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, v)| v.is_array())
+            .map(|(_, v)| paths(v))
+            .collect();
+        let ways: Vec<BTreeSet<String>> = if branches.is_empty() {
+            vec![own]
+        } else {
+            branches
+                .into_iter()
+                .flatten()
+                .map(|p| p.union(&own).cloned().collect())
+                .collect()
+        };
+        out = out
+            .iter()
+            .flat_map(|done| ways.iter().map(move |w| done.union(w).cloned().collect()))
+            .collect();
+    }
+    out
+}
+
+/// Decision 0104's `pack check` rules that need the packs: every company line's deed is written
+/// on its world, and the company lines over one note wait on deeds one card's choices, one
+/// encounter's end or one check writes one at a time, so at most one of them can stand.
+#[test]
+fn every_margin_line_waits_on_a_deed_one_choice_writes() {
+    // The shipped worlds: the test world `test_notes` borrows the test pack's yard for its fixture.
+    for world in dirs(&repo().join("worlds")) {
+        let file = world.join("margin-notes.json");
+        if !file.exists() {
+            continue;
+        }
+        let margin: nat20_world::MarginFile = read(&file);
+        margin
+            .validate(&read(&world.join("map.json")))
+            .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        let (all, elsewhere) = on_world(&world);
+        let mut written = all.deeds_written();
+        written.extend(elsewhere);
+        let mut siblings: std::collections::BTreeMap<&str, BTreeSet<&str>> = Default::default();
+        for note in &margin.notes {
+            let Some(deed) = &note.when else { continue };
+            assert!(
+                written.contains(deed),
+                "{}: {} waits on {deed}, which nothing writes",
+                world.display(),
+                note.id
+            );
+            if let Some(over) = &note.over {
+                siblings.entry(over).or_default().insert(deed);
+            }
+        }
+        // Each writer is the ways through one card, one scene encounter's `on_end` (the first
+        // rule that holds writes, no other) or one scenario check (success or failure).
+        let packs_here: Vec<PathBuf> = packs()
+            .into_iter()
+            .filter(|p| pack_map(p).as_deref() == world.file_name().unwrap().to_str())
+            .collect();
+        let mut writers: Vec<Vec<BTreeSet<String>>> = std::iter::once(&world)
+            .chain(&packs_here)
+            .flat_map(|dir| files(&dir.join("deck")))
+            .flat_map(|p| {
+                read::<Value>(&p)["cards"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .map(|card| {
+                card["choices"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|c| paths(&c["effects"]))
+                    .collect()
+            })
+            .collect();
+        for path in packs_here.iter().flat_map(|p| files(&p.join("scenes"))) {
+            let scene: SceneFile = read(&path);
+            for encounter in &scene.encounters {
+                writers.push(
+                    encounter
+                        .on_end
+                        .iter()
+                        .map(|r| BTreeSet::from([r.remember.clone()]))
+                        .collect(),
+                );
+            }
+            for check in &scene.checks {
+                let deeds = |list: &[Consequence]| -> BTreeSet<String> {
+                    list.iter()
+                        .filter_map(|c| match c {
+                            Consequence::Remember { deed } => Some(deed.clone()),
+                            _ => None,
+                        })
+                        .collect()
+                };
+                writers.push(vec![deeds(&check.on_success), deeds(&check.on_failure)]);
+            }
+        }
+        for (over, deeds) in siblings.iter().filter(|(_, d)| d.len() > 1) {
+            let one_card = writers.iter().any(|ways| {
+                deeds.iter().all(|d| ways.iter().any(|w| w.contains(*d)))
+                    && ways
+                        .iter()
+                        .all(|w| deeds.iter().filter(|d| w.contains(**d)).count() <= 1)
+            });
+            assert!(
+                one_card,
+                "{}: the lines over {over} wait on {deeds:?}, which no one card or scene writes one at a time",
+                world.display()
+            );
+        }
+    }
+}

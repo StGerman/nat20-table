@@ -1627,6 +1627,11 @@ impl Session {
                 reach: c.reach(),
                 trip: c.trip(),
             }),
+            notes: match (&self.campaign, &self.site) {
+                (Some(c), _) => c.notes(),
+                (None, Some(site)) => site.notes(),
+                (None, None) => Vec::new(),
+            },
         };
         projection::state(viewer, full).ok_or_else(|| {
             error(
