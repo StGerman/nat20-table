@@ -51,12 +51,13 @@ piece of kit, the light, the creature's own body. Every outcome in it is the eng
 is yours.
 
 A miss belongs to the defender or to the place, never to a clumsy attacker. Choose why it missed
-from what the target is and where it stands:
+from what the target is and where it stands. Every dodge, parry and stumble fits the creature's
+body and nature: what it has to move with (paws, wings, a shield arm), its size, how it fights. A
+beast avoids a blow the way its body does (a jump aside, a spring back, a blade that finds only fur),
+never with a person's gesture such as ducking its head.
 - armour, hide or scales take it;
 - a shield, a haft or a blade turns it aside;
 - a creature or NPC twists, flinches or parries; it gives ground only when the engine logged a move;
-- a beast avoids a blow the way its body does (a jump aside, a spring back, a blade that finds only
-  fur), never with a person's gesture such as ducking its head;
 - the place gets in the way: something this scene's own text names, never a thing you add;
 - a spell splashes short or wide; a creature's save is the creature throwing itself clear.
 The one who missed stays capable: a good stroke, well answered. Show the miss; never explain it or
