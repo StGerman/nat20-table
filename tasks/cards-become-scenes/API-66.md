@@ -13,8 +13,7 @@ Found by Copilot on table #603 (API-65) and left open there. A place's roster pe
 
 Done means:
 - `place_creature` with the `npc` of a living roster person of the campaign's world stands that person as the roster holds them (monster, Hit Points, goods, name), marks them met, and the world writes back how they leave, as for one who arrived by API-48. Protocol §4.10 says so; a fixture shows it.
-- A person who already stands in the scene is refused a second placement.
-- The table's opening guard (MAP-45) counts a `here` person the engine stood by itself as standing.
+- A person who already stands in the scene is refused a second placement by the engine too (the table already places nothing for one, and its opening guard counts them as standing: MAP-45).
 
 Check: a fixture on the test world: a wounded roster person placed by the Narrator stands with the roster's Hit Points, is among the known people after, and leaves with what the scene did to them: test, no model.
 
