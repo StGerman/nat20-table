@@ -17,7 +17,7 @@ import { packOfRun, readRunRecord } from "./record.ts";
 import { audit, timingLines } from "./run.ts";
 import { UPLOAD_SETUP, uploadRun, uploadTarget } from "./upload.ts";
 import { AUDIT_JSON, writeVerdict } from "./verdict.ts";
-import { seatReplay } from "./exit.ts";
+import { seatReplay } from "./seat-replay.ts";
 
 const [stage, dir] = process.argv.slice(2);
 if (stage === "upload") {

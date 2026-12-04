@@ -5,7 +5,7 @@
 // its failure; a fight's are its `on_end` rules. A death deed (`killed_<npc>`) is no alternative to
 // them, so it is never a source here and stays a marker until something writes a counterpart.
 //
-// The verdict's `m13-carried` row asks it whether a card read an outcome of an earlier contract.
+// Dina's carried-card question (`check/carried.ts`) asks it whether a card read an outcome of an earlier contract.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { worldDir } from "../pack/campaign.ts";
