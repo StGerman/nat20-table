@@ -41,7 +41,7 @@ const DM_LONG_WAKES: DmWake[] = ["scene_open", "table_turn", "summary", "suggest
  * table; a `remember` in a later response is what a stop gives up (see the tool).
  * Not `road` or `pick` (not measured yet), nor `scene_open`, which may go on with tools.
  */
-const DM_STOP_ON: Partial<Record<DmWake, readonly string[]>> = {
+export const DM_STOP_ON: Partial<Record<DmWake, readonly string[]>> = {
   narrate: ["narrate"],
   combat_over: ["narrate"],
   card: ["narrate"],
