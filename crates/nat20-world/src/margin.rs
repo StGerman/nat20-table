@@ -165,6 +165,23 @@ impl MarginFile {
                     n.id
                 ));
             }
+            if stack
+                .iter()
+                .filter(|m| m.drawing)
+                .enumerate()
+                .any(|(i, a)| {
+                    stack
+                        .iter()
+                        .filter(|m| m.drawing)
+                        .skip(i + 1)
+                        .any(|b| b.hand == a.hand)
+                })
+            {
+                return err(format!(
+                    "note {} stands in a stack with two drawings in one hand",
+                    n.id
+                ));
+            }
             if stack.len() > STACK_CAP {
                 return err(format!(
                     "note {} stands in a stack deeper than {STACK_CAP}",
@@ -328,6 +345,10 @@ mod tests {
         refuse(
             r#"{"notes":[{"id":"a","hand":"stranger","sheet":"area","show":"nowhere","en":["x"],"ru":["x"]}]}"#,
             "no place",
+        );
+        refuse(
+            r#"{"notes":[{"id":"a","hand":"stranger","sheet":"area","show":"always","drawing":true,"en":[],"ru":[]},{"id":"b","hand":"stranger","sheet":"area","show":"always","drawing":true,"over":"a","en":[],"ru":[]}]}"#,
+            "two drawings in one hand",
         );
         refuse(
             r#"{"notes":[{"id":"a","hand":"company","sheet":"area","when":"d","over":"z","en":["x"],"ru":["x"]}]}"#,

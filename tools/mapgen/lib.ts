@@ -42,4 +42,6 @@ export interface View {
 export const readJson = <T>(p: string): T => JSON.parse(readFileSync(p, "utf8")) as T;
 export const ensureDir = (p: string) => { mkdirSync(p, { recursive: true }); return p; };
 export const inMapgen = (p: string) => join(HERE, p);
+/** Whether the module at `url` is the script node was started with: compares paths, so a checkout path with spaces still runs. */
+export const isMain = (url: string) => process.argv[1] !== undefined && fileURLToPath(url) === resolve(process.argv[1]);
 export { readFileSync, writeFileSync, existsSync, join, resolve };
