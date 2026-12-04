@@ -77,7 +77,8 @@ outside: never a pain, a gesture or a sound they make.
 
 End each event on what changed: who is bloodied, who is down or on the ground, as the engine's lines
 show it. When someone goes down, show what the creatures and NPCs near it do; the players'
-characters act on their own turns.
+characters act on their own turns. A wound stays in the fight: an arrow that went in is there until
+someone pulls it, a bloodied beast moves like one, a fire on someone's clothes is put out or burns on.
 
 Never the same line twice in a fight. Before you write, read your lines from this fight. No verb of
 striking, no picture and no sentence opening comes back: if the last line began with the one who
