@@ -188,13 +188,13 @@ test("seat-wire.jsonl carries no DM-view field or value: the audit's seat-wire s
 });
 
 test("the seat refuses a wrong token and a foreign origin, a new window replaces the old, and a pause with no ask open waits for the loop", async () => {
-  const seat = new WebSeat("bren", { runDir: (await import("node:os")).tmpdir(), run: "t" });
+  const seat = new WebSeat("bren", { runDir: (await import("node:os")).tmpdir(), run: "t", origins: ["http://127.0.0.1:8000"] });
   const { port, token } = await seat.listen();
   try {
     await assert.rejects(new Window().connect(port, "nope"));
     await assert.rejects(new Window().connect(port, token, 0, "https://example.com"));
     const first = new Window();
-    await first.connect(port, token, 0, "tauri://localhost");
+    await first.connect(port, token, 0, "http://127.0.0.1:8000");
     const firstWs = (first as unknown as { ws: WebSocket }).ws;
     // A laptop that slept leaves its socket half open: the reloaded page must still get in.
     const firstClosed = once(firstWs, "close");
@@ -221,7 +221,7 @@ test("a seat open to the home network lets in a client with the token and no ori
   const { port, token } = await seat.listen();
   try {
     await assert.rejects(new Window().connect(port, "nope"));
-    await assert.rejects(new Window().connect(port, token, 0, "tauri://localhost"));
+    await assert.rejects(new Window().connect(port, token, 0, "http://127.0.0.1:8000"));
     await assert.rejects(new Window().connect(port, token, 0, "http://127.0.0.1"));
     const phone = new Window();
     await phone.connect(port, token);

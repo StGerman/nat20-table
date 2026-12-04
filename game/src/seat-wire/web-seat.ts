@@ -25,9 +25,6 @@ export const SEAT_WIRE_JSONL = "seat-wire.jsonl";
 /** The largest frame a window may send: a bigger one drops the window, not the table. */
 const MAX_PAYLOAD = 64 * 1024;
 
-/** The origins a window may connect from: the Tauri shell's page (design §3). A client with no origin is a local program, as in the tests. */
-export const SHELL_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
-
 export interface WebSeatOptions {
   /** The run folder: `seat-wire.jsonl` goes here. */
   runDir: string;
@@ -47,7 +44,7 @@ export interface WebSeatOptions {
   heard?: (frame: string) => void;
   /** The port to listen on; 0 (default) takes a free one. */
   port?: number;
-  /** Origins allowed besides none; default the shell's. */
+  /** Origins allowed besides none (a client with no origin is a local program, as in the tests); default none. */
   origins?: readonly string[];
   /**
    * The address to listen on; default 127.0.0.1, this machine only. `0.0.0.0` lets a phone on the
@@ -140,7 +137,7 @@ export class WebSeat implements Seat {
 
   /** The token and the origin a window must bring: no origin (a local program), or an allowed one. */
   private admits(req: IncomingMessage, origin: string): boolean {
-    const origins = this.options.origins ?? SHELL_ORIGINS;
+    const origins = this.options.origins ?? [];
     let token = "";
     try {
       token = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("token") ?? "";

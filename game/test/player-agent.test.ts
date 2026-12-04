@@ -1,9 +1,8 @@
-// The AI player on the Agent SDK (M6 step 9, TASKS.md AGT-5, AGT-6, AGT-21, CHR-5), checked without
+// The AI player on the table's Responses loop (M6 step 9, TASKS.md AGT-5, AGT-6, AGT-21, CHR-5), checked without
 // a model (spec §8): a stand-in session calls the player's tools the way a model would, against a
 // real seeded engine and the real loop. Needs `cargo build -p nat20-api-server`.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -609,29 +608,6 @@ test("a wake cancelled while its new session's sheet comes ends without a turn, 
     assert.deepEqual(sessions[0].turns.map((turn) => turn.purpose), ["declare"]);
   } finally {
     t.close();
-  }
-});
-
-test("the all-AI run command plays the yard with scripted players and writes its run folder", () => {
-  const out = mkdtempSync(path.join(tmpdir(), "ai-party-"));
-  try {
-    const cli = path.join(REPO, "game/src/play/ai-party.ts");
-    const run = spawnSync(
-      process.execPath,
-      ["--experimental-strip-types", "--no-warnings", cli, "--players", "scripted", "--seed", "23", "--no-audit", "--no-upload", "--out", out],
-      { encoding: "utf8" },
-    );
-    assert.equal(run.status, 0, run.stderr || run.stdout);
-    const [folder] = readdirSync(out);
-    assert.match(folder, /^ai-party-/);
-    for (const file of ["transcript.jsonl", "session-log.jsonl", "engine-log.jsonl", "inputs.jsonl", "usage.jsonl", "report.md"]) {
-      assert.ok(existsSync(path.join(out, folder, file)), `${file} is written`);
-    }
-    const report = readFileSync(path.join(out, folder, "report.md"), "utf8");
-    assert.match(report, /- Ended: the adventure is over/);
-    assert.match(report, /- Fights: Combat is over\. The party side wins\./);
-  } finally {
-    rmSync(out, { recursive: true, force: true });
   }
 });
 

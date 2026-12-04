@@ -1010,9 +1010,6 @@ export function suggestQuestion(prompt: HumanPrompt, handle: Handle, ui: UiWords
   return ui.suggestQuestion.other(name);
 }
 
-/** The input row's placeholder while the suggestions picker stands (§7.5). */
-export const SUGGEST_HINT = UI_WORDS.en.suggestHint;
-
 /**
  * The suggestions picker's rows (§7.5): the prompt's question, the three moves and "Your own…",
  * with the `❯` cursor, which needs no colour under NO_COLOR.
@@ -1058,9 +1055,6 @@ export function mouseIn(chunk: string): MouseReport[] {
   }
   return reports;
 }
-
-/** What the tiny frame says instead of the table (under 40 columns or 16 rows). */
-export const TOO_SMALL = UI_WORDS.en.tooSmall;
 
 /**
  * The screen: one full frame (AGT-69). The header; the story at the reading measure, pinned to its
