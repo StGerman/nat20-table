@@ -139,7 +139,7 @@ text UI ⇄ game loop ⇄ AI DM agent, AI player agents
 
 - Dependencies point down only. `nat20-api-contract` depends on serde, serde_json and schemars and nothing else. `nat20_core` depends on nothing of ours. Nothing depends on `game/`.
 - One engine process per game session. The core registry is a process-wide global.
-- The text UI reaches the game loop only through one boundary: player-facing events out, player intents in. The Glass Table page sits behind that boundary on the seat wire (decision 0090), inside a SwiftUI shell on the iPhone and the Mac that holds no game logic (decision 0093). A remote seat, a second human or a client in another language reopens the wire (protobuf + Connect or AG-UI; `docs/decisions/0016-client-contract-deferred.md`). No client ever talks to the engine.
+- The text UI reaches the game loop only through one boundary: player-facing events out, player intents in. The seat wire (decision 0090) carries that boundary to the Fine Print app (StGerman/nat20-app), a native SwiftUI table on the iPhone and the Mac that builds its own screen from the seat's events; the page here stays for the browser seat, frozen, as the oracle of the app's golden screens (decision 0113). A remote seat, a second human or a client in another language reopens the wire (protobuf + Connect or AG-UI; `docs/decisions/0016-client-contract-deferred.md`). No client ever talks to the engine.
 
 ## Rule 1: contract first
 
