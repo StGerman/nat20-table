@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
-import { daylightOf, pickPicture, readScenePictures } from "../src/pack/place-pick.ts";
+import type { State } from "@nat20-table/engine-client";
+import { daylightOf, factsOf, pickPicture, readScenePictures } from "../src/pack/place-pick.ts";
 import { readSkeleton } from "../src/pack/read.ts";
 import { REPO } from "../src/paths.ts";
 
@@ -49,6 +50,16 @@ test("the green after: Wenna saved and both standing, else the plain green or no
   assert.equal(pick(["wenna_saved"], ["osric_hale", "bertil_pell"]), "places/wend/green.jpg", "Wenna dead: the plain green");
   assert.equal(pick(["wenna_saved"], ["bertil_pell", "wenna_thorne"]), "places/wend/green-after.jpg", "the reeve dead: the green after draws only Bertil and Wenna");
   assert.equal(pick([], ["wenna_thorne"]), undefined, "the miller dead: no picture of him standing");
+});
+
+test("a deed the world remembers counts as held: the Snitt storeroom after his surrender, the green after Wenna is saved", () => {
+  // An encounter's on_end.remember writes a deed, which the DM view keeps in world.deeds, not in flags.
+  const dm = (flags: string[], deeds: string[], creatures: string[]) =>
+    ({ view: "dm", flags, creatures: creatures.map((handle) => ({ handle })), world: { clock: { watch: "morning" }, deeds: deeds.map((deed) => ({ deed, by: [], contract: 1, day: 1 })) } }) as unknown as Extract<State, { view: "dm" }>;
+  assert.deepEqual(factsOf(dm(["party_ambushes"], ["snitt_yielded"], ["snitt"])), { daylight: "day", flags: ["party_ambushes", "snitt_yielded"], present: ["snitt"] });
+  assert.equal(pickPicture(scenes.get("s4_captured_goblin")!, factsOf(dm([], ["snitt_yielded"], [])))?.art, "places/wend/storeroom-snitt.jpg");
+  assert.equal(pickPicture(scenes.get("s6_wrap_up")!, factsOf(dm([], ["wenna_saved"], ["osric_hale", "bertil_pell", "wenna_thorne"])))?.art, "places/wend/green-after.jpg");
+  assert.deepEqual(factsOf(undefined), { daylight: "day", flags: [], present: [] });
 });
 
 test("day and night from the watch; a run with no clock plays by day", () => {

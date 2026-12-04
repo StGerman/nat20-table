@@ -4,7 +4,7 @@
 // the party's facts, so a test with no model holds it.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import type { Watch } from "@nat20-table/engine-client";
+import type { State, Watch } from "@nat20-table/engine-client";
 import type { Adventure } from "./adventure.ts";
 import { readPlaceRecords, type PlaceRecord } from "./place-records.ts";
 import { packWorld } from "./read.ts";
@@ -45,6 +45,19 @@ export interface PickFacts {
  */
 export function daylightOf(watch: Watch | undefined): "day" | "night" {
   return watch === "night" || watch === "small_hours" ? "night" : "day";
+}
+
+/**
+ * The pick's facts from the DM's view of the loaded scene: a picture's `when` is held when it is a
+ * session flag or a deed the world remembers (an encounter's `on_end.remember`, such as
+ * `snitt_yielded`, is a deed, not a flag); the creatures in the scene; day or night from the clock.
+ */
+export function factsOf(state: Extract<State, { view: "dm" }> | undefined): PickFacts {
+  return {
+    daylight: daylightOf(state?.world?.clock.watch),
+    flags: [...(state?.flags ?? []), ...(state?.world?.deeds ?? []).map((d) => d.deed)],
+    present: state?.creatures.map((c) => c.handle) ?? [],
+  };
 }
 
 /** The first picture that fits, or none. */
