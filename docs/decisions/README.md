@@ -123,6 +123,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0111](0111-terminal-seat-removed.md) | The terminal seat (`--seat ink`) leaves the table; the human plays in the page only, and `SeatRecord` writes `seat.jsonl`; supersedes the terminal parts of 0054 and 0055 | Proposed | 2026-12-04 | Stas (thread, 2026-12-03); on merge |
 | [0112](0112-terra-bench-closed-prompt-stays.md) | The terra card bench closes as measured: no hedge in 108 narrations, the Narrator's prompt stays dm v1, scope row 4 of Sign in with ChatGPT reworded; what words can't fix is listed, not tasked | Proposed | 2026-12-04 | Stas (thread, 2026-12-04 07:07Z); on merge |
 | [0113](0113-native-table-display-rules-in-swift.md) | The native table builds its own screen in Swift from the seat's events; the page's reducer is the oracle for the port through golden screens, then frozen, and new screen features are Swift's only; supersedes 0093's shell over the page in part | Proposed | 2026-12-04 | Stas (thread, cards); on merge |
+| [0115](0115-a-scene-is-text-the-narrator-stands-it.md) | A scene is one text file and the Narrator stands it: it places the creatures and sends a fight's terms before Initiative, and the engine writes every deed; only the place, the people, the deeds and a drawn scene's draw and choices stay data; amends 0109 and 0035 | Proposed | 2026-12-04 | Stas (thread); on merge |
 
 ## Open questions to watch
 
