@@ -12,11 +12,12 @@ use nat20_api_contract::{
     ActionCost, ActionOption, Aim, Anchor, ApiError, AreaAim, AreaShape as WireAreaShape,
     CheckSpec, CheckTest, CheckView, CombatOverReason, ConcentrationEndReason, Condition,
     Consequence, Control, CreatureFull, DcSource, Encounter, EncounterView, EndCombatReason,
-    EndWhen, ErrorCode, ErrorHint, EventKind, Handle, Hazard, HealthBand, HelpSpec, HitDiceSpend,
-    HitPointsRegained, Mode, MoveTarget, OptionArea, OptionId, OptionVariant, Placement, PointFt,
-    PregenFile, ReactionOption, RejectReason, RollId, RosterCharacter, RosterChoice, ScenarioCheck,
-    SceneFile, Sheet, Side, Spawn, SpawnUnless, SpawnView, SpawnWhen, SurrenderCondition,
-    SurrenderTrigger, TargetCandidate, Targeting, TurnBudget, UnavailableOption, Visibility,
+    EndRule, EndWhen, ErrorCode, ErrorHint, EventKind, Handle, Hazard, HealthBand, HelpSpec,
+    HitDiceSpend, HitPointsRegained, Mode, MoveTarget, OptionArea, OptionId, OptionVariant,
+    Placement, PointFt, PregenFile, ReactionOption, RejectReason, RollId, RosterCharacter,
+    RosterChoice, ScenarioCheck, SceneFile, Sheet, Side, Spawn, SpawnUnless, SpawnView, SpawnWhen,
+    SurrenderCondition, SurrenderTrigger, TargetCandidate, Targeting, TurnBudget,
+    UnavailableOption, Visibility,
 };
 use nat20_core::hecs::{self, Entity};
 use nat20_core::parry3d::{na::Point3, query::PointQuery};
@@ -133,6 +134,19 @@ pub struct FightEnd {
     pub by: Vec<String>,
 }
 
+/// The terms the DM names for a `start_fight` (API-65): what a scene file's encounter holds.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FightTerms {
+    /// The side that rolls Initiative with Disadvantage.
+    pub surprised: Option<Side>,
+    /// When `end_combat{surrender}` is accepted.
+    pub surrender: Option<SurrenderCondition>,
+    /// Other early ends `end_combat` accepts.
+    pub end_reasons: Vec<EndCombatReason>,
+    /// What the world remembers at the fight's end.
+    pub on_end: Vec<EndRule>,
+}
+
 struct Scene {
     id: String,
     creatures: Vec<SceneCreature>,
@@ -146,6 +160,9 @@ struct Scene {
     /// Authored encounters started in this scene, so `start_fight` knows which still owe their
     /// `on_end` deed (API-57).
     fought: HashSet<String>,
+    /// Fights the DM started with `start_fight`: their `on_end` is read only once no hostile
+    /// creature stands in the scene (API-65).
+    own_fights: HashSet<String>,
     spawns: Vec<Spawn>,
     /// Spawns already placed in this scene; each is placed at most once.
     placed: BTreeSet<String>,
@@ -632,6 +649,7 @@ impl Game {
             encounters: scene.encounters.clone(),
             attempted: HashSet::new(),
             fought: HashSet::new(),
+            own_fights: HashSet::new(),
             spawns: scene.spawns.clone(),
             placed: BTreeSet::new(),
             pregens,
@@ -661,6 +679,7 @@ impl Game {
                 encounters: Vec::new(),
                 attempted: HashSet::new(),
                 fought: HashSet::new(),
+                own_fights: HashSet::new(),
                 spawns: Vec::new(),
                 placed: BTreeSet::new(),
                 pregens: HashMap::new(),
@@ -748,11 +767,25 @@ impl Game {
         if winner != Some(Side::Party) {
             return None;
         }
+        // The DM's own fight writes its deed only once no foe stands in the scene (API-65): a
+        // first skirmish with one of them is not the fight the rules are about.
+        let own = self.scene.own_fights.contains(&encounter.id);
+        if own
+            && self.scene.creatures.iter().any(|c| {
+                c.side == Side::Hostile && life_state_name(&self.engine, c.entity) == "normal"
+            })
+        {
+            return None;
+        }
         let yielded: Vec<String> = surrendered.iter().map(|e| self.handle_of(*e)).collect();
         let deed = encounter
             .on_end
             .iter()
             .find(|rule| match &rule.when {
+                // In the DM's own fight a rule that names nobody counts any surrender.
+                EndWhen::Surrender { yielded: counted } if own && counted.is_empty() => {
+                    !yielded.is_empty()
+                }
                 EndWhen::Surrender { yielded: counted } => {
                     counted.iter().any(|h| yielded.contains(&h.0))
                 }
@@ -2024,20 +2057,48 @@ impl Game {
     }
 
     /// `start_fight`: a fight among creatures present that no authored encounter fits (API-34).
-    /// It runs as a scene encounter `fight_<n>` with no surprise, no surrender condition and no
-    /// early end, added to the scene's encounters so the DM's view and `end_combat` treat it
-    /// like any other.
-    pub fn start_fight(&mut self, participants: &[Handle]) -> Result<(), ApiError> {
-        self.start_fight_surprised(participants, None)
+    /// It runs as a scene encounter `fight_<n>` under the terms the DM named (API-65), added to
+    /// the scene's encounters so the DM's view and `end_combat` treat it like any other.
+    pub fn start_fight(
+        &mut self,
+        participants: &[Handle],
+        terms: FightTerms,
+    ) -> Result<(), ApiError> {
+        if matches!(terms.surprised, Some(Side::Neutral)) {
+            return Err(error(
+                ErrorCode::BadRequest,
+                "Only the party or the hostile side can be surprised.",
+            ));
+        }
+        if !terms.on_end.is_empty() && !terms.end_reasons.is_empty() {
+            return Err(error(
+                ErrorCode::BadRequest,
+                "A fight that writes deeds (on_end) takes no end_reasons: a flight is a party win and would write the won deed.",
+            ));
+        }
+        self.start_fight_with(participants, terms)
     }
 
     /// `start_fight` with the `surprised` side rolling Initiative with Disadvantage (SRD 5.2.1,
-    /// Surprise): a card's fight whose monsters are caught unready (ENG-47). Only the server
-    /// starts one; the wire's `start_fight` has no surprise.
+    /// Surprise) and no other terms: a card's fight whose monsters are caught unready (ENG-47).
     pub fn start_fight_surprised(
         &mut self,
         participants: &[Handle],
         surprised: Option<Side>,
+    ) -> Result<(), ApiError> {
+        self.start_fight_with(
+            participants,
+            FightTerms {
+                surprised,
+                ..FightTerms::default()
+            },
+        )
+    }
+
+    fn start_fight_with(
+        &mut self,
+        participants: &[Handle],
+        terms: FightTerms,
     ) -> Result<(), ApiError> {
         if self.running_encounter().is_some() {
             return Err(error(ErrorCode::WrongMode, "Combat is already running."));
@@ -2110,18 +2171,25 @@ impl Game {
             })
             .expect("some number is free");
         let id = format!("fight_{n}");
-        self.turn_hostile(participants);
-        self.scene.encounters.push(Encounter {
+        let encounter = Encounter {
             id: id.clone(),
             participants: participants.to_vec(),
             surprise: None,
-            surrender: None,
-            end_reasons: Vec::new(),
-            on_end: Vec::new(),
-        });
-        let started = self.start_combat_surprised(&id, surprised);
+            surrender: terms.surrender,
+            end_reasons: terms.end_reasons,
+            on_end: terms.on_end,
+        };
+        // The terms pass the checks a scene file's encounter does, before anything changes.
+        if let Some(problem) = scene::encounter_terms_problem(&encounter, true) {
+            return Err(error(ErrorCode::BadRequest, problem));
+        }
+        self.turn_hostile(participants);
+        self.scene.encounters.push(encounter);
+        let started = self.start_combat_surprised(&id, terms.surprised);
         if started.is_err() {
             self.scene.encounters.pop();
+        } else {
+            self.scene.own_fights.insert(id);
         }
         started
     }

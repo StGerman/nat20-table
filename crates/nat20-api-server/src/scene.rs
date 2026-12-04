@@ -9,8 +9,8 @@ use std::{
 };
 
 use nat20_api_contract::{
-    ApiError, Consequence, EndCombatReason, EndWhen, ErrorCode, Placement, PointFt, SceneCreature,
-    SceneFile, Side, SurrenderTrigger,
+    ApiError, Consequence, Encounter, EndCombatReason, EndWhen, ErrorCode, Placement, PointFt,
+    SceneCreature, SceneFile, Side, SurrenderTrigger,
 };
 
 use crate::{
@@ -177,86 +177,104 @@ pub fn check(scene: &SceneFile) -> Result<(), ApiError> {
         if let Some(surprise) = &encounter.surprise {
             check_flag(&surprise.when_flag)?;
         }
-        if let Some(surrender) = &encounter.surrender {
-            if surrender.creatures.is_empty() || surrender.any_of.is_empty() {
-                return bad(format!(
-                    "Encounter {id}: a surrender condition needs creatures and at least one trigger."
+        if let Some(problem) = encounter_terms_problem(encounter, false) {
+            return bad(problem);
+        }
+    }
+    Ok(())
+}
+
+/// What is wrong with an encounter's surrender condition, `on_end` rules or early ends, if
+/// anything. A scene file's encounter fails its load on one (`bad_scene`); a `start_fight`'s
+/// terms fail the command (`bad_request`, API-65). There (`own`) a surrender rule may name no
+/// creature, and so count any surrender, and may stand without a surrender condition, where it
+/// never holds: the rules come from the scene's header and the condition from the DM.
+pub(crate) fn encounter_terms_problem(encounter: &Encounter, own: bool) -> Option<String> {
+    let id = &encounter.id;
+    if let Some(surrender) = &encounter.surrender {
+        if surrender.creatures.is_empty() || surrender.any_of.is_empty() {
+            return Some(format!(
+                "Encounter {id}: a surrender condition needs creatures and at least one trigger."
+            ));
+        }
+        for handle in &surrender.creatures {
+            if !encounter.participants.contains(handle) {
+                return Some(format!(
+                    "Encounter {id}: {} can surrender but is not a participant.",
+                    handle.0
                 ));
             }
-            for handle in &surrender.creatures {
-                if !encounter.participants.contains(handle) {
-                    return bad(format!(
-                        "Encounter {id}: {} can surrender but is not a participant.",
+        }
+        for trigger in &surrender.any_of {
+            match trigger {
+                SurrenderTrigger::HpFractionAtMost { fraction }
+                    if !(*fraction > 0.0 && *fraction < 1.0) =>
+                {
+                    return Some(format!(
+                        "Encounter {id}: hp_fraction_at_most must be above 0 and below 1, not {fraction}."
+                    ));
+                }
+                SurrenderTrigger::LeaderDown { handle }
+                    if !surrender.creatures.contains(handle) =>
+                {
+                    return Some(format!(
+                        "Encounter {id}: the leader {} is not one of the creatures that surrender.",
+                        handle.0
+                    ));
+                }
+                _ => {}
+            }
+        }
+    }
+    // What the fight's end writes (API-57): each deed once, and a surrender rule only where
+    // the fight can end in surrender, counting creatures that can surrender.
+    let mut deeds = HashSet::new();
+    for rule in &encounter.on_end {
+        if let Err(e) = check_deed(&rule.remember) {
+            return Some(e.message);
+        }
+        if !deeds.insert(rule.remember.as_str()) {
+            return Some(format!(
+                "Encounter {id}'s on_end names the deed {} twice.",
+                rule.remember
+            ));
+        }
+        if let EndWhen::Surrender { yielded } = &rule.when {
+            let Some(surrender) = &encounter.surrender else {
+                if own {
+                    continue;
+                }
+                return Some(format!(
+                    "Encounter {id}'s on_end has a surrender rule, but the fight declares no surrender condition."
+                ));
+            };
+            if yielded.is_empty() && !own {
+                return Some(format!(
+                    "Encounter {id}'s on_end surrender rule names no creature."
+                ));
+            }
+            for handle in yielded {
+                if !surrender.creatures.contains(handle) {
+                    return Some(format!(
+                        "Encounter {id}'s on_end counts {} yielding, which is not one of the creatures that surrender.",
                         handle.0
                     ));
                 }
             }
-            for trigger in &surrender.any_of {
-                match trigger {
-                    SurrenderTrigger::HpFractionAtMost { fraction }
-                        if !(*fraction > 0.0 && *fraction < 1.0) =>
-                    {
-                        return bad(format!(
-                            "Encounter {id}: hp_fraction_at_most must be above 0 and below 1, not {fraction}."
-                        ));
-                    }
-                    SurrenderTrigger::LeaderDown { handle }
-                        if !surrender.creatures.contains(handle) =>
-                    {
-                        return bad(format!(
-                            "Encounter {id}: the leader {} is not one of the creatures that surrender.",
-                            handle.0
-                        ));
-                    }
-                    _ => {}
-                }
-            }
-        }
-        // What the fight's end writes (API-57): each deed once, and a surrender rule only where
-        // the fight can end in surrender, counting creatures that can surrender.
-        let mut deeds = HashSet::new();
-        for rule in &encounter.on_end {
-            check_deed(&rule.remember)?;
-            if !deeds.insert(rule.remember.as_str()) {
-                return bad(format!(
-                    "Encounter {id}'s on_end names the deed {} twice.",
-                    rule.remember
-                ));
-            }
-            if let EndWhen::Surrender { yielded } = &rule.when {
-                let Some(surrender) = &encounter.surrender else {
-                    return bad(format!(
-                        "Encounter {id}'s on_end has a surrender rule, but the fight declares no surrender condition."
-                    ));
-                };
-                if yielded.is_empty() {
-                    return bad(format!(
-                        "Encounter {id}'s on_end surrender rule names no creature."
-                    ));
-                }
-                for handle in yielded {
-                    if !surrender.creatures.contains(handle) {
-                        return bad(format!(
-                            "Encounter {id}'s on_end counts {} yielding, which is not one of the creatures that surrender.",
-                            handle.0
-                        ));
-                    }
-                }
-            }
-        }
-        let mut reasons = HashSet::new();
-        for reason in &encounter.end_reasons {
-            if *reason == EndCombatReason::Surrender {
-                return bad(format!(
-                    "Encounter {id} lists surrender in end_reasons; declare a surrender condition instead."
-                ));
-            }
-            if !reasons.insert(format!("{reason:?}")) {
-                return bad(format!("Encounter {id} lists an end reason twice."));
-            }
         }
     }
-    Ok(())
+    let mut reasons = HashSet::new();
+    for reason in &encounter.end_reasons {
+        if *reason == EndCombatReason::Surrender {
+            return Some(format!(
+                "Encounter {id} lists surrender in end_reasons; declare a surrender condition instead."
+            ));
+        }
+        if !reasons.insert(format!("{reason:?}")) {
+            return Some(format!("Encounter {id} lists an end reason twice."));
+        }
+    }
+    None
 }
 
 /// Where a creature goes, in feet. The scene has been checked, so an anchor always exists.
@@ -336,7 +354,7 @@ fn check_deed(deed: &str) -> Result<(), ApiError> {
     }
 }
 
-fn is_snake_case(s: &str) -> bool {
+pub(crate) fn is_snake_case(s: &str) -> bool {
     !s.is_empty()
         && s.chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
@@ -545,6 +563,29 @@ mod tests {
             {"when": {"kind": "won"}, "remember": "fought_to_the_end"}
         ]);
         check_value(scene).unwrap();
+    }
+
+    /// A surrender rule that names nobody, or stands with no surrender condition, fails a scene
+    /// file and passes as a `start_fight`'s terms (API-65).
+    #[test]
+    fn a_fights_own_terms_may_leave_the_yielded_out() {
+        let mut scene = base();
+        scene["encounters"][0]["on_end"] = serde_json::json!([
+            {"when": {"kind": "surrender"}, "remember": "grak_yielded"},
+            {"when": {"kind": "won"}, "remember": "fought_to_the_end"}
+        ]);
+        let message = check_value(scene.clone()).unwrap_err();
+        assert!(message.contains("names no creature"), "{message}");
+        let mut encounter: Encounter =
+            serde_json::from_value(scene["encounters"][0].clone()).unwrap();
+        assert_eq!(encounter_terms_problem(&encounter, true), None);
+        encounter.surrender = None;
+        assert!(
+            encounter_terms_problem(&encounter, false)
+                .unwrap()
+                .contains("declares no surrender condition")
+        );
+        assert_eq!(encounter_terms_problem(&encounter, true), None);
     }
 
     /// Each broken scene is refused with a sentence naming what is wrong.
