@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { listenTable } from "../src/play/listener.ts";
+import { ArtGate } from "../src/seat-wire/art.ts";
 import { WebSeat } from "../src/seat-wire/web-seat.ts";
 import type { TableEvent } from "../src/table/types.ts";
 
@@ -60,4 +61,10 @@ test("/art serves what the seat was told of, to the seat's token in a header, an
   } finally {
     await listener.close();
   }
+});
+
+test("the English seat names a placed creature's kind only as its name (situationOf), and that still gives its face", () => {
+  const gate = new ArtGate();
+  gate.see({ ...yard, place: undefined, situation: { ...(yard as { situation: object }).situation, creatures: [{ handle: "grey_1", name: "Grey wolf", side: "hostile", health: "unhurt", conditions: [], distance_ft: 10, in_reach: false }] } } as unknown as TableEvent);
+  assert.ok(gate.has("portraits/wolf.jpg"), "«Grey wolf» gives the wolf's face");
 });
