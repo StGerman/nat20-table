@@ -11,7 +11,7 @@
 
 Since then Stas made the party map's first client native SwiftUI (decision 0106, 2026-12-03) and, on 2026-12-04, the whole table: Story, Who's where, Map and People as native screens (nat20-app #13, product spec nat20-app #14, system design nat20-app #15). A native table needs the page's display rules to run somewhere: other creatures' engine lines held until the Narrator tells them, nobody dead before the story says so, the player's own roll on the stage first, rolls placed inside sentences, the dock, the lens, label placement and the sheet. Today they are `game/src/page/reduce.ts` (618 lines), `chrome.ts` (267), `labels.ts` (108) and rules inside `app.ts`.
 
-The seat wire (decision 0090) stays v1. The table on the Mac still runs the loop and the engine and composes every model call; the phone carries the calls (decision 0105, variant 4a).
+This record changes no message of the seat wire (decision 0090): the app speaks the run's messages as the page does, at `WIRE_VERSION` 1 as the code has it today. The lobby messages planned as seat wire v2 (decision 0100, CON-32) are neither added nor removed here. The table on the Mac still runs the loop and the engine and composes every model call; the phone carries the calls (decision 0105, variant 4a).
 
 ## Options
 
@@ -37,7 +37,7 @@ C. Stas chose the phone over the table on 2026-12-04, and then Swift first over 
 ## Consequences
 
 - **What 0093 loses:** the shell over the page, the rule that Swift holds no game logic and builds no intent, and the test that enforced it. The app builds the screen from the seat's events and builds the intents from the player's taps.
-- **What 0093 keeps:** SwiftUI on the iPhone and the Mac, iOS 26 and macOS 26 as the floor, the seat wire v1 unchanged, the phone as a window and not the game, and the home-network guard on the seat.
+- **What 0093 keeps:** SwiftUI on the iPhone and the Mac, iOS 26 and macOS 26 as the floor, the seat wire's messages unchanged, the phone as a window and not the game, and the home-network guard on the seat.
 - **Goldens.** A table script replays recorded seat traffic (`seat-wire.jsonl` plus the page's own actions) through the page's reducer and writes the screens; nat20-app's `Screen` must match them on every key they hold. A table PR that changes something the page already shows regenerates them (nat20-app #15 §6).
 - **The page is frozen.** `page/reduce.ts`, `page/chrome.ts` and the pure module they gain take no new feature; fixes for the browser seat are still allowed. A new screen feature is a `table:` PR that sends the data and records a tape, then an `app:` PR that builds it.
 - **The WebView leaves the app** in nat20-app's PR 4, after Stas plays CON-37 (the 4a exit) on today's app. There is no switch between the WebView and the native table.
