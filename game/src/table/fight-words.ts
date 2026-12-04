@@ -5,13 +5,22 @@
 
 /** Word stems a fight may say any number of times: grammar, not pictures. */
 const PLAIN = new Set([
-  "котор", "своей", "своим", "своего", "твоег", "твоей", "твоим", "друго", "этого", "через", "рядом", "снова",
-  "тепер", "после", "перед", "между", "тольк",
-  "where", "their", "there", "which", "other", "again", "still", "while", "about",
+  "котор", "своей", "своим", "своег", "твоег", "твоей", "твоим", "друго", "этого", "через", "рядом", "снова",
+  "тепер", "после", "перед", "между", "тольк", "когда", "сквоз", "будто", "словн", "вмест", "прямо",
+  "этот", "была", "было", "были", "свой", "твой", "тебя", "себя", "него", "нему", "даже", "лишь", "уже",
+  "where", "their", "there", "which", "other", "again", "still", "while", "about", "throu", "under",
+  "befor", "acros", "towar", "with", "from", "into", "that", "this", "then", "they", "have", "over",
+  "what", "when", "your", "onto", "upon", "them", "were", "back",
 ]);
 
-/** A word's stem: its first five letters, so «кровь», «кровью» and «крови» count as one. */
+/** A word's stem: its first five letters, so «кровь», «кровью» and «крови» count as one. A word of four letters («рана», "dead") is its own stem. */
 const STEM = 5;
+const SHORTEST = 4;
+
+/** Two stems are one word when their first four letters agree: «крыса» and «крысу», «волк» and «волка». */
+function sameWord(stem: string, name: string): boolean {
+  return name.length < SHORTEST ? stem === name : stem.slice(0, SHORTEST) === name.slice(0, SHORTEST);
+}
 
 /**
  * The words that came back across a fight's narration lines (at least two lines each), most
@@ -20,17 +29,20 @@ const STEM = 5;
  * such as «волк», which keeps its word by the voice part's one-thing-one-name rule).
  */
 export function repeatedWords(lines: readonly string[], names: readonly string[] = [], limit = 15): string[] {
-  // A name's word, cut to the stem, so «волк» also covers «волка», «волку».
+  // A name's words, so «волк» also covers «волка», «волку».
   const named = names.flatMap((n) => n.match(/\p{L}+/gu) ?? []).filter((w) => w.length >= 3).map((w) => w.toLowerCase().slice(0, STEM));
   const seen = new Map<string, { word: string; lines: number; lower: boolean }>();
   for (const line of lines) {
     const inLine = new Set<string>();
-    for (const word of line.match(/\p{L}+/gu) ?? []) {
-      if (word.length < STEM) continue;
+    for (const found of line.matchAll(/\p{L}+/gu)) {
+      const word = found[0];
+      if (word.length < SHORTEST) continue;
       const stem = word.toLowerCase().slice(0, STEM);
-      if (PLAIN.has(stem) || named.some((n) => stem.startsWith(n))) continue;
+      if (PLAIN.has(stem) || named.some((n) => sameWord(stem, n))) continue;
       const entry = seen.get(stem) ?? { word: word.toLowerCase(), lines: 0, lower: false };
-      if (word[0] === word[0].toLowerCase()) entry.lower = true;
+      // A capital that opens a sentence says nothing about a name: «Клинок …» three times is a repeated opening.
+      const opens = /(^|[.!?…:«"]\s*)$/u.test(line.slice(0, found.index));
+      if (opens || word[0] === word[0].toLowerCase()) entry.lower = true;
       if (!inLine.has(stem)) entry.lines += 1;
       inLine.add(stem);
       seen.set(stem, entry);

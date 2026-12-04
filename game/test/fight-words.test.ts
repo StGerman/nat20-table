@@ -15,5 +15,8 @@ test("a fight's repeated words are counted by stem across lines, names and gramm
   assert.ok(!repeatedWords(lines).includes("рядом"), "grammar may return");
   assert.deepEqual(repeatedWords(["Волк рычит, волк рычит."]), [], "a word twice in one line is one line");
   assert.deepEqual(usedWordsLine(["Первая строка."]), []);
+  assert.deepEqual(repeatedWords(["Клинок Брена входит в бок.", "Клинок гоблина скользит."], ["Брен", "гоблин 1"]), ["клинок"], "an opening word counts, names don't");
+  assert.deepEqual(repeatedWords(["Крыса вцепляется в сапог.", "Торва отшвыривает крысу."], ["крыса 1", "Торва"]), [], "a five-letter name covers its forms");
+  assert.deepEqual(repeatedWords(["Неглубокая рана на плече.", "Рана на руке."]).sort(), ["рана"], "a four-letter word counts");
   assert.match(usedWordsLine(lines)[0], /^Words your lines in this fight have already used more than once: .*замертво/);
 });
