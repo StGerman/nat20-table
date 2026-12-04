@@ -133,7 +133,7 @@ test("a resume from every seq replays exactly what follows it, and the open ask 
     for (let from = 0; from <= all.length; from++) {
       const late = new Window();
       await late.connect(port, seat.token, from);
-      await waitFor(() => late.events().length === all.length - from || from === all.length);
+      await waitFor(() => late.messages[0]?.type === "hello" && late.events().length === all.length - from);
       assert.deepEqual(late.events(), all.slice(from), `resume from ${from}`);
       const hello = late.messages[0];
       assert.equal(hello?.type === "hello" ? hello.seq : undefined, all.length, "hello says the table's last seq (CON-42)");

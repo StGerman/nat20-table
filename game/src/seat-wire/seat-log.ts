@@ -15,8 +15,8 @@ type Entry = { seq: number; event: TableEvent } | { at: number; message: Placed 
 export class SeatLog {
   private readonly entries: Entry[] = [];
   private events = 0;
-  /** The open ask's id, while it is open. */
-  private open: string | undefined;
+  /** The open ask, while it is open. */
+  private open: Placed | undefined;
   private last: { busy?: string; preview?: string; answering?: boolean; suggest?: HostMessage } = {};
 
   /** The last event's number: 0 before the first. */
@@ -35,7 +35,7 @@ export class SeatLog {
   message(message: HostMessage): void {
     switch (message.type) {
       case "ask":
-        this.open = message.id;
+        this.open = message;
         this.last.suggest = undefined;
         this.entries.push({ at: this.events, message });
         return;
@@ -68,7 +68,8 @@ export class SeatLog {
    * What a window that has every event up to `seq` is sent again: each later event, and each `ask`
    * and `unnarrated` sent since that event, in place; then what stands now. An `ask` or an
    * `unnarrated` sent right after event `seq` comes again, since the window may have lost it: the
-   * reducer takes either twice as once.
+   * reducer takes either twice as once. The open ask comes again even when it was sent before
+   * `seq`: events sent while it stands open (a reaction's words) must not leave it behind.
    */
   resume(seq: number): HostMessage[] {
     const out: HostMessage[] = [];
@@ -77,6 +78,7 @@ export class SeatLog {
         if (e.seq > seq) out.push({ type: "event", seq: e.seq, event: e.event as unknown as Extract<HostMessage, { type: "event" }>["event"] });
       } else if (e.at >= seq) out.push(e.message);
     }
+    if (this.open && !out.includes(this.open)) out.push(this.open);
     if (this.last.busy !== undefined) out.push({ type: "busy", on: this.last.busy });
     if (this.last.preview !== undefined) out.push({ type: "preview", text: this.last.preview });
     if (this.last.answering) out.push({ type: "answering", on: true });

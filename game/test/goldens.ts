@@ -20,7 +20,8 @@ import { EMPTY, type PageView } from "../src/page/reduce.ts";
 import { screenOf } from "../src/page/screen.ts";
 import { canonical, step, withActions, type TapeLine } from "../src/page/tape.ts";
 import { WIRE_HASH, WIRE_VERSION } from "../src/seat-wire/schema.ts";
-import { SEAT_WORDS, UI_WORDS } from "../src/table/words.ts";
+import type { LifeState } from "@nat20-table/engine-client";
+import { CONDITION_NAMES_RU, SEAT_WORDS, UI_WORDS } from "../src/table/words.ts";
 import { PEOPLE_WORDS } from "../src/ui/people.ts";
 import { helloOf, TAPES, tapeLines } from "./tapes.ts";
 
@@ -46,34 +47,72 @@ function firstChange<T>(before: readonly T[], now: readonly T[]): number {
   return i;
 }
 
-/** A word function as a template: `{0}`, `{1}` stand for its arguments. One whose words depend on the value is written as each value the screen gives it. */
-function template(fn: (...args: never[]) => unknown): unknown {
-  const marks = Array.from({ length: fn.length }, (_, i) => `{${i}}`);
-  const once = (fn as (...a: string[]) => unknown)(...marks);
-  const again = (fn as (...a: string[]) => unknown)(...marks.map((m) => `<${m}>`));
-  if (typeof once === "string" && typeof again === "string" && again === marks.reduce((s, m) => s.split(m).join(`<${m}>`), once)) return { template: once };
-  // The words depend on the number (a plural): written out for 0 to 20, as many as a screen counts.
-  return { by: Object.fromEntries(Array.from({ length: 21 }, (_, n) => [n, (fn as (...a: number[]) => unknown)(...marks.map(() => n))])) };
+/** The values a word function takes from a closed set (an engine enum), written out one by one. */
+export const DOMAINS: Record<string, readonly string[]> = {
+  "ui.panel.condition": Object.keys(CONDITION_NAMES_RU) satisfies string[],
+  "ui.panel.life": ["conscious", "unconscious", "stable", "dead"] satisfies LifeState[],
+};
+
+/** A value that writes itself as its mark (`{0}`) and counts as `n`: a word function shows where it puts it and what it does with the number. */
+function probe(index: number, n: number): unknown {
+  return { toString: () => `{${index}}`, valueOf: () => n };
 }
 
-function words(value: unknown): unknown {
-  if (typeof value === "function") return template(value as (...args: never[]) => unknown);
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, words(v)]));
+/** Which plural form a number takes: Russian one/few/many, English one/many. */
+export function pluralForm(language: "en" | "ru", n: number): "one" | "few" | "many" {
+  if (language === "en") return n === 1 ? "one" : "many";
+  const ten = n % 10;
+  const hundred = n % 100;
+  return ten === 1 && hundred !== 11 ? "one" : ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14) ? "few" : "many";
+}
+
+/**
+ * A word function as data the app fills: `{template}` with `{0}`, `{1}` for its values; `{plural:
+ * {arg, one, few, many}}` where the words depend on a number (each form a template); `{by}` for a
+ * value from a closed set; `none` the words when the value is missing.
+ */
+function wordOf(fn: (...args: unknown[]) => unknown, at: string, language: "en" | "ru"): unknown {
+  const domain = DOMAINS[at];
+  if (domain) return { by: Object.fromEntries(domain.map((v) => [v, fn(v)])) };
+  // A function that gives a value back as it came (`who ?? …`) gives the probe: its words are its mark.
+  const call = (arg: number, n: number) => {
+    const w = fn(...Array.from({ length: fn.length }, (_, i) => probe(i, i === arg ? n : 5)));
+    return w && typeof w === "object" ? String(w) : w;
+  };
+  const once = call(-1, 5);
+  if (typeof once !== "string") throw new Error(`words.json: ${at} gives no words for a value`);
+  const none = fn.length === 1 ? fn(undefined) : undefined;
+  const out: Record<string, unknown> = typeof none === "string" && none !== once.split("{0}").join("undefined") ? { none } : {};
+  for (let arg = 0; arg < fn.length; arg++) {
+    const at21 = [0, 1, 2, 5, 11, 12, 21, 22, 25, 101].map((n) => [n, call(arg, n)] as const);
+    if (at21.every(([, w]) => w === once)) continue;
+    const forms = { one: call(arg, 1), few: call(arg, 2), many: call(arg, 5) };
+    for (const [n, w] of at21) if (w !== forms[pluralForm(language, n)]) throw new Error(`words.json: ${at} at ${n} is not its ${pluralForm(language, n)} form`);
+    return { ...out, plural: { arg, ...forms } };
+  }
+  return { ...out, template: once };
+}
+
+function words(value: unknown, language: "en" | "ru", at: string): unknown {
+  if (typeof value === "function") return wordOf(value as (...args: unknown[]) => unknown, at, language);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, words(v, language, at ? `${at}.${k}` : k)]));
   return value;
 }
 
-/** The words the reducer and the screen module read: the dock's and the lens's labels, and the seat's titles the reducer knows a sheet, an overlay or a refusal by. `tablePlays` is `page.waiting` with nobody named, which its template cannot say. */
-function wordsJson(): unknown {
-  const of = (language: "en" | "ru") => {
-    const ui = UI_WORDS[language];
-    const seat = SEAT_WORDS[language];
-    return {
-      ui: { page: ui.page, panel: ui.panel, yes: ui.yes, no: ui.no, tablePlays: ui.page.waiting(undefined) },
-      seat: { sheet: seat.sheet, where: seat.where, log: seat.log, usage: seat.usage, options: seat.options, notAccepted: seat.notAccepted, yourTurn: seat.yourTurn },
-      people: { title: PEOPLE_WORDS[language].title },
-    };
+/** The words the reducer and the screen module read: the dock's and the lens's labels, and the seat's titles the reducer knows a sheet, an overlay or a refusal by. */
+export function wordSources(language: "en" | "ru") {
+  const ui = UI_WORDS[language];
+  const seat = SEAT_WORDS[language];
+  return {
+    // `panel.feet` pads a column for the terminal, which is gone (decision 0111): no screen draws it.
+    ui: { page: ui.page, panel: { ...ui.panel, feet: undefined }, yes: ui.yes, no: ui.no },
+    seat: { sheet: seat.sheet, where: seat.where, log: seat.log, usage: seat.usage, options: seat.options, notAccepted: seat.notAccepted, yourTurn: seat.yourTurn },
+    people: { title: PEOPLE_WORDS[language].title },
   };
-  return words({ en: of("en"), ru: of("ru") });
+}
+
+function wordsJson(): unknown {
+  return { en: words(wordSources("en"), "en", ""), ru: words(wordSources("ru"), "ru", "") };
 }
 
 /** Every golden file, by name, as it should be on disk. */

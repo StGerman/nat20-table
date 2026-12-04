@@ -1,9 +1,11 @@
 // Resume is lossless (CON-42; nat20-app system design §5.2): on every recorded tape, the screen a
 // window rebuilds from `resume {seq: 0}`, and from a resume cut at each checkpoint, equals the one
-// it built live. No engine, no model.
+// it built live, and the ask still open comes again after events sent while it stands. No engine,
+// no model.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EMPTY, type PageView } from "../src/page/reduce.ts";
+import { SeatLog } from "../src/seat-wire/seat-log.ts";
 import { canonical, logOf, resumed, step, withActions } from "../src/page/tape.ts";
 import { TAPES, helloOf, tapeLines } from "./tapes.ts";
 
@@ -32,3 +34,14 @@ for (const tape of TAPES) {
     assert.equal(logOf(lines).seq, live.seq, "hello's seq is the last event's");
   });
 }
+
+test("resume: the open ask comes again to a window that has events sent after it", () => {
+  const log = new SeatLog();
+  log.event({ kind: "narration", text: "The goblin raises its blade." } as never);
+  const ask = { type: "ask", id: "a1", prompt: { kind: "reaction" } } as never;
+  log.message(ask);
+  log.event({ kind: "narration", text: "Torva shouts a warning." } as never);
+  assert.ok(log.resume(2).includes(ask), "the ask sent before seq 2 and still open");
+  log.closed();
+  assert.ok(!log.resume(2).includes(ask), "an answered ask does not come again");
+});
