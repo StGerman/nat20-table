@@ -46,3 +46,16 @@ test("every piece has its file in both themes, and the bases stay under 450 KB",
         assert.ok(existsSync(path.join(SHEETS, "pieces", lang, theme, `${p.id}.webp`)), `${lang}/${theme}/${p.id}.webp is missing`);
   }
 });
+
+test("a road held off the bare bases leads to a place the party starts without, and gets its own piece (0106)", () => {
+  const map = JSON.parse(readFileSync(path.join(REPO, "worlds/wend/map.json"), "utf8")) as { places: Array<{ id: string; discovered?: boolean }> };
+  const unknown = new Set(map.places.filter((p) => !p.discovered).map((p) => p.id));
+  const views = JSON.parse(readFileSync(path.join(REPO, "tools/mapgen/views.json"), "utf8")) as Record<string, { hiddenRoads?: Record<string, string> }>;
+  const layout = JSON.parse(readFileSync(path.join(REPO, "worlds/wend/sheets/layout.json"), "utf8")) as { sheets: Record<string, { pieces: Record<string, Array<{ id: string }>> }> };
+  for (const [view, sheet] of [["wend-region", "region"], ["wendford-area-turned", "area"]] as const) {
+    for (const place of Object.values(views[view]!.hiddenRoads ?? {})) {
+      assert.ok(unknown.has(place), `${view}: the road held off the base leads to ${place}, which the party starts knowing`);
+      assert.ok(layout.sheets[sheet]!.pieces.en!.some((p) => p.id === `${sheet}.road.${place}`), `${sheet}: no road piece to ${place}`);
+    }
+  }
+});
