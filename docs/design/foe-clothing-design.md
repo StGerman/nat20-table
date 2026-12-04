@@ -18,7 +18,7 @@ A fight with several creatures of one kind gives the table nothing to tell them 
 3. Clothing is an item: do it.
 4. The Narrator gets what a foe has now.
 5. A look as its own field on a creature: no. Pockets from the Trinkets table: not now.
-6. The Narrator dresses the foes, by the scene's recommendations. A scene stays simple to write: text only. The Narrator's work is to tell the scene and fit the scene to the situation and the situation to the scene.
+6. The Narrator dresses the foes, by the scene's recommendations; where the scene gives none, in whatever makes sense for the scene. A scene stays simple to write: text only. The Narrator's work is to tell the scene and fit the scene to the situation and the situation to the scene.
 
 ## 3. The design
 
@@ -30,7 +30,7 @@ For the Mill yard the line would be the band's rule Stas gave for the pictures o
 
 > The Nettle Tooth goblins each wear one cheap, worn piece of sportswear over their leather: a zip track top, a shell-suit jacket, a grey hoodie with slits cut for the ears, a puffer vest, a cap worn backwards, a terry bucket hat. No two the same.
 
-The wording is his to change; it lands only with his yes (decision 2 above). A scene with no such line dresses nobody.
+The wording is his to change; it lands only with his yes (decision 2 above). A scene with no such line leaves it to the Narrator: it dresses a foe in whatever makes sense for the scene (Stas, 2026-12-04), from the scene's own text and place, in a clothing slot only.
 
 ### 3.2 The Narrator dresses a foe once, through the engine
 
@@ -42,7 +42,7 @@ A new DM command, `dress{handle, slot, name}`:
 
 The engine makes a worn piece with that name in that slot: no effect, no weight, no value. It refuses a taken slot, a party member and a fight's dead (`rejected`). It logs `dressed{handle, slot, name}`. Nothing is rolled (Rule 4 untouched). AC, attacks and the stat block do not change, so the fight's balance does not.
 
-The Narrator calls it before it first names a foe the scene's line covers, one piece a foe, so that two of a kind in one scene differ.
+The Narrator calls it before it first names a nameless foe, one piece a foe, so that two of a kind in one scene differ.
 
 ### 3.3 One name everywhere
 
@@ -54,7 +54,7 @@ At a fight's start, and in each narrate wake of a fight, the table adds one line
 
 ### 3.5 The prompt
 
-The `# fights` paragraph of table #597 ("as the scene's text gives it, never a thing you add") becomes: a foe is told apart by what its kit line gives; a foe with no mark gets one piece with `dress`, from the scene's own line, before it is first named; with no such line, none. Mark or place only when it first shows, after it moves, or when two could be confused; a place is never a name.
+The `# fights` paragraph of table #597 ("as the scene's text gives it, never a thing you add") becomes: a foe is told apart by what its kit line gives; a foe with no mark gets one piece with `dress` before it is first named: from the scene's own line where there is one, otherwise whatever makes sense for the scene. Mark or place only when it first shows, after it moves, or when two could be confused; a place is never a name.
 
 ## 4. Rules this touches
 
@@ -100,4 +100,5 @@ AGT-166 closes when PR 3's live fight shows no place used as a name and Vera's r
 
 1. May a worn piece be taken from a fallen foe with `loot`? Recommended: yes. It costs nothing and makes the piece real; a player may end up owning a goblin's hoodie.
 2. Is the yard's line in §3.1 the wording you want?
-3. May the Narrator dress a foe in a scene whose text has no line for it? Recommended: no.
+
+Answered (2026-12-04): with no line in the scene's text, the Narrator dresses a foe in whatever makes sense for the scene.

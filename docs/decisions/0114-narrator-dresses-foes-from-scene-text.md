@@ -33,7 +33,7 @@ A. The scene says in words what its nameless creatures wear; the Narrator puts o
 
 - Amends 0035's clause on what a creature carries: coin and goods stay authored; a worn piece with no effect and no value is the Narrator's to give, by the scene's text.
 - Contract: `dress`, `dressed` (additive, Rule 1). Design and PR list: `docs/design/foe-clothing-design.md`.
-- Nobody but the scene's text decides what a pool holds; a scene with no line dresses nobody.
+- Where the scene's text names a pool, the pieces come from it; where it names none, the Narrator dresses a foe in whatever makes sense for the scene (Stas, 2026-12-04). Either way: a clothing slot, no effect, no value.
 
 ## Revisit when
 
