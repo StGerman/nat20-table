@@ -1,6 +1,6 @@
 # 0093. The client's shell is SwiftUI over the same page, on the iPhone and the Mac
 
-- **Status:** Proposed
+- **Status:** Proposed; the shell over the page and its rule that Swift holds no game logic superseded in part by [0113](0113-native-table-display-rules-in-swift.md) on its acceptance
 - **Date:** 2026-11-22
 - **Decided by:** Stas, project chat: 2026-11-22 21:16Z («let's use SwiftUI for iOS»), and 23:12Z («spike прошел успешно и мы готовы к билду на SwiftUI») after running the spike on his Mac; the Mac on the same shell, his card in the thread, 23:35Z. The hybrid shape (a shell over the page, not a native rewrite) is Claude's proposal in `docs/design/swiftui-shell-design.md`; accepted on merge
 
