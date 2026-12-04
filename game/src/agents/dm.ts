@@ -578,7 +578,9 @@ export class ModelDm implements DmAgent {
       ),
       seatTool(
         "short_rest",
-        "A Short Rest for these characters; each may spend Hit Point Dice.",
+        human
+          ? `A Short Rest for these characters; each may spend Hit Point Dice. Never ask about the dice: if ${human} is hurt, ask in the story whether they take a breather and bind their wounds; on a yes, spend the dice each hurt character needs, no more than they have.`
+          : "A Short Rest for these characters; each may spend Hit Point Dice. Spend the dice each hurt character needs, no more than they have.",
         {
           participants: z.array(handle),
           hit_dice: z.array(z.object({ handle, count: z.number().int().positive() })).optional(),
