@@ -14,7 +14,7 @@
 //   without it, saved places are reused, so nothing moves between states.
 //   --signs: over the plain-signs sheet (working.ts --signs), with its own layout file; writes -working-notes-signs.
 //   Writes out/<view>-working-notes[-signs][-all][-deeds]-<lang>-k<k>.png. NOTES=<file> reads another notes file.
-import { launch, readJson, readFileSync, writeFileSync, existsSync, join, HERE, OUT, type View } from "./lib.ts";
+import { launch, readJson, readFileSync, writeFileSync, existsSync, join, HERE, OUT, isMain, type View } from "./lib.ts";
 
 const WORLD = join(HERE, "..", "..", "worlds", "wend");
 import { frame, heightAt, projectPoint, readNpy, MAP, type HeightFn } from "./project.ts";
@@ -349,7 +349,7 @@ export async function marginNotes(view: string, k = 0.043, all = false, lang: "e
   return { file: sheetFile, base, blocks: groups.map((g: any) => g.items ? g.items.map((i: any) => i.id).join(" > ") : "drawn: " + g.id) };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2), all = args.includes("--all");
   const opt = (name: string) => args.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
   const lang = (opt("lang") ?? "en") as "en" | "ru", deeds = opt("deeds")?.split(",").filter(Boolean) ?? [], freeze = args.includes("--freeze"), signs = args.includes("--signs");

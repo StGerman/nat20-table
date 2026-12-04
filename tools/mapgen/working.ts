@@ -8,7 +8,7 @@
 //    at the right edge and the grid runs on alone (Zoya, map round item 6); place glyphs upright at their feet.
 // Usage: node --experimental-strip-types working.ts <view> [k] [--all] [--signs]   (--all: every glyph, as if all discovered;
 //   --signs: plain surveyor's signs (glyphs.ts signSvg) instead of the sketch glyphs, written as -working-signs)
-import { launch, readJson, readFileSync, writeFileSync, join, HERE, OUT, ensureDir, inMapgen, type View } from "./lib.ts";
+import { launch, readJson, readFileSync, writeFileSync, join, HERE, OUT, ensureDir, inMapgen, isMain, type View } from "./lib.ts";
 import { glyphSvg, signSvg } from "./glyphs.ts";
 import { DEFAULTS, MAP, frame, heightAt, projectPoint, readNpy, renderProjection, rowFns, type HeightFn } from "./project.ts";
 
@@ -214,7 +214,7 @@ export async function workingCopy(name: string, k = 0.043, all = false, signs = 
   return { png, pieces };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2), all = args.includes("--all"), signs = args.includes("--signs");
   const [name = "wendford-area-turned", k] = args.filter(a => !a.startsWith("--"));
   console.log((await workingCopy(name, k ? Number(k) : undefined, all, signs)).png);

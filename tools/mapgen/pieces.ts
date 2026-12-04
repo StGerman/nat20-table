@@ -5,7 +5,7 @@
 // Writes worlds/wend/sheets/{area,region}-{light,dark}.webp, pieces/<lang>/<theme>/<id>.webp and layout.json.
 // Usage: npm run map:pieces   (about two minutes; PAGE_CHROMIUM names another Chromium build). Commit its output.
 import { mkdirSync, rmSync } from "node:fs";
-import { launch, readJson, readFileSync, writeFileSync, join, HERE } from "./lib.ts";
+import { launch, readJson, readFileSync, writeFileSync, join, HERE, isMain } from "./lib.ts";
 import { workingCopy } from "./working.ts";
 import { marginNotes, type NotePiece } from "./notes.ts";
 import { wordsHash } from "./words.ts";
@@ -102,7 +102,7 @@ async function bake() {
   return layout;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const layout = await bake();
   for (const [s, x] of Object.entries<any>(layout.sheets)) console.log(s, x.size, Object.entries<any>(x.pieces).map(([l, p]) => `${l}: ${p.length} pieces`).join(", "));
 }
