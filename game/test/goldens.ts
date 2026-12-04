@@ -119,7 +119,10 @@ function wordsJson(): unknown {
 export function goldens(): Map<string, string> {
   const files = new Map<string, string>();
   for (const tape of TAPES) {
-    const lines = withActions(tapeLines(tape));
+    // Replayed as written, keys sorted: a client whose objects keep no key order (Swift's) reads the
+    // same tape the same way, so a screen that follows an object's order (the yard's creatures, the
+    // sheet's mark) is the same on both.
+    const lines = withActions(tapeLines(tape)).map((l): TapeLine => JSON.parse(canonical(l)));
     const hello = helloOf(tape, lines);
     const tapeFile: TapeLine[] = [{ message: hello }, ...lines];
     files.set(`${tape.name}.tape.jsonl`, tapeFile.map((l) => canonical(l)).join("\n") + "\n");
