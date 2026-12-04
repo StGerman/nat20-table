@@ -1638,6 +1638,24 @@ test("narrations wait for the next talk round out of combat, and a fight drops t
   }
 });
 
+test("the party map's told-through mark moves only with a narration the human's seat hears (MAP-40)", async () => {
+  const t = await testTable({ seed: 27 });
+  try {
+    t.table.observe(await t.engine.request("dm", { cmd: "load_scene", scene_id: "m5_s3_yard" }));
+    await t.table.narrate("The yard is quiet.");
+    const heard = t.table.narratedToHuman;
+    assert.ok(heard >= 0);
+    t.table.observe(await t.engine.request("dm", { cmd: "load_scene", scene_id: "m5_s3_yard" }));
+    await t.table.narrate("Ilsa, you hear a door.", "ilsa");
+    assert.ok(t.table.narratedTo > heard, "the DM's own mark moves");
+    assert.equal(t.table.narratedToHuman, heard, "a line to Ilsa alone tells the human nothing");
+    await t.table.narrate("Bren, the door creaks.", "bren");
+    assert.equal(t.table.narratedToHuman, t.table.narratedTo);
+  } finally {
+    t.close();
+  }
+});
+
 test("every raised hand has the floor in its round, and the next round turns the seat order by one (decision 0049)", async () => {
   const say = (line: string) => async (tools: Parameters<NonNullable<ScriptedPlayerPolicy["declare"]>>[0]) => void (await tools.say(line));
   const t = await testTable({

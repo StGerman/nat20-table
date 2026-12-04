@@ -358,7 +358,7 @@ export class TableLoop {
   private readonly pictures: ReadonlyMap<string, ScenePictures> | undefined;
   private readonly mapSource: MapSource | undefined;
   /** The map last sent to the human's seat, and what it was built at (MAP-40). */
-  private mapSent: { map: SeatMap; key: string } | undefined;
+  private mapSent: { map: SeatMap; key: string; known: string[]; here?: string } | undefined;
   /** Each deed this session wrote, at the seq of its `deed_remembered` event (MAP-40: told once narrated past). */
   private readonly deedSeqs = new Map<string, number>();
   /** Each opened scene's place with its record and the picture picked (AGT-159): one object, so the seat's place stays the same one. */
@@ -2481,10 +2481,17 @@ export class TableLoop {
    */
   private async mapChanged(player: Extract<State, { view: "player" }> | undefined, scene: string): Promise<{ map?: SeatMap }> {
     if (!this.mapSource || !player) return {};
-    const told = this.table.narratedTo;
-    const known = new Set<string>([...(player.world?.places.map((p) => p.id) ?? []), ...[...this.placeShown.keys()].flatMap((s) => this.pictures?.get(s)?.in ?? [])]);
+    const told = this.table.narratedToHuman;
     const at = player.world?.at;
-    const here = this.pictures?.get(scene)?.in ?? (at?.kind === "at" ? at.place : undefined);
+    // A scene held behind a road card is not reached yet (AGT-100): the mark stays where the last
+    // opening left it, and the place the party arrived at waits for its own opening.
+    const held = this.openLater?.sceneId === scene;
+    const arriving = held ? [this.pictures?.get(scene)?.in, at?.kind === "at" ? at.place : undefined] : [];
+    const before = new Set(this.mapSent?.known ?? []);
+    const known = new Set<string>(
+      [...(player.world?.places.map((p) => p.id) ?? []), ...[...this.placeShown.keys()].flatMap((s) => this.pictures?.get(s)?.in ?? [])].filter((p) => before.has(p) || !arriving.includes(p)),
+    );
+    const here = held ? this.mapSent?.here : (this.pictures?.get(scene)?.in ?? (at?.kind === "at" ? at.place : undefined));
     const key = `${told}|${[...known].sort().join(",")}|${here ?? ""}`;
     if (this.mapSent?.key === key) return {};
     const r = await this.table.engine.request("dm", { cmd: "get_state" });
@@ -2495,7 +2502,7 @@ export class TableLoop {
       this.mapSent?.map,
     );
     const changed = !sameMap(this.mapSent?.map, map);
-    this.mapSent = { map, key };
+    this.mapSent = { map, key, known: [...known], ...(here ? { here } : {}) };
     return changed ? { map } : {};
   }
 
@@ -2505,6 +2512,8 @@ export class TableLoop {
    * The picture stays the one picked as the scene opened.
    */
   private placeNow(scene: string, player: Extract<State, { view: "player" }> | undefined): SeatPlace | undefined {
+    // A scene held behind a road card shows no place yet, not even its last visit's (AGT-100).
+    if (this.openLater?.sceneId === scene) return undefined;
     const place = this.placeShown.get(scene);
     const pictures = this.pictures?.get(scene);
     const watch = player?.world?.clock.watch;
