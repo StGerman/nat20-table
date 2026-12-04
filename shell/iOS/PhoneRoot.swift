@@ -106,11 +106,6 @@ struct ContentScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        // The table's own pause: the other players wait until it is lifted.
-                        Button(shell.chrome?.dock.form == "paused" ? shell.words.goOn : shell.words.pause) {
-                            shell.pause()
-                        }
-                        .accessibilityIdentifier("menu-pause")
                         // A live table goes on without the phone, so leaving it is asked about;
                         // a recording is only closed.
                         Button(shell.words.leave, role: .destructive) {
