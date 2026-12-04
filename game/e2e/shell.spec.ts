@@ -204,7 +204,7 @@ test("«Где все» says what is not drawn yet by its own name: the place's 
   await page.setViewportSize({ width: 676, height: 912 });
   // The green: everyone here has a face, and the place's plan is not drawn.
   await open("green.seat-wire.jsonl", 2);
-  await expect(page.locator('[data-missing="plan"]')).toHaveText("Нет плана места: the_silent_mill/green");
+  await expect(page.locator('[data-missing="plan"]')).toHaveText("Нет плана места: wend/wendford_green");
   await expect(page.locator('[data-missing="faces"]')).toHaveCount(0);
   await expect(page.locator(".lens .who.noface")).toHaveCount(0);
   await expect(page.locator('.lens .who[data-handle="osric_hale"] image')).toHaveCount(1);
