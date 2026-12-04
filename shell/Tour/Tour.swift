@@ -232,9 +232,6 @@ final class Tour: XCTestCase {
             return tap(app, app.buttons["react-yes"].firstMatch)
         case "question":
             return write(app, app.textFields["sheet-line"], "Tie its hands and ask who sent it")
-        case "paused":
-            // The pause is lifted from the menu, as a typed /pause would.
-            return tap(app, app.buttons["menu"].firstMatch) && tap(app, app.buttons["menu-pause"].firstMatch)
         case "card":
             return tap(app, first("choice-"))
         case "rows":

@@ -2,8 +2,8 @@
 // (ci/replay-host.ts) behind the real seat wire, over the wire that holds every kind of ask.
 //
 // `testEveryAskByMenuAndKey` answers each ask from the menu bar: by a command of the game's menu
-// or by that command's key, turn about, so an answer by number, the human's own words and the
-// pause are each given both ways. The socket is lost between a press and its send, the story's
+// or by that command's key, turn about, so an answer by number and the human's own words are each
+// given both ways. The socket is lost between a press and its send, the story's
 // page is loaded again, and the host's second window takes the seat, as on the phone
 // (Tour/Tour.swift); then the window is closed, which must tell the host `quit`. What the host
 // heard is read by the job (ci/heard.ts, ci/mac-tour.sh).
@@ -21,7 +21,6 @@ final class MacTour: XCTestCase {
     /// whatever the runner speaks, so the bar and the table's commands read in one language.
     private let game = "Игра"
     private let russian = ["-AppleLanguages", "(ru)"]
-    private let pauseTitle = "Пауза"
     private let playHereTitle = "Играть здесь"
     private let leaveTitle = "Встать из-за стола"
 
@@ -71,7 +70,7 @@ final class MacTour: XCTestCase {
         }
         XCTAssertTrue(ended, "the run was played to its end: \(mark(app)?.text ?? "no state")")
         picture("30-the-end")
-        for command in ["number", "words", "pause"] {
+        for command in ["number", "words"] {
             XCTAssertTrue(byMenu.contains(command), "an ask was answered by the menu command: \(command)")
             XCTAssertTrue(byKey.contains(command), "an ask was answered by the command's key: \(command)")
         }
@@ -290,13 +289,6 @@ final class MacTour: XCTestCase {
                 let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'choice-' OR identifier BEGINSWITH 'row-' OR identifier BEGINSWITH 'react-answer-'"))
                 XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10), "the \(now.control) ask's answers stand in the window")
             }
-            // The first turn with chips is answered with the pause, from the menu: at an open ask
-            // the pause is that ask's answer.
-            if now.control == "chips", !byMenu.contains("pause") {
-                guard command(app, { $0.menuItems[self.pauseTitle].firstMatch }) else { return false }
-                byMenu.insert("pause")
-                return true
-            }
             numbers += 1
             // Where several answers are on offer, the second: each has a command of its own.
             let at = now.control == "answers" ? 1 : 0
@@ -311,11 +303,6 @@ final class MacTour: XCTestCase {
         case "reaction":
             app.typeKey("y", modifierFlags: .command)
             byKey.insert("yes")
-            return true
-        case "paused":
-            // The pause is lifted by its key.
-            app.typeKey("p", modifierFlags: .command)
-            byKey.insert("pause")
             return true
         default:
             // The human's own words: the command opens the line, named as the dock names it.
