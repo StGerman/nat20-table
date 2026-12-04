@@ -67,8 +67,6 @@ export function placeholder(view: PageView, words: UiWords): string {
   switch (dock.form) {
     case "waiting":
       return words.page.waiting(dock.on);
-    case "paused":
-      return words.panel.paused;
     case "answer":
       return words.page.answer;
     case "input":

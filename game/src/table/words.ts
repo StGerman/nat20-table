@@ -62,11 +62,6 @@ interface TableWords {
   noOptions: string;
   log: string;
   usage: string;
-  paused: string;
-  pausedStatus: string;
-  resumed: string;
-  pausedOnly: string;
-  pausedWait: string;
   suggestOn: string;
   suggestOff: string;
   /** The run's end, from why it ended and how it stopped. */
@@ -227,11 +222,6 @@ export const SEAT_WORDS: Record<Language, SeatWords> = {
     noOptions: "No options now.",
     log: "Log",
     usage: "Usage",
-    paused: "Paused",
-    pausedStatus: "Paused: AI players wait until /pause again.",
-    resumed: "Resumed.",
-    pausedOnly: "Only commands while paused; /pause goes on.",
-    pausedWait: "Paused. Type /pause to go on.",
     suggestOn: "Suggestions on: three moves out of a fight.",
     suggestOff: "Suggestions off. /suggest turns them on again.",
     ended: (reason) => reason,
@@ -319,11 +309,6 @@ export const SEAT_WORDS: Record<Language, SeatWords> = {
     noOptions: "Сейчас выбирать нечего.",
     log: "Последние события",
     usage: "Расход",
-    paused: "Пауза",
-    pausedStatus: "Пауза: игроки за столом ждут, пока вы снова не наберёте /pause.",
-    resumed: "Игра идёт дальше.",
-    pausedOnly: "На паузе только команды; /pause продолжает игру.",
-    pausedWait: "Пауза. Наберите /pause, чтобы продолжить.",
     suggestOn: "Подсказки включены: три хода вне боя.",
     suggestOff: "Подсказки выключены. /suggest включает их снова.",
     ended: (reason, stop) => endedRu(reason, stop),
@@ -444,12 +429,11 @@ export interface UiWords {
   notAccepted: string;
   runOver: string;
   minutes(count: number): string;
-  commandHelp: Record<"options" | "sheet" | "where" | "map" | "who" | "log" | "usage" | "pause" | "suggest" | "panel" | "mouse" | "help" | "quit", string>;
+  commandHelp: Record<"options" | "sheet" | "where" | "map" | "who" | "log" | "usage" | "suggest" | "panel" | "mouse" | "help" | "quit", string>;
   noCommand(name: string, commands: string): string;
   busy: string;
   /** In a window whose seat another window took: where the game is now, that nothing is lost, and how to play here again. */
   elsewhere: string;
-  pausedTyped: string;
   answerYesNo: string;
   /** The echo of y or n on a reaction. */
   yes: string;
@@ -523,7 +507,6 @@ export interface UiWords {
     explore: string;
     /** Out of a fight with hostiles in sight (the yard before its fight starts): never «Без боя» then. */
     foes: string;
-    paused: string;
     party: string;
     round(n: number): string;
     yourTurn: string;
@@ -575,7 +558,6 @@ export const UI_WORDS: Record<Language, UiWords> = {
       who: "who this is: /who Name; with no name, everyone. Also /кто",
       log: "the last engine lines, with their roll ids",
       usage: "tokens and API-equivalent cost so far, per agent",
-      pause: "AI players wait until you type /pause again",
       suggest: "turn the three suggested moves out of a fight off or on",
       panel: "fold the situation panel to one line, or open it again",
       mouse: "select text by dragging instead of clicking names; /мышь too",
@@ -585,7 +567,6 @@ export const UI_WORDS: Record<Language, UiWords> = {
     noCommand: (name, commands) => `There is no /${name}. Commands: ${commands}`,
     busy: "The table is busy: wait for your prompt. A command typed now is answered when it comes.",
     elsewhere: "The game is open on another device or in another tab. Nothing is lost: reload this page to play here.",
-    pausedTyped: "Paused: only commands until /pause again.",
     answerYesNo: "Answer y or n (да or нет), or the number of a reaction.",
     yes: "yes",
     no: "no",
@@ -650,7 +631,6 @@ export const UI_WORDS: Record<Language, UiWords> = {
     panel: {
       explore: "Explore",
       foes: "Foes in sight",
-      paused: "Paused",
       party: " · party: ",
       round: (n) => `Round ${n}`,
       yourTurn: "your turn",
@@ -698,7 +678,6 @@ export const UI_WORDS: Record<Language, UiWords> = {
       who: "кто это: /кто Имя; без имени: все, кого вы знаете",
       log: "последние события стола с номерами бросков",
       usage: "сколько уже потрачено на модели, по каждому за столом",
-      pause: "игроки за столом ждут, пока вы снова не наберёте /pause",
       suggest: "выключить или включить три подсказки вне боя",
       panel: "свернуть боковую панель в одну строку или раскрыть её",
       mouse: "выделять текст вместо щелчков по именам; /мышь: то же",
@@ -708,7 +687,6 @@ export const UI_WORDS: Record<Language, UiWords> = {
     noCommand: (name, commands) => `Команды /${name} нет. Есть такие: ${commands}`,
     busy: "Стол занят: дождитесь своей очереди. Команда, набранная сейчас, сработает, когда очередь придёт.",
     elsewhere: "Игра открыта на другом устройстве или в другой вкладке. Ничего не потеряно: чтобы играть здесь, обновите страницу.",
-    pausedTyped: "Пауза: пока только команды, до следующего /pause.",
     answerYesNo: "Ответьте «да» или «нет» или номером ответного хода.",
     yes: "да",
     no: "нет",
@@ -773,7 +751,6 @@ export const UI_WORDS: Record<Language, UiWords> = {
     panel: {
       explore: "Без боя",
       foes: "Враги рядом",
-      paused: "Пауза",
       party: " · отряд: ",
       round: (n) => `Раунд ${n}`,
       yourTurn: "ваш ход",

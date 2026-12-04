@@ -42,8 +42,7 @@ final class Closing: NSObject, NSApplicationDelegate {
     }
 }
 
-/// The game's menu: every answer the open ask takes, the whole list, the human's own words, the
-/// pause. Each command does what its control in the window does, through the page.
+/// The game's menu: every answer the open ask takes, the whole list, the human's own words. Each command does what its control in the window does, through the page.
 struct TableCommands: Commands {
     let shell: Shell
     let menu: Shell.MenuState
@@ -74,9 +73,6 @@ struct TableCommands: Commands {
                     .keyboardShortcut("k", modifiers: .command)
             }
             Divider()
-            Button(menu.pause) { shell.pause() }
-                .keyboardShortcut("p", modifiers: .command)
-                .disabled(!menu.table)
             if let leave = menu.leave {
                 Button(leave) { shell.leave() }
             }

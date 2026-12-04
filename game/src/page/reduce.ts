@@ -108,8 +108,6 @@ export type Dock =
   | { form: "answer"; ask: string; question?: string }
   /** Out of a fight: the human says what their character does. */
   | { form: "input"; ask: string; options?: Options }
-  /** `/pause` is on: only commands. */
-  | { form: "paused"; ask: string }
   /** The run is over. */
   | { form: "ended"; text: string };
 
@@ -566,8 +564,6 @@ function dockFor(v: PageView): Dock {
       return { form: "answer", ask: ask.id, ...(v.question ? { question: v.question } : {}) };
     case "explore":
       return { form: "input", ask: ask.id, ...(v.options ? { options: v.options } : {}) };
-    case "paused":
-      return { form: "paused", ask: ask.id };
     case "combat_turn":
     case "pick":
     case "surrender":

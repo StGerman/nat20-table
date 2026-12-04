@@ -130,7 +130,7 @@ test("page reducer: another character's line waits for the narration that tells 
 });
 
 test("page reducer: every kind of ask has a form in the dock", () => {
-  const kinds: Array<HumanPrompt["kind"]> = ["combat_turn", "reaction", "explore", "answer", "pick", "paused", "surrender", "card", "level_up", "road"];
+  const kinds: Array<HumanPrompt["kind"]> = ["combat_turn", "reaction", "explore", "answer", "pick", "surrender", "card", "level_up", "road"];
   const forms = new Map<string, string>();
   for (const kind of kinds) {
     const v = reduce(reduce(EMPTY, hello(WIRES[0])), HostMessageSchema.parse({ type: "ask", id: `a-${kind}`, prompt: { kind } }));
@@ -145,7 +145,6 @@ test("page reducer: every kind of ask has a form in the dock", () => {
     explore: "input",
     answer: "answer",
     pick: "moves",
-    paused: "paused",
     surrender: "moves",
     card: "moves",
     level_up: "moves",

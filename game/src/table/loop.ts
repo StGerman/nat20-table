@@ -352,8 +352,6 @@ export class TableLoop {
   private readonly maxSteps: number;
   private readonly situation: boolean;
   private readonly places: ReadonlyMap<string, SeatPlace> | undefined;
-  /** `/pause`: AI players aren't woken until `/pause` again (spec §3.4). */
-  private paused = false;
   /** The model wakes in flight, oldest first, for the seat's loading indicator. */
   private readonly waitingOn: string[] = [];
   private readonly scenes: string[] = [];
@@ -790,8 +788,6 @@ export class TableLoop {
    * from that summary, so context stays bounded by one scene (AGT-6).
    */
   private async closeScene(): Promise<void> {
-    this.seatCommands();
-    if (this.paused) await this.waitWhilePaused();
     if (this.table.ended) return;
     const ask = "The scene is over. Sum it up for yourself in a few sentences of fiction: what happened, who you met, what you promised or suspect.";
     const players = [...this.agents.values()];
@@ -1613,8 +1609,6 @@ export class TableLoop {
   private async playerTurn(handle: Handle): Promise<void> {
     await this.narrateNew();
     if (!this.isTurnOf(handle)) return;
-    this.seatCommands();
-    if (this.paused) return this.waitWhilePaused();
     const agent = this.agents.get(handle)!;
     const tools = this.tools.get(handle)!;
     this.table.resetRetries(handle);
@@ -1699,8 +1693,6 @@ export class TableLoop {
    * creature in reach, and no AI player attacks its friends (TASKS.md AGT-27).
    */
   private async playerReaction(handle: Handle): Promise<void> {
-    this.seatCommands();
-    if (this.paused) return this.waitWhilePaused();
     const a = this.table.awaiting;
     if (a.kind !== "reaction") return;
     if (await this.declineReactionToAlly(handle, true)) return;
@@ -2040,7 +2032,7 @@ export class TableLoop {
       }
       this.table.show({ kind: "info", title: this.words.nothingToReact, text: this.words.sayOrOptions });
     }
-    if (!this.paused) await this.talkRound(line);
+    await this.talkRound(line);
     await this.wakeDm(
       "table_turn",
       undefined,
@@ -2199,8 +2191,6 @@ export class TableLoop {
     let acted = false;
     for (const [handle, agent] of this.agents) {
       if (!this.table.grants.has(handle)) continue;
-      this.seatCommands();
-      if (this.paused) await this.waitWhilePaused();
       if (this.table.ended) return;
       this.table.resetRetries(handle);
       const options = await this.tools.get(handle)!.legalActions(agent.described);
@@ -2236,7 +2226,7 @@ export class TableLoop {
 
   /**
    * Asks the human, answering slash commands until something else comes back. Returns undefined
-   * when the run ended meanwhile, or (for the paused prompt) when `/pause` was lifted.
+   * when the run ended meanwhile.
    */
   private async ask(prompt: HumanPrompt): Promise<PlayerIntent | undefined> {
     // One suggestion call per prompt: a slash command answered meanwhile keeps the picker.
@@ -2264,7 +2254,6 @@ export class TableLoop {
           this.closeSuggestions(offered, undefined);
           offered = undefined;
         } else if (intent.name === "suggest" && !offered) offered = this.offerSuggestions(prompt);
-        if (prompt.kind === "paused" && !this.paused) return undefined;
       }
     } finally {
       if (offered) this.closeSuggestions(offered, intent);
@@ -2357,7 +2346,7 @@ export class TableLoop {
     return briefing;
   }
 
-  private async command(name: "sheet" | "where" | "map" | "options" | "log" | "usage" | "pause" | "suggest" | "quit"): Promise<void> {
+  private async command(name: "sheet" | "where" | "map" | "options" | "log" | "usage" | "suggest" | "quit"): Promise<void> {
     const human = this.human;
     switch (name) {
       case "sheet": {
@@ -2403,11 +2392,6 @@ export class TableLoop {
         // Usage isn't game state, and no player view: it reaches the human's screen alone (M10 U1).
         this.table.show({ kind: "info", title: this.words.usage, text: usageBlock(this.usage?.records ?? []).join("\n") });
         return;
-      case "pause":
-        this.paused = !this.paused;
-        this.table.log("system", this.paused ? "paused" : "resumed", human);
-        this.table.show({ kind: "status", text: this.paused ? this.words.pausedStatus : this.words.resumed });
-        return;
       case "suggest":
         this.suggestOn = !this.suggestOn;
         this.table.log("system", this.suggestOn ? "suggestions on" : "suggestions off", human);
@@ -2416,26 +2400,6 @@ export class TableLoop {
       case "quit":
         this.table.end("the human quit", "operator");
         return;
-    }
-  }
-
-  /** A `pause` the window sent with no ask open (AGT-141): taken as `/pause` is, before the next AI wake. */
-  private seatCommands(): void {
-    if (!this.table.human) return;
-    for (const name of this.seat.takeCommands?.() ?? []) {
-      if (name !== "pause" || this.paused) continue;
-      this.paused = true;
-      this.table.log("system", "paused", this.human);
-      this.table.show({ kind: "status", text: this.words.pausedStatus });
-    }
-  }
-
-  /** While paused and an AI player is next, the table waits on the human (spec §3.4). */
-  private async waitWhilePaused(): Promise<void> {
-    this.table.show({ kind: "status", text: this.words.pausedWait });
-    while (this.paused && !this.table.ended) {
-      const intent = await this.ask({ kind: "paused" });
-      if (intent) this.table.show({ kind: "info", title: this.words.paused, text: this.words.pausedOnly });
     }
   }
 
@@ -2576,7 +2540,7 @@ export class TableLoop {
       fight = events.slice(start, overs.at(-1));
       fightIndex -= 1;
     }
-    if (this.table.ended || this.paused || !fight.some(inRound)) return;
+    if (this.table.ended || !fight.some(inRound)) return;
     const reacting = [...this.agents.values()].filter((a) => a.reacts).map((a) => a.handle);
     if (reacting.length === 0) return;
     const r = this.table.observe(await this.table.engine.request("dm", { cmd: "get_state" }));

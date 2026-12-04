@@ -42,12 +42,12 @@ export const NAMES_RU: Record<string, string> = { bren: "Брен", torva: "То
 export type WireRecord = { seq?: number; seat?: string; event?: unknown; message?: unknown };
 
 /** Every kind of ask the loop can put to the human (`HumanPrompt`), to check a wire against. */
-export const ASK_KINDS: ReadonlyArray<HumanPrompt["kind"]> = ["combat_turn", "reaction", "explore", "answer", "pick", "paused", "surrender", "card", "level_up", "road"];
+export const ASK_KINDS: ReadonlyArray<HumanPrompt["kind"]> = ["combat_turn", "reaction", "explore", "answer", "pick", "surrender", "card", "level_up", "road"];
 
 /**
  * A seat wire that holds every kind of ask (AGT-153). The recorded Russian run holds four of them
  * (a card, words out of a fight, a fight turn, a pick); the scripted table never reaches the other
- * six, so they are written in here before the run's end, each as the loop shows it
+ * five, so they are written in here before the run's end, each as the loop shows it
  * (game/src/table/loop.ts): the same event kinds, the loop's own words (`SEAT_WORDS`) and
  * `choiceLines`. The events are typed as `TableEvent`, so a change to the host's types fails here.
  * They are lines to be pressed on, not a story: the recorded run's own lines are untouched.
@@ -70,8 +70,6 @@ export function everyAsk(): WireRecord[] {
     "reaction",
     { kind: "question", text: "Гоблин бросает нож и поднимает руки. Что Брен с ним делает?" },
     "answer",
-    { kind: "status", text: w.pausedWait },
-    "paused",
     list(w.surrender, [
       { number: 1, label: w.acceptSurrender("гоблин 1") },
       { number: 2, label: w.fightOn },
