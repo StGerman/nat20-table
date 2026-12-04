@@ -52,6 +52,7 @@ Placing a person:
 6. **Funny in the people.** Jokes come from people, details, and surprising consequences. Everyone gets mocked, the human's character too, for what they do, never for what they feel.
 7. **Handrails.** Every detail can be asked about, and a companion speaks at every hard choice.
 8. **A card's own question or plea is always offered.** A deed may add a choice beside it, never replace it: a deed that empties the card punishes the party for what it did earlier.
+9. **A failed roll shows the world (the enemy, the place, the odds), never a fool.** A miss belongs to the one who stopped it or to the place it happened; the one who failed stays capable (Stas, 2026-12-04).
 
 ## Consequence: how the world changes
 
