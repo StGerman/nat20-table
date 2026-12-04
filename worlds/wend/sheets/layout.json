@@ -1,8 +1,12 @@
 {
- "_comment": "The party map's layout (MAP-40), written by npm run map:pieces: each sheet's size and bases, and per language every piece's id, kind and box (x, y, w, h in sheet px). A piece's file is pieces/<lang>/<theme>/<id>.webp. place: the place whose discovery shows a sign, road or name; note: the margin note a line, strike, caption, drawing or leader belongs to (a strike belongs to the note it crosses, and hand is the striker's); label: its words, for VoiceOver. words: a hash of the notes' and names' words laid out.",
+ "_comment": "The party map's layout (MAP-40), written by npm run map:pieces: each sheet's name for the switch (per language), size and bases, and per language every piece's id, kind and box (x, y, w, h in sheet px). A piece's file is pieces/<lang>/<theme>/<id>.webp. place: the place whose discovery shows a sign, road or name; note: the margin note a line, strike, caption, drawing or leader belongs to (a strike belongs to the note it crosses, and hand is the striker's); label: its words, for VoiceOver. words: a hash of the notes' and names' words laid out.",
  "words": "7b03ba90a8c2212cd9b0d7a6c428aa3bb985970466755f4d77528b29eea5a133",
  "sheets": {
   "area": {
+   "name": {
+    "en": "Around Wendford",
+    "ru": "Окрестности Вендфорда"
+   },
    "size": [
     2048,
     1536
@@ -1331,6 +1335,10 @@
    }
   },
   "region": {
+   "name": {
+    "en": "The Wend Valley",
+    "ru": "Долина Венда"
+   },
    "size": [
     2744,
     1510
