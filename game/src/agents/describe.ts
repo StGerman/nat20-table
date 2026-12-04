@@ -14,15 +14,15 @@ import { type ModelChoice, type SessionConfig, type TurnSession } from "./turn-s
 import { noSession } from "./turn-session.ts";
 
 /** A call that runs longer gives up silently, and the authored line stays (§6.3). */
-export const DESCRIBE_TIMEOUT_MS = 5_000;
+const DESCRIBE_TIMEOUT_MS = 5_000;
 
 /** The default model and effort (§6.3): Haiku at low effort. */
-export const DESCRIBE_CHOICE: ModelChoice = { model: "gpt-6.1-terra", effort: "low" };
+const DESCRIBE_CHOICE: ModelChoice = { model: "gpt-6.1-terra", effort: "low" };
 
 /** A reworded line may be at most this many times its source's length (rule N10). */
-export const DESCRIBE_STRETCH = 1.5;
+const DESCRIBE_STRETCH = 1.5;
 
-export interface DescriberConfig {
+interface DescriberConfig {
   /** The human's character: the viewer. */
   handle: Handle;
   /** Its personality card from the pack, as an AI player for it would get it. */
@@ -127,7 +127,7 @@ export function describedLine(source: string, line: string, language: Language =
 }
 
 /** A line the describer reworded and the seat showed, for the transcript (AGT-109 reads the pairs). */
-export interface Described {
+interface Described {
   person: string;
   authored: string;
   shown: string;

@@ -33,7 +33,7 @@ export const Places = z
 export type Places = z.infer<typeof Places>;
 
 /** The place of a scene as the seat is told it: `SeatPlace` (game/src/table/seat-data.ts). */
-export interface PlaceShown {
+interface PlaceShown {
   name: string;
   plate: string;
   plan: string;

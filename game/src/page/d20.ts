@@ -82,7 +82,7 @@ interface Face {
   q: Q;
 }
 
-export const FACES: Face[] = (
+const FACES: Face[] = (
   [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]] as V3[]
 ).map(([i, j, k], fi) => {
   const a = VERTS[i];
@@ -237,7 +237,7 @@ export const FINISHES = ["chrome", "wire", "glass"] as const;
 export type Finish = (typeof FINISHES)[number];
 
 /** A finish and the page's colours for it, as 0..1 RGB. */
-export interface DieLook {
+interface DieLook {
   finish: Finish;
   /** The page's text: the numbers and edges on chrome, the dark bars of its studio. */
   ink: V3;

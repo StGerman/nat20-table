@@ -30,7 +30,6 @@ export const DeviceMessageSchema = z.discriminatedUnion("type", [
   /** The call ended: the HTTP status (0 for no answer) and the error's `code` when there was one. */
   z.strictObject({ type: z.literal("done"), id: CallId, status: z.int().min(0).max(599), code: z.string().max(200).optional() }),
 ]);
-export type DeviceMessage = z.infer<typeof DeviceMessageSchema>;
 
 /** What the table sends. */
 export const TableMessageSchema = z.discriminatedUnion("type", [

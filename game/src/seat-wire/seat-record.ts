@@ -15,7 +15,7 @@ import { eventLines, type Line } from "../ui/lines.ts";
 /** The kinds that show the held engine lines above them; a narration tells them instead (AGT-37). */
 const RELEASES = new Set<TableEvent["kind"]>(["options", "reaction", "question", "end"]);
 
-export interface SeatRecordOptions {
+interface SeatRecordOptions {
   language?: Language;
   /** How the seat names characters, in the run's language. */
   names?: SeatNames;

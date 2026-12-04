@@ -25,7 +25,7 @@ export type NoteKind = (typeof NOTE_KINDS)[number];
  */
 export type TextGuard = (text: string) => string | undefined;
 
-export interface TableOptions {
+interface TableOptions {
   engine: GameEngine;
   /** The human's character; absent for a table with no human (M7 spec §4.2, AGT-40). */
   human?: Handle;
@@ -683,10 +683,10 @@ function take(events: Event[], limit: number): Event[] {
 }
 
 /** How many of the human's newest story lines the suggester reads (AGT-49). */
-export const HEARD_LINES = 16;
+const HEARD_LINES = 16;
 
 /** A story line the human was shown, as one line of text; undefined for anything else. */
-export function heardLine(event: TableEvent, human: Handle): string | undefined {
+function heardLine(event: TableEvent, human: Handle): string | undefined {
   const to = (who: Handle | undefined) => (who === undefined ? "" : who === human ? " (to you)" : ` (to ${who})`);
   switch (event.kind) {
     case "narration":

@@ -24,7 +24,7 @@ export interface Spot {
 }
 
 /** Where a label went. */
-export interface Placed {
+interface Placed {
   key: string;
   x: number;
   y: number;
@@ -32,7 +32,7 @@ export interface Placed {
 }
 
 /** A mark no label may cover: a creature's disc or a place's square. */
-export interface Mark {
+interface Mark {
   x: number;
   y: number;
   r: number;

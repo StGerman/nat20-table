@@ -9,13 +9,13 @@ import type { FunctionTool } from "./tools.ts";
 export type InputItem = OutputItem | { role: "user"; content: string } | { type: "function_call_output"; call_id: string; output: string };
 
 /** The table's effort names in OpenAI's: `max` has no higher step than `high`. */
-export function reasoningEffort(effort: Effort): "low" | "medium" | "high" {
+function reasoningEffort(effort: Effort): "low" | "medium" | "high" {
   if (effort === "low") return "low";
   if (effort === "medium") return "medium";
   return "high";
 }
 
-export interface RequestParts {
+interface RequestParts {
   model: string;
   effort: Effort;
   instructions: string;

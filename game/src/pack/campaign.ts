@@ -8,7 +8,7 @@ import { namedIn, type RosterNames } from "../table/mentions.ts";
 import { lineKey, type PeopleBook } from "../table/seat-lines.ts";
 
 /** A living-world pack as the run needs it. */
-export interface CampaignPack {
+interface CampaignPack {
   /** The scene the run loads first: the start place's own scene, or the road scene. */
   startScene: string;
   /** The last game day the run plays, from `day_limit`; none means no limit. */
