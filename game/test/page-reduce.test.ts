@@ -2,7 +2,9 @@
 // Each recorded seat wire is replayed through the reducer, a check after every message. The
 // story is drawn from the data, not from the terminal's lines (Stas, 2026-11-21): no echo of a
 // press, no terminal hint, no roll id, a roll with the line it belongs to, and every roll still
-// reachable as a token. No engine and no model: the wires are fixtures of loop.test.ts.
+// reachable as a token. No engine and no model: two wires are fixtures that seat-wire.test.ts makes
+// again (`RECORD_FIXTURES=1`); the third is a recording of a live Narrator that no test makes again
+// (AGT-141's Status says how it was made).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -29,7 +31,6 @@ function wire(name: string, language: "en" | "ru"): Wire {
   return { name: name.replace(".seat-wire.jsonl", ""), seat: records[0].seat, language, records };
 }
 
-// The third is a `play:card` bench fight with the live Narrator on terra (AGT-141), recorded once on Stas's Mac.
 const WIRES = [wire("yard.seat-wire.jsonl", "en"), wire("the-way-back-ru.seat-wire.jsonl", "ru"), wire("night-wolves-ru.seat-wire.jsonl", "ru")];
 
 /** The party's handles: whoever speaks or acts in the wire. */
