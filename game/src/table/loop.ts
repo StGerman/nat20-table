@@ -15,7 +15,7 @@ import { isFallen, lifts, liftsOn, turnOutcome, type Lift, type LiftChance } fro
 import { handAnswer, handOff, namedIn, speakingOrder, type Address, type Hand, type HandedOff } from "./floor.ts";
 import { doerAfter, mayReact, triggerIn, type TriggerKind } from "./reactions.ts";
 import { cardData, positionsOf, roadData, sheetData, unavailableOf, usesOf, type SeatMap, type SeatPlace, type SeatUnavailable, type SeatUse } from "./seat-data.ts";
-import { factsOf, pickPicture, plansFor, type ScenePictures } from "../pack/place-pick.ts";
+import { factsOf, pickPicture, planAt, plansFor, type ScenePictures } from "../pack/place-pick.ts";
 import { sameMap, seatMapOf, type MapSource } from "./seat-map.ts";
 import { situationOf } from "./situation.ts";
 import type { TableState } from "./state.ts";
@@ -2462,7 +2462,7 @@ export class TableLoop {
     const player = seen?.view === "player" ? seen : undefined;
     const down = player && player.me.life_state !== "conscious" ? await this.humanSheet() : undefined;
     const scene = this.scenes.at(-1) ?? "";
-    const place = this.placeShown.get(scene);
+    const place = this.placeNow(scene, player);
     this.table.show({
       kind: "situation",
       ...(situation ? { situation } : {}),
@@ -2497,6 +2497,21 @@ export class TableLoop {
     const changed = !sameMap(this.mapSent?.map, map);
     this.mapSent = { map, key };
     return changed ? { map } : {};
+  }
+
+  /**
+   * The scene's place as the seat sees it now: its painted plan follows the clock, so a watch
+   * passed in the same scene (evening to night) swaps the day plan for the night one (MAP-39).
+   * The picture stays the one picked as the scene opened.
+   */
+  private placeNow(scene: string, player: Extract<State, { view: "player" }> | undefined): SeatPlace | undefined {
+    const place = this.placeShown.get(scene);
+    const pictures = this.pictures?.get(scene);
+    const watch = player?.world?.clock.watch;
+    if (!place || !pictures || !watch) return place;
+    const now = planAt(place, pictures, watch);
+    this.placeShown.set(scene, now);
+    return now;
   }
 
   /** The unavailable options and uses left of the human's last listing, shown with the turn's options (AGT-140). */
