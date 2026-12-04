@@ -40,7 +40,8 @@
     "runs:seat": "node --experimental-strip-types --no-warnings game/src/play/runs.ts seat",
     "runs:upload": "node --experimental-strip-types --no-warnings game/src/play/runs.ts upload",
     "prompts:pull": "node --experimental-strip-types --no-warnings game/src/play/prompts.ts pull",
-    "prompts:push": "node --experimental-strip-types --no-warnings game/src/play/prompts.ts push"
+    "prompts:push": "node --experimental-strip-types --no-warnings game/src/play/prompts.ts push",
+    "map:bake": "sh tools/mapgen/bake.sh"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
