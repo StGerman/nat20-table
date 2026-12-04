@@ -9,7 +9,6 @@ import { Adventure, CARD_SECTIONS, FORMAT_VERSIONS, STAT_BLOCKS_SINCE } from "./
 import { goodsWithoutRu, readCampaign, rosterProblems, seatCards, worldDir } from "./campaign.ts";
 import { packWorld, type PersonRecord, skeletonFile, withPeople, worldPeople } from "./read.ts";
 import { packPlaceProblems } from "./place-records.ts";
-import { checkPlaces } from "./places.ts";
 
 /** Every pack in the repository: each folder of `scenarios/`. */
 export function repoPacks(): string[] {
@@ -227,10 +226,6 @@ export async function checkPack(dir: string, options: { binary?: string; pregens
   } catch (error) {
     problem(`the world's places can't be read: ${(error as Error).message}`);
   }
-  // What a window shows of each scene's place (CON-26); a picture named and not drawn yet is no fault.
-  const places = checkPlaces(dir, sceneIdList);
-  for (const text of places.problems) problem(text);
-  report.warnings.push(...places.missing);
   let sceneFiles: string[] = [];
   try {
     if (existsSync(path.join(dir, "scenes"))) {

@@ -54,9 +54,7 @@ export interface LoopOptions {
   statBlocks?: readonly StatBlockEntry[];
   /** The run's language (decision 0067): the words the table itself shows the human's seat. Default `en`. */
   language?: Language;
-  /** Each scene's place as a window shows it (CON-26), by scene id: sent with the human's `situation`. None by default. */
-  places?: ReadonlyMap<string, SeatPlace>;
-  /** Each scene's place record and its pictures, by scene id (AGT-159): the picture is picked as the scene opens. None by default. */
+  /** Each scene's place record and its pictures, by scene id (CON-26, AGT-159): told with the human's `situation` once the scene opens, its picture picked then. None by default. */
   pictures?: ReadonlyMap<string, ScenePictures>;
   /** Loop steps before the run is stopped: a safety net for scripted runs. Default 5000. */
   maxSteps?: number;
@@ -354,7 +352,6 @@ export class TableLoop {
   private readonly onScene: (sceneId: string, played: readonly string[]) => SceneChoice;
   private readonly maxSteps: number;
   private readonly situation: boolean;
-  private readonly places: ReadonlyMap<string, SeatPlace> | undefined;
   private readonly pictures: ReadonlyMap<string, ScenePictures> | undefined;
   /** Each opened scene's place with its record and the picture picked (AGT-159): one object, so the seat's place stays the same one. */
   private readonly placeShown = new Map<string, SeatPlace>();
@@ -482,7 +479,6 @@ export class TableLoop {
     this.onScene = options.onScene ?? (() => "continue");
     this.maxSteps = options.maxSteps ?? 5000;
     this.situation = options.situation ?? false;
-    this.places = options.places;
     this.pictures = options.pictures;
     this.stallRounds = options.stallRounds ?? 0;
     this.onProgress = options.onProgress ?? (() => undefined);
@@ -782,8 +778,14 @@ export class TableLoop {
       flags: state?.flags ?? [],
       present: state?.creatures.map((c) => c.handle) ?? [],
     });
-    const plate = this.places?.get(sceneId);
-    if (plate) this.placeShown.set(sceneId, { ...plate, id: scene.id, look: scene.look, ...(picture ? { picture: { art: picture.art, focus: picture.focus, shows: picture.shows } } : {}) });
+    this.placeShown.set(sceneId, {
+      name: scene.name,
+      plate: picture ? picture.art.replace(/^places\//, "") : `${scene.world}/${scene.id}`,
+      plan: `${scene.world}/${scene.id}`,
+      id: scene.id,
+      look: scene.look,
+      ...(picture ? { picture: { art: picture.art, focus: picture.focus, shows: picture.shows } } : {}),
+    });
     if (picture) this.table.log("system", `picture ${picture.art} for ${sceneId}`);
     return picture?.shows;
   }
@@ -2448,7 +2450,7 @@ export class TableLoop {
     const player = seen?.view === "player" ? seen : undefined;
     const down = player && player.me.life_state !== "conscious" ? await this.humanSheet() : undefined;
     const scene = this.scenes.at(-1) ?? "";
-    const place = this.placeShown.get(scene) ?? this.places?.get(scene);
+    const place = this.placeShown.get(scene);
     this.table.show({
       kind: "situation",
       ...(situation ? { situation } : {}),
