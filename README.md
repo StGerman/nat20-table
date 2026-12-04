@@ -20,7 +20,7 @@ On an Apple Silicon Mac, with no Rust toolchain:
    git checkout "$(git tag --list 'play-*' | tail -1)"
    npm ci && npm run engine:fetch && npm run preflight
    ```
-3. Play: `npm run play:scene -- --seat ink` is one fight in the mill yard, with you as Bren; `npm run play:demo` is the whole adventure, one to two hours. Add `--lang ru` for Russian. Every run writes its folder under `runs/`, with `audit.json`: each roll the table spoke of, checked against the engine's log.
+3. Play: `npm run page:build`, then `npm run play:scene -- --seat web` is one fight in the mill yard, with you as Bren in a browser window; `npm run play:demo` is the whole adventure, one to two hours. Add `--lang ru` for Russian. Every run writes its folder under `runs/`, with `audit.json`: each roll the table spoke of, checked against the engine's log.
 
 A run uses your ChatGPT plan's limits. With a Rust toolchain, a cargo build of this checkout wins over the fetched engine.
 

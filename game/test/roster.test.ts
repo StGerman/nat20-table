@@ -1,8 +1,7 @@
 // The party between runs in the game loop (TASKS.md API-45): the roster file, its hash chain, the
-// run that saves it and the run that plays it again, and the start screen's "continue or new party".
+// run that saves it and the run that plays it again.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { EventEmitter } from "node:events";
 import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,12 +11,6 @@ import { REPO } from "../src/engine.ts";
 import { rosterReport } from "../src/play/driver.ts";
 import type { RunRecord } from "../src/play/record.ts";
 import { readRoster, replayRoster, rosterFile, rosterLine, rosterRefusal, writeRoster } from "../src/play/roster.ts";
-import { partyRoster } from "../src/play/run.ts";
-import { paletteFor } from "../src/ui/palette.ts";
-import { partyKey, partyRows, pickOnScreen } from "../src/ui/pick.ts";
-import { until } from "./until.ts";
-
-const MILL = path.join(REPO, "scenarios/the_silent_mill");
 
 const roster = (xp: number): Roster => ({
   format: 2,
@@ -116,16 +109,6 @@ test("the report says where the party came from and whether it was saved", () =>
   assert.equal(rosterReport({ ...base, party: "new", chain: null, loaded_sha256: null, saved_sha256: null, not_saved: "the party never reached a scene" }), "Roster: a new party for the roster mill; not saved: the party never reached a scene");
 });
 
-test("the party question: continue is first and Enter takes it; the arrows and 1 or 2 move", () => {
-  assert.deepEqual(partyRows("Torva (level 3)", 0), ["❯ 1. Continue with your party: Torva (level 3)", "  2. Start a new party (it replaces the saved one when this game ends)"]);
-  assert.equal(partyKey({ at: 0 }, { kind: "enter" }).party, "continue");
-  assert.equal(partyKey({ at: 0 }, { kind: "down" }).state.at, 1);
-  assert.equal(partyKey({ at: 1 }, { kind: "up" }).state.at, 0);
-  assert.equal(partyKey({ at: 0 }, { kind: "digit", digit: 2 }).state.at, 1);
-  assert.equal(partyKey({ at: 1 }, { kind: "digit", digit: 7 }).state.at, 1);
-  assert.equal(partyKey({ at: 1 }, { kind: "enter" }).party, "new");
-});
-
 test("a party with a journey behind it can play that journey again; one saved by an older game is refused in one line", () => {
   const torva = roster(900).characters[0];
   const world = { map: "wend", state: { memory: {}, contract: {} } };
@@ -140,84 +123,4 @@ test("a party with a journey behind it can play that journey again; one saved by
   assert.match(rosterRefusal({ ...roster(900), format: 3 } as Roster) ?? "", /newer version of the game.*stays as it is.*--new-party/);
   const base = { name: "wend", loaded_sha256: "a".repeat(64), saved_sha256: "b".repeat(64), not_saved: null, chain: "held" as const };
   assert.equal(rosterReport({ ...base, party: "again" }), `Roster: played the last journey of the party saved as wend again from where it began (sha256 ${"a".repeat(12)}); saved (sha256 ${"b".repeat(12)})`);
-});
-
-test("the party question with a journey behind it has a third answer; Enter still continues", () => {
-  assert.deepEqual(partyRows("Torva (level 3)", 2, true), [
-    "  1. Continue with your party: Torva (level 3)",
-    "  2. Start a new party (it replaces the saved one when this game ends)",
-    "❯ 3. Play the last journey again from where it began, with the party as it was then (it replaces the saved one when this game ends)",
-  ]);
-  assert.equal(partyKey({ at: 0 }, { kind: "enter" }, true).party, "continue");
-  assert.equal(partyKey({ at: 0 }, { kind: "digit", digit: 3 }, true).state.at, 2);
-  assert.equal(partyKey({ at: 0 }, { kind: "digit", digit: 3 }).state.at, 0, "no third answer without a journey");
-  assert.equal(partyKey({ at: 2 }, { kind: "down" }, true).state.at, 0);
-  assert.equal(partyKey({ at: 0 }, { kind: "up" }, true).state.at, 2);
-  assert.equal(partyKey({ at: 2 }, { kind: "enter" }, true).party, "again");
-});
-
-class FakeStdout extends EventEmitter {
-  readonly frames: string[] = [];
-  readonly columns: number;
-  readonly rows: number;
-  constructor(columns: number, rows: number) {
-    super();
-    this.columns = columns;
-    this.rows = rows;
-  }
-  write = (frame: string): boolean => {
-    this.frames.push(frame);
-    return true;
-  };
-  get last(): string {
-    return this.frames.at(-1) ?? "";
-  }
-}
-
-class FakeStdin extends EventEmitter {
-  readonly isTTY = true;
-  private data: string | null = null;
-  press(keys: string): void {
-    this.data = keys;
-    this.emit("readable");
-    this.emit("data", keys);
-  }
-  read = (): string | null => {
-    const data = this.data;
-    this.data = null;
-    return data;
-  };
-  setEncoding(): void {}
-  setRawMode(): void {}
-  resume(): void {}
-  pause(): void {}
-  ref(): void {}
-  unref(): void {}
-}
-
-test("with a saved party the start screen asks first; continuing, the list shows the saved levels and the card the saved purse and experience (AGT-93)", async () => {
-  for (const [keys, party, level] of [[["\r"], "continue", "3"], [["2", "\r"], "new", "2"]] as const) {
-    const stdin = new FakeStdin();
-    const stdout = new FakeStdout(120, 30);
-    const render = { stdin: stdin as unknown as NodeJS.ReadStream, stdout: stdout as unknown as NodeJS.WriteStream, stderr: new FakeStdout(120, 30) as unknown as NodeJS.WriteStream, debug: true, patchConsole: false };
-    const picking = pickOnScreen(partyRoster(MILL), "bren", { title: "The Silent Mill", palette: paletteFor({ NO_COLOR: "1" }), render, saved: { line: "Bren (level 3)", characters: new Map([["bren", { level: 3, xp: 940, purseCp: 6140 }]]) } });
-    await until("the party question", () => stdout.last.includes("The Silent Mill · Your party") && stdout.last.includes("❯ 1. Continue with your party: Bren (level 3)"));
-    for (const key of keys) {
-      stdin.press(key);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    await until("the pick list", () => stdout.last.includes("Who do you play?"));
-    assert.ok(stdout.last.includes(`❯ 1. Bren   Human Fighter ${level} · default`), stdout.last);
-    // The card: the saved purse and experience going on; a new party has the pregen's purse and no experience yet.
-    if (party === "continue") {
-      assert.ok(stdout.last.includes("Purse: 61 gold pieces and 4 silver pieces") && stdout.last.includes("Human Fighter, level 3 - 940XP points"), stdout.last);
-    } else {
-      assert.ok(stdout.last.includes("Purse: 54 gold pieces") && !stdout.last.includes("XP points"), stdout.last);
-    }
-    stdin.press("\r");
-    const picked = await picking;
-    assert.equal(picked.handle, "bren");
-    assert.equal(picked.party, party);
-    picked.instance.unmount();
-  }
 });

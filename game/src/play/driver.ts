@@ -1,7 +1,7 @@
 // One live run, shared by `play:scene`, `play:exit` and `play:full` (M7 design §3.1, TASKS.md AGT-14):
-// scenes of a scenario pack with the DM agent and the AI players on the Agent SDK, and the human's
-// character on a scripted seat or played in the terminal UI (--seat ink). Run on Stas's Mac under his
-// Claude login (decision 0036), never in CI or a cloud session.
+// scenes of a scenario pack with the DM agent and the AI players on the table's Responses loop, and
+// the human's character on a scripted seat or played in the page (--seat web). Run on Stas's Mac,
+// never in CI or a cloud session.
 //
 // The scenes before the first one played are loaded first, the party carried along, and nobody is
 // told about them. A scene the DM loads between two played ones is passed over: the party goes on to
@@ -14,23 +14,21 @@
 //
 // Settings (game/src/play/settings.ts): --profile NAME|PATH, --scene ID, --scenes ID,ID, --seed N,
 // --dm-model, --player-model, --dm-effort, --effort (the AI players'),
-// --dm-timeout-ms, --pack DIR, --dm scripted and --players scripted (no model), --seat scripted|ink|web
+// --dm-timeout-ms, --pack DIR, --dm scripted and --players scripted (no model), --seat scripted|web
 // (web, AGT-144: the human plays in a browser window on the built page, `npm run page:build` first),
 // --dry-run (prints the DM's prompt and session settings, starts nothing), --no-audit (no audit and
 // no narration check), --out DIR,
-// --max-steps N, --lang en|ru (decision 0038), --verbose (with --seat ink: AGT-37), --time-limit-min N,
-// --stall-rounds N, --upload REPO, --no-upload, --zip (AGT-41), --no-preview (with --seat ink: hide the
-// DM's narration as it is written, AGT-66; on by default since `npm run spike:partial` passed on the Mac),
-// --roster NAME (API-45: play the party saved as `rosters/NAME.json` and save it again on every exit;
-// --seat ink asks "continue or new party" first, and "play the last journey again" once the party
-// has one), --new-party (start the pack's pregens instead), --replay-journey (API-51: play the saved
-// party's last journey again from where it began, the start screen's third answer for a run nobody
-// sits at),
+// --max-steps N, --lang en|ru (decision 0038), --time-limit-min N,
+// --stall-rounds N, --upload REPO, --no-upload, --zip (AGT-41), --no-preview (hide the DM's narration
+// as it is written, AGT-66),
+// --roster NAME (API-45: play the party saved as `rosters/NAME.json` and save it again on every exit),
+// --new-party (start the pack's pregens instead), --replay-journey (API-51: play the saved party's
+// last journey again from where it began),
 // --rosters DIR, --suggest-model (AGT-49: the model that suggests the human's moves out of a fight
-// at the terminal, Haiku by default), --no-suggest (no suggestions; `/suggest` toggles them in play),
+// at the table), --no-suggest (no suggestions; `/suggest` toggles them in play),
 // --describe-model, --no-describe (AGT-127: the person card's look in the hero's words, Haiku by default).
 import { plural } from "../table/plural.ts";
-import { SEAT_WORDS, UI_WORDS } from "../table/words.ts";
+import { UI_WORDS } from "../table/words.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -51,14 +49,10 @@ import { benchDm, chainDm, chainScenes, roadDm, ScriptedPlayer, ScriptedSeat, wa
 import { TableState } from "../table/state.ts";
 import { SeatNames } from "../table/seat-lines.ts";
 import { Transcript } from "../table/transcript.ts";
-import type { DmAgent, PlayerAgent, Seat, StopKind } from "../table/types.ts";
-import type { Instance } from "ink";
-import { InkSeat } from "../ui/ink-seat.ts";
+import type { DmAgent, PlayerAgent, Seat } from "../table/types.ts";
 import { lanAddresses, WebSeat } from "../seat-wire/web-seat.ts";
 import { DEFAULT_ROUTE, listenTable, tableLink, type TableListener } from "./listener.ts";
 import { copyToClipboard, openInBrowser } from "./page-host.ts";
-import { glyphsFor } from "../ui/panel.ts";
-import { pickOnScreen, savedCharacters } from "../ui/pick.ts";
 import { usageBlock, UsageLog } from "../usage.ts";
 import { narrationDigest } from "../check/narration.ts";
 import { SUGGESTED_CARDS, wordReport } from "./word.ts";
@@ -67,7 +61,7 @@ import { m13Report } from "./m13.ts";
 import { BENCH_MD, benchReport } from "./bench-report.ts";
 import { checkout, readLines, RUN_FORMAT, writeRunRecord, type RunRecord } from "./record.ts";
 import { readRoster, replayRoster, ROSTER_NAME, rosterLine, rosterRefusal, saveRoster, type SavedRoster } from "./roster.ts";
-import { audit, castParty, endState, guards, partyRoster, reportSections, runFolder, scenePlan, startAt, suggestionLine, timingLines, type Casting, type PackParty } from "./run.ts";
+import { audit, castParty, endState, guards, reportSections, runFolder, scenePlan, startAt, suggestionLine, timingLines, type Casting, type PackParty } from "./run.ts";
 import { resolveSettings, SettingError, type SettingName, type Settings } from "./settings.ts";
 import { setTurnTracer, type Effort } from "../agents/turn-session.ts";
 import { directFromEnv, responsesModel, sessionOpener } from "../agents/responses/open.ts";
@@ -127,7 +121,7 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
     process.exit(2);
   }
   // `--seat ai`: no human at the table, and every character an AI player (AGT-40). `--play` puts
-  // the human on another character (AGT-35); with `--seat ink` and no `--play`, the pick list does.
+  // the human on another character (AGT-35).
   if (flags.seat === "ai" && flags.play) {
     console.error("--play names the human's character, and --seat ai has no human.");
     process.exit(2);
@@ -172,7 +166,7 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   const open = (() => {
     try {
       // Only the agents this run opens: the suggester and describer exist with a human at a model table.
-      const helpers = (flags.seat === "ink" || flags.seat === "web") && flags.players === "model";
+      const helpers = flags.seat === "web" && flags.players === "model";
       const used = [
         ...(flags.dm === "model" ? (["dm-model"] as const) : []),
         ...(flags.players === "model" ? (["player-model"] as const) : []),
@@ -249,7 +243,7 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
       process.exit(2);
     }
   }
-  let partyChoice: "continue" | "new" | "again" = saved && !flags["new-party"] ? (flags["replay-journey"] ? "again" : "continue") : "new";
+  const partyChoice: "continue" | "new" | "again" = saved && !flags["new-party"] ? (flags["replay-journey"] ? "again" : "continue") : "new";
 
   if (flags["dry-run"]) {
     const dm = modelDm();
@@ -263,34 +257,9 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   }
   // Scripted players never move the caravan (AGT-80): on a campaign, the road needs model players or you at the keyboard.
   // The card bench's scripted seat does move it (AGT-123), so `play:card` alone passes.
-  if (campaign && flags.players === "scripted" && flags.seat !== "ink" && flags.seat !== "web" && !play.bench) {
-    console.error(`${flags.pack} is a campaign: scripted players never move the caravan, so play it with --players model, --seat ink or --seat web.`);
+  if (campaign && flags.players === "scripted" && flags.seat !== "web" && !play.bench) {
+    console.error(`${flags.pack} is a campaign: scripted players never move the caravan, so play it with --players model or --seat web.`);
     process.exit(2);
-  }
-  if (flags.seat === "ink" && !(process.stdin.isTTY && process.stdout.isTTY)) {
-    console.error("--seat ink needs your keyboard and screen: run it in a terminal, not through a pipe or Remote Control.");
-    process.exit(2);
-  }
-  // The pick screen opens the alternate screen the table then takes over (AGT-69); --play skips it.
-  let screen: Instance | undefined;
-  if (flags.seat === "ink" && !flags.play && party.human) {
-    const entries = partyRoster(flags.pack);
-    const ask = saved && partyChoice !== "new" ? saved : undefined;
-    const picked = await pickOnScreen(entries, party.human, {
-      title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title,
-      ...(ask
-        ? {
-            saved: {
-              line: rosterLine(ask.roster, new Map(entries.map((e) => [e.handle, e.name]))),
-              characters: savedCharacters(ask.roster.characters),
-              ...(again ? { startCharacters: savedCharacters(again.characters) } : {}),
-            },
-          }
-        : {}),
-    });
-    screen = picked.instance;
-    if (picked.party) partyChoice = picked.party;
-    if (picked.handle !== party.human) party = castParty(flags.pack, { play: picked.handle });
   }
   // Playing the last journey again loads the party and the world as they stood when it began; the
   // run still saves over the roster it named, and run.json says which answer it took.
@@ -307,10 +276,6 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   // What the seat drew, as the screen showed it (AGT-103): Vera reads /options and /sheet from it (AGT-13).
   const seatFile = path.join(runDir, SEAT_JSONL);
   const drawnTo = (drawn: { kind: string; text: string }) => appendFileSync(seatFile, JSON.stringify({ at: new Date().toISOString(), ...drawn }) + "\n");
-  const ink =
-    flags.seat === "ink" && party.human
-      ? new InkSeat(party.human, { onQuit: () => quit(), verbose: flags.verbose, glyphs: glyphsFor(process.env, party.glyphs), title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, language, names: seatNames, record: drawnTo })
-      : undefined;
   // The page's window (AGT-144, CON-34): one listener serves the built page and the seat wire on one
   // port, on 127.0.0.1 for a browser on this Mac, or on the home network for a phone (`--seat-lan`,
   // decision 0105), where the Fine Print app loads the page from this Mac and it connects back. The
@@ -357,12 +322,7 @@ Ctrl+C here stops the run after the decision in flight.`);
           return seat;
         })()
       : undefined;
-  // Interactive even if CI is set in the shell: Ink would otherwise draw only the last frame. The
-  // seat owns the alternate screen (AGT-69, decision 0054): the terminal comes back as it was when
-  // it stops, and everything printed after that lands on the normal screen.
-  if (ink && screen) ink.adopt(screen);
-  else ink?.start({ interactive: true, alternateScreen: true });
-  (ink ?? web)?.busy(UI_WORDS[language].engineStarting);
+  web?.busy(UI_WORDS[language].engineStarting);
 
   const usage = new UsageLog(path.join(runDir, "usage.jsonl"));
   // Langfuse tracing (AGT-16): on with the LANGFUSE_* keys, and only when a model plays a seat.
@@ -389,7 +349,6 @@ Ctrl+C here stops the run after the decision in flight.`);
       return { engine, carried: campaign ? undefined : await startAt(engine, flags.pack, plan.first, everyone) };
     } catch (error) {
       engine?.close();
-      ink?.stop();
       await web?.close();
       relay?.close();
       await listener?.close();
@@ -431,7 +390,7 @@ Ctrl+C here stops the run after the decision in flight.`);
   writeRunRecord(runDir, record);
 
   const transcript = new Transcript(path.join(runDir, "transcript.jsonl"), () => engine.logHead);
-  const seat: Seat | undefined = ink ?? web ?? (party.human ? new ScriptedSeat(party.human, [], play.bench?.seat ?? ScriptedSeat.fight, party.ai) : undefined);
+  const seat: Seat | undefined = web ?? (party.human ? new ScriptedSeat(party.human, [], play.bench?.seat ?? ScriptedSeat.fight, party.ai) : undefined);
   const table = new TableState({
     engine,
     human: party.human,
@@ -459,7 +418,7 @@ Ctrl+C here stops the run after the decision in flight.`);
     // The window's open ask ends now, as the terminal's does: nobody need answer it for the table to stop.
     web?.stopAsking(UI_WORDS[language].stoppedAtHost);
   };
-  if (!ink) process.on("SIGINT", interrupted);
+  process.on("SIGINT", interrupted);
   // A pack with a campaign file runs the living world: the AI players get the road tools (AGT-80).
   const livingWorld = campaign !== undefined;
   const players: PlayerAgent[] = party.ai.map((handle) =>
@@ -476,8 +435,8 @@ Ctrl+C here stops the run after the decision in flight.`);
       : play.allScenes
       ? chainDm(chainScenes(pack.adventure.scenes), everyone, everyone[0])
       : walkOnDm(pack.adventure.scenes.map((s) => s.id), fights, everyone);
-  // The narration preview (M10 S4) reaches the terminal seat only, unless --no-preview.
-  const dm: DmAgent = flags.dm === "scripted" ? scripted() : modelDm(usage, !flags["no-preview"] ? (ink ? (text) => ink.preview(text) : web ? (text) => web.preview(text) : undefined) : undefined);
+  // The narration preview (M10 S4) reaches the window, unless --no-preview.
+  const dm: DmAgent = flags.dm === "scripted" ? scripted() : modelDm(usage, !flags["no-preview"] && web ? (text) => web.preview(text) : undefined);
 
   // The time limit runs from the first scene's load; the loop stops between decisions, so a wake in
   // flight finishes or times out first.
@@ -490,20 +449,12 @@ Ctrl+C here stops the run after the decision in flight.`);
       // The table keeps the first reason, so the quit that frees a waiting prompt doesn't replace it.
       const stop = () => {
         table.end(`the ${limit}-minute time limit`, "time_limit");
-        (ink ?? web)?.stopAsking(UI_WORDS[language].timeLimit(limit));
+        web?.stopAsking(UI_WORDS[language].timeLimit(limit));
       };
       if (limit > 0) deadline = setTimeout(stop, limit * 60_000);
     }
-    // A seat shows the scene's number in its header, or on the road the place's name; the terminal prints progress only when nobody plays in it.
-    // The window's human sits at this terminal too: no scene ids there either (Rule 3).
+    // The terminal prints progress only when nobody plays: the window's human sits at it too, and sees no scene ids (Rule 3).
     if (web) return;
-    if (ink) {
-      if (p.kind === "scene_start" && campaign) {
-        const scene = pack.adventure.scenes.find((s) => s.id === p.scene);
-        ink.place((language === "ru" ? scene?.title_ru : undefined) ?? scene?.title ?? p.scene);
-      } else if (p.kind === "scene_start") ink.scene(pack.adventure.scenes.findIndex((s) => s.id === p.scene) + 1, pack.adventure.scenes.length);
-      return;
-    }
     const runLines = transcript.records.filter((r) => r.channel === "run");
     const counts = `retries ${runLines.filter((r) => r.kind === "retry").length}, fallbacks ${runLines.filter((r) => r.kind === "fallback").length}`;
     const at = `[${((Date.now() - firstLoad) / 60_000).toFixed(1).padStart(5)} min]`;
@@ -526,7 +477,7 @@ Ctrl+C here stops the run after the decision in flight.`);
     statBlocks: pack.adventure.stat_blocks,
     maxSteps: flags["max-steps"],
     // The situation panel (AGT-36) is drawn at the terminal and in the window.
-    situation: ink !== undefined || web !== undefined,
+    situation: web !== undefined,
     // The window's picture of each scene's place (CON-26).
     ...(web ? { places: readPlaces(flags.pack, language) } : {}),
     names: party.names,
@@ -534,7 +485,7 @@ Ctrl+C here stops the run after the decision in flight.`);
     onProgress: progress,
     usage,
     // Three moves out of a fight for the human at the terminal (AGT-49), from a model only when the players are models.
-    ...((ink || web) && party.human && !flags["no-suggest"] && flags.players === "model"
+    ...(web && party.human && !flags["no-suggest"] && flags.players === "model"
       ? {
           suggester: new Suggester({
             handle: party.human,
@@ -547,7 +498,7 @@ Ctrl+C here stops the run after the decision in flight.`);
         }
       : {}),
     // The person card's look in the hero's words (AGT-127), on the same terms as the suggestions.
-    ...((ink || web) && party.human && !flags["no-describe"] && flags.players === "model"
+    ...(web && party.human && !flags["no-describe"] && flags.players === "model"
       ? { describer: new Describer({ handle: party.human, card: party.humanCard ?? "", language, choice: { model: flags["describe-model"], effort: "low" }, open, usage }) }
       : {}),
     ...(campaign
@@ -574,13 +525,13 @@ Ctrl+C here stops the run after the decision in flight.`);
   });
 
   const who = (kind: string | undefined, choice: { model: string; effort: string }) => (kind === "scripted" ? "scripted" : `${choice.model} (${choice.effort})`);
-  const playing = (text: string) => (ink ? ink.note(text) : console.log(text));
+  const playing = (text: string) => console.log(text);
   playing(
     language === "ru"
-      ? playingRu({ title: pack.adventure.title_ru ?? pack.adventure.title, scenes: played.length, ai: party.ai.map((h) => seatNames.who(h)), human: party.human ? { name: seatNames.who(party.human), you: Boolean(ink || web) } : undefined, dmModel: flags.dm !== "scripted", playersModel: flags.players !== "scripted" })
-      : `Playing ${played.join(", ")} of ${pack.adventure.title} (seed ${engine.seed}${settings.profile ? `, profile ${settings.profile.name}` : ""}): DM ${who(flags.dm, dmChoice)}, ${party.ai.join(", ")} ${who(flags.players, playerChoice)}, ${party.human ? `${party.human} ${ink || web ? "played by you" : "scripted"}` : "no human"}. Run folder ${path.relative(process.cwd(), runDir)}/.`,
+      ? playingRu({ title: pack.adventure.title_ru ?? pack.adventure.title, scenes: played.length, ai: party.ai.map((h) => seatNames.who(h)), human: party.human ? { name: seatNames.who(party.human), you: Boolean(web) } : undefined, dmModel: flags.dm !== "scripted", playersModel: flags.players !== "scripted" })
+      : `Playing ${played.join(", ")} of ${pack.adventure.title} (seed ${engine.seed}${settings.profile ? `, profile ${settings.profile.name}` : ""}): DM ${who(flags.dm, dmChoice)}, ${party.ai.join(", ")} ${who(flags.players, playerChoice)}, ${party.human ? `${party.human} ${web ? "played by you" : "scripted"}` : "no human"}. Run folder ${path.relative(process.cwd(), runDir)}/.`,
   );
-  (ink ?? web)?.busy(undefined);
+  web?.busy(undefined);
   let run: RunReport | undefined;
   let failure: unknown;
   try {
@@ -593,31 +544,8 @@ Ctrl+C here stops the run after the decision in flight.`);
   // The table's turns go out now, so a post-run stage that fails cannot lose them.
   await tracer?.flush();
   process.off("SIGINT", interrupted);
-  // What the run cost, once at its end (M10 U1): printed once the terminal is back.
-  const usageLines = ["Usage:", ...usageBlock(usage.records).map((l) => `  ${l}`)].join("\n");
-  if (!ink) console.log(usageLines);
-  const stop = run?.stop ?? table.stop ?? (failure ? "crash" : undefined);
-  const endedText = run?.ended ?? (failure instanceof Error ? `the run failed: ${failure.message}` : String(failure));
-  // The end screen (AGT-69 step 4): the table stays up while the post-run checks run, until they
-  // finish or a key is pressed; the run's output then prints on the normal screen as before.
-  const named = CHECK_NAMES[language];
-  const checks = [...(flags["no-audit"] ? [] : [named.audit, named.narration]), named.report, ...(flags["no-upload"] && !flags.zip ? [] : [named.upload])];
-  ink?.finish(endScreen(endedText, stop, language), checks);
-  void ink?.left.then(() => ink.stop());
-  // A breath for the screen to draw a step before work that blocks the event loop (the audit, the report, the upload).
-  const breath = () => (ink ? new Promise((resolve) => setTimeout(resolve, 30)) : Promise.resolve());
-  const checking = async <T>(name: string, work: () => T | Promise<T>): Promise<T> => {
-    ink?.check(name, "running");
-    await breath();
-    try {
-      const result = await work();
-      ink?.check(name, "done");
-      return result;
-    } catch (error) {
-      ink?.check(name, "failed");
-      throw error;
-    }
-  };
+  // What the run cost, once at its end (M10 U1).
+  console.log(["Usage:", ...usageBlock(usage.records).map((l) => `  ${l}`)].join("\n"));
   const end = await endState(engine).catch(() => []);
   // The party is saved on every exit (API-45): the end, the time limit, a quit, a stop. A crash
   // that took the engine down leaves the saved roster as it was.
@@ -642,13 +570,10 @@ Ctrl+C here stops the run after the decision in flight.`);
   if (run?.suggestedCards) writeFileSync(path.join(runDir, SUGGESTED_CARDS), JSON.stringify(run.suggestedCards, null, 2) + "\n");
 
   // The post-run stages (design §3.3): each reads the folder and writes its own file.
-  const checked = flags["no-audit"] ? undefined : await checking(named.audit, () => audit(flags.pack, runDir));
-  if (checked && !checked.passed) ink?.check(named.audit, "failed");
+  const checked = flags["no-audit"] ? undefined : audit(flags.pack, runDir);
   if (checked) writeFileSync(path.join(runDir, AUDIT_JSON), JSON.stringify(checked, null, 2) + "\n");
   // The narration check's model-free half: the digest. Dina reads it after the run (decision 0110).
-  const narration = flags["no-audit"] ? undefined : await checking(named.narration, () => narrationDigest(flags.pack, runDir));
-  ink?.check(named.report, "running");
-  await breath();
+  const narration = flags["no-audit"] ? undefined : narrationDigest(flags.pack, runDir);
   // The last turns; at most 10 s if Langfuse does not answer.
   await tracer?.flush();
 
@@ -661,8 +586,8 @@ Ctrl+C here stops the run after the decision in flight.`);
     `- Played: ${run?.scenes.join(", ") || "none"}${run && run.passedOver.length > 0 ? `; passed over: ${run.passedOver.join(", ")}` : ""}`,
     `- DM: ${who(flags.dm, dmChoice)}`,
     ...(language === "en" ? [] : [`- Language of the DM's and the AI players' lines: ${language}`]),
-    `- AI players: ${party.ai.join(", ")}, ${who(flags.players, playerChoice)}; ${party.human ? `${party.human} ${ink ? "played in the terminal UI" : web ? "played in the browser window" : "on a scripted seat"}` : "no human at the table"}`,
-    ...(ink || web ? [`- Your decisions the engine refused: ${run?.humanRejections ?? "n/a"}`] : []),
+    `- AI players: ${party.ai.join(", ")}, ${who(flags.players, playerChoice)}; ${party.human ? `${party.human} ${web ? "played in the window" : "on a scripted seat"}` : "no human at the table"}`,
+    ...(web ? [`- Your decisions the engine refused: ${run?.humanRejections ?? "n/a"}`] : []),
     ...(run?.suggestions ? [`- ${suggestionLine(run.suggestions)}`] : []),
     ...(record.roster ? [`- ${rosterReport(record.roster)}`] : []),
     ...(tracer ? [`- Tracing: on, Langfuse session ${record.run_id}`] : []),
@@ -686,20 +611,15 @@ Ctrl+C here stops the run after the decision in flight.`);
   const name = path.basename(runDir);
   const written = `Written to ${folder}/. Send ${record.bench ? BENCH_MD : "report.md"} back to the thread, or the whole folder zipped: (cd ${JSON.stringify(path.dirname(folder))} && zip -qr ${name}.zip ${name})`;
   const verdictLine = `Verdict: ${verdict.verdict}: ${verdict.why}`;
-  ink?.check(named.report, "done");
   // Last, so a slow or failed push never holds back the record or the verdict.
-  const uploaded = flags["no-upload"] && !flags.zip ? [] : await checking(named.upload, () => uploadStage(runDir, flags));
-  if (ink) {
-    ink.stop();
-    console.log(usageLines);
-  }
+  const uploaded = flags["no-upload"] && !flags.zip ? [] : await uploadStage(runDir, flags);
   await web?.close();
   relay?.close();
   await listener?.close();
   // The report is the DM's view (monster Hit Points, lines said to AI players only), so the terminal
   // you just played in shows only how the run ended; the rest stays in the run folder.
   const kept = record.roster ? `\n${record.roster.saved_sha256 ? `Your party is saved as ${record.roster.name}: --roster ${record.roster.name} plays it again.` : `The party was not saved (${record.roster.not_saved}).`}` : "";
-  console.log(ink || web ? `\nThe run is over: ${record.ended}. ${verdictLine}${kept}\n${written}` : `\n${[...verdictBlock(verdict).slice(1, -1), "", report].join("\n")}\n\n${written}`);
+  console.log(web ? `\nThe run is over: ${record.ended}. ${verdictLine}${kept}\n${written}` : `\n${[...verdictBlock(verdict).slice(1, -1), "", report].join("\n")}\n\n${written}`);
   for (const line of uploaded) console.log(line);
   process.exitCode = failure || (checked && !checked.passed) ? 1 : 0;
 }
@@ -715,35 +635,6 @@ export function rosterReport(r: NonNullable<RunRecord["roster"]>): string {
         : `a new party for the roster ${r.name}`;
   const ended = r.saved_sha256 ? `saved (sha256 ${r.saved_sha256.slice(0, 12)})` : `not saved: ${r.not_saved}`;
   return `Roster: ${started}; ${ended}`;
-}
-
-/** The post-run checks as the end screen names them, in the seat's language (AGT-136). */
-export const CHECK_NAMES: Record<Language, { audit: string; narration: string; report: string; upload: string }> = {
-  en: { audit: "Audit: every roll against the engine log", narration: "Narration check", report: "Report and verdict", upload: "Upload" },
-  ru: { audit: "Проверяем, что все броски кубиков сделала программа", narration: "Проверяем, что рассказчик не отступил от правил игры", report: "Готовим отчёт для автора игры", upload: "Отправляем запись игры" },
-};
-
-/**
- * How the end screen says the run ended (screens 12 and 13): the end of the adventure, a quit and
- * the time limit read as an end; a crash, a stall, the subscription's limit and going offline as
- * a stop, with one line on what to do.
- */
-export function endScreen(ended: string, stop: StopKind | null | undefined, language: Language = "en"): { text: string; todo?: string } {
-  if (language === "ru") return endScreenRu(ended, stop);
-  switch (stop) {
-    case "crash":
-      return { text: `Stopped: ${ended}`, todo: "The run folder keeps everything so far: send engine-stderr.log and report.md back to the thread." };
-    case "stalled":
-      return { text: `Stopped: ${ended}`, todo: "The table stopped moving. The run folder keeps everything so far: send report.md back to the thread." };
-    case "usage_limit":
-      return { text: `Stopped: ${ended}`, todo: "The ChatGPT plan's limit is spent: run again after it resets." };
-    case "offline":
-      return { text: `Stopped: ${ended}`, todo: "ChatGPT couldn't be reached: check the network and run again." };
-    case "login":
-      return { text: `Stopped: ${ended}`, todo: "The ChatGPT sign-in has expired: sign in again in Fine Print on your phone, and run again." };
-    default:
-      return { text: `The run is over: ${ended}` };
-  }
 }
 
 /**
@@ -765,29 +656,6 @@ function joinedRu(names: string[]): string {
 /** A party name after «за»: the feminine «-а» names take «-у» (Торва → Торву); the rest stay. */
 function accusative(name: string): string {
   return /[^ео]а$/.test(name) ? `${name.slice(0, -1)}у` : name;
-}
-
-/**
- * The end screen at a Russian seat (AGT-136): the end in the words the story's last line already
- * used (`SEAT_WORDS.ru.ended`), so it is said once; a stop with what to do, in Russian.
- */
-function endScreenRu(ended: string, stop: StopKind | null | undefined): { text: string; todo?: string } {
-  const why = SEAT_WORDS.ru.ended(ended, stop ?? undefined);
-  const send = (files: string) => `Если хотите помочь, отправьте автору игры ${files} из папки этой игры.`;
-  switch (stop) {
-    case "crash":
-      return { text: `Игра остановлена: ${why}`, todo: send("файлы engine-stderr.log и report.md") };
-    case "stalled":
-      return { text: `Игра остановлена: ${why}`, todo: `Всё сыгранное сохранено. ${send("файл report.md")}` };
-    case "usage_limit":
-      return { text: `Игра остановлена: ${why}`, todo: "Всё сыгранное сохранено. Запустите игру снова, когда лимит обновится." };
-    case "offline":
-      return { text: `Игра остановлена: ${why}`, todo: "Всё сыгранное сохранено. Проверьте интернет и запустите игру снова." };
-    case "login":
-      return { text: `Игра остановлена: ${why}`, todo: "Всё сыгранное сохранено. Войдите в ChatGPT снова в «Мелком шрифте» на телефоне и запустите игру." };
-    default:
-      return { text: `${UI_WORDS.ru.runOver}: ${why}` };
-  }
 }
 
 /** On macOS, keeps the Mac awake for exactly the run's life (`caffeinate -i -w <pid>`). */

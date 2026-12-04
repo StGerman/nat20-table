@@ -120,6 +120,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0108](0108-the-table-plays-on-its-own-responses-loop-only.md) | The table plays on its own Responses loop only; the Claude loop, its settings and its spike leave the table, and the judge keeps it until Stas moves it | Proposed | 2026-11-28 | Stas (thread); on merge |
 | [0109](0109-cards-become-scenes.md) | Cards become scenes: a draw loads the picked entry's scene at its place; its written choices become the decision, put by the Narrator or forced before the road; deck files generated from scenes; new cards blocked until then, new scenes allowed | Proposed | 2026-11-28 | Stas (thread, 2026-11-28); on merge |
 | [0110](0110-narration-judge-is-a-dev-process-agent.md) | The narration judge leaves the table and becomes a dev-process agent, Dina Shuster on Haiku, highlights only, no gate; amends 0091's judge clause | Proposed | 2026-11-28 | Stas (thread); on merge |
+| [0111](0111-terminal-seat-removed.md) | The terminal seat (`--seat ink`) leaves the table; the human plays in the page only, and `SeatRecord` writes `seat.jsonl`; supersedes the terminal parts of 0054 and 0055 | Proposed | 2026-12-04 | Stas (thread, 2026-12-03); on merge |
 
 ## Open questions to watch
 

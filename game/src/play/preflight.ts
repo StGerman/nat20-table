@@ -99,17 +99,6 @@ function chatgpt(): Check {
 }
 
 
-function terminal(): Check {
-  const tty = Boolean(process.stdin.isTTY && process.stdout.isTTY);
-  return {
-    ok: "note",
-    what: "Terminal",
-    detail: tty
-      ? "this is a terminal: npm run play:exit can run here"
-      : "no terminal here (Remote Control or a pipe): every run works here except npm run play:exit and --seat ink",
-  };
-}
-
 /** On macOS, whether the Mac runs on its battery: a two-hour run should be on power (M7 design §3.1). */
 function power(): Check | undefined {
   if (process.platform !== "darwin") return undefined;
@@ -146,7 +135,7 @@ function checkout(): Check {
   return { ok: "note", what: "Checkout", detail: `${branch} at ${head}${dirty ? ", with local changes" : ""}` };
 }
 
-const checks = [node(), packages(), rust(), engine(), chatgpt(), terminal(), ...[power()].filter((c) => c !== undefined), runsRepo(), checkout()];
+const checks = [node(), packages(), rust(), engine(), chatgpt(), ...[power()].filter((c) => c !== undefined), runsRepo(), checkout()];
 console.log("Preflight for live runs (docs/runbook/first-local-run.md, Part 1). Nothing here calls a model.\n");
 for (const c of checks) {
   console.log(`${c.ok === "note" ? "·" : c.ok ? "✓" : "✗"} ${c.what}: ${c.detail}`);

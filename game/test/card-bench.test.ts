@@ -376,7 +376,7 @@ test("play:card runs end to end with a scripted DM: it passes the scripted-playe
     refused(["--card", "goblin_ambush", "--pack", FAIR, "--lines", lines], /is a chained card/);
     refused(["--card", "toll_paid_word", "--pack", FAIR, "--lines", lines], /comes only to a party that remembers paid_the_toll: play it on a saved party with --roster NAME/);
     refused(["--card", "toll_paid_word", "--pack", FAIR, "--lines", lines, "--roster", "nobody", "--rosters", path.join(out, "rosters")], /--roster nobody: no saved party/);
-    refused(["--card", "bog_wifes_toll", "--pack", WAY_BACK, "--lines", lines, "--seat", "ink"], /name one of the two/);
+    refused(["--card", "bog_wifes_toll", "--pack", WAY_BACK, "--lines", lines, "--seat", "web"], /name one of the two/);
     assert.deepEqual(readdirSync(path.join(out, "runs")).sort(), folders, "a refused bench starts no run");
   } finally {
     rmSync(out, { recursive: true, force: true });

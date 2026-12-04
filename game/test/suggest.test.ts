@@ -1,6 +1,6 @@
 // Response suggestions for the human (TASKS.md AGT-49; engine/m6/input-line-design.md §7): the
 // suggester's answer as rows, the loop that asks for them out of combat only and counts what was
-// sent, what the suggester reads (Rule 3), and the terminal picker's keys.
+// sent, and what the suggester reads (Rule 3).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -11,7 +11,6 @@ import { TurnCancelled } from "../src/errors.ts";
 import { TableLoop } from "../src/table/loop.ts";
 import { ScriptedDm } from "../src/table/scripted.ts";
 import type { HumanPrompt, PlayerIntent, SuggestUpdate, TableEvent } from "../src/table/types.ts";
-import { InkSeat, suggestionRows as pickerRows } from "../src/ui/ink-seat.ts";
 import { StandIn } from "./stand-in.ts";
 import { testTable } from "./helpers.ts";
 
@@ -150,51 +149,4 @@ test("/suggest turns the suggestions off: the call in flight is dropped and late
   } finally {
     t.close();
   }
-});
-
-test("the picker: the cursor starts on your own, ↑ and Enter send a suggestion, Tab cycles them into the line, typing is your own", async () => {
-  const seat = new InkSeat("bren");
-  let cancelled = 0;
-  // Before the rows come, the first key typed cancels the call.
-  let asked = seat.ask({ kind: "explore" });
-  seat.suggest({ kind: "waiting", cancel: () => (cancelled += 1) });
-  seat.type("I");
-  assert.equal(cancelled, 1);
-  seat.suggest({ kind: "rows", rows: ["Look", "Ask", "Wait"] });
-  assert.equal(seat.getView().suggestions, undefined, "too late: the human started their own line");
-  seat.type(" go\r");
-  assert.deepEqual(await asked, { kind: "text", text: "I go" });
-
-  asked = seat.ask({ kind: "explore" });
-  seat.suggest({ kind: "rows", rows: ["Look", "Ask", "Wait"] });
-  assert.equal(seat.getView().suggestions?.cursor, 3, "the cursor starts on Your own…");
-  // Enter on "Your own…" with nothing typed sends nothing.
-  seat.enter();
-  assert.ok(seat.getView().prompt);
-  seat.move(-1);
-  seat.enter();
-  assert.deepEqual(await asked, { kind: "text", text: "Wait", suggestion: { n: 3, edited: false } });
-  assert.equal(seat.getView().suggestions, undefined);
-
-  asked = seat.ask({ kind: "explore" });
-  seat.suggest({ kind: "rows", rows: ["Look", "Ask", "Wait"] });
-  seat.edit({ kind: "complete" });
-  seat.edit({ kind: "complete" });
-  assert.equal(seat.getView().draft, "Ask");
-  seat.type(" Maren");
-  // Edited: Tab no longer replaces the words typed.
-  seat.edit({ kind: "complete" });
-  assert.equal(seat.getView().draft, "Ask Maren");
-  seat.enter();
-  assert.deepEqual(await asked, { kind: "text", text: "Ask Maren", suggestion: { n: 2, edited: true } });
-
-  // Numbered options own the digits: the picker hides while they are on screen.
-  asked = seat.ask({ kind: "explore" });
-  seat.suggest({ kind: "rows", rows: ["Look", "Ask", "Wait"] });
-  assert.equal(pickerRows(seat.getView().suggestions!, "What does Bren do or say?").length, 5);
-  seat.show({ kind: "options", lines: ["1. Search"], choices: [] });
-  seat.move(1);
-  assert.equal(seat.getView().highlight, 1, "↑/↓ light the options, not the suggestions");
-  seat.type("hi\r");
-  assert.deepEqual(await asked, { kind: "text", text: "hi" });
 });

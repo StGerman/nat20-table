@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildChoices } from "../src/table/choices.ts";
 import { cardText, costText, SEAT_LINE_IDS } from "../src/table/guide.ts";
-import { cardRows, rowText } from "../src/ui/panel.ts";
 import { formatOptions, type LegalActionsResult } from "../src/view.ts";
 
 test("the card shows the engine's summary, ours only for Move and End turn", () => {
@@ -67,7 +66,4 @@ test("a choice carries the option it plays and its cost; Move and End turn carry
   assert.equal(costText(cost), "Action");
   assert.equal(costText({ action: 0, bonus_action: 1, reaction: 0, movement_ft: 0, spell_slot: 1 }), "Bonus Action · level 1 slot");
   assert.equal(costText({ action: 0, bonus_action: 0, reaction: 0, movement_ft: 0 }), undefined);
-  const card = cardRows("Longsword attack → goblin_3", "Action", summary, 40).map(rowText);
-  assert.equal(card[0], "Longsword attack → goblin_3 · Action");
-  assert.ok(card.slice(1).every((r) => r.length <= 40), card.join("\n"));
 });

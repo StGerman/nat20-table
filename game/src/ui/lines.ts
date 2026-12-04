@@ -3,13 +3,11 @@
 // rendered them for the human's viewer, with their roll id (dice, total and outcome; no AC or DC).
 import type { Handle } from "@nat20-table/engine-client";
 import type { TableEvent } from "../table/types.ts";
-import type { Style } from "./palette.ts";
 import { UI_WORDS, type UiWords } from "../table/words.ts";
 
-export type { Style };
-// The tones' styles and Ink's text props are in tones.ts: this file reads no theme, so a window's page can draw the same lines (AGT-142).
+// It reads no theme, so the page draws from the same lines (AGT-142).
 
-/** What a line means on screen; `TONE_STYLE` says how that looks. */
+/** What a line means on screen. */
 export type Tone = "dm" | "speech" | "intent" | "engine" | "options" | "prompt" | "info" | "status" | "end" | "error";
 
 export interface Line {
@@ -74,7 +72,7 @@ export function eventLines(event: TableEvent, you?: Handle, continued = false, u
       // The panel draws it; nothing goes into the log.
       return [];
     case "said":
-      // The terminal seat echoes what was typed itself (AGT-140).
+      // The window draws what was typed itself (AGT-140).
       return [];
   }
 }

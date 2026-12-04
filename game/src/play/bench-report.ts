@@ -141,7 +141,7 @@ export function benchReport(run: RunRecord, log: Event[], transcript: Transcript
       out.push(`- The own move's roll: ${roll ? `${ran.roll}: ${roll.text}` : "none (the proposer was down, or the roll could not be made)"}`);
       out.push(`- The own move brought: ${ran.choice ? named(ran.choice) : "no choice: it fell, and the move is spent"}`);
     }
-    // A person at the seat may settle the card by a number after their words (`--seat ink`); the bench's scripted seat never does.
+    // A person at the seat may settle the card by a number after their words (`--seat web`); the bench's scripted seat never does.
     const picked = rest.filter((r) => r.speaker === line.speaker && r.channel === "run" && r.kind === "intent" && r.log_head < settled && !r.text.includes(' on the road card: own move "'));
     out.push(...picked.map((r) => `- The seat then chose without words: ${r.text}`));
     if (later.length > 0) out.push(`- Votes after the fall: ${later.join(", ")}`);

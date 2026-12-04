@@ -1,6 +1,6 @@
 // Structured seat events (AGT-140, Glass Table design §4.3): every event keeps the lines the
-// terminal seat draws, and gains the data a window draws them from. Exit row 1: the scripted scenes
-// show the same lines at the Ink seat as before the data was added (the goldens in
+// seat draws, and gains the data a window draws them from. Exit row 1: the scripted scenes
+// show the same lines as before the data was added (the goldens in
 // fixtures/seat-lines-*.txt were recorded on main before it), with the data beside them.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
