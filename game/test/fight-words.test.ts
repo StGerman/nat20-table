@@ -1,0 +1,19 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { repeatedWords, usedWordsLine } from "../src/table/fight-words.ts";
+
+test("a fight's repeated words are counted by stem across lines, names and grammar left out", () => {
+  const lines = [
+    "Секира Торвы рассекает волка, и он падает замертво.",
+    "Твой меч рассекает бок второго волка; кровь проступает сквозь шерсть.",
+    "Стрела вонзается в Торву, кровью пропитывается рубаха, и Торва оседает рядом с тобой.",
+    "Гоблин падает замертво рядом с поленницей.",
+  ];
+  assert.deepEqual(repeatedWords(lines, ["волк 1", "волк 2", "Торва"]).sort(), ["замертво", "кровь", "рассекает", "падает"].sort());
+  assert.ok(repeatedWords(lines).includes("волка"), "without the names, a creature counts");
+  assert.ok(!repeatedWords(lines).includes("торвы"), "a name may return");
+  assert.ok(!repeatedWords(lines).includes("рядом"), "grammar may return");
+  assert.deepEqual(repeatedWords(["Волк рычит, волк рычит."]), [], "a word twice in one line is one line");
+  assert.deepEqual(usedWordsLine(["Первая строка."]), []);
+  assert.match(usedWordsLine(lines)[0], /^Words your lines in this fight have already used more than once: .*замертво/);
+});

@@ -3,6 +3,8 @@
 // decides who is woken next. Agents act only through their bound tools and the human only through
 // the seat; every number the human picks becomes a complete command with no model call (D5).
 import type { StatBlockEntry } from "../pack/adventure.ts";
+import { usedWordsLine } from "./fight-words.ts";
+import { eventNames } from "./seat-data.ts";
 import { EngineStopped, type CardDm, type CardPlayer, type ErrorCode, type Event, type Handle, type LevelUpChoice, type RejectReason, type Sheet, type State, type WorldDm } from "@nat20-table/engine-client";
 import { ConnectionLost, LoginExpired, ModelOffline, TurnTimeout, UsageLimitReached } from "../errors.ts";
 import { coinPhrase, eventLine, formatOptions, formatSheet, formatState, mapLines, offeredLine, reactingTo, tellable, type LegalActionsResult } from "../view.ts";
@@ -1888,6 +1890,15 @@ export class TableLoop {
     await this.table.flush();
   }
 
+  /** Creature names a fight has shown (AGT-166), kept until its narration starts over: a name may come back. */
+  private fightNamesSeen = new Set<string>();
+
+  private fightNames(part: readonly Event[]): string[] {
+    if (this.table.fightNarrations.length === 0) this.fightNamesSeen.clear();
+    for (const event of part) for (const name of Object.values(eventNames(event, this.table.names))) this.fightNamesSeen.add(name);
+    return [...this.fightNamesSeen, ...this.table.names.all];
+  }
+
   /**
    * The DM narrates what happened since it last narrated (spec §3.3 step 6): after a PC's turn,
    * that turn first and then the monsters' turns that followed it, each part on its own, with the
@@ -1918,7 +1929,7 @@ export class TableLoop {
       // The next turn's opening lines show after the narration of what came before them.
       this.table.flushLimit = [...part].reverse().find((e) => e.kind !== "turn_start" && e.kind !== "round")!.seq;
       try {
-        await this.wakeDm("narrate", part, "Narrate these events for the table in one to three sentences.");
+        await this.wakeDm("narrate", part, "Narrate these events for the table in one to three sentences.", ...usedWordsLine(this.table.fightNarrations, this.fightNames(part)));
         await this.table.flush();
       } finally {
         this.table.flushLimit = undefined;

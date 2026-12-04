@@ -147,6 +147,8 @@ export class TableState {
    * narrations («Ильса, твой ход») aren't kept, and a fight drops the ones before it.
    */
   private narrations: string[] = [];
+  /** The Narrator's lines to the table in the fight now running (AGT-166); emptied by its first line after a fight. */
+  fightNarrations: string[] = [];
   /**
    * Lines the AI players spoke to a companion out of combat, since the loop last took them (party
    * talk §4.4): one hands its addressee the floor. The loop drops them in a fight.
@@ -456,8 +458,13 @@ export class TableState {
     this.narratedTo = this.dmShownTo;
     // A narration the human's seat shows counts for the wake's record (AGT-97).
     if (!to || to === this.human) this.wakeNarrated = true;
-    if (this.inCombat) this.narrations = [];
-    else if (!to) this.narrations.push(text);
+    if (this.inCombat) {
+      this.narrations = [];
+      if (!to) this.fightNarrations.push(text);
+    } else {
+      this.fightNarrations = [];
+      if (!to) this.narrations.push(text);
+    }
     for (const player of this.players) {
       if (!to || to === player) this.inboxes.get(player)?.push(`DM${to ? " (to you)" : ""}: ${text}`);
     }
