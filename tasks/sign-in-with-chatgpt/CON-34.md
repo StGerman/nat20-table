@@ -18,4 +18,4 @@ Check, each a test with no model: AGT-149's rows pass over `RelayTransport` and 
 
 ## Status
 
-partial. One listener serves the page, the seat wire and `/relay` on one port (`game/src/play/listener.ts`); `RelayHub` and `RelayTransport` are in `game/src/relay-wire/`; the relay has its own token, in the `fineprint://` link and never in the page's address; `npm run play:phone` runs every agent on terra with the phone as seat and relay. Open: the no-token scan of a run folder, logs and environment (scope §4 row 16), and Vera on the waiting and signed-out lines.
+partial. One listener serves the page, the seat wire and `/relay` on one port (`game/src/play/listener.ts`); `RelayHub` and `RelayTransport` are in `game/src/relay-wire/`; the relay has its own token, in the `fineprint://` link and never in the page's address; `npm run play:phone` runs every agent on terra with the phone as seat and relay. Open: the no-token scan of a run folder, logs and environment (scope §4 row 16), and Vera on the waiting and signed-out lines. CON-37's run folder (2026-12-04) passed the same search by hand.
