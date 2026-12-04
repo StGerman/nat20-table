@@ -2,7 +2,7 @@
 // §4.4): one HTTP server, one port, serving the built page and handing each WebSocket upgrade to the
 // wire its path names. The app loads the page from here, so the page and the server always come
 // from one build and the seat wire's hash always matches.
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { lanAddresses } from "../seat-wire/web-seat.ts";
 import { PAGE_DIR, pageBuilt, pageHandler } from "./page-host.ts";
@@ -28,6 +28,8 @@ export interface TableListener {
   readonly origins: readonly string[];
   /** Hands upgrades on `path` (exact, query aside) to `upgrade`; `DEFAULT_ROUTE` takes the rest. */
   route(path: string, upgrade: Upgrade): void;
+  /** Hands HTTP requests whose path starts with `prefix` to `handler` instead of the page's files (`/art/`, CON-42). */
+  serve(prefix: string, handler: (req: IncomingMessage, res: ServerResponse) => void): void;
   close(): Promise<void>;
 }
 
@@ -45,7 +47,13 @@ export async function listenTable(options: ListenOptions = {}): Promise<TableLis
   const root = options.pageDir ?? PAGE_DIR;
   await pageBuilt(root);
   const routes = new Map<string, Upgrade>();
-  const server = createServer(pageHandler(root));
+  const served = new Map<string, (req: IncomingMessage, res: ServerResponse) => void>();
+  const page = pageHandler(root);
+  const server = createServer((req, res) => {
+    const pathname = requestUrl(req)?.pathname ?? "";
+    const handler = [...served].find(([prefix]) => pathname.startsWith(prefix))?.[1];
+    (handler ?? page)(req, res);
+  });
   server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = requestUrl(req);
     const upgrade = url && (routes.get(url.pathname) ?? routes.get(DEFAULT_ROUTE));
@@ -68,6 +76,7 @@ export async function listenTable(options: ListenOptions = {}): Promise<TableLis
     port,
     origins: addresses.map((address) => `http://${address}:${port}`),
     route: (path, upgrade) => void routes.set(path, upgrade),
+    serve: (prefix, handler) => void served.set(prefix, handler),
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

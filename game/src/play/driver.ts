@@ -293,6 +293,7 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
           listener = here;
           const seat = new WebSeat(party.human!, { runDir, run: path.basename(runDir), language, names: seatNames, title: (language === "ru" ? pack.adventure.title_ru : undefined) ?? pack.adventure.title, party: everyone, record: drawnTo, onQuit: () => quit(), origins: here.origins, sameHost: lan });
           here.route(DEFAULT_ROUTE, (req, socket, head) => seat.upgrade(req, socket, head));
+          here.serve("/art/", (req, res) => seat.art(req, res));
           if (!lan) {
             const url = `${here.origins[0]}/index.html?port=${here.port}&token=${seat.token}`;
             console.log(`The table is in your browser${openInBrowser(url) ? "" : ": open"} ${url}

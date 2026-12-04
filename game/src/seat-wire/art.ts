@@ -1,0 +1,103 @@
+// The art a seat may fetch (CON-42; nat20-app system design §7, design #13 §5): `GET /art/<path>`
+// with `Authorization: Bearer <seat token>`, served only once this seat's own data has named the
+// file: a place's picture once a scene opened there, a portrait once the character has seen that
+// creature or met that person. A guessed name, or one not named yet, gets the same 404 as a missing
+// file, so the route says nothing a window was not told. The token never rides in the URL, so an
+// address is the same across runs and caches; a URL that carries one is refused. A map piece joins
+// when MAP-40 sends one.
+import { createHash, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import path from "node:path";
+import { REPO } from "../paths.ts";
+import { faceFiles } from "../page/portraits.ts";
+import type { TableEvent } from "../table/types.ts";
+
+/** Where each kind of art lies on this Mac: `plates/<pack>/<file>` under the scenarios, `portraits/<file>` beside the page. */
+export interface ArtRoots {
+  scenarios: string;
+  portraits: string;
+}
+
+export const ART_ROOTS: ArtRoots = { scenarios: path.join(REPO, "scenarios"), portraits: path.join(REPO, "game/src/page/portraits") };
+
+/** The art this seat's data has named so far, as `plates/<pack>/<file>` and `portraits/<file>`. */
+export class ArtGate {
+  private readonly named = new Set<string>();
+
+  /** Reads what an event shown to the seat names. */
+  see(event: TableEvent): void {
+    if (event.kind !== "situation") return;
+    if (event.place) this.named.add(`plates/${event.place.plate}`);
+    const s = event.situation;
+    // The English seat sends the engine's name for a kind as the creature's `name`; only the Russian one adds `kind`.
+    const seen: Array<[string, string | undefined]> = [];
+    if (s) {
+      seen.push([s.me.handle, s.me.kind ?? s.me.name]);
+      for (const c of s.creatures) seen.push([c.handle, c.kind ?? c.name]);
+      for (const p of s.people ?? []) if (p.state !== "heard") seen.push([p.id, undefined]);
+    }
+    for (const handle of Object.keys(event.positions?.creatures ?? {})) seen.push([handle, ((c) => c?.kind ?? c?.name)(s?.creatures.find((c) => c.handle === handle))]);
+    for (const [handle, kind] of seen) for (const file of faceFiles(handle, kind)) this.named.add(`portraits/${file}`);
+  }
+
+  has(art: string): boolean {
+    return this.named.has(art);
+  }
+}
+
+/** The file on disk for an art path, or undefined for a path outside the two kinds. */
+function fileOf(art: string, roots: ArtRoots): string | undefined {
+  const plate = /^plates\/([a-z0-9_-]+)\/([a-z0-9-]+\.jpg)$/.exec(art);
+  if (plate) return path.join(roots.scenarios, plate[1]!, "plates", plate[2]!);
+  const face = /^portraits\/([a-z0-9_]+\.jpg)$/.exec(art);
+  if (face) return path.join(roots.portraits, face[1]!);
+  return undefined;
+}
+
+const etags = new Map<string, { mtime: number; size: number; etag: string }>();
+
+function etagOf(file: string): string {
+  const st = statSync(file);
+  const known = etags.get(file);
+  if (known && known.mtime === st.mtimeMs && known.size === st.size) return known.etag;
+  const etag = `"${createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 32)}"`;
+  etags.set(file, { mtime: st.mtimeMs, size: st.size, etag });
+  return etag;
+}
+
+function sameToken(given: string, token: string): boolean {
+  const a = Buffer.from(given);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Answers one `/art/` request for the seat with this token. */
+export function serveArt(req: IncomingMessage, res: ServerResponse, token: string, gate: ArtGate, roots: ArtRoots = ART_ROOTS): void {
+  let url: URL;
+  try {
+    url = new URL(req.url ?? "/", "http://127.0.0.1");
+  } catch {
+    res.writeHead(400).end();
+    return;
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(405, { allow: "GET, HEAD" }).end();
+  // The token goes in a header only: a URL that carries one is refused, so no address holds it.
+  if (url.searchParams.has("token") || url.search.includes(token)) return void res.writeHead(400).end();
+  const auth = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "");
+  if (!auth || !sameToken(auth[1]!, token)) return void res.writeHead(401, { "www-authenticate": "Bearer" }).end();
+  let art: string;
+  try {
+    art = decodeURIComponent(url.pathname.replace(/^\/art\//, ""));
+  } catch {
+    return void res.writeHead(404).end();
+  }
+  const file = fileOf(art, roots);
+  if (!file || !gate.has(art) || !existsSync(file) || !statSync(file).isFile()) return void res.writeHead(404).end();
+  const etag = etagOf(file);
+  const headers = { etag, "cache-control": "private, no-cache", "content-type": "image/jpeg" };
+  if (req.headers["if-none-match"] === etag) return void res.writeHead(304, headers).end();
+  const body = readFileSync(file);
+  res.writeHead(200, { ...headers, "content-length": body.length });
+  res.end(req.method === "HEAD" ? undefined : body);
+}

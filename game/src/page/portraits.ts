@@ -25,3 +25,10 @@ export function faceFile(handle: string): string {
   const kind = handle.replace(/_\d+$/, "");
   return `${SAME[kind] ?? kind}.jpg`;
 }
+
+/** Every file that could give this creature a face, as `faceOf` looks for them: by handle, by kind, and the files they share. */
+export function faceFiles(handle: string, kind?: string): string[] {
+  const byHandle = handle.replace(/_\d+$/, "");
+  const byKind = kind?.toLowerCase().replace(/\s+/g, "_") ?? "";
+  return [...new Set([handle, byHandle, SAME[byHandle], byKind, SAME[byKind]].filter((f): f is string => !!f).map((f) => `${f}.jpg`))];
+}
