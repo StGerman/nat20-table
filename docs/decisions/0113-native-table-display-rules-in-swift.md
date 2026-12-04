@@ -44,7 +44,7 @@ C. Stas chose the phone over the table on 2026-12-04, and then Swift first over 
 - **Rule 3** is unchanged at the wire: the seat's events are made for this seat's viewer by the table. What moves to Swift is the order of the telling, held by the goldens for what is ported and by Swift tests for what is new. An untold map piece and the portrait of a person not yet met are never served by the table.
 - **Rule 4** is unchanged: the app has no random number and no way to send a result.
 - **Not decided here:** 4b, the agent loop on the device. Decision 0105 stands.
-- CLAUDE.md's Architecture paragraph says what this record decides (this PR). The task rows come after nat20-app #13 and #15 are accepted; CON-38 then gains the page's `app=fineprint` mode and loses `chromeOf` and its test.
+- CLAUDE.md's Architecture paragraph says what this record decides (this PR). The task rows come after nat20-app #13 and #15 are accepted; CON-38 then gains the page's `app=fineprint` mode and a `--seat-lan` table that no longer serves the page's files (until then the page's bundle serves every portrait with no token, so the art gate covers `/art` only), and loses `chromeOf` and its test.
 
 ## Revisit when
 
