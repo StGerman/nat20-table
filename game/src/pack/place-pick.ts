@@ -77,6 +77,18 @@ export function plansFor(scene: ScenePictures, daylight: "day" | "night"): { art
 }
 
 /**
+ * The seat's place with the painted plan for this watch (MAP-39): the plan follows the clock
+ * within a scene, the picture stays the one picked as it opened. The same object when nothing changed.
+ */
+export function planAt<P extends { plan_art?: { light: string; dark?: string }; plan_frame_ft?: PlanFrame }>(place: P, scene: ScenePictures, watch: Watch): P {
+  if (scene.plans.length === 0) return place;
+  const plan = plansFor(scene, daylightOf(watch));
+  if (JSON.stringify(plan?.art) === JSON.stringify(place.plan_art) && JSON.stringify(plan?.frame_ft) === JSON.stringify(place.plan_frame_ft)) return place;
+  const { plan_art: _art, plan_frame_ft: _frame, ...rest } = place;
+  return { ...rest, ...(plan ? { plan_art: plan.art, plan_frame_ft: plan.frame_ft } : {}) } as P;
+}
+
+/**
  * The pick's facts from the DM's view of the loaded scene: a picture's `when` is held when it is a
  * session flag or a deed (an encounter's `on_end.remember`, such as `snitt_yielded`, is a deed, not
  * a flag): one the campaign's world remembers, or one this session wrote (`deeds`, from its

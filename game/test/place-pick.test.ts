@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { State } from "@nat20-table/engine-client";
-import { daylightOf, factsOf, pickPicture, plansFor, readScenePictures } from "../src/pack/place-pick.ts";
+import { daylightOf, factsOf, pickPicture, planAt, plansFor, readScenePictures } from "../src/pack/place-pick.ts";
 import { readSkeleton } from "../src/pack/read.ts";
 import { REPO } from "../src/paths.ts";
 
@@ -74,6 +74,18 @@ test("the painted plan for the time of day, light and dark, with the ground it c
   assert.ok(day.frame_ft.west_ft < 0 && day.frame_ft.east_ft > 35 && day.frame_ft.south_ft < 0 && day.frame_ft.north_ft > 45);
   assert.deepEqual(plansFor(yard, "night")!.art, { light: "plans/wend/mill-yard-night-light.jpg" }, "no night-dark plan: the app dims the light one");
   assert.equal(plansFor(scenes.get("s5_mill_cellar")!, "day"), undefined);
+});
+
+test("the plan follows the clock within a scene: evening to night swaps the day plan for the night one, the picture stays (MAP-39)", () => {
+  const yard = scenes.get("s3_mill_yard")!;
+  const opened = { name: "The mill yard", plate: "wend/mill-yard.jpg", plan: "wend/mill_yard", picture: { art: "places/wend/mill-yard.jpg", focus: { x: 0.5, y: 0.5 }, shows: "x" }, plan_art: plansFor(yard, "day")!.art, plan_frame_ft: plansFor(yard, "day")!.frame_ft };
+  assert.equal(planAt(opened, yard, "evening"), opened, "the same watch's half: nothing changes");
+  const night = planAt(opened, yard, "night");
+  assert.deepEqual(night.plan_art, { light: "plans/wend/mill-yard-night-light.jpg" });
+  assert.equal(night.picture, opened.picture);
+  const bare: { name: string; plan_art?: { light: string } } = { name: "Cellar" };
+  const cellar = planAt(bare, scenes.get("s5_mill_cellar")!, "night");
+  assert.ok(!("plan_art" in cellar), "no plan painted, none sent");
 });
 
 test("every anchor of a painted place lies inside its plan's frame (MAP-39)", () => {
