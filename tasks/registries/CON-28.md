@@ -1,24 +1,25 @@
 ---
 type: Task
 id: CON-28
-title: "The story in Literata, the page's marks, \"Roll no. 11\""
+title: "The native table's frame and the screens before it; the WebView leaves the app"
 pri: P1
 dest: Ours
-size: S
+size: L
 state: todo
 area: "8. Agents, game loop, interface (all new)"
 ---
 
-Design §6.5, PR 4; decision 0098.
+nat20-app #13 §7.1, §7.6, §8, §9; #14 §5.1 to §5.4, §5.6, §5.9; #15 §4.2 to §5.3, §7, §9 (PR 4); decisions 0098 and 0113. In StGerman/nat20-app. After CON-44 and CON-41; merges only after CON-37 is played on today's app.
 
 Done means:
-- Literata roman and italic, `woff2`, Latin and Cyrillic, in `game/src/page/fonts/` with its `OFL.txt`; `shell/Shared/PageScheme.swift` serves `font/woff2`; CLAUDE.md Rule 7 gains one line for OFL fonts.
-- Everything the Narrator says in Literata, the table's controls in the system font; the story at 18/28 on the phone and 18/29 on the Mac (Stas 2026-11-28), checked on his iPhone.
-- The 15 Lucide marks inlined as SVG symbols, 1.5 px stroke, always beside a word.
-- The page names a roll "Roll no. 11", «Бросок № 11»; the transcript, log and audit keep `r11`.
+- Theme: the Fine Print tokens light and dark, Literata (with `OFL.txt`) for everything the Narrator says and the system font for the table, the 16 Lucide marks (ISC licence beside them) always with a word, "Roll no. 11" / «Бросок № 11» while the log keeps `r11`.
+- The frame: the bottom bar of four (Story, Who's where, Map, People) with the swipe over the first three, the top (leave, place, Settings), the dock "Moves first" for every prompt with its fold to one line when no question is open; a plain story of rows by beat.
+- Before the table: Sign in (words only until OpenAI says yes about its mark), Table link with the VisionKit scanner and Last table, the deep link's "Sit at this table?", Settings in three groups, Credits with the SRD 5.2.1 attribution, the notices.
+- `AppFlow`, `TableStore`, `ArtCache`; the last table's link moves to the Keychain.
+- Out of the app in the same PR: the WebView path of `TableScreen.swift`, `reloadIfGone`, `TableLink.pageURL`, `ConnectScreen.swift`, and `ios/SignInSpike/` with its workflow if still there. No switch back.
 
-Check: the fonts load and the licence ships beside them, the build's size check: test, no model. "Roll no. 11" on the page and `r11` in the transcript: test, no model (replay). Vera on the roll's name and the marks: a person.
+Check: the entry states, a table code and a foreign code fed to the scanner, a deep link from outside, the camera refused, leave and return, the dock folded and whole: test, no model (UI test on the simulator). Tour pictures light and dark, English and Russian, default and largest text, next to the design canvas: a person (Stas). Vera reads the new lines: a person. Stas scans the code on his Mac and sits: a person.
 
 ## Status
 
-todo. Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11, after Stas accepted its §9 recommendations (card in the thread, 2026-11-28).
+todo. Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11. Rewritten 2026-12-04 for the native app after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design): the page is frozen (decision 0113), and this row is built in StGerman/nat20-app.

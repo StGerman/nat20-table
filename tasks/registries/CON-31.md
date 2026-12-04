@@ -1,7 +1,7 @@
 ---
 type: Task
 id: CON-31
-title: "The shell wears the page's colours, and the Mac's right page follows the reading"
+title: "People, the person card and «Лист» in the app"
 pri: P1
 dest: Ours
 size: M
@@ -9,17 +9,17 @@ state: todo
 area: "8. Agents, game loop, interface (all new)"
 ---
 
-Design §6.3 and §6.6, PR 7.
+nat20-app #13 §7.5, #14 §5.7 P4 (PR 7). In StGerman/nat20-app. Needs CON-28 and CON-42's art route.
 
 Done means:
-- `.tint` takes the page's accent from the chrome state (`#b0440f` light, `#ff9a57` dark), not the system blue.
-- The HP gauge takes the page's HP colours, not the system green.
-- The story's background is the page's flat paper; no ambient wash.
-- Glass on dark one step more opaque, so the dock reads.
-- The Mac's right page shows the place of the beat at the top of the story (the page posts it in the chrome state), with the name lettered on the picture in the system serif (Stas 2026-11-28: no font in the shell), a drift of at most 8%, and the title page for an unpainted place.
+- People: portrait tiles in the groups the table already words ("With you", "You have met", "No longer alive", "Only heard of"). A face only once met: a person only heard of gets an initial in a dashed ring, the table sends no portrait for them, and the art route refuses the file.
+- The person card as a sheet: the portrait large, the name in Literata, `look`, where they were last, and "Remembers" with what the table recorded; the picture's `shows` as the VoiceOver label.
+- «Лист»: the hero's sheet from the dock's portrait, as grouped rows from the seat's data.
 
-Check: the shell's tours on the phone and the Mac, light and dark (tint, gauge, background, the right page turning with the reading): test, no model (`shell/ci/`). How it looks on his phone and Mac: a person (Stas).
+Check: the groups, a heard-of person with no face and no file, the card, «Лист»: test, no model (SwiftPM on tapes, UI tests; the art route's refusal in CON-42's test). Tour pictures: a person (Stas). Vera on a card: a person.
+
+What this row held before, the old shell's colours and the Mac's right page, is gone with the shell (decision 0113) and moves to CON-39 with the Mac's wide window.
 
 ## Status
 
-todo. Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11, after Stas accepted its §9 recommendations (card in the thread, 2026-11-28).
+todo. Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11. Rewritten 2026-12-04 for the native app after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design): the page is frozen (decision 0113), and this row is built in StGerman/nat20-app.

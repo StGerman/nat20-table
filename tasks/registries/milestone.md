@@ -15,11 +15,11 @@ One record per person and one per place, and the page that shows them as a book.
 
 **The picture book.** The page from the prototype ([Picture Book Table](https://claude.ai/artifact/8mAsZEZfHCFXtt4eUQPebd), v6):
 1. A new place, or a place whose picture the party's deeds changed, opens a chapter: its picture full width, the place name lettered on it with a shadow, a light parallax, and a drop cap on the first line told there. Going back to a place that looks the same opens no chapter. A person met inside a chapter sits in the line, on the phone and the Mac.
-2. The Mac's wide window is an open book: the right page is the place's picture with its name in the system serif, and it turns with the reading.
-3. «Где все» is the nearer layer: a second page that slides over the story, with dots and a one-time hint. Under the lens lies the place's painted plan («План землемера», day or night, light or dark) or its drawn layout.
+2. The Mac's wide window is an open book: the right page is the place's picture with its name in the system serif, and it turns with the reading. Moved to CON-39 with the Mac target (2026-12-04).
+3. «Где все» is the nearer layer: a second page that slides over the story, reached by the swipe and the bottom bar of four (the dots and the one-time hint gave way to the bar: Stas, 2026-12-04). Under the lens lies the place's painted plan («План землемера», day or night, light or dark) or its drawn layout.
 4. Type and marks by decision 0098: Literata for everything the Narrator says, the system font for the table's controls, Lucide marks always beside a word, "Roll no. 11" on the page while `r11` stays in the log.
 5. The party's map (MAP-40, design `docs/design/party-map-design.md`, decisions 0104 and 0106): «Карта» by a button and as the third page after «Где все», the Dead Man's pencil corrected in the company's ink.
-6. The SwiftUI shell takes the page's colours: the page's accent instead of the system blue, the page's HP colours, a flat story background, glass that reads on dark.
+6. All of it is drawn by the native SwiftUI table in StGerman/nat20-app, which builds its own screen from the seat's events; the page here is the oracle for the port and then frozen (decision 0113; nat20-app #13 design, #14 spec, #15 system design, merged 2026-12-04).
 
 Design: `docs/design/registries-and-picture-book-design.md`. Inputs: the type page [Fine Print Type](https://claude.ai/artifact/8ES1MCH37c58PVsex4rLRj), the design system [Fine Print](https://claude.ai/artifact/4JAabAo9XsvNAPPzVgKMsB), the scene style `/mnt/project-files/assets/generations/scene-style-v1/STYLE.md`, the plate picks `/mnt/project-files/assets/generations/scenes-v1/picks/`, the scene-map page https://claude.ai/artifact/GhBDV6JZMuER1TcHsLUtgN, and the half-built opener `/mnt/project-files/engine/picture-book/chapter-opener-2026-11-27.patch`.
 
@@ -40,11 +40,11 @@ Each row names its lowest layer (decision 0080).
 2. `pack:check` holds every place: record, layout, look in both languages; every prop with `solid`, `cover`, `height_ft`; no start spot within 5 ft of a prop; no lettered spot: test, no model.
 3. Everyone who speaks in the three packs has one people record with `names`, `look`, `look_ru` and a `portrait`; the page finds a face by the person's id, so Gritch has his: test, no model.
 4. The table picks a place's picture by place, time, deeds and who stands there: the storeroom with Snitt only after `snitt_yielded`; no picture with a person who is dead or absent; the seat sends no picture before the scene's opening is told, a held campaign scene included; the Narrator's brief carries the picture's `shows` line: test, no model (seat-wire replay). Zoya reads each picture and plan against its scene: a person.
-5. The page: a chapter opens on a new place or picture with picture, name and drop cap; no parallax under Reduce Motion; the map page opens by swipe and by its dots, and its hint shows once; the Mac's right page follows the reading; Literata loads with its licence beside it; the page names a roll "Roll no. 11" and the transcript still cites `r11`. Playwright WebKit replay and the shell's tours: test, no model.
+5. The app: its screen equals the page's golden screens both ways on every tape and is never ahead of the telling nor stuck behind it, and a screen rebuilt by `resume` equals the live one (CON-42, CON-44); a chapter opens on a new place or picture with picture, name and drop cap; no parallax under Reduce Motion; the pages open by the bar and the swipe; Literata ships with its licence; a roll reads "Roll no. 11" while the transcript still cites `r11`. SwiftPM on tapes and UI tests on the simulator: test, no model.
 6. The tour pictures, light and dark, next to the prototype's screens look like it: a person (Stas).
 7. After each Mill person's death (the deeds are written today), Scene 6 has its line for the dead and Scene 5 writes no `wenna_saved` beside `killed_wenna_thorne` (MAP-31): test, no model. The Narrator tells it plainly: a live run smaller than an exit run.
-8. Vera (fallback) reads the new lines: the title page of an unpainted place, the map hint, "roll no. 11", a person's card: a person.
-9. Scene-size live runs on one build, judge on: Scene 3 into 4 on both yard endings, a death into Scene 6; then Stas plays *The Silent Mill* Scene 1 to 6 on his iPhone on the same build: live runs smaller than an exit run, then a person. In place of 0043's all-AI full run, which sees no page and may roll neither a surrender nor a death (decision 0101).
+8. Vera (fallback) reads the new lines: the title page of an unpainted place, "roll no. 11", a person's card, and the screens before the table: a person.
+9. Scene-size live runs on one build, judge on: Scene 3 into 4 on both yard endings, a death into Scene 6; then Stas plays *The Silent Mill* Scene 1 to 6 on his iPhone, on the native table, on the same build: live runs smaller than an exit run, then a person. In place of 0043's all-AI full run, which sees no page and may roll neither a surrender nor a death (decision 0101).
 10. The party's map, MAP-40's rows (design §2): Rule 3 on the seat's map, its pieces and its drawings, bases with nothing that can be hidden, no company line before the narration that tells its deed, every position fresh, the client's button and swipe (native SwiftUI in nat20-app, Stas 2026-12-03): test, no model. The bridge stack on Stas's iPhone and Vera's read: a person. The Narrator tells the outcome before its line shows: inside row 9's live runs.
 
 # Tasks
@@ -61,6 +61,15 @@ Written 2026-11-28 after Stas accepted the design's §9 (card, "Да, все"), 
 8. MAP-31 the deaths, reading side (PR 8), beside them, after Zoya's board
 9. MAP-40 the party's map (its own four PRs, design `party-map-design.md` §11), added by Stas 2026-11-28; its PR 4 in nat20-app, native SwiftUI (Stas, 2026-12-03)
 10. AGT-160 the exit runs, last
+
+Rewritten and added 2026-12-04 for the native app, after Stas merged nat20-app #13, #14 and #15 (decision 0113). CON-28 to CON-31 are now app rows; the order of the app's PRs (nat20-app #13 §14):
+
+- CON-40 the pause leaves the table, then CON-41 the QR code on the Mac (both before CON-42)
+- CON-42 lossless `resume`, `hello`'s `seq`, the golden screens, the art route, the hash over bodies (table PR 1)
+- CON-43 the app's `Seat` module (app PR 2), then CON-44 its `Screen` module against the goldens (app PR 3)
+- CON-28 the frame, theme and the screens before the table; the WebView leaves after CON-37 (app PR 4)
+- CON-29 chapters and meetings (app PR 5, needs AGT-159), CON-30 Who's where (app PR 6, needs MAP-39), CON-31 People and «Лист» (app PR 7), MAP-40's PR 4 the Map (app PR 8, needs MAP-40 PR 3)
+- CON-45 developer mode and the recorder (app PR 9, needs only CON-44)
 
 CON-26 and CON-27 (moved in from Glass Table by decision 0099) close when MAP-38, MAP-39, AGT-159 and CON-29 take their open items.
 

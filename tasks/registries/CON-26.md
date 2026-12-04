@@ -31,3 +31,5 @@ Open: the pictures of the road and the yard; the wolf's portrait; a face for Gri
 Not checked: the page turning back to the picture when a fight ends (the recorded run ends in the fight); a window made narrow with the picture on its right page; the corner line on the phone under the dock; Stas's own Mac.
 
 Moved from Glass Table on 2026-11-28 (decision 0099: Glass Table closed without this row's open items). Now with People and places registries, where the pictures and the faces belong. Since the note above: the road and the yard are drawn (`/mnt/project-files/assets/generations/scenes-v1/picks/`, the road provisional) and not in the pack; the storeroom with the goblin who yielded shows only when a goblin surrendered in scene 3 (Stas, 2026-11-27), which needs a picture chosen by what happened.
+
+2026-12-04: the page is frozen and the shell goes (decision 0113). Its page-side items stop here: the Mac's right page moves to CON-39, the missing art's placeholder to the app's developer mode (CON-45), the face for Gritch and the road and yard pictures stay with MAP-38 and MAP-39.
