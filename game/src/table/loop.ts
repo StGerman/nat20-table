@@ -355,6 +355,8 @@ export class TableLoop {
   private readonly pictures: ReadonlyMap<string, ScenePictures> | undefined;
   /** Each opened scene's place with its record and the picture picked (AGT-159): one object, so the seat's place stays the same one. */
   private readonly placeShown = new Map<string, SeatPlace>();
+  /** The deeds this session wrote so far (`deed_remembered`), for the picture pick (AGT-159). */
+  private readonly deedsWritten = new Set<string>();
   /** The model wakes in flight, oldest first, for the seat's loading indicator. */
   private readonly waitingOn: string[] = [];
   private readonly scenes: string[] = [];
@@ -773,7 +775,9 @@ export class TableLoop {
     if (!scene) return undefined;
     const r = await this.table.engine.request("dm", { cmd: "get_state" });
     const state = r.result?.cmd === "get_state" && r.result.state.view === "dm" ? r.result.state : undefined;
-    const picture = pickPicture(scene, factsOf(state));
+    // The deeds this session wrote, from its own cursor on the log: a site session's are in no world view.
+    for (const e of await this.table.engine.newEvents("dm", "place-deeds")) if (e.kind === "deed_remembered") this.deedsWritten.add(e.deed);
+    const picture = pickPicture(scene, factsOf(state, this.deedsWritten));
     this.placeShown.set(sceneId, {
       name: scene.name,
       plate: picture ? picture.art.replace(/^places\//, "") : `${scene.world}/${scene.id}`,
