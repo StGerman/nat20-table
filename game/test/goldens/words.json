@@ -48,6 +48,7 @@
         "sheetLater": "A fresh sheet comes when the table comes to you.",
         "story": "Story",
         "waiting": {
+          "none": "The table plays",
           "template": "{0}"
         },
         "walk": "You can get here this turn",
@@ -61,15 +62,27 @@
           "template": "concentrating on {0}"
         },
         "condition": {
-          "template": "{0}"
+          "by": {
+            "blinded": "blinded",
+            "charmed": "charmed",
+            "deafened": "deafened",
+            "frightened": "frightened",
+            "grappled": "grappled",
+            "incapacitated": "incapacitated",
+            "invisible": "invisible",
+            "paralyzed": "paralyzed",
+            "petrified": "petrified",
+            "poisoned": "poisoned",
+            "prone": "prone",
+            "restrained": "restrained",
+            "stunned": "stunned",
+            "unconscious": "unconscious"
+          }
         },
         "endTurnCard": "End your turn. Whatever you didn't use is lost; your reaction comes back at the start of your next turn.",
         "explore": "Explore",
         "fallen": {
           "template": "Fallen {0}"
-        },
-        "feet": {
-          "template": "{0} ft"
         },
         "foes": "Foes in sight",
         "free": "free",
@@ -86,7 +99,12 @@
           "template": "{0} left"
         },
         "life": {
-          "template": "{0}"
+          "by": {
+            "conscious": "conscious",
+            "dead": "dead",
+            "stable": "stable",
+            "unconscious": "unconscious"
+          }
         },
         "more": {
           "template": "+{0} more · /where"
@@ -151,7 +169,12 @@
         "close": "Закрыть",
         "die": "Кубик",
         "feet": {
-          "template": "{0} футов пути"
+          "plural": {
+            "arg": 0,
+            "few": "{0} фута пути",
+            "many": "{0} футов пути",
+            "one": "{0} фут пути"
+          }
         },
         "fewerMoves": "Свернуть",
         "finish": {
@@ -176,6 +199,7 @@
         "sheetLater": "Свежий лист придёт, когда очередь дойдёт до вас.",
         "story": "Рассказ",
         "waiting": {
+          "none": "Стол играет",
           "template": "{0}"
         },
         "walk": "Сюда дойдёте за этот ход",
@@ -189,15 +213,27 @@
           "template": "удерживает: {0}"
         },
         "condition": {
-          "by": {}
+          "by": {
+            "blinded": "ничего не видит",
+            "charmed": "под чарами",
+            "deafened": "ничего не слышит",
+            "frightened": "страх",
+            "grappled": "в захвате",
+            "incapacitated": "не может действовать",
+            "invisible": "невидимость",
+            "paralyzed": "паралич",
+            "petrified": "камень",
+            "poisoned": "яд",
+            "prone": "на земле",
+            "restrained": "в путах",
+            "stunned": "оглушение",
+            "unconscious": "без сознания"
+          }
         },
         "endTurnCard": "Закончить ход. Неистраченное пропадает; ответный ход вернётся в начале вашего следующего хода.",
         "explore": "Без боя",
         "fallen": {
           "template": "Выбыли: {0}"
-        },
-        "feet": {
-          "template": "{0} фт"
         },
         "foes": "Враги рядом",
         "free": "есть",
@@ -214,14 +250,24 @@
           "template": "осталось {0}"
         },
         "life": {
-          "by": {}
+          "by": {
+            "conscious": "в сознании",
+            "dead": "погиб",
+            "stable": "вне опасности",
+            "unconscious": "без сознания"
+          }
         },
         "more": {
           "template": "ещё {0} · /where"
         },
         "moveCard": "Подойти к кому-то или к месту. Если уйти от врага, он может ударить вслед, если вы не отступили осторожно.",
         "movementLeft": {
-          "template": "шагов: {0} футов из {1}"
+          "plural": {
+            "arg": 0,
+            "few": "шагов: {0} фута из {1}",
+            "many": "шагов: {0} футов из {1}",
+            "one": "шагов: {0} фут из {1}"
+          }
         },
         "next": {
           "template": " · дальше: {0}"
