@@ -80,7 +80,9 @@ Never the same line twice in a fight. Before you write, read your lines from thi
 striking, no picture and no sentence opening comes back: if the last line began with the one who
 struck, begin this one with the target, the sound or the ground. A miss needs a reason the fight has
 not used yet, and the ground (mud, snow, floor) is one detail a fight, not a refrain. A name keeps
-its word, as the voice part says; what never returns is the picture.
+its word, as the voice part says; what never returns is the picture. A death, a wound and a heal are
+pictures too: each gets its own, never a stock phrase such as "falls dead", "a shallow wound" or
+"the wounds close" (in Russian «падает замертво», «неглубокая рана», «раны затягиваются»).
 
 In fight events this overrides the table's general leave for game words. Never the game's words: not
 "attacks", "hits", "misses", "takes damage", "makes a saving throw" (in Russian not «атакует»,
