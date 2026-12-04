@@ -13,7 +13,7 @@ import { NARRATION_DIGEST, readDigest, runDigest, type DigestRecord, type Digest
 import { judgeCards, judgeRun, type CheckLine, type Judge } from "./judge.ts";
 import { CONFIRMATIONS_JSON, NARRATION_CHECK } from "../play/verdict.ts";
 import { readLines as readRecords, readRunRecord, RUN_JSON } from "../play/record.ts";
-import { cardLines, carriedCard, JUDGE_QUESTION, questionText, sceneOutcomesOf, type CarriedAnswer } from "../play/m13.ts";
+import { cardLines, carriedCard, JUDGE_QUESTION, questionText, sceneOutcomesOf, type CarriedAnswer } from "./carried.ts";
 import type { TranscriptRecord } from "../table/types.ts";
 import { SESSION_LOG } from "../engine.ts";
 import { CARRIED_QUESTION } from "./judge.ts";

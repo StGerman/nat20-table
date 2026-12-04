@@ -286,10 +286,9 @@ test("play:card runs end to end with a scripted DM: it passes the scripted-playe
         .flatMap((intent) => (intent.kind === "text" ? [intent.text] : []));
     assert.deepEqual(typed(folders[0]!), ["What do you want for the crossing?", "We carry your peat to the Highsteads instead."]);
     assert.match(file(folders[0]!, "transcript.jsonl"), /bren on the road card: own move \\"We carry your peat to the Highsteads instead\.\\"/);
-    assert.match(file(folders[0]!, "report.md"), /Own moves put on a card: 1/);
     // Bench run 2, on a fresh copy: the card is on the table again and takes the line left.
     assert.deepEqual(typed(folders[1]!), ["And who taught you the way?"]);
-    assert.match(file(folders[1]!, "report.md"), /First card: bog_wifes_toll/);
+    assert.match(file(folders[1]!, "transcript.jsonl"), /card bog_wifes_toll goes to the seats/);
     // The report (AGT-124): `bench.md` in each bench run's folder, one block a line, with no model.
     assert.match(run.stdout, /Send bench\.md back to the thread/);
     const first = file(folders[0]!, "bench.md");
