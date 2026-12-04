@@ -2185,11 +2185,13 @@ impl Game {
         }
         self.turn_hostile(participants);
         self.scene.encounters.push(encounter);
+        // Known as the DM's own before it starts: the engine plays turns at once, and a fight
+        // that ends in them reads its `on_end` as an own fight does.
+        self.scene.own_fights.insert(id.clone());
         let started = self.start_combat_surprised(&id, terms.surprised);
         if started.is_err() {
             self.scene.encounters.pop();
-        } else {
-            self.scene.own_fights.insert(id);
+            self.scene.own_fights.remove(&id);
         }
         started
     }
