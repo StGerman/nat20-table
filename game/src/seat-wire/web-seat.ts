@@ -5,7 +5,7 @@
 // `SeatRecord`, fed the same events, for the language scan and Vera.
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { appendFileSync } from "node:fs";
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { networkInterfaces } from "node:os";
 import path from "node:path";
 import type { Duplex } from "node:stream";
@@ -15,6 +15,7 @@ import type { Language } from "../agents/language.ts";
 import type { SeatNames } from "../table/seat-lines.ts";
 import type { HumanPrompt, PlayerIntent, Seat, SuggestUpdate, TableEvent } from "../table/types.ts";
 import { UI_WORDS } from "../table/words.ts";
+import { ArtGate, serveArt, type ArtRoots } from "./art.ts";
 import { SeatLog } from "./seat-log.ts";
 import { SeatRecord } from "./seat-record.ts";
 import { CLOSE_REPLACED, HostMessageSchema, PageMessageSchema, WIRE_HASH, WIRE_VERSION, type HostMessage } from "./schema.ts";
@@ -54,6 +55,8 @@ interface WebSeatOptions {
   host?: string;
   /** Also lets in a page whose origin is the host the request came to: the listener serves the page itself (CON-34). */
   sameHost?: boolean;
+  /** Where `/art/` finds the pictures; the repository's by default. */
+  art?: ArtRoots;
 }
 
 interface OpenAsk {
@@ -71,6 +74,8 @@ export class WebSeat implements Seat {
   private readonly file: string;
   /** What a resume sends again (CON-42): every event, ask and `unnarrated` in place, then what stands now. */
   private readonly log = new SeatLog();
+  /** The art this seat's data has named, which `/art/` may serve it (CON-42). */
+  private readonly gate = new ArtGate();
   private open: OpenAsk | undefined;
   private asks = 0;
   private server: WebSocketServer | undefined;
@@ -136,6 +141,11 @@ export class WebSeat implements Seat {
     this.attached.handleUpgrade(req, socket, head, (ws) => this.connected(ws));
   }
 
+  /** Answers one `GET /art/<path>` from the listener: the seat's token in the header, and only art its data has named. */
+  art(req: IncomingMessage, res: ServerResponse): void {
+    serveArt(req, res, this.token, this.gate, this.options.art);
+  }
+
   /** The token and the origin a window must bring: no origin (a local program), or an allowed one. */
   private admits(req: IncomingMessage, origin: string): boolean {
     const origins = this.options.origins ?? [];
@@ -165,6 +175,7 @@ export class WebSeat implements Seat {
 
   show(event: TableEvent): void {
     const seq = this.log.event(event);
+    this.gate.see(event);
     appendFileSync(this.file, JSON.stringify({ seq, seat: this.handle, event }) + "\n");
     this.drawn.show(event);
     this.send({ type: "event", seq, event });

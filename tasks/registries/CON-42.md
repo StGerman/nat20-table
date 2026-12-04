@@ -5,7 +5,7 @@ title: "The table writes golden screens for the app, resumes without loss, and s
 pri: P1
 dest: Ours
 size: M
-state: partial
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -25,5 +25,5 @@ Check: live equals resumed, from 0 and from each checkpoint, on every tape; the 
 
 ## Status
 
-partial. Written 2026-12-04 after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design).
-Landing in three stacked `table:` PRs, one concern each. PR 1 of 3 (2026-12-04): lossless `resume` (`SeatLog` keeps each `ask` and `unnarrated` in place, `WebSeat` replays from it) and `hello.seq`; `game/test/seat-resume.test.ts` checks live equals resumed from 0 and from every ask and `unnarrated` on all five tapes (`game/test/tapes.ts`), and fails on the old resume for four of them. PR 2 of 3 (2026-12-04): `game/src/page/screen.ts` (lens, the yard's labels, «Лист»; the page draws from it), `npm run screens:golden` / `screens:check` (`game/test/goldens.ts`, in the `ts` job) writing `game/test/goldens/` (five tapes with their `hello` and page actions, screens at checkpoints with the story and rolls as deltas, `words.json` with word functions as templates, `wire.json`), `WIRE_HASH` over the body types' declarations and the engine schema hash, and the `DEPRECATED(CON-38)` mark moved from `chromeOf` to `app=fineprint`. Still owed: the art route (PR 3).
+done. Written 2026-12-04 after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design).
+Landing in three stacked `table:` PRs, one concern each. PR 1 of 3 (2026-12-04): lossless `resume` (`SeatLog` keeps each `ask` and `unnarrated` in place, `WebSeat` replays from it) and `hello.seq`; `game/test/seat-resume.test.ts` checks live equals resumed from 0 and from every ask and `unnarrated` on all five tapes (`game/test/tapes.ts`), and fails on the old resume for four of them. PR 2 of 3 (2026-12-04): `game/src/page/screen.ts` (lens, the yard's labels, «Лист»; the page draws from it), `npm run screens:golden` / `screens:check` (`game/test/goldens.ts`, in the `ts` job) writing `game/test/goldens/` (five tapes with their `hello` and page actions, screens at checkpoints with the story and rolls as deltas, `words.json` with word functions as templates, `wire.json`), `WIRE_HASH` over the body types' declarations and the engine schema hash, and the `DEPRECATED(CON-38)` mark moved from `chromeOf` to `app=fineprint`. PR 3 of 3 (2026-12-04): `GET /art/<path>` on the table's listener (`listener.serve`, `game/src/seat-wire/art.ts`): `Authorization: Bearer <seat token>` only (a token in the URL is refused), served once the seat's own situation named it (a scene's place picture; the face of a creature seen or a person met, never one only heard of), with an `ETag`; a guessed or unnamed path gets 404 as a missing file does (`game/test/art.test.ts`). A map piece joins when MAP-40 sends one.
