@@ -12,7 +12,7 @@ Scope `docs/scope/sign-in-with-chatgpt-scope.md` §4, each row with its lowest l
 1. Sign-in in the iPhone app against a recorded fake auth server: host id kept across sign-ins, refresh with rotation, `invalid_grant`, sign-out revokes, tokens in the Keychain, never on the server: Swift test, no model (AGT-148)
 2. The scripted scene on `ResponsesSession` from a recorded stream shows the same lines as the scripted scene before the switch: test, no model (AGT-149)
 3. Limit, eligibility and failed-refresh errors reach the seat as stops; a 401 refreshes and retries first; a 503 retries: test, no model (AGT-149)
-4. Card bench on terra against two recorded Claude benches: at least 10 cards, judge (on Claude) within the Claude benches' spread, fewer than 1 in 10 narrations hedge: a live run smaller than the exit run (AGT-150)
+4. Card bench on terra on the table's own loop: fewer than 1 in 10 narrations hedge, calls and time reported, Zoya's, Vera's and Dina's reads recorded, no Claude baseline (decisions 0108, 0112): a live run smaller than the exit run (AGT-150)
 5. Vera (fallback) reads the lobby's ChatGPT lines and stops: a person (AGT-147)
 6. Bench run on Langfuse `staging` prompts and a run on the pulled files trace the same prompt version: a live run smaller than the exit run (AGT-152)
 7. One pair on one build (0043), both halves on terra: the all-AI half on `DirectTransport` from a fresh window within 50% of it, then Stas from the iPhone as seat and relay; the DMG if CON-21 is taken up by then: a full run (AGT-151)

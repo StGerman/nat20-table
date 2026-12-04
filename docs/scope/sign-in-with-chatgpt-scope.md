@@ -1,6 +1,6 @@
 # Sign in with ChatGPT: scope
 
-Status: Accepted (table #467, 2026-11-21); amended 2026-11-28 for decisions 0099 and 0100 (table #515), accepted on merge; amended again 2026-11-28 for decision 0105 (variant 4a: the device signs in and carries the model call), accepted on merge. Drafted 2026-11-21, main d63e333, from the design accepted by Stas the same day (https://claude.ai/artifact/HzwDT2avCY5Bwu2Knri66E) and decision 0091. No number until Stas gives one.
+Status: Accepted (table #467, 2026-11-21); amended 2026-11-28 for decisions 0099 and 0100 (table #515), accepted on merge; amended again 2026-11-28 for decision 0105 (variant 4a: the device signs in and carries the model call), accepted on merge; §4 row 4 reworded 2026-12-04 for decision 0112 (Stas, 07:07Z). Drafted 2026-11-21, main d63e333, from the design accepted by Stas the same day (https://claude.ai/artifact/HzwDT2avCY5Bwu2Knri66E) and decision 0091. No number until Stas gives one.
 Order: right after Glass Table (Stas, 2026-11-21 08:34Z: «Давай запланируем сразу после Glass Table»). A full switch, not a second provider (Stas, 11:08Z).
 
 ## 1. Goal
@@ -11,7 +11,7 @@ The table runs on ChatGPT only: a player signs in with their own ChatGPT plan in
 
 1. **ChatGPT sign-in in the iPhone app** (AGT-148, decision 0105; it was the server's adapter): PKCE, the listener on `127.0.0.1:1455` inside the app, the in-app sheet by default, the client id issued on first sign-in, a stable host id, the tokens in the Keychain, rotating refresh, sign-out by revocation. The server holds no token.
 2. **`ResponsesSession` replaces `AgentSession` at the table**: the tool loop over `/v1/responses` (`stream: true`, `store: false`, history resent each call), `settleOn`, timeouts, cancel, partial previews, usage records, the turn tracer, error mapping to `LoginExpired`, `UsageLimitReached`, `ConnectionLost`. Run profiles name ChatGPT models; preflight checks the ChatGPT sign-in instead of Claude Code.
-3. **The Claude baseline, recorded before the Claude loop goes**: two Claude benches on the bench cards.
+3. **The Claude baseline, recorded before the Claude loop goes**: two Claude benches on the bench cards. Not recorded: the Claude loop left the table first (decision 0108).
 4. **Prompt text in files, tuned in Langfuse** (AGT-152): edited and tried from Langfuse in bench runs, pulled into the repo for every other run; traces link the prompt version.
 5. **Prompts on terra**: the hedge line and whatever the bench shows; Zoya and Vera read a narration sample.
 6. **The lobby, built once on ChatGPT** (AGT-147, with AGT-144 folded in): adventure, character, the saved party, start, the sign-in state and the stop cards, in the words of `docs/design/sign-in-with-chatgpt-system-design.md` §7.
@@ -36,7 +36,7 @@ Each row names its lowest layer (decision 0080).
 1. Sign-in in the iPhone app against a recorded fake auth server: first registration sends the host id and later sign-ins send the same one, code exchange, refresh with rotation, `invalid_grant` restarting sign-in, sign-out revoking the refresh token, the tokens in the Keychain and never on the server: Swift test, no model (AGT-148)
 2. The scripted scene runs on `ResponsesSession` from a recorded Responses stream and shows the same table lines as the scripted scene on main before the switch: test, no model (AGT-149)
 3. A 429 `subscription_sharing_usage_limit_exceeded`, a 403 `subscription_sharing_user_not_eligible` and a 401 whose refresh fails (`invalid_grant`) each reach the seat as their stop, never as a crash; a 401 first refreshes the token and retries the call; a 503 retries: test, no model (AGT-149)
-4. Card bench on terra, on the same cards (at least 10) as the two recorded Claude benches: the narration judge, which runs on Claude, scores terra no lower than Claude's score less the spread between the two Claude benches, and fewer than 1 in 10 narrations hedge their own outcome: a live run smaller than the exit run (AGT-150)
+4. Card bench on terra on the table's own loop, on the cards the bench reaches: fewer than 1 in 10 narrations hedge an outcome the engine settled; calls, time and cache are measured and reported; Zoya and Vera read a sample and Dina highlights it, and their reads are recorded, not a gate. No Claude baseline (decision 0108): a live run smaller than the exit run (AGT-150, decision 0112)
 5. Vera (fallback) reads the lobby's ChatGPT lines and stops: a person (AGT-147)
 6. A bench run with `PROMPTS=langfuse:staging` and a run from the pulled files trace the same prompt version: a live run smaller than the exit run (AGT-152)
 7. One pair on one build (0043), both halves on terra through SIWC: the all-AI half first, on `DirectTransport` on Stas's Mac, then Stas from the iPhone app as seat and relay; the build is the DMG of row 13 if CON-21 is taken up by then; audit, leak scan, judge; plan use read from ChatGPT Settings, Usage, after the all-AI half, started on a fresh window (no plan use in the five hours before), at most 50% of the five-hour window, with the run's token counts recorded beside it: a full run (AGT-151)
