@@ -40,3 +40,5 @@ open, no number. Rows written 2026-11-21 on main d63e333. Starts right after Gla
 2026-11-28: amended for decisions 0099 (Glass Table closed, its lobby, Mac report and DMG moved here) and 0100 (the table server apart from its windows, the phone finds it over Bonjour), from `docs/design/sign-in-with-chatgpt-system-design.md`. An application for hosted SIWC goes to OpenAI beside this milestone (Stas); a hosted server is its own milestone after the answer.
 
 2026-11-28: amended for decision 0105 (table #521, merged by Stas): the player's device signs in and carries each model call, and the server holds no token. AGT-148 is rewritten for the iPhone app; AGT-149 gains the transport seam; CON-34 to CON-39 are new; CON-20 is wont-do; CON-21, CON-32, CON-33 and AGT-151 carry notes. Scope §2 and §4 are amended to match (rows 1, 7, 9, 11 and 13 changed, rows 14 to 17 new).
+
+2026-12-04: row 4 reworded for decision 0112 (Stas, 07:07Z): AGT-150 is done on the terra benches alone, with no Claude bench, so nothing in the order above waits for one. AGT-141's bench fight fixture is left without a bench (its Status).

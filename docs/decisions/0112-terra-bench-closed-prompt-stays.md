@@ -24,7 +24,7 @@ What was run instead, on Stas's Mac on the table's own loop (reports in `/mnt/pr
 | Zoya | not good enough to play on yet | the same | the same |
 | Vera | a passenger | a passenger | a passenger |
 
-- Own moves follow the rule, not the model. `OWN_MOVE_RULE` allows a move only when one of the card's written choices is what the words bring if they work, and otherwise orders narration only and a person who asks something back. On the replayed lines terra made 2 moves in 20 lines, Opus 2 in 10; on `salt_on_credit` terra made the same move Opus had made, in both passes.
+- Own moves follow the rule, not the model. `OWN_MOVE_RULE` allows a move only when one of the card's written choices is what the words bring if they work, and otherwise orders narration only and a person who asks something back. Under the same rule Opus made 2 own moves in the 25 typed lines of its recorded card benches (nat20-runs). The replay ran 10 of those lines twice: terra made the `salt_on_credit` move Opus had made, in both passes, and never the crow move Opus made once (2 of 20 against 2 of 10). On a near fit terra may read the rule narrower than Opus; four lines can't say.
 - The prompt rounds did not converge. Round 2's line removed the closing menus and took the companion's weighing with them. Round 3's lines put wants in people's mouths, and with that the reeve told the Millbeck toll, which fair_in_wend keeps behind the `alehouse_talk` check, a card lost its lame horse, and outcomes handed back as a question rose from 6 to 10 of 15 answers. One draw per card per variant is also noisy: the two runs of one card differ within a round.
 - Zoya withdrew her round 3 `checks` paragraph and wrote replacements for both lines; they are in the round 3 report and were not run.
 
@@ -46,7 +46,7 @@ What was run instead, on Stas's Mac on the table's own loop (reports in `/mnt/pr
 
 ## Decision
 
-A. AGT-150 is done. The Narrator and the players stay on gpt-6.1-terra. `game/prompts/dm.md` stays dm v1 with its `model` part empty; dm v2 and v3 are not pulled, and v3 must never be labelled `production`. Scope §4 row 4 is reworded to what the bench can show: fewer than 1 in 10 narrations hedge, calls and time are reported, Zoya's and Vera's reads and Dina's highlights are recorded and are not a gate.
+A. AGT-150 is done. The Narrator and the players stay on gpt-6.1-terra. `game/prompts/dm.md` stays dm v1 with its `model` part empty; dm v2 and v3 are not pulled, v3 must never be labelled `production`, and the `staging` label is back on dm v1 (moved 2026-12-04), so a `PROMPTS=langfuse:staging` run plays the files' text again. Scope §4 row 4 is reworded to what the bench can show: fewer than 1 in 10 narrations hedge, calls and time are reported, Zoya's and Vera's reads and Dina's highlights are recorded and are not a gate.
 
 ## Consequences
 
@@ -58,7 +58,7 @@ A. AGT-150 is done. The Narrator and the players stay on gpt-6.1-terra. `game/pr
   4. A world NPC's DM-only note reaches a scene whose pack does not cast him.
   5. The empty closing call is still made in `scene_open` and `road`.
   6. The card bench reaches no chained card and no place's night card, casts no vote for a written choice, and runs one draw per card. A bench that counts own moves needs lines tagged as question, written choice, fit or no fit.
-- AGT-141 still waits for its bench fight fixture on the `WebSeat`, which was to be recorded with the Claude benches. Closing AGT-150 leaves it no bench to ride on; what happens to it is Stas's call.
+- AGT-141 still waits for its bench fight fixture on the `WebSeat`, which was to be recorded with the Claude benches. Closing AGT-150 leaves it no bench to ride on; its Status says so, and what happens to it is Stas's call.
 
 ## Revisit when
 

@@ -11,7 +11,7 @@ The table runs on ChatGPT only: a player signs in with their own ChatGPT plan in
 
 1. **ChatGPT sign-in in the iPhone app** (AGT-148, decision 0105; it was the server's adapter): PKCE, the listener on `127.0.0.1:1455` inside the app, the in-app sheet by default, the client id issued on first sign-in, a stable host id, the tokens in the Keychain, rotating refresh, sign-out by revocation. The server holds no token.
 2. **`ResponsesSession` replaces `AgentSession` at the table**: the tool loop over `/v1/responses` (`stream: true`, `store: false`, history resent each call), `settleOn`, timeouts, cancel, partial previews, usage records, the turn tracer, error mapping to `LoginExpired`, `UsageLimitReached`, `ConnectionLost`. Run profiles name ChatGPT models; preflight checks the ChatGPT sign-in instead of Claude Code.
-3. **The Claude baseline, recorded before the Claude loop goes**: two Claude benches on the bench cards. Not recorded: the Claude loop left the table first (decision 0108).
+3. **The Claude baseline, recorded before the Claude loop goes**: two Claude benches on the bench cards.
 4. **Prompt text in files, tuned in Langfuse** (AGT-152): edited and tried from Langfuse in bench runs, pulled into the repo for every other run; traces link the prompt version.
 5. **Prompts on terra**: the hedge line and whatever the bench shows; Zoya and Vera read a narration sample.
 6. **The lobby, built once on ChatGPT** (AGT-147, with AGT-144 folded in): adventure, character, the saved party, start, the sign-in state and the stop cards, in the words of `docs/design/sign-in-with-chatgpt-system-design.md` §7.
