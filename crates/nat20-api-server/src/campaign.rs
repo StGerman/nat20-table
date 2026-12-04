@@ -1329,7 +1329,7 @@ impl SiteWorld {
         self.margin.as_ref().map_or_else(Vec::new, |m| {
             notes_dm(
                 m,
-                |p| p == self.place || self.known.contains(p) || self.memory.discovered.contains(p),
+                |p| self.known.contains(p) || self.memory.discovered.contains(p),
                 |d| self.memory.deeds.contains_key(d),
             )
         })
@@ -1366,7 +1366,7 @@ impl SiteWorld {
         let saved = roster
             .and_then(|r| r.world.as_ref())
             .filter(|w| w.map == site.map);
-        let memory = match saved {
+        let mut memory = match saved {
             None => world::Memory::new(SITE_HOUR),
             Some(saved) => {
                 let state: world::SavedWorld = serde_json::from_value(saved.state.clone())
@@ -1405,6 +1405,9 @@ impl SiteWorld {
                 memory.carried(&map, &from, &site.place, SITE_HOUR).0
             }
         };
+        // The party has been here: a roster saved from this site carries the place, so its notes
+        // still show from another site of the same map (decision 0104).
+        memory.discovered.insert(site.place.clone());
         let margin = read_margin(&world_dir(data_dir, &site.map), &map, &site.map)
             .map_err(|e| refuse(e.message))?;
         Ok(SiteWorld {
