@@ -108,7 +108,7 @@ The first draft let the Narrator say when a listed deed happened. Zoya's read sh
 - **`draw`** (zone, moment, `if`, `unless`): the engine draws by it. It stays data, in the header.
 - **`decision`** (choices and their effects: coin, cargo, time, Exhaustion, deeds, a fight): the engine resolves it, and coin is never the Narrator's to name (protocol §4.10; the numbers rule). It stays data, in the header, in today's choice format.
 - **`problem`** (the ask, what the world does if nobody acts, what settles it, the causes): it is prose already. It moves from a JSON block to the scene's text. `settled_by` stays keyed by choice id and `because` by deed id inside the text, so `pack:check` still finds a settling act for every choice and a cause for every deed read (0109 §8 rule 14).
-- **The 89 generated scene files** stay generated, and each becomes the bare scene of its place with the header's `on_end` and `checks` copied in. "Plus its people" (0109 §7) becomes the Narrator's placement by §3.3. `pack:check` refuses a drawn scene whose `here` lacks whoever asks or a person a choice's fight names (0109 §3 rule 8).
+- **The 89 generated scene files** stay generated, and each becomes the bare scene of its place with the header's `checks` copied in (its `on_end` travels with the fight, §3.5). "Plus its people" (0109 §7) becomes the Narrator's placement by §3.3. `pack:check` refuses a drawn scene whose `here` lacks whoever asks or a person a choice's fight names (0109 §3 rule 8).
 - **A drawn scene at a place is told with the place's own scene text beside it,** so a Wendford arrival still has the alehouse and its check (0109 §16, question 10).
 - **MAP-41** becomes this file format; **MAP-43**'s 47 problem blocks become 47 texts; **MAP-44**'s "a base scene at each place" needs no writing, since a place record is enough.
 
@@ -119,7 +119,7 @@ So "can the JSON go": for a place's or a pack's own scene, yes, down to a header
 Two additions, in one PR, with fixtures and CHANGELOG lines:
 
 1. `place_creature` gains `npc?`, a person id: DM-only, as a scene creature's.
-2. `start_fight` gains `surprised?`, `surrender?`, `end_reasons?` and `on_end?`, in the scene file's own types. Protocol §4.4's "no surprise, no surrender condition and no early end" is rewritten. The Narrator's tool carries the first three; `on_end` comes from the scene's header through the table, never from the Narrator.
+2. `start_fight` gains `surprised?`, `surrender?`, `end_reasons?` and `on_end?`, in the scene file's own types. Protocol §4.4's "no surprise, no surrender condition and no early end" is rewritten. The Narrator's tool carries the first three; `on_end` comes from the scene's header through the table, never from the Narrator; a `surrender` rule with no `yielded` list holds for any surrender.
 
 Rule 4 holds: no command sets a roll or its outcome. Rule 3: nothing new reaches a player view.
 
@@ -152,7 +152,7 @@ Rows 2 and 3 gate the migration: if text cannot hold the yard, the 50 cards are 
 
 1. `table:` the contract of §4 and the engine behind it. Row 4.
 2. `table:` the text scene reader, the bare scene from the place record, the guard of §3.3 step 4, the Narrator's tools and its lines on standing a scene and on surprise, `pack:check`. Row 1.
-3. `table:` the proof: a text copy of the Mill yard beside the original, played by `play:scene`. Rows 2, 3 and 5. The original, the scripted Narrator and the fixtures stay.
+3. `table:` the proof: a text copy of the Mill yard beside the original, played by `play:scene`, with a creature list for the two stat blocks the yard already uses. Rows 2, 3 and 5. The original, the scripted Narrator and the fixtures stay.
 4. Then 0109's PRs in their order, on this format: the eight Wend scenes first (six are bare already), then the cards. The Mill converts last, as the roadmap has it.
 
 ## 9. Questions for Stas
