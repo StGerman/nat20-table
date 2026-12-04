@@ -5,7 +5,7 @@ title: "The table writes golden screens for the app, resumes without loss, and s
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: partial
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -25,4 +25,5 @@ Check: live equals resumed, from 0 and from each checkpoint, on every tape; the 
 
 ## Status
 
-todo. Written 2026-12-04 after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design).
+partial. Written 2026-12-04 after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design).
+Landing in three stacked `table:` PRs, one concern each. PR 1 of 3 (2026-12-04): lossless `resume` (`SeatLog` keeps each `ask` and `unnarrated` in place, `WebSeat` replays from it) and `hello.seq`; `game/test/seat-resume.test.ts` checks live equals resumed from 0 and from every ask and `unnarrated` on all five tapes (`game/test/tapes.ts`), and fails on the old resume for four of them. Still owed: the pure module, the goldens and their check, the body hash (PR 2); the art route (PR 3).

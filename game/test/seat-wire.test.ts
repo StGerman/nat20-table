@@ -109,7 +109,7 @@ test("the scripted scene over the socket equals the in-process run, and the wire
   const window = new Window();
   const { seat, wire, t } = await overSocket(window);
   try {
-    assert.deepEqual(window.messages[0], { type: "hello", wire: 1, hash: WIRE_HASH, run: window.messages[0]!.type === "hello" ? window.messages[0].run : "", language: "en", handle: "bren", title: "" });
+    assert.deepEqual(window.messages[0], { type: "hello", wire: 1, hash: WIRE_HASH, seq: 0, run: window.messages[0]!.type === "hello" ? window.messages[0].run : "", language: "en", handle: "bren", title: "" });
     const got = window.events();
     assert.deepEqual(got.map((e) => e.seq), got.map((_, i) => i + 1), "numbered from 1 with no gap");
     assert.deepEqual(got.map((e) => e.event), expected, "the same events as the in-process seat");
@@ -124,7 +124,7 @@ test("the scripted scene over the socket equals the in-process run, and the wire
   }
 });
 
-test("a resume from every seq replays exactly what follows it, and the open ask again (exit row 2)", async () => {
+test("a resume from every seq replays exactly what follows it, and the open ask again (exit row 2); hello carries the last seq", async () => {
   const window = new Window();
   const { seat, port, t } = await overSocket(window);
   try {
@@ -133,8 +133,10 @@ test("a resume from every seq replays exactly what follows it, and the open ask 
     for (let from = 0; from <= all.length; from++) {
       const late = new Window();
       await late.connect(port, seat.token, from);
-      await waitFor(() => late.events().length === all.length - from || from === all.length);
+      await waitFor(() => late.messages[0]?.type === "hello" && late.events().length === all.length - from);
       assert.deepEqual(late.events(), all.slice(from), `resume from ${from}`);
+      const hello = late.messages[0];
+      assert.equal(hello?.type === "hello" ? hello.seq : undefined, all.length, "hello says the table's last seq (CON-42)");
       await late.close();
       await waitFor(() => (seat as unknown as { client?: unknown }).client === undefined);
     }
