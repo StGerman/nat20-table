@@ -1,6 +1,6 @@
 # A scene is text, and the Narrator stands it
 
-Status: Proposed, for Stas's review (2026-12-04). Decision: 0115 (Proposed). Amends `docs/design/cards-become-scenes-design.md` (decision 0109) before any of its rows is built. No task rows until he accepts (regulate first); Yan reprices MAP-41 to MAP-43 after that.
+Status: Proposed; Stas answered its six questions on 2026-12-04 (§9), accepted on merge. Decision: 0115 (Proposed). Amends `docs/design/cards-become-scenes-design.md` (decision 0109) before any of its rows is built. Task rows follow in their own PR; Yan reprices MAP-41 to MAP-43 there.
 
 ## 1. What Stas asked (thread, 2026-12-04)
 
@@ -101,7 +101,7 @@ A deed is a link another scene reads. Zoya's rule, from her read of the first dr
 - **Which fight.** Today the encounter's own list of participants says which fight the rules belong to, and the engine refuses a `start_fight` that would take one of them early. A text scene has no such list, so the rule is the engine's: the table sends the header's `on_end` with every fight the Narrator starts in the scene, and the engine reads it only at a party win that leaves no hostile creature standing in the scene. A first fight with one wolf writes nothing; the fight that clears the yard, or ends it in surrender, writes its deed, and then the rules are spent.
 - **No flight from such a fight.** A flight is a party win in the engine's log, so `won` would write `yard_to_the_end` over goblins that live. A fight that carries `on_end` therefore takes no `end_reasons`; the engine refuses them together.
 - A check that writes a deed stays a typed check in the header, in today's type, and the Narrator asks for it by its id as today. There is one planned (`alehouse_talk`, 0109 §7) and none on main.
-- A check that only sets a flag for the Narrator to read later becomes a sentence, and the Narrator keeps what it brought with `remember`. The roll is in the log either way; what goes is the engine's own record of what the roll meant. Where coin hangs on it (the bargain on the green), the author keeps the typed check and its flag. This is question 2.
+- A check that only sets a flag for the Narrator to read later becomes a sentence, and the Narrator keeps what it brought with `remember`. The roll is in the log either way; what goes is the engine's own record of what the roll meant. Where coin hangs on it (the bargain on the green), the author keeps the typed check and its flag. Stas took this (§9, answer 2).
 
 The first draft let the Narrator say when a listed deed happened. Zoya's read showed what that costs: a refused surrender fits neither worded condition, a forgotten deed cannot be written once the scene is gone, and a wrong one is kept for good and read aloud at Wendford as the world's memory.
 
@@ -157,14 +157,16 @@ Rows 2 and 3 gate the migration: if text cannot hold the yard, the 50 cards are 
 3. `table:` the proof: a text copy of the Mill yard beside the original, played by `play:scene`, with a creature list for the two stat blocks the yard already uses. Rows 2, 3 and 5. The original, the scripted Narrator and the fixtures stay.
 4. Then 0109's PRs in their order, on this format: the eight Wend scenes first (six are bare already), then the cards. The Mill converts last, as the roadmap has it.
 
-## 9. Questions for Stas
+## 9. Questions, answered
 
-1. Zoya's rule (§3.5): a deed that an engine outcome decides is written by the engine, and the Narrator never says a deed happened. It keeps `on_end` and the few checks that remember as typed lines in the header. Recommended: yes. The first draft recommended the opposite; her read of the refused surrender changed it. She proposes the rule as an amendment to the bible, in its own PR if you take it.
-2. Of the 14 scene checks, 13 only set a flag the Narrator reads later. May they become sentences, their outcome kept by the Narrator's `remember`, with a typed check left in the header only where a deed or coin hangs on it (§3.5)? Recommended: yes. The other way keeps all 13 as typed lines, and a scene like the village green is then half header.
-3. Is the guard of §3.3 right: the opening is refused until every person of `here` stands? Recommended: yes, for people only; counts of nameless creatures stay the Narrator's reading.
-4. May the Narrator name a side surprised, held to a rolled check only by its prompt and by Dina (§3.4)? Recommended: yes. The other way is a typed surprise rule in the header, as the scene file has today.
-5. Does the proof run on the Mill yard, before any card is converted (§6, §8 PR 3)? Recommended: yes. It is the hardest scene we have, and the fight-narration work (AGT-166) is tested on it anyway.
-6. One file per scene with a header (§3.2), or the header kept in the skeleton JSON and only the prose in the file? Recommended: one file.
+Stas, 2026-12-04 22:46Z, on all six: «Все да» (yes to each recommendation).
+
+1. **Zoya's rule holds** (§3.5): a deed that an engine outcome decides is written by the engine, and the Narrator never says a deed happened. It goes into the bible as her amendment, in its own PR.
+2. **Checks that only set a flag become sentences,** their outcome kept by the Narrator's `remember`. A typed check stays in the header only where a deed or coin hangs on it.
+3. **The guard stays:** the opening is refused until every person of `here` stands. Counts of nameless creatures are the Narrator's reading.
+4. **The Narrator names a side surprised,** held to a rolled check by its prompt and by Dina.
+5. **The proof runs on the Mill yard** before any card is converted (§6, §8 PR 3).
+6. **One file per scene,** with a header (§3.2).
 
 ## 10. The scope litmus
 
@@ -190,9 +192,9 @@ What it changed in this draft:
 - The party's acceptance, the sluice gate and "the fight is over with the party standing" are back: the text yard now keeps every line of today's prose (§3.2). The sluice gate's missing pay-off is hole 3.
 - The refused surrender, one deed of the two, a forgotten or wrong deed: deeds went back to the engine (§3.5), `write_deed` and the worded `remembers` list are gone, and row 4 replays the three ends with no model.
 - Snitt named before he yields: the header's people split into `here` and `later` (§3.3).
-- `party_ambushes`: named in the text yard, and surprise rests on a roll (§3.4, question 4).
+- `party_ambushes`: named in the text yard, and surprise rests on a roll (§3.4; §9, answer 4).
 - 0109 §3 rules 7 and 11 (a free deed settling a drawn scene's question): gone with `write_deed`. Rule 8: `pack:check` on `here`. Rule 9: a decision's fight keeps its own terms (§3.4). Rule 10: checks that remember stay typed, and a drawn scene keeps its place's text (§3.6).
-- Her proposed amendment to the bible is question 1.
+- Her proposed amendment to the bible was question 1; Stas took it (§9).
 
 She has not read this second draft; row 5 is her read of the text yard as built.
 

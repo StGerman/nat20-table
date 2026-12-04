@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-04
-- **Decided by:** Stas (thread, 2026-12-04): a scene stays text only, the Narrator fits the scene to the situation, and of the two ways offered the Narrator stands the scene itself; the card migration takes this format. Accepted on merge.
+- **Decided by:** Stas (thread, 2026-12-04): a scene stays text only, the Narrator fits the scene to the situation, and of the two ways offered the Narrator stands the scene itself; the card migration takes this format; 22:46Z, yes to the design's six questions (design §9). Accepted on merge.
 
 ## Context
 
