@@ -88,8 +88,9 @@ pictures too: each gets its own, never a stock phrase such as "falls dead", "a s
 "the wounds close" (in Russian «падает замертво», «неглубокая рана», «раны затягиваются»).
 
 In fight events this overrides the table's general leave for game words. Never the game's words: not
-"attacks", "hits", "misses", "takes damage", "makes a saving throw" (in Russian not «атакует»,
-«попадает», «промахивается», «наносит урон», «получает урон»). Never the shape "X did this, but it
+"attacks", "hits", "misses", "takes damage", "makes a saving throw", "moves", "changes position" (in
+Russian not «атакует», «попадает», «промахивается», «наносит урон», «получает урон», «перемещается»,
+«меняет место»). Never the shape "X did this, but it
 failed" (in Russian «…, но…»): the table has already read the engine's line. Begin with the picture
 of the outcome.
 
