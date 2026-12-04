@@ -9,6 +9,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { worldDir } from "../pack/campaign.ts";
+import { readTextScenes } from "../pack/read.ts";
 
 /** A deck effect, as far as deeds go: a `remember`, or a check whose branches are alternatives. */
 interface Effect {
@@ -109,7 +110,12 @@ function deckSources(dir: string): DeedSource[] {
 /** The sources of a pack's scenes: its checks and its fights. */
 function sceneSources(pack: string): DeedSource[] {
   const remembered = (cs: Consequence[] | undefined) => new Set((cs ?? []).flatMap((c) => (c.kind === "remember" && c.deed ? [c.deed] : [])));
-  return jsonFiles(path.join(pack, "scenes")).flatMap((file) => {
+  // A text scene's deeds are in its header (MAP-45): its fight's rules, and the people who stand in it.
+  const text = [...readTextScenes(pack).values()].flatMap((scene) => [
+    ...scene.header.here.map((npc) => death(`killed_${npc}`, `${scene.id}/${npc}`)),
+    ...(scene.header.on_end.length > 0 ? [{ source: `fight ${scene.id}`, outcomes: scene.header.on_end.map((r) => new Set([r.remember])) }] : []),
+  ]);
+  const files = jsonFiles(path.join(pack, "scenes")).flatMap((file) => {
     const scene = path.basename(file, ".json");
     const s = readJson<SceneFile>(file);
     const named = [...(s.creatures ?? []), ...(s.spawns ?? []).flatMap((sp) => sp.creatures ?? [])].flatMap((c) => (c.npc ? [c.npc] : []));
@@ -119,6 +125,7 @@ function sceneSources(pack: string): DeedSource[] {
       ...(s.encounters ?? []).filter((e) => (e.on_end ?? []).length > 0).map((e) => ({ source: `fight ${scene}/${e.id}`, outcomes: (e.on_end ?? []).map((r) => new Set([r.remember])) })),
     ];
   });
+  return [...files, ...text];
 }
 
 /**

@@ -9,6 +9,7 @@ import type {
   CheckSpec,
   Command,
   EndCombatReason,
+  EndRule,
   Handle,
   HelpSpec,
   HitDiceSpend,
@@ -611,6 +612,27 @@ export interface ScenePasses {
   rests?: ReadonlySet<string>;
   /** The pack's `stat_blocks` list (API-33, AGT-24): the only creatures the DM may place. */
   statBlocks?: readonly StatBlockEntry[];
+  /** The pack's scenes that are text (MAP-45), by id: what the table reads of each header. */
+  textScenes?: ReadonlyMap<string, TextSceneTerms>;
+}
+
+/** What the table reads of a text scene's header (MAP-45, decision 0115). */
+export interface TextSceneTerms {
+  /** People who stand at the opening: the opening waits for each to be placed, or known dead. */
+  here: readonly string[];
+  /** People a creature may come to be (`becomes`). */
+  later: readonly string[];
+  /** The scene's `on_end`, sent with every fight the DM starts in it; the DM never names it. */
+  onEnd: readonly EndRule[];
+  /** What the table calls each of those people, by id, in the run's language. */
+  names: Readonly<Record<string, string>>;
+}
+
+/** A fight's terms as the DM names them (MAP-45): what the scene's text says of the fight. */
+export interface FightTerms {
+  surprised?: "party" | "foes";
+  surrender?: { creatures: string[]; standing_at_most?: number; hp_fraction_at_most?: number; leader_down?: string };
+  flee?: boolean;
 }
 
 /**
@@ -641,6 +663,14 @@ export class DmTools {
   ownMoveMade = false;
   /** The narration that answered the words, once one showed. */
   cardAnswer: string | undefined;
+  /** In the text scene being played: the person each placed creature is (MAP-45). */
+  private readonly personOf = new Map<string, string>();
+  /** In the text scene being played: its people the engine answered are dead. */
+  private readonly dead = new Set<string>();
+  /** Whether the scene being played has had its opening told. */
+  private opened = false;
+  /** Whether the scene being played was loaded by this DM's own `load_scene`, which the loop hears of next. */
+  private ownLoad = false;
 
   constructor(table: TableState, passes?: ScenePasses) {
     this.table = table;
@@ -657,7 +687,35 @@ export class DmTools {
    * moving a saved party to where its caravan stands (API-45). The scene being played is that one.
    */
   sceneHeard(sceneId: string): void {
+    // The DM's own load already began the scene: what it placed since stands.
+    if (!this.ownLoad) this.sceneBegins();
+    this.ownLoad = false;
     this.loaded = sceneId;
+  }
+
+  /** A scene has just loaded: nobody is placed in it and its opening is not told. */
+  private sceneBegins(): void {
+    this.personOf.clear();
+    this.dead.clear();
+    this.opened = false;
+  }
+
+  /** The text scene being played (MAP-45), if the scene loaded last is one. */
+  private textScene(): TextSceneTerms | undefined {
+    const scene = this.current();
+    return scene ? this.passes?.textScenes?.get(scene) : undefined;
+  }
+
+  /**
+   * The people of a text scene's `here` who neither stand in it nor are dead (design §3.3 step 4):
+   * the one guard on standing a scene, read from the header alone.
+   */
+  private async unstood(): Promise<string[]> {
+    const text = this.textScene();
+    if (!text || this.opened || text.here.length === 0) return [];
+    const handles = new Set(await this.sceneHandles());
+    const standing = new Set([...this.personOf].filter(([handle]) => handles.has(handle)).map(([, person]) => person));
+    return text.here.filter((person) => !standing.has(person) && !this.dead.has(person));
   }
 
   /** A DM wake begins: what the wake before it loaded no longer holds its narration back. */
@@ -705,6 +763,8 @@ export class DmTools {
     if (loaded.ok) {
       this.loaded = instead ?? scene_id;
       this.loadedThisWake = true;
+      this.sceneBegins();
+      this.ownLoad = true;
     }
     if (!instead || !loaded.ok) return loaded;
     this.passes!.passedOver(scene_id, instead);
@@ -821,8 +881,19 @@ export class DmTools {
    * what it carries come from the entry, never from the DM, who names only the entry, a new handle
    * and where it stands (a place, or beside a creature). The engine finds the nearest free spot.
    */
-  async placeCreature(entry: string, handle: string, where: { place?: string; near?: string }, name?: string): Promise<ToolOutcome> {
+  async placeCreature(entry: string, handle: string, where: { place?: string; near?: string }, name?: string, person?: string): Promise<ToolOutcome> {
     const list = this.passes?.statBlocks ?? [];
+    // A person of the story (MAP-45): only one the scene's header says stands at its opening.
+    const text = this.textScene();
+    if (person && !text?.here.includes(person)) {
+      this.table.retry("dm", `dm: place_creature person refused: ${person}`);
+      const here = text?.here.join(", ");
+      return {
+        ok: false,
+        retryable: true,
+        text: `Not placed: ${person} is not a person this scene's header lists under here${here ? ` (${here})` : ""}. Place the creature without a person; when a creature comes to be someone the header lists under later, say so with becomes.`,
+      };
+    }
     const found = list.find((s) => s.id === entry);
     if (!found) {
       return list.length === 0
@@ -838,7 +909,8 @@ export class DmTools {
       at = { kind: "point", point: beside.position_ft };
     } else return { ok: false, text: "give a place or a creature to stand beside" };
     const given = name?.trim();
-    const called = given || found.name;
+    // A person is called by their own name unless the DM gives another.
+    const called = given || (person ? text?.names[person] : undefined) || found.name;
     const placed = await send(
       this.table,
       "dm",
@@ -850,6 +922,7 @@ export class DmTools {
         at,
         ...(called ? { name: called } : {}),
         ...(found.carries ? { carries: found.carries } : {}),
+        ...(person ? { npc: person } : {}),
       },
       () => (this.table.inCombat ? `${handle} is here and joins the fight; initiative rolled` : `${handle} is here`),
       // A name reaches every view, so it passes the narration guard: no game statistic in it.
@@ -862,7 +935,16 @@ export class DmTools {
     );
     // The seat calls the creature by the DM's name, never by its handle (run 2026-11-13: «pickler»).
     if (placed.ok && given) this.table.names.learn(handle, given);
-    return placed;
+    if (!person) return placed;
+    if (placed.ok) {
+      this.personOf.set(handle, person);
+      if (!given && called) this.table.names.learn(handle, called);
+      return placed;
+    }
+    // The world remembers them dead (API-65): the scene opens without them.
+    if ((placed.data as { reason?: string } | undefined)?.reason !== "person_dead") return placed;
+    this.dead.add(person);
+    return { ...placed, text: `${person} is dead in this world and is not placed: the scene opens without them. Tell it so.` };
   }
 
   /**
@@ -926,12 +1008,37 @@ export class DmTools {
   }
 
   /** A fight among creatures present that no scene encounter fits (API-34): no surprise, no early end. */
-  async startFight(participants: string[]): Promise<ToolOutcome> {
+  async startFight(participants: string[], terms: FightTerms = {}): Promise<ToolOutcome> {
     if ((this.passes?.statBlocks ?? []).length === 0) return notNow("this adventure holds no fights beyond its scenes' encounters");
+    // The fight's terms as the scene's text gives them (MAP-45, protocol §4.4). What the world
+    // remembers of the fight is the header's, sent with every fight in a text scene.
+    const onEnd = this.textScene()?.onEnd ?? [];
+    const refuse = (why: string): ToolOutcome => {
+      this.table.retry("dm", `dm: start_fight refused: ${why}`);
+      return { ok: false, retryable: true, text: `No fight: ${why}.` };
+    };
+    if (terms.flee && onEnd.length > 0) return refuse("the world remembers how this scene's fight ends, so nobody flees from it; start it without flee");
+    const surrender = terms.surrender;
+    const triggers = surrender
+      ? [
+          ...(surrender.standing_at_most !== undefined ? [{ kind: "standing_at_most" as const, count: surrender.standing_at_most }] : []),
+          ...(surrender.hp_fraction_at_most !== undefined ? [{ kind: "hp_fraction_at_most" as const, fraction: surrender.hp_fraction_at_most }] : []),
+          ...(surrender.leader_down !== undefined ? [{ kind: "leader_down" as const, handle: surrender.leader_down }] : []),
+        ]
+      : [];
+    if (surrender && triggers.length === 0) return refuse("a surrender needs its condition: standing_at_most, hp_fraction_at_most or leader_down");
+    const command: Command = {
+      cmd: "start_fight",
+      participants: [...participants],
+      ...(terms.surprised ? { surprised: terms.surprised === "party" ? "party" : "hostile" } : {}),
+      ...(surrender ? { surrender: { creatures: [...surrender.creatures], any_of: triggers } } : {}),
+      ...(terms.flee ? { end_reasons: ["fled"] } : {}),
+      ...(onEnd.length > 0 ? { on_end: [...onEnd] } : {}),
+    };
     // A neutral named in the fight turns hostile (API-60). The engine's other refusals of a
     // fight's sides are not retryable and would end the DM's turn with its narration (run
     // 2026-11-13), so they are answered here, as a retry, before the engine sees them.
-    return send(this.table, "dm", { cmd: "start_fight", participants: [...participants] }, () => "the fight is on; initiative rolled", async () => {
+    return send(this.table, "dm", command, () => "the fight is on; initiative rolled", async () => {
       const state = await this.dmState();
       if (!state) return undefined;
       const sides = new Map(state.creatures.map((c) => [c.handle, c.side]));
@@ -948,6 +1055,31 @@ export class DmTools {
       this.table.retry("dm", `dm: start_fight refused: ${why}`);
       return { ok: false, retryable: true, text: `No fight: ${why}. Name everyone in it again, or answer in the story without a fight, then narrate.` };
     });
+  }
+
+  /**
+   * A creature comes to be one of the scene's `later` people (MAP-45, design §3.3 step 3): from
+   * then on the seat calls it by that person's name. The engine learns nothing.
+   */
+  async becomes(handle: string, person: string): Promise<ToolOutcome> {
+    const text = this.textScene();
+    if (!text?.later.includes(person)) {
+      this.table.retry("dm", `dm: becomes refused: ${person}`);
+      const later = text?.later.join(", ");
+      return { ok: false, retryable: true, text: `Nobody becomes ${person} here: this scene's header lists ${later ? `under later only ${later}` : "nobody under later"}.` };
+    }
+    const taken = [...this.personOf].find(([, who]) => who === person)?.[0];
+    if (taken && taken !== handle) {
+      this.table.retry("dm", `dm: becomes refused: ${person} is ${taken}`);
+      return { ok: false, retryable: true, text: `${person} is ${taken} already: a person is one creature.` };
+    }
+    const missing = await this.inScene(handle);
+    if (missing) return missing;
+    this.personOf.set(handle, person);
+    const name = text.names[person];
+    if (name) this.table.names.learn(handle, name);
+    this.table.log("system", `${handle} is ${person} from now on`);
+    return { ok: true, text: `${handle} is ${name ?? person} from now on` };
   }
 
   spawn(spawn_id: string): Promise<ToolOutcome> {
@@ -1111,8 +1243,21 @@ export class DmTools {
       if (this.loadedThisWake) return notNow("the next scene is loaded; its opening comes with your next wake");
       // A pick wake opens the card it picked (AGT-100): the narration never runs ahead of the pick.
       if (this.table.dmWake === "pick" && !this.picked) return notNow("pick the card first with pick_card, then narrate its opening");
+      // A text scene opens only once the people its header says are here stand in it (MAP-45).
+      const unstood = to ? [] : await this.unstood();
+      if (unstood.length > 0) {
+        this.table.retry("dm", `dm: opening refused: ${unstood.join(", ")} not placed`);
+        return {
+          ok: false,
+          retryable: true,
+          text: `Not told yet: this scene's header says ${unstood.join(", ")} ${unstood.length === 1 ? "stands" : "stand"} here, and ${unstood.length === 1 ? "is" : "are"} not placed. Place each with place_creature and its person, and everyone else the text says is here, then narrate the opening.`,
+        };
+      }
       const said = await this.table.narrate(text, to);
-      if (said.ok && !to) this.lastLine = text;
+      if (said.ok && !to) {
+        this.lastLine = text;
+        this.opened = true;
+      }
       return said;
     });
   }

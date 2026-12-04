@@ -18,7 +18,7 @@ import { cardData, positionsOf, roadData, sheetData, unavailableOf, usesOf, type
 import { situationOf } from "./situation.ts";
 import type { TableState } from "./state.ts";
 import type { Person } from "../ui/people.ts";
-import { AI_FALLS_MAX, BarkTools, cardDrawnLine, DmTools, HandTools, movedText, OWN_MOVE_RULE, PlayerTools, ReactionFloor, send } from "./tools.ts";
+import { AI_FALLS_MAX, BarkTools, cardDrawnLine, DmTools, HandTools, movedText, OWN_MOVE_RULE, PlayerTools, ReactionFloor, send, type TextSceneTerms } from "./tools.ts";
 import { usageBlock, type UsageLog } from "../usage.ts";
 import type { Language } from "../agents/language.ts";
 import { refusedRu, SEAT_WORDS, UI_WORDS, type SeatWords } from "./words.ts";
@@ -51,6 +51,8 @@ export interface LoopOptions {
   rests?: string[];
   /** The pack's `stat_blocks` list: the creatures the DM may place beyond the scene files (AGT-24). None by default. */
   statBlocks?: readonly StatBlockEntry[];
+  /** The pack's scenes that are text (MAP-45), by id: who stands at the opening, who may come to be, what the fight's end writes. None by default. */
+  textScenes?: ReadonlyMap<string, TextSceneTerms>;
   /** The run's language (decision 0067): the words the table itself shows the human's seat. Default `en`. */
   language?: Language;
   /** Each scene's place as a window shows it (CON-26), by scene id: sent with the human's `situation`. None by default. */
@@ -472,6 +474,7 @@ export class TableLoop {
       ...(options.finale ? { finale: options.finale } : {}),
       ...(options.rests ? { rests: new Set(options.rests) } : {}),
       ...(options.statBlocks ? { statBlocks: options.statBlocks } : {}),
+      ...(options.textScenes ? { textScenes: options.textScenes } : {}),
     });
     this.onScene = options.onScene ?? (() => "continue");
     this.maxSteps = options.maxSteps ?? 5000;

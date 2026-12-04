@@ -1,0 +1,267 @@
+// Scenes that are text (MAP-45, decision 0115, design `docs/design/text-scenes-design.md` §6 row 1):
+// the header reader, the bare scene `pack:places` generates, what `pack:check` holds a text scene
+// to, and the Narrator's tools on one, with no model. The pack is The Silent Mill with its yard
+// turned to text; the yard's own files in the repo are untouched. Needs
+// `cargo build -p nat20-api-server`.
+import assert from "node:assert/strict";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { REPO } from "../src/engine.ts";
+import type { Adventure } from "../src/pack/adventure.ts";
+import { checkPack } from "../src/pack/check.ts";
+import { writePackPlaces } from "../src/pack/place-records.ts";
+import { packWorld, readPack, readSkeleton, readTextScenes } from "../src/pack/read.ts";
+import { parseTextScene, textSceneTerms } from "../src/pack/text-scene.ts";
+import { ModelDm } from "../src/agents/dm.ts";
+import { DmTools } from "../src/table/tools.ts";
+import { testTable } from "./helpers.ts";
+
+const MILL = path.join(REPO, "scenarios/the_silent_mill");
+const YARD = readFileSync(path.join(REPO, "game/test/fixtures/text-scene-s3_mill_yard.md"), "utf8");
+
+/** The Mill with its yard as a text scene, laid out as in the repo so its world and lore resolve. */
+function textMill(options: { yard?: string; edit?: (skeleton: Adventure) => void; places?: boolean } = {}): { pack: string; close(): void } {
+  const root = mkdtempSync(path.join(tmpdir(), "text-scene-"));
+  const pack = path.join(root, "scenarios/the_silent_mill");
+  cpSync(MILL, pack, { recursive: true });
+  cpSync(path.join(REPO, "lore"), path.join(root, "lore"), { recursive: true });
+  cpSync(path.join(REPO, "worlds"), path.join(root, "worlds"), { recursive: true });
+  const skeleton = JSON.parse(readFileSync(path.join(pack, "adventure.json"), "utf8")) as Adventure;
+  // The Narrator stands the yard from the pack's list of creatures (format 2).
+  skeleton.format_version = 2;
+  skeleton.stat_blocks = [
+    { id: "goblin_warrior", monster: "goblin_warrior", side: "hostile" },
+    { id: "wolf", monster: "wolf", side: "hostile" },
+  ];
+  skeleton.scenes = skeleton.scenes.map((s) => (s.id === "s3_mill_yard" ? ({ id: s.id } as Adventure["scenes"][number]) : s));
+  // Snitt is whichever goblin yields: no handle of the yard is his any more.
+  for (const npc of skeleton.npcs) if (npc.id === "snitt") delete npc.creatures;
+  options.edit?.(skeleton);
+  writeFileSync(path.join(pack, "adventure.json"), JSON.stringify(skeleton, null, 4));
+  writeFileSync(path.join(pack, "scenes/s3_mill_yard.md"), options.yard ?? YARD);
+  rmSync(path.join(pack, "scenes/s3_mill_yard.json"));
+  if (options.places ?? true) {
+    const adventure = readSkeleton(pack);
+    const text = readTextScenes(pack);
+    writePackPlaces(pack, packWorld(pack, adventure)!, adventure.scenes.map((s) => (text.has(s.id) ? { ...s, bare: { checks: text.get(s.id)!.header.checks } } : s)));
+  }
+  return { pack, close: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+test("a text scene's header and prose are read, and its skeleton entry is filled in from the header", () => {
+  const read = parseTextScene("s3_mill_yard", YARD);
+  assert.ok(!("problems" in read));
+  assert.equal(read.header.place, "mill_yard");
+  assert.deepEqual(read.header.later, ["snitt"]);
+  assert.deepEqual(read.header.on_end, [{ when: "surrender", remember: "snitt_yielded" }, { when: "won", remember: "yard_to_the_end" }]);
+  assert.match(read.prose, /^# Scene 3: the mill yard/);
+  const mill = textMill();
+  try {
+    const pack = readPack(mill.pack);
+    const yard = pack.adventure.scenes.find((s) => s.id === "s3_mill_yard")!;
+    assert.equal(yard.title, "The mill yard");
+    assert.equal(yard.place, "mill_yard");
+    assert.deepEqual(yard.npcs, ["snitt"]);
+    assert.equal(yard.prose, "scenes/s3_mill_yard.md");
+    // The Narrator reads the whole file, header included, where the scene's prose stood.
+    assert.match(pack.text, /### Scene 3: The mill yard \(s3_mill_yard\)\n\n---\nplace: mill_yard/);
+    assert.match(pack.text, /\*\*Who is here\*\*/);
+    assert.deepEqual(textSceneTerms(pack, "ru").get("s3_mill_yard"), {
+      here: [],
+      later: ["snitt"],
+      onEnd: [{ when: { kind: "surrender" }, remember: "snitt_yielded" }, { when: { kind: "won" }, remember: "yard_to_the_end" }],
+      names: { snitt: pack.adventure.npcs.find((n) => n.id === "snitt")!.name_ru },
+    });
+  } finally {
+    mill.close();
+  }
+});
+
+test("a header that does not read is named, field by field", () => {
+  for (const [yard, expected] of [
+    ["# no header\n", /has no header/],
+    [YARD.replace("place: mill_yard", "place: Mill Yard"), /scenes\/s3_mill_yard\.md place: /],
+    [YARD.replace("later: [snitt]", "later: [snitt]\nencounters: []"), /Unrecognized key/],
+    [YARD.replace("remember: yard_to_the_end", "remember: snitt_yielded"), /on_end names a deed twice/],
+    [YARD.replace("on_end:", "on_end: [") , /is not YAML/],
+  ] as const) {
+    const read = parseTextScene("s3_mill_yard", yard);
+    assert.ok("problems" in read, yard.slice(0, 40));
+    assert.match(read.problems.join("\n"), expected);
+  }
+});
+
+test("pack:places writes a text scene's whole engine file: the place's anchors, the way in, nobody standing", () => {
+  const mill = textMill();
+  try {
+    const scene = JSON.parse(readFileSync(path.join(mill.pack, "scenes/s3_mill_yard.json"), "utf8"));
+    const place = JSON.parse(readFileSync(path.join(REPO, "worlds/wend/places/mill_yard.json"), "utf8"));
+    assert.deepEqual(Object.keys(scene), ["id", "description", "anchors", "party_start"]);
+    assert.deepEqual(scene.anchors.map((a: { id: string }) => a.id), place.anchors.map((a: { id: string }) => a.id));
+    assert.deepEqual(scene.party_start, ["yard_gate"]);
+  } finally {
+    mill.close();
+  }
+});
+
+test("pack:check accepts the text yard and loads it in order", async () => {
+  const mill = textMill();
+  try {
+    const report = await checkPack(mill.pack);
+    assert.deepEqual(report.problems, []);
+    assert.ok(report.loaded.includes("s3_mill_yard"));
+  } finally {
+    mill.close();
+  }
+});
+
+test("pack:check fails a planted text scene on each thing it holds one to", async () => {
+  const cases: Array<[string, Parameters<typeof textMill>[0], RegExp]> = [
+    ["a header field of the wrong shape", { yard: YARD.replace("later: [snitt]", "later: snitt"), places: false }, /scenes\/s3_mill_yard\.md later: /],
+    ["a creature the list doesn't have", { yard: YARD.replace("(`wolf`)", "(`dire_wolf`)") }, /names `dire_wolf`, which is no creature-list entry/],
+    ["an anchor the place doesn't have", { yard: YARD.replace("(`kennel`)", "(`dog_house`)") }, /names `dog_house`/],
+    ["a scene the skeleton doesn't list", { yard: YARD.replace("`s4_captured_goblin`", "`s4_prisoner`") }, /names `s4_prisoner`/],
+    ["a person the skeleton doesn't list", { yard: YARD.replace("later: [snitt]", "later: [snit]") }, /lists npc snit, which the skeleton doesn't/],
+    ["a deed nothing reads", { yard: YARD.replace("remember: yard_to_the_end", "remember: yard_cleared") }, /writes the deed yard_cleared, which nothing reads/],
+    ["a way in the place doesn't have", { yard: YARD.replace("later: [snitt]", "later: [snitt]\nenter: back_door"), places: false }, /enters by back_door, which place mill_yard doesn't have/],
+    ["an engine file not generated", { places: false }, /scene s3_mill_yard has no scenes\/s3_mill_yard\.json/],
+    ["no list of creatures to stand it with", { edit: (s) => void (s.stat_blocks = []) }, /lists no stat_blocks to stand it with/],
+  ];
+  for (const [name, options, expected] of cases) {
+    const mill = textMill(options);
+    try {
+      const report = await checkPack(mill.pack);
+      assert.match(report.problems.join("\n"), expected, name);
+    } finally {
+      mill.close();
+    }
+  }
+  const missing = textMill();
+  try {
+    rmSync(path.join(missing.pack, "scenes/s3_mill_yard.md"));
+    assert.match((await checkPack(missing.pack)).problems.join("\n"), /listed by its id alone and has no scenes\/s3_mill_yard\.md/);
+  } finally {
+    missing.close();
+  }
+});
+
+test("a stale engine file of a text scene fails the check until pack:places runs", async () => {
+  const mill = textMill();
+  try {
+    const file = path.join(mill.pack, "scenes/s3_mill_yard.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace('"yard_gate"\n', '"mill_door"\n'));
+    assert.match((await checkPack(mill.pack)).problems.join("\n"), /scenes\/s3_mill_yard\.json is not the scene place mill_yard and the header of scenes\/s3_mill_yard\.md give/);
+    assert.ok(existsSync(file));
+  } finally {
+    mill.close();
+  }
+});
+
+/** The Narrator's tools on the text Mill, with a person standing at the yard's opening (`here`). */
+async function atTheYard(yard = YARD.replace("later: [snitt]", "here: [wenna_thorne]\nlater: [snitt]")) {
+  const mill = textMill({ yard });
+  // A Russian table: the seat calls a creature by a name only there (English names it by handle).
+  const t = await testTable({ seed: 27, pack: mill.pack, language: "ru" });
+  const pack = readPack(mill.pack);
+  const dm = new DmTools(t.table, { insteadOf: () => undefined, passedOver: () => undefined, statBlocks: pack.adventure.stat_blocks, textScenes: textSceneTerms(pack, "ru") });
+  assert.equal((await dm.loadScene("s1_village_green")).ok, true);
+  dm.startWake();
+  const loaded = await dm.loadScene("s3_mill_yard", ["bren", "torva", "maren", "ilsa"]);
+  assert.equal(loaded.ok, true, loaded.text);
+  dm.startWake();
+  const called = (id: string) => pack.adventure.npcs.find((n) => n.id === id)!.name_ru!;
+  return { t, dm, called, close: () => (t.close(), mill.close()) };
+}
+
+test("the opening of a text scene waits for the people its header says are here", async () => {
+  const { t, dm, called, close } = await atTheYard();
+  try {
+    const early = await dm.narrate("The mill gate stands open on a cobbled yard.");
+    assert.equal(early.ok, false);
+    assert.match(early.text, /header says wenna_thorne stands here, and is not placed/);
+    // Only a person of `here` is placed as a person; a `later` one comes to be.
+    const wrong = await dm.placeCreature("goblin_warrior", "goblin_1", { place: "woodpile" }, undefined, "snitt");
+    assert.equal(wrong.ok, false);
+    assert.match(wrong.text, /snitt is not a person this scene's header lists under here \(wenna_thorne\)/);
+    const placed = await dm.placeCreature("goblin_warrior", "wenna", { place: "mill_door" }, undefined, "wenna_thorne");
+    assert.equal(placed.ok, true, placed.text);
+    const sent = t.requests().filter((r) => r.cmd === "place_creature").at(-1)!;
+    assert.equal(sent.npc, "wenna_thorne");
+    assert.equal(sent.name, called("wenna_thorne"));
+    assert.equal(t.table.names.who("wenna"), called("wenna_thorne"));
+    const told = await dm.narrate("The mill gate stands open on a cobbled yard.");
+    assert.equal(told.ok, true, told.text);
+  } finally {
+    close();
+  }
+});
+
+test("a fight in a text scene carries the terms the Narrator names and the header's on_end", async () => {
+  const { t, dm, close } = await atTheYard(YARD);
+  try {
+    for (const [i, place] of ["woodpile", "mill_door"].entries()) {
+      assert.equal((await dm.placeCreature("goblin_warrior", `goblin_${i + 1}`, { place })).ok, true);
+    }
+    const fled = await dm.startFight(["bren", "goblin_1", "goblin_2"], { flee: true });
+    assert.equal(fled.ok, false);
+    assert.match(fled.text, /nobody flees from it/);
+    const bare = await dm.startFight(["bren", "goblin_1", "goblin_2"], { surrender: { creatures: ["goblin_1", "goblin_2"] } });
+    assert.match(bare.text, /a surrender needs its condition/);
+    assert.deepEqual(t.requests().filter((r) => r.cmd === "start_fight"), []);
+    const fight = await dm.startFight(["bren", "torva", "maren", "ilsa", "goblin_1", "goblin_2"], {
+      surprised: "foes",
+      surrender: { creatures: ["goblin_1", "goblin_2"], standing_at_most: 1 },
+    });
+    assert.equal(fight.ok, true, fight.text);
+    const sent = t.requests().find((r) => r.cmd === "start_fight")!;
+    assert.equal(sent.surprised, "hostile");
+    assert.deepEqual(sent.surrender, { creatures: ["goblin_1", "goblin_2"], any_of: [{ kind: "standing_at_most", count: 1 }] });
+    assert.deepEqual(sent.on_end, [{ when: { kind: "surrender" }, remember: "snitt_yielded" }, { when: { kind: "won" }, remember: "yard_to_the_end" }]);
+    assert.equal(sent.end_reasons, undefined);
+  } finally {
+    close();
+  }
+});
+
+test("a creature becomes a person the header expects later, once, and the table calls it so", async () => {
+  const { t, dm, called, close } = await atTheYard(YARD);
+  try {
+    for (const [i, place] of ["woodpile", "mill_door"].entries()) {
+      assert.equal((await dm.placeCreature("goblin_warrior", `goblin_${i + 1}`, { place })).ok, true);
+    }
+    assert.match((await dm.becomes("goblin_1", "wenna_thorne")).text, /lists under later only snitt/);
+    assert.match((await dm.becomes("goblin_9", "snitt")).text, /goblin_9 is not in the scene/);
+    const became = await dm.becomes("goblin_2", "snitt");
+    assert.equal(became.ok, true, became.text);
+    assert.equal(t.table.names.who("goblin_2"), called("snitt"));
+    assert.match((await dm.becomes("goblin_1", "snitt")).text, /snitt is goblin_2 already/);
+  } finally {
+    close();
+  }
+});
+
+test("only a pack with a text scene gives the Narrator its lines, the fight terms and becomes", () => {
+  const mill = textMill();
+  try {
+    const config = { human: "bren", players: ["torva", "maren", "ilsa"], choice: { model: "gpt-6.1-terra", effort: "low" } as const };
+    const dm = new ModelDm({ ...config, pack: readPack(mill.pack) });
+    assert.match(dm.systemPrompt, /- Scenes that are text \(s3_mill_yard\): nobody stands in such a scene until you place them\./);
+    const tools = new Map(dm.seatTools.map((t) => [t.name, t]));
+    assert.ok(tools.has("becomes"));
+    assert.deepEqual(Object.keys(tools.get("start_fight")!.inputSchema), ["participants", "surprised", "surrender", "flee"]);
+    assert.ok("person" in tools.get("place_creature")!.inputSchema);
+    // A pack whose scenes are all files keeps the Narrator it had.
+    const plain = { ...readPack(MILL) };
+    plain.adventure = { ...plain.adventure, stat_blocks: [{ id: "road_wolf", monster: "wolf", side: "hostile" }] };
+    const before = new ModelDm({ ...config, pack: plain });
+    assert.doesNotMatch(before.systemPrompt, /Scenes that are text/);
+    const old = new Map(before.seatTools.map((t) => [t.name, t]));
+    assert.ok(!old.has("becomes"));
+    assert.deepEqual(Object.keys(old.get("start_fight")!.inputSchema), ["participants"]);
+    assert.ok(!("person" in old.get("place_creature")!.inputSchema));
+  } finally {
+    mill.close();
+  }
+});

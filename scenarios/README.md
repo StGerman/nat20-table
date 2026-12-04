@@ -36,6 +36,35 @@ npm run pack:check -- <pack folder>     # no folder: every pack in scenarios/
 
 The skeleton's type is `game/src/pack/adventure.ts`; after changing it, run `npm run pack:schema` and commit the regenerated schema. A change that old packs can't read bumps `format_version`, and the game keeps reading the old version until those packs are migrated.
 
+## A scene that is text
+
+A scene may be one text file instead of a hand-written scene file (MAP-45, decision 0115, `docs/design/text-scenes-design.md`). The skeleton then lists the scene by its id alone, `{ "id": "s3_mill_yard" }`, and `scenes/<id>.md` holds a short header and the prose the Narrator reads:
+
+```markdown
+---
+place: mill_yard
+title: The mill yard
+title_ru: Двор мельницы
+later: [snitt]
+on_end:
+  - when: surrender
+    remember: snitt_yielded
+  - when: won
+    remember: yard_to_the_end
+---
+
+**Read aloud.** ...
+
+**Who is here**
+
+- Four goblin warriors (`goblin_warrior`): two at the woodpile (`woodpile`), two at the mill door (`mill_door`).
+```
+
+- The header holds only what the engine or another scene reads later. `place` and `title` are required. `here` lists the people who stand at the opening and `later` those who may come or whom a creature may come to be; `on_end` is what the world remembers of the scene's fight; `checks` holds a check a deed or coin hangs on, in the engine's scene-file type. Optional: `title_ru`, `beat`, `target_minutes`, `rest`, and `enter`, the place anchor the party comes in by (the place's first door or edge without it).
+- Everything else is sentences: who stands where ("Who is here", with the creature-list entry and the anchor in backticks), how a fight starts and can end, where the scene leads (the next scene's id in backticks). The Narrator places the creatures and names each fight's terms; the engine writes every deed.
+- The pack needs `stat_blocks` (format 2), since every creature of the scene comes from that list.
+- `npm run pack:places` writes `scenes/<id>.json`, the bare scene of the place (its anchors and the way in); never edit it. `pack:check` fails on a stale one, on a header that does not read, on an id in backticks that is no creature-list entry, anchor of the place, person, scene, check, flag or deed, and on a header deed that nothing reads.
+
 Format 2 adds `stat_blocks`: the creatures the DM may bring in beyond the scene files (API-33, AGT-24), each with an entry id, a stat block, a side, an optional name and what it carries. Only a pack that lists some gives the DM `place_creature` and `start_fight`; the DM names an entry, never a stat block or coin. `pack:check` places each entry beside the party in the last scene, so an unknown stat block, side or item is caught before play. A format 1 pack, such as *The Silent Mill*, lists none.
 
 A pack committed to this repo carries only our own text or CC-BY text (Rule 7). A private pack built from a published adventure stays outside the repo.

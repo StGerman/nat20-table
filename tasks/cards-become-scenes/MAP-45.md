@@ -5,7 +5,7 @@ title: "Text scenes: the scenes/<id>.md reader, the bare scene from the place re
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: done
 area: "7. Maps and scenario (E7)"
 ---
 
@@ -25,4 +25,14 @@ Waits on: API-65.
 
 ## Status
 
-todo. Written 2026-12-04 from `docs/design/text-scenes-design.md` §8 (table #599, decision 0115), after Stas answered its §9 questions (2026-12-04 22:46Z). Price 38 to 48 USD (reader, generator, guard, three tools and prompt lines: above MAP-42's 30 to 32); Stas's review 0.75 to 1.0 h (prompt lines included). Lands only after table #599 merges.
+Done in the PR that carries this row (stacked on table #603). `game/src/pack/text-scene.ts` reads the header and fills the skeleton entry in from it; `pack:places` writes the bare scene; `text-scene-check.ts` holds `pack:check`'s three rules; the tools, the guard and the prompt lines are in `game/src/table/tools.ts` and `game/src/agents/dm.ts`, offered only to a pack that has a text scene. Tests: `game/test/text-scene.test.ts`, on a copy of the Mill with its yard as text.
+
+Settled on the way, in design §3.2 and `scenarios/README.md`:
+- The header also takes `title_ru`, `beat`, `target_minutes`, `rest` and `enter` (all optional); exits are sentences with the next scene's id in backticks.
+- A dead person of `here` passes the guard once the engine has refused to place them (`person_dead`): the Narrator tries, the table remembers.
+- `draw` and `decision` are accepted by the header and read by nothing until MAP-41.
+- The header is YAML: the game gains the `yaml` package (2.9.1, ISC, no dependencies of its own).
+
+Left for the rows that convert a real scene (MAP-46 on a copy, MAP-42 for the Mill): `crates/nat20-api-server/tests/deeds.rs` reads written deeds from scene files only, so a pack whose only writer of a deed is a text header fails "every deed a card reads is written" until that test reads headers too; `game/src/play/deeds.ts` already does.
+
+Written 2026-12-04 from `docs/design/text-scenes-design.md` §8 (table #599, decision 0115), after Stas answered its §9 questions (2026-12-04 22:46Z). Price 38 to 48 USD (reader, generator, guard, three tools and prompt lines: above MAP-42's 30 to 32); Stas's review 0.75 to 1.0 h (prompt lines included). Lands only after table #599 merges.

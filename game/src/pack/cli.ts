@@ -1,7 +1,8 @@
 // The pack commands (M6 step 8, TASKS.md MAP-4):
 //   npm run pack:check -- [pack ...]   checks each pack; every pack in `scenarios/` when none is named
 //   npm run pack:schema                writes `game/schema/adventure.schema.json` from `adventure.ts`
-//   npm run pack:places -- [pack ...]  writes each scene file's anchors from its place record (MAP-39)
+//   npm run pack:places -- [pack ...]  writes each scene file's anchors from its place record (MAP-39),
+//                                      and a text scene's whole engine file (MAP-45)
 // The check starts the engine, so it needs `cargo build -p nat20-api-server` first. It exits 1 when
 // any pack has a problem.
 import { writeFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { REPO } from "../engine.ts";
 import { SCHEMA_FILE, schemaText } from "./adventure.ts";
 import { checkPack, repoPacks } from "./check.ts";
 import { writePackPlaces } from "./place-records.ts";
-import { packWorld, readSkeleton } from "./read.ts";
+import { packWorld, readSkeleton, readTextScenes } from "./read.ts";
 
 async function check(packs: string[]): Promise<number> {
   let failed = 0;
@@ -40,7 +41,13 @@ if (command === "check") {
     const adventure = readSkeleton(pack);
     const world = packWorld(pack, adventure);
     if (!world) continue;
-    for (const file of writePackPlaces(pack, world, adventure.scenes)) console.log(`wrote ${path.relative(REPO, file)}`);
+    // A text scene's engine file is generated whole, from its place and its header (MAP-45).
+    const text = readTextScenes(pack);
+    const scenes = adventure.scenes.map((s) => {
+      const header = text.get(s.id)?.header;
+      return header ? { ...s, bare: { ...(header.enter ? { enter: header.enter } : {}), checks: header.checks } } : s;
+    });
+    for (const file of writePackPlaces(pack, world, scenes)) console.log(`wrote ${path.relative(REPO, file)}`);
   }
 } else if (command === "schema") {
   writeFileSync(SCHEMA_FILE, schemaText());

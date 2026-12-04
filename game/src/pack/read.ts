@@ -4,12 +4,15 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { Adventure } from "./adventure.ts";
 import { worldDir, worldNames } from "./campaign.ts";
+import { expandTextScenes, type TextScene } from "./text-scene.ts";
 
 export interface PackText {
   dir: string;
   adventure: Adventure;
   /** The whole pack in play order: skeleton, adventure prose, lore, scenes, NPCs. */
   text: string;
+  /** The pack's scenes that are text (MAP-45), by id: header and prose. Empty for a pack with none. */
+  textScenes: Map<string, TextScene>;
   /** The world's place NPCs' and places' Russian names, `id: name`, for the DM's name line (AGT-38, AGT-85): none outside a campaign. */
   placeNames?: string[];
 }
@@ -71,15 +74,32 @@ export function withPeople(dir: string, adventure: Adventure): Adventure {
   return { ...adventure, npcs };
 }
 
-/** The pack's skeleton, parsed, its people filled in from the world's records (MAP-38). */
+/**
+ * The skeleton as the game reads it: each id-only scene entry filled in from its text file
+ * (MAP-45), parsed, and its people filled in from the world's records (MAP-38). Throws on a text
+ * scene that does not read; `pack:check` lists each fault.
+ */
+function parseSkeleton(dir: string, raw: unknown): { adventure: Adventure; textScenes: Map<string, TextScene> } {
+  const expanded = expandTextScenes(dir, raw);
+  if (expanded.problems.length > 0) throw new Error(expanded.problems.join("\n"));
+  return { adventure: withPeople(dir, Adventure.parse(expanded.raw)), textScenes: expanded.scenes };
+}
+
+/** The pack's skeleton, parsed, its text scenes and its people filled in. */
 export function readSkeleton(dir: string): Adventure {
-  return withPeople(dir, Adventure.parse(JSON.parse(readFileSync(skeletonFile(dir), "utf8"))));
+  return parseSkeleton(dir, JSON.parse(readFileSync(skeletonFile(dir), "utf8"))).adventure;
+}
+
+/** The pack's scenes that are text (MAP-45), by id. */
+export function readTextScenes(dir: string): Map<string, TextScene> {
+  if (!existsSync(skeletonFile(dir))) return new Map();
+  return expandTextScenes(dir, JSON.parse(readFileSync(skeletonFile(dir), "utf8"))).scenes;
 }
 
 export function readPack(dir: string): PackText {
   const skeleton = skeletonFile(dir);
   const raw = readFileSync(skeleton, "utf8");
-  const adventure = withPeople(dir, Adventure.parse(JSON.parse(raw)));
+  const { adventure, textScenes } = parseSkeleton(dir, JSON.parse(raw));
   const file = (name: string) => readFileSync(path.resolve(dir, name), "utf8").trim();
   const text = [
     `# ${adventure.title}`,
@@ -104,5 +124,5 @@ export function readPack(dir: string): PackText {
     ...adventure.npcs.flatMap((npc) => ["", `### ${npc.name ?? npc.id} (${npc.id})`, "", file(npc.prose)]),
   ].join("\n");
   const placeNames = worldNames(dir);
-  return { dir, adventure, text, ...(placeNames.length > 0 ? { placeNames } : {}) };
+  return { dir, adventure, text, textScenes, ...(placeNames.length > 0 ? { placeNames } : {}) };
 }
