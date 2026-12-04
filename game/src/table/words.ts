@@ -8,7 +8,7 @@ import { titled } from "../view.ts";
 import { plural } from "./plural.ts";
 
 /** The table's own lines at the seat (AGT-98): titles, prompts, status lines, the end. */
-export interface TableWords {
+interface TableWords {
   passedOverTitle: string;
   passedOver(scene: string, next: string): string;
   journeyEnd: string;
@@ -433,7 +433,7 @@ export function refusedRu(code: ErrorCode | undefined, reason: RejectReason | un
   return (reason ? REFUSED_RU[reason] : undefined) ?? (code ? ERROR_RU[code] : undefined) ?? "Так нельзя.";
 }
 
-/** The terminal seat's own words (AGT-98): labels, prompt hints, the help, the panel, the header. */
+/** The seat's own words (AGT-98): labels, prompt hints, the help, the panel, the header. */
 export interface UiWords {
   dm: string;
   toYou: string;
@@ -443,14 +443,8 @@ export interface UiWords {
   reaction: string;
   notAccepted: string;
   runOver: string;
-  sceneOf(number: number, of: number): string;
   minutes(count: number): string;
   commandHelp: Record<"options" | "sheet" | "where" | "map" | "who" | "log" | "usage" | "pause" | "suggest" | "panel" | "mouse" | "help" | "quit", string>;
-  /** The first drag with the mouse on (AGT-108), said once: how to select text. */
-  dragHint: string;
-  /** What `/mouse` says when it turns the clicks off (text selects as usual), and on again. */
-  mouseOff: string;
-  mouseOn: string;
   noCommand(name: string, commands: string): string;
   busy: string;
   /** In a window whose seat another window took: where the game is now, that nothing is lost, and how to play here again. */
@@ -460,45 +454,18 @@ export interface UiWords {
   /** The echo of y or n on a reaction. */
   yes: string;
   no: string;
-  hint: {
-    combatTurn(name: string): string;
-    reaction: string;
-    explore(name: string): string;
-    answer: string;
-    pick: string;
-    paused: string;
-    surrender: string;
-    card: string;
-    levelUp: string;
-    road: string;
-  };
   help: string;
   helpText(commands: ReadonlyArray<readonly [string, string]>): string;
-  answeredLater: string;
-  stopping: string;
   /** The wait in the input row: who the table waits on, and where the commands are. */
   wait(who: string | undefined, seconds: number | undefined): string;
   dmThinking: string;
   thinking(name: string): string;
-  suggestHint: string;
-  yourOwn: string;
-  tooSmall: string;
-  /** Under the story until the first scroll (AGT-94): the keys and the trackpad that scroll it. */
-  scrollHint: string;
-  pausedBlock: string;
-  finaleHint: string;
-  enterPlays(line: string): string;
-  overlayKeys(name: string, scroll: boolean, fresh: number): string;
-  fresh(count: number): string;
-  pickerTitle: string;
   /** The story's line when the table stops early, with why. */
   stoppingFor(why: string): string;
   /** Why: the run's time limit. */
   timeLimit(minutes: number): string;
   /** Why, in the window (`--seat web`): Ctrl+C in the terminal that runs the table. */
   stoppedAtHost: string;
-  /** The situation panel's title as an overlay. */
-  panelTitle: string;
   /** The input row while the engine starts. */
   engineStarting: string;
   /** The button that sends what was typed, on a phone with no Enter at hand (CON-37). */
@@ -507,11 +474,6 @@ export interface UiWords {
   waitingForPhone: string;
   /** The input row while the phone that carries the model calls is signed out of ChatGPT. */
   phoneSignedOut: string;
-  /** The picker's one row when nothing matches the draft. */
-  noCommandStarts(draft: string): string;
-  /** How many commands the picker shows of how many match, when some are cut. */
-  pickerCount(shown: number, total: number): string;
-  suggestQuestion: { answer(name: string): string; surrender(name: string): string; other(name: string): string };
   /** The Glass Table page's own labels (AGT-142): the capsule, the chips, the sheet of moves (the terminal has none of these). */
   page: {
     /** The capsule's question on the human's turn and out of a fight. */
@@ -604,7 +566,6 @@ export const UI_WORDS: Record<Language, UiWords> = {
     reaction: "Reaction",
     notAccepted: "Not accepted",
     runOver: "The run is over",
-    sceneOf: (number, of) => `Scene ${number} of ${of}`,
     minutes: (count) => `${count} min`,
     commandHelp: {
       options: "your numbered options now",
@@ -628,18 +589,6 @@ export const UI_WORDS: Record<Language, UiWords> = {
     answerYesNo: "Answer y or n (да or нет), or the number of a reaction.",
     yes: "yes",
     no: "no",
-    hint: {
-      combatTurn: (name) => `Your turn: an option number, or what ${name} does in words. /options lists them again.`,
-      reaction: "React? y or n (or the reaction's number).",
-      explore: (name) => `What does ${name} do or say? Words, or a number from /options.`,
-      answer: "The DM asks you: answer in words.",
-      pick: "Pick a number from this list, Esc to go back, or say what you do instead.",
-      paused: "Paused. Commands only; /pause goes on.",
-      surrender: "Accept the surrender (1), fight on (2), or say what you do.",
-      card: "A choice's number, or your own words.",
-      levelUp: "Your new level: a number, or Enter for the recommended pick.",
-      road: "The caravan waits on you: Enter for the marked line, or a number.",
-    },
     help: "Help",
     helpText: (commands) =>
       [
@@ -660,23 +609,9 @@ export const UI_WORDS: Record<Language, UiWords> = {
         "  Ctrl+P/N   lines you sent before",
         "  Ctrl+C     stop after this decision; twice, at once",
       ].join("\n"),
-    answeredLater: "answered at your next prompt",
-    dragHint: "To select text, hold the Fn key (bottom left, with the globe) as you drag. Or type /mouse: then text selects as usual.",
-    mouseOff: "Text now selects as usual, and a click on a name opens nothing. Scroll the story with Shift and ↑/↓. /mouse brings the clicks back.",
-    mouseOn: "A click on an underlined name shows who it is again; two fingers on the trackpad scroll the story.",
-    stopping: "Stopping after the current decision; Ctrl+C again stops at once.",
     wait: (who, seconds) => (seconds === undefined ? `waiting... ${who ?? "The table is playing"} (/help for commands)` : `${who ?? "The table is playing"}${seconds >= 1 ? ` · ${seconds}s` : ""} (/help for commands)`),
     dmThinking: "The DM is thinking",
     thinking: (name) => `${name} is thinking`,
-    suggestHint: "or type your own. ↑/↓ and Enter send one; Tab puts one in the line.",
-    yourOwn: "Your own…",
-    tooSmall: "Window too small: make it at least 40×16. The game goes on.",
-    scrollHint: "Shift+↑/↓ or two fingers on the trackpad: scroll the story",
-    pausedBlock: "Paused: the AI players wait. /pause to go on.",
-    finaleHint: "Any key leaves; the checks go on after it.",
-    enterPlays: (line) => `Enter plays ${line}`,
-    overlayKeys: (name, scroll, fresh) => `${name} · Esc closes${scroll ? " · Shift+↑/↓" : ""}${fresh > 0 ? ` · ↓ ${fresh} new` : ""}`,
-    fresh: (count) => (count > 0 ? `↓ ${count} new · End to follow` : "↓ End to follow"),
     engineStarting: "The engine is starting",
     sendLine: "Send",
     waitingForPhone: "Waiting for your phone: open Fine Print",
@@ -684,15 +619,6 @@ export const UI_WORDS: Record<Language, UiWords> = {
     stoppingFor: (why) => `Stopping: ${why}.`,
     timeLimit: (minutes) => `the ${minutes}-minute time limit`,
     stoppedAtHost: "it was stopped on the computer",
-    panelTitle: "Panel",
-    pickerTitle: "Commands · ↑/↓ move · Enter runs · Tab completes · Esc closes",
-    noCommandStarts: (draft) => `No command starts with ${draft}. /help lists them all.`,
-    pickerCount: (shown, total) => ` (${shown} of ${total})`,
-    suggestQuestion: {
-      answer: (name) => `What does ${name} answer?`,
-      surrender: (name) => `They offer to surrender. What does ${name} do?`,
-      other: (name) => `What does ${name} do or say?`,
-    },
     page: {
       ask: (name) => `What does ${name} do?`,
       answer: "Your answer",
@@ -763,7 +689,6 @@ export const UI_WORDS: Record<Language, UiWords> = {
     reaction: "Ответный ход",
     notAccepted: "Не принято",
     runOver: "Игра окончена",
-    sceneOf: (number, of) => `Сцена ${number} из ${of}`,
     minutes: (count) => `${count} мин`,
     commandHelp: {
       options: "что можно сделать сейчас, по номерам",
@@ -787,18 +712,6 @@ export const UI_WORDS: Record<Language, UiWords> = {
     answerYesNo: "Ответьте «да» или «нет» или номером ответного хода.",
     yes: "да",
     no: "нет",
-    hint: {
-      combatTurn: (name) => `Ваш ход: номер из списка или своими словами, что делает ${name}. /options покажет список снова.`,
-      reaction: "Ответить? «да» или «нет» (или номер ответа).",
-      explore: (name) => `Что ${name} делает или говорит? Своими словами или номером из /options.`,
-      answer: "Ответьте своими словами.",
-      pick: "Выберите номер из списка, Esc — назад, или скажите, что делаете.",
-      paused: "Пауза. Только команды; /pause продолжает.",
-      surrender: "Принять сдачу (1), биться дальше (2) или сказать, что делаете.",
-      card: "Номер выбора или своими словами.",
-      levelUp: "Новый уровень: номер или Enter, чтобы взять предложенное.",
-      road: "Обоз ждёт вас: Enter для отмеченного или номер.",
-    },
     help: "Помощь",
     helpText: (commands) =>
       [
@@ -819,23 +732,9 @@ export const UI_WORDS: Record<Language, UiWords> = {
         "  Ctrl+P/N   строки, которые вы уже отправляли",
         "  Ctrl+C     остановить после этого решения; дважды — сразу",
       ].join("\n"),
-    answeredLater: "сработает, когда придёт ваша очередь",
-    dragHint: "Чтобы выделить текст, тяните, удерживая клавишу Fn (внизу слева, с глобусом). Или наберите /мышь: тогда текст выделяется как обычно.",
-    mouseOff: "Теперь текст выделяется как обычно, а щелчок по имени ничего не открывает. Листать историю: Shift и стрелки ↑/↓. /мышь вернёт щелчки.",
-    mouseOn: "Щелчок по подчёркнутому имени снова показывает, кто это; два пальца на трекпаде листают историю.",
-    stopping: "Остановка после текущего решения; ещё раз Ctrl+C — сразу.",
     wait: (who, seconds) => (seconds === undefined ? `ждём... ${who ?? "Стол играет"} (/help — команды)` : `${who ?? "Стол играет"}${seconds >= 1 ? ` · ${seconds} с` : ""} (/help — команды)`),
     dmThinking: "Рассказчик думает",
     thinking: (name) => `${name} думает`,
-    suggestHint: "или напишите своё. ↑/↓ и Enter отправляют подсказку; Tab кладёт её в строку.",
-    yourOwn: "Своё…",
-    tooSmall: "Окно слишком маленькое: нужно хотя бы 40×16. Игра идёт дальше.",
-    scrollHint: "Shift+↑/↓ или два пальца на трекпаде: листать историю",
-    pausedBlock: "Пауза: игроки за столом ждут. /pause продолжает.",
-    finaleHint: "Любая клавиша — выход; проверки продолжатся после него.",
-    enterPlays: (line) => `Enter: ${line}`,
-    overlayKeys: (name, scroll, fresh) => `${name} · Esc закрывает${scroll ? " · Shift+↑/↓" : ""}${fresh > 0 ? ` · ↓ новых: ${fresh}` : ""}`,
-    fresh: (count) => (count > 0 ? `↓ новых: ${count} · End — к ним` : "↓ End — к последним"),
     engineStarting: "Стол готовится",
     sendLine: "Отправить",
     waitingForPhone: "Стол ждёт телефон: откройте «Мелкий шрифт»",
@@ -843,15 +742,6 @@ export const UI_WORDS: Record<Language, UiWords> = {
     stoppingFor: (why) => `Игра останавливается: ${why}.`,
     timeLimit: (minutes) => `вышло отведённое время, ${plural(minutes, "минута", "минуты", "минут")}`,
     stoppedAtHost: "её остановили на компьютере",
-    panelTitle: "Обстановка",
-    pickerTitle: "Команды · ↑/↓ выбор · Enter выполняет · Tab дописывает · Esc закрывает",
-    noCommandStarts: (draft) => `Нет команды, которая начинается с ${draft}. /help покажет все.`,
-    pickerCount: (shown, total) => ` (${shown} из ${total})`,
-    suggestQuestion: {
-      answer: (name) => `Что отвечает ${name}?`,
-      surrender: (name) => `Враги готовы сдаться. Что делает ${name}?`,
-      other: (name) => `Что ${name} делает или говорит?`,
-    },
     page: {
       ask: (name) => `Что делает ${name}?`,
       answer: "Ваш ответ",

@@ -4,11 +4,11 @@
 // card asks. Every bench run plays a fresh temporary copy of the pack whose decks hold that card
 // alone (`bench.ts`); a line that settles the card ends the bench run, and the lines left start a
 // fresh one. When the lines run out with the card waiting, the bench stops: it never picks a number.
-// `--roster NAME` plays a copy of a saved party, for a card that reads deeds; `--seat ink` lets a
-// person type instead of the file. `--fight` plays a fight the settled card starts, and `--rides
+// `--roster NAME` plays a copy of a saved party, for a card that reads deeds; `--seat web` lets a
+// person type instead of the file, in the page. `--fight` plays a fight the settled card starts, and `--rides
 // ID[,ID]` puts those company entries at the wagon (AGT-131). Every other setting is a play
 // command's (`settings.ts`).
-// The live DM runs on Stas's Mac under his Claude login (decision 0036); `--dm scripted` plays the
+// The live DM runs on Stas's Mac; `--dm scripted` plays the
 // same walk with no model, in English. The run itself is in driver.ts.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +20,7 @@ import { BenchError, benchLines, benchPack, benchPlan, benchRoster, packsReachin
 import { npmCommand, playRun } from "./driver.ts";
 import { resolveSettings, SettingError, SETTINGS } from "./settings.ts";
 
-const USAGE = "npm run play:card -- --card ID --pack PACK --lines FILE [--roster NAME] [--seat ink] [--fight] [--rides ID[,ID]]";
+const USAGE = "npm run play:card -- --card ID --pack PACK --lines FILE [--roster NAME] [--seat web] [--fight] [--rides ID[,ID]]";
 
 /** Prints why the bench can't start and exits 2, before anything is copied or started. */
 function refuse(message: string): never {
@@ -65,11 +65,11 @@ const reaching = () => {
   return packs.length > 0 ? `The packs that reach ${card}: ${packs.join(", ")}.` : `No campaign pack under scenarios/ reaches ${card}.`;
 };
 if (!typedPack) refuse(`--pack names the campaign pack to bench ${card} in. ${reaching()}\n${USAGE}`);
-const person = flags.seat === "ink";
+const person = flags.seat === "web";
 if (flags.seat === "ai") refuse("--seat ai has no human seat, and the card bench types at one.");
 if (!person && flags.players === "model") refuse("The card bench plays scripted AI seats, which vote for the own move so that its roll always happens: leave --players out.");
-if (person && own.lines) refuse("--seat ink has you type at the card, and --lines types a file's lines there: name one of the two.");
-if (!person && !own.lines) refuse(`--lines names the file of lines to type at the card, one a row; or sit at the table yourself with --seat ink.\n${USAGE}`);
+if (person && own.lines) refuse("--seat web has you type at the card, and --lines types a file's lines there: name one of the two.");
+if (!person && !own.lines) refuse(`--lines names the file of lines to type at the card, one a row; or sit at the table yourself with --seat web.\n${USAGE}`);
 if (flags["new-party"] || flags["replay-journey"]) refuse("The card bench plays a copy of the saved party as it stands: leave --new-party and --replay-journey out.");
 let read: BenchLines = { lines: [], leftOut: [] };
 if (own.lines) {

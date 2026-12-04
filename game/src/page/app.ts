@@ -7,7 +7,7 @@
 // is the host's or one of the page's labels in UI_WORDS. It talks to nothing but the seat wire.
 import { createElement as h, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { COMMAND_HELP, readLine } from "../ui/input.ts";
-import { UI_WORDS, type UiWords } from "../table/words.ts";
+import type { UiWords } from "../table/words.ts";
 import type { HumanPrompt, PlayerIntent, TableEvent } from "../table/types.ts";
 import type { Choice } from "../table/choices.ts";
 import { nameSpans, PEOPLE_WORDS, personCard, type Person, type PersonState } from "../ui/people.ts";
@@ -17,13 +17,13 @@ import { chipsOf, costOf, named, placeholder, shownName, ui } from "./chrome.ts"
 import { ME_SPOTS, PLACE_SPOTS, placeLabels, TOKEN_SPOTS } from "./labels.ts";
 import { meOf, placed, type CardView, type Dock, type PageView, type RollToken, type StoryLine } from "./reduce.ts";
 
-export interface AppProps {
+interface AppProps {
   view: PageView;
   /** Sends an answer to the open ask, or a command with none open; false when it could not go (no socket, or nothing takes it now). */
   send(intent: PlayerIntent): boolean;
   /** The roll stage has shown the human's roll. */
   settled(): void;
-  /** Inside a native shell (decision 0093): the page draws content only, and the shell draws every control. */
+  /** DEPRECATED(CON-38): the old shell's only (shell/); goes with it. Inside a native shell (decision 0093): the page draws content only, and the shell draws every control. */
   shell?: Shell;
 }
 

@@ -1,20 +1,14 @@
-// The page for `--seat web` (AGT-144): the built page (game/dist/page, `npm run page:build`) served
-// on 127.0.0.1 for one run, so a browser window can sit at the table before the Tauri shell exists.
-// Local only, read only, and the seat wire still asks for the run's token.
+// The built page for `--seat web` (AGT-144; game/dist/page, `npm run page:build`), as the table's
+// listener serves it (`listener.ts`): read only, and the seat wire still asks for the run's token.
+// Also the Mac's own ways of handing a link on: the browser and the clipboard.
 import { execFileSync, spawn } from "node:child_process";
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { REPO } from "../engine.ts";
 
 export const PAGE_DIR = path.join(REPO, "game/dist/page");
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml", ".json": "application/json" };
-
-export interface PageHost {
-  /** `http://127.0.0.1:<port>`: the one origin the seat wire lets in. */
-  origin: string;
-  close(): Promise<void>;
-}
 
 /** Refuses before the run starts when the page was never built. */
 export function pageBuilt(root = PAGE_DIR): Promise<void> {
@@ -45,20 +39,6 @@ export function pageHandler(root = PAGE_DIR): (req: IncomingMessage, res: Server
       .on("error", () => res.destroy())
       .pipe(res);
   };
-}
-
-/** Serves the built page; refuses before the run starts when it was never built. */
-export async function servePage(root = PAGE_DIR): Promise<PageHost> {
-  await pageBuilt(root);
-  const server = createServer(pageHandler(root));
-  return new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      const port = typeof address === "object" && address ? address.port : 0;
-      resolve({ origin: `http://127.0.0.1:${port}`, close: () => new Promise((done) => server.close(() => done())) });
-    });
-  });
 }
 
 /** Opens the address in the default browser on a Mac; elsewhere the caller prints it. */

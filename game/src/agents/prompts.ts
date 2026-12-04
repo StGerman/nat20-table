@@ -28,7 +28,7 @@ export const CLASS_PARTS = ["barbarian", "cleric", "fighter", "wizard"] as const
  * adds a variable stops the bench before play. The `dm` prompt's other parts are craft, in file
  * order, so a craft part can be added in Langfuse; the `player` prompt takes no other part.
  */
-export const PROMPT_SHAPE: Record<PromptName, { parts: readonly string[]; vars: readonly string[]; open: boolean }> = {
+const PROMPT_SHAPE: Record<PromptName, { parts: readonly string[]; vars: readonly string[]; open: boolean }> = {
   dm: { parts: ["model"], vars: [], open: true },
   player: { parts: ["rules", ...CLASS_PARTS, "character", "team", "model"], vars: ["name"], open: false },
 };
@@ -44,7 +44,7 @@ export interface Prompt {
 }
 
 /** Where a run reads its prompts: the files, or a Langfuse label (bench runs only). */
-export type PromptSource = { kind: "files" } | { kind: "langfuse"; label: string };
+type PromptSource = { kind: "files" } | { kind: "langfuse"; label: string };
 
 const FRONT = /^---\n([\s\S]*?)\n---\n/;
 
@@ -79,7 +79,7 @@ export function readPromptFile(name: PromptName, dir = PROMPTS_DIR): Prompt {
 /** What `usePrompts` loaded; a prompt not loaded is read from its file on first use. */
 const active = new Map<PromptName, Prompt>();
 
-export function prompt(name: PromptName): Prompt {
+function prompt(name: PromptName): Prompt {
   let found = active.get(name);
   if (!found) active.set(name, (found = readPromptFile(name)));
   return found;

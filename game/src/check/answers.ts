@@ -31,7 +31,7 @@ export const JUDGE_BATCHES = "narration-batches.md";
 export const JUDGE_ANSWERS = "judge-answers.json";
 
 /** `judge-answers.json`: one report a batch (`b1`, `b2`, …), one verdict a card pair (`c1`, …), and the question's answer. */
-export interface JudgeAnswers {
+interface JudgeAnswers {
   batches: Record<string, unknown>;
   cards?: Record<string, unknown>;
   question?: unknown;

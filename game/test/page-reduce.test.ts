@@ -1,6 +1,5 @@
 // The page reducer (AGT-142): the window's screen as a pure function of the host's messages.
-// Each recorded seat wire is replayed through the reducer and through the terminal seat, fed the
-// same calls the web seat makes; after every message both must hold the same list of moves. The
+// Each recorded seat wire is replayed through the reducer, a check after every message. The
 // story is drawn from the data, not from the terminal's lines (Stas, 2026-11-21): no echo of a
 // press, no terminal hint, no roll id, a roll with the line it belongs to, and every roll still
 // reachable as a token. No engine and no model: the wires are fixtures of loop.test.ts.
@@ -13,8 +12,8 @@ import { HostMessageSchema, WIRE_HASH, WIRE_VERSION, type HostMessage } from "..
 import { chromeOf } from "../src/page/chrome.ts";
 import { answered, EMPTY, meOf, placed, reduce, replaced, settle, type PageView } from "../src/page/reduce.ts";
 import { NAMES_RU, NARRATION, narratedFight, TALK } from "./page-wires.ts";
-import type { HumanPrompt, PlayerIntent, TableEvent } from "../src/table/types.ts";
-import { InkSeat } from "../src/ui/ink-seat.ts";
+import type { HumanPrompt, TableEvent } from "../src/table/types.ts";
+import { SeatRecord } from "../src/seat-wire/seat-record.ts";
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
 
@@ -41,27 +40,9 @@ function party(w: Wire): string[] {
   return [...handles];
 }
 
-/** The keys the human pressed for an answer, so the terminal seat echoes it itself. */
-function keys(intent: PlayerIntent, text: string, language: "en" | "ru"): string {
-  switch (intent.kind) {
-    case "option":
-      return String(intent.number);
-    case "reaction":
-      return intent.take ? (language === "ru" ? "да" : "y") : language === "ru" ? "нет" : "n";
-    case "text":
-      return intent.text;
-    default:
-      return text;
-  }
-}
-
-interface Peek {
-  getView(): { lines: Array<{ text: string }>; options?: { lines: string[] }; situation?: unknown };
-}
-
-/** Replays a wire through both seats and calls `check` after each record. */
-function replay(w: Wire, check: (page: PageView, ink: InkSeat, at: number) => void): PageView {
-  const ink = new InkSeat(w.seat, { animate: false, language: w.language });
+/** Replays a wire through the reducer and calls `check` after each record. */
+function replay(w: Wire, check: (page: PageView, at: number) => void): PageView {
+  const { named } = new SeatRecord(w.seat, { language: w.language });
   const hello: HostMessage = {
     type: "hello",
     wire: WIRE_VERSION,
@@ -70,36 +51,22 @@ function replay(w: Wire, check: (page: PageView, ink: InkSeat, at: number) => vo
     language: w.language,
     handle: w.seat,
     title: "",
-    names: Object.fromEntries(party(w).map((h) => [h, ink.named(h)])),
+    names: Object.fromEntries(party(w).map((h) => [h, named(h)])),
   };
   let page = reduce(EMPTY, HostMessageSchema.parse(hello));
   w.records.forEach((r, at) => {
-    if (r.event) {
-      page = reduce(page, HostMessageSchema.parse({ type: "event", seq: r.seq, event: r.event }));
-      if (r.event.kind === "said") ink.type(`${keys(r.event.intent, r.event.text, w.language)}\r`);
-      else ink.show(r.event);
-    } else if (r.message) {
-      const m = HostMessageSchema.parse(r.message);
-      page = reduce(page, m);
-      if (m.type === "ask") void ink.ask(m.prompt as unknown as HumanPrompt);
-      else if (m.type === "busy") ink.busy(m.on);
-      else if (m.type === "preview") ink.preview(m.text);
-      else if (m.type === "unnarrated") ink.unnarrated();
-      else if (m.type === "answering") ink.answering(m.on);
-    }
+    if (r.event) page = reduce(page, HostMessageSchema.parse({ type: "event", seq: r.seq, event: r.event }));
+    else if (r.message) page = reduce(page, HostMessageSchema.parse(r.message));
     page = settle(page);
-    check(page, ink, at);
+    check(page, at);
   });
-  ink.stop();
   return page;
 }
 
 for (const w of WIRES) {
-  test(`page reducer: ${w.records.length} records of ${w.seat}'s ${w.language} wire hold the terminal seat's list, and a story with no terminal in it`, () => {
+  test(`page reducer: ${w.records.length} records of ${w.seat}'s ${w.language} wire draw a story with no terminal in it`, () => {
     let checked = 0;
-    replay(w, (page, ink, at) => {
-      const view = (ink as unknown as Peek).getView();
-      assert.deepEqual(page.options?.lines, view.options?.lines, `options after record ${at + 1}`);
+    replay(w, (page) => {
       for (const row of page.story) {
         assert.ok(!row.text.startsWith(">"), `no echo of a press: ${row.text}`);
         assert.ok(!/\[r\d+\]/.test(row.text), `no roll id in the words: ${row.text}`);
@@ -289,7 +256,7 @@ test("page reducer: a road card stays on the dock while the table says its word 
   const w = WIRES[1];
   const at = (seq: number) => w.records.findIndex((r) => r.seq === seq);
   const seen: Record<number, PageView> = {};
-  replay(w, (page, _ink, i) => {
+  replay(w, (page, i) => {
     for (const seq of [17, 18, 22, 23]) if (i === at(seq)) seen[seq] = page;
   });
   // The card arrives with its list: three choices, nobody has said anything yet.
@@ -315,7 +282,7 @@ test("page reducer: the card leaves the dock when the human is asked something e
   const w = WIRES[1];
   let lastCard = -1;
   let cleared = false;
-  replay(w, (page, _ink, i) => {
+  replay(w, (page, i) => {
     if (page.card) lastCard = i;
     else if (lastCard >= 0 && page.ask && page.ask.prompt.kind !== "card") cleared = true;
   });

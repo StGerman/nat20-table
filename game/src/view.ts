@@ -26,7 +26,7 @@ export function formatOptions(result: LegalActionsResult, described?: Set<string
 }
 
 /** What is left of a turn: "Action used · Bonus Action free · Reaction free · 4 of 60 ft left". */
-export function formatBudget(budget: TurnBudget): string {
+function formatBudget(budget: TurnBudget): string {
   const use = (name: string, n: number) => `${name} ${n === 0 ? "used" : n === 1 ? "free" : `${n} left`}`;
   return [
     use("Action", budget.action),
@@ -84,7 +84,7 @@ export function formatState(state: State): string {
 }
 
 /** Copper as coins a reader counts: 300 is "3 gp", 250 is "2 gp 5 sp", 7 is "7 cp". */
-export function coinWords(copper: number): string {
+function coinWords(copper: number): string {
   const gp = Math.floor(copper / 100);
   const sp = Math.floor((copper % 100) / 10);
   const cp = copper % 10;
@@ -155,7 +155,7 @@ export function yourLine(event: Event, human: Handle): string | undefined {
  * the places and roads the party knows, the caravan, a road card waiting for its decision, the
  * escort contract, and the townsfolk met. Only what the player view carries.
  */
-export function worldLines(world: WorldPlayer): string[] {
+function worldLines(world: WorldPlayer): string[] {
   const placeName = new Map(world.places.map((p) => [p.id, p.name]));
   const named = (id: string) => (placeName.has(id) ? `${placeName.get(id)} (${id})` : id);
   const clock = world.clock;
@@ -215,7 +215,7 @@ export function caravanAt(world: WorldPlayer): string {
 }
 
 /** Time on the move in words (AGT-83): "under half an hour", "about an hour", "about 5 hours". Never minutes. */
-export function travelTime(minutes: number): string {
+function travelTime(minutes: number): string {
   if (minutes < 30) return "under half an hour";
   if (minutes < 60) return "under an hour";
   const hours = Math.round(minutes / 60);
@@ -223,7 +223,7 @@ export function travelTime(minutes: number): string {
 }
 
 /** When the caravan gets somewhere, as a watch (AGT-83): "afternoon" today, "tomorrow morning", "day 5, evening". */
-export function arrivalWords(arrives: { day: number; watch: string }, today: number): string {
+function arrivalWords(arrives: { day: number; watch: string }, today: number): string {
   const watch = arrives.watch.replace(/_/g, " ");
   if (arrives.day === today) return watch;
   return arrives.day === today + 1 ? `tomorrow ${watch}` : `day ${arrives.day}, ${watch}`;
@@ -465,7 +465,7 @@ export function eventLine(event: Event): string {
  * creature is dead from its death until the next scene load, which may place a new creature
  * under the same handle.
  */
-export interface Deaths {
+interface Deaths {
   readonly died: Map<Handle, number[]>;
   readonly loads: number[];
 }

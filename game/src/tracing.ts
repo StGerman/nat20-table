@@ -67,7 +67,7 @@ export interface TurnTracer {
 }
 
 /** What groups a run's traces: the run id as Langfuse session, and short tags. */
-export interface TraceRun {
+interface TraceRun {
   sessionId: string;
   tags: string[];
 }
@@ -117,7 +117,7 @@ export async function tracerFromEnv(run: TraceRun): Promise<TurnTracer | undefin
 }
 
 /** The span processor the tracer hands its spans to: Langfuse's, or an in-memory one in tests. */
-export interface Processor {
+interface Processor {
   forceFlush(): Promise<void>;
 }
 

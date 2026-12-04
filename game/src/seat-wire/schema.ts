@@ -7,7 +7,7 @@ import { HostMessageSchema, PageMessageSchema, WIRE_VERSION } from "./messages.t
 export * from "./messages.ts";
 
 /** The wire as JSON Schema: what the page is built against. */
-export function wireSchema(): Record<string, unknown> {
+function wireSchema(): Record<string, unknown> {
   return { version: WIRE_VERSION, host: z.toJSONSchema(HostMessageSchema), page: z.toJSONSchema(PageMessageSchema) };
 }
 

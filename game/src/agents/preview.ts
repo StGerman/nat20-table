@@ -6,7 +6,7 @@
 import type { Handle } from "@nat20-table/engine-client";
 
 /** What the partial `narrate` input says so far. */
-export interface PartialNarration {
+interface PartialNarration {
   /** The first key written; `to` comes first in the tool's schema, so a line to one character says so before its text. */
   first?: string;
   /** The recipient, once its value is complete; `undefined` while it is absent or still streaming. */

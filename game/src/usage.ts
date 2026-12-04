@@ -68,7 +68,7 @@ export interface ApiCallTiming {
 }
 
 /** Where one agent's wakes spent their time (M10 S1), p50 and p95 of each phase. */
-export interface PhaseSummary {
+interface PhaseSummary {
   agent: string;
   purpose: string;
   wakes: number;

@@ -25,7 +25,7 @@ export type NoteKind = (typeof NOTE_KINDS)[number];
  */
 export type TextGuard = (text: string) => string | undefined;
 
-export interface TableOptions {
+interface TableOptions {
   engine: GameEngine;
   /** The human's character; absent for a table with no human (M7 spec §4.2, AGT-40). */
   human?: Handle;
@@ -272,7 +272,7 @@ export class TableState {
   private lastList: string[] | undefined;
   private lastReaction: string[] | undefined;
 
-  /** The human's input as the terminal seat echoes it: the list line a number names, the word for yes or no, else as typed. */
+  /** The human's input as the seat echoed it: the list line a number names, the word for yes or no, else as typed. */
   echo(intent: PlayerIntent, ui: UiWords): string {
     switch (intent.kind) {
       case "text":
@@ -298,7 +298,7 @@ export class TableState {
       this.shownRolls.add(event.roll);
       if (!event.own) this.untold.push(event.roll);
     }
-    // These show the held lines as they are (the terminal seat's RELEASES, and its ask, which every `said` follows): no later narration tells them.
+    // These show the held lines as they are (the seat record's RELEASES, and its ask, which every `said` follows): no later narration tells them.
     if (event.kind === "options" || event.kind === "reaction" || event.kind === "question" || event.kind === "end" || event.kind === "said") this.untold = [];
     if (event.kind === "options") [this.lastList, this.lastReaction] = [event.lines, undefined];
     if (event.kind === "reaction") this.lastReaction = event.options.map((o, i) => `${i + 1}. ${o}`);
@@ -683,10 +683,10 @@ function take(events: Event[], limit: number): Event[] {
 }
 
 /** How many of the human's newest story lines the suggester reads (AGT-49). */
-export const HEARD_LINES = 16;
+const HEARD_LINES = 16;
 
 /** A story line the human was shown, as one line of text; undefined for anything else. */
-export function heardLine(event: TableEvent, human: Handle): string | undefined {
+function heardLine(event: TableEvent, human: Handle): string | undefined {
   const to = (who: Handle | undefined) => (who === undefined ? "" : who === human ? " (to you)" : ` (to ${who})`);
   switch (event.kind) {
     case "narration":

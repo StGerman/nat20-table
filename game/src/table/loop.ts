@@ -231,7 +231,7 @@ export interface RunReport {
 export type SuggestedCards = { cards: unknown[]; why: string[] } | { unread: string };
 
 /** The ask at a living world's end (AGT-91). Our own words; the cards are for Stas to read, never loaded. */
-export const SUGGEST_ASK = [
+const SUGGEST_ASK = [
   "The journey is over. Suggest up to two new road cards that would carry on what this party did on it: a deed they wrote, a person they met, a choice that cost them. Stas reads them after the run; they are never loaded into play.",
   "Each card follows the deck file's format and the card tests: someone wants something, the stake is visible, two or three choices that each name an action and never its outcome, each choice different in what it changes.",
   'Your final answer is only this JSON, nothing else, and call no tool: {"cards": [{"id": "snake_case_id", "zone": "a road zone or a place id", "when": "road", "target": "blades", "text": "what the players read", "choices": [{"id": "snake_case", "text": "an action"}]}], "why": ["one line per card: what it carries on"]}',
@@ -256,12 +256,12 @@ export function readSuggested(answer: string): SuggestedCards {
 }
 
 /** Model wakes in a row that lost the connection before the run stops as `offline` (M7 design §3.1). */
-export const OFFLINE_WAKES = 3;
+const OFFLINE_WAKES = 3;
 
 /** How long another wake of a player waits for its reaction in flight (R1 spec §6). */
-export const REACTION_GRACE_MS = 5_000;
+const REACTION_GRACE_MS = 5_000;
 /** A reaction slower than this has missed its moment (R1 spec §5). */
-export const BARK_TIMEOUT_MS = 8_000;
+const BARK_TIMEOUT_MS = 8_000;
 
 /** The ask of a `bark` wake, after what just happened in the player's own view (R1 spec §5). */
 const BARK_ASK = "Something just happened in the fight, and it isn't your turn. If you react aloud, say one short line with say; otherwise answer PASS. Call no other tool.";
@@ -309,7 +309,7 @@ export function movedLine(events: readonly Event[]): string {
 }
 
 /** Two creatures whose centres are this close stand within reach of a blow (5 ft between them, M10 P3). */
-export const REACH_CENTRES_FT = 7.5;
+const REACH_CENTRES_FT = 7.5;
 
 /**
  * Who stands within reach of whom, said as a fact in a narrate briefing (M10 P3): run 21-48 had

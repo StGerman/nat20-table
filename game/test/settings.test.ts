@@ -54,7 +54,7 @@ test("a profile with an unknown key, a bad value, an unpriced model or a typed-o
   refused({ effort: "huge" }, /effort is one of low, medium, high, xhigh, max/);
   refused({ "player-model": "claude-sonnet-4" }, /not in the price table/);
   refused({ "max-steps": "many" }, /whole number/);
-  refused({ verbose: "yes" }, /true or false/);
+  refused({ zip: "yes" }, /true or false/);
   refused({ voice: "loud" }, /voice is one of plain, fireside/);
   refused({ "dry-run": true }, /can only be typed/);
   // A comment is not a setting.

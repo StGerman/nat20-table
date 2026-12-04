@@ -1,3 +1,4 @@
+/* DEPRECATED(CON-38): the `.native` rules serve only the old shell (shell/, `shell=native`) and go with it. */
 /* The Glass Table page (design §5.2), drawn to the prototype of 2026-11-20: the story runs edge to
    edge as the content layer; every control floats above it as glass. One token set, a light and a
    dark value each; solid where the system asks for less transparency or more contrast. */

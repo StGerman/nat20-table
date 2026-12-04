@@ -1,3 +1,4 @@
+# DEPRECATED(CON-38): goes with shell/ once CON-37 passes (decision 0105).
 # The SwiftUI shell (CON-22, CON-23, decision 0093): builds the shell around the page for the iPhone
 # simulator and for the Mac on a hosted Apple Silicon machine, saves pictures of it, and runs its UI
 # tests against a table that replays a recorded run over the real seat wire. No engine, no model,

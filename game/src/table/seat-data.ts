@@ -99,7 +99,7 @@ export interface SeatCard {
 }
 
 /** The card the seat read, in the run's language: its text and each choice's words by id. */
-export interface CardWords {
+interface CardWords {
   text?: string;
   choices?: ReadonlyMap<string, string>;
   ownMove?: string;

@@ -8,10 +8,10 @@ import type { TranscriptRecord } from "../table/types.ts";
 import type { DigestRecord, DigestRun, Item } from "./digest.ts";
 
 /** Narration lines a call (design §3.4): about 15 calls for a full run. */
-export const BATCH_LINES = 10;
+const BATCH_LINES = 10;
 
 /** What a flag is about. */
-export const FLAG_KINDS = ["hp", "death", "position", "condition", "action", "surrender", "inventory", "identity", "story_space", "not_in_fight", "unknown_person", "invented_on_card"] as const;
+const FLAG_KINDS = ["hp", "death", "position", "condition", "action", "surrender", "inventory", "identity", "story_space", "not_in_fight", "unknown_person", "invented_on_card"] as const;
 export type FlagKind = (typeof FLAG_KINDS)[number];
 
 /** One contradiction the judge reports. */
@@ -205,7 +205,7 @@ const PEOPLE_FULL = "The world's people (every form of each name):";
  * changed since `before`. `carried` are engine lines shown with earlier lines at the same log head
  * in the batch before: a fresh session would not see them otherwise.
  */
-export function lineBlock(d: DigestRecord, full: boolean, before: DigestRecord | undefined, carried: string[] = []): string {
+function lineBlock(d: DigestRecord, full: boolean, before: DigestRecord | undefined, carried: string[] = []): string {
   const out = [`## Line ${d.line} (${d.channel === "table" ? "to the table" : d.channel.replace("to:", "to ")})`, d.text, ""];
   const where = [`scene ${d.scene ?? "none"}`, d.mode === "combat" ? `combat round ${d.round ?? "?"}` : (d.mode ?? "explore"), d.turn ? `waiting on ${d.turn}` : "", d.combat_over ? "a fight just ended" : ""].filter(Boolean);
   out.push(`State: ${where.join(", ")}.`);

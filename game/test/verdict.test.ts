@@ -4,13 +4,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { readLines, RUN_FORMAT, writeRunRecord, type RunRecord } from "../src/play/record.ts";
-import { SESSION_LOG } from "../src/engine.ts";
+import { RUN_FORMAT, writeRunRecord, type RunRecord } from "../src/play/record.ts";
 import { AUDIT_JSON, cardsMet, computeVerdict, CONFIRMATIONS_JSON, NARRATION_CHECK, NOT_CHECKED, VERDICT_JSON, writeVerdict } from "../src/play/verdict.ts";
 import { SUGGESTED_CARDS, wordReport } from "../src/play/word.ts";
-import { exitReport, latinWords, ownMovesMet, SEAT_JSONL, seatReplay } from "../src/play/exit.ts";
-import { helpText } from "../src/ui/ink-seat.ts";
-import { UI_WORDS } from "../src/table/words.ts";
+import { seatReplay } from "../src/play/seat-replay.ts";
 import { readSuggested } from "../src/table/loop.ts";
 import { offeredLine } from "../src/view.ts";
 import type { TranscriptRecord } from "../src/table/types.ts";
@@ -200,9 +197,6 @@ const OWN_MOVE: Array<Record<string, unknown>> = [
   { kind: "deed_remembered", deed: "own_move_fallen_tree", by: ["maren", "torva"], day: 2, contract: 2 },
 ];
 
-/** Stas's ruling on the Vera read (m12-readable): her words, his verdict. */
-const READ = { "m12-readable": { quote: "I understood the cart and the tree.", verdict: "pass" } };
-
 test("a living-world run is judged on the Milestone 9 exit: the contract paid by the day limit, journeys, a road event, a fight outside a scene, the roster (AGT-81)", () => {
   const fw = ["fw_highsteads", "fw_road", "fw_wendford", "fw_wendmouth"];
   const run = runRecord({
@@ -235,7 +229,6 @@ test("a living-world run is judged on the Milestone 9 exit: the contract paid by
   ];
   writeFileSync(path.join(dir, "engine-log.jsonl"), engineLog.map((l) => JSON.stringify(l)).join("\n") + "\n");
   writeFileSync(path.join(dir, "engine-stderr.log"), "nat20-api-server listening\n");
-  writeFileSync(path.join(dir, CONFIRMATIONS_JSON), JSON.stringify(READ));
   const v = computeVerdict(dir);
   assert.equal(v.verdict, "PASS", v.why);
   const row = (id: string) => v.rows.find((r) => r.row === id)!;
@@ -332,52 +325,12 @@ test("the Milestone 11 rows: the deck at work, a thread, story-space flags, and 
   assert.equal(computeVerdict(folder(runRecord())).rows.some((r) => r.row.startsWith("m11-")), false);
 });
 
-test("the Milestone 12 rows: cards after their framing; one language at a Russian seat; the Vera read is Stas's (AGT-103)", () => {
+test("the seat replay draws an all-AI run as a seat would: the narration, the talk, the card and its decision (AGT-103)", () => {
   const run = runRecord({ campaign: { start_day: 1, day_limit: 3 }, roster: { name: "wend", party: "new" } as never });
-  const row = (dir: string, id: string) => computeVerdict(dir).rows.find((r) => r.row === id)!;
   const seated = [
     { speaker: "dm", kind: "narration", text: "A tree lies across the road.", wake: "card", log_head: 1 },
     { kind: "system", text: "card fallen_tree goes to the seats", log_head: 1 },
   ] as Array<Partial<TranscriptRecord>>;
-
-  const good = folder(run, seated, withSeq(OWN_MOVE));
-  assert.equal(row(good, "m12-order").status, "pass");
-  assert.equal(row(good, "m12-language").status, "reported", "an all-AI run has no seat to scan");
-  assert.equal(row(good, "m12-readable").status, "pending", "no Vera read yet");
-  writeFileSync(path.join(good, CONFIRMATIONS_JSON), JSON.stringify(READ));
-  assert.match(row(good, "m12-readable").detail, /^Vera: I understood the cart and the tree\./);
-  writeFileSync(path.join(good, CONFIRMATIONS_JSON), JSON.stringify({ "m12-readable": { quote: "Hm.", verdict: "FAIL" } }));
-  assert.equal(row(good, "m12-readable").status, "pending", "only pass or fail is a ruling");
-  writeFileSync(path.join(good, CONFIRMATIONS_JSON), JSON.stringify(READ));
-  assert.equal(computeVerdict(good).verdict, "FAIL", "the M11 rows still gate (one card only)");
-
-
-  // A card at the seats with no framing narration after it went on the table; a settling wake cut after its narration.
-  const early = folder(run, [{ speaker: "dm", kind: "narration", text: "Night falls.", wake: "road", log_head: 1 }, seated[1]!, { speaker: "dm", kind: "fallback", cause: "cut_after_narration", wake: "road", text: "cut", log_head: 2 }], withSeq(OWN_MOVE));
-  assert.equal(row(early, "m12-order").status, "fail");
-  assert.match(row(early, "m12-order").detail, /before its framing: fallen_tree; cut after its narration: road/);
-
-  // A Russian seat: roll ids, key names and /commands pass; any other Latin word fails.
-  const ru = folder({ ...run, seats: { human: "bren", ai: ["torva"] }, settings: { lang: { value: "ru", from: "flag" } } as never }, seated, withSeq(OWN_MOVE));
-  assert.equal(row(ru, "m12-language").status, "pending", "no seat.jsonl yet");
-  const seat = [
-    { at: "t", kind: "engine", text: "Брен, Убеждение: вышло. [r30]" },
-    { at: "t", kind: "status", text: "Shift+↑/↓ или два пальца: листать; /help, Enter" },
-  ];
-  writeFileSync(path.join(ru, SEAT_JSONL), seat.map((l) => JSON.stringify(l)).join("\n") + "\n");
-  assert.equal(row(ru, "m12-language").status, "pass", row(ru, "m12-language").detail);
-  writeFileSync(path.join(ru, SEAT_JSONL), [...seat, { at: "t", kind: "command", text: "Fn  держите (в iTerm2 — Option)" }].map((l) => JSON.stringify(l)).join("\n") + "\n");
-  assert.match(row(ru, "m12-language").detail, /^1 English words in 1 lines: iTerm2;/);
-  assert.deepEqual(latinWords([{ at: "t", kind: "engine", text: "r12 /sheet PgDn Ctrl Esc Fn Option" }]), []);
-  // The Russian /help, which the seat records, passes the scan.
-  assert.deepEqual(latinWords([{ at: "t", kind: "command", text: helpText(UI_WORDS.ru) }]).map((f) => f.word), []);
-
-  // The report lists the own move with every seat's vote; the replay shows the card as a seat draws it.
-  const report = exitReport(run, readLines(path.join(good, SESSION_LOG)), readLines(path.join(good, "transcript.jsonl")), []).join("\n");
-  assert.match(report, /^Voice: plain \(no voice setting in this run\)$/m);
-  const fireside = { ...run, settings: { voice: { value: "fireside", from: "flag" } } } as typeof run;
-  assert.match(exitReport(fireside, readLines(path.join(good, SESSION_LOG)), [], []).join("\n"), /^Voice: fireside$/m);
-  assert.match(report, /1\. fallen_tree, maren: "I talk the carter into lending his ox"; persuasion DC 10; success brings clear, failure around; votes: maren own_move, torva own_move; decided on own_move \(majority\); r30, success; brought clear/);
   const replayed = folder(run, [...seated, { speaker: "maren", kind: "speech", text: "Clear it, then.", log_head: 1 }], withSeq([
     { kind: "card_drawn", visibility: { scope: "public" }, text: "A road card", card_text: "A tree lies across the road.", choices: [{ id: "clear", text: "Clear it." }, { id: "around", text: "Go around." }], target: "caravan" },
     { kind: "card_resolved", visibility: { scope: "public" }, text: "The card is decided: clear.", choice: "clear", decided: "majority" },
@@ -400,7 +353,6 @@ test("the Milestone 12 rows: cards after their framing; one language at a Russia
     { kind: "card_resolved", visibility: { scope: "public" }, text: "The card is decided: clear.", choice: "clear", decided: "majority" },
   ]));
   assert.ok(seatReplay(blades).includes("  The Blades decide together."));
-
 });
 
 test("the run report's Word on the road lists deeds, cards, pay-offs, draw-three counts, fights, scout looks and suggested cards (AGT-91)", () => {
@@ -439,66 +391,3 @@ test("the run report's Word on the road lists deeds, cards, pay-offs, draw-three
   assert.doesNotMatch(offeredLine(offered, 1), /Reads/);
 });
 
-test("own moves after a fall in the run report: each move read on its own, votes started after the fall (AGT-113)", () => {
-  const run = runRecord({ campaign: { start_day: 1, day_limit: 3 }, roster: { name: "wend", party: "new" } as never });
-  const move = (skill: string, success: string) => [
-    { kind: "card_own_move", actor: "maren", words: `I try ${skill}`, skill },
-    { kind: "own_move_set", card: "fallen_tree", actor: "maren", ability: "charisma", skill, dc: 10, success },
-  ];
-  const fall = (roll: string | null) => [
-    ...(roll ? [{ kind: "roll", roll: { id: roll, kind: "skill_check", roller: "maren", outcome: "failure" } }] : []),
-    { kind: "own_move_ran", card: "fallen_tree", choice: null, roll },
-  ];
-  const shown = { kind: "card_shown", card: "fallen_tree", zone: "wend_road", when: "road" };
-  const deed = { kind: "deed_remembered", deed: "own_move_fallen_tree", by: ["maren"], day: 2, contract: 2 };
-  const reportOf = (dir: string) => exitReport(run, readLines(path.join(dir, SESSION_LOG)), readLines(path.join(dir, "transcript.jsonl")), []).join("\n");
-
-  // A fall, then a written choice: the report says what it was decided on.
-  const oneFall = folder(run, [], withSeq([shown, ...move("persuasion", "clear"), { kind: "card_advice", actor: "maren", choice: "own_move" }, ...fall("r31"), { kind: "card_advice", actor: "torva", choice: "around" }, { kind: "card_resolved", choice: "around", decided: "majority" }, deed]));
-  assert.match(reportOf(oneFall), /fell \(roll r31\); the card was then decided on around \(majority\)/);
-  assert.match(reportOf(oneFall), /Falls per card: fallen_tree 1; the most on one card: 1 \(no human seat in this run\)/);
-  // A seat whose word on the move's round was the loop's fallback is named on that move.
-  const silent = folder(run, [{ speaker: "torva", kind: "fallback", text: "torva gives no word on the road card: goes with the others (own_move)", log_head: 2 }], withSeq([shown, ...move("persuasion", "clear"), { kind: "card_advice", actor: "maren", choice: "own_move" }, ...fall("r31"), { kind: "card_advice", actor: "torva", choice: "around" }, { kind: "card_resolved", choice: "around", decided: "majority" }, deed]));
-  assert.match(reportOf(silent), /fell \(roll r31\); .*; fallback votes: torva/);
-
-  // Two falls, then a win by another way: three entries on one card, places 1 to 3, votes not carried over.
-  const win = folder(run, [], withSeq([
-    shown,
-    ...move("persuasion", "clear"), { kind: "card_advice", actor: "maren", choice: "own_move" }, ...fall("r31"),
-    ...move("athletics", "clear"), { kind: "card_advice", actor: "torva", choice: "own_move" }, ...fall("r32"),
-    ...move("history", "clear"), { kind: "card_advice", actor: "ilsa", choice: "own_move" },
-    { kind: "roll", roll: { id: "r33", kind: "skill_check", roller: "maren", outcome: "success" } },
-    { kind: "own_move_ran", card: "fallen_tree", choice: "clear", roll: "r33" },
-    { kind: "card_resolved", choice: "own_move", decided: "majority" },
-    deed,
-  ]));
-  const moves = ownMovesMet(readLines(path.join(win, SESSION_LOG)), [], ["maren", "torva", "ilsa"]);
-  assert.deepEqual(moves.map((m) => m.place), [1, 2, 3]);
-  assert.deepEqual(moves.map((m) => m.votes.map((v) => v.by)), [["maren"], ["torva"], ["ilsa"]]);
-  assert.deepEqual(moves[2].earlier, [{ skill: "persuasion", success: "clear" }, { skill: "athletics", success: "clear" }]);
-  assert.match(reportOf(win), /2\. fallen_tree \(move 2 on the card; earlier ways: persuasion for clear\), maren: .*; fell \(roll r32\); the card waited and took another move/);
-  assert.match(reportOf(win), /3\. fallen_tree \(move 3 on the card; earlier ways: persuasion for clear, athletics for clear\), maren: .*votes: ilsa own_move; decided on own_move \(majority\); r33, success; brought clear/);
-  assert.match(reportOf(win), /Falls per card: fallen_tree 2/);
-
-  // A fall with no roll (the proposer was down), settled at once by the words left: the report says no roll was made.
-  const noRoll = folder(run, [], withSeq([shown, ...move("persuasion", "clear"), { kind: "card_advice", actor: "maren", choice: "own_move" }, ...fall(null), { kind: "card_resolved", choice: "around", decided: "majority" }, deed]));
-  assert.match(reportOf(noRoll), /fell with no roll \(the proposer was down, or the roll could not be made\); the card was then decided on around/);
-
-
-  // A card where the human fell once and an AI seat once: one fall at each side, not two at the last faller's.
-  const mixed = withSeq([
-    shown,
-    { kind: "card_own_move", actor: "bren", words: "I ask", skill: "persuasion" },
-    { kind: "own_move_set", card: "fallen_tree", actor: "bren", ability: "charisma", skill: "persuasion", dc: 10, success: "clear" },
-    ...fall("r31"),
-    ...move("athletics", "clear"),
-    ...fall("r32"),
-    { kind: "card_resolved", choice: "around", decided: "majority" },
-  ]);
-  const mixedReport = exitReport({ ...run, seats: { ...run.seats, human: "bren" } } as typeof run, mixed as never, [], []).join("\n");
-  assert.match(mixedReport, /Falls per card: fallen_tree 2; the most on one card: at bren's seat 1, among AI seats 1/);
-
-  // Words answered after a fall are marked.
-  const said = folder(run, [{ kind: "system", text: "no fitting choice: torva's words on the road card fallen_tree made no own move", log_head: 6 }], withSeq([shown, ...move("persuasion", "clear"), { kind: "card_advice", actor: "maren", choice: "own_move" }, ...fall("r31")]));
-  assert.match(reportOf(said), /- no fitting choice: torva's words .* \(said after a fall on this card\)/);
-});

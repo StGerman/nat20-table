@@ -158,7 +158,7 @@ export function roadChoices(world: WorldPlayer, first: number, human?: Handle, t
 }
 
 /** A road card as `cardChoices` reads it: the player's own view or the DM's. */
-export interface CardSeen {
+interface CardSeen {
   choices: Array<{ id: string; text: string }>;
   said: Array<{ actor: Handle; choice: string }>;
   own_move?: { actor: Handle; skill: Skill } | null;

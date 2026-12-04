@@ -1,7 +1,7 @@
 // The table's own types: the UI boundary (M6 spec §3.4, decision 0016), the seat and agent
 // interfaces, and transcript records. None of these cross the engine boundary, so they are game
 // types, not wire (Rule 1). TableEvent and PlayerIntent map one-to-one onto AG-UI's text, state
-// and tool-call events, so a later web client can replace the terminal UI behind this boundary.
+// and tool-call events, so the page sits behind this boundary.
 import type { Event, Handle, TurnBudget } from "@nat20-table/engine-client";
 import type { Choice } from "./choices.ts";
 import type { SeatCard, SeatPlace, SeatPositions, SeatRoad, SeatSheet, SeatUnavailable, SeatUse } from "./seat-data.ts";
@@ -22,7 +22,7 @@ export interface ToolOutcome {
 /**
  * One thing the human's screen shows. Everything in it was made for the human's viewer. Beside the
  * text a terminal draws, an event may carry data a window draws it from (AGT-140, Glass Table design
- * §4.3), each field copied from a view the projection made for the human; the terminal seat reads
+ * §4.3), each field copied from a view the projection made for the human; the seat reads
  * only the text.
  */
 export type TableEvent =
@@ -104,7 +104,7 @@ export type TableEvent =
   | { kind: "end"; text: string }
   /**
    * What the human sent, as the seat echoes it (AGT-140): a window rebuilt from the events keeps
-   * the player's own words. The terminal seat echoes locally and draws nothing for it.
+   * the player's own words. The window echoes locally and the record draws nothing for it.
    */
   | { kind: "said"; intent: PlayerIntent; text: string };
 
@@ -184,7 +184,7 @@ export interface Seat {
   suggest?(update: SuggestUpdate): void;
   /**
    * Commands the human gave with no ask open (AGT-141: a window's pause control), taken once. The
-   * loop reads them before each AI wake; the terminal seat takes commands only at a prompt.
+   * loop reads them before each AI wake; a seat may take commands only at a prompt.
    */
   takeCommands?(): Array<"pause">;
 }

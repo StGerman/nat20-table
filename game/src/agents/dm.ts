@@ -41,7 +41,7 @@ const DM_LONG_WAKES: DmWake[] = ["scene_open", "table_turn", "summary", "suggest
  * table; a `remember` in a later response is what a stop gives up (see the tool).
  * Not `road` or `pick` (not measured yet), nor `scene_open`, which may go on with tools.
  */
-export const DM_STOP_ON: Partial<Record<DmWake, readonly string[]>> = {
+const DM_STOP_ON: Partial<Record<DmWake, readonly string[]>> = {
   narrate: ["narrate"],
   combat_over: ["narrate"],
   card: ["narrate"],
@@ -67,7 +67,7 @@ export const DM_SETTLE_ON: Partial<Record<DmWake, readonly string[]>> = {
  * A player's words on a card (AGT-99): a refused own move and its retry rewrite the narration, so
  * the wake gets more time than a narration's, as an entry of its own beside the long wakes.
  */
-export const DM_CARD_WORDS_TIMEOUT_MS = 30_000;
+const DM_CARD_WORDS_TIMEOUT_MS = 30_000;
 
 /** Each skill's own ability (SRD 5.2.1, Skills), so the DM names only the skill. */
 const SKILL_ABILITY: Record<Skill, Ability> = {
@@ -213,7 +213,7 @@ ${[...guidance, ...dmLanguage(language, Boolean(human), [...russianNames(pack.ad
 ${voice === "fireside" ? `${FIRESIDE_LINE}\n\n` : ""}${pack.text}`;
 }
 
-export interface ModelDmConfig {
+interface ModelDmConfig {
   pack: PackText;
   /** The human's character; absent for a table with no human (AGT-40). */
   human?: Handle;
@@ -246,7 +246,7 @@ export interface ModelDmConfig {
 const SCENES_LINE = /^- Scenes: the skeleton lists the scenes in order with their exits\..*$/m;
 
 /** The scenes rule on the road: the journey loads them, and the DM has no scene or ending tool. */
-export const ROAD_SCENES_LINE =
+const ROAD_SCENES_LINE =
   "- Scenes: the journey loads them. When the caravan arrives somewhere or stops on the road, that place's scene loads with the party, and its opening comes with your next wake. You have no load_scene or end_adventure: the run ends when the escort is paid or the days run out.";
 
 export const DM_ROAD_PROMPT = [
@@ -273,7 +273,7 @@ export const DM_ROAD_PROMPT = [
  * Story-space (Milestone 11, AGT-89, design decision 9): five rules that make every scene and
  * every card a problem the party acts on. English here, spoken in the run's language (decision 0038).
  */
-export function storySpacePrompt(human: Handle | undefined): string {
+function storySpacePrompt(human: Handle | undefined): string {
   return [
     "## Story-space",
     "",

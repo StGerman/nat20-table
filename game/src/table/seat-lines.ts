@@ -14,7 +14,7 @@ import { lineKey } from "../ui/people.ts";
 export { lineKey };
 
 /** The table's Russian words for engine ids (`ru/options.json`). */
-export interface RuDictionary {
+interface RuDictionary {
   /** Option ids (`melee_attack/longsword`) to the option's name. */
   options: Record<string, string>;
   /** Variant ids (`divine_spark/heal`) to the variant's name, beyond the skills. */
@@ -68,7 +68,7 @@ export interface PeopleBook {
   npcs?: ReadonlyArray<{ id: string; names: readonly string[] }>;
 }
 
-export const NO_PEOPLE: PeopleBook = { lines: new Map(), party: [] };
+const NO_PEOPLE: PeopleBook = { lines: new Map(), party: [] };
 
 export class SeatNames {
   readonly language: Language;
@@ -168,9 +168,9 @@ export class SeatNames {
 }
 
 /** Where a line goes: the seat's story, or `/log`. */
-export type SeatSite = "seat" | "log";
+type SeatSite = "seat" | "log";
 
-export interface SeatContext {
+interface SeatContext {
   names: SeatNames;
   /** The human's character, for their own coin and experience lines (B4). */
   human?: Handle;
@@ -552,7 +552,7 @@ function miles(count: number): string {
 const NUMBERS_EN = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 
 /** Time in English words (decision 0038's number words): "twenty minutes", "four hours", "an hour and a half". */
-export function durationEn(minutes: number): string {
+function durationEn(minutes: number): string {
   if (minutes < 60) {
     if (minutes === 30) return "half an hour";
     const tens = ["", "ten", "twenty", "thirty", "forty", "fifty"];
@@ -579,7 +579,7 @@ const MINUTES_RU: Record<number, { nominative: string; accusative: string }> = {
 };
 
 /** Time in Russian words: «двадцать минут», «четыре часа», «полтора часа». */
-export function durationRu(minutes: number, grammatical: "nominative" | "accusative"): string {
+function durationRu(minutes: number, grammatical: "nominative" | "accusative"): string {
   if (minutes < 60) return MINUTES_RU[minutes]?.[grammatical] ?? plural(minutes, "минута", "минуты", "минут").replace(/минута$/, grammatical === "accusative" ? "минуту" : "минута");
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
@@ -626,7 +626,7 @@ const DAMAGE_RU: Record<DamageType, string> = {
 };
 
 /** Each condition's line when it starts and ends; its name is `CONDITION_NAMES_RU` (words.ts). */
-export const CONDITIONS_RU: Record<Condition, { on: string; off: string }> = {
+const CONDITIONS_RU: Record<Condition, { on: string; off: string }> = {
   blinded: { on: "ничего не видит", off: "снова видит" },
   charmed: { on: "под чарами", off: "больше не под чарами" },
   deafened: { on: "ничего не слышит", off: "снова слышит" },
