@@ -147,6 +147,10 @@ export class TableState {
    * narrations («Ильса, твой ход») aren't kept, and a fight drops the ones before it.
    */
   private narrations: string[] = [];
+  /** The Narrator's lines to the table in the fight now running (AGT-166); the loop opens and closes the fight. */
+  fightNarrations: string[] = [];
+  /** Whether a fight's narration is running (AGT-166): from its first narrated turn to its end's wake. */
+  fightOpen = false;
   /**
    * Lines the AI players spoke to a companion out of combat, since the loop last took them (party
    * talk §4.4): one hands its addressee the floor. The loop drops them in a fight.
@@ -458,6 +462,8 @@ export class TableState {
     if (!to || to === this.human) this.wakeNarrated = true;
     if (this.inCombat) this.narrations = [];
     else if (!to) this.narrations.push(text);
+    // A fight's lines, from its first narrated turn to its end, the last blow included (AGT-166).
+    if (this.fightOpen && !to) this.fightNarrations.push(text);
     for (const player of this.players) {
       if (!to || to === player) this.inboxes.get(player)?.push(`DM${to ? " (to you)" : ""}: ${text}`);
     }
