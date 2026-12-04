@@ -22,6 +22,9 @@ export interface PlacePicture {
 /** A scene's place with its pictures in pick order, and which of the scene's creatures is which person. */
 export interface ScenePictures {
   id: string;
+  /** The world's folder name, for the page's paths. */
+  world: string;
+  name: string;
   look: string;
   pictures: PlacePicture[];
   /** Creature handle → person id, from the scene file and its spawns. */
@@ -74,6 +77,8 @@ function shownOf(place: PlaceRecord, world: string, language: "en" | "ru", peopl
   const ru = language === "ru";
   return {
     id: place.id,
+    world,
+    name: ru ? place.name_ru : place.name,
     look: ru ? place.look_ru : place.look,
     pictures: place.pictures.map((p) => ({
       art: `places/${world}/${p.file}`,

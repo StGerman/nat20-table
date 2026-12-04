@@ -165,10 +165,10 @@ export function positionsOf(state: Extract<State, { view: "player" }>, names: Se
 }
 
 /**
- * The place of the scene as a window shows it (CON-26), from the pack's `plates/index.json`: the
- * name the human may read, the picture of the place and the key of its drawn plan, each
- * `<pack>/<name>`. A window that holds no such picture draws a placeholder with the name on it.
- * Never the scene id (Rule 3).
+ * The place of the scene as a window shows it (CON-26, AGT-159), from the world's place record once
+ * the scene's opening is told: the name the human may read, the page's picture (`<world>/<file>`
+ * of the picture picked, else `<world>/<place id>`, which the page draws as a placeholder) and the
+ * key of its plan. Never the scene id (Rule 3).
  */
 export interface SeatPlace {
   name: string;
