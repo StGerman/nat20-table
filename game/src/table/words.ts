@@ -225,7 +225,7 @@ export const SEAT_WORDS: Record<Language, SeatWords> = {
     suggestOn: "Suggestions on: three moves out of a fight.",
     suggestOff: "Suggestions off. /suggest turns them on again.",
     // A run cut to a few scenes names the next scene's id: the seat gets plain words instead.
-    ended: (reason) => (/stops before/.test(reason) ? "the game is over: this run ends with this scene" : reason),
+    ended: (reason) => (/stops before/.test(reason) ? "this is where the game ends; everything you played is saved" : reason),
   },
   ru: {
     ownMoveLine: "Или что-то своё: скажите своими словами.",
@@ -337,7 +337,7 @@ function endedRu(reason: string, stop: StopKind | undefined): string {
       if (/escort contract is done/.test(reason)) return "подряд выполнен, обоз дошёл";
       if (/adventure is over/.test(reason)) return "история подошла к концу";
       if (/day limit/.test(reason)) return "последний день игры прошёл";
-      if (/stops before/.test(reason)) return "игра окончена: на этой сцене партия кончается";
+      if (/stops before/.test(reason)) return "на этом игра кончается; всё сыгранное сохранено";
       return "игра окончена";
   }
 }
