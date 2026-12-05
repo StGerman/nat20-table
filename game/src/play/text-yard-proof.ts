@@ -25,7 +25,8 @@ export const YARD_STANDS: ReadonlyArray<{ entry: string; place: string; count: n
  * Writes a copy of The Silent Mill under `root`, laid out as in the repo so its world and lore
  * resolve, with the yard as a text scene: the skeleton lists it by its id alone, the pack gains
  * the creature list the Narrator stands it from (format 2), and `pack:places` writes its bare
- * engine file. Returns the pack's folder. `yard` replaces the text, for tests.
+ * engine file. Returns the pack's folder. `root` is emptied first: give it a folder of its own.
+ * `yard` replaces the text, for tests.
  */
 export function buildTextYard(root: string, options: { yard?: string; edit?: (skeleton: Adventure) => void; places?: boolean } = {}): string {
   const pack = path.join(root, MILL);
