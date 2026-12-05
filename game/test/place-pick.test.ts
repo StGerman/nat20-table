@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { State } from "@nat20-table/engine-client";
-import { daylightOf, factsOf, pickPicture, planAt, plansFor, readScenePictures } from "../src/pack/place-pick.ts";
+import { daylightOf, factsOf, pickPicture, planAt, plansFor, readScenePictures, type ScenePictures } from "../src/pack/place-pick.ts";
 import { readSkeleton } from "../src/pack/read.ts";
 import { REPO } from "../src/paths.ts";
 
@@ -109,4 +109,31 @@ test("day and night from the watch; a run with no clock plays by day", () => {
   assert.equal(daylightOf("evening"), "day");
   assert.equal(daylightOf("night"), "night");
   assert.equal(daylightOf("small_hours"), "night");
+});
+
+test("a world person who lives in the place counts as there from the opening, and the open card's cast too; the dead never", () => {
+  // Residents stand in no scene file: the table places them only once the Narrator names them, after the picture is picked.
+  const quay: ScenePictures = {
+    id: "wendmouth_quay",
+    in: "wendmouth",
+    world: "wend",
+    name: "Saltmouth",
+    look: "",
+    pictures: [
+      { art: "places/wend/quay-brannock.jpg", time: "day", people: ["warden_brannock"], shows: "", focus: { x: 0.5, y: 0.5 } },
+      { art: "places/wend/quay-night.jpg", time: "night", people: [], shows: "", focus: { x: 0.5, y: 0.5 } },
+    ],
+    plans: [],
+    people: {},
+  };
+  const dm = (npcs: Array<{ id: string; place?: string; alive: boolean }>, cast?: string[]) =>
+    ({ view: "dm", flags: [], creatures: [], world: { clock: { watch: "morning" }, deeds: [], npcs, ...(cast ? { card: { cast } } : {}) } }) as unknown as Extract<State, { view: "dm" }>;
+  const brannock = { id: "warden_brannock", place: "wendmouth", alive: true };
+  assert.equal(pickPicture(quay, factsOf(dm([brannock]), [], "wendmouth"))?.art, "places/wend/quay-brannock.jpg");
+  assert.deepEqual(factsOf(dm([brannock, { id: "shepherd_gwyn", place: "highsteads", alive: true }]), [], "wendmouth").people, ["warden_brannock"], "only this place's residents");
+  assert.equal(pickPicture(quay, factsOf(dm([{ ...brannock, alive: false }]), [], "wendmouth")), undefined, "the warden dead: no picture of him");
+  assert.equal(pickPicture(quay, factsOf(dm([brannock]))), undefined, "a stretch of road lies in no place: no residents");
+  assert.equal(pickPicture(quay, factsOf(dm([{ id: "warden_brannock", alive: true }], ["warden_brannock", "owner"])))?.art, "places/wend/quay-brannock.jpg", "a card's cast stands there too");
+  // Once named, a world person stands in the scene under their own id.
+  assert.equal(pickPicture(quay, { daylight: "day", flags: [], present: ["warden_brannock"] })?.art, "places/wend/quay-brannock.jpg");
 });

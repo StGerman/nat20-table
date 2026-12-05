@@ -84,6 +84,26 @@ export class SeatNames {
     this.people = people;
   }
 
+  /** The creatures standing in the seat's sight now, set each time its options are listed. */
+  private standing: ReadonlySet<string> = new Set();
+
+  /**
+   * The creatures the seat sees standing now. A numbered one that stands alone of its kind loses its
+   * number («гоблин», not «гоблин 1»): numbers only tell foes apart (Stas, 2026-12-05).
+   */
+  seeing(handles: readonly string[]): void {
+    this.standing = new Set(handles);
+  }
+
+  /** Whether `id` is the only standing creature of its kind (a team animal's wagon number counts as part of its number). */
+  private alone(id: string): boolean {
+    if (!this.standing.has(id)) return false;
+    const kind = (h: string) => h.replace(/(_\d+)+$/, "");
+    let same = 0;
+    for (const h of this.standing) if (kind(h) === kind(id)) same++;
+    return same === 1;
+  }
+
   /** A creature the DM brought in with a name in the run's language: a Russian seat calls it so from now on. */
   learn(handle: string, name: string): void {
     if (this.language === "ru") this.ru.set(handle, name);
@@ -99,18 +119,19 @@ export class SeatNames {
    * («волк 2»). English names a character as the engine does, by handle, and an NPC by its name.
    */
   who(id: string): string {
-    if (this.language === "en") return id.startsWith("npc:") ? titled(id.slice(4)) : id;
+    const stem = /^(.*?)(?:_(\d+))?$/.exec(id)!;
+    const lone = stem[2] !== undefined && this.alone(id);
+    if (this.language === "en") return id.startsWith("npc:") ? titled(id.slice(4)) : lone ? id.replace(/(_\d+)+$/, "").replace(/_/g, " ") : id;
     const named = this.ru.get(id);
     if (named) return named;
     if (id === "world") return "мир";
     if (id.startsWith("wagon:")) return "обоз";
     if (id.startsWith("market:")) return `рынок, ${this.place(id.slice(7))}`;
     if (id.startsWith("npc:")) return titled(id.slice(4));
-    const stem = /^(.*?)(?:_(\d+))?$/.exec(id)!;
     // A team animal's handle carries its wagon's number and its own (`draft_horse_1_2`): the kind
     // is the stem without them, and the seat names it by its own number.
     const kind = ruDictionary().creatures[stem[1]!] ?? ruDictionary().creatures[stem[1]!.replace(/(_\d+)+$/, "")];
-    return kind ? `${kind}${stem[2] ? ` ${stem[2]}` : ""}` : id;
+    return kind ? `${kind}${stem[2] && !lone ? ` ${stem[2]}` : ""}` : id;
   }
 
   /** A party member as the seat's sentences start with it: "Bren", «Брен». */
