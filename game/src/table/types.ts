@@ -4,7 +4,7 @@
 // and tool-call events, so the page sits behind this boundary.
 import type { Event, Handle, TurnBudget } from "@nat20-table/engine-client";
 import type { Choice } from "./choices.ts";
-import type { SeatCard, SeatPlace, SeatPositions, SeatRoad, SeatSheet, SeatUnavailable, SeatUse } from "./seat-data.ts";
+import type { SeatCard, SeatMap, SeatPlace, SeatPositions, SeatRoad, SeatSheet, SeatUnavailable, SeatUse } from "./seat-data.ts";
 import type { Situation } from "./situation.ts";
 import type { DmTools, PlayerTools } from "./tools.ts";
 
@@ -97,6 +97,11 @@ export type TableEvent =
       death_saves?: { successes: number; failures: number };
       /** The place of the scene, for a window's picture of it (CON-26); none where the pack names none. */
       place?: SeatPlace;
+      /**
+       * The party's map as this seat may draw it (MAP-40, design §5.2): sent when a narration
+       * changed it, and with the first situation; absent when it is as last sent.
+       */
+      map?: SeatMap;
     }
   /** Whose turn it is, the round, the scene. */
   | { kind: "status"; text: string }

@@ -69,7 +69,7 @@ async function bake() {
   const save = (file: string, uri: string) => { mkdirSync(join(file, ".."), { recursive: true }); writeFileSync(file, Buffer.from(uri.split(",")[1], "base64")); };
 
   rmSync(join(SHEETS, "pieces"), { recursive: true, force: true });
-  const layout: any = { _comment: "The party map's layout (MAP-40), written by npm run map:pieces: each sheet's size and bases, and per language every piece's id, kind and box (x, y, w, h in sheet px). A piece's file is pieces/<lang>/<theme>/<id>.webp. place: the place whose discovery shows a sign, road or name; note: the margin note a line, strike, caption, drawing or leader belongs to (a strike belongs to the note it crosses, and hand is the striker's); label: its words, for VoiceOver. words: a hash of the notes' and names' words laid out.", words, sheets: {} };
+  const layout: any = { _comment: "The party map's layout (MAP-40), written by npm run map:pieces: each sheet's name for the switch (per language), size and bases, and per language every piece's id, kind and box (x, y, w, h in sheet px). A piece's file is pieces/<lang>/<theme>/<id>.webp. place: the place whose discovery shows a sign, road or name; note: the margin note a line, strike, caption, drawing or leader belongs to (a strike belongs to the note it crosses, and hand is the striker's); label: its words, for VoiceOver. words: a hash of the notes' and names' words laid out.", words, sheets: {} };
   for (const [sheet, view] of Object.entries(VIEWS)) {
     const v = views[view], placeOf = new Map<string, string>(v.glyphs.map((g: any) => [g.note ?? g.kind, g.place ?? g.tie]));
     await workingCopy(view, K, true, true);                       // the fullest sheet: notes.ts lays out against it
@@ -82,7 +82,7 @@ async function bake() {
       if (cut) common.push({ id: `${sheet}.road.${place}`, kind: "road", place, box: cut.box as any, png: cut.png });
     }
     const size = await page.evaluate(async (s: string) => { const i = new Image(); i.src = s; await i.decode(); return [i.width, i.height]; }, data(readFileSync(bare.png)));
-    layout.sheets[sheet] = { size, base: { light: `${sheet}-light.webp`, dark: `${sheet}-dark.webp` }, pieces: {} };
+    layout.sheets[sheet] = { name: v.name, size, base: { light: `${sheet}-light.webp`, dark: `${sheet}-dark.webp` }, pieces: {} };
     for (const theme of THEMES) save(join(SHEETS, `${sheet}-${theme}.webp`), await webp(data(readFileSync(bare.png)), theme === "dark"));
     for (const lang of LANGS) {
       const byId = new Map<string, Piece>();

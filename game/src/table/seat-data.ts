@@ -193,8 +193,55 @@ export interface SeatPlace {
   plan_frame_ft?: { west_ft: number; east_ft: number; south_ft: number; north_ft: number };
 }
 
+/**
+ * The party's map as one seat may draw it (MAP-40, design §5.2): baked pictures, never words to
+ * lay out. Two sheets, each a bare base and the pieces this seat has been told of, in drawing
+ * order. Every file is an art path at `GET /art/…`: a base as named, a piece at
+ * `<pieces_art>/<theme>/<id>.webp` (theme `light` or `dark`). Only the seat's language.
+ */
+export interface SeatMap {
+  /** The sheet with the party's mark; the area sheet when the mark is on both or on neither. */
+  open: "area" | "region";
+  /** Where the pieces lie, before `/<theme>/<id>.webp`: `map/<world>/pieces/<lang>`. */
+  pieces_art: string;
+  sheets: SeatMapSheet[];
+  /** The company's pieces this seat sees for the first time this session; none in the first map. */
+  fresh: string[];
+}
+
+/** One sheet of the party's map (MAP-40). */
+export interface SeatMapSheet {
+  id: "area" | "region";
+  /** The switch's word, in the seat's language. */
+  name: string;
+  /** The bare base pictures, as `map/<world>/<file>` art paths. */
+  base: { light: string; dark: string };
+  /** The sheet's size in sheet px; pieces are placed in it. */
+  size: [number, number];
+  /** Where the party is, in sheet px: absent when its place is not on this sheet. */
+  mark?: [number, number];
+  pieces: SeatMapPiece[];
+}
+
+/** One baked piece of a sheet (MAP-40): transparent, cut to its box. */
+export interface SeatMapPiece {
+  /** Its file's name under `pieces_art`, unique on the map. */
+  id: string;
+  kind: "road" | "sign" | "name" | "leader" | "drawing" | "line" | "caption" | "strike";
+  /** Top-left, in sheet px. */
+  at: [number, number];
+  /** Width and height, in sheet px. */
+  box: [number, number];
+  /** Whose hand wrote it: the Dead Man's pencil or the company's ink. A strike is in the striker's hand. */
+  hand?: "stranger" | "company";
+  /** Its words, for VoiceOver. */
+  label?: string;
+  /** The margin note it belongs to, for «Показать»: a strike belongs to the note it crosses. */
+  note?: string;
+}
+
 /** The data fields an event carries beside its text (AGT-140), which the human's input record leaves out. */
-const DATA_KEYS = ["event", "names", "rolls", "unavailable", "uses", "card", "sheet", "positions", "road", "death_saves", "place"] as const;
+const DATA_KEYS = ["event", "names", "rolls", "unavailable", "uses", "card", "sheet", "positions", "road", "death_saves", "place", "map"] as const;
 
 /** The event as a terminal reads it: its text, with no data beside it. */
 export function textOnly(event: TableEvent): TableEvent {

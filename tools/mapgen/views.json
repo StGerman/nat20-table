@@ -1,6 +1,6 @@
 {
   "wend-region": {
-    "title": "The Wend, region sheet, world turned 90 degrees clockwise (decision 0102): sea to the west (left), Hollin Hills to the east (right), the Snake and the Free Host to the south (front)",
+    "name": {"en": "The Wend Valley", "ru": "Долина Венда"}, "title": "The Wend, region sheet, world turned 90 degrees clockwise (decision 0102): sea to the west (left), Hollin Hills to the east (right), the Snake and the Free Host to the south (front)",
     "relief": "input/wend-relief.svg",
     "viewBox": [
       0,
@@ -112,7 +112,7 @@
     }
   },
   "wendford-area-turned": {
-    "title": "Wendford and the Highsteads, area scale, in the turned world (decision 0102): hills to the east (right), Wendford downriver to the west (left)",
+    "name": {"en": "Around Wendford", "ru": "Окрестности Вендфорда"}, "title": "Wendford and the Highsteads, area scale, in the turned world (decision 0102): hills to the east (right), Wendford downriver to the west (left)",
     "relief": "input/wend-relief.svg",
     "viewBox": [
       280,

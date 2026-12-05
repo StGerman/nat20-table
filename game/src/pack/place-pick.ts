@@ -38,6 +38,8 @@ export interface PlacePlan {
 /** A scene's place with its pictures in pick order, and which of the scene's creatures is which person. */
 export interface ScenePictures {
   id: string;
+  /** The place on the world's map it lies in (MAP-40: the party map's mark); none for a stretch of road. */
+  in?: string;
   /** The world's folder name, for the page's paths. */
   world: string;
   name: string;
@@ -133,6 +135,7 @@ function shownOf(place: PlaceRecord, world: string, language: "en" | "ru", peopl
   const ru = language === "ru";
   return {
     id: place.id,
+    ...(place.in ? { in: place.in } : {}),
     world,
     name: ru ? place.name_ru : place.name,
     look: ru ? place.look_ru : place.look,
