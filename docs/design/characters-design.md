@@ -82,7 +82,7 @@ Pro: removes all seven duplications and gaps 1 and 2 with file moves and two rea
 
 `worlds/wend/people/<id>.md` and `worlds/wend/party/<handle>.md`: a front-matter header with today's typed record (#5, or #3 for the party), then the brief (NPC) or the card (party). `npm run pack:people` generates `npcs.json` and `party.json` from the headers, as `pack:places` generates scene anchors; `pack:check` fails on stale.
 
-Pro: one file per character, the same shape as a text scene. Con: a generator and a stale check for little gain, because the record is mostly typed data the engine and app read (names, look, 15 `remembers` lines per deed) that would sit in YAML instead of JSON; it mixes player-visible header lines and DM-only body in one file, so Rule 3 rests on the generator. More to build and review than A for the same result at the table.
+Pro: one file per character, the same shape as a text scene. Con: a generator and a stale check for little gain, because the record is mostly typed data the engine and app read (names, look, the per-deed `remembers` lines of 15 people) that would sit in YAML instead of JSON; it mixes player-visible header lines and DM-only body in one file, so Rule 3 rests on the generator. More to build and review than A for the same result at the table.
 
 ### C. One typed record with everything
 
