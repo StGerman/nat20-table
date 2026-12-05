@@ -128,7 +128,7 @@ function russian(situation: Situation, state: Extract<State, { view: "player" }>
   const shown = Object.fromEntries(handles.map((h) => [h, names.person(h)]));
   const me = state.me;
   const world = state.world;
-  const scout = world?.scout ? (world.scout === me.handle ? "вы идёте впереди" : `${names.person(world.scout)} идёт впереди`) : undefined;
+  const scout = world?.scout ? (world.scout === me.handle ? "ты идёшь впереди" : `${names.person(world.scout)} идёт впереди`) : undefined;
   const day = world ? `День ${world.clock.day}, ${WATCH_RU[world.clock.watch]}` : undefined;
   const at = world ? (world.at.kind === "at" ? names.place(world.at.place) : `в пути, до конца дороги ${plural(world.at.miles_left, "миля", "мили", "миль")}`) : undefined;
   return {

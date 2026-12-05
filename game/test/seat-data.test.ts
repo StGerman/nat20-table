@@ -155,5 +155,5 @@ test("a closed move says why in the seat's words: no time, used up, too far; nev
   const en = unavailableOf(listed, new SeatNames("en", new Map()), sheet).map((u) => u.message);
   assert.deepEqual(en, ["No time left for this on this turn.", "Used up; it comes back after a rest.", "Used up; it comes back after a rest.", "Too far to walk this turn.", "Too far: you can't reach from here."]);
   const ru = unavailableOf(listed, new SeatNames("ru", new Map()), sheet).map((u) => u.message);
-  assert.deepEqual(ru.slice(0, 4), ["На это в этот ход уже нет времени.", "Израсходовано; вернётся после отдыха.", "Израсходовано; вернётся после отдыха.", "Сюда за этот ход не дойти."]);
+  assert.deepEqual(ru.slice(0, 4), ["На это уже нет времени в этом ходу.", "Израсходовано; вернётся после отдыха.", "Израсходовано; вернётся после отдыха.", "Сюда за этот ход не дойти."]);
 });

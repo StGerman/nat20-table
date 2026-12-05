@@ -75,7 +75,7 @@ test("a card payment is never called a toll, for any payer, in either language (
   assert.equal(line(pay("bren", coins, "bren pays 4 silver pieces in toll."), en, "seat", "bren"), "You pay 4 silver pieces.");
   assert.equal(line(pay("torva", coins, "torva pays 4 silver pieces in toll."), en, "seat", "bren"), "Torva pays 4 silver pieces.");
   assert.equal(line(pay("torva", item, "torva pays a potion of healing in toll."), en, "seat", "bren"), "torva pays a potion of healing.");
-  assert.equal(line(pay("bren", coins, "x"), ru, "seat", "bren"), "Вы платите: 4 серебряных.");
+  assert.equal(line(pay("bren", coins, "x"), ru, "seat", "bren"), "Ты платишь: 4 серебряных.");
   assert.equal(line(pay("torva", coins, "x"), ru, "seat", "bren"), "Торва платит: 4 серебряных.");
   for (const names of [en, ru]) {
     for (const site of ["seat", "log"] as const) {
@@ -93,8 +93,8 @@ test("the arrival line says which purse paid, and a wage names nobody as payer (
   const line = (e: Event) => seatLine(e, { names: ru, site: "seat" });
   assert.equal(line(settled()), "Обоз прибыл: Солтмут. Наёмникам заплачено, что положено.");
   assert.equal(line(settled("owner")), line(settled()));
-  assert.match(line(settled("carried")) ?? "", /из кошеля, который вы довезли/);
-  assert.match(line(settled("shared")) ?? "", /Кошель торговца вы уже поделили/);
+  assert.match(line(settled("carried")) ?? "", /из кошеля, который отряд довёз/);
+  assert.match(line(settled("shared")) ?? "", /Кошель торговца отряд уже поделил/);
   const wage = { kind: "ledger", seq: 4, visibility: { scope: "public" }, text: "x", from: "npc:odda_vell", to: "maren", what: { kind: "coins", copper: 200 }, reason: "wage" } as unknown as Event;
   assert.equal(seatLine(wage, { names: new SeatNames(), site: "seat", human: "bren" }), "Maren is paid 2 gold pieces in wages.");
   assert.doesNotMatch(seatLine(wage, { names: ru, site: "seat", human: "bren" }) ?? "", /Одд|odda/i);
