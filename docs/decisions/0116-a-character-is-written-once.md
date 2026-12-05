@@ -1,0 +1,38 @@
+# 0116. A character is written once
+
+- **Status:** Proposed
+- **Date:** 2026-12-05
+- **Decided by:** awaits Stas (thread "Rethink how characters are stored", 2026-12-05)
+
+## Context
+
+A character is spread over fourteen places (`docs/design/characters-design.md` §2). The split between typed data for the engine and prose for the Narrator and AI players already follows decision 0115's line. What hurts is copies: the party and its cards three times, one per pack, already drifted; Odda's brief twice, drifted; faces in two folders; a `portrait` field nothing reads.
+
+## Options
+
+### A. Kill the copies, keep the formats
+- Pro: party and cards move into the world once; one brief per person; one face folder; no contract or engine change.
+- Con: a person stays two files (record and brief).
+
+### B. One text file per character, generated JSON
+- Pro: one file per character, the shape of a text scene.
+- Con: a generator and stale check for data that is mostly typed anyway; player-visible and DM-only text in one file.
+
+### C. One typed record with voice, wants, knows as fields
+- Con: schema the engine never reads, against agents over determinism. Rejected.
+
+## Decision
+
+Proposed: A. Characters have a copy problem, not a format problem.
+
+## Consequences
+
+Pack `party[]` keeps handle, seat and order; pack `npcs[]` keeps person, title forms and creatures. A quest's own prose holds what a person wants on it. `pack:check` keeps briefs out of player views. Rows by Yan after Stas's yes.
+
+## Revisit when
+
+Authors write many people by hand, or a second world arrives.
+
+## Sources
+
+`docs/design/characters-design.md`; decision 0115 (table #599); MAP-38 (table #525).
