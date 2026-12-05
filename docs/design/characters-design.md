@@ -53,7 +53,7 @@ Gaps:
 1. **Write each fact once.** A character's name forms, look, face and personality live in one place; a pack names the character by id and never copies them.
 2. **The engine gets only what it rules on.** Build or stat block, place, attitude, carries, deeds remembered. Everything else is text for the Narrator or the AI player (agents over determinism, Stas 11-18).
 3. **Party members and NPCs are the same kind of thing to a player.** The app's people page shows both from the same fields (names, look, face). `heard` stays the NPCs' only: a companion is never someone the party has only heard of.
-4. **Rule 3 holds by file, not by care.** Player-visible lines (look, heard, remembers) and DM-only text (the brief) never share a field; an AI player's card reaches only that player and the Narrator.
+4. **Rule 3 holds by file, not by care.** Player-visible lines (look, heard, remembers) and DM-only text (the brief) never share a field; an AI player's card reaches only that player (and, on main, the human's suggest and describe helpers; never the Narrator).
 5. **A scene only names people.** Nothing about a person lives in a scene file (fits 0115): the scene says who is here, the record says who they are.
 6. **A pack can still turn a person its own way,** in the pack's own text, without editing the person.
 
@@ -72,7 +72,7 @@ Move, don't redesign.
 - **The party joins the world.** One `worlds/wend/party.json` with one record per member: handle, pregen id, `name`, `name_ru`, `names`, pronouns, look, `look_ru`. One `worlds/wend/cards/<handle>.md` per member. A pack's `party[]` keeps only `{handle, seat}` (and order). The pregen's `name` stays: it is the engine's; the table checks it equals `names[0]`.
 - **One DM brief per person: who they are, not what they want this trip.** Each of today's `prose/npcs/*.md` splits in two. What lasts (who the person is, their voice, the detail they are remembered by) moves to `worlds/wend/people/<id>.md`, once (Zoya: a pack may change what a person wants, never how they speak). What belongs to one quest (what they want on it, any clock they keep, what they know of its trouble, how its checks play) stays in that pack as the person's turn, `prose/npcs/<id>.md`. Odda's "Wants", "On the cards" and "Keeps the days" stay word for word in Fair in Wend's turn, and The Way Back gets its own short turn for her (today it carries a stale copy of Fair in Wend's want). `notes` stays or goes (§7 q5).
 - **The brief stays out of every player view.** Briefs hold what a person hides and lore the party has not learned; today the folder keeps them safe. In the world folder they sit beside player-visible look and heard, so `pack:check` tests that no brief path is read into a player prompt or a seat event, instead of trusting the reader.
-- **Pack `npcs[]` keeps only what is the pack's:** `person`, its own title forms, which creatures are the person. No `name`.
+- **Pack `npcs[]` keeps only what is the pack's:** `id`, its own title forms, which creatures are the person. No `name`, and no `person`, which always equals `id` (§6.7).
 - **One face folder, by name.** Every face in `worlds/wend/portraits/`: a person's and a party member's as `<id>.jpg`, a kind's as today (`goblin.jpg`, `wolf.jpg`). The `portrait` field goes: the file name is the id, which is already how the art route finds a face (it looks in the world's folder first), so the route needs no change.
 - No contract change. The engine reads `npcs.json` as today.
 
@@ -212,12 +212,12 @@ What they want on this quest, the clock they keep, what they know of its trouble
 | AI player | its own `cards/<handle>.md` and its sheet; nothing from `people/` |
 | App | names, look, remembers, heard through the seat wire as today; faces `portraits/<id>.jpg` through `/art`, gated as today |
 
-### 6.9 What `pack:check` holds
+### 6.9 What `pack:check` and the tests hold
 
 1. Every pack `party[]` handle has a `party.json` record and a `cards/<handle>.md` whose heading is its `name`; the pregen's `name` equals it too.
 2. Every pack `npcs[]` id has an `npcs.json` record.
 3. A face missing from `portraits/` is listed, not refused (the page draws an initial, as today).
-4. No file under `people/` or `prose/npcs/` is read into a player prompt or a seat event (Rule 3, Zoya).
+4. No file under `people/` or `prose/npcs/` is read into a player prompt or a seat event (Rule 3, Zoya). `pack:check` reads files and cannot see a prompt, so this one is a test with no model that builds every prompt and replays a seat tape.
 5. A pack's first scene's party `pregen` equals `party.json`, until text scenes generate it.
 
 ## 7. Questions, answered
@@ -236,7 +236,7 @@ Gap 3 (a creature that becomes a person keeps its old face) is the text-scenes b
 
 ## 8. What it costs
 
-Option A, after Stas's yes: one rows PR by Yan, then about three PRs: party into the world (party.json, cards, pack readers, `pack:check`), briefs and pack `npcs[]` trimmed, faces into one folder and the `portrait` field dropped. No contract change, no engine change. The prompts see the same text except where q3 and q4 change it (Torva's line in two packs, Odda's turn in The Way Back); the next scheduled Mill and Way Back runs read those. Option B adds a generator PR and its stale check.
+Option A, after Stas's yes: one rows PR by Yan, then about three PRs: party into the world (party.json, cards, pack readers, `pack:check`), briefs and pack `npcs[]` trimmed, faces into one folder and the `portrait` field dropped. No contract change, no engine change. The Narrator reads the pack's skeleton JSON today, so the reader must put each member's and person's names, pronouns and look back into it from the records; with that, the prompts see the same text except where q3 and q4 change it (Torva's line in two packs, Odda's turn in The Way Back); the next scheduled Mill and Way Back runs read those. Option B adds a generator PR and its stale check.
 
 ## 9. Read by
 
