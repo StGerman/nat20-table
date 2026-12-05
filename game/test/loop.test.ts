@@ -2054,7 +2054,7 @@ test("the human accepts a surrender the DM offers: the table ends the fight, and
   const { t, report } = await play({ ...YARD, seat, dm: offeringDm(tried), onTable: (tt) => (table = tt) });
   assert.equal(report.ended, "the adventure is over");
   const offer = seat.shown.find((e) => e.kind === "options" && e.title === "Surrender");
-  assert.deepEqual(offer?.kind === "options" ? offer.lines : [], ["1. Accept the surrender of goblin_2", "2. Fight on"]);
+  assert.deepEqual(offer?.kind === "options" ? offer.lines : [], ["1. Spare goblin_2", "2. Fight on"]);
   // An offer of a creature the engine doesn't list as surrendering (goblin_1 is down) was refused.
   assert.deepEqual([tried[0].ok, tried[0].retryable], [false, true]);
   assert.match(tried[0].text, /name exactly the creatures that would surrender: goblin_2/);
@@ -2068,6 +2068,29 @@ test("the human accepts a surrender the DM offers: the table ends the fight, and
   const lines = t.table.transcript.records.map((r) => r.text);
   assert.ok(lines.includes("Combat is over: the other side surrendered."));
   assert.ok(lines.includes("bren accepts the surrender of goblin_2"));
+});
+
+test("foes ready to give up are a move of the human's turn, first on the list, even when the DM never offers", async () => {
+  // The DM narrates and never calls offer_surrender (seen live 2026-12-05, s3 round 5).
+  let spared: number | undefined;
+  const seat = new ScriptedSeat("bren", [], (prompt, s) => {
+    const line = s.choices.find((c) => c.act?.kind === "accept_surrender");
+    if (prompt.kind === "combat_turn" && line && spared === undefined) {
+      spared = line.number;
+      return { kind: "option", number: line.number };
+    }
+    return ScriptedSeat.fight(prompt, s);
+  });
+  const { t, report } = await play({
+    ...YARD,
+    seat,
+    dm: { scene_open: intoTheYard, narrate: async (tools) => void (await tools.narrate("Blades flash.")), combat_over: async (tools) => void (await tools.endAdventure("The yard falls quiet.")) },
+  });
+  assert.equal(report.ended, "the adventure is over");
+  assert.equal(spared, 1, "the surrender is the first move");
+  const lines = t.table.transcript.records.map((r) => r.text);
+  assert.ok(lines.includes("Combat is over: the other side surrendered."));
+  assert.ok(lines.some((l) => /^bren accepts the surrender of goblin_\d$/.test(l)));
 });
 
 test("fighting on closes the offer, the DM hears the refusal, and the fight goes on", async () => {
