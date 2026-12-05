@@ -63,6 +63,17 @@
                 "x": 0.47,
                 "y": 0.47
             }
+        },
+        {
+            "file": "road-night.jpg",
+            "time": "night",
+            "people": [],
+            "shows": "Night on the meadow by the road: a small fire by the wagon, a horse in harness standing in its light, a kettle hanging from the wagon, and mist creeping low over the grass from the river.",
+            "shows_ru": "Ночь на лугу у дороги: маленький костёр у фургона, в его свете стоит лошадь в упряжи, на фургоне висит котелок, с реки по траве стелется туман.",
+            "focus": {
+                "x": 0.5,
+                "y": 0.58
+            }
         }
     ],
     "plans": []

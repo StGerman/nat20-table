@@ -89,6 +89,17 @@
             }
         },
         {
+            "file": "saltmouth-day.jpg",
+            "time": "day",
+            "people": [],
+            "shows": "Salt heaped on bare stall boards under a drying net; nobody at the stalls; down the lane, inside the quay wall, boats lie on the mud at low water, a gull stands on a post, and more wheel overhead.",
+            "shows_ru": "Соль кучами на пустых прилавках под сохнущей сетью; у рядов никого; в конце переулка, за стенкой пристани, в отлив на иле лежат лодки, на столбике сидит чайка, другие кружат над головой.",
+            "focus": {
+                "x": 0.55,
+                "y": 0.35
+            }
+        },
+        {
             "file": "saltmouth-night.jpg",
             "time": "night",
             "people": [],
