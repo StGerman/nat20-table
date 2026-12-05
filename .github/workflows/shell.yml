@@ -28,14 +28,15 @@ concurrency:
 
 jobs:
   ios:
-    # Twice: the Xcode the shell was first written against, and the Xcode 27 image (a preview label),
-    # which is what Stas's Mac and iPhone run. One failing does not stop the other.
+    # Only the Xcode 27 image (a preview label), which is what Stas's Mac and iPhone run. The
+    # macos-26 leg left 2026-12-05: its live-table tour failed on and off on PRs that never touched
+    # the shell (table #613, #620, #624) while this leg passed.
     name: ios (simulator, ${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, xcode-27]
+        runner: [xcode-27]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
