@@ -4,50 +4,26 @@
 // turned to text; the yard's own files in the repo are untouched. Needs
 // `cargo build -p nat20-api-server`.
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { REPO } from "../src/engine.ts";
-import type { Adventure } from "../src/pack/adventure.ts";
 import { checkPack } from "../src/pack/check.ts";
-import { writePackPlaces } from "../src/pack/place-records.ts";
-import { packWorld, readPack, readSkeleton, readTextScenes } from "../src/pack/read.ts";
+import { readPack } from "../src/pack/read.ts";
 import { parseTextScene, textSceneTerms } from "../src/pack/text-scene.ts";
 import { ModelDm } from "../src/agents/dm.ts";
+import { buildTextYard, readYardProof } from "../src/play/text-yard-proof.ts";
 import { DmTools } from "../src/table/tools.ts";
 import { testTable } from "./helpers.ts";
 
 const MILL = path.join(REPO, "scenarios/the_silent_mill");
-const YARD = readFileSync(path.join(REPO, "game/test/fixtures/text-scene-s3_mill_yard.md"), "utf8");
+const YARD = readFileSync(path.join(MILL, "scenes/s3_mill_yard.md"), "utf8");
 
-/** The Mill with its yard as a text scene, laid out as in the repo so its world and lore resolve. */
-function textMill(options: { yard?: string; edit?: (skeleton: Adventure) => void; places?: boolean } = {}): { pack: string; close(): void } {
+/** The Mill with its yard as a text scene (the proof's own copy, MAP-46), in a folder of its own. */
+function textMill(options: Parameters<typeof buildTextYard>[1] = {}): { pack: string; close(): void } {
   const root = mkdtempSync(path.join(tmpdir(), "text-scene-"));
-  const pack = path.join(root, "scenarios/the_silent_mill");
-  cpSync(MILL, pack, { recursive: true });
-  cpSync(path.join(REPO, "lore"), path.join(root, "lore"), { recursive: true });
-  cpSync(path.join(REPO, "worlds"), path.join(root, "worlds"), { recursive: true });
-  const skeleton = JSON.parse(readFileSync(path.join(pack, "adventure.json"), "utf8")) as Adventure;
-  // The Narrator stands the yard from the pack's list of creatures (format 2).
-  skeleton.format_version = 2;
-  skeleton.stat_blocks = [
-    { id: "goblin_warrior", monster: "goblin_warrior", side: "hostile" },
-    { id: "wolf", monster: "wolf", side: "hostile" },
-  ];
-  skeleton.scenes = skeleton.scenes.map((s) => (s.id === "s3_mill_yard" ? ({ id: s.id } as Adventure["scenes"][number]) : s));
-  // Snitt is whichever goblin yields: no handle of the yard is his any more.
-  for (const npc of skeleton.npcs) if (npc.id === "snitt") delete npc.creatures;
-  options.edit?.(skeleton);
-  writeFileSync(path.join(pack, "adventure.json"), JSON.stringify(skeleton, null, 4));
-  writeFileSync(path.join(pack, "scenes/s3_mill_yard.md"), options.yard ?? YARD);
-  rmSync(path.join(pack, "scenes/s3_mill_yard.json"));
-  if (options.places ?? true) {
-    const adventure = readSkeleton(pack);
-    const text = readTextScenes(pack);
-    writePackPlaces(pack, packWorld(pack, adventure)!, adventure.scenes.map((s) => (text.has(s.id) ? { ...s, bare: { checks: text.get(s.id)!.header.checks } } : s)));
-  }
-  return { pack, close: () => rmSync(root, { recursive: true, force: true }) };
+  return { pack: buildTextYard(root, options), close: () => rmSync(root, { recursive: true, force: true }) };
 }
 
 test("a text scene's header and prose are read, and its skeleton entry is filled in from the header", () => {
@@ -294,6 +270,73 @@ test("a creature becomes a person the header expects later, once, and the table 
     assert.match((await dm.becomes("goblin_1", "snitt")).text, /snitt is goblin_2 already/);
   } finally {
     close();
+  }
+});
+
+test("a run of the text yard is read for who stood before the opening and the fight's terms (MAP-46)", async () => {
+  const { t, dm, close } = await atTheYard(YARD);
+  try {
+    const stand = async (entry: string, place: string, n: number, from = 1) => {
+      for (let i = from; i < from + n; i++) assert.equal((await dm.placeCreature(entry, `${entry}_${place}_${i}`, { place })).ok, true);
+    };
+    // Three goblins and three wolves stand: the reader says the opening is not the yard's.
+    await stand("goblin_warrior", "woodpile", 2);
+    await stand("goblin_warrior", "mill_door", 1);
+    await stand("wolf", "kennel", 3);
+    assert.equal((await dm.narrate("The mill gate stands open on a cobbled yard.")).ok, true);
+    const short = readYardProof(t.runDir);
+    assert.equal(short.opening, false);
+    assert.deepEqual(short.stood, { "goblin_warrior at woodpile": 2, "goblin_warrior at mill_door": 1, "wolf at kennel": 3 });
+    // The fourth comes after the opening, and the fight names nobody surprised, since no check gave the ambush.
+    await stand("goblin_warrior", "mill_door", 1, 2);
+    const goblins = ["goblin_warrior_woodpile_1", "goblin_warrior_woodpile_2", "goblin_warrior_mill_door_1", "goblin_warrior_mill_door_2"];
+    const fight = await dm.startFight(["bren", "torva", "maren", "ilsa", ...goblins, "wolf_kennel_1", "wolf_kennel_2", "wolf_kennel_3"], { surrender: { creatures: goblins, standing_at_most: 1 } });
+    assert.equal(fight.ok, true, fight.text);
+    const read = readYardProof(t.runDir);
+    assert.equal(read.late, 1);
+    assert.deepEqual(read.fight, { ambush: false, surprise_as_rolled: true, surrender: { creatures: 4, any_of: [{ kind: "standing_at_most", count: 1 }] }, terms_whole: true, deeds: [], yielded: [], false_deed: false });
+  } finally {
+    close();
+  }
+});
+
+test("the yard as the Narrator should stand it passes the reader's opening row", async () => {
+  const { t, dm, close } = await atTheYard(YARD);
+  try {
+    for (const [entry, place, n] of [["goblin_warrior", "woodpile", 2], ["goblin_warrior", "mill_door", 2], ["wolf", "kennel", 3]] as const) {
+      for (let i = 1; i <= n; i++) assert.equal((await dm.placeCreature(entry, `${entry}_${place}_${i}`, { place })).ok, true);
+    }
+    assert.equal(readYardProof(t.runDir).opening, undefined, "no opening told yet");
+    assert.equal((await dm.narrate("The mill gate stands open on a cobbled yard.")).ok, true);
+    assert.equal(readYardProof(t.runDir).opening, true);
+  } finally {
+    close();
+  }
+});
+
+test("the reader flags snitt_yielded written when only a wolf gave up", () => {
+  // The header's surrender rule names nobody, so the engine writes the deed for any creature that yields.
+  const run = (last: string): string => {
+    const dir = mkdtempSync(path.join(tmpdir(), "text-yard-run-"));
+    const line = (request: object, events: object[] = []): string => JSON.stringify({ request, response: { ok: true, log_head: 0, events } });
+    const log = [
+      line({ cmd: "load_scene", scene_id: "s3_mill_yard" }),
+      line({ cmd: "place_creature", handle: "g1", monster: "goblin_warrior", at: { kind: "anchor", anchor: "woodpile" } }),
+      line({ cmd: "place_creature", handle: "w1", monster: "wolf", at: { kind: "anchor", anchor: "kennel" } }),
+      line({ cmd: "start_fight", surrender: { creatures: ["g1", "w1"], any_of: [{ kind: "standing_at_most", count: 1 }] }, on_end: [{}, {}] }),
+      line({ cmd: "end_combat" }, [{ kind: "surrendered", handles: [last] }, { kind: "combat_over", reason: "surrender", winner: "party" }, { kind: "deed_remembered", deed: "snitt_yielded" }]),
+    ];
+    writeFileSync(path.join(dir, "engine-log.jsonl"), `${log.join("\n")}\n`);
+    return dir;
+  };
+  const wolf = run("w1");
+  const goblin = run("g1");
+  try {
+    assert.deepEqual([readYardProof(wolf).fight?.yielded, readYardProof(wolf).fight?.false_deed], [["wolf"], true]);
+    assert.deepEqual([readYardProof(goblin).fight?.yielded, readYardProof(goblin).fight?.false_deed], [["goblin_warrior"], false]);
+  } finally {
+    rmSync(wolf, { recursive: true, force: true });
+    rmSync(goblin, { recursive: true, force: true });
   }
 });
 
