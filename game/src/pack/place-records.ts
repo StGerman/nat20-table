@@ -56,6 +56,10 @@ const Plan = z.strictObject({
   file: file.describe("The painted plan in `plans/`. Nothing countable, no person."),
   time: z.enum(["day", "night"]),
   theme: z.enum(["light", "dark"]),
+  frame_ft: z
+    .strictObject({ west_ft: z.number(), east_ft: z.number(), south_ft: z.number(), north_ft: z.number() })
+    .refine((f) => f.east_ft > f.west_ft && f.north_ft > f.south_ft, { message: "east past west and north past south" })
+    .describe("The ground the whole picture covers, in feet in the place's frame, north up: fitted by hand to where the anchors are drawn (CON-30)."),
 });
 
 const PlaceRecord = z

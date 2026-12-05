@@ -25,14 +25,14 @@ const me = { handle: "bren", name: "Bren", hp: 20, hp_max: 20, temp_hp: 0, condi
 const yard: TableEvent = {
   kind: "situation",
   situation: { mode: "combat", next: [], me, creatures: [{ handle: "wolf_2", name: "Wolf 2", kind: "Grey wolf", side: "hostile", health: "unhurt", conditions: [], distance_ft: 10, in_reach: false }], down: [], people: [] },
-  place: { name: "The mill yard", plate: "wend/mill-yard.jpg", plan: "wend/mill_yard", id: "mill_yard", picture: { art: "places/wend/mill-yard.jpg", focus: { x: 0.5, y: 0.5 }, shows: "A wolf." } },
+  place: { name: "The mill yard", plate: "wend/mill-yard.jpg", plan: "wend/mill_yard", id: "mill_yard", picture: { art: "places/wend/mill-yard.jpg", focus: { x: 0.5, y: 0.5 }, shows: "A wolf." }, plan_art: { light: "plans/wend/mill-yard-day-light.jpg" }, plan_frame_ft: { west_ft: -55, east_ft: 52.5, south_ft: -18, north_ft: 62.5 } },
 } as unknown as TableEvent;
 
 test("/art serves what the seat was told of, to the seat's token in a header, and nothing else", async () => {
   const portraits = folder({ "wolf.jpg": "wolf", "bren.jpg": "bren", "osric_hale.jpg": "osric" });
   const page = folder({ "index.html": "<!doctype html>", "main.js": "//" });
   const listener = await listenTable({ pageDir: page });
-  const worlds = folder({ "wend/places/pictures/mill-yard.jpg": "painted yard", "wend/places/pictures/cellar.jpg": "painted cellar", "wend/portraits/osric_hale.jpg": "drawn osric" });
+  const worlds = folder({ "wend/places/pictures/mill-yard.jpg": "painted yard", "wend/places/pictures/cellar.jpg": "painted cellar", "wend/portraits/osric_hale.jpg": "drawn osric", "wend/places/plans/mill-yard-day-light.jpg": "plan", "wend/places/plans/green-day-light.jpg": "other plan" });
   const seat = new WebSeat("bren", { runDir: mkdtempSync(path.join(tmpdir(), "nat20-run-")), run: "t", art: { worlds, portraits } });
   listener.serve("/art/", (req, res) => seat.art(req, res));
   const base = `http://127.0.0.1:${listener.port}/art`;
@@ -55,6 +55,8 @@ test("/art serves what the seat was told of, to the seat's token in a header, an
     assert.equal((await get("places/wend/mill-yard.jpg", { authorization: "Bearer nope" })).status, 401, "another token");
     assert.equal((await fetch(`${base}/places/wend/mill-yard.jpg?token=${seat.token}`)).status, 400, "the token in a URL is refused");
     assert.equal((await fetch(`${base}/places/wend/mill-yard.jpg?token=${seat.token}`, { headers: { authorization: `Bearer ${seat.token}` } })).status, 400, "even beside the header");
+    assert.equal(await (await get("plans/wend/mill-yard-day-light.jpg")).text(), "plan", "the plan the place was told with");
+    assert.equal((await get("plans/wend/green-day-light.jpg")).status, 404, "another place's plan");
     // A place told with no picture fitting names none (AGT-159): a title page.
     seat.show({ ...yard, place: { name: "The cellar", plate: "wend/mill_cellar", plan: "wend/mill_cellar", id: "mill_cellar" } } as unknown as TableEvent);
     assert.equal((await get("places/wend/cellar.jpg")).status, 404, "a place told without its picture");

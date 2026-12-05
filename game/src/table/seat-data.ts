@@ -184,6 +184,13 @@ export interface SeatPlace {
    * shows, which the Narrator was told as fact. Absent when no picture fits: a title page.
    */
   picture?: { art: string; focus: { x: number; y: number }; shows: string };
+  /**
+   * The place's painted plan for this time of day (MAP-39, CON-30), as `plans/<world>/<file>` at
+   * `GET /art/…`: the light one, and the dark one where drawn. Absent when none is painted.
+   */
+  plan_art?: { light: string; dark?: string };
+  /** The ground the painted plan covers, in feet in the scene's frame, north up: only with `plan_art`. */
+  plan_frame_ft?: { west_ft: number; east_ft: number; south_ft: number; north_ft: number };
 }
 
 /** The data fields an event carries beside its text (AGT-140), which the human's input record leaves out. */

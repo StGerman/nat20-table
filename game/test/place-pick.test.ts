@@ -1,10 +1,11 @@
 // AGT-159: the table picks a place's picture by time, the party's flags and who stands there
 // (registries design §5.1), from the world's real place records. No model.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { State } from "@nat20-table/engine-client";
-import { daylightOf, factsOf, pickPicture, readScenePictures } from "../src/pack/place-pick.ts";
+import { daylightOf, factsOf, pickPicture, planAt, plansFor, readScenePictures } from "../src/pack/place-pick.ts";
 import { readSkeleton } from "../src/pack/read.ts";
 import { REPO } from "../src/paths.ts";
 
@@ -63,6 +64,41 @@ test("a deed the world remembers counts as held: the Snitt storeroom after his s
   // A site session (the one-shot Mill) has no world in get_state: the deeds it wrote come from its events.
   const site = { view: "dm", flags: [], creatures: [], world: null } as unknown as Extract<State, { view: "dm" }>;
   assert.equal(pickPicture(scenes.get("s4_captured_goblin")!, factsOf(site, ["snitt_yielded"]))?.art, "places/wend/storeroom-snitt.jpg");
+});
+
+test("the painted plan for the time of day, light and dark, with the ground it covers; none where none is painted (MAP-39)", () => {
+  const yard = scenes.get("s3_mill_yard")!;
+  const day = plansFor(yard, "day")!;
+  assert.deepEqual(day.art, { light: "plans/wend/mill-yard-day-light.jpg", dark: "plans/wend/mill-yard-day-dark.jpg" });
+  // The mill door (0, 45) and the gate (0, 0) lie inside the ground the plan covers.
+  assert.ok(day.frame_ft.west_ft < 0 && day.frame_ft.east_ft > 35 && day.frame_ft.south_ft < 0 && day.frame_ft.north_ft > 45);
+  assert.deepEqual(plansFor(yard, "night")!.art, { light: "plans/wend/mill-yard-night-light.jpg" }, "no night-dark plan: the app dims the light one");
+  assert.equal(plansFor(scenes.get("s5_mill_cellar")!, "day"), undefined);
+});
+
+test("the plan follows the clock within a scene: evening to night swaps the day plan for the night one, the picture stays (MAP-39)", () => {
+  const yard = scenes.get("s3_mill_yard")!;
+  const opened = { name: "The mill yard", plate: "wend/mill-yard.jpg", plan: "wend/mill_yard", picture: { art: "places/wend/mill-yard.jpg", focus: { x: 0.5, y: 0.5 }, shows: "x" }, plan_art: plansFor(yard, "day")!.art, plan_frame_ft: plansFor(yard, "day")!.frame_ft };
+  assert.equal(planAt(opened, yard, "evening"), opened, "the same watch's half: nothing changes");
+  const night = planAt(opened, yard, "night");
+  assert.deepEqual(night.plan_art, { light: "plans/wend/mill-yard-night-light.jpg" });
+  assert.equal(night.picture, opened.picture);
+  const bare: { name: string; plan_art?: { light: string } } = { name: "Cellar" };
+  const cellar = planAt(bare, scenes.get("s5_mill_cellar")!, "night");
+  assert.ok(!("plan_art" in cellar), "no plan painted, none sent");
+});
+
+test("every anchor of a painted place lies inside its plan's frame (MAP-39)", () => {
+  for (const [id, scene] of scenes) {
+    const plan = plansFor(scene, "day");
+    if (!plan) continue;
+    const record = JSON.parse(readFileSync(path.join(REPO, "worlds/wend/places", `${scene.id}.json`), "utf8")) as { anchors: Array<{ id: string; kind: string; position_ft: { x_ft: number; y_ft: number } }> };
+    for (const a of record.anchors.filter((a) => a.kind !== "edge")) {
+      const { x_ft: x, y_ft: y } = a.position_ft;
+      const f = plan.frame_ft;
+      assert.ok(x > f.west_ft && x < f.east_ft && y > f.south_ft && y < f.north_ft, `${id}: ${a.id} at (${x}, ${y}) is off the plan`);
+    }
+  }
 });
 
 test("day and night from the watch; a run with no clock plays by day", () => {
