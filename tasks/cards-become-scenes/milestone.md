@@ -30,7 +30,7 @@ Design: `docs/design/cards-become-scenes-design.md` (Proposed), decision `docs/d
 Each row names its lowest layer (decision 0080). Rows 1 to 11 are the design's §12; row 12 comes from Stas's answer to question 7.
 
 1. Each of the 50 cards is a scene with `draw`, `problem` and `decision`; the deck files regenerated from them equal today's byte for byte, except `text` where a question was written: test, no model.
-2. Each generated scene file equals its base scene plus its people (design §7), and `pack:check` fails on a stale one or an incomplete problem block: test, no model.
+2. Each generated scene file equals the bare scene of its place plus the typed checks of the drawn scene and of the pack's scene there (text scenes design §3.6, decision 0115; before 2026-12-04 this row read "its base scene plus its people"), and `pack:check` fails on a stale one, an incomplete problem text, or a `here` that lacks whoever asks or a person a choice's fight names: test, no model.
 3. Rules 2 to 5 on a seeded world, for every zone and moment, at an arrival, with a pile of one and with the scout: test, no model (fixture `drawn_scene.jsonl` and a scripted walk in `game/test/campaign-loop.test.ts`).
 4. Rules 6 and 7: at a Wendford arrival, a scene check and a move before the decision; a proposal to move on puts it first; the arrival's pay waits for it (ENG-35): test, no model.
 5. The bridge's pay-offs: a scripted free-play fight with Col writes `toll_men_fought` and `crossed_millbeck` and adds `peddlers_mark`; `the_fair_gate`, `wendford.json:88` and `bridge_again` are then drawable. A `give` to Col is refused and the decision is put. Paying through it writes `paid_the_toll` once and moves 20 copper once: test, no model.
@@ -44,16 +44,19 @@ Each row names its lowest layer (decision 0080). Rows 1 to 11 are the design's �
 
 # Tasks
 
-Written 2026-11-28 from design §15 after Stas answered §16, in PR order. Rows land only with table #536 (see Status).
+Written 2026-11-28 from design §15 after Stas answered §16, in PR order. Rows land only with table #536 (see Status). Rows 1 to 3 added 2026-12-04 from the text scenes design §8 (decision 0115, table #599); they come first.
 
-1. MAP-41 the drawn-scene format and `pack:check` §3 (PR 1); may land now, beside Sign in with ChatGPT
-2. MAP-42 the generator `pack:scenes`, the conversion of 50 cards, the people stood (PR 2), on MAP-41
-3. MAP-43 the 47 problem blocks, Rufus's and the bog-wife's stat blocks, the `alehouse_talk` line (PR 2b), on MAP-42
-4. MAP-44 three road places: roadside camp, hill track, Millbeck toll bridge (PR 2c), on MAP-42 and MAP-39, starting right after the scene-pictures-from-portraits work
-5. API-64 the contract: `put_decision`, `DeckState.drawn`, `DecisionOpen` (PR 3), beside MAP-42
-6. ENG-52 the server and world crate: rules 2 to 5, 7, 9, 10, 13 (PR 4), on API-64 and MAP-42
-7. AGT-164 the loop, the Narrator's prompt and tools, the judge's `settled_in_narration` (PR 5), on ENG-52, AGT-149 and AGT-159
-8. AGT-165 the runs: rows 9 and 10, then the exit pair, last
+1. API-65 the contract and engine: `place_creature.npc`, `start_fight` with `surprised`, `surrender`, `end_reasons`, `on_end` (0115 PR 1); waits on nothing
+2. MAP-45 the text scene reader, the bare scene from the place record, the guard, the Narrator's tools and lines, `pack:check` (0115 PR 2), on API-65
+3. MAP-46 the proof: a text copy of the Mill yard, ten openings and three fights on terra, Zoya's read (0115 PR 3), on MAP-45; it gates MAP-41 to MAP-44
+4. MAP-41 the drawn-scene format and `pack:check` §3 (PR 1), as a text file (0115), on MAP-46's proof
+5. MAP-42 the generator `pack:scenes`, the conversion of 50 cards, bare scenes with typed checks (PR 2), on MAP-41 and MAP-45
+6. MAP-43 the 47 problem blocks, Rufus's and the bog-wife's stat blocks, the `alehouse_talk` line (PR 2b), on MAP-42
+7. MAP-44 three road places: roadside camp, hill track, Millbeck toll bridge (PR 2c), on MAP-42 and MAP-39, starting right after the scene-pictures-from-portraits work
+8. API-64 the contract: `put_decision`, `DeckState.drawn`, `DecisionOpen` (PR 3), beside MAP-42
+9. ENG-52 the server and world crate: rules 2 to 5, 7, 9, 10, 13 (PR 4), on API-64, API-65 and MAP-42
+10. AGT-164 the loop, the Narrator's prompt and tools, the judge's `settled_in_narration` (PR 5), on ENG-52, MAP-45, AGT-149 and AGT-159
+11. AGT-165 the runs: rows 9 and 10, then the exit pair, last
 
 Added 2026-12-05 from `docs/design/characters-design.md` §6.9 step 3 (decision 0116, table #617), after Stas's three inputs (10:30Z) and q9 (10:40Z):
 
@@ -67,3 +70,5 @@ The milestone's build grows by 41 to 59 USD and Stas's review by 0.85 to 1.2 h; 
 open, no number. Opened 2026-11-28 on Stas's decision (design header) and his answers to §16. Order (Yan, design §15, §17): Sign in with ChatGPT ‖ registries ‖ MAP-41 to ENG-52 now → AGT-164 and the exit after AGT-149 and AGT-159 → M20 for scenes, if taken → «Камень A» rewritten as drawn scenes → Arachas plus glue → the Mill plus glue. Cost in `docs/roadmap.md`.
 
 These rows were written in the design's own PR, before the design merged, as the registries rows were; they reach main only if table #536 merges (amendment on `docs/roadmap.md`).
+
+2026-12-04: decision 0115 (`docs/design/text-scenes-design.md`, table #599; Stas answered its six questions 2026-12-04 22:46Z, «Все да») amends the format: a scene is a text file with a typed header, the generated engine files are the bare scene of the place with typed checks, and the Narrator stands the people. API-65, MAP-45 and MAP-46 come first; MAP-46's proof gates the conversion (MAP-41 to MAP-44): if the text yard fails its rows 2 and 3, the cards are not converted this way. Exit row 2 was reworded with it: the generated files no longer carry people. Repriced: build 251 to 310 USD (was 183 to 219: new rows 76 to 96; MAP-41 10 to 12, MAP-42 24 to 28, MAP-44 13 to 23, ENG-52 40 to 43); Stas's review 5.6 to 7.25 h (was 4.05 to 5.0); Stas at his Mac plus 1 to 1.5 h for MAP-46's 13 runs, 0.3 to 0.5 h of his hands. The new rows reach main only after table #599 merges.
