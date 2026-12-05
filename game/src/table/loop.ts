@@ -1798,6 +1798,8 @@ export class TableLoop {
         return;
       }
       await this.table.flush();
+      // An AI's blow may have left one foe of a kind since the human's last listing: name it as it stands now.
+      this.seeStanding(await this.humanState());
       const choices: Choice[] = [
         { number: 1, label: this.words.acceptSurrender(this.table.names.list(handles)) },
         { number: 2, label: this.words.fightOn },
@@ -2526,6 +2528,11 @@ export class TableLoop {
   /** The unavailable options and uses left of the human's last listing, shown with the turn's options (AGT-140). */
   private listData: { unavailable?: SeatUnavailable[]; uses?: SeatUse[] } = {};
 
+  /** A foe alone of its kind is named without its number from here on (Stas, 2026-12-05). */
+  private seeStanding(state: State | undefined): void {
+    if (state?.view === "player") this.table.names.seeing(state.others.filter((c) => c.health !== "down").map((c) => c.handle));
+  }
+
   private async humanState(): Promise<State | undefined> {
     const r = this.table.observe(await this.table.engine.request(this.human, { cmd: "get_state" }));
     return r.result?.cmd === "get_state" ? r.result.state : undefined;
@@ -2543,8 +2550,7 @@ export class TableLoop {
       return;
     }
     this.lastOptions = listed.result as LegalActionsResult;
-    // A foe alone of its kind is named without its number in this listing and the lines after it.
-    if (state?.view === "player") this.table.names.seeing(state.others.filter((c) => c.health !== "down").map((c) => c.handle));
+    this.seeStanding(state);
     // At full Hit Points on the road (their own sheet) healing has no use (AGT-114).
     const rested = !combat && state?.view === "player" && state.me.hp >= state.me.hp_max;
     this.top = this.shown = buildChoices(this.lastOptions, combat ? state : undefined, combat, this.talk, rested);
