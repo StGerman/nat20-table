@@ -16,6 +16,7 @@ import { handAnswer, handOff, namedIn, speakingOrder, type Address, type Hand, t
 import { doerAfter, mayReact, triggerIn, type TriggerKind } from "./reactions.ts";
 import { cardData, positionsOf, roadData, sheetData, unavailableOf, usesOf, type SeatMap, type SeatPlace, type SeatUnavailable, type SeatUse } from "./seat-data.ts";
 import { factsOf, pickPicture, planAt, plansFor, type ScenePictures } from "../pack/place-pick.ts";
+import { chapterDrawing, chapterPlace, type ChapterBook } from "../pack/chapter-drawing.ts";
 import { sameMap, seatMapOf, type MapSource } from "./seat-map.ts";
 import { situationOf } from "./situation.ts";
 import type { TableState } from "./state.ts";
@@ -61,6 +62,8 @@ export interface LoopOptions {
   pictures?: ReadonlyMap<string, ScenePictures>;
   /** The world's baked party map (MAP-40): sent to the human's seat with its situation. None by default. */
   map?: MapSource;
+  /** The world's chapter drawings (MAP-52): the drawing a new place's chapter page opens with. None by default. */
+  chapter?: ChapterBook;
   /** Loop steps before the run is stopped: a safety net for scripted runs. Default 5000. */
   maxSteps?: number;
   /**
@@ -358,6 +361,11 @@ export class TableLoop {
   private readonly maxSteps: number;
   private readonly situation: boolean;
   private readonly pictures: ReadonlyMap<string, ScenePictures> | undefined;
+  private readonly chapter: ChapterBook | undefined;
+  /** The engine's names of the creatures the party has fought or seen yield, lower case, for the chapter drawing (MAP-52). */
+  private readonly met = new Set<string>();
+  /** The map places a chapter page opened at so far (MAP-52). */
+  private readonly opened = new Set<string>();
   private readonly mapSource: MapSource | undefined;
   /** The map last sent to the human's seat, and what it was built at (MAP-40). */
   private mapSent: { map: SeatMap; key: string; known: string[]; here?: string } | undefined;
@@ -493,6 +501,7 @@ export class TableLoop {
     this.maxSteps = options.maxSteps ?? 5000;
     this.situation = options.situation ?? false;
     this.pictures = options.pictures;
+    this.chapter = options.chapter;
     this.mapSource = options.map;
     this.stallRounds = options.stallRounds ?? 0;
     this.onProgress = options.onProgress ?? (() => undefined);
@@ -622,6 +631,7 @@ export class TableLoop {
       for (const [i, event] of events.entries()) {
         if (this.table.ended) return;
         if (event.kind === "combat_over") await this.combatOver(event);
+        if (this.chapter && (event.kind === "combat_started" || event.kind === "surrendered")) await this.meet(event.kind === "combat_started" ? event.participants : event.handles);
         if (event.kind === "scene_loaded" && i < lastScene) this.table.log("system", `scene ${event.scene_id} left before it opened`);
         else if (event.kind === "scene_loaded") {
           // A road card settled later in this batch was still being played when the scene loaded (AGT-100).
@@ -792,6 +802,9 @@ export class TableLoop {
     const facts = factsOf(state, this.deedsWritten, scene.in);
     const picture = pickPicture(scene, facts);
     const plan = plansFor(scene, facts.daylight);
+    const chapterAt = this.chapter && chapterPlace(this.chapter, scene.in, state?.world?.at);
+    const drawing = chapterAt ? chapterDrawing(this.chapter!, chapterAt, { met: this.met, opened: this.opened, deeds: facts.flags }) : undefined;
+    if (scene.in) this.opened.add(scene.in);
     this.placeShown.set(sceneId, {
       name: scene.name,
       plate: picture ? picture.art.replace(/^places\//, "") : `${scene.world}/${scene.id}`,
@@ -800,9 +813,17 @@ export class TableLoop {
       look: scene.look,
       ...(picture ? { picture: { art: picture.art, focus: picture.focus, shows: picture.shows } } : {}),
       ...(plan ? { plan_art: plan.art, plan_frame_ft: plan.frame_ft } : {}),
+      ...(drawing ? { drawing } : {}),
     });
     if (picture) this.table.log("system", `picture ${picture.art} for ${sceneId}`);
     return picture?.shows;
+  }
+
+  /** The creatures the party fights or sees yield, by the engine's name, for the chapter drawing (MAP-52). */
+  private async meet(handles: readonly string[]): Promise<void> {
+    const r = await this.table.engine.request("dm", { cmd: "get_state" });
+    if (r.result?.cmd !== "get_state" || r.result.state.view !== "dm") return;
+    for (const c of r.result.state.creatures) if (handles.includes(c.handle)) this.met.add(c.name.toLowerCase());
   }
 
   /** The combat rounds fought in a scene so far. */
