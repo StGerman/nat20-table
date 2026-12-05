@@ -4,9 +4,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ability, ApiError, Awaiting, Carries, Coins, Event, Handle, LegView, LevelUpChoice, Lodging,
-    NightView, OptionId, Pace, Placement, PointFt, PromptId, RollId, Roster, Sheet, Side, Site,
-    Skill, State, TimeSpan, V1, Viewer,
+    Ability, ApiError, Awaiting, Carries, Coins, EndRule, Event, Handle, LegView, LevelUpChoice,
+    Lodging, NightView, OptionId, Pace, Placement, PointFt, PromptId, RollId, Roster, Sheet, Side,
+    Site, Skill, State, SurrenderCondition, TimeSpan, V1, Viewer,
     state::{ActionOption, TurnBudget, UnavailableOption},
 };
 
@@ -264,18 +264,43 @@ pub enum Command {
         /// Coin and items it carries, from the pack's `stat_blocks` entry. DM-only until looted.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         carries: Option<Carries>,
+        /// The person of the story this creature is, by id, as a scene creature's `npc`
+        /// (API-65, decision 0115): its death writes `killed_<npc>`. A person the world
+        /// remembers dead is not placed (`rejected`, `person_dead`). DM-only: no view carries it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        npc: Option<String>,
     },
     /// Starts a fight no authored encounter fits, among creatures present (API-34, decision
     /// 0035; protocol §4.4). The DM's command, and the one exception to "participants come from
     /// the scene file". Each participant must be in the scene, conscious and on the party or the
     /// hostile side, listed once; at least one of each side. A creature of an authored encounter
     /// that writes deeds (`on_end`) and has not been started in this scene is refused: that fight
-    /// starts with `start_combat` (API-57). Initiative is rolled as for an
-    /// authored fight, with no surprise, no surrender condition and no early end: it ends when
-    /// a side is down. The fight is listed in the DM's `encounters` as `fight_<n>`.
+    /// starts with `start_combat` (API-57). Initiative is rolled as for an authored fight. The
+    /// fight's terms, all optional, are what a scene file's encounter holds, named by the DM
+    /// before Initiative and held by the engine from then on (API-65, decision 0115). With none,
+    /// it ends when a side is down. The fight is listed in the DM's `encounters` as `fight_<n>`.
     StartFight {
         /// Every creature in the fight, in any order.
         participants: Vec<Handle>,
+        /// The side that is surprised: its participants roll Initiative with Disadvantage
+        /// (SRD 5.2.1, Surprise). `party` or `hostile`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        surprised: Option<Side>,
+        /// When the DM may end the fight with `end_combat{reason:"surrender"}`, as a scene
+        /// encounter's `surrender`: its creatures must be participants.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        surrender: Option<SurrenderCondition>,
+        /// Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with
+        /// `on_end` (`bad_request`): a flight is a party win and would write the `won` deed.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        end_reasons: Vec<EndCombatReason>,
+        /// What the world remembers when the fight ends, as a scene encounter's `on_end`, with
+        /// two differences: a `surrender` rule with no `yielded` holds for any surrender, and
+        /// the rules are read only at a party win that leaves no hostile creature standing in
+        /// the scene, so a first skirmish writes nothing. The game sends them from the scene's
+        /// own text header, never from the DM's words.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        on_end: Vec<EndRule>,
     },
     /// Starts the living world from the scenario pack's `campaign.json` (API-41; protocol
     /// §4.11): its map, goods, start place, day and hour, caravan and route. Called once, by the

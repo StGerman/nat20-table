@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.81"
+    "version": "1.0.0-dev.82"
   },
   "$defs": {
     "Ability": {
@@ -2581,6 +2581,65 @@
           "description": "The story ends the fight; the encounter must list `scenario` in its `end_reasons`.",
           "type": "string",
           "const": "scenario"
+        }
+      ]
+    },
+    "EndRule": {
+      "description": "One rule of an encounter's `on_end`: when it holds, and the deed it writes.",
+      "type": "object",
+      "properties": {
+        "remember": {
+          "description": "The deed id it writes, in snake_case.",
+          "type": "string"
+        },
+        "when": {
+          "description": "When the rule holds.",
+          "$ref": "#/$defs/EndWhen"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "when",
+        "remember"
+      ]
+    },
+    "EndWhen": {
+      "description": "When an `on_end` rule holds. Every rule needs the party to have won.",
+      "oneOf": [
+        {
+          "description": "The fight ended by `end_combat{reason:\"surrender\"}` and at least one of `yielded` is in\nthe `surrendered` event. The encounter must declare a surrender condition, and each\nhandle must be one of its `creatures`.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "surrender"
+            },
+            "yielded": {
+              "description": "The creatures whose surrender counts. A scene file must name at least one; in a\n`start_fight`, none means any surrender counts (API-65).",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "`combat_over` names the party as the winner, for any reason.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "won"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
         }
       ]
     },
@@ -6281,6 +6340,11 @@
           "const": "no_room"
         },
         {
+          "description": "`place_creature` with an `npc` the world remembers dead: the dead are not placed again\n(API-65).",
+          "type": "string",
+          "const": "person_dead"
+        },
+        {
           "description": "`travel` by someone who doesn't drive the caravan: not its owner, or not in the party\nwhen an NPC owns it.",
           "type": "string",
           "const": "not_driver"
@@ -6959,6 +7023,13 @@
                 "null"
               ]
             },
+            "npc": {
+              "description": "The person of the story this creature is, by id, as a scene creature's `npc`\n(API-65, decision 0115): its death writes `killed_<npc>`. A person the world\nremembers dead is not placed (`rejected`, `person_dead`). DM-only: no view carries it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "side": {
               "description": "Which side of a fight it is on.",
               "$ref": "#/$defs/Side"
@@ -6973,12 +7044,26 @@
           ]
         },
         {
-          "description": "Starts a fight no authored encounter fits, among creatures present (API-34, decision\n0035; protocol §4.4). The DM's command, and the one exception to \"participants come from\nthe scene file\". Each participant must be in the scene, conscious and on the party or the\nhostile side, listed once; at least one of each side. A creature of an authored encounter\nthat writes deeds (`on_end`) and has not been started in this scene is refused: that fight\nstarts with `start_combat` (API-57). Initiative is rolled as for an\nauthored fight, with no surprise, no surrender condition and no early end: it ends when\na side is down. The fight is listed in the DM's `encounters` as `fight_<n>`.",
+          "description": "Starts a fight no authored encounter fits, among creatures present (API-34, decision\n0035; protocol §4.4). The DM's command, and the one exception to \"participants come from\nthe scene file\". Each participant must be in the scene, conscious and on the party or the\nhostile side, listed once; at least one of each side. A creature of an authored encounter\nthat writes deeds (`on_end`) and has not been started in this scene is refused: that fight\nstarts with `start_combat` (API-57). Initiative is rolled as for an authored fight. The\nfight's terms, all optional, are what a scene file's encounter holds, named by the DM\nbefore Initiative and held by the engine from then on (API-65, decision 0115). With none,\nit ends when a side is down. The fight is listed in the DM's `encounters` as `fight_<n>`.",
           "type": "object",
           "properties": {
             "cmd": {
               "type": "string",
               "const": "start_fight"
+            },
+            "end_reasons": {
+              "description": "Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with\n`on_end` (`bad_request`): a flight is a party win and would write the `won` deed.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EndCombatReason"
+              }
+            },
+            "on_end": {
+              "description": "What the world remembers when the fight ends, as a scene encounter's `on_end`, with\ntwo differences: a `surrender` rule with no `yielded` holds for any surrender, and\nthe rules are read only at a party win that leaves no hostile creature standing in\nthe scene, so a first skirmish writes nothing. The game sends them from the scene's\nown text header, never from the DM's words.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EndRule"
+              }
             },
             "participants": {
               "description": "Every creature in the fight, in any order.",
@@ -6986,6 +7071,28 @@
               "items": {
                 "$ref": "#/$defs/Handle"
               }
+            },
+            "surprised": {
+              "description": "The side that is surprised: its participants roll Initiative with Disadvantage\n(SRD 5.2.1, Surprise). `party` or `hostile`.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Side"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "surrender": {
+              "description": "When the DM may end the fight with `end_combat{reason:\"surrender\"}`, as a scene\nencounter's `surrender`: its creatures must be participants.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SurrenderCondition"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -8874,6 +8981,96 @@
             "me",
             "others",
             "anchors"
+          ]
+        }
+      ]
+    },
+    "SurrenderCondition": {
+      "description": "The condition under which some creatures of a fight may surrender. The engine evaluates it\nafter every turn; the DM decides whether to call the surrender while it holds.",
+      "type": "object",
+      "properties": {
+        "any_of": {
+          "description": "The condition holds when any of these does.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SurrenderTrigger"
+          }
+        },
+        "creatures": {
+          "description": "The creatures that surrender together, e.g. the goblins.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Handle"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "creatures",
+        "any_of"
+      ]
+    },
+    "SurrenderTrigger": {
+      "description": "One way a surrender condition can hold, counted over its `creatures`.",
+      "oneOf": [
+        {
+          "description": "Their current Hit Points together are at most this fraction of their maximum.",
+          "type": "object",
+          "properties": {
+            "fraction": {
+              "description": "Above 0 and below 1, e.g. `0.25`.",
+              "type": "number",
+              "format": "float"
+            },
+            "kind": {
+              "type": "string",
+              "const": "hp_fraction_at_most"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "fraction"
+          ]
+        },
+        {
+          "description": "At most this many of them are still conscious.",
+          "type": "object",
+          "properties": {
+            "count": {
+              "description": "The number of conscious creatures.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "standing_at_most"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "count"
+          ]
+        },
+        {
+          "description": "This creature is at 0 Hit Points or dead.",
+          "type": "object",
+          "properties": {
+            "handle": {
+              "description": "The leader's handle.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "leader_down"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "handle"
           ]
         }
       ]
