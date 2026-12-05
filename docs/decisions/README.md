@@ -123,7 +123,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0111](0111-terminal-seat-removed.md) | The terminal seat (`--seat ink`) leaves the table; the human plays in the page only, and `SeatRecord` writes `seat.jsonl`; supersedes the terminal parts of 0054 and 0055 | Proposed | 2026-12-04 | Stas (thread, 2026-12-03); on merge |
 | [0112](0112-terra-bench-closed-prompt-stays.md) | The terra card bench closes as measured: no hedge in 108 narrations, the Narrator's prompt stays dm v1, scope row 4 of Sign in with ChatGPT reworded; what words can't fix is listed, not tasked | Proposed | 2026-12-04 | Stas (thread, 2026-12-04 07:07Z); on merge |
 | [0113](0113-native-table-display-rules-in-swift.md) | The native table builds its own screen in Swift from the seat's events; the page's reducer is the oracle for the port through golden screens, then frozen, and new screen features are Swift's only; supersedes 0093's shell over the page in part | Proposed | 2026-12-04 | Stas (thread, cards); on merge |
-| [0116](0116-a-character-is-written-once.md) | A character is written once: the party and its cards join the world, one brief per person, a quest's prose holds what a person wants on it, one face folder; formats stay | Proposed | 2026-12-05 | Stas (thread, 2026-12-05 10:05Z); on merge |
+| [0116](0116-a-character-is-written-once.md) | A character is written once and is anyone's (`characters/<id>/`); the world is the pack; the quest is the unit of story and holds each person's turn; one face folder by name | Proposed | 2026-12-05 | Stas (thread, 2026-12-05 10:05Z); on merge |
 
 ## Open questions to watch
 
