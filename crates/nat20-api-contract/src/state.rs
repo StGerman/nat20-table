@@ -7,8 +7,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ability, Aim, CheckTest, Condition, Handle, HealthBand, LifeState, Mode, OptionId, PointFt,
-    PromptId, RejectReason, Side, Skill, SpawnWhen, WorldDm, WorldPlayer,
+    Ability, Aim, CheckTest, Condition, Handle, HealthBand, LifeState, MarginNote, MarginNoteDm,
+    Mode, OptionId, PointFt, PromptId, RejectReason, Side, Skill, SpawnWhen, WorldDm, WorldPlayer,
 };
 
 /// The session state, projected for the request's `viewer`, tagged by `view`.
@@ -42,6 +42,11 @@ pub enum State {
         /// The living world, once `start_campaign` ran.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         world: Option<WorldDm>,
+        /// The margin notes of the party's map (decision 0104), in the world file's order:
+        /// every one, with whether it shows. Filled when the session is on a world map, by a
+        /// campaign or at a site, whose world has notes; empty, and left out, otherwise.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        notes: Vec<MarginNoteDm>,
     },
     /// What one player sees: their own creature in full, the others as observed.
     Player {
@@ -66,6 +71,11 @@ pub enum State {
         /// The living world, once `start_campaign` ran.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         world: Option<WorldPlayer>,
+        /// The margin notes on the party's map that show (decision 0104), in the world file's
+        /// order: the same for every party seat. Empty, and left out, when none shows or the
+        /// session is on no world map.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        notes: Vec<MarginNote>,
     },
 }
 

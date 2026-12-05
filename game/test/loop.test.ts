@@ -148,14 +148,45 @@ test("the human, scripted, plays the Milestone 3 trail across five scenes, and t
   matchesFixture("m3_trail", t.runDir);
 });
 
-test("the human's window is told the place of the scene it is in, from the pack's places, and nothing where the pack names none (CON-26)", async () => {
-  const green = { name: "The green", plate: "pack/green.jpg", plan: "pack/green" };
-  const yard = { name: "The yard", plate: "pack/yard.jpg", plan: "pack/yard" };
-  const { seat } = await play({ seed: 5, scene: "m3_s1_green", players: {}, dm: trailDm(), situation: true, loop: { places: new Map([["m3_s1_green", green], ["m3_s3_yard", yard]]) } });
+test("the window is told a scene's place once it opens, with the picture the table picked, and the Narrator what it shows (CON-26, AGT-159)", async () => {
+  const focus = { x: 0.4, y: 0.6 };
+  const frame_ft = { west_ft: -50, east_ft: 50, south_ft: -20, north_ft: 60 };
+  const pictures = new Map([
+    ["m3_s1_green", { id: "green", world: "wend", name: "The green", look: "Grass.", pictures: [], plans: [], people: {} }],
+    [
+      "m3_s3_yard",
+      {
+        id: "yard",
+        world: "wend",
+        name: "The yard",
+        look: "A cobbled yard.",
+        pictures: [
+          { art: "places/wend/yard-night.jpg", time: "night" as const, people: [], shows: "The yard by night.", focus },
+          { art: "places/wend/yard-flag.jpg", time: "any" as const, when: "never_set", people: [], shows: "A flag.", focus },
+          { art: "places/wend/yard.jpg", time: "day" as const, people: [], shows: "A wolf by the kennel.", focus },
+        ],
+        plans: [
+          { art: "plans/wend/yard-night.jpg", time: "night" as const, theme: "light" as const, frame_ft },
+          { art: "plans/wend/yard-day-dark.jpg", time: "day" as const, theme: "dark" as const, frame_ft },
+          { art: "plans/wend/yard-day.jpg", time: "day" as const, theme: "light" as const, frame_ft },
+        ],
+        people: {},
+      },
+    ],
+  ]);
+  const dm = trailDm();
+  const { seat } = await play({ seed: 5, scene: "m3_s1_green", players: {}, dm, situation: true, loop: { pictures } });
   const told = seat.shown.flatMap((e) => (e.kind === "situation" ? [e.place] : []));
-  // In the order played: the green, the road with no place, the yard, and none after it.
+  // In the order played: the green, the road with no place, the yard, and none after it; one object per place.
   const order = told.filter((place, i) => i === 0 || place !== told[i - 1]);
-  assert.deepEqual(order, [green, undefined, yard, undefined]);
+  assert.deepEqual(order, [
+    { name: "The green", plate: "wend/green", plan: "wend/green", id: "green", look: "Grass." },
+    undefined,
+    { name: "The yard", plate: "wend/yard.jpg", plan: "wend/yard", id: "yard", look: "A cobbled yard.", picture: { art: "places/wend/yard.jpg", focus, shows: "A wolf by the kennel." }, plan_art: { light: "plans/wend/yard-day.jpg", dark: "plans/wend/yard-day-dark.jpg" }, plan_frame_ft: frame_ft },
+    undefined,
+  ]);
+  const opening = dm.briefings.filter((b) => b.wake === "scene_open").map((b) => b.briefing);
+  assert.equal(opening.filter((b) => b.includes('It shows, as fact: "A wolf by the kennel."')).length, 1, "the yard's opening, and no other, is told what the picture shows");
   const plain = await play({ seed: 5, scene: "m3_s1_green", players: {}, dm: trailDm(), situation: true });
   assert.ok(plain.seat.shown.filter((e) => e.kind === "situation").every((e) => !("place" in e)), "a table with no places tells none");
 });
@@ -1602,6 +1633,24 @@ test("narrations wait for the next talk round out of combat, and a fight drops t
     await t.table.narrate("The dust settles.");
     assert.deepEqual(t.table.takeNarrations(), ["The dust settles."]);
     assert.deepEqual(t.table.takeNarrations(), []);
+  } finally {
+    t.close();
+  }
+});
+
+test("the party map's told-through mark moves only with a narration the human's seat hears (MAP-40)", async () => {
+  const t = await testTable({ seed: 27 });
+  try {
+    t.table.observe(await t.engine.request("dm", { cmd: "load_scene", scene_id: "m5_s3_yard" }));
+    await t.table.narrate("The yard is quiet.");
+    const heard = t.table.narratedToHuman;
+    assert.ok(heard >= 0);
+    t.table.observe(await t.engine.request("dm", { cmd: "load_scene", scene_id: "m5_s3_yard" }));
+    await t.table.narrate("Ilsa, you hear a door.", "ilsa");
+    assert.ok(t.table.narratedTo > heard, "the DM's own mark moves");
+    assert.equal(t.table.narratedToHuman, heard, "a line to Ilsa alone tells the human nothing");
+    await t.table.narrate("Bren, the door creaks.", "bren");
+    assert.equal(t.table.narratedToHuman, t.table.narratedTo);
   } finally {
     t.close();
   }

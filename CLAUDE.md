@@ -215,7 +215,8 @@ Upstream declines AI-authored contributions, so nothing goes upstream and the fo
   - SRD 5.1 and 5.2 (CC-BY-4.0), with attribution;
   - Foundry dnd5e: **structured fields only**, from records tagged CC-BY-4.0. Never its text, art, pregens or 2014 packs;
   - 5e-bits numbers;
-  - our own text.
+  - our own text;
+  - fonts under the SIL Open Font License 1.1, each with its `OFL.txt` beside it (the map bake's in `tools/mapgen/fonts/`).
 - Never download, scrape or ingest WotC books or D&D Beyond content, even with a purchased login. Never ship strong-copyleft (GPL, AGPL, LGPL-only, CC-BY-SA) code or data. Weak, file-level copyleft (MPL-2.0) is allowed only in an unmodified third-party crate, each named as an exception in `deny.toml` (decision 0022).
 - Known data bugs:
   - 5e-bits applies the Goblin Warrior's extra 1d4 on every hit; the rule is Advantage only.
