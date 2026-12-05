@@ -38,7 +38,7 @@ Each row names its lowest layer (decision 0080).
 
 1. Every scene of the three packs names a `place` and its `spots`; every anchor id a scene uses today survives, and every change of position is listed in its PR: test, no model.
 2. `pack:check` holds every place: record, layout, look in both languages; every prop with `solid`, `cover`, `height_ft`; no start spot within 5 ft of a prop; no lettered spot: test, no model.
-3. Everyone who speaks in the three packs has one people record with `names`, `look`, `look_ru` and a `portrait`; the page finds a face by the person's id, so Gritch has his: test, no model.
+3. Everyone who speaks in the three packs has one people record with `names`, `look`, `look_ru` and a face in `portraits/` (by id: decision 0116 drops the `portrait` field, MAP-49); the page finds a face by the person's id, so Gritch has his: test, no model.
 4. The table picks a place's picture by place, time, deeds and who stands there: the storeroom with Snitt only after `snitt_yielded`; no picture with a person who is dead or absent; the seat sends no picture before the scene's opening is told, a held campaign scene included; the Narrator's brief carries the picture's `shows` line: test, no model (seat-wire replay). Zoya reads each picture and plan against its scene: a person.
 5. The app: its screen equals the page's golden screens both ways on every tape and is never ahead of the telling nor stuck behind it, and a screen rebuilt by `resume` equals the live one (CON-42, CON-44); a chapter opens on a new place or picture with picture, name and drop cap; no parallax under Reduce Motion; the pages open by the bar and the swipe; Literata ships with its licence; a roll reads "Roll no. 11" while the transcript still cites `r11`. SwiftPM on tapes and UI tests on the simulator: test, no model.
 6. The tour pictures, light and dark, next to the prototype's screens look like it: a person (Stas).
@@ -72,6 +72,12 @@ Rewritten and added 2026-12-04 for the native app, after Stas merged nat20-app #
 - CON-45 developer mode and the recorder (app PR 9, needs only CON-44)
 
 CON-26 and CON-27 (moved in from Glass Table by decision 0099) close when MAP-38, MAP-39, AGT-159 and CON-29 take their open items.
+
+Added 2026-12-05 from `docs/design/characters-design.md` §8 (table #617, decision 0116), after Stas answered its §7 as recommended: one record per person takes in the party and the briefs. One after another, since all three change the pack reader and `pack:check`:
+
+- MAP-47 the party joins the world: `party.json`, one card per member, the pack keeps handle and seat
+- MAP-48 one brief per person: `people/<id>.md` and each pack's turn, Odda's new Way Back turn
+- MAP-49 one face folder by name; the `portrait` field goes
 
 # Answered before the design (Stas, 2026-11-23)
 
