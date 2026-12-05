@@ -5,7 +5,7 @@ title: "The app speaks the seat wire: the Seat module"
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -20,4 +20,5 @@ Check: every recorded message of every tape decodes; an unknown kind is skipped;
 
 ## Status
 
-todo. Written 2026-12-04 after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design).
+done. Written 2026-12-04 after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design).
+Landed in nat20-app #16 (2026-12-04): `Packages/TableKit/Sources/Seat/` with a one-pass `JSONParser` (Foundation's decoder took 2.5 s on the 2,076 tape messages, this one 0.5 s on Linux debug), decoding that checks the fields the reducer reads, a player-view engine roll included (a broken one is a fault with its `seq`, nat20-app #17); `SeatClient` reuses Relay's `RelaySocket`/`WebSocketConnection` (a `URLSessionWebSocketTask`) rather than a second socket type; the app starts and stops it with the screen, so "while in front" lands with the app frame (CON-28). `ci/pull-goldens.sh` writes `Wire.generated.swift`. 21 tests, also on Linux.

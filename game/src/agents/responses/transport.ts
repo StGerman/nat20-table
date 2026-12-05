@@ -12,6 +12,8 @@ export interface CallEnd {
   code?: string;
   /** The error body's message, for the trace; never shown to a player as it stands. */
   message?: string;
+  /** When the plan's usage limit resets, in Unix seconds, when the answer said (AGT-169). */
+  resetsAt?: number;
 }
 
 export interface ResponsesCall {

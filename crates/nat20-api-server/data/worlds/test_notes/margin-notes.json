@@ -1,0 +1,9 @@
+{
+  "notes": [
+    {"id": "inn_bread", "hand": "stranger", "sheet": "area", "show": "always", "check": "crossing_inn", "en": ["Bread at the inn.", "Ask for the crust."], "ru": ["Хлеб на постоялом дворе.", "Спроси корку."]},
+    {"id": "tower_watch", "hand": "stranger", "sheet": "region", "show": "old_tower", "check": "old_tower", "en": ["Nobody keeps the tower."], "ru": ["Башню никто не стережёт."]},
+    {"id": "tower_tracks", "hand": "company", "sheet": "region", "when": "tracks_counted", "over": "tower_watch", "en": ["Somebody does. We counted the tracks."], "ru": ["Стережёт. Мы сосчитали следы."]},
+    {"id": "tower_lost", "hand": "company", "sheet": "region", "when": "tracks_lost", "over": "tower_watch", "en": ["Tracks everywhere. Could not tell."], "ru": ["Следы повсюду. Не разобрали."]},
+    {"id": "tower_crow", "hand": "stranger", "sheet": "region", "drawing": true, "show": "always", "en": [], "ru": [], "at": [1, 2]}
+  ]
+}
