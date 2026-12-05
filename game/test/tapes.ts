@@ -25,6 +25,8 @@ export const TAPES: readonly Tape[] = [
   { name: "night-wolves-ru", language: "ru", jsonl: fixture("night-wolves-ru.seat-wire.jsonl") },
   { name: "the-way-back-ru", language: "ru", jsonl: fixture("the-way-back-ru.seat-wire.jsonl") },
   { name: "narrated-fight-ru", language: "ru", jsonl: narratedFight },
+  // AGT-159: the green with its picked picture, then the mill road told with no picture fitting (a title page).
+  { name: "place-pictures-ru", language: "ru", jsonl: fixture("place-pictures-ru.seat-wire.jsonl") },
 ];
 
 export function tapeLines(tape: Tape): TapeLine[] {
