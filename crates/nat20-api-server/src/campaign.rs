@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use nat20_api_contract::{
     Ability, CaravanView, CardChoiceDm, CardChoiceView, CardDecided, CardDm, CardSaid, CardTarget,
     CardWhen, CargoView, CarriedItem, Carries, ClockView, Coins, DeedDm, ErrorCode, EscortBlade,
-    EscortDm, EscortView, EventKind, Handle, LegView, MilesToday, NpcAttitude, NpcDm, NpcRemembers,
-    NpcSeen, OfferedCard, OwnMoveDm, Pace, PeopleView, PlaceDm, ReachView, RejectReason, RoadDm,
-    RosterWorld, Side, Skill, Terrain, TripLegView, TripView, WagonView, Watch, WorldDm,
-    WorldPosition,
+    EscortDm, EscortView, EventKind, Handle, LegView, MapSheet, MarginNoteDm, MilesToday, NoteHand,
+    NpcAttitude, NpcDm, NpcRemembers, NpcSeen, OfferedCard, OwnMoveDm, Pace, PeopleView, PlaceDm,
+    ReachView, RejectReason, RoadDm, RosterWorld, Side, Skill, Terrain, TripLegView, TripView,
+    WagonView, Watch, WorldDm, WorldPosition,
 };
 use nat20_world as world;
 use serde::de::DeserializeOwned;
@@ -48,9 +48,24 @@ pub struct Campaign {
     /// The roster's contract was under way and goes on; false when this campaign starts a
     /// contract of its own (API-51)
     pub resumed: bool,
+    /// The party map's margin notes, when the world has them (decision 0104)
+    pub margin: Option<world::MarginFile>,
 }
 
 impl Campaign {
+    /// The margin notes as the DM sees them (decision 0104): from the places the party knows
+    /// and the deeds the world remembers.
+    pub fn notes(&self) -> Vec<MarginNoteDm> {
+        let state = &self.world.state;
+        self.margin.as_ref().map_or_else(Vec::new, |m| {
+            notes_dm(
+                m,
+                |p| state.discovered.contains(p),
+                |d| state.deeds.contains_key(d),
+            )
+        })
+    }
+
     /// Reads `campaign.json` from the pack and its world from `<pack>/worlds/<id>/`, else from
     /// the shared worlds directory, and checks that every scene a journey can load exists.
     pub fn read(
@@ -255,7 +270,9 @@ impl Campaign {
             }
             None => (built, Vec::new()),
         };
+        let margin = read_margin(&dir, &built.map, &setup.map)?;
         let campaign = Self {
+            margin,
             world: built,
             party,
             human,
@@ -1298,6 +1315,25 @@ pub struct SiteWorld {
     pub place: String,
     /// The memory the session writes into.
     pub memory: world::Memory,
+    /// The places the map lets the party know from the start
+    pub known: std::collections::BTreeSet<String>,
+    /// The party map's margin notes, when the world has them (decision 0104)
+    pub margin: Option<world::MarginFile>,
+}
+
+impl SiteWorld {
+    /// The margin notes as the DM sees them (decision 0104): the party knows what the map knows
+    /// from the start, the site it stands at and what the memory discovered, and the world
+    /// remembers the deeds the memory holds.
+    pub fn notes(&self) -> Vec<MarginNoteDm> {
+        self.margin.as_ref().map_or_else(Vec::new, |m| {
+            notes_dm(
+                m,
+                |p| self.known.contains(p) || self.memory.discovered.contains(p),
+                |d| self.memory.deeds.contains_key(d),
+            )
+        })
+    }
 }
 
 impl SiteWorld {
@@ -1330,7 +1366,7 @@ impl SiteWorld {
         let saved = roster
             .and_then(|r| r.world.as_ref())
             .filter(|w| w.map == site.map);
-        let memory = match saved {
+        let mut memory = match saved {
             None => world::Memory::new(SITE_HOUR),
             Some(saved) => {
                 let state: world::SavedWorld = serde_json::from_value(saved.state.clone())
@@ -1369,12 +1405,74 @@ impl SiteWorld {
                 memory.carried(&map, &from, &site.place, SITE_HOUR).0
             }
         };
+        // The party has been here: a roster saved from this site carries the place, so its notes
+        // still show from another site of the same map (decision 0104).
+        memory.discovered.insert(site.place.clone());
+        let margin = read_margin(&world_dir(data_dir, &site.map), &map, &site.map)
+            .map_err(|e| refuse(e.message))?;
         Ok(SiteWorld {
             map: site.map.clone(),
             place: site.place.clone(),
             memory,
+            known: map
+                .places
+                .iter()
+                .filter(|p| p.discovered)
+                .map(|p| p.id.clone())
+                .collect(),
+            margin,
         })
     }
+}
+
+/// A world's `margin-notes.json`, checked against its map (decision 0104); none when the world
+/// has no notes.
+fn read_margin(
+    dir: &Path,
+    map: &world::WorldMap,
+    id: &str,
+) -> Result<Option<world::MarginFile>, nat20_api_contract::ApiError> {
+    let file = dir.join("margin-notes.json");
+    if !file.exists() {
+        return Ok(None);
+    }
+    let margin: world::MarginFile = read_json(&file, "margin notes file")?;
+    margin
+        .validate(map)
+        .map_err(|e| bad(format!("The world {id}'s margin notes: {e}.")))?;
+    Ok(Some(margin))
+}
+
+/// Every margin note as the DM sees it, with whether it shows and is struck for a party that
+/// has `discovered` these places and whose world `remembered` these deeds (decision 0104).
+fn notes_dm(
+    margin: &world::MarginFile,
+    discovered: impl Fn(&str) -> bool,
+    remembered: impl Fn(&str) -> bool,
+) -> Vec<MarginNoteDm> {
+    margin
+        .shown(discovered, remembered)
+        .into_iter()
+        .map(|s| MarginNoteDm {
+            id: s.note.id.clone(),
+            hand: match s.note.hand {
+                world::Hand::Stranger => NoteHand::Stranger,
+                world::Hand::Company => NoteHand::Company,
+            },
+            sheet: match s.note.sheet {
+                world::Sheet::Area => MapSheet::Area,
+                world::Sheet::Region => MapSheet::Region,
+            },
+            drawing: s.note.drawing,
+            lines: s.note.en.clone(),
+            show: s.note.show.clone(),
+            when: s.note.when.clone(),
+            over: s.note.over.clone(),
+            check: s.note.check.clone(),
+            shows: s.shows,
+            struck: s.struck,
+        })
+        .collect()
 }
 
 /// `<pack>/worlds/<id>` when the pack carries its world, else the shared worlds directory.

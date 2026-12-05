@@ -1,0 +1,558 @@
+{
+  "_comment": "The Dead Man's map: margin notes and drawings (decision 0104, MAP-40). The engine reads id, hand, sheet, drawing, show, when, over, check, en and ru; the rest is the bake's layout (tools/mapgen, MAP-40 PR 2). hand: stranger (the Dead Man's pencil) or company (the Undersigned's ink). show: 'always', or the place whose discovery shows a stranger's note. when: the deed that shows a company line, only while its over note shows. over: the note this one is written beneath; a note is struck iff a showing note is over it. check: the card, scene or place that shows whether the note holds (DM only). en/ru: the lines, a drawing's caption (empty for none). No digits, no amounts. Words: Zoya, read by Vera (project files worlds/wend/mapgen/notes/). fire_ring is cut until a highsteads scene shows the ring (0104, content owed).",
+  "notes": [
+    {
+      "id": "owner_mark",
+      "hand": "stranger",
+      "sheet": "region",
+      "show": "always",
+      "check": "salt_flats",
+      "en": [
+        "Dead Man's map. Hands off."
+      ],
+      "ru": [
+        "Карта Мертвеца. Руками не трогать."
+      ],
+      "sheetAt": [
+        0.965,
+        0.045
+      ],
+      "leader": false
+    },
+    {
+      "id": "bridge",
+      "hand": "stranger",
+      "sheet": "region",
+      "show": "always",
+      "check": "millbeck_bridge",
+      "en": [
+        "Bridge is free. Always has been."
+      ],
+      "ru": [
+        "Мост бесплатный. Испокон веку."
+      ],
+      "offset": [
+        -490,
+        50
+      ],
+      "at": [
+        430,
+        520
+      ],
+      "away": [
+        0,
+        -1
+      ]
+    },
+    {
+      "id": "midwend",
+      "hand": "stranger",
+      "sheet": "region",
+      "show": "always",
+      "check": "midwend",
+      "en": [
+        "The Halfway: halfway going down.",
+        "Further coming back."
+      ],
+      "ru": [
+        "«На полпути»: вниз — полпути.",
+        "Обратно — дальше."
+      ],
+      "at": [
+        432,
+        715
+      ],
+      "away": [
+        0,
+        1
+      ],
+      "offset": [
+        -600,
+        -180
+      ],
+      "exact": true
+    },
+    {
+      "id": "old_channel",
+      "hand": "stranger",
+      "sheet": "region",
+      "show": "always",
+      "check": "salt_flats",
+      "en": [
+        "Border."
+      ],
+      "ru": [
+        "Граница."
+      ],
+      "at": [
+        585,
+        952
+      ],
+      "away": [
+        -1,
+        1
+      ]
+    },
+    {
+      "id": "old_channel_fix",
+      "hand": "stranger",
+      "sheet": "region",
+      "show": "always",
+      "over": "old_channel",
+      "check": "salt_flats",
+      "en": [
+        "Since winter: the earth bank.",
+        "Moved there by people",
+        "who never came to look."
+      ],
+      "ru": [
+        "С зимы — по земляному валу.",
+        "Перенесли те,",
+        "кто сюда не приезжал."
+      ]
+    },
+    {
+      "id": "wendford",
+      "hand": "stranger",
+      "sheet": "area",
+      "show": "always",
+      "check": "wendford",
+      "en": [
+        "Room over the alehouse.",
+        "Water: well on the green."
+      ],
+      "ru": [
+        "Ночлег над корчмой.",
+        "Вода: колодец на площади."
+      ],
+      "at": [
+        425,
+        350
+      ],
+      "away": [
+        -1,
+        1
+      ],
+      "offset": [
+        -279,
+        -196
+      ]
+    },
+    {
+      "id": "mill",
+      "hand": "stranger",
+      "sheet": "area",
+      "show": "always",
+      "check": "s3_mill_yard",
+      "en": [
+        "Up the hedged lane.",
+        "Where it forks, climb.",
+        "Mind the miller's dogs."
+      ],
+      "ru": [
+        "Проулком меж изгородей.",
+        "На развилке — вверх.",
+        "Осторожно, у мельника собаки."
+      ],
+      "at": [
+        429,
+        337
+      ],
+      "away": [
+        1,
+        1
+      ],
+      "offset": [
+        40,
+        150
+      ]
+    },
+    {
+      "id": "moss",
+      "hand": "stranger",
+      "sheet": "area",
+      "show": "always",
+      "check": "bog_wifes_toll",
+      "en": [
+        "Bog. They call it the Moss.",
+        "Carry a crust.",
+        "Someone always asks."
+      ],
+      "ru": [
+        "Торфяник. Зовут Мшарой.",
+        "Захвати корку.",
+        "Кто-нибудь да попросит."
+      ],
+      "at": [
+        392,
+        275
+      ],
+      "away": [
+        0,
+        1
+      ],
+      "offset": [
+        -182,
+        -316
+      ]
+    },
+    {
+      "id": "highsteads",
+      "hand": "stranger",
+      "sheet": "area",
+      "show": "highsteads",
+      "check": "highsteads",
+      "en": [
+        "Wool, honey, peat.",
+        "Ask Gwyn at the fold gate.",
+        "She knows the hills."
+      ],
+      "ru": [
+        "Шерсть, мёд, торф.",
+        "Спроси Гвин у ворот загона.",
+        "Она знает холмы."
+      ],
+      "at": [
+        420,
+        212
+      ],
+      "away": [
+        0,
+        1
+      ]
+    },
+    {
+      "id": "bald_hill_farm",
+      "hand": "stranger",
+      "sheet": "area",
+      "show": "highsteads",
+      "check": "gwyn_news",
+      "en": [
+        "The brothers here",
+        "sell lambs cheap.",
+        "Best flock going."
+      ],
+      "ru": [
+        "Братья тут",
+        "продают ягнят задёшево.",
+        "Лучшая отара в округе."
+      ],
+      "at": [
+        433,
+        202
+      ],
+      "away": [
+        1,
+        1
+      ],
+      "offset": [
+        -150,
+        50
+      ]
+    },
+    {
+      "id": "bridge_paid",
+      "hand": "company",
+      "sheet": "region",
+      "when": "paid_the_toll",
+      "over": "bridge",
+      "en": [
+        "Free, it says. We paid anyway."
+      ],
+      "ru": [
+        "Бесплатный, написано. А мы заплатили."
+      ]
+    },
+    {
+      "id": "bridge_spared",
+      "hand": "company",
+      "sheet": "region",
+      "when": "toll_men_spared",
+      "over": "bridge",
+      "en": [
+        "Nobody paid. Nobody got hurt."
+      ],
+      "ru": [
+        "Никто не заплатил. Никто не пострадал."
+      ]
+    },
+    {
+      "id": "bridge_fought",
+      "hand": "company",
+      "sheet": "region",
+      "when": "toll_men_fought",
+      "over": "bridge",
+      "en": [
+        "Argued the toll. It came to cudgels."
+      ],
+      "ru": [
+        "Поспорили о пошлине. Дошло до дубин."
+      ]
+    },
+    {
+      "id": "bridge_forded",
+      "hand": "company",
+      "sheet": "region",
+      "when": "forded_the_millbeck",
+      "over": "bridge",
+      "en": [
+        "Went round by the ford. Wet."
+      ],
+      "ru": [
+        "Обошли бродом. Мокро."
+      ]
+    },
+    {
+      "id": "farm_no_flock",
+      "hand": "company",
+      "sheet": "area",
+      "when": "asked_after_the_ridge_farm",
+      "over": "bald_hill_farm",
+      "en": [
+        "No lambs.",
+        "The goblins took the flock."
+      ],
+      "ru": [
+        "Ягнят нет.",
+        "Отару угнали гоблины."
+      ]
+    },
+    {
+      "id": "d_mill_dog",
+      "hand": "stranger",
+      "sheet": "area",
+      "drawing": true,
+      "show": "always",
+      "en": [],
+      "ru": [],
+      "near": "pells_mill",
+      "at": [
+        429,
+        337
+      ],
+      "offset": [
+        27,
+        12
+      ],
+      "exact": true
+    },
+    {
+      "id": "d_mill_wolf_yielded",
+      "hand": "company",
+      "sheet": "area",
+      "drawing": true,
+      "when": "snitt_yielded",
+      "over": "mill",
+      "en": [
+        "One goblin gave up."
+      ],
+      "ru": [
+        "Один гоблин сдался."
+      ],
+      "img": "d_mill_wolf",
+      "near": "pells_mill",
+      "on": "d_mill_dog",
+      "at": [
+        429,
+        337
+      ]
+    },
+    {
+      "id": "d_mill_wolf_end",
+      "hand": "company",
+      "sheet": "area",
+      "drawing": true,
+      "when": "yard_to_the_end",
+      "over": "mill",
+      "en": [
+        "Nobody gave up."
+      ],
+      "ru": [
+        "Никто не сдался."
+      ],
+      "img": "d_mill_wolf",
+      "near": "pells_mill",
+      "on": "d_mill_dog",
+      "at": [
+        429,
+        337
+      ]
+    },
+    {
+      "id": "d_ring_hands",
+      "hand": "stranger",
+      "sheet": "area",
+      "drawing": true,
+      "show": "highsteads",
+      "en": [],
+      "ru": [],
+      "near": "fire_ring",
+      "mark": true,
+      "at": [
+        424,
+        195
+      ],
+      "flip": true,
+      "anchor": [
+        0.37,
+        0.78
+      ]
+    },
+    {
+      "id": "d_halfway_bed",
+      "hand": "stranger",
+      "sheet": "region",
+      "drawing": true,
+      "show": "always",
+      "en": [
+        "Fair week. One bed."
+      ],
+      "ru": [
+        "Ярмарочная неделя.",
+        "Кровать одна."
+      ],
+      "near": "midwend",
+      "at": [
+        432,
+        715
+      ],
+      "offset": [
+        -74,
+        -250
+      ],
+      "exact": true
+    },
+    {
+      "id": "d_bridge_quill_paid",
+      "hand": "company",
+      "sheet": "region",
+      "drawing": true,
+      "when": "saw_the_company_board",
+      "over": "bridge_paid",
+      "en": [
+        "Same toll,",
+        "with a seal."
+      ],
+      "ru": [
+        "Пошлина та же,",
+        "с печатью."
+      ],
+      "img": "d_bridge_quill",
+      "near": "millbeck_bridge",
+      "at": [
+        430,
+        520
+      ],
+      "offset": [
+        -42,
+        81
+      ],
+      "exact": true
+    },
+    {
+      "id": "d_bridge_quill_spared",
+      "hand": "company",
+      "sheet": "region",
+      "drawing": true,
+      "when": "saw_the_company_board",
+      "over": "bridge_spared",
+      "en": [
+        "Same toll,",
+        "with a seal."
+      ],
+      "ru": [
+        "Пошлина та же,",
+        "с печатью."
+      ],
+      "img": "d_bridge_quill",
+      "near": "millbeck_bridge",
+      "at": [
+        430,
+        520
+      ],
+      "offset": [
+        -42,
+        81
+      ],
+      "exact": true
+    },
+    {
+      "id": "d_bridge_quill_fought",
+      "hand": "company",
+      "sheet": "region",
+      "drawing": true,
+      "when": "saw_the_company_board",
+      "over": "bridge_fought",
+      "en": [
+        "Same toll,",
+        "with a seal."
+      ],
+      "ru": [
+        "Пошлина та же,",
+        "с печатью."
+      ],
+      "img": "d_bridge_quill",
+      "near": "millbeck_bridge",
+      "at": [
+        430,
+        520
+      ],
+      "offset": [
+        -42,
+        81
+      ],
+      "exact": true
+    },
+    {
+      "id": "d_bridge_quill_forded",
+      "hand": "company",
+      "sheet": "region",
+      "drawing": true,
+      "when": "saw_the_company_board",
+      "over": "bridge_forded",
+      "en": [
+        "Same toll,",
+        "with a seal."
+      ],
+      "ru": [
+        "Пошлина та же,",
+        "с печатью."
+      ],
+      "img": "d_bridge_quill",
+      "near": "millbeck_bridge",
+      "at": [
+        430,
+        520
+      ],
+      "offset": [
+        -42,
+        81
+      ],
+      "exact": true
+    },
+    {
+      "id": "d_stocks_hat",
+      "hand": "company",
+      "sheet": "area",
+      "drawing": true,
+      "when": "left_col_in_the_stocks",
+      "en": [
+        "The man from the bridge.",
+        "Left in the stocks."
+      ],
+      "ru": [
+        "Тот, что с моста.",
+        "Оставили в колодках."
+      ],
+      "near": "wendford",
+      "offset": [
+        -420,
+        150
+      ],
+      "at": [
+        425,
+        350
+      ]
+    }
+  ]
+}

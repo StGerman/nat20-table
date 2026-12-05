@@ -7,9 +7,10 @@
 
 use nat20_api_contract::{
     Anchor, AnchorObserved, AnchorView, CardChoiceView, CardPlayer, CheckView, Condition,
-    CreatureFull, CreatureObserved, DeedDm, EncounterView, Event, EventKind, Handle, Mode, NpcDm,
-    NpcHeard, NpcKnown, OwnMovePlayer, PlaceKnown, PointFt, ReachView, RoadKnown, RoadUnexplored,
-    RollView, Sheet, SpawnView, State, TripView, Visibility, WorldDm, WorldPlayer,
+    CreatureFull, CreatureObserved, DeedDm, EncounterView, Event, EventKind, Handle, MarginNote,
+    MarginNoteDm, Mode, NpcDm, NpcHeard, NpcKnown, OwnMovePlayer, PlaceKnown, PointFt, ReachView,
+    RoadKnown, RoadUnexplored, RollView, Sheet, SpawnView, State, TripView, Visibility, WorldDm,
+    WorldPlayer,
 };
 
 use crate::render;
@@ -52,6 +53,8 @@ pub struct FullState {
     pub spawns: Vec<SpawnView>,
     /// The living world, once a campaign runs.
     pub world: Option<WorldFull>,
+    /// The party map's margin notes, every one with whether it shows (decision 0104).
+    pub notes: Vec<MarginNoteDm>,
 }
 
 /// The world in full, and who may drive the caravan.
@@ -80,6 +83,7 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
         encounters,
         spawns,
         world,
+        notes,
     } = full;
     let handle = match viewer {
         Viewer::Dm => {
@@ -102,6 +106,7 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
                 encounters,
                 spawns,
                 world: world.map(|w| w.view),
+                notes,
             });
         }
         Viewer::Creature(handle) => handle,
@@ -145,7 +150,26 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
         me,
         others,
         world: world.map(|w| world_for(handle, w)),
+        notes: notes_shown(notes),
     })
+}
+
+/// The margin notes a party seat sees (decision 0104): those that show, each with its hand,
+/// sheet, lines and whether it is struck; never its trigger, its deed or what checks it. The
+/// same for every seat: the map is the company's.
+fn notes_shown(notes: Vec<MarginNoteDm>) -> Vec<MarginNote> {
+    notes
+        .into_iter()
+        .filter(|n| n.shows)
+        .map(|n| MarginNote {
+            id: n.id,
+            hand: n.hand,
+            sheet: n.sheet,
+            drawing: n.drawing,
+            lines: n.lines,
+            struck: n.struck,
+        })
+        .collect()
 }
 
 /// The world as one player sees it (protocol §5): discovered places only; a road whose ends
