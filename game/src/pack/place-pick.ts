@@ -56,6 +56,12 @@ export interface PickFacts {
   flags: readonly string[];
   /** The handles of the creatures in the loaded scene: the engine has dropped the dead. */
   present: readonly string[];
+  /**
+   * The world's people the run has there, by person id, alive: those who live in the place the
+   * scene lies in (`npcs.json` `place`) and the open card's cast. A resident stands in no scene
+   * file, and the table places them only once the Narrator names them, after the opening.
+   */
+  people?: readonly string[];
 }
 
 /**
@@ -95,19 +101,27 @@ export function planAt<P extends { plan_art?: { light: string; dark?: string }; 
  * session flag or a deed (an encounter's `on_end.remember`, such as `snitt_yielded`, is a deed, not
  * a flag): one the campaign's world remembers, or one this session wrote (`deeds`, from its
  * `deed_remembered` events: a site session, the one-shot Mill, has no world in `get_state`); the
- * creatures in the scene; day or night from the clock.
+ * creatures in the scene; the world's people who live in the place the scene lies in (`placeIn`)
+ * and the open card's cast, alive; day or night from the clock.
  */
-export function factsOf(state: Extract<State, { view: "dm" }> | undefined, deeds: Iterable<string> = []): PickFacts {
+export function factsOf(state: Extract<State, { view: "dm" }> | undefined, deeds: Iterable<string> = [], placeIn?: string): PickFacts {
+  const npcs = state?.world?.npcs ?? [];
+  const alive = new Set(npcs.filter((n) => n.alive).map((n) => n.id));
+  const residents = placeIn ? npcs.filter((n) => n.alive && n.place === placeIn).map((n) => n.id) : [];
+  const cast = (state?.world?.card?.cast ?? []).filter((id) => alive.has(id));
+  const people = [...new Set([...residents, ...cast])];
   return {
     daylight: daylightOf(state?.world?.clock.watch),
     flags: [...new Set([...(state?.flags ?? []), ...(state?.world?.deeds ?? []).map((d) => d.deed), ...deeds])],
     present: state?.creatures.map((c) => c.handle) ?? [],
+    ...(people.length > 0 ? { people } : {}),
   };
 }
 
 /** The first picture that fits, or none. */
 export function pickPicture(scene: ScenePictures, facts: PickFacts): PlacePicture | undefined {
-  const here = new Set(facts.present.flatMap((handle) => (scene.people[handle] ? [scene.people[handle]] : [])));
+  // A world person placed in the scene stands under their own id as handle; a pack's person by the scene file's `npc`.
+  const here = new Set([...facts.present.map((handle) => scene.people[handle] ?? handle), ...(facts.people ?? [])]);
   return scene.pictures.find(
     (p) => (p.time === "any" || p.time === facts.daylight) && (!p.when || facts.flags.includes(p.when)) && p.people.every((who) => here.has(who)),
   );

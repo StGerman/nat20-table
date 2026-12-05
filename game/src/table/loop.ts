@@ -786,7 +786,7 @@ export class TableLoop {
     const state = r.result?.cmd === "get_state" && r.result.state.view === "dm" ? r.result.state : undefined;
     // The deeds this session wrote, from its own cursor on the log: a site session's are in no world view.
     for (const e of await this.table.engine.newEvents("dm", "place-deeds")) if (e.kind === "deed_remembered") this.deedsWritten.add(e.deed);
-    const facts = factsOf(state, this.deedsWritten);
+    const facts = factsOf(state, this.deedsWritten, scene.in);
     const picture = pickPicture(scene, facts);
     const plan = plansFor(scene, facts.daylight);
     this.placeShown.set(sceneId, {

@@ -55,6 +55,13 @@ Written 2026-11-28 from design §15 after Stas answered §16, in PR order. Rows 
 7. AGT-164 the loop, the Narrator's prompt and tools, the judge's `settled_in_narration` (PR 5), on ENG-52, AGT-149 and AGT-159
 8. AGT-165 the runs: rows 9 and 10, then the exit pair, last
 
+Added 2026-12-05 from `docs/design/characters-design.md` §6.9 step 3 (decision 0116, table #617), after Stas's three inputs (10:30Z) and q9 (10:40Z):
+
+- MAP-50 quests and the world as the pack: `worlds/wend/quests/<id>.md`, `world.json`, each scene in `worlds/wend/scenes/` as it converts, the Wend packs leave `scenarios/`; on MAP-41 to MAP-44, MAP-47 and MAP-48, before or after AGT-165, not on the exit's path. 38 to 54 USD, Stas's review 0.75 to 1.0 h.
+- MAP-43 also turns the deck's 47 companion notes into stances: plus 3 to 5 USD and 0.1 to 0.2 h of Stas's review.
+
+The milestone's build grows by 41 to 59 USD and Stas's review by 0.85 to 1.2 h; no run is added.
+
 # Status
 
 open, no number. Opened 2026-11-28 on Stas's decision (design header) and his answers to §16. Order (Yan, design §15, §17): Sign in with ChatGPT ‖ registries ‖ MAP-41 to ENG-52 now → AGT-164 and the exit after AGT-149 and AGT-159 → M20 for scenes, if taken → «Камень A» rewritten as drawn scenes → Arachas plus glue → the Mill plus glue. Cost in `docs/roadmap.md`.
