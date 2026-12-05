@@ -20,6 +20,7 @@ pub mod deck;
 pub mod dice;
 pub mod escort;
 pub mod map;
+pub mod margin;
 pub mod npcs;
 pub mod plan;
 pub mod travel;
@@ -38,6 +39,7 @@ pub use deck::{
 pub use dice::{ListDice, WorldDice};
 pub use escort::{EscortState, EscortTerms, SKILLED_WAGE_CP, Wage};
 pub use map::{Edge, Generate, MapError, Place, Position, Road, Terrain, WorldMap};
+pub use margin::{Hand, MarginError, MarginFile, MarginNote, NoteShown, Sheet};
 pub use npcs::{
     Attitude, NpcCarries, NpcCoins, NpcDef, NpcFile, NpcItem, NpcLeft, NpcState, PeopleDef,
     Remembers,

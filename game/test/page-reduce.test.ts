@@ -373,7 +373,7 @@ test("a new place opens the story with its picture, above the narration that tol
   const green = story("green.seat-wire.jsonl");
   const plates = green.filter((line) => line.beat === "plate");
   // The green, then the road: the fight on the road is the same place and opens nothing.
-  assert.deepEqual(plates.map((line) => [line.text, line.title]), [["Луг в Вендфорде", "the_silent_mill/green.jpg"], ["Дорога к мельнице", "the_silent_mill/mill-road.jpg"]]);
+  assert.deepEqual(plates.map((line) => [line.text, line.title]), [["Луг в Вендфорде", "wend/green.jpg"], ["Дорога к мельнице", "wend/mill_road"]]);
   // The seat names the place after its opening is told: the picture stands over those words, and the run opens with it.
   assert.equal(green[0].beat, "plate");
   for (const plate of plates) assert.equal(green[green.indexOf(plate) + 1].beat, "narration");
@@ -394,5 +394,5 @@ test("a place reached by an answer that leaves no row opens under the words of t
   }
   assert.equal(v.story.some((line) => line.beat === "words"), false);
   const beats = v.story.map((line) => (line.beat === "plate" ? line.title : line.beat));
-  assert.deepEqual(beats.slice(0, 4), ["the_silent_mill/green.jpg", "narration", "the_silent_mill/mill-road.jpg", "narration"]);
+  assert.deepEqual(beats.slice(0, 4), ["wend/green.jpg", "narration", "wend/mill_road", "narration"]);
 });

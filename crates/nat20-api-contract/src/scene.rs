@@ -277,7 +277,9 @@ pub enum EndWhen {
     /// the `surrendered` event. The encounter must declare a surrender condition, and each
     /// handle must be one of its `creatures`.
     Surrender {
-        /// The creatures whose surrender counts.
+        /// The creatures whose surrender counts. A scene file must name at least one; in a
+        /// `start_fight`, none means any surrender counts (API-65).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         yielded: Vec<Handle>,
     },
     /// `combat_over` names the party as the winner, for any reason.

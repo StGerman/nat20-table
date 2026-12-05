@@ -14,7 +14,9 @@ import { mapLinesRu, sheetRu, stateRu } from "./seat-views.ts";
 import { isFallen, lifts, liftsOn, turnOutcome, type Lift, type LiftChance } from "./fallen.ts";
 import { handAnswer, handOff, namedIn, speakingOrder, type Address, type Hand, type HandedOff } from "./floor.ts";
 import { doerAfter, mayReact, triggerIn, type TriggerKind } from "./reactions.ts";
-import { cardData, positionsOf, roadData, sheetData, unavailableOf, usesOf, type SeatPlace, type SeatUnavailable, type SeatUse } from "./seat-data.ts";
+import { cardData, positionsOf, roadData, sheetData, unavailableOf, usesOf, type SeatMap, type SeatPlace, type SeatUnavailable, type SeatUse } from "./seat-data.ts";
+import { factsOf, pickPicture, planAt, plansFor, type ScenePictures } from "../pack/place-pick.ts";
+import { sameMap, seatMapOf, type MapSource } from "./seat-map.ts";
 import { situationOf } from "./situation.ts";
 import type { TableState } from "./state.ts";
 import type { Person } from "../ui/people.ts";
@@ -53,8 +55,10 @@ export interface LoopOptions {
   statBlocks?: readonly StatBlockEntry[];
   /** The run's language (decision 0067): the words the table itself shows the human's seat. Default `en`. */
   language?: Language;
-  /** Each scene's place as a window shows it (CON-26), by scene id: sent with the human's `situation`. None by default. */
-  places?: ReadonlyMap<string, SeatPlace>;
+  /** Each scene's place record and its pictures, by scene id (CON-26, AGT-159): told with the human's `situation` once the scene opens, its picture picked then. None by default. */
+  pictures?: ReadonlyMap<string, ScenePictures>;
+  /** The world's baked party map (MAP-40): sent to the human's seat with its situation. None by default. */
+  map?: MapSource;
   /** Loop steps before the run is stopped: a safety net for scripted runs. Default 5000. */
   maxSteps?: number;
   /**
@@ -351,7 +355,16 @@ export class TableLoop {
   private readonly onScene: (sceneId: string, played: readonly string[]) => SceneChoice;
   private readonly maxSteps: number;
   private readonly situation: boolean;
-  private readonly places: ReadonlyMap<string, SeatPlace> | undefined;
+  private readonly pictures: ReadonlyMap<string, ScenePictures> | undefined;
+  private readonly mapSource: MapSource | undefined;
+  /** The map last sent to the human's seat, and what it was built at (MAP-40). */
+  private mapSent: { map: SeatMap; key: string; known: string[]; here?: string } | undefined;
+  /** Each deed this session wrote, at the seq of its `deed_remembered` event (MAP-40: told once narrated past). */
+  private readonly deedSeqs = new Map<string, number>();
+  /** Each opened scene's place with its record and the picture picked (AGT-159): one object, so the seat's place stays the same one. */
+  private readonly placeShown = new Map<string, SeatPlace>();
+  /** The deeds this session wrote so far (`deed_remembered`), for the picture pick (AGT-159). */
+  private readonly deedsWritten = new Set<string>();
   /** The model wakes in flight, oldest first, for the seat's loading indicator. */
   private readonly waitingOn: string[] = [];
   private readonly scenes: string[] = [];
@@ -476,7 +489,8 @@ export class TableLoop {
     this.onScene = options.onScene ?? (() => "continue");
     this.maxSteps = options.maxSteps ?? 5000;
     this.situation = options.situation ?? false;
-    this.places = options.places;
+    this.pictures = options.pictures;
+    this.mapSource = options.map;
     this.stallRounds = options.stallRounds ?? 0;
     this.onProgress = options.onProgress ?? (() => undefined);
     this.usage = options.usage;
@@ -738,6 +752,7 @@ export class TableLoop {
     this.onProgress({ kind: "scene_start", scene: sceneId });
     // A pay that came in while the scene was held is told on its own too (ENG-35, AGT-86).
     const payLater = payNext || Boolean(this.settledLater);
+    const shows = await this.pickPlace(sceneId);
     // The opening continues from the DM's last words on the way here (M10 P1), not from scratch.
     const last = first ? undefined : this.dmTools.lastLine;
     // Read once: a scene loaded with no line on the way must not carry an older scene's words.
@@ -752,10 +767,39 @@ export class TableLoop {
           ]
         : []),
       `Scene ${sceneId} is loaded. Open it for the table: what the characters see and hear as they arrive.`,
+      ...(shows ? [`The table shows the human a picture of this place as you open it. It shows, as fact: "${shows}" Your opening must agree with it.`] : []),
       ...(payLater ? ["The merchant pays the Blades next, and you narrate that on its own: open the arrival here without the pay, the purse or any coin."] : []),
     );
     this.arrivalOpened = payLater;
     await this.settle();
+  }
+
+  /**
+   * Picks the opened scene's picture from its place record (AGT-159, registries design §5.1) and
+   * keeps it for the seat; the picture's `shows` line, for the Narrator's brief. The seat hears of
+   * the place only once its opening is told, never while a road card holds it.
+   */
+  private async pickPlace(sceneId: string): Promise<string | undefined> {
+    const scene = this.pictures?.get(sceneId);
+    if (!scene) return undefined;
+    const r = await this.table.engine.request("dm", { cmd: "get_state" });
+    const state = r.result?.cmd === "get_state" && r.result.state.view === "dm" ? r.result.state : undefined;
+    // The deeds this session wrote, from its own cursor on the log: a site session's are in no world view.
+    for (const e of await this.table.engine.newEvents("dm", "place-deeds")) if (e.kind === "deed_remembered") this.deedsWritten.add(e.deed);
+    const facts = factsOf(state, this.deedsWritten, scene.in);
+    const picture = pickPicture(scene, facts);
+    const plan = plansFor(scene, facts.daylight);
+    this.placeShown.set(sceneId, {
+      name: scene.name,
+      plate: picture ? picture.art.replace(/^places\//, "") : `${scene.world}/${scene.id}`,
+      plan: `${scene.world}/${scene.id}`,
+      id: scene.id,
+      look: scene.look,
+      ...(picture ? { picture: { art: picture.art, focus: picture.focus, shows: picture.shows } } : {}),
+      ...(plan ? { plan_art: plan.art, plan_frame_ft: plan.frame_ft } : {}),
+    });
+    if (picture) this.table.log("system", `picture ${picture.art} for ${sceneId}`);
+    return picture?.shows;
   }
 
   /** The combat rounds fought in a scene so far. */
@@ -1526,6 +1570,13 @@ export class TableLoop {
         outcome = await send(this.table, human, { cmd: "level_up", actor: human }, () => "the new level starts");
         if (outcome.ok) this.levelChoice = (outcome.data as { choice?: LevelUpChoice | null } | undefined)?.choice ?? undefined;
         break;
+      case "accept_surrender":
+        this.table.surrender = undefined;
+        this.table.log("system", `${human} accepts the surrender of ${act.handles.join(", ")}`, human);
+        // The human's own decision: a Narrator wake that spent its retries must not stop it.
+        this.table.resetRetries("dm");
+        outcome = await send(this.table, "dm", { cmd: "end_combat", reason: "surrender" }, () => "the fight ended (surrender)");
+        break;
     }
     // The human sees their own action's lines at once. What follows their turn (the monsters'
     // turns, a fight's end) waits for the DM to narrate the turn first.
@@ -1754,6 +1805,8 @@ export class TableLoop {
         return;
       }
       await this.table.flush();
+      // An AI's blow may have left one foe of a kind since the human's last listing: name it as it stands now.
+      this.seeStanding(await this.humanState());
       const choices: Choice[] = [
         { number: 1, label: this.words.acceptSurrender(this.table.names.list(handles)) },
         { number: 2, label: this.words.fightOn },
@@ -1769,6 +1822,7 @@ export class TableLoop {
           return;
         }
         this.table.log("system", `${human} accepts the surrender of ${handles.join(", ")}`, human);
+        this.table.resetRetries("dm");
         const outcome = await send(this.table, "dm", { cmd: "end_combat", reason: "surrender" }, () => "the fight ended (surrender)");
         if (!outcome.ok) await this.humanRejected(outcome);
         return;
@@ -2417,7 +2471,8 @@ export class TableLoop {
     // The data a window draws its lenses from (AGT-140), from the same player-view state.
     const player = seen?.view === "player" ? seen : undefined;
     const down = player && player.me.life_state !== "conscious" ? await this.humanSheet() : undefined;
-    const place = this.places?.get(this.scenes.at(-1) ?? "");
+    const scene = this.scenes.at(-1) ?? "";
+    const place = this.placeNow(scene, player);
     this.table.show({
       kind: "situation",
       ...(situation ? { situation } : {}),
@@ -2425,11 +2480,66 @@ export class TableLoop {
       ...(player?.world ? { road: roadData(player.world, this.table.names) } : {}),
       ...(down ? { death_saves: down.death_saves } : {}),
       ...(place ? { place } : {}),
+      ...(await this.mapChanged(player, scene)),
     });
+  }
+
+  /**
+   * The party's map for the human's seat (MAP-40, design §5.2), when it differs from the one last
+   * sent: built at the table's told-through mark (`narratedTo`), so a company line waits for the
+   * narration that tells its deed. A deed remembered before this session counts as told.
+   */
+  private async mapChanged(player: Extract<State, { view: "player" }> | undefined, scene: string): Promise<{ map?: SeatMap }> {
+    if (!this.mapSource || !player) return {};
+    const told = this.table.narratedToHuman;
+    const at = player.world?.at;
+    // A scene held behind a road card is not reached yet (AGT-100): the mark stays where the last
+    // opening left it, and the place the party arrived at waits for its own opening.
+    const held = this.openLater?.sceneId === scene;
+    const arriving = held ? [this.pictures?.get(scene)?.in, at?.kind === "at" ? at.place : undefined] : [];
+    const before = new Set(this.mapSent?.known ?? []);
+    const known = new Set<string>(
+      [...(player.world?.places.map((p) => p.id) ?? []), ...[...this.placeShown.keys()].flatMap((s) => this.pictures?.get(s)?.in ?? [])].filter((p) => before.has(p) || !arriving.includes(p)),
+    );
+    const here = held ? this.mapSent?.here : (this.pictures?.get(scene)?.in ?? (at?.kind === "at" ? at.place : undefined));
+    const key = `${told}|${[...known].sort().join(",")}|${here ?? ""}`;
+    if (this.mapSent?.key === key) return {};
+    const r = await this.table.engine.request("dm", { cmd: "get_state" });
+    const notes = r.result?.cmd === "get_state" && r.result.state.view === "dm" ? (r.result.state.notes ?? []) : [];
+    for (const e of await this.table.engine.newEvents("dm", "map-deeds")) if (e.kind === "deed_remembered" && !this.deedSeqs.has(e.deed)) this.deedSeqs.set(e.deed, e.seq);
+    const map = seatMapOf(
+      { source: this.mapSource, language: this.table.names.language, notes, told: (deed) => (this.deedSeqs.get(deed) ?? -1) <= told, known, ...(here ? { here } : {}) },
+      this.mapSent?.map,
+    );
+    const changed = !sameMap(this.mapSent?.map, map);
+    this.mapSent = { map, key, known: [...known], ...(here ? { here } : {}) };
+    return changed ? { map } : {};
+  }
+
+  /**
+   * The scene's place as the seat sees it now: its painted plan follows the clock, so a watch
+   * passed in the same scene (evening to night) swaps the day plan for the night one (MAP-39).
+   * The picture stays the one picked as the scene opened.
+   */
+  private placeNow(scene: string, player: Extract<State, { view: "player" }> | undefined): SeatPlace | undefined {
+    // A scene held behind a road card shows no place yet, not even its last visit's (AGT-100).
+    if (this.openLater?.sceneId === scene) return undefined;
+    const place = this.placeShown.get(scene);
+    const pictures = this.pictures?.get(scene);
+    const watch = player?.world?.clock.watch;
+    if (!place || !pictures || !watch) return place;
+    const now = planAt(place, pictures, watch);
+    this.placeShown.set(scene, now);
+    return now;
   }
 
   /** The unavailable options and uses left of the human's last listing, shown with the turn's options (AGT-140). */
   private listData: { unavailable?: SeatUnavailable[]; uses?: SeatUse[] } = {};
+
+  /** A foe alone of its kind is named without its number from here on (Stas, 2026-12-05). */
+  private seeStanding(state: State | undefined): void {
+    if (state?.view === "player") this.table.names.seeing(state.others.filter((c) => c.health !== "down").map((c) => c.handle));
+  }
 
   private async humanState(): Promise<State | undefined> {
     const r = this.table.observe(await this.table.engine.request(this.human, { cmd: "get_state" }));
@@ -2448,6 +2558,7 @@ export class TableLoop {
       return;
     }
     this.lastOptions = listed.result as LegalActionsResult;
+    this.seeStanding(state);
     // At full Hit Points on the road (their own sheet) healing has no use (AGT-114).
     const rested = !combat && state?.view === "player" && state.me.hp >= state.me.hp_max;
     this.top = this.shown = buildChoices(this.lastOptions, combat ? state : undefined, combat, this.talk, rested);
@@ -2462,6 +2573,17 @@ export class TableLoop {
     // level when it says one is due (AGT-80): a saved party can reach it in any pack.
     const read = this.table.observe(await this.table.engine.request(human, { cmd: "get_sheet", actor: human }));
     const sheet = read.result?.cmd === "get_sheet" ? read.result.sheet : undefined;
+    // Foes ready to give up (the engine's surrender condition holds) are the human's to spare, as a
+    // move of the turn (AGT-30): with a human at the table the Narrator always offers it, so the line
+    // says nothing the story is not about to say, and no longer waits on the Narrator's offer_surrender.
+    if (combat) {
+      const handles = await this.surrendering();
+      if (handles.length > 0) {
+        const spare: Choice = { number: 0, label: this.words.acceptSurrender(this.table.names.list(handles)), act: { kind: "accept_surrender", handles }, about: { id: "accept_surrender" } };
+        // First on the list: it ends the fight, so it comes before any blow.
+        this.top = this.shown = [spare, ...this.top].map((c, i) => ({ ...c, number: i + 1 }));
+      }
+    }
     if (!combat && sheet?.xp?.can_level_up) {
       this.top = this.shown = [...this.top, { number: this.top.length + 1, label: this.words.levelUpLine((sheet.level ?? 0) + 1), act: { kind: "level_up" }, about: { id: "level_up" } }];
     }
@@ -2470,6 +2592,14 @@ export class TableLoop {
     if (state) await this.showSituation(state, this.lastOptions);
     const budget = this.lastOptions.budget ?? undefined;
     this.table.show({ kind: "options", lines: choiceLines(this.top), choices: this.top, ...(budget ? { budget } : {}), ...this.listData });
+  }
+
+  /** The creatures the running fight's surrender would spare now, from the DM view; none while it is not available. */
+  private async surrendering(): Promise<Handle[]> {
+    const r = await this.table.engine.request("dm", { cmd: "get_state" });
+    const state = r.result?.cmd === "get_state" && r.result.state.view === "dm" ? r.result.state : undefined;
+    const running = state?.encounters.find((e) => e.running && e.surrender_available);
+    return running?.surrendering ?? [];
   }
 
   // --- Waking agents -------------------------------------------------------------------------------

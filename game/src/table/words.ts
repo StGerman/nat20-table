@@ -205,7 +205,7 @@ export const SEAT_WORDS: Record<Language, SeatWords> = {
     noSuchReaction: "No such reaction",
     noSuchReactionText: (number, count) => `There is no reaction ${number}. Answer y or n, or ${count <= 2 ? Array.from({ length: count }, (_, i) => i + 1).join(" or ") : `1 to ${count}`}.`,
     surrender: "Surrender",
-    acceptSurrender: (names) => `Accept the surrender of ${names}`,
+    acceptSurrender: (names) => `Spare ${names}`,
     fightOn: "Fight on",
     surrenderHint: "Pick 1 or 2, or say what you do.",
     theNight: "The night",
@@ -224,7 +224,8 @@ export const SEAT_WORDS: Record<Language, SeatWords> = {
     usage: "Usage",
     suggestOn: "Suggestions on: three moves out of a fight.",
     suggestOff: "Suggestions off. /suggest turns them on again.",
-    ended: (reason) => reason,
+    // A run cut to a few scenes names the next scene's id: the seat gets plain words instead.
+    ended: (reason) => (/stops before/.test(reason) ? "this is where the game ends; everything you played is saved" : reason),
   },
   ru: {
     ownMoveLine: "Или что-то своё: скажите своими словами.",
@@ -292,7 +293,7 @@ export const SEAT_WORDS: Record<Language, SeatWords> = {
     noSuchReaction: "Такого ответа нет",
     noSuchReactionText: (number, count) => `Ответа ${number} нет. Скажите «да» или «нет» или выберите ${count <= 2 ? Array.from({ length: count }, (_, i) => i + 1).join(" или ") : `от 1 до ${count}`}.`,
     surrender: "Сдача",
-    acceptSurrender: (names) => `Принять сдачу: ${names}`,
+    acceptSurrender: (names) => `Пощадить: ${names}`,
     fightOn: "Биться дальше",
     surrenderHint: "Выберите 1 или 2 или скажите, что делаете.",
     theNight: "Ночь",
@@ -322,8 +323,11 @@ function endedRu(reason: string, stop: StopKind | undefined): string {
       return "вышло время игры";
     case "stalled":
       return "история перестала двигаться";
-    case "usage_limit":
-      return "кончился лимит подписки";
+    case "usage_limit": {
+      // The reset time, when ChatGPT gave one (AGT-169), in this Mac's own clock.
+      const at = /resets at (\d{4}-\d\d-\d\dT[\d:.]+Z)/.exec(reason)?.[1];
+      return at ? `кончился лимит подписки; он сбросится в ${new Date(at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : "кончился лимит подписки";
+    }
     case "login":
       return "нужно снова войти в учётную запись";
     case "offline":
@@ -336,7 +340,7 @@ function endedRu(reason: string, stop: StopKind | undefined): string {
       if (/escort contract is done/.test(reason)) return "подряд выполнен, обоз дошёл";
       if (/adventure is over/.test(reason)) return "история подошла к концу";
       if (/day limit/.test(reason)) return "последний день игры прошёл";
-      if (/stops before/.test(reason)) return "игра кончается перед следующей сценой";
+      if (/stops before/.test(reason)) return "на этом игра кончается; всё сыгранное сохранено";
       return "игра окончена";
   }
 }
@@ -366,6 +370,7 @@ const REFUSED_RU: Record<RejectReason, string> = {
   not_fallen: "Он не упал: так нельзя.",
   nothing_carried: "У него ничего нет.",
   no_room: "Места не хватит.",
+  person_dead: "Этого человека уже нет в живых.",
   not_driver: "Обоз ведёте не вы.",
   no_road: "Отсюда туда нет дороги.",
   pace_too_fast: "Так быстро по этой дороге не пройти.",
