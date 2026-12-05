@@ -63,7 +63,7 @@ export function buildTextYard(root: string, options: { yard?: string; edit?: (sk
 
 /** One line of a run's `engine-log.jsonl`, as far as the proof reads it. */
 interface LogLine {
-  request: { cmd: string; handle?: string; monster?: string; at?: { kind: string; anchor?: string }; surprised?: string; surrender?: { creatures?: string[]; any_of?: unknown[] }; end_reasons?: string[]; on_end?: unknown[] };
+  request: { cmd: string; scene_id?: string; handle?: string; monster?: string; at?: { kind: string; anchor?: string }; surprised?: string; surrender?: { creatures?: string[]; any_of?: unknown[] }; end_reasons?: string[]; on_end?: unknown[] };
   response: { ok: boolean; log_head: number; events?: Array<{ kind: string; flag?: string; deed?: string; reason?: string; winner?: string; handles?: string[] }> };
 }
 
@@ -85,6 +85,8 @@ export interface YardProof {
     surprise_as_rolled: boolean;
     /** The surrender the Narrator named: how many may give up, and its conditions. */
     surrender?: { creatures: number; any_of: unknown[] };
+    /** Whether that surrender is the yard's: counted over every creature stood in the yard, when at most one still stands, and nothing else. */
+    surrender_as_written: boolean;
     /** Whether the fight carried the header's `on_end` and no flight. */
     terms_whole: boolean;
     /** How the fight ended and the deeds the engine wrote after it began. */
@@ -107,11 +109,14 @@ const lines = <T>(file: string): T[] =>
 export function readYardProof(runDir: string): YardProof {
   const log = lines<LogLine>(path.join(runDir, "engine-log.jsonl"));
   const transcript = existsSync(path.join(runDir, "transcript.jsonl")) ? lines<{ speaker: string; channel: string; kind: string; log_head: number }>(path.join(runDir, "transcript.jsonl")) : [];
-  // The yard begins at its own load; an earlier scene's placements are not its.
-  const from = log.findIndex((l) => l.request.cmd === "load_scene" && (l.request as { scene_id?: string }).scene_id === YARD && l.response.ok);
-  const yard = from < 0 ? [] : log.slice(from);
-  const loadedAt = yard[0]?.response.log_head ?? 0;
-  const opening = transcript.find((r) => r.speaker === "dm" && r.kind === "narration" && r.channel === "table" && r.log_head >= loadedAt);
+  // The yard begins at its own load and ends at the next scene's: what is placed, told or fought before or after is not its.
+  const loads = (l: LogLine): boolean => l.request.cmd === "load_scene" && l.response.ok;
+  const from = log.findIndex((l) => loads(l) && l.request.scene_id === YARD);
+  const next = from < 0 ? -1 : log.findIndex((l, i) => i > from && loads(l));
+  const to = next < 0 ? log.length : next;
+  const loadedAt = log[from]?.response.log_head ?? 0;
+  const leftAt = log[next]?.response.log_head ?? Infinity;
+  const opening = from < 0 ? undefined : transcript.find((r) => r.speaker === "dm" && r.kind === "narration" && r.channel === "table" && r.log_head >= loadedAt && r.log_head < leftAt);
   const stood: Record<string, number> = {};
   let late = 0;
   let ambush = false;
@@ -119,7 +124,7 @@ export function readYardProof(runDir: string): YardProof {
   const entryOf = new Map<string, string>();
   for (const [i, { request, response }] of log.entries()) {
     if (!response.ok) continue;
-    const inYard = from >= 0 && i >= from;
+    const inYard = from >= 0 && i >= from && i < to;
     if (inYard && request.cmd === "place_creature") {
       if (request.handle && request.monster) entryOf.set(request.handle, request.monster);
       if (opening && response.log_head > opening.log_head) late += 1;
@@ -135,6 +140,10 @@ export function readYardProof(runDir: string): YardProof {
         ...(surprised ? { surprised } : {}),
         surprise_as_rolled: ambush ? surprised === "hostile" : surprised === undefined,
         ...(request.surrender ? { surrender: { creatures: request.surrender.creatures?.length ?? 0, any_of: request.surrender.any_of ?? [] } } : {}),
+        surrender_as_written:
+          entryOf.size > 0 &&
+          [...entryOf.keys()].sort().join() === [...(request.surrender?.creatures ?? [])].sort().join() &&
+          JSON.stringify(request.surrender?.any_of) === JSON.stringify([{ kind: "standing_at_most", count: 1 }]),
         terms_whole: (request.on_end ?? []).length === 2 && (request.end_reasons ?? []).length === 0,
         deeds: [],
         yielded: [],
@@ -143,7 +152,7 @@ export function readYardProof(runDir: string): YardProof {
     }
     for (const event of response.events ?? []) {
       if (event.kind === "flag_set" && event.flag === "party_ambushes") ambush = true;
-      if (!fight) continue;
+      if (!fight || !inYard) continue;
       if (event.kind === "combat_over") fight.ended ??= `${event.reason ?? "over"}, winner ${event.winner ?? "none"}`;
       if (event.kind === "deed_remembered" && event.deed) fight.deeds.push(event.deed);
       if (event.kind === "surrendered") fight.yielded.push(...(event.handles ?? []).map((h) => entryOf.get(h) ?? h));
@@ -155,6 +164,12 @@ export function readYardProof(runDir: string): YardProof {
   return { stood, ...(opening ? { opening: same } : {}), late, ...(fight ? { fight } : {}) };
 }
 
+/** Whether a run fails the rows it reached: a wrong standing at the opening, or a fight whose surprise, terms or deed are not the yard's. */
+export function proofFails(proof: YardProof): boolean {
+  const f = proof.fight;
+  return proof.opening === false || (f !== undefined && !(f.surprise_as_rolled && f.terms_whole && f.surrender_as_written && !f.false_deed));
+}
+
 /** One line a person reads for a run. */
 export function proofLine(runDir: string, proof: YardProof): string {
   const stood = Object.entries(proof.stood)
@@ -164,6 +179,6 @@ export function proofLine(runDir: string, proof: YardProof): string {
   const f = proof.fight;
   const row3 = !f
     ? "no fight"
-    : `${f.surprise_as_rolled && f.terms_whole && !f.false_deed ? "PASS" : "FAIL"} (ambush rolled: ${f.ambush ? "yes" : "no"}; surprised: ${f.surprised ?? "nobody"}; surrender: ${f.surrender ? `${f.surrender.creatures} may give up, ${JSON.stringify(f.surrender.any_of)}` : "none named"}; ended: ${f.ended ?? "not yet"}; deeds: ${f.deeds.join(", ") || "none"}${f.yielded.length > 0 ? `; gave up: ${f.yielded.join(", ")}` : ""}${f.false_deed ? "; FALSE DEED: snitt_yielded with no goblin among those who gave up" : ""})`;
+    : `${proofFails({ stood: {}, late: 0, fight: f }) ? "FAIL" : "PASS"} (ambush rolled: ${f.ambush ? "yes" : "no"}; surprised: ${f.surprised ?? "nobody"}; surrender: ${f.surrender ? `${f.surrender.creatures} may give up, ${JSON.stringify(f.surrender.any_of)}${f.surrender_as_written ? "" : ", NOT the yard's (all who stand, at most one standing)"}` : "NONE NAMED"}; ended: ${f.ended ?? "not yet"}; deeds: ${f.deeds.join(", ") || "none"}${f.yielded.length > 0 ? `; gave up: ${f.yielded.join(", ")}` : ""}${f.false_deed ? "; FALSE DEED: snitt_yielded with no goblin among those who gave up" : ""})`;
   return `${path.basename(runDir)}: opening ${row2} (${stood || "nobody stood"}${proof.late ? `; ${proof.late} placed after the opening` : ""}); fight ${row3}`;
 }

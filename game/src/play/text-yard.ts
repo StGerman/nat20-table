@@ -8,7 +8,7 @@
 import path from "node:path";
 import { REPO } from "../paths.ts";
 import { npmCommand, playRun } from "./driver.ts";
-import { buildTextYard, proofLine, readYardProof } from "./text-yard-proof.ts";
+import { buildTextYard, proofFails, proofLine, readYardProof } from "./text-yard-proof.ts";
 
 const args = process.argv.slice(2);
 if (args[0] === "read") {
@@ -16,7 +16,7 @@ if (args[0] === "read") {
   for (const dir of args.slice(1)) {
     const proof = readYardProof(path.resolve(dir));
     console.log(proofLine(dir, proof));
-    failed ||= proof.opening === false || (proof.fight !== undefined && !(proof.fight.surprise_as_rolled && proof.fight.terms_whole && !proof.fight.false_deed));
+    failed ||= proofFails(proof);
   }
   process.exit(failed ? 1 : 0);
 }

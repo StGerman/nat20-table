@@ -13,7 +13,7 @@ import { checkPack } from "../src/pack/check.ts";
 import { readPack } from "../src/pack/read.ts";
 import { parseTextScene, textSceneTerms } from "../src/pack/text-scene.ts";
 import { ModelDm } from "../src/agents/dm.ts";
-import { buildTextYard, readYardProof } from "../src/play/text-yard-proof.ts";
+import { buildTextYard, proofFails, readYardProof } from "../src/play/text-yard-proof.ts";
 import { DmTools } from "../src/table/tools.ts";
 import { testTable } from "./helpers.ts";
 
@@ -294,7 +294,9 @@ test("a run of the text yard is read for who stood before the opening and the fi
     assert.equal(fight.ok, true, fight.text);
     const read = readYardProof(t.runDir);
     assert.equal(read.late, 1);
-    assert.deepEqual(read.fight, { ambush: false, surprise_as_rolled: true, surrender: { creatures: 4, any_of: [{ kind: "standing_at_most", count: 1 }] }, terms_whole: true, deeds: [], yielded: [], false_deed: false });
+    // A surrender counted over the goblins alone is not the yard's: the last goblin could give up with wolves still biting.
+    assert.deepEqual(read.fight, { ambush: false, surprise_as_rolled: true, surrender: { creatures: 4, any_of: [{ kind: "standing_at_most", count: 1 }] }, surrender_as_written: false, terms_whole: true, deeds: [], yielded: [], false_deed: false });
+    assert.equal(proofFails(read), true);
   } finally {
     close();
   }
@@ -309,6 +311,14 @@ test("the yard as the Narrator should stand it passes the reader's opening row",
     assert.equal(readYardProof(t.runDir).opening, undefined, "no opening told yet");
     assert.equal((await dm.narrate("The mill gate stands open on a cobbled yard.")).ok, true);
     assert.equal(readYardProof(t.runDir).opening, true);
+    // The yard's own surrender, counted over all who stand, passes; a fight with none named does not.
+    const foes = ["goblin_warrior_woodpile_1", "goblin_warrior_woodpile_2", "goblin_warrior_mill_door_1", "goblin_warrior_mill_door_2", "wolf_kennel_1", "wolf_kennel_2", "wolf_kennel_3"];
+    const fight = await dm.startFight(["bren", "torva", "maren", "ilsa", ...foes], { surrender: { creatures: foes, standing_at_most: 1 } });
+    assert.equal(fight.ok, true, fight.text);
+    const read = readYardProof(t.runDir);
+    assert.equal(read.fight?.surrender_as_written, true);
+    assert.equal(proofFails(read), false);
+    assert.equal(proofFails({ ...read, fight: { ...read.fight!, surrender_as_written: false } }), true);
   } finally {
     close();
   }
@@ -318,15 +328,22 @@ test("the reader flags snitt_yielded written when only a wolf gave up", () => {
   // The header's surrender rule names nobody, so the engine writes the deed for any creature that yields.
   const run = (last: string): string => {
     const dir = mkdtempSync(path.join(tmpdir(), "text-yard-run-"));
-    const line = (request: object, events: object[] = []): string => JSON.stringify({ request, response: { ok: true, log_head: 0, events } });
+    let head = 0;
+    const line = (request: object, events: object[] = []): string => JSON.stringify({ request, response: { ok: true, log_head: ++head, events } });
     const log = [
       line({ cmd: "load_scene", scene_id: "s3_mill_yard" }),
       line({ cmd: "place_creature", handle: "g1", monster: "goblin_warrior", at: { kind: "anchor", anchor: "woodpile" } }),
       line({ cmd: "place_creature", handle: "w1", monster: "wolf", at: { kind: "anchor", anchor: "kennel" } }),
       line({ cmd: "start_fight", surrender: { creatures: ["g1", "w1"], any_of: [{ kind: "standing_at_most", count: 1 }] }, on_end: [{}, {}] }),
       line({ cmd: "end_combat" }, [{ kind: "surrendered", handles: [last] }, { kind: "combat_over", reason: "surrender", winner: "party" }, { kind: "deed_remembered", deed: "snitt_yielded" }]),
+      // The next scene's people and deeds are not the yard's.
+      line({ cmd: "load_scene", scene_id: "s4_captured_goblin" }),
+      line({ cmd: "place_creature", handle: "w2", monster: "wolf", at: { kind: "anchor", anchor: "kennel" } }),
+      line({ cmd: "end_combat" }, [{ kind: "surrendered", handles: ["w2"] }, { kind: "deed_remembered", deed: "another_scenes_deed" }]),
     ];
     writeFileSync(path.join(dir, "engine-log.jsonl"), `${log.join("\n")}\n`);
+    // The only narration at the table comes in the next scene: the yard's opening was never told.
+    writeFileSync(path.join(dir, "transcript.jsonl"), `${JSON.stringify({ speaker: "dm", channel: "table", kind: "narration", log_head: head })}\n`);
     return dir;
   };
   const wolf = run("w1");
@@ -334,6 +351,10 @@ test("the reader flags snitt_yielded written when only a wolf gave up", () => {
   try {
     assert.deepEqual([readYardProof(wolf).fight?.yielded, readYardProof(wolf).fight?.false_deed], [["wolf"], true]);
     assert.deepEqual([readYardProof(goblin).fight?.yielded, readYardProof(goblin).fight?.false_deed], [["goblin_warrior"], false]);
+    assert.deepEqual(readYardProof(goblin).stood, { "goblin_warrior at woodpile": 1, "wolf at kennel": 1 });
+    assert.deepEqual(readYardProof(goblin).fight?.deeds, ["snitt_yielded"]);
+    assert.equal(readYardProof(goblin).opening, undefined);
+    assert.equal(readYardProof(goblin).fight?.surrender_as_written, true);
   } finally {
     rmSync(wolf, { recursive: true, force: true });
     rmSync(goblin, { recursive: true, force: true });
