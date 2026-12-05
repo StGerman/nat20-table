@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { State } from "@nat20-table/engine-client";
-import { daylightOf, factsOf, pickPicture, planAt, plansFor, readScenePictures } from "../src/pack/place-pick.ts";
+import { daylightOf, factsOf, pickPicture, planAt, plansFor, readScenePictures, type ScenePictures } from "../src/pack/place-pick.ts";
 import { readSkeleton } from "../src/pack/read.ts";
 import { REPO } from "../src/paths.ts";
 
@@ -37,20 +37,22 @@ test("the Snitt storeroom both ways", () => {
 test("a picture draws only people who stand in the scene: the dead are dropped", () => {
   const green = scenes.get("s1_village_green")!;
   assert.equal(pickPicture(green, { ...day, present: ["osric_hale", "bertil_pell"] })?.art, "places/wend/green.jpg");
-  assert.equal(pickPicture(green, { ...day, present: ["bertil_pell"] }), undefined, "the reeve is dead: no picture of him standing");
+  assert.equal(pickPicture(green, { ...day, present: ["bertil_pell"] })?.art, "places/wend/wendford-day.jpg", "the reeve is dead: the empty green, never him standing");
+  assert.equal(pickPicture(green, { ...day, present: ["osric_hale"] })?.art, "places/wend/wendford-osric.jpg", "the miller absent: the reeve alone");
+  assert.equal(pickPicture(green, { ...day, daylight: "night", present: ["osric_hale", "bertil_pell"] })?.art, "places/wend/wendford-night.jpg");
   const cellar = scenes.get("s5_mill_cellar")!;
   assert.equal(pickPicture(cellar, { ...day, present: ["boss"] })?.art, "places/wend/cellar.jpg", "the boss is Gritch, by the scene's npc");
   assert.equal(pickPicture(cellar, { ...day, present: ["goblin_5"] }), undefined);
 });
 
-test("the green after: Wenna saved and both standing, else the plain green or none", () => {
+test("the green after: Wenna saved and both standing, else the plain green or the empty one", () => {
   const after = scenes.get("s6_wrap_up")!;
   const pick = (flags: string[], present: string[]) => pickPicture(after, { ...day, flags, present })?.art;
   assert.equal(pick(["wenna_saved"], ["osric_hale", "bertil_pell", "wenna_thorne"]), "places/wend/green-after.jpg");
   assert.equal(pick([], ["osric_hale", "bertil_pell", "wenna_thorne"]), "places/wend/green.jpg", "never the saved Wenna without the deed");
   assert.equal(pick(["wenna_saved"], ["osric_hale", "bertil_pell"]), "places/wend/green.jpg", "Wenna dead: the plain green");
   assert.equal(pick(["wenna_saved"], ["bertil_pell", "wenna_thorne"]), "places/wend/green-after.jpg", "the reeve dead: the green after draws only Bertil and Wenna");
-  assert.equal(pick([], ["wenna_thorne"]), undefined, "the miller dead: no picture of him standing");
+  assert.equal(pick([], ["wenna_thorne"]), "places/wend/wendford-day.jpg", "the miller dead: the empty green, never him standing");
 });
 
 test("a deed the world remembers counts as held: the Snitt storeroom after his surrender, the green after Wenna is saved", () => {
@@ -107,4 +109,31 @@ test("day and night from the watch; a run with no clock plays by day", () => {
   assert.equal(daylightOf("evening"), "day");
   assert.equal(daylightOf("night"), "night");
   assert.equal(daylightOf("small_hours"), "night");
+});
+
+test("a world person who lives in the place counts as there from the opening, and the open card's cast too; the dead never", () => {
+  // Residents stand in no scene file: the table places them only once the Narrator names them, after the picture is picked.
+  const quay: ScenePictures = {
+    id: "wendmouth_quay",
+    in: "wendmouth",
+    world: "wend",
+    name: "Saltmouth",
+    look: "",
+    pictures: [
+      { art: "places/wend/quay-brannock.jpg", time: "day", people: ["warden_brannock"], shows: "", focus: { x: 0.5, y: 0.5 } },
+      { art: "places/wend/quay-night.jpg", time: "night", people: [], shows: "", focus: { x: 0.5, y: 0.5 } },
+    ],
+    plans: [],
+    people: {},
+  };
+  const dm = (npcs: Array<{ id: string; place?: string; alive: boolean }>, cast?: string[]) =>
+    ({ view: "dm", flags: [], creatures: [], world: { clock: { watch: "morning" }, deeds: [], npcs, ...(cast ? { card: { cast } } : {}) } }) as unknown as Extract<State, { view: "dm" }>;
+  const brannock = { id: "warden_brannock", place: "wendmouth", alive: true };
+  assert.equal(pickPicture(quay, factsOf(dm([brannock]), [], "wendmouth"))?.art, "places/wend/quay-brannock.jpg");
+  assert.deepEqual(factsOf(dm([brannock, { id: "shepherd_gwyn", place: "highsteads", alive: true }]), [], "wendmouth").people, ["warden_brannock"], "only this place's residents");
+  assert.equal(pickPicture(quay, factsOf(dm([{ ...brannock, alive: false }]), [], "wendmouth")), undefined, "the warden dead: no picture of him");
+  assert.equal(pickPicture(quay, factsOf(dm([brannock]))), undefined, "a stretch of road lies in no place: no residents");
+  assert.equal(pickPicture(quay, factsOf(dm([{ id: "warden_brannock", alive: true }], ["warden_brannock", "owner"])))?.art, "places/wend/quay-brannock.jpg", "a card's cast stands there too");
+  // Once named, a world person stands in the scene under their own id.
+  assert.equal(pickPicture(quay, { daylight: "day", flags: [], present: ["warden_brannock"] })?.art, "places/wend/quay-brannock.jpg");
 });

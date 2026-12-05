@@ -74,6 +74,42 @@
             }
         }
     ],
-    "pictures": [],
+    "pictures": [
+        {
+            "file": "saltmouth-brannock.jpg",
+            "time": "day",
+            "people": [
+                "warden_brannock"
+            ],
+            "shows": "A tall, tired man with a staff and a faded red armband stands among the salt stalls and looks you over; behind him, stall boards heaped with salt, and boats lying on the bare seabed at low water.",
+            "shows_ru": "Высокий усталый человек с посохом и выцветшей красной повязкой стоит среди соляных рядов и разглядывает вас; за ним прилавки с кучами соли и лодки, лежащие на обнажённом дне в отлив.",
+            "focus": {
+                "x": 0.37,
+                "y": 0.36
+            }
+        },
+        {
+            "file": "saltmouth-day.jpg",
+            "time": "day",
+            "people": [],
+            "shows": "Salt heaped on bare stall boards under a drying net; nobody at the stalls; down the lane, inside the quay wall, boats lie on the mud at low water, a gull stands on a post, and more wheel overhead.",
+            "shows_ru": "Соль кучами на пустых прилавках под сохнущей сетью; у рядов никого; в конце переулка, за стенкой пристани, в отлив на иле лежат лодки, на столбике сидит чайка, другие кружат над головой.",
+            "focus": {
+                "x": 0.55,
+                "y": 0.35
+            }
+        },
+        {
+            "file": "saltmouth-night.jpg",
+            "time": "night",
+            "people": [],
+            "shows": "Night in a lane by the fair ground: the stalls are shut under sacking, a lantern burns on the wall, a net hangs overhead, and a cat on the boards watches you; at the end of the lane, boats on the dark water.",
+            "shows_ru": "Ночь в переулке у ярмарочного поля: ряды закрыты мешковиной, на стене горит фонарь, над головой сеть, кошка на прилавке следит за вами; в конце переулка лодки на тёмной воде.",
+            "focus": {
+                "x": 0.65,
+                "y": 0.54
+            }
+        }
+    ],
     "plans": []
 }

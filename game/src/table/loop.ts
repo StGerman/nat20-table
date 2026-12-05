@@ -786,7 +786,7 @@ export class TableLoop {
     const state = r.result?.cmd === "get_state" && r.result.state.view === "dm" ? r.result.state : undefined;
     // The deeds this session wrote, from its own cursor on the log: a site session's are in no world view.
     for (const e of await this.table.engine.newEvents("dm", "place-deeds")) if (e.kind === "deed_remembered") this.deedsWritten.add(e.deed);
-    const facts = factsOf(state, this.deedsWritten);
+    const facts = factsOf(state, this.deedsWritten, scene.in);
     const picture = pickPicture(scene, facts);
     const plan = plansFor(scene, facts.daylight);
     this.placeShown.set(sceneId, {
@@ -1570,6 +1570,13 @@ export class TableLoop {
         outcome = await send(this.table, human, { cmd: "level_up", actor: human }, () => "the new level starts");
         if (outcome.ok) this.levelChoice = (outcome.data as { choice?: LevelUpChoice | null } | undefined)?.choice ?? undefined;
         break;
+      case "accept_surrender":
+        this.table.surrender = undefined;
+        this.table.log("system", `${human} accepts the surrender of ${act.handles.join(", ")}`, human);
+        // The human's own decision: a Narrator wake that spent its retries must not stop it.
+        this.table.resetRetries("dm");
+        outcome = await send(this.table, "dm", { cmd: "end_combat", reason: "surrender" }, () => "the fight ended (surrender)");
+        break;
     }
     // The human sees their own action's lines at once. What follows their turn (the monsters'
     // turns, a fight's end) waits for the DM to narrate the turn first.
@@ -1798,6 +1805,8 @@ export class TableLoop {
         return;
       }
       await this.table.flush();
+      // An AI's blow may have left one foe of a kind since the human's last listing: name it as it stands now.
+      this.seeStanding(await this.humanState());
       const choices: Choice[] = [
         { number: 1, label: this.words.acceptSurrender(this.table.names.list(handles)) },
         { number: 2, label: this.words.fightOn },
@@ -1813,6 +1822,7 @@ export class TableLoop {
           return;
         }
         this.table.log("system", `${human} accepts the surrender of ${handles.join(", ")}`, human);
+        this.table.resetRetries("dm");
         const outcome = await send(this.table, "dm", { cmd: "end_combat", reason: "surrender" }, () => "the fight ended (surrender)");
         if (!outcome.ok) await this.humanRejected(outcome);
         return;
@@ -2526,6 +2536,11 @@ export class TableLoop {
   /** The unavailable options and uses left of the human's last listing, shown with the turn's options (AGT-140). */
   private listData: { unavailable?: SeatUnavailable[]; uses?: SeatUse[] } = {};
 
+  /** A foe alone of its kind is named without its number from here on (Stas, 2026-12-05). */
+  private seeStanding(state: State | undefined): void {
+    if (state?.view === "player") this.table.names.seeing(state.others.filter((c) => c.health !== "down").map((c) => c.handle));
+  }
+
   private async humanState(): Promise<State | undefined> {
     const r = this.table.observe(await this.table.engine.request(this.human, { cmd: "get_state" }));
     return r.result?.cmd === "get_state" ? r.result.state : undefined;
@@ -2543,6 +2558,7 @@ export class TableLoop {
       return;
     }
     this.lastOptions = listed.result as LegalActionsResult;
+    this.seeStanding(state);
     // At full Hit Points on the road (their own sheet) healing has no use (AGT-114).
     const rested = !combat && state?.view === "player" && state.me.hp >= state.me.hp_max;
     this.top = this.shown = buildChoices(this.lastOptions, combat ? state : undefined, combat, this.talk, rested);
@@ -2557,6 +2573,17 @@ export class TableLoop {
     // level when it says one is due (AGT-80): a saved party can reach it in any pack.
     const read = this.table.observe(await this.table.engine.request(human, { cmd: "get_sheet", actor: human }));
     const sheet = read.result?.cmd === "get_sheet" ? read.result.sheet : undefined;
+    // Foes ready to give up (the engine's surrender condition holds) are the human's to spare, as a
+    // move of the turn (AGT-30): with a human at the table the Narrator always offers it, so the line
+    // says nothing the story is not about to say, and no longer waits on the Narrator's offer_surrender.
+    if (combat) {
+      const handles = await this.surrendering();
+      if (handles.length > 0) {
+        const spare: Choice = { number: 0, label: this.words.acceptSurrender(this.table.names.list(handles)), act: { kind: "accept_surrender", handles }, about: { id: "accept_surrender" } };
+        // First on the list: it ends the fight, so it comes before any blow.
+        this.top = this.shown = [spare, ...this.top].map((c, i) => ({ ...c, number: i + 1 }));
+      }
+    }
     if (!combat && sheet?.xp?.can_level_up) {
       this.top = this.shown = [...this.top, { number: this.top.length + 1, label: this.words.levelUpLine((sheet.level ?? 0) + 1), act: { kind: "level_up" }, about: { id: "level_up" } }];
     }
@@ -2565,6 +2592,14 @@ export class TableLoop {
     if (state) await this.showSituation(state, this.lastOptions);
     const budget = this.lastOptions.budget ?? undefined;
     this.table.show({ kind: "options", lines: choiceLines(this.top), choices: this.top, ...(budget ? { budget } : {}), ...this.listData });
+  }
+
+  /** The creatures the running fight's surrender would spare now, from the DM view; none while it is not available. */
+  private async surrendering(): Promise<Handle[]> {
+    const r = await this.table.engine.request("dm", { cmd: "get_state" });
+    const state = r.result?.cmd === "get_state" && r.result.state.view === "dm" ? r.result.state : undefined;
+    const running = state?.encounters.find((e) => e.running && e.surrender_available);
+    return running?.surrendering ?? [];
   }
 
   // --- Waking agents -------------------------------------------------------------------------------

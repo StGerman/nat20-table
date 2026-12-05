@@ -150,9 +150,69 @@ export function readTokenFile(file: string): TokenFile {
 }
 
 /** A refused call's status and its error's code, never anything about the account. */
-async function endOf(response: Response): Promise<CallEnd> {
-  const body = (await response.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
-  return { status: response.status, ...(body.error?.code ? { code: body.error.code } : {}), ...(body.error?.message ? { message: body.error.message } : {}) };
+async function endOf(response: Response, now = Date.now()): Promise<CallEnd> {
+  const text = await response.text().catch(() => "");
+  let body: { error?: ErrorBody } = {};
+  try {
+    body = JSON.parse(text) as { error?: ErrorBody };
+  } catch {
+    // Not JSON: the status alone says what happened.
+  }
+  const resetsAt = response.status === 429 ? resetOf(body.error, response.headers, now) : undefined;
+  // What the plan's 429 really carries is not documented (AGT-169): a developer sees it whole once,
+  // on stderr, to name the fields the next change should read.
+  if (response.status === 429 && resetsAt === undefined) console.error(`ChatGPT 429 with no reset time: ${limitHeaders(response.headers)} ${text.slice(0, 2000)}`);
+  return {
+    status: response.status,
+    ...(body.error?.code ? { code: body.error.code } : {}),
+    ...(body.error?.message ? { message: body.error.message } : {}),
+    ...(resetsAt !== undefined ? { resetsAt } : {}),
+  };
+}
+
+/** An error body, as far as a limit is read from it. */
+interface ErrorBody {
+  code?: string;
+  message?: string;
+  /** Codex's usage-limit answer: when, in Unix seconds, and how long from now. */
+  resets_at?: number;
+  resets_in_seconds?: number;
+}
+
+/**
+ * When a 429's limit resets, in Unix seconds: the body's `resets_at` or `resets_in_seconds`, else a
+ * spent `x-codex-*` window's reset (its used percent at 100 or more), else `retry-after` in seconds
+ * or as a date. Undefined when the answer names none of them.
+ */
+export function resetOf(error: ErrorBody | undefined, headers: Headers, now: number): number | undefined {
+  const at = (seconds: number): number => Math.ceil(now / 1000 + seconds);
+  const number = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);
+  const header = (name: string): number | undefined => {
+    const value = headers.get(name);
+    return value === null || value.trim() === "" ? undefined : number(Number(value));
+  };
+  const fromBody = number(error?.resets_at) ?? ((s) => (s === undefined ? undefined : at(s)))(number(error?.resets_in_seconds));
+  if (fromBody !== undefined) return fromBody;
+  const spent = ["primary", "secondary"]
+    .filter((window) => (header(`x-codex-${window}-used-percent`) ?? 0) >= 100)
+    .map((window) => header(`x-codex-${window}-reset-at`) ?? ((s) => (s === undefined ? undefined : at(s)))(header(`x-codex-${window}-reset-after-seconds`)))
+    .filter((t): t is number => t !== undefined);
+  if (spent.length > 0) return Math.max(...spent);
+  const retry = headers.get("retry-after");
+  if (retry === null) return undefined;
+  const seconds = number(Number(retry));
+  if (seconds !== undefined && retry.trim() !== "") return at(seconds);
+  const date = Date.parse(retry);
+  return Number.isNaN(date) ? undefined : Math.ceil(date / 1000);
+}
+
+/** The headers of an answer that can speak of a limit, as `name: value` pairs, for stderr. */
+function limitHeaders(headers: Headers): string {
+  const kept: string[] = [];
+  headers.forEach((value, name) => {
+    if (name === "retry-after" || name.startsWith("x-codex-") || name.startsWith("x-ratelimit-")) kept.push(`${name}: ${value}`);
+  });
+  return kept.length > 0 ? `[${kept.join("; ")}]` : "[no limit headers]";
 }
 
 /** Each SSE event's `data:` payload, its lines joined, verbatim. */
