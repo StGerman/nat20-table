@@ -129,6 +129,8 @@ export class TableState {
   hold: ((event: Event) => boolean) | undefined;
   /** The seq of the last engine line the DM's narration came after: what its latest narration covers. */
   narratedTo = -1;
+  /** The same, for the narrations that reached the human's seat only (MAP-40: the party map's told-through mark). */
+  narratedToHuman = -1;
   /** The DM wake running, for its narration's record (AGT-100); undefined between wakes. */
   dmWake: DmWake | undefined;
   /** Whether the DM wake running has shown a narration yet (AGT-97). */
@@ -459,7 +461,10 @@ export class TableState {
     this.transcript.add({ speaker: "dm", channel: to ? `to:${to}` : "table", kind: "narration", text, ...(this.dmWake ? { wake: this.dmWake } : {}) });
     this.narratedTo = this.dmShownTo;
     // A narration the human's seat shows counts for the wake's record (AGT-97).
-    if (!to || to === this.human) this.wakeNarrated = true;
+    if (!to || to === this.human) {
+      this.wakeNarrated = true;
+      this.narratedToHuman = this.dmShownTo;
+    }
     if (this.inCombat) this.narrations = [];
     else if (!to) this.narrations.push(text);
     // A fight's lines, from its first narrated turn to its end, the last blow included (AGT-166).

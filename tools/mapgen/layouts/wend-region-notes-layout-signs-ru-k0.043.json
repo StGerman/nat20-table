@@ -1,0 +1,52 @@
+{
+ "name:Saltmouth": {
+  "x": 1352.2,
+  "y": 688.1
+ },
+ "name:Wendford": {
+  "x": 2095.9,
+  "y": 657.2
+ },
+ "name:Midwend": {
+  "x": 1510,
+  "y": 698.4
+ },
+ "owner_mark": {
+  "x": 2189.2,
+  "y": 68,
+  "right": true,
+  "edge": 2648
+ },
+ "bridge": {
+  "x": 1370,
+  "y": 796.3,
+  "right": true,
+  "edge": 1944.1
+ },
+ "midwend": {
+  "x": 1059,
+  "y": 533.7,
+  "right": true,
+  "edge": 1457.4
+ },
+ "old_channel": {
+  "x": 704.3,
+  "y": 987.8,
+  "right": true,
+  "edge": 1082.9
+ },
+ "d_halfway_bed": {
+  "x": 1585,
+  "y": 463.7,
+  "right": false,
+  "edge": 1839.9,
+  "cx": 1712.4
+ },
+ "d_bridge_quill_paid": {
+  "x": 1890,
+  "y": 791.3,
+  "right": false,
+  "edge": 2111.4,
+  "cx": 2000.7
+ }
+}

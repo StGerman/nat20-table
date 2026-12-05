@@ -14,7 +14,9 @@ import { mapLinesRu, sheetRu, stateRu } from "./seat-views.ts";
 import { isFallen, lifts, liftsOn, turnOutcome, type Lift, type LiftChance } from "./fallen.ts";
 import { handAnswer, handOff, namedIn, speakingOrder, type Address, type Hand, type HandedOff } from "./floor.ts";
 import { doerAfter, mayReact, triggerIn, type TriggerKind } from "./reactions.ts";
-import { cardData, positionsOf, roadData, sheetData, unavailableOf, usesOf, type SeatPlace, type SeatUnavailable, type SeatUse } from "./seat-data.ts";
+import { cardData, positionsOf, roadData, sheetData, unavailableOf, usesOf, type SeatMap, type SeatPlace, type SeatUnavailable, type SeatUse } from "./seat-data.ts";
+import { factsOf, pickPicture, planAt, plansFor, type ScenePictures } from "../pack/place-pick.ts";
+import { sameMap, seatMapOf, type MapSource } from "./seat-map.ts";
 import { situationOf } from "./situation.ts";
 import type { TableState } from "./state.ts";
 import type { Person } from "../ui/people.ts";
@@ -53,8 +55,10 @@ export interface LoopOptions {
   statBlocks?: readonly StatBlockEntry[];
   /** The run's language (decision 0067): the words the table itself shows the human's seat. Default `en`. */
   language?: Language;
-  /** Each scene's place as a window shows it (CON-26), by scene id: sent with the human's `situation`. None by default. */
-  places?: ReadonlyMap<string, SeatPlace>;
+  /** Each scene's place record and its pictures, by scene id (CON-26, AGT-159): told with the human's `situation` once the scene opens, its picture picked then. None by default. */
+  pictures?: ReadonlyMap<string, ScenePictures>;
+  /** The world's baked party map (MAP-40): sent to the human's seat with its situation. None by default. */
+  map?: MapSource;
   /** Loop steps before the run is stopped: a safety net for scripted runs. Default 5000. */
   maxSteps?: number;
   /**
@@ -351,7 +355,16 @@ export class TableLoop {
   private readonly onScene: (sceneId: string, played: readonly string[]) => SceneChoice;
   private readonly maxSteps: number;
   private readonly situation: boolean;
-  private readonly places: ReadonlyMap<string, SeatPlace> | undefined;
+  private readonly pictures: ReadonlyMap<string, ScenePictures> | undefined;
+  private readonly mapSource: MapSource | undefined;
+  /** The map last sent to the human's seat, and what it was built at (MAP-40). */
+  private mapSent: { map: SeatMap; key: string; known: string[]; here?: string } | undefined;
+  /** Each deed this session wrote, at the seq of its `deed_remembered` event (MAP-40: told once narrated past). */
+  private readonly deedSeqs = new Map<string, number>();
+  /** Each opened scene's place with its record and the picture picked (AGT-159): one object, so the seat's place stays the same one. */
+  private readonly placeShown = new Map<string, SeatPlace>();
+  /** The deeds this session wrote so far (`deed_remembered`), for the picture pick (AGT-159). */
+  private readonly deedsWritten = new Set<string>();
   /** The model wakes in flight, oldest first, for the seat's loading indicator. */
   private readonly waitingOn: string[] = [];
   private readonly scenes: string[] = [];
@@ -476,7 +489,8 @@ export class TableLoop {
     this.onScene = options.onScene ?? (() => "continue");
     this.maxSteps = options.maxSteps ?? 5000;
     this.situation = options.situation ?? false;
-    this.places = options.places;
+    this.pictures = options.pictures;
+    this.mapSource = options.map;
     this.stallRounds = options.stallRounds ?? 0;
     this.onProgress = options.onProgress ?? (() => undefined);
     this.usage = options.usage;
@@ -738,6 +752,7 @@ export class TableLoop {
     this.onProgress({ kind: "scene_start", scene: sceneId });
     // A pay that came in while the scene was held is told on its own too (ENG-35, AGT-86).
     const payLater = payNext || Boolean(this.settledLater);
+    const shows = await this.pickPlace(sceneId);
     // The opening continues from the DM's last words on the way here (M10 P1), not from scratch.
     const last = first ? undefined : this.dmTools.lastLine;
     // Read once: a scene loaded with no line on the way must not carry an older scene's words.
@@ -752,10 +767,39 @@ export class TableLoop {
           ]
         : []),
       `Scene ${sceneId} is loaded. Open it for the table: what the characters see and hear as they arrive.`,
+      ...(shows ? [`The table shows the human a picture of this place as you open it. It shows, as fact: "${shows}" Your opening must agree with it.`] : []),
       ...(payLater ? ["The merchant pays the Blades next, and you narrate that on its own: open the arrival here without the pay, the purse or any coin."] : []),
     );
     this.arrivalOpened = payLater;
     await this.settle();
+  }
+
+  /**
+   * Picks the opened scene's picture from its place record (AGT-159, registries design §5.1) and
+   * keeps it for the seat; the picture's `shows` line, for the Narrator's brief. The seat hears of
+   * the place only once its opening is told, never while a road card holds it.
+   */
+  private async pickPlace(sceneId: string): Promise<string | undefined> {
+    const scene = this.pictures?.get(sceneId);
+    if (!scene) return undefined;
+    const r = await this.table.engine.request("dm", { cmd: "get_state" });
+    const state = r.result?.cmd === "get_state" && r.result.state.view === "dm" ? r.result.state : undefined;
+    // The deeds this session wrote, from its own cursor on the log: a site session's are in no world view.
+    for (const e of await this.table.engine.newEvents("dm", "place-deeds")) if (e.kind === "deed_remembered") this.deedsWritten.add(e.deed);
+    const facts = factsOf(state, this.deedsWritten);
+    const picture = pickPicture(scene, facts);
+    const plan = plansFor(scene, facts.daylight);
+    this.placeShown.set(sceneId, {
+      name: scene.name,
+      plate: picture ? picture.art.replace(/^places\//, "") : `${scene.world}/${scene.id}`,
+      plan: `${scene.world}/${scene.id}`,
+      id: scene.id,
+      look: scene.look,
+      ...(picture ? { picture: { art: picture.art, focus: picture.focus, shows: picture.shows } } : {}),
+      ...(plan ? { plan_art: plan.art, plan_frame_ft: plan.frame_ft } : {}),
+    });
+    if (picture) this.table.log("system", `picture ${picture.art} for ${sceneId}`);
+    return picture?.shows;
   }
 
   /** The combat rounds fought in a scene so far. */
@@ -2417,7 +2461,8 @@ export class TableLoop {
     // The data a window draws its lenses from (AGT-140), from the same player-view state.
     const player = seen?.view === "player" ? seen : undefined;
     const down = player && player.me.life_state !== "conscious" ? await this.humanSheet() : undefined;
-    const place = this.places?.get(this.scenes.at(-1) ?? "");
+    const scene = this.scenes.at(-1) ?? "";
+    const place = this.placeNow(scene, player);
     this.table.show({
       kind: "situation",
       ...(situation ? { situation } : {}),
@@ -2425,7 +2470,57 @@ export class TableLoop {
       ...(player?.world ? { road: roadData(player.world, this.table.names) } : {}),
       ...(down ? { death_saves: down.death_saves } : {}),
       ...(place ? { place } : {}),
+      ...(await this.mapChanged(player, scene)),
     });
+  }
+
+  /**
+   * The party's map for the human's seat (MAP-40, design §5.2), when it differs from the one last
+   * sent: built at the table's told-through mark (`narratedTo`), so a company line waits for the
+   * narration that tells its deed. A deed remembered before this session counts as told.
+   */
+  private async mapChanged(player: Extract<State, { view: "player" }> | undefined, scene: string): Promise<{ map?: SeatMap }> {
+    if (!this.mapSource || !player) return {};
+    const told = this.table.narratedToHuman;
+    const at = player.world?.at;
+    // A scene held behind a road card is not reached yet (AGT-100): the mark stays where the last
+    // opening left it, and the place the party arrived at waits for its own opening.
+    const held = this.openLater?.sceneId === scene;
+    const arriving = held ? [this.pictures?.get(scene)?.in, at?.kind === "at" ? at.place : undefined] : [];
+    const before = new Set(this.mapSent?.known ?? []);
+    const known = new Set<string>(
+      [...(player.world?.places.map((p) => p.id) ?? []), ...[...this.placeShown.keys()].flatMap((s) => this.pictures?.get(s)?.in ?? [])].filter((p) => before.has(p) || !arriving.includes(p)),
+    );
+    const here = held ? this.mapSent?.here : (this.pictures?.get(scene)?.in ?? (at?.kind === "at" ? at.place : undefined));
+    const key = `${told}|${[...known].sort().join(",")}|${here ?? ""}`;
+    if (this.mapSent?.key === key) return {};
+    const r = await this.table.engine.request("dm", { cmd: "get_state" });
+    const notes = r.result?.cmd === "get_state" && r.result.state.view === "dm" ? (r.result.state.notes ?? []) : [];
+    for (const e of await this.table.engine.newEvents("dm", "map-deeds")) if (e.kind === "deed_remembered" && !this.deedSeqs.has(e.deed)) this.deedSeqs.set(e.deed, e.seq);
+    const map = seatMapOf(
+      { source: this.mapSource, language: this.table.names.language, notes, told: (deed) => (this.deedSeqs.get(deed) ?? -1) <= told, known, ...(here ? { here } : {}) },
+      this.mapSent?.map,
+    );
+    const changed = !sameMap(this.mapSent?.map, map);
+    this.mapSent = { map, key, known: [...known], ...(here ? { here } : {}) };
+    return changed ? { map } : {};
+  }
+
+  /**
+   * The scene's place as the seat sees it now: its painted plan follows the clock, so a watch
+   * passed in the same scene (evening to night) swaps the day plan for the night one (MAP-39).
+   * The picture stays the one picked as the scene opened.
+   */
+  private placeNow(scene: string, player: Extract<State, { view: "player" }> | undefined): SeatPlace | undefined {
+    // A scene held behind a road card shows no place yet, not even its last visit's (AGT-100).
+    if (this.openLater?.sceneId === scene) return undefined;
+    const place = this.placeShown.get(scene);
+    const pictures = this.pictures?.get(scene);
+    const watch = player?.world?.clock.watch;
+    if (!place || !pictures || !watch) return place;
+    const now = planAt(place, pictures, watch);
+    this.placeShown.set(scene, now);
+    return now;
   }
 
   /** The unavailable options and uses left of the human's last listing, shown with the turn's options (AGT-140). */
