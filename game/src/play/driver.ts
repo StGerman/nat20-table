@@ -44,6 +44,7 @@ import { GameEngine, REPO, SESSION_LOG } from "../engine.ts";
 import { readCampaign, seatCards } from "../pack/campaign.ts";
 import { readPack } from "../pack/read.ts";
 import { readScenePictures } from "../pack/place-pick.ts";
+import { packChapter } from "../pack/chapter-drawing.ts";
 import { packMap } from "../table/seat-map.ts";
 import { TableLoop, type Progress, type RunReport } from "../table/loop.ts";
 import { benchDm, chainDm, chainScenes, roadDm, ScriptedPlayer, ScriptedSeat, walkOnDm, type ScriptedPlayerPolicy, type SeatPolicy } from "../table/scripted.ts";
@@ -500,6 +501,8 @@ Ctrl+C here stops the run after the decision in flight.`);
     ...(web ? { pictures: readScenePictures(flags.pack, pack.adventure, language) } : {}),
     // The party's map (MAP-40), from the world's baked sheets.
     ...(web ? ((map) => (map ? { map } : {}))(packMap(flags.pack, pack.adventure)) : {}),
+    // The chapter page's drawing as each new place opens (MAP-52).
+    ...(web ? ((chapter) => (chapter ? { chapter } : {}))(packChapter(flags.pack, pack.adventure)) : {}),
     names: party.names,
     stallRounds: flags["stall-rounds"],
     onProgress: progress,

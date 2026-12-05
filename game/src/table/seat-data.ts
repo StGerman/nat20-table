@@ -191,6 +191,12 @@ export interface SeatPlace {
   plan_art?: { light: string; dark?: string };
   /** The ground the painted plan covers, in feet in the scene's frame, north up: only with `plan_art`. */
   plan_frame_ft?: { west_ft: number; east_ft: number; south_ft: number; north_ft: number };
+  /**
+   * The drawing the place's chapter page opens with (MAP-52, nat20-app design §7.2), baked in the
+   * page's inks, as `chapter/<world>/<theme>/<id>.webp` at `GET /art/…`. Which drawing holds is the
+   * table's fact (the wolves met, a later opening, the next town on the road). Absent when none.
+   */
+  drawing?: { light: string; dark: string };
 }
 
 /**

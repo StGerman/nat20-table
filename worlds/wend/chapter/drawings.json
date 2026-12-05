@@ -1,0 +1,17 @@
+{
+  "_comment": "The chapter page's drawings (nat20-app design §7.2, decisions 23 to 29; MAP-52). art: each drawing, from tools/mapgen/input/drawings/ (the Dead Man's pencil, with the company's ink in blue where it drew on it; flip as on the map); npm run map:chapter bakes <theme>/<id>.webp from it. places: the drawing a map place's own places open with, the last entry whose conditions hold: met = the kinds of creature the party has fought or seen yield, again = a later opening of that place in this game. A stretch of road takes the drawing of the next place on the way that has one, else of the nearest.",
+  "art": {
+    "mill_dog": { "file": "d_mill_dog" },
+    "mill_wolf": { "file": "d_mill_wolf" },
+    "ring_hands": { "file": "d_ring_hands", "flip": true },
+    "wendford_well": { "file": "page/wendford_well" },
+    "saltmouth_gull": { "file": "page/saltmouth_gull" },
+    "saltmouth_gull_squawk": { "file": "page/saltmouth_gull_squawk" }
+  },
+  "places": {
+    "pells_mill": [{ "art": "mill_dog" }, { "art": "mill_wolf", "met": ["goblin", "wolf"] }],
+    "highsteads": [{ "art": "ring_hands" }],
+    "wendford": [{ "art": "wendford_well" }],
+    "wendmouth": [{ "art": "saltmouth_gull" }, { "art": "saltmouth_gull_squawk", "again": true }]
+  }
+}

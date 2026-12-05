@@ -4,7 +4,8 @@
 // creature or met that person. A guessed name, or one not named yet, gets the same 404 as a missing
 // file, so the route says nothing a window was not told. The token never rides in the URL, so an
 // address is the same across runs and caches; a URL that carries one is refused. The party map's
-// bases and pieces (MAP-40) are served once the seat's map names them.
+// bases and pieces (MAP-40) are served once the seat's map names them, a chapter page's drawing (MAP-52) once
+// its place names it.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -36,6 +37,7 @@ export class ArtGate {
     if (event.map) for (const art of mapArt(event.map)) this.named.add(art);
     if (event.place?.picture) this.named.add(event.place.picture.art);
     for (const art of Object.values(event.place?.plan_art ?? {})) this.named.add(art);
+    for (const art of Object.values(event.place?.drawing ?? {})) this.named.add(art);
     const s = event.situation;
     // The English seat sends the engine's name for a kind as the creature's `name`; only the Russian one adds `kind`.
     const seen: Array<[string, string | undefined]> = [];
@@ -59,6 +61,8 @@ function fileOf(art: string, roots: ArtRoots): string | undefined {
   if (picture) return path.join(roots.worlds, picture[1]!, "places", "pictures", picture[2]!);
   const plan = /^plans\/([a-z0-9_-]+)\/([a-z0-9-]+\.jpg)$/.exec(art);
   if (plan) return path.join(roots.worlds, plan[1]!, "places", "plans", plan[2]!);
+  const drawing = /^chapter\/([a-z0-9_-]+)\/(light|dark)\/([a-z0-9_]+\.webp)$/.exec(art);
+  if (drawing) return path.join(roots.worlds, drawing[1]!, "chapter", drawing[2]!, drawing[3]!);
   const sheet = /^map\/([a-z0-9_-]+)\/((?:area|region)-(?:light|dark)\.webp)$/.exec(art);
   if (sheet) return path.join(roots.worlds, sheet[1]!, "sheets", sheet[2]!);
   const piece = /^map\/([a-z0-9_-]+)\/pieces\/(en|ru)\/(light|dark)\/([a-z0-9_.]+\.webp)$/.exec(art);
