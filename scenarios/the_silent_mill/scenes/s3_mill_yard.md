@@ -1,7 +1,7 @@
 ---
 place: mill_yard
 title: The mill yard
-title_ru: Двор мельницы
+beat: fight
 target_minutes: 25
 later: [snitt]
 on_end:
@@ -15,7 +15,7 @@ on_end:
 
 **Read aloud.** The mill gate stands open on a cobbled yard: a woodpile, an empty kennel with its chain run out, a stone trough, and the great wheel hanging still in its race, dripping. The mill door is ajar. Then a wolf by the kennel lifts its head.
 
-If the party ambushes, end it instead with: "Nobody has seen you yet. A goblin on the woodpile is picking its green teeth with a knife."
+If `party_ambushes` is set, end it instead with: "Nobody has seen you yet. A goblin on the woodpile is picking its green teeth with a knife."
 
 **What the characters can notice**
 
@@ -30,8 +30,8 @@ If the party ambushes, end it instead with: "Nobody has seen you yet. A goblin o
 
 **Running it**
 
-- Start the fight as soon as anyone attacks, or as soon as the goblins see the party. If the party ambushes (`party_ambushes`, from the scouting on the road), start it when the party acts, with the goblins and wolves surprised.
+- Start one fight with all of them and the whole party, as soon as anyone attacks or as soon as the goblins see the party. If `party_ambushes` is set (the scouting on the road succeeded), start it when the party acts, with the goblins and wolves surprised. The party is never the surprised side.
 - The goblins yell to each other in Goblin, shoot from the woodpile and send the wolves in. They don't run.
-- The fight can end by surrender when one of the seven is left standing. If that one is a goblin, it can throw down its blade and beg in broken Common. End the fight by surrender if the party accepts it. That goblin is Snitt from then on (`snitt`). A wolf never surrenders: if the last one standing is a wolf, the fight goes on.
+- The fight can end by surrender when at most one of the yard's goblins and wolves still stands: name all of them in the fight's surrender. Only a goblin gives up: the last one can throw down its blade and beg in broken Common. End the fight by surrender only if the party accepts it, and only then is that goblin Snitt (`snitt`); a goblin killed after begging stays nameless. A wolf never gives up: never offer a wolf's surrender, and if the last one standing is a wolf, the fight goes on to the end.
 - After the fight there is nothing more in the yard. Raising the sluice gate starts the wheel again, which the village will hear.
 - The scene ends when the fight is over with the party standing and the party goes in through the mill door, on to `s4_captured_goblin`. A goblin that surrendered comes with them as their prisoner.
