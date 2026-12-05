@@ -17,7 +17,7 @@ Every rule below serves this line. It is the brief for authors and never reaches
 3. **A person is whoever can yield, be spoken to and be remembered.** Goblins and bandits are persons; wolves are beasts.
 4. **Every people lives by its economy.** Its custom, god, master and prices follow from it.
 5. **Every person is right about something and ugly about something.** There is no good side.
-6. **One detail you remember per person:** a worn, everyday anachronism, never technology.
+6. **One detail you remember per person:** a worn, everyday anachronism, never technology. It is cheap, worn and late twentieth century (1970s to 90s): no brand, no lettering, muted, noticed on the second look. It lives in the person's `look`, and a picture draws only that item.
 
 ## The compass: placing peoples and persons
 
