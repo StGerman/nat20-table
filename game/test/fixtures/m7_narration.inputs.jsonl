@@ -279,7 +279,7 @@
 {"seat":"bren","text":"{\"kind\":\"engine\",\"text\":\"Goblin 3 is dead.\",\"seq\":206}"}
 {"seat":"bren","text":"{\"kind\":\"engine\",\"text\":\"Maren's turn ends.\",\"seq\":208}"}
 {"seat":"bren","text":"{\"kind\":\"narration\",\"speaker\":\"dm\",\"text\":\"Steel and teeth flash in the yard.\"}"}
-{"seat":"bren","text":"{\"kind\":\"options\",\"title\":\"Surrender\",\"lines\":[\"1. Accept the surrender of goblin\",\"2. Fight on\"],\"choices\":[{\"number\":1,\"label\":\"Accept the surrender of goblin\"},{\"number\":2,\"label\":\"Fight on\"}]}"}
+{"seat":"bren","text":"{\"kind\":\"options\",\"title\":\"Surrender\",\"lines\":[\"1. Spare goblin\",\"2. Fight on\"],\"choices\":[{\"number\":1,\"label\":\"Spare goblin\"},{\"number\":2,\"label\":\"Fight on\"}]}"}
 {"seat":"bren","text":"{\"kind\":\"option\",\"number\":1}","human":true}
 {"seat":"bren","text":"{\"kind\":\"engine\",\"text\":\"Ilsa's turn.\",\"seq\":209}"}
 {"seat":"bren","text":"{\"kind\":\"engine\",\"text\":\"Goblin surrenders.\",\"seq\":210}"}
