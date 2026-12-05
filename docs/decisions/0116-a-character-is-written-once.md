@@ -27,7 +27,7 @@ Proposed: A. Characters have a copy problem, not a format problem.
 
 ## Consequences
 
-Pack `party[]` keeps handle, seat and order; pack `npcs[]` keeps person, title forms and creatures. A quest's own prose holds what a person wants on it. `pack:check` keeps briefs out of player views. Rows by Yan after Stas's yes.
+The target format is `docs/design/characters-design.md` §6: `worlds/wend/party.json`, `cards/<handle>.md`, `people/<id>.md` (what lasts) beside the pack's `prose/npcs/<id>.md` (the person's turn on that quest), one face folder by name with the `portrait` field dropped. Pack `party[]` keeps handle, seat and order; pack `npcs[]` keeps id, its own title forms and creatures. `pack:check` keeps briefs out of player views. Rows by Yan after Stas's yes.
 
 ## Revisit when
 
