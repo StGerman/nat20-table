@@ -16,7 +16,7 @@ import { handAnswer, handOff, namedIn, speakingOrder, type Address, type Hand, t
 import { doerAfter, mayReact, triggerIn, type TriggerKind } from "./reactions.ts";
 import { cardData, positionsOf, roadData, sheetData, unavailableOf, usesOf, type SeatMap, type SeatPlace, type SeatUnavailable, type SeatUse } from "./seat-data.ts";
 import { factsOf, pickPicture, planAt, plansFor, type ScenePictures } from "../pack/place-pick.ts";
-import { chapterDrawing, chapterPlace, kindOf, type ChapterBook } from "../pack/chapter-drawing.ts";
+import { chapterDrawing, chapterPlace, type ChapterBook } from "../pack/chapter-drawing.ts";
 import { sameMap, seatMapOf, type MapSource } from "./seat-map.ts";
 import { situationOf } from "./situation.ts";
 import type { TableState } from "./state.ts";
@@ -360,7 +360,7 @@ export class TableLoop {
   private readonly situation: boolean;
   private readonly pictures: ReadonlyMap<string, ScenePictures> | undefined;
   private readonly chapter: ChapterBook | undefined;
-  /** The kinds of creature the party has fought or seen yield, for the chapter drawing (MAP-52). */
+  /** The engine's names of the creatures the party has fought or seen yield, lower case, for the chapter drawing (MAP-52). */
   private readonly met = new Set<string>();
   /** The map places a chapter page opened at so far (MAP-52). */
   private readonly opened = new Set<string>();
@@ -628,7 +628,7 @@ export class TableLoop {
       for (const [i, event] of events.entries()) {
         if (this.table.ended) return;
         if (event.kind === "combat_over") await this.combatOver(event);
-        if (event.kind === "combat_started" || event.kind === "surrendered") for (const h of event.kind === "combat_started" ? event.participants : event.handles) this.met.add(kindOf(h));
+        if (this.chapter && (event.kind === "combat_started" || event.kind === "surrendered")) await this.meet(event.kind === "combat_started" ? event.participants : event.handles);
         if (event.kind === "scene_loaded" && i < lastScene) this.table.log("system", `scene ${event.scene_id} left before it opened`);
         else if (event.kind === "scene_loaded") {
           // A road card settled later in this batch was still being played when the scene loaded (AGT-100).
@@ -800,7 +800,7 @@ export class TableLoop {
     const picture = pickPicture(scene, facts);
     const plan = plansFor(scene, facts.daylight);
     const chapterAt = this.chapter && chapterPlace(this.chapter, scene.in, state?.world?.at);
-    const drawing = chapterAt ? chapterDrawing(this.chapter!, chapterAt, { met: this.met, opened: this.opened }) : undefined;
+    const drawing = chapterAt ? chapterDrawing(this.chapter!, chapterAt, { met: this.met, opened: this.opened, deeds: facts.flags }) : undefined;
     if (scene.in) this.opened.add(scene.in);
     this.placeShown.set(sceneId, {
       name: scene.name,
@@ -814,6 +814,13 @@ export class TableLoop {
     });
     if (picture) this.table.log("system", `picture ${picture.art} for ${sceneId}`);
     return picture?.shows;
+  }
+
+  /** The creatures the party fights or sees yield, by the engine's name, for the chapter drawing (MAP-52). */
+  private async meet(handles: readonly string[]): Promise<void> {
+    const r = await this.table.engine.request("dm", { cmd: "get_state" });
+    if (r.result?.cmd !== "get_state" || r.result.state.view !== "dm") return;
+    for (const c of r.result.state.creatures) if (handles.includes(c.handle)) this.met.add(c.name.toLowerCase());
   }
 
   /** The combat rounds fought in a scene so far. */

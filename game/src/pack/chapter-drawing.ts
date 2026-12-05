@@ -10,10 +10,14 @@ import type { WorldPosition } from "@nat20-table/engine-client";
 import type { Adventure } from "./adventure.ts";
 import { packWorld } from "./read.ts";
 
-/** One drawing a map place may open with: it holds once the party has met these kinds, or on a later opening. */
+/**
+ * One drawing a map place may open with: it holds once the party has met these kinds (a word of a creature's
+ * name: `goblin` for a Goblin Warrior), or holds one of `deeds` (a saved party's earlier game), or on a later opening.
+ */
 export interface ChapterEntry {
   art: string;
   met?: string[];
+  deeds?: string[];
   again?: boolean;
 }
 
@@ -26,8 +30,10 @@ export interface ChapterBook {
 
 /** What the party has done that a drawing turns on. */
 export interface ChapterFacts {
-  /** The kinds of creature the party has fought or seen yield (a handle without its numbers: `goblin`, `wolf`). */
+  /** The engine's names of the creatures the party has fought or seen yield, in lower case (`goblin warrior`, `wolf`). */
   met: ReadonlySet<string>;
+  /** The deeds the party holds, this game's and a saved party's. */
+  deeds?: readonly string[];
   /** The map places a chapter page opened at before, this game. */
   opened: ReadonlySet<string>;
 }
@@ -52,9 +58,6 @@ export function packChapter(dir: string, adventure: Adventure): ChapterBook | un
   const world = packWorld(dir, adventure);
   return world ? readChapterBook(world) : undefined;
 }
-
-/** A creature's kind, as `met` names it: its handle without the numbers that tell it apart. */
-export const kindOf = (handle: string): string => handle.replace(/(_\d+)+$/, "");
 
 /**
  * The map place whose drawing a scene's place opens with: the one it lies `in`; for a stretch of road, the
@@ -90,7 +93,9 @@ function nearest(book: ChapterBook, start: string, behind: ReadonlySet<string>):
 
 /** The drawing a map place opens with now: the last of its entries whose conditions hold. */
 export function chapterDrawing(book: ChapterBook, place: string, facts: ChapterFacts): ChapterDrawing | undefined {
-  const holds = (e: ChapterEntry) => (e.met ?? []).every((kind) => facts.met.has(kind)) && (!e.again || facts.opened.has(place));
+  const met = (kind: string) => [...facts.met].some((name) => name.split(/[\s_-]+/).includes(kind));
+  const earned = (e: ChapterEntry) => (e.met ?? []).every(met) || (e.deeds ?? []).some((d) => facts.deeds?.includes(d));
+  const holds = (e: ChapterEntry) => earned(e) && (!e.again || facts.opened.has(place));
   const entry = (book.places[place] ?? []).filter(holds).at(-1);
   if (!entry) return undefined;
   return { light: `chapter/${book.world}/light/${entry.art}.webp`, dark: `chapter/${book.world}/dark/${entry.art}.webp` };

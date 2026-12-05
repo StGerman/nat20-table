@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
 import { REPO } from "../src/paths.ts";
-import { chapterDrawing, chapterPlace, kindOf, readChapterBook } from "../src/pack/chapter-drawing.ts";
+import { chapterDrawing, chapterPlace, readChapterBook } from "../src/pack/chapter-drawing.ts";
 import { existsSync } from "node:fs";
 
 const book = readChapterBook(path.join(REPO, "worlds", "wend"))!;
@@ -17,10 +17,18 @@ test("every drawing the Wend book names is baked for both themes", () => {
 
 test("the mill opens with the dog until the party has met the goblins and their wolves, then with the wolf", () => {
   assert.equal(chapterDrawing(book, "pells_mill", none)?.light, "chapter/wend/light/mill_dog.webp");
-  const goblinsOnly = { ...none, met: new Set(["goblin"]) };
+  const goblinsOnly = { ...none, met: new Set(["goblin warrior"]) };
   assert.equal(chapterDrawing(book, "pells_mill", goblinsOnly)?.light, "chapter/wend/light/mill_dog.webp");
-  const both = { ...none, met: new Set(["goblin_1", "wolf_2"].map(kindOf)) };
+  // By the engine's names, whatever the handles: a card's goblin_warrior_1 or a DM's own "snitt".
+  const both = { ...none, met: new Set(["goblin warrior", "wolf"]) };
   assert.deepEqual(chapterDrawing(book, "pells_mill", both), { light: "chapter/wend/light/mill_wolf.webp", dark: "chapter/wend/dark/mill_wolf.webp" });
+  assert.equal(chapterDrawing(book, "pells_mill", { ...none, met: new Set(["goblin boss", "dire wolf"]) })?.light, "chapter/wend/light/mill_wolf.webp");
+  assert.equal(chapterDrawing(book, "pells_mill", { ...none, met: new Set(["hobgoblin", "werewolf"]) })?.light, "chapter/wend/light/mill_dog.webp", "a word, not a part of one");
+});
+
+test("a saved party that ended the mill yard opens the mill with the wolf, as its map shows the ink", () => {
+  assert.equal(chapterDrawing(book, "pells_mill", { ...none, deeds: ["yard_to_the_end"] })?.light, "chapter/wend/light/mill_wolf.webp");
+  assert.equal(chapterDrawing(book, "pells_mill", { ...none, deeds: ["snitt_yielded"] })?.light, "chapter/wend/light/mill_wolf.webp");
 });
 
 test("Saltmouth opens with the quiet gull the first time and the squawking one after", () => {
