@@ -62,7 +62,8 @@ function spacing(state: DmState) {
 }
 
 test("every scene of the pack loads in order with the whole party carried in", async () => {
-  assert.deepEqual(readdirSync(path.join(PACK, "scenes")).sort(), SCENES.map((s) => `${s}.json`));
+  // Beside the six scene files lies the yard as a text scene (MAP-46's proof): the Mill does not list it and still plays its JSON yard.
+  assert.deepEqual(readdirSync(path.join(PACK, "scenes")).sort(), [...SCENES.map((s) => `${s}.json`), "s3_mill_yard.md"].sort());
   for (const id of SCENES.slice(1)) {
     const file = JSON.parse(readFileSync(path.join(PACK, "scenes", `${id}.json`), "utf8"));
     assert.ok(file.party_start.length >= PARTY.length, `${id}: each party member gets its own start`);
