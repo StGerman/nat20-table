@@ -141,7 +141,12 @@ look_ru: Высокая женщина с большим топором и бе�
 - `build.json` is today's `pregens/barbarian_l2.json`, renamed by the character; its `name` equals the header's. The engine reads it as today.
 - The header is what anyone may see (Rule 3: player view); the body goes only into the prompt of the AI player who plays the character, and the human's suggest and describe helpers, as today. The Narrator gets names, pronouns and look from the header.
 - Bren has no `pronouns`, on purpose (§7 q6).
-- **Hole:** today's cards are written for Wend: "With the party" names the Undersigned and the lord's war. A character from the editor will not have that. Left open: either the world says how a stranger joins the company (a `worlds/wend/company.md` the Narrator and every AI player read), or "With the party" stays a hand-written part only the four have.
+- **The card is world-free; the world ties a character to it** (Zoya, by Compass "placing a person" 3: every party member gets a cell). Three parts:
+  - `worlds/wend/company.md`, written once: the Undersigned's sheet, sign, custom and reading rule, which today sit in the lore and are copied into every card. The Narrator and every AI player read it.
+  - The card's "With the party" without the world and without names: "follows whoever calls the fight", "teases whoever keeps the notebook".
+  - What ties each character to Wend (their compass cell, the customs they keep and bend, their line on the company's sheet), in `company.md` under their name: today's text for the four. A character from the editor has it listed as owed until written, like a missing face.
+- How a stranger joins the Undersigned, and whether a bare sleeve gets a cross, is the producer's question (§7 q8). Zoya: "a newcomer is a change the company never signed for."
+- A `look` stays world-free too: Torva's "the company's marching song" becomes "an old marching song".
 
 ### 6.3 The table: who sits
 
@@ -157,6 +162,7 @@ id: the_silent_mill
 title: The Silent Mill
 title_ru: Тихая мельница
 giver: osric_hale
+follows: []
 start: s1_village_green
 scenes: [s1_village_green, s2_mill_road, s3_mill_yard, s4_captured_goblin, s5_mill_cellar, s6_wrap_up]
 people: [osric_hale, bertil_pell, wenna_thorne, snitt, gritch]
@@ -168,6 +174,10 @@ titles:
 ## Brief
 
 (giver and want, stake, settling deed, what goes stale)
+
+**Carries in.** What the giver or the opening says of the quest before, and what they say when this quest is played alone ("they come recommended").
+
+**Leaves.** Each deed this quest writes that nothing reads yet: owed, or struck with a reason. The season board's owed rows live here.
 
 ## How it runs
 
@@ -185,6 +195,9 @@ titles:
 ```
 
 A road quest (Odda and the grain, Fenn's salt) adds its clock and contract to the header in the engine's own types, as today's `campaign.json` `world` block and `day_limit` hold them: `start`, `day`, `hour`, `route`, `caravan`, `escort`, `day_limit`, and which scene each place loads. The table writes the engine's `campaign.json` from that header, as `pack:places` writes scene files today, so the engine reads what it reads now. Odda's "Wants", "Keeps the days" and "On the cards" go word for word under her name in Odda and the grain; Fenn's salt gets its own turn for her.
+
+- `follows` names the quests that come before this one: the one link between quests that no file shows. The deeds a quest reads and writes are not listed (Zoya: a copied list goes stale the first time a scene changes); `pack:check` works them out from the scenes' `if` and `remember`.
+- `titles` stay with the quest, as MAP-38 decided: a title in the world's record would underline Bertil on a Wendford card that says "the miller's apprentice" and does not cast him. Zoya would put a title on the person (Osric is «староста» on the Wendford deck too) and let a quest add one only when its deeds moved the person (§7 q7).
 
 What the pack's `npcs[]` held moves: `id` into `people`, the title forms into `titles`, the `creatures` map into the scenes' headers (`here` / `later`, decision 0115), the turn into "People in this quest".
 
@@ -209,8 +222,14 @@ As v1: `npcs.json` stays the engine's record, less `portrait`; `people/<id>.md` 
 3. A missing face is listed, not refused.
 4. No sentence of `people/` or `quests/` reaches a player prompt or a seat event: a test with no model (Rule 3).
 5. The `campaign.json` the table writes from a road quest equals today's, byte for byte, the day it lands.
+6. A deed written and never read by any quest is listed, as `check_deeds_written` already refuses one read and never written (Zoya).
 
-### 6.8 Order of the move
+### 6.8 What "any character" breaks in today's content
+
+- **The deck's notes name the companion who speaks, 47 times** ("Maren speaks for mercy", "Bren speaks: they swung first"). At a table without Maren, the handrail lands on an empty chair; with Bren as the human, the Narrator speaks for the human's character (bible guardrails 1 and 8, Story-space 7). A note names the stance instead ("the companion who keeps mercy to the yielded") and the table gives it to a seated AI. This rides the cards-become-scenes rewrite of every scene's text (MAP-43), not a pass of its own (§7 q9).
+- **The lore's line on how Torva, Maren and Ilsa read** assumes Bren is the human. The Narrator gets such lines only for AI seats.
+
+### 6.9 Order of the move
 
 Moving three packs into one world touches every reader, fixture and play command, and the scenes move anyway when cards and scenes become text (decisions 0109, 0115: MAP-41 to MAP-44 rewrite every scene file). So, to move each file once:
 
@@ -230,6 +249,12 @@ Stas, 2026-12-05 10:05Z: «по вопросам все Ок идем по ре�
 5. **`notes`:** keep it as the one-line summary in the DM view (recommended: the DM view already reads it for people without a brief) or drop it where a brief exists. **Answer: keep.**
 6. **Bren's pronouns:** leave them out on purpose and say so in the record (recommended), or add them. **Answer: none, on purpose, said in the record.**
 
+Asked after §6 v2 (2026-12-05), recommendations first:
+
+7. **Titles («староста»):** stay with the quest, as MAP-38 decided (recommended: no false underline on cards that don't cast the person), or move to the person, as Zoya would.
+8. **How a stranger joins the Undersigned** (a character from the editor): decide later, when the editor is built (recommended: nothing waits on it; until then the four are the table).
+9. **The deck's companion notes** become stances a seated AI takes: in the cards-become-scenes rewrite (MAP-43), not a separate pass (recommended: every scene text is rewritten there anyway).
+
 Gap 3 (a creature that becomes a person keeps its old face) is the text-scenes build's `becomes` tool; it is listed here so it is not lost, not solved here.
 
 ## 8. What it costs
@@ -237,6 +262,8 @@ Gap 3 (a creature that becomes a person keeps its old face) is the text-scenes b
 Option A, after Stas's yes: one rows PR by Yan, then about three PRs: party into the world (party.json, cards, pack readers, `pack:check`), briefs and pack `npcs[]` trimmed, faces into one folder and the `portrait` field dropped. No contract change, no engine change. The Narrator reads the pack's skeleton JSON today, so the reader must put each member's and person's names, pronouns and look back into it from the records; with that, the prompts see the same text except where q3 and q4 change it (Torva's line in two packs, Odda's turn in The Way Back); the next scheduled Mill and Way Back runs read those. Option B adds a generator PR and its stale check.
 
 ## 9. Read by
+
+Zoya on §6 v2 (cloud fallback, 2026-12-05): the quest file is the right home for her brief and each person's turn. Folded in: `follows`, no deed list in the header, "Carries in" and "Leaves" in the brief, written-never-read deeds listed by `pack:check`, the three-part answer to the card hole, the world-free look, and §6.8 (the deck notes and the lore line). Her one break, "the companion who speaks at a hard choice is named, not seated", is §6.8 and §7 q9. Her view on titles is §7 q7.
 
 Zoya, board check (cloud fallback, 2026-12-05), in short: Option A holds for names, faces and looks, and broke at Odda in The Way Back, whose shared brief carried Fair in Wend's want into the quest that pays off Fair in Wend's debts. Folded in: briefs hold who a person is and their voice, a quest's prose holds what they want and the clock (§5 A); a `pack:check` test keeps briefs out of player views; q3 and q4 (§7) take her answers. She also proposes the person file as the home for the bible's "Building with them" checklist (one want, right and ugly, the custom they bend, can they yield), in the DM-only part: left to Stas, not in scope here. Her full answer is quoted in the PR.
 
