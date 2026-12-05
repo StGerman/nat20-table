@@ -633,7 +633,12 @@ Ctrl+C here stops the run after the decision in flight.`);
   const uploaded = flags["no-upload"] && !flags.zip ? [] : await uploadStage(runDir, flags);
   // The phone keeps the run's last screen: the table goes on serving its pictures for a while, so a
   // page first opened after the end (the map, People) still draws (seen live 2026-12-05).
-  if (web && relay) await staysOpen(STAY_OPEN_MS);
+  if (web && relay) {
+    // The run's own `caffeinate` has gone; the Mac stays awake for the wait too.
+    const awake = keepAwake();
+    await staysOpen(STAY_OPEN_MS);
+    awake?.kill();
+  }
   await web?.close();
   relay?.close();
   await listener?.close();
