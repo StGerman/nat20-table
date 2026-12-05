@@ -37,7 +37,7 @@ Adult humans are about 7.5 heads tall with long legs; heavy people are heavy in 
 ## Places: hue, accent, traps
 | Place | Sky hue | Natural accent | Traps seen |
 |---|---|---|---|
-| Highsteads (`highsteads_yard`) | cold windy upland blue through white and slate clouds, one amber band low over the hills | the fold, a peat fire at night | sheep painted red (rejected); a mill wheel; a stone ring drawn as a famous monument; smoke by the ring. The ring is fire-blackened and cold, and nobody has lit it in living memory (Zoya's world read). |
+| Highsteads (`highsteads_yard`) | cold windy upland blue through white and slate clouds, one amber band low over the hills | the fold, a peat fire at night | sheep painted red (rejected); a mill wheel; a stone ring drawn as a famous monument; smoke by the ring. The record calls the ring fire-blackened: paint it blackened and cold, with no smoke or flame (fresh smoke reads as a hint the text never plants). |
 | Saltmouth (`wendmouth_quay`) | sea sky, pale green-grey and cold turquoise | a beached boat painted faded blue with a rust-red stripe | chimneys; bystanders in flat caps |
 | Wendford green (`wendford_green`) | low autumn sun, umber and violet breaking into amber | a madder-red shawl on a line; Osric's chestnut coat | Osric drawn dwarfish; chimneys on thatch |
 | River road (`river_road`) | day: open sky over reeds; night: deep blue with river mist | a heron; the campfire's orange | deep ruts instead of a grassy verge (rejected) |
