@@ -5016,6 +5016,132 @@
         }
       ]
     },
+    "MapSheet": {
+      "description": "The sheet of the party's map a margin note sits on (MAP-40).",
+      "oneOf": [
+        {
+          "description": "The valley around Wendford.",
+          "type": "string",
+          "const": "area"
+        },
+        {
+          "description": "The whole road to the sea.",
+          "type": "string",
+          "const": "region"
+        }
+      ]
+    },
+    "MarginNote": {
+      "description": "A margin note on the party's map as a player sees it (decision 0104): only a note that\nshows, never its trigger, the deed behind it, or what checks it.",
+      "type": "object",
+      "properties": {
+        "drawing": {
+          "description": "A drawing rather than words; its lines are its caption. Left out when false.",
+          "type": "boolean"
+        },
+        "hand": {
+          "description": "Whose hand.",
+          "$ref": "#/$defs/NoteHand"
+        },
+        "id": {
+          "description": "The id, in snake_case.",
+          "type": "string"
+        },
+        "lines": {
+          "description": "The lines, in English; the table reads the run language's from the world file. A\ndrawing's caption; empty, and left out, when it has none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sheet": {
+          "description": "The sheet it is on.",
+          "$ref": "#/$defs/MapSheet"
+        },
+        "struck": {
+          "description": "Whether a showing note is written over it.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "hand",
+        "sheet",
+        "struck"
+      ]
+    },
+    "MarginNoteDm": {
+      "description": "A margin note on the party's map as the DM sees it (decision 0104): every note of the\nworld's file, with its trigger, what checks it, and whether it shows now.",
+      "type": "object",
+      "properties": {
+        "check": {
+          "description": "The card, scene or place that shows whether the note holds.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "drawing": {
+          "description": "A drawing rather than words; its lines are its caption. Left out when false.",
+          "type": "boolean"
+        },
+        "hand": {
+          "description": "Whose hand.",
+          "$ref": "#/$defs/NoteHand"
+        },
+        "id": {
+          "description": "The id, in snake_case.",
+          "type": "string"
+        },
+        "lines": {
+          "description": "The lines, in English; the table reads the run language's from the world file. A\ndrawing's caption; empty, and left out, when it has none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "over": {
+          "description": "The note it is written beneath: it shows only while that note shows, and strikes it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sheet": {
+          "description": "The sheet it is on.",
+          "$ref": "#/$defs/MapSheet"
+        },
+        "show": {
+          "description": "A stranger's note's trigger: `always`, or the place whose discovery shows it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shows": {
+          "description": "Whether it is on the party's sheet now.",
+          "type": "boolean"
+        },
+        "struck": {
+          "description": "Whether a showing note is written over it.",
+          "type": "boolean"
+        },
+        "when": {
+          "description": "A company line's trigger: the deed that shows it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "hand",
+        "sheet",
+        "shows",
+        "struck"
+      ]
+    },
     "MilesToday": {
       "description": "How many more miles the party can travel today at each pace. A day's distance is shared:\na mile at Fast spends 1/30 of the day, at Normal 1/24, at Slow 1/18.",
       "type": "object",
@@ -5185,6 +5311,21 @@
         "rested",
         "not_rested",
         "hungry"
+      ]
+    },
+    "NoteHand": {
+      "description": "Whose hand wrote a margin note on the party's map (decision 0104).",
+      "oneOf": [
+        {
+          "description": "The map's previous owner, the Dead Man, in pencil.",
+          "type": "string",
+          "const": "stranger"
+        },
+        {
+          "description": "The Undersigned, the party's own company, in ink.",
+          "type": "string",
+          "const": "company"
+        }
       ]
     },
     "NpcAttitude": {
@@ -8698,6 +8839,13 @@
               "description": "Explore or combat.",
               "$ref": "#/$defs/Mode"
             },
+            "notes": {
+              "description": "The margin notes of the party's map (decision 0104), in the world file's order:\nevery one, with whether it shows. Filled when the session is on a world map, by a\ncampaign or at a site, whose world has notes; empty, and left out, otherwise.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/MarginNoteDm"
+              }
+            },
             "round": {
               "description": "The combat round, in combat mode.",
               "type": [
@@ -8774,6 +8922,13 @@
             "mode": {
               "description": "Explore or combat.",
               "$ref": "#/$defs/Mode"
+            },
+            "notes": {
+              "description": "The margin notes on the party's map that show (decision 0104), in the world file's\norder: the same for every party seat. Empty, and left out, when none shows or the\nsession is on no world map.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/MarginNote"
+              }
             },
             "others": {
               "description": "Every other creature the viewer perceives.",

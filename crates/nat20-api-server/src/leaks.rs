@@ -8,7 +8,8 @@
 //! `surrender_available`, `surrendering`, `spawns`, `known_ids`) or the reasons behind Advantage
 //! (`advantage_sources`); a DM-only or another owner's event, or a scenario event kind
 //! (`check_resolved`, `flag_set`, `hazard_triggered`, `spawned`) whatever its visibility; another
-//! creature's `hit_points` event; an AC or DC number in free text.
+//! creature's `hit_points` event; a margin note's trigger (`when`, `show`, `over`, `shows`) or
+//! `check`; an AC or DC number in free text.
 
 use serde_json::Value;
 
@@ -48,6 +49,12 @@ pub const HIDDEN_KEYS: &[&str] = &[
     "deeds",
     "deed",
     "by",
+    // A margin note's trigger and what checks it (decision 0104): a player reads the lines.
+    "when",
+    "check",
+    "show",
+    "over",
+    "shows",
 ];
 
 /// Keys a player view carries only for the viewer's own creature.

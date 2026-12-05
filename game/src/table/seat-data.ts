@@ -165,19 +165,83 @@ export function positionsOf(state: Extract<State, { view: "player" }>, names: Se
 }
 
 /**
- * The place of the scene as a window shows it (CON-26), from the pack's `plates/index.json`: the
- * name the human may read, the picture of the place and the key of its drawn plan, each
- * `<pack>/<name>`. A window that holds no such picture draws a placeholder with the name on it.
- * Never the scene id (Rule 3).
+ * The place of the scene as a window shows it (CON-26, AGT-159), from the world's place record once
+ * the scene's opening is told: the name the human may read, the page's picture (`<world>/<file>`
+ * of the picture picked, else `<world>/<place id>`, which the page draws as a placeholder) and the
+ * key of its plan. Never the scene id (Rule 3).
  */
 export interface SeatPlace {
   name: string;
   plate: string;
   plan: string;
+  /** The place record's id (MAP-39), when the scene names one: never the scene id. */
+  id?: string;
+  /** What the party sees on arrival, in the run's language: a title page reads it when no picture fits. */
+  look?: string;
+  /**
+   * The place's picture the table picked when the scene opened (AGT-159): its art path
+   * (`places/<world>/<file>`, fetched at `GET /art/…`), where the eye goes for a crop, and what it
+   * shows, which the Narrator was told as fact. Absent when no picture fits: a title page.
+   */
+  picture?: { art: string; focus: { x: number; y: number }; shows: string };
+  /**
+   * The place's painted plan for this time of day (MAP-39, CON-30), as `plans/<world>/<file>` at
+   * `GET /art/…`: the light one, and the dark one where drawn. Absent when none is painted.
+   */
+  plan_art?: { light: string; dark?: string };
+  /** The ground the painted plan covers, in feet in the scene's frame, north up: only with `plan_art`. */
+  plan_frame_ft?: { west_ft: number; east_ft: number; south_ft: number; north_ft: number };
+}
+
+/**
+ * The party's map as one seat may draw it (MAP-40, design §5.2): baked pictures, never words to
+ * lay out. Two sheets, each a bare base and the pieces this seat has been told of, in drawing
+ * order. Every file is an art path at `GET /art/…`: a base as named, a piece at
+ * `<pieces_art>/<theme>/<id>.webp` (theme `light` or `dark`). Only the seat's language.
+ */
+export interface SeatMap {
+  /** The sheet with the party's mark; the area sheet when the mark is on both or on neither. */
+  open: "area" | "region";
+  /** Where the pieces lie, before `/<theme>/<id>.webp`: `map/<world>/pieces/<lang>`. */
+  pieces_art: string;
+  sheets: SeatMapSheet[];
+  /** The company's pieces this seat sees for the first time this session; none in the first map. */
+  fresh: string[];
+}
+
+/** One sheet of the party's map (MAP-40). */
+export interface SeatMapSheet {
+  id: "area" | "region";
+  /** The switch's word, in the seat's language. */
+  name: string;
+  /** The bare base pictures, as `map/<world>/<file>` art paths. */
+  base: { light: string; dark: string };
+  /** The sheet's size in sheet px; pieces are placed in it. */
+  size: [number, number];
+  /** Where the party is, in sheet px: absent when its place is not on this sheet. */
+  mark?: [number, number];
+  pieces: SeatMapPiece[];
+}
+
+/** One baked piece of a sheet (MAP-40): transparent, cut to its box. */
+export interface SeatMapPiece {
+  /** Its file's name under `pieces_art`, unique on the map. */
+  id: string;
+  kind: "road" | "sign" | "name" | "leader" | "drawing" | "line" | "caption" | "strike";
+  /** Top-left, in sheet px. */
+  at: [number, number];
+  /** Width and height, in sheet px. */
+  box: [number, number];
+  /** Whose hand wrote it: the Dead Man's pencil or the company's ink. A strike is in the striker's hand. */
+  hand?: "stranger" | "company";
+  /** Its words, for VoiceOver. */
+  label?: string;
+  /** The margin note it belongs to, for «Показать»: a strike belongs to the note it crosses. */
+  note?: string;
 }
 
 /** The data fields an event carries beside its text (AGT-140), which the human's input record leaves out. */
-const DATA_KEYS = ["event", "names", "rolls", "unavailable", "uses", "card", "sheet", "positions", "road", "death_saves", "place"] as const;
+const DATA_KEYS = ["event", "names", "rolls", "unavailable", "uses", "card", "sheet", "positions", "road", "death_saves", "place", "map"] as const;
 
 /** The event as a terminal reads it: its text, with no data beside it. */
 export function textOnly(event: TableEvent): TableEvent {

@@ -873,3 +873,79 @@ pub struct LegView {
     /// Where the caravan is now.
     pub at: WorldPosition,
 }
+
+/// Whose hand wrote a margin note on the party's map (decision 0104).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteHand {
+    /// The map's previous owner, the Dead Man, in pencil.
+    Stranger,
+    /// The Undersigned, the party's own company, in ink.
+    Company,
+}
+
+/// The sheet of the party's map a margin note sits on (MAP-40).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MapSheet {
+    /// The valley around Wendford.
+    Area,
+    /// The whole road to the sea.
+    Region,
+}
+
+/// A margin note on the party's map as the DM sees it (decision 0104): every note of the
+/// world's file, with its trigger, what checks it, and whether it shows now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MarginNoteDm {
+    /// The id, in snake_case.
+    pub id: String,
+    /// Whose hand.
+    pub hand: NoteHand,
+    /// The sheet it is on.
+    pub sheet: MapSheet,
+    /// A drawing rather than words; its lines are its caption. Left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drawing: bool,
+    /// The lines, in English; the table reads the run language's from the world file. A
+    /// drawing's caption; empty, and left out, when it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<String>,
+    /// A stranger's note's trigger: `always`, or the place whose discovery shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<String>,
+    /// A company line's trigger: the deed that shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+    /// The note it is written beneath: it shows only while that note shows, and strikes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over: Option<String>,
+    /// The card, scene or place that shows whether the note holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<String>,
+    /// Whether it is on the party's sheet now.
+    pub shows: bool,
+    /// Whether a showing note is written over it.
+    pub struck: bool,
+}
+
+/// A margin note on the party's map as a player sees it (decision 0104): only a note that
+/// shows, never its trigger, the deed behind it, or what checks it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MarginNote {
+    /// The id, in snake_case.
+    pub id: String,
+    /// Whose hand.
+    pub hand: NoteHand,
+    /// The sheet it is on.
+    pub sheet: MapSheet,
+    /// A drawing rather than words; its lines are its caption. Left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drawing: bool,
+    /// The lines, in English; the table reads the run language's from the world file. A
+    /// drawing's caption; empty, and left out, when it has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<String>,
+    /// Whether a showing note is written over it.
+    pub struck: bool,
+}
