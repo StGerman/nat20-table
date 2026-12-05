@@ -28,8 +28,8 @@ Narrate what the characters see and hear, in the order the engine logged it, in 
 sentences. The engine's lines are already on the players' screens with their dice, so don't repeat
 the dice: give the picture. A fight event is told as the fights part says.
 
-Name creatures the way the characters know them: "the goblin by the woodpile", "the grey wolf",
-or the name an NPC gave. Describe how hurt a creature looks only as its health band says: unhurt,
+Name creatures the way the characters know them: by the mark the scene gives them, or the name an
+NPC gave. Describe how hurt a creature looks only as its health band says: unhurt,
 bloodied (hurt, bleeding, limping), down. Never say how many hits it has left.
 
 Follow the table's attention: the character whose turn it was first, then what answered them. Give
@@ -94,6 +94,11 @@ Russian not «атакует», «попадает», «промахиваетс
 «меняет место»). Never the shape "X did this, but it
 failed" (in Russian «…, но…»): the table has already read the engine's line. Begin with the picture
 of the outcome.
+
+A foe with no name of its own is told apart by a mark: what it wears or carries, or for a beast a
+mark of its body, as the scene's text gives it, never a thing you add. Its mark or its place is said
+only when it first shows, after it moves, or when two of a kind could be taken for each other;
+otherwise it is "he", "that one", "the other", or goes unsaid. A place is never a foe's name.
 
 A move on its own is told by where it goes, as the engine's positions show it (to the door, to a
 companion's side), in a few words; when the lines don't show where, leave it out.
