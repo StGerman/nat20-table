@@ -3226,6 +3226,100 @@ fn a_pack_brings_its_own_cards_and_keeps_its_contract() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// A person the DM placed (API-65) who yields and is carried into the next scene is still that
+/// person there: their death writes `killed_<npc>` (Copilot on table #603).
+#[test]
+fn a_placed_person_carried_into_the_next_scene_still_dies_as_themselves() {
+    let mut api = Api::seeded(4);
+    let ok = |r: &Value| assert_eq!(r["ok"], true, "{r}");
+    ok(&api.call(
+        "dm",
+        json!({ "cmd": "load_scene", "scene_id": "vale_town" }),
+    ));
+    ok(&api.call(
+        "dm",
+        json!({ "cmd": "start_campaign", "party": ["bren", "maren"] }),
+    ));
+    ok(&api.call(
+        "dm",
+        json!({ "cmd": "load_scene", "scene_id": "terms_yard", "party": ["bren", "maren"] }),
+    ));
+    ok(&api.call(
+        "dm",
+        json!({ "cmd": "place_creature", "handle": "goblin_1", "monster": "goblin_warrior",
+                "side": "hostile", "npc": "grak", "at": { "kind": "anchor", "anchor": "woodpile" } }),
+    ));
+    ok(&api.call(
+        "dm",
+        json!({ "cmd": "start_fight", "participants": ["bren", "maren", "goblin_1"],
+                "surrender": { "creatures": ["goblin_1"],
+                    "any_of": [{ "kind": "standing_at_most", "count": 1 }] } }),
+    ));
+    ok(&api.call("dm", json!({ "cmd": "end_combat", "reason": "surrender" })));
+    ok(&api.call(
+        "dm",
+        json!({ "cmd": "load_scene", "scene_id": "terms_yard", "party": ["bren", "maren", "goblin_1"] }),
+    ));
+    let mut last = api.call(
+        "dm",
+        json!({ "cmd": "start_fight", "participants": ["bren", "maren", "goblin_1"] }),
+    );
+    ok(&last);
+    // Each turn: walk up to the goblin, strike it, end the turn.
+    let mut deeds: Vec<String> = Vec::new();
+    let mut step = 0;
+    for _ in 0..300 {
+        let prompt = last["awaiting"]["prompt_id"].clone();
+        let actor = last["awaiting"]["actor"].clone();
+        last = match last["awaiting"]["kind"].as_str() {
+            Some("reaction") => api.call(
+                "dm",
+                json!({ "cmd": "react", "actor": actor, "prompt_id": prompt, "choice": null }),
+            ),
+            Some("action") => {
+                step += 1;
+                let weapon = if actor == "bren" { "longsword" } else { "mace" };
+                let tried = match step {
+                    1 => api.call(
+                        "dm",
+                        json!({ "cmd": "move", "actor": actor, "prompt_id": prompt, "partial": true,
+                                "to": { "kind": "creature", "handle": "goblin_1" } }),
+                    ),
+                    2 => api.call(
+                        "dm",
+                        json!({ "cmd": "submit", "actor": actor, "prompt_id": prompt,
+                                "option_id": format!("melee_attack/{weapon}"), "targets": ["goblin_1"] }),
+                    ),
+                    _ => json!({ "ok": false }),
+                };
+                if tried["ok"] == true {
+                    tried
+                } else if step < 3 {
+                    // Already beside it, or the strike is not on offer: the next step of the turn.
+                    continue;
+                } else {
+                    step = 0;
+                    api.call(
+                        "dm",
+                        json!({ "cmd": "end_turn", "actor": actor, "prompt_id": prompt }),
+                    )
+                }
+            }
+            _ => break,
+        };
+        ok(&last);
+        deeds.extend(
+            last["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|e| e["kind"] == "deed_remembered")
+                .map(|e| e["deed"].as_str().unwrap().to_owned()),
+        );
+    }
+    assert_eq!(deeds, ["killed_grak"], "{last}");
+}
+
 /// A card fight's named NPC who dies writes `killed_<npc>`, by whoever dealt the last blow
 /// (ENG-36). The deed is DM-only; the saved roster's world shows it. A roster person killed
 /// so is dead to the world too (API-58).

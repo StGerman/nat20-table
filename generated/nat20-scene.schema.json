@@ -76,7 +76,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.81"
+    "version": "1.0.0-dev.82"
   },
   "$defs": {
     "Ability": {
@@ -546,7 +546,7 @@
               "const": "surrender"
             },
             "yielded": {
-              "description": "The creatures whose surrender counts.",
+              "description": "The creatures whose surrender counts. A scene file must name at least one; in a\n`start_fight`, none means any surrender counts (API-65).",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/Handle"
@@ -555,8 +555,7 @@
           },
           "additionalProperties": false,
           "required": [
-            "kind",
-            "yielded"
+            "kind"
           ]
         },
         {

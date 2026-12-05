@@ -58,6 +58,8 @@ Written 2026-11-28 from design §15 after Stas answered §16, in PR order. Rows 
 10. AGT-164 the loop, the Narrator's prompt and tools, the judge's `settled_in_narration` (PR 5), on ENG-52, MAP-45, AGT-149 and AGT-159
 11. AGT-165 the runs: rows 9 and 10, then the exit pair, last
 
+Beside them, from a review finding on table #603: API-66 a roster person the Narrator places stands as the roster holds them, on API-65; it gates the conversion of any scene at a place with roster people (MAP-42 on).
+
 Added 2026-12-05 from `docs/design/characters-design.md` §6.9 step 3 (decision 0116, table #617), after Stas's three inputs (10:30Z) and q9 (10:40Z):
 
 - MAP-50 quests and the world as the pack: `worlds/wend/quests/<id>.md`, `world.json`, each scene in `worlds/wend/scenes/` as it converts, the Wend packs leave `scenarios/`; on MAP-41 to MAP-44, MAP-47 and MAP-48, before or after AGT-165, not on the exit's path. 38 to 54 USD, Stas's review 0.75 to 1.0 h.

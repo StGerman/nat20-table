@@ -370,6 +370,7 @@ const REFUSED_RU: Record<RejectReason, string> = {
   not_fallen: "Он не упал: так нельзя.",
   nothing_carried: "У него ничего нет.",
   no_room: "Места не хватит.",
+  person_dead: "Этого человека уже нет в живых.",
   not_driver: "Обоз ведёте не вы.",
   no_road: "Отсюда туда нет дороги.",
   pace_too_fast: "Так быстро по этой дороге не пройти.",
