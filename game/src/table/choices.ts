@@ -31,7 +31,9 @@ export type ChoiceAct =
   /** Walk ahead of the caravan as the scout, for every leg until another Blade does (AGT-90). */
   | { kind: "scout" }
   /** Start the next level, which the sheet says is due (AGT-80). */
-  | { kind: "level_up" };
+  | { kind: "level_up" }
+  /** Accept the surrender the running fight's foes offer: the fight ends (AGT-30). */
+  | { kind: "accept_surrender"; handles: Handle[] };
 
 export interface Choice {
   number: number;

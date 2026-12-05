@@ -277,10 +277,11 @@ test("out of a fight the pill says «Без боя», or «Враги рядом
   const wolf = { handle: "wolf_1", name: "Волк 1", side: "hostile", health: "unhurt", conditions: [], distance_ft: 20, in_reach: false, kind: "Wolf" };
   // Placed on the road by the Narrator: its handle is his, so the face comes from the engine's kind.
   const grey = { handle: "grey_1", name: "Серый волк", side: "hostile", health: "unhurt", conditions: [], distance_ft: 25, in_reach: false, kind: "Grey wolf" };
-  const rat = { handle: "giant_rat_1", name: "Крыса 1", side: "hostile", health: "unhurt", conditions: [], distance_ft: 30, in_reach: false, kind: "Giant Rat" };
+  // A Bandit has no portrait (the Giant Rat got one on 2026-12-05).
+  const bandit = { handle: "bandit_1", name: "Бандит 1", side: "hostile", health: "unhurt", conditions: [], distance_ft: 30, in_reach: false, kind: "Bandit" };
   // Off the road, so «Где все» is the yard.
   const last = calm[at]!;
-  const foes = calm.map((r, i) => (i === at ? { ...last, event: { ...last.event!, situation: { ...last.event!.situation!, road: undefined, creatures: [...last.event!.situation!.creatures, wolf, grey, rat] }, positions: { ...last.event!.positions!, creatures: { ...last.event!.positions!.creatures, wolf_1: { x_ft: 20, y_ft: 0, z_ft: 0 }, grey_1: { x_ft: 25, y_ft: -10, z_ft: 0 }, giant_rat_1: { x_ft: 30, y_ft: 10, z_ft: 0 } } } } } : r));
+  const foes = calm.map((r, i) => (i === at ? { ...last, event: { ...last.event!, situation: { ...last.event!.situation!, road: undefined, creatures: [...last.event!.situation!.creatures, wolf, grey, bandit] }, positions: { ...last.event!.positions!, creatures: { ...last.event!.positions!.creatures, wolf_1: { x_ft: 20, y_ft: 0, z_ft: 0 }, grey_1: { x_ft: 25, y_ft: -10, z_ft: 0 }, bandit_1: { x_ft: 30, y_ft: 10, z_ft: 0 } } } } } : r));
   const names = Object.entries(NAMES_RU).map(([k, v]) => `${k}:${v}`).join(",");
   for (const [wire, pill] of [[calm, "Без боя"], [foes, "Враги рядом"]] as const) {
     const body = wire.map((r) => JSON.stringify(r)).join("\n") + "\n";
@@ -296,8 +297,8 @@ test("out of a fight the pill says «Без боя», or «Враги рядом
   await expect(wolfToken.locator(".dot")).toHaveCount(0);
   await expect(wolfToken.locator(".label")).toHaveText("Волк 1");
   await expect(page.locator('[data-test="lens"] .who[data-handle="grey_1"] image')).toHaveCount(1);
-  const token = page.locator('[data-test="lens"] .who[data-handle="giant_rat_1"]');
+  const token = page.locator('[data-test="lens"] .who[data-handle="bandit_1"]');
   await expect(token.locator(".dot")).toHaveCount(1);
   await expect(token.locator(".ini")).toHaveCount(0);
-  await expect(token.locator(".label")).toHaveText("Крыса 1");
+  await expect(token.locator(".label")).toHaveText("Бандит 1");
 });
