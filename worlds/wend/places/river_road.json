@@ -52,6 +52,29 @@
             }
         }
     ],
-    "pictures": [],
+    "pictures": [
+        {
+            "file": "road-day.jpg",
+            "time": "day",
+            "people": [],
+            "shows": "A rutted cart road runs along a broad slow river between willows; a wagon stands at the roadside, and a heron stands in the reeds at the water's edge.",
+            "shows_ru": "Изрезанная колеями дорога тянется вдоль широкой медленной реки между ивами; у обочины стоит фургон, а у воды в камышах стоит цапля.",
+            "focus": {
+                "x": 0.47,
+                "y": 0.47
+            }
+        },
+        {
+            "file": "road-night.jpg",
+            "time": "night",
+            "people": [],
+            "shows": "Night on the meadow by the road: a small fire by the wagon, a horse in harness standing in its light, a kettle hanging from the wagon, and mist creeping low over the grass from the river.",
+            "shows_ru": "Ночь на лугу у дороги: маленький костёр у фургона, в его свете стоит лошадь в упряжи, на фургоне висит котелок, с реки по траве стелется туман.",
+            "focus": {
+                "x": 0.5,
+                "y": 0.58
+            }
+        }
+    ],
     "plans": []
 }
