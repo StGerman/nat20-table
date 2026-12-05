@@ -73,11 +73,14 @@ Rewritten and added 2026-12-04 for the native app, after Stas merged nat20-app #
 
 CON-26 and CON-27 (moved in from Glass Table by decision 0099) close when MAP-38, MAP-39, AGT-159 and CON-29 take their open items.
 
-Added 2026-12-05 from `docs/design/characters-design.md` §8 (table #617, decision 0116), after Stas answered its §7 as recommended: one record per person takes in the party and the briefs. One after another, since all three change the pack reader and `pack:check`:
+Added 2026-12-05 from `docs/design/characters-design.md` §6.9 and §8 (table #617, decision 0116), after Stas answered its §7 and gave its three inputs (10:30Z: any character at any table, the world is the pack, the quest is the unit). One after another, since each changes the pack reader and `pack:check`; the first lands after the text-scenes stack (table #604):
 
-- MAP-47 the party joins the world: `party.json`, one card per member, the pack keeps handle and seat
-- MAP-48 one brief per person: `people/<id>.md` and each pack's turn, Odda's new Way Back turn
-- MAP-49 one face folder by name; the `portrait` field goes
+- MAP-47 characters are anyone's: `characters/<id>/` with build, header and card, `world.json`'s default table, the play command names who sits; the packs' `party[]` and `cards/` go
+- MAP-48 people: `people/<id>.md`, titles join the person's `names`, Odda's new Way Back turn (P1), the Rule 3 test
+- MAP-49 faces by name: people and kinds in `worlds/wend/portraits/`, a character's in its own folder; the `portrait` field goes
+- MAP-51 the company written once: `worlds/wend/company.md`, cards without the world, each character's tie to Wend; Zoya reads it
+
+Step 3, quests and the world as the pack, is MAP-50 in `tasks/cards-become-scenes/`: it moves the packs as their scenes convert. The five rows and MAP-43's stances: build 123 to 179 USD, Stas's review 2.85 to 4.0 h, no run bought.
 
 # Answered before the design (Stas, 2026-11-23)
 
