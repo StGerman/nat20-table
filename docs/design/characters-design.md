@@ -1,6 +1,6 @@
 # Where a character lives
 
-Status: Proposed; Stas answered its six questions on 2026-12-05 (§7), accepted on merge. Decision: 0116 (Proposed). §6 is the target format. Task rows follow in their own PR.
+Status: Proposed; Stas answered its six questions on 2026-12-05 (§7), then gave three inputs that reshape the target (§6 v2, 10:30Z): any character at any table, the world is the pack, the quest is the unit. Decision: 0116 (Proposed). Task rows (table #618) are redone after Stas reads §6 v2.
 
 ## 1. What Stas asked (thread, 2026-12-05)
 
@@ -90,135 +90,133 @@ Voice, wants, knows as fields. Rejected up front: it turns the Narrator's prose 
 
 **Recommendation: A.** The cynical reading is that characters don't have a format problem, they have a copy-paste problem, and A fixes that with moves. B is worth it only if authors start writing many people by hand; revisit then.
 
-## 6. The target format, if A
+## 6. The target format (v2, with Stas's three inputs)
 
-Everything below already exists in this shape somewhere on main; A only puts each piece in one place.
+Stas, 2026-12-05 10:30Z, after reading v1 of this section:
+1. **Any character at any table.** A character editor will come; the party is not the adventure's. Lay the base now.
+2. **The world is the pack.** One pack per world, not one per adventure: Wend is one pack.
+3. **The quest is the unit of story.** The Mill is a quest; Odda and the grain is a quest; Fenn's salt is a quest. A person's turn belongs to a quest, not to a pack.
+
+So the format has three owners: a **character** (anyone's, any world), a **world** (the pack: map, places, people, scenes, quests), and a **table** (who sits, who is human, in which order: the run's, not the content's).
 
 ### 6.1 The tree
 
 ```text
-pregens/<pregen>.json            the build (engine)                          unchanged
-worlds/wend/
-  party.json                     NEW  who each party member is, to everyone
-  cards/<handle>.md              MOVED from each pack: the AI player's card, one copy
-  npcs.json                      unchanged, less `portrait`
-  people/<id>.md                 NEW  who a person is, for the Narrator (lasting part of today's briefs)
-  portraits/<id>.jpg             every face: people, party, kinds (goblin.jpg, wolf.jpg)
-  company.json                   unchanged
-scenarios/<pack>/
-  adventure.json | campaign.json `party[]` = handle + seat; `npcs[]` = id (+ the pack's own title forms, creatures)
-  prose/npcs/<id>.md             the person's turn on this quest only (optional)
-  cards/                         GONE
+characters/<id>/                 NEW, replaces pregens/, the packs' party[] records and cards/
+  build.json                     today's pregen, word for word: the engine reads it
+  character.md                   header: who they are to everyone; body: the card (the AI player's prompt)
+  face.jpg
+worlds/wend/                     THE PACK
+  world.json                     NEW: title, licence, lore, glossary_ru, named foe kinds (stat_blocks), the default table
+  lore.md                        today's lore/the_wend_valley.md
+  map.json goods.json customs.json margin-notes.json company.json places/   as today
+  npcs.json                      as today, less `portrait`
+  people/<id>.md                 who a person is, their voice (DM only)
+  portraits/<kind or id>.jpg     people's and kinds' faces
+  scenes/<id>.md                 every scene of the world, text (decision 0115), flat
+  deck/                          drawn scenes by zone (decision 0109)
+  quests/<id>.md                 NEW: a quest
+scenarios/                       GONE, once its three packs are quests
 ```
 
-Unchanged and out of scope: core registry, scene `creatures[].npc`, `stat_blocks`, `company.json`, deck `cast[]`, `glyphs` (the frozen page's; they go with it).
+### 6.2 A character: `characters/<id>/`
 
-### 6.2 `worlds/wend/party.json`
-
-The same fields a pack's `party[]` holds today, less the seat, plus the pregen it plays.
-
-```json
-{
-  "_comment": "The Undersigned: who each member is, for every pack in this world. The seat (human or AI) and the order are the pack's.",
-  "party": [
-    {
-      "handle": "torva",
-      "pregen": "barbarian_l2",
-      "name": "Torva",
-      "name_ru": "Торва",
-      "names": ["Torva", "Торва", "Торвы", "Торве", "Торву", "Торвой"],
-      "pronouns": "she/her",
-      "look": "A tall woman with a greataxe and no armour, who hums the company's marching song and gets the second verse wrong.",
-      "look_ru": "Высокая женщина с большим топором и без доспехов; напевает походную песню отряда и путает второй куплет."
-    }
-  ]
-}
-```
-
-- The card is `cards/<handle>.md`, the face `portraits/<handle>.jpg`: by name, no field.
-- `pregen` is the one handle-to-build link. Today it is written in each pack's first scene; those stay until text scenes generate the party's way in from this file, and `pack:check` holds them equal.
-- Bren has no `pronouns`, on purpose: the human plays him their own way (§7 q6).
-
-### 6.3 `worlds/wend/cards/<handle>.md`
-
-Today's card, word for word, one copy: `# Name`, then Goal, Temperament, Quirk, With the party, Voice, Talk and silence, and `## Voice in Russian`. The whole card goes to the AI player who plays that member, as today, and to no one else's prompt.
-
-### 6.4 `worlds/wend/npcs.json`
-
-Today's record, less `portrait` (the file is `portraits/<id>.jpg`). The engine reads it as today. `notes` stays the one line about the person that the DM view carries (§7 q5).
-
-### 6.5 `worlds/wend/people/<id>.md`: who the person is
-
-Only for a person who needs more than `notes`. Free prose for the Narrator, in today's bold-lead style, with the parts that last across quests: **Who**, **Voice**, and what they know or hide that does not belong to one quest. Odda, from today's Fair in Wend brief:
+The unit a character editor writes: one folder, nothing about any world in it but the card's words.
 
 ```markdown
-# Odda Vell, the grain factor
+---
+name: Torva
+name_ru: Торва
+names: [Torva, Торва, Торвы, Торве, Торву, Торвой]
+pronouns: she/her
+look: A tall woman with a greataxe and no armour, who hums the company's marching song and gets the second verse wrong.
+look_ru: Высокая женщина с большим топором и без доспехов; напевает походную песню отряда и путает второй куплет.
+---
 
-**Who she is.** A broad, weathered woman of about fifty in a man's oilskin coat, widowed young, who has bought the Highsteads' wheat for twenty autumns and sold it at the Saltmouth fair. She talks to the horses more than to people, and keeps her purse inside her coat.
+# Torva
 
-**Voice.** Short sentences and farm sayings ("A wet road is still a road." "Bread doesn't argue."). Calls the Blades by their names once she has learned them, and "my lot" before that. Laughs at herself, never at the hill folk.
-
-**Knows.** Every farm on the slopes, every ford on the river road, the price of a room at the Wendford alehouse.
+(today's card: Goal, Temperament, Quirk, With the party, Voice, Talk and silence, Voice in Russian)
 ```
 
-### 6.6 `scenarios/<pack>/prose/npcs/<id>.md`: the person's turn on this quest
+- `build.json` is today's `pregens/barbarian_l2.json`, renamed by the character; its `name` equals the header's. The engine reads it as today.
+- The header is what anyone may see (Rule 3: player view); the body goes only into the prompt of the AI player who plays the character, and the human's suggest and describe helpers, as today. The Narrator gets names, pronouns and look from the header.
+- Bren has no `pronouns`, on purpose (§7 q6).
+- **Hole:** today's cards are written for Wend: "With the party" names the Undersigned and the lord's war. A character from the editor will not have that. Left open: either the world says how a stranger joins the company (a `worlds/wend/company.md` the Narrator and every AI player read), or "With the party" stays a hand-written part only the four have.
 
-What they want on this quest, the clock they keep, what they know of its trouble, how its checks play, which scenes they are in. Odda in Fair in Wend keeps her "Wants", "Keeps the days", "On the cards", the goblins and the toll-taker; The Way Back gets its own. For a person who lives in one pack only (Snitt, Gritch), nearly everything is the turn, and `people/<id>.md` is a few lines or absent.
+### 6.3 The table: who sits
+
+Not content: the run's. `world.json` names a default (`"table": {"party": ["torva", "bren", "maren", "ilsa"], "human": "bren"}`), the play command and later the lobby can name any characters instead. The order is the table's: the first AI is asked first on a drawn scene's decision, as today's `party[]` order does. A quest may name the smallest party it is written for; nothing more until a quest needs it.
+
+### 6.4 A quest: `worlds/wend/quests/<id>.md`
+
+One file per quest, DM only. The header holds what the engine or the table reads; the text is the quest brief by the bible (Zoya's form: the giver and their want in one line, the stake seen before the ask, the deed that settles it, the one thing that goes stale), today's adventure prose, and each person's turn in this quest.
 
 ```markdown
-# Odda Vell on Fair in Wend
+---
+id: the_silent_mill
+title: The Silent Mill
+title_ru: Тихая мельница
+giver: osric_hale
+start: s1_village_green
+scenes: [s1_village_green, s2_mill_road, s3_mill_yard, s4_captured_goblin, s5_mill_cellar, s6_wrap_up]
+people: [osric_hale, bertil_pell, wenna_thorne, snitt, gritch]
+titles:
+  osric_hale: [the reeve, староста, старосты, старосте, старосту, старостой]
+  bertil_pell: [the miller, мельник, мельника, мельнику, мельником, мельнике]
+---
 
-**Wants.** The wheat at the fair dry, whole and on time; her purse whole too. She would rather lose an hour than a sack, and a sack than a Blade.
+## Brief
 
-**Keeps the days.** (word for word, as today)
+(giver and want, stake, settling deed, what goes stale)
 
-**Knows and tells.** That the goblins have been seen on the ridges this year, closer than any year she remembers. That a toll-taker sometimes squats by the little bridge over the Millbeck, and the reeve never sent him.
+## How it runs
 
-**Hides.** (as today)
+(today's prose/adventure.md)
 
-**On the cards.** (as today)
+## People in this quest
+
+### Osric Hale
+
+**Wants.** Wenna home, the wheel turning ... (today's turn: wants, knows and tells, hides, scenes)
+
+### Snitt
+
+(today's prose/npcs/snitt.md, less what lasts)
 ```
 
-### 6.7 The pack
+A road quest (Odda and the grain, Fenn's salt) adds its clock and contract to the header in the engine's own types, as today's `campaign.json` `world` block and `day_limit` hold them: `start`, `day`, `hour`, `route`, `caravan`, `escort`, `day_limit`, and which scene each place loads. The table writes the engine's `campaign.json` from that header, as `pack:places` writes scene files today, so the engine reads what it reads now. Odda's "Wants", "Keeps the days" and "On the cards" go word for word under her name in Odda and the grain; Fenn's salt gets its own turn for her.
 
-```json
-"party": [
-  { "handle": "torva", "seat": "ai" },
-  { "handle": "bren", "seat": "human" },
-  { "handle": "maren", "seat": "ai" },
-  { "handle": "ilsa", "seat": "ai" }
-],
-"npcs": [
-  { "id": "odda_vell", "prose": "prose/npcs/odda_vell.md" },
-  {
-    "id": "osric_hale",
-    "names": ["the reeve", "староста", "старосты", "старосте", "старосту", "старостой"],
-    "prose": "prose/npcs/osric_hale.md",
-    "creatures": [{ "scene": "s1_village_green", "handle": "osric_hale" }, { "scene": "s6_wrap_up", "handle": "osric_hale" }]
-  }
-]
-```
+What the pack's `npcs[]` held moves: `id` into `people`, the title forms into `titles`, the `creatures` map into the scenes' headers (`here` / `later`, decision 0115), the turn into "People in this quest".
 
-- Gone from the pack: `card`, `names`, `name_ru`, `pronouns`, `look`, `look_ru` on the party; `name`, `name_ru` and `person` (always equal to `id`) on people.
-- `names` on a pack's person holds only the pack's own title forms, as MAP-38 made it.
+### 6.5 People and faces
 
-### 6.8 Who reads what
+As v1: `npcs.json` stays the engine's record, less `portrait`; `people/<id>.md` holds who a person is and their voice, once; the quest holds what they want in it. Faces by name: people and kinds in `worlds/wend/portraits/`, a character's in its folder; the art route looks in both.
+
+### 6.6 Who reads what
 
 | Reader | Reads |
 | --- | --- |
-| Engine | pregen (build), `npcs.json` (as today) |
-| Table | `party.json` + the pack's seats (names, look, order), the pack's `npcs[]` (title forms, creatures) |
-| Narrator | for each person in the pack: `people/<id>.md`, then the pack's turn, under one heading; `notes` in the DM view as today |
-| AI player | its own `cards/<handle>.md` and its sheet; nothing from `people/` |
-| App | names, look, remembers, heard through the seat wire as today; faces `portraits/<id>.jpg` through `/art`, gated as today |
+| Engine | `characters/<id>/build.json`; `npcs.json`; the `campaign.json` the table writes from a road quest's header; scene files as 0115 has them |
+| Table | the table (who sits); character headers; the quest header (scenes, people, titles, clock) |
+| Narrator | the quest's text; for each person in `people`: `people/<id>.md` then their turn; character names, pronouns and look; `notes` in the DM view as today |
+| AI player | its own character's card and its sheet; nothing from `people/` or `quests/` |
+| App | names, look, remembers, heard through the seat wire as today; faces through `/art`, gated as today |
 
-### 6.9 What `pack:check` and the tests hold
+### 6.7 What the checks hold
 
-1. Every pack `party[]` handle has a `party.json` record and a `cards/<handle>.md` whose heading is its `name`; the pregen's `name` equals it too.
-2. Every pack `npcs[]` id has an `npcs.json` record.
-3. A face missing from `portraits/` is listed, not refused (the page draws an initial, as today).
-4. No file under `people/` or `prose/npcs/` is read into a player prompt or a seat event (Rule 3, Zoya). `pack:check` reads files and cannot see a prompt, so this one is a test with no model that builds every prompt and replays a seat tape.
-5. A pack's first scene's party `pregen` equals `party.json`, until text scenes generate it.
+1. Every character folder has a build, a header with `name` equal to the build's, and a card with every section.
+2. Every id in a quest's `people` and `titles` has an `npcs.json` record; every scene in `scenes` exists.
+3. A missing face is listed, not refused.
+4. No sentence of `people/` or `quests/` reaches a player prompt or a seat event: a test with no model (Rule 3).
+5. The `campaign.json` the table writes from a road quest equals today's, byte for byte, the day it lands.
+
+### 6.8 Order of the move
+
+Moving three packs into one world touches every reader, fixture and play command, and the scenes move anyway when cards and scenes become text (decisions 0109, 0115: MAP-41 to MAP-44 rewrite every scene file). So, to move each file once:
+
+1. **Characters** first: `characters/<id>/` with build, header, card and face; `world.json`'s default table; the packs' `party[]` and `cards/` go. This is the editor's base and stands on its own. Lands after the text-scenes stack (table #604 changes the same pack reader).
+2. **People**: `people/<id>.md`, `portrait` out, faces by name. As v1's MAP-48 and MAP-49.
+3. **Quests and the world as the pack**: with the cards-become-scenes conversion, each pack becomes `worlds/wend/quests/<id>.md` and its scenes land in `worlds/wend/scenes/` as they are converted to text; `scenarios/` goes with the last one.
 
 ## 7. Questions, answered
 
@@ -226,7 +224,7 @@ Stas, 2026-12-05 10:05Z: «по вопросам все Ок идем по ре�
 
 
 1. **A or B?** Recommended A. **Answer: A.**
-2. **Where the party lives:** `worlds/wend/` beside the people (recommended: the Undersigned and the Mill are both in Wend today) or top level beside `pregens/` (if a second world is coming soon). **Answer: `worlds/wend/`.**
+2. **Where the party lives:** `worlds/wend/` beside the people (recommended: the Undersigned and the Mill are both in Wend today) or top level beside `pregens/` (if a second world is coming soon). **Answer: `worlds/wend/`; superseded at 10:30Z by "any character at any table": characters live in `characters/<id>/`, outside any world (§6.2).**
 3. **Torva's own-move line** (AGT-99 put it in the Fair in Wend card only, table #373, 11-13): keep it in her one card for every pack with "On the road," cut, so it reads as her temperament (recommended, Zoya: Story-space 1, never a passenger), or keep it Fair in Wend only, as a pack turn. Either way the Mill and The Way Back prompts change if it spreads: her threat at Snitt's interrogation is new ground, and the next Mill run reads it. **Answer: one card, "On the road," cut.**
 4. **Odda's quest-bound text** ("Wants", "On the cards", "Keeps the days"): word for word into Fair in Wend's prose, plus a new short Way Back turn (recommended, Zoya; MAP-30 is partial and that text already passed her and Vera), or all into her one brief. **Answer: Fair in Wend's turn word for word, and a new Way Back turn.**
 5. **`notes`:** keep it as the one-line summary in the DM view (recommended: the DM view already reads it for people without a brief) or drop it where a brief exists. **Answer: keep.**
