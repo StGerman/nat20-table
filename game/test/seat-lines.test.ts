@@ -154,3 +154,22 @@ test("a Russian seat on the road to Wend reads Russian, cards and goods included
   assert.deepEqual(offending, []);
   assert.ok(seat.shown.length > 20);
 });
+
+test("a foe alone of its kind loses its number; two of a kind and the fallen keep theirs", () => {
+  for (const [language, one, numbered] of [["ru", "гоблин", "гоблин 2"], ["en", "goblin", "goblin_2"]] as const) {
+    const names = new SeatNames(language);
+    names.seeing(["goblin_1", "goblin_2", "wolf_1"]);
+    assert.equal(names.who("goblin_2"), numbered);
+    names.seeing(["goblin_1", "wolf_1"]);
+    assert.equal(names.who("goblin_1"), one);
+    assert.equal(names.who("goblin_2"), numbered, "a fallen one keeps its number");
+  }
+});
+
+test("team animals of two wagons are one kind: both keep their numbers", () => {
+  const names = new SeatNames("en");
+  names.seeing(["draft_horse_1_1", "draft_horse_2_1"]);
+  assert.equal(names.who("draft_horse_1_1"), "draft_horse_1_1");
+  names.seeing(["draft_horse_1_1"]);
+  assert.equal(names.who("draft_horse_1_1"), "draft horse");
+});

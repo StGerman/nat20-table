@@ -2543,6 +2543,8 @@ export class TableLoop {
       return;
     }
     this.lastOptions = listed.result as LegalActionsResult;
+    // A foe alone of its kind is named without its number in this listing and the lines after it.
+    if (state?.view === "player") this.table.names.seeing(state.others.filter((c) => c.health !== "down").map((c) => c.handle));
     // At full Hit Points on the road (their own sheet) healing has no use (AGT-114).
     const rested = !combat && state?.view === "player" && state.me.hp >= state.me.hp_max;
     this.top = this.shown = buildChoices(this.lastOptions, combat ? state : undefined, combat, this.talk, rested);
