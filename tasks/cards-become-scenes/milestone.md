@@ -23,7 +23,7 @@ Design: `docs/design/cards-become-scenes-design.md` (Proposed), decision `docs/d
 - «Камень A» (table #417, scope and design, no task files on main): waits for this milestone, and its 15 cards are rewritten as drawn scenes before its rows are written.
 - The other stock places of registries design §9.8 (ford, crossroads, farmyard, inn yard, forest clearing, roadside ruins); a barrows place, until a barrows story wants one.
 - Drawing the Mill's scenes, or a deck in a site pack.
-- Card pictures: AGT-159, unchanged.
+- Card pictures: none; decision 0117 (2026-12-05) moves the bridge and fire paintings to MAP-44's places.
 
 # Exit criterion
 

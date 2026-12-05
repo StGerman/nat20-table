@@ -19,9 +19,9 @@ Scope `docs/scope/sign-in-with-chatgpt-scope.md` §4, each row with its lowest l
 8. A second game in one server process after one ended by scene 6 and one by a stop: test, no model (CON-32)
 9. Two windows in the lobby both get it, neither is replaced before `start`: test, no model (CON-32)
 10. Cancelled 2026-12-05 with AGT-147 (wont-do). Was: every lobby state and stop card from a fake adapter; «Go on» puts the party where its card said: test, no model (AGT-147)
-11. A closed Mac window sends nothing; Cmd-Q sends `quit` before the server ends: test on the macOS runner, no model (CON-32, in the nat20-app Mac target, CON-39)
+11. Cancelled 2026-12-05 with CON-39 (wont-do). Was: A closed Mac window sends nothing; Cmd-Q sends `quit` before the server ends: test on the macOS runner, no model (CON-32, in the nat20-app Mac target, CON-39)
 12. Rewritten 2026-12-05 when CON-33 became wont-do (Stas, 2026-12-04: a QR code on the Mac, a scanner in the app, nat20-app #14 §9 row 4): the Mac shows the table's link as a QR code (CON-41, table #576) and the app scans it, a foreign code refused (nat20-app #20 UI tests): test, no model; Stas scans his Mac's code and sits: a person. Was: phone token and port across a restart, Bonjour only while on, no seat without a confirmed code; the iPhone finds Stas's Mac with no address (CON-33). The sign-in scope and design still describe Bonjour; amending them needs Stas (docs/scope/).
-13. The DMG starts the server with no checkout, Rust or Node: CI, no model; Stas installs it, signs in, plays a scripted scene: a person (CON-21, after CON-37)
+13. Cancelled 2026-12-05 with CON-21 (wont-do). Was: The DMG starts the server with no checkout, Rust or Node: CI, no model; Stas installs it, signs in, plays a scripted scene: a person (CON-21, after CON-37)
 14. A dropped relay waits with no time limit and resends on return, a cancelled call is not resent, never `offline` on a drop: test, no model (CON-36)
 15. The seat token and a browser `Origin` get no `call` on `/relay`: test, no model (CON-34)
 16. No token in the run folder, the server's logs or its environment: test, no model (CON-34)

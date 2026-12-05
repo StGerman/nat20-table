@@ -15,7 +15,7 @@ One record per person and one per place, and the page that shows them as a book.
 
 **The picture book.** The page from the prototype ([Picture Book Table](https://claude.ai/artifact/8mAsZEZfHCFXtt4eUQPebd), v6):
 1. A new place, or a place whose picture the party's deeds changed, opens a chapter: its picture full width, the place name lettered on it with a shadow, a light parallax, and a drop cap on the first line told there. Going back to a place that looks the same opens no chapter. A person met inside a chapter sits in the line, on the phone and the Mac.
-2. The Mac's wide window is an open book: the right page is the place's picture with its name in the system serif, and it turns with the reading. Moved to CON-39 with the Mac target (2026-12-04).
+2. The Mac's wide window is an open book: the right page is the place's picture with its name in the system serif, and it turns with the reading. Moved to CON-39 with the Mac target (2026-12-04); cancelled with it 2026-12-05 (CON-39 wont-do).
 3. «Где все» is the nearer layer: a second page that slides over the story, reached by the swipe and the bottom bar of four (the dots and the one-time hint gave way to the bar: Stas, 2026-12-04). Under the lens lies the place's painted plan («План землемера», day or night, light or dark) or its drawn layout.
 4. Type and marks by decision 0098: Literata for everything the Narrator says, the system font for the table's controls, Lucide marks always beside a word, "Roll no. 11" on the page while `r11` stays in the log.
 5. The party's map (MAP-40, design `docs/design/party-map-design.md`, decisions 0104 and 0106): «Карта» by a button and as the third page after «Где все», the Dead Man's pencil corrected in the company's ink.
