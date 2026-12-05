@@ -7,7 +7,7 @@ import type { TranscriptRecord } from "../table/types.ts";
 import { SeatNames, seatLine, type CardOnSeat } from "../table/seat-lines.ts";
 import { SEAT_WORDS, UI_WORDS } from "../table/words.ts";
 import { readPack } from "../pack/read.ts";
-import { seatCards, type CardRu } from "../pack/campaign.ts";
+import { peopleBook, seatCards, type CardRu } from "../pack/campaign.ts";
 import { packOfRun, readLines, readRunRecord, type RunRecord } from "./record.ts";
 import { seatRuNames } from "./run.ts";
 
@@ -30,7 +30,9 @@ export function seatReplay(dir: string): string[] {
   const run = readRunRecord(dir);
   const language = run.settings.lang?.value === "ru" ? "ru" : "en";
   const pack = packOfRun(dir);
-  const names = language === "ru" ? new SeatNames("ru", seatRuNames(pack, readPack(pack).adventure)) : new SeatNames("en");
+  const adventure = readPack(pack).adventure;
+  const people = peopleBook(pack, adventure.party, adventure.npcs);
+  const names = new SeatNames(language, language === "ru" ? seatRuNames(pack, adventure) : new Map(), people);
   const ru = language === "ru" ? seatCards(pack) : new Map<string, CardRu>();
   const words = SEAT_WORDS[language];
   const ui = UI_WORDS[language];

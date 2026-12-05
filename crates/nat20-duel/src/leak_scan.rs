@@ -377,13 +377,24 @@ fn about(seat: &str, line: &str) -> bool {
             .split_once(" (")
             .and_then(|(_, rest)| rest.split_once(')'))
             .is_some_and(|(handle, _)| handle == seat),
-        None => line.split(' ').next() == Some(seat),
+        // The seat names a character with a capital (`Bren has …`, 2026-12-05); the handle is lower case.
+        None => line
+            .split(' ')
+            .next()
+            .is_some_and(|first| first.eq_ignore_ascii_case(seat)),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_seat_may_see_its_own_hit_points_under_its_name() {
+        assert!(about("bren", "Bren has 17/20 Hit Points."));
+        assert!(about("bren", "bren has 17/20 Hit Points."));
+        assert!(!about("bren", "Ilsa has 9/12 Hit Points."));
+    }
 
     fn secrets() -> Secrets {
         Secrets {
