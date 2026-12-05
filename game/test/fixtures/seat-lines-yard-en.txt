@@ -376,7 +376,7 @@ options	  6. Move…
 options	  7. End turn
 # options
 options	Move…:
-options	  1. Move next to wolf_2 (hostile, 6 ft)
+options	  1. Move next to wolf (hostile, 6 ft)
 options	  2. Move next to goblin_4 (hostile, 42 ft; 30 ft this turn, stops short)
 options	  3. Move next to goblin_3 (hostile, 42 ft; 30 ft this turn, stops short)
 options	  4. Move next to goblin_2 (hostile, 44 ft; 30 ft this turn, stops short)
@@ -498,11 +498,11 @@ options	  3. Dodge
 options	  4. Fighter Action Surge
 options	  5. Fighter Second Wind
 options	  6. Help Assist Ability Check…
-options	  7. Help Assist Attack Roll → wolf_2
+options	  7. Help Assist Attack Roll → wolf
 options	  8. Help Stabilize…
-options	  9. Longsword attack → wolf_2
+options	  9. Longsword attack → wolf
 options	  10. Longsword attack, another target…
-options	  11. Unarmed Attack → wolf_2
+options	  11. Unarmed Attack → wolf
 options	  12. Unarmed Attack, another target…
 options	  13. Potion of Healing → bren
 options	  14. Potion of Healing → torva
@@ -523,7 +523,7 @@ options	  6. Move…
 options	  7. End turn
 # options
 options	Move…:
-options	  1. Move next to wolf_2 (hostile, 4 ft)
+options	  1. Move next to wolf (hostile, 4 ft)
 options	  2. Move next to goblin_4 (hostile, 41 ft; 15 ft this turn, stops short)
 options	  3. Move next to goblin_3 (hostile, 41 ft; 15 ft this turn, stops short)
 options	  4. Move next to ilsa (party, 14 ft)
@@ -613,11 +613,11 @@ options	  3. Dodge
 options	  4. Fighter Action Surge
 options	  5. Fighter Second Wind
 options	  6. Help Assist Ability Check…
-options	  7. Help Assist Attack Roll → wolf_2
+options	  7. Help Assist Attack Roll → wolf
 options	  8. Help Stabilize…
-options	  9. Longsword attack → wolf_2
+options	  9. Longsword attack → wolf
 options	  10. Longsword attack, another target…
-options	  11. Unarmed Attack → wolf_2
+options	  11. Unarmed Attack → wolf
 options	  12. Unarmed Attack, another target…
 options	  13. Potion of Healing → bren
 options	  14. Potion of Healing → torva
@@ -642,7 +642,7 @@ options	  6. Move…
 options	  7. End turn
 # options
 options	Move…:
-options	  1. Move next to wolf_2 (hostile, 4 ft)
+options	  1. Move next to wolf (hostile, 4 ft)
 options	  2. Move next to goblin_4 (hostile, 41 ft; 30 ft this turn, stops short)
 options	  3. Move next to goblin_3 (hostile, 41 ft; 30 ft this turn, stops short)
 options	  4. Move next to ilsa (party, 3 ft)
@@ -742,11 +742,11 @@ options	  3. Dodge
 options	  4. Fighter Action Surge
 options	  5. Fighter Second Wind
 options	  6. Help Assist Ability Check…
-options	  7. Help Assist Attack Roll → wolf_2
+options	  7. Help Assist Attack Roll → wolf
 options	  8. Help Stabilize…
-options	  9. Longsword attack → wolf_2
+options	  9. Longsword attack → wolf
 options	  10. Longsword attack, another target…
-options	  11. Unarmed Attack → wolf_2
+options	  11. Unarmed Attack → wolf
 options	  12. Unarmed Attack, another target…
 options	  13. Potion of Healing → bren
 options	  14. Potion of Healing → torva
@@ -767,7 +767,7 @@ options	  6. Move…
 options	  7. End turn
 # options
 options	Move…:
-options	  1. Move next to wolf_2 (hostile, 4 ft)
+options	  1. Move next to wolf (hostile, 4 ft)
 options	  2. Move next to goblin_4 (hostile, 41 ft; 15 ft this turn, stops short)
 options	  3. Move next to goblin_3 (hostile, 41 ft; 15 ft this turn, stops short)
 options	  4. Move next to ilsa (party, 3 ft)
@@ -951,10 +951,10 @@ options	  3. Dodge
 options	  4. Fighter Action Surge
 options	  5. Fighter Second Wind
 options	  6. Help Assist Ability Check…
-options	  7. Help Assist Attack Roll → wolf_2 (walk)
-options	  8. Longsword attack → wolf_2 (walk)
+options	  7. Help Assist Attack Roll → wolf (walk)
+options	  8. Longsword attack → wolf (walk)
 options	  9. Longsword attack, another target…
-options	  10. Unarmed Attack → wolf_2 (walk)
+options	  10. Unarmed Attack → wolf (walk)
 options	  11. Unarmed Attack, another target…
 options	  12. Potion of Healing → bren
 options	  13. Potion of Healing → torva
@@ -963,9 +963,9 @@ options	  15. Move…
 options	  16. End turn
 # options
 options	Move…:
-options	  1. Move next to wolf_2 (hostile, 6 ft)
-options	  2. Move next to goblin_4 (hostile, 41 ft; 30 ft this turn, stops short)
-options	  3. Dash, then move next to goblin_4 (hostile, 41 ft)
+options	  1. Move next to wolf (hostile, 6 ft)
+options	  2. Move next to goblin (hostile, 41 ft; 30 ft this turn, stops short)
+options	  3. Dash, then move next to goblin (hostile, 41 ft)
 options	  4. Move next to ilsa (party, 3 ft)
 options	  5. Move next to maren (party, 15 ft)
 options	  6. Move to the yard gate (7 ft)
@@ -984,10 +984,10 @@ options	  3. Dodge
 options	  4. Fighter Action Surge
 options	  5. Fighter Second Wind
 options	  6. Help Assist Ability Check…
-options	  7. Help Assist Attack Roll → wolf_2
-options	  8. Longsword attack → wolf_2
+options	  7. Help Assist Attack Roll → wolf
+options	  8. Longsword attack → wolf
 options	  9. Longsword attack, another target…
-options	  10. Unarmed Attack → wolf_2
+options	  10. Unarmed Attack → wolf
 options	  11. Unarmed Attack, another target…
 options	  12. Potion of Healing → bren
 options	  13. Potion of Healing, another target…
@@ -1081,8 +1081,8 @@ options	  9. Move…
 options	  10. End turn
 # options
 options	Move…:
-options	  1. Move next to goblin_4 (hostile, 39 ft; 15 ft this turn, stops short)
-options	  2. Dash, then move next to goblin_4 (hostile, 39 ft)
+options	  1. Move next to goblin (hostile, 39 ft; 15 ft this turn, stops short)
+options	  2. Dash, then move next to goblin (hostile, 39 ft)
 options	  3. Move next to maren (party, 15 ft)
 options	  4. Move next to ilsa (party, 26 ft; 15 ft this turn, stops short)
 options	  5. Dash, then move next to ilsa (party, 26 ft)
@@ -1123,7 +1123,7 @@ options	  6. Move…
 options	  7. End turn
 # options
 options	Move…:
-options	  1. Move next to goblin_4 (hostile, 24 ft)
+options	  1. Move next to goblin (hostile, 24 ft)
 options	  2. Move next to maren (party, 5 ft)
 options	  3. Move next to ilsa (party, 11 ft)
 options	  4. Move to the yard gate (22 ft)
@@ -1149,7 +1149,7 @@ options	  5. Move…
 options	  6. End turn
 # options
 options	Move…:
-options	  1. Move next to goblin_4 (hostile, 5 ft)
+options	  1. Move next to goblin (hostile, 5 ft)
 options	  2. Move next to ilsa (party, 8 ft)
 options	  3. Move next to maren (party, 21 ft; 10 ft this turn, stops short)
 options	  4. Move to the mill door (7 ft)
@@ -1242,10 +1242,10 @@ options	  3. Dodge
 options	  4. Fighter Action Surge
 options	  5. Fighter Second Wind
 options	  6. Help Assist Ability Check…
-options	  7. Help Assist Attack Roll → goblin_4 (walk)
-options	  8. Longsword attack → goblin_4 (walk)
+options	  7. Help Assist Attack Roll → goblin (walk)
+options	  8. Longsword attack → goblin (walk)
 options	  9. Longsword attack, another target…
-options	  10. Unarmed Attack → goblin_4 (walk)
+options	  10. Unarmed Attack → goblin (walk)
 options	  11. Unarmed Attack, another target…
 options	  12. Potion of Healing → bren
 options	  13. Potion of Healing, another target…
@@ -1253,7 +1253,7 @@ options	  14. Move…
 options	  15. End turn
 # options
 options	Move…:
-options	  1. Move next to goblin_4 (hostile, 35 ft)
+options	  1. Move next to goblin (hostile, 35 ft)
 options	  2. Move next to ilsa (party, 22 ft)
 options	  3. Move next to maren (party, 30 ft)
 options	  4. Move to the mill door (7 ft)
@@ -1295,7 +1295,7 @@ options	  7. Move…
 options	  8. End turn
 # options
 options	Move…:
-options	  1. Move next to goblin_4 (hostile, 8 ft)
+options	  1. Move next to goblin (hostile, 8 ft)
 options	  2. Move next to maren (party, 3 ft)
 options	  3. Move next to ilsa (party, 6 ft)
 options	  4. Move to the mill door (23 ft)
@@ -1320,7 +1320,7 @@ options	  6. Move…
 options	  7. End turn
 # options
 options	Move…:
-options	  1. Move next to goblin_4 (hostile, 4 ft)
+options	  1. Move next to goblin (hostile, 4 ft)
 options	  2. Move next to maren (party, 3 ft)
 options	  3. Move next to ilsa (party, 10 ft)
 options	  4. Move to the mill door (27 ft)

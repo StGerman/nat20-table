@@ -2054,7 +2054,7 @@ test("the human accepts a surrender the DM offers: the table ends the fight, and
   const { t, report } = await play({ ...YARD, seat, dm: offeringDm(tried), onTable: (tt) => (table = tt) });
   assert.equal(report.ended, "the adventure is over");
   const offer = seat.shown.find((e) => e.kind === "options" && e.title === "Surrender");
-  assert.deepEqual(offer?.kind === "options" ? offer.lines : [], ["1. Spare goblin_2", "2. Fight on"]);
+  assert.deepEqual(offer?.kind === "options" ? offer.lines : [], ["1. Spare goblin", "2. Fight on"]);
   // An offer of a creature the engine doesn't list as surrendering (goblin_1 is down) was refused.
   assert.deepEqual([tried[0].ok, tried[0].retryable], [false, true]);
   assert.match(tried[0].text, /name exactly the creatures that would surrender: goblin_2/);
