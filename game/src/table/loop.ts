@@ -1573,6 +1573,8 @@ export class TableLoop {
       case "accept_surrender":
         this.table.surrender = undefined;
         this.table.log("system", `${human} accepts the surrender of ${act.handles.join(", ")}`, human);
+        // The human's own decision: a Narrator wake that spent its retries must not stop it.
+        this.table.resetRetries("dm");
         outcome = await send(this.table, "dm", { cmd: "end_combat", reason: "surrender" }, () => "the fight ended (surrender)");
         break;
     }
@@ -1818,6 +1820,7 @@ export class TableLoop {
           return;
         }
         this.table.log("system", `${human} accepts the surrender of ${handles.join(", ")}`, human);
+        this.table.resetRetries("dm");
         const outcome = await send(this.table, "dm", { cmd: "end_combat", reason: "surrender" }, () => "the fight ended (surrender)");
         if (!outcome.ok) await this.humanRejected(outcome);
         return;
