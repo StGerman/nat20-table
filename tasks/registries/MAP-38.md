@@ -32,3 +32,5 @@ partial. The data half landed (table PR on branch `table/registries-map-38-peopl
 Open, the page half, after Sign in with ChatGPT rewrites the client: a face by the creature's `npc` first, the 128 px faces cut from the records, the initial instead of the dashed ring outside the developer switch, and the page e2e. Zoya's board, owed: the s4 captive should carry `npc: snitt` so his face and look meet the right goblin; the prose says green teeth where the portraits show yellow (Stas's call).
 
 Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11, after Stas accepted its §9 recommendations (card in the thread, 2026-11-28).
+
+2026-12-04 (table PR "MAP-38 drawn faces for the app"): `GET /art/portraits/<file>` serves a person's drawn face from `worlds/<world>/portraits/` when the world has it, else the page's older one, under the same gate (a face once met). The native app's faces are these; the page keeps its build. Open: Gritch's face by `npc` (his handle is `boss`), the page's own faces from the records, and the initial for a person with no portrait.

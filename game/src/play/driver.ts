@@ -43,7 +43,8 @@ import { functionTool } from "../agents/responses/tools.ts";
 import { GameEngine, REPO, SESSION_LOG } from "../engine.ts";
 import { readCampaign, seatCards } from "../pack/campaign.ts";
 import { readPack } from "../pack/read.ts";
-import { readPlaces } from "../pack/places.ts";
+import { readScenePictures } from "../pack/place-pick.ts";
+import { packMap } from "../table/seat-map.ts";
 import { TableLoop, type Progress, type RunReport } from "../table/loop.ts";
 import { benchDm, chainDm, chainScenes, roadDm, ScriptedPlayer, ScriptedSeat, walkOnDm, type ScriptedPlayerPolicy, type SeatPolicy } from "../table/scripted.ts";
 import { TableState } from "../table/state.ts";
@@ -495,8 +496,10 @@ Ctrl+C here stops the run after the decision in flight.`);
     maxSteps: flags["max-steps"],
     // The situation panel (AGT-36) is drawn at the terminal and in the window.
     situation: web !== undefined,
-    // The window's picture of each scene's place (CON-26).
-    ...(web ? { places: readPlaces(flags.pack, language) } : {}),
+    // Each scene's place and the picture picked as it opens (CON-26, AGT-159).
+    ...(web ? { pictures: readScenePictures(flags.pack, pack.adventure, language) } : {}),
+    // The party's map (MAP-40), from the world's baked sheets.
+    ...(web ? ((map) => (map ? { map } : {}))(packMap(flags.pack, pack.adventure)) : {}),
     names: party.names,
     stallRounds: flags["stall-rounds"],
     onProgress: progress,

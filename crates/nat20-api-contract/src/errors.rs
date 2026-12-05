@@ -145,6 +145,9 @@ pub enum RejectReason {
     NothingCarried,
     /// `place_creature` finds no free spot within 10 feet of where it was asked to place.
     NoRoom,
+    /// `place_creature` with an `npc` the world remembers dead: the dead are not placed again
+    /// (API-65).
+    PersonDead,
     /// `travel` by someone who doesn't drive the caravan: not its owner, or not in the party
     /// when an NPC owns it.
     NotDriver,

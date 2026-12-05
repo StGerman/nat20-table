@@ -1,34 +1,41 @@
 // The art a seat may fetch (CON-42; nat20-app system design §7, design #13 §5): `GET /art/<path>`
 // with `Authorization: Bearer <seat token>`, served only once this seat's own data has named the
-// file: a place's picture once a scene opened there, a portrait once the character has seen that
+// file: a place's picture once a scene opened there with it, a portrait once the character has seen that
 // creature or met that person. A guessed name, or one not named yet, gets the same 404 as a missing
 // file, so the route says nothing a window was not told. The token never rides in the URL, so an
-// address is the same across runs and caches; a URL that carries one is refused. A map piece joins
-// when MAP-40 sends one.
+// address is the same across runs and caches; a URL that carries one is refused. The party map's
+// bases and pieces (MAP-40) are served once the seat's map names them.
 import { createHash, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { REPO } from "../paths.ts";
 import { faceFiles } from "../page/portraits.ts";
+import { mapArt } from "../table/seat-map.ts";
 import type { TableEvent } from "../table/types.ts";
 
-/** Where each kind of art lies on this Mac: `plates/<pack>/<file>` under the scenarios, `portraits/<file>` beside the page. */
+/**
+ * Where each kind of art lies on this Mac: `plates/<pack>/<file>` under the scenarios,
+ * `places/<world>/<file>` in a world's place pictures (AGT-159), `portraits/<file>` from a world's
+ * people when it has that face (MAP-38), else beside the page.
+ */
 export interface ArtRoots {
-  scenarios: string;
+  worlds: string;
   portraits: string;
 }
 
-export const ART_ROOTS: ArtRoots = { scenarios: path.join(REPO, "scenarios"), portraits: path.join(REPO, "game/src/page/portraits") };
+export const ART_ROOTS: ArtRoots = { worlds: path.join(REPO, "worlds"), portraits: path.join(REPO, "game/src/page/portraits") };
 
-/** The art this seat's data has named so far, as `plates/<pack>/<file>` and `portraits/<file>`. */
+/** The art this seat's data has named so far, as `places/<world>/<file>` and `portraits/<file>`. */
 export class ArtGate {
   private readonly named = new Set<string>();
 
   /** Reads what an event shown to the seat names. */
   see(event: TableEvent): void {
     if (event.kind !== "situation") return;
-    if (event.place) this.named.add(`plates/${event.place.plate}`);
+    if (event.map) for (const art of mapArt(event.map)) this.named.add(art);
+    if (event.place?.picture) this.named.add(event.place.picture.art);
+    for (const art of Object.values(event.place?.plan_art ?? {})) this.named.add(art);
     const s = event.situation;
     // The English seat sends the engine's name for a kind as the creature's `name`; only the Russian one adds `kind`.
     const seen: Array<[string, string | undefined]> = [];
@@ -46,12 +53,31 @@ export class ArtGate {
   }
 }
 
-/** The file on disk for an art path, or undefined for a path outside the two kinds. */
+/** The file on disk for an art path, or undefined for a path outside the kinds served. */
 function fileOf(art: string, roots: ArtRoots): string | undefined {
-  const plate = /^plates\/([a-z0-9_-]+)\/([a-z0-9-]+\.jpg)$/.exec(art);
-  if (plate) return path.join(roots.scenarios, plate[1]!, "plates", plate[2]!);
+  const picture = /^places\/([a-z0-9_-]+)\/([a-z0-9-]+\.jpg)$/.exec(art);
+  if (picture) return path.join(roots.worlds, picture[1]!, "places", "pictures", picture[2]!);
+  const plan = /^plans\/([a-z0-9_-]+)\/([a-z0-9-]+\.jpg)$/.exec(art);
+  if (plan) return path.join(roots.worlds, plan[1]!, "places", "plans", plan[2]!);
+  const sheet = /^map\/([a-z0-9_-]+)\/((?:area|region)-(?:light|dark)\.webp)$/.exec(art);
+  if (sheet) return path.join(roots.worlds, sheet[1]!, "sheets", sheet[2]!);
+  const piece = /^map\/([a-z0-9_-]+)\/pieces\/(en|ru)\/(light|dark)\/([a-z0-9_.]+\.webp)$/.exec(art);
+  if (piece && !piece[4]!.startsWith(".")) return path.join(roots.worlds, piece[1]!, "sheets", "pieces", piece[2]!, piece[3]!, piece[4]!);
   const face = /^portraits\/([a-z0-9_]+\.jpg)$/.exec(art);
-  if (face) return path.join(roots.portraits, face[1]!);
+  if (face) return worldFace(face[1]!, roots) ?? path.join(roots.portraits, face[1]!);
+  return undefined;
+}
+
+/**
+ * A person's drawn face from a world's people (MAP-38, `worlds/<world>/portraits/`), which the app
+ * shows in place of the page's older one; the party and the kinds stay beside the page.
+ */
+function worldFace(file: string, roots: ArtRoots): string | undefined {
+  if (!existsSync(roots.worlds)) return undefined;
+  for (const world of readdirSync(roots.worlds).sort()) {
+    const candidate = path.join(roots.worlds, world, "portraits", file);
+    if (existsSync(candidate)) return candidate;
+  }
   return undefined;
 }
 
@@ -95,7 +121,7 @@ export function serveArt(req: IncomingMessage, res: ServerResponse, token: strin
   const file = fileOf(art, roots);
   if (!file || !gate.has(art) || !existsSync(file) || !statSync(file).isFile()) return void res.writeHead(404).end();
   const etag = etagOf(file);
-  const headers = { etag, "cache-control": "private, no-cache", "content-type": "image/jpeg" };
+  const headers = { etag, "cache-control": "private, no-cache", "content-type": file.endsWith(".webp") ? "image/webp" : "image/jpeg" };
   if (req.headers["if-none-match"] === etag) return void res.writeHead(304, headers).end();
   const body = readFileSync(file);
   res.writeHead(200, { ...headers, "content-length": body.length });

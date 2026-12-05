@@ -244,17 +244,20 @@
         {
             "file": "mill-yard-day-light.jpg",
             "time": "day",
-            "theme": "light"
+            "theme": "light",
+            "frame_ft": {"west_ft": -55.0, "east_ft": 52.5, "south_ft": -18.0, "north_ft": 62.5}
         },
         {
             "file": "mill-yard-day-dark.jpg",
             "time": "day",
-            "theme": "dark"
+            "theme": "dark",
+            "frame_ft": {"west_ft": -55.0, "east_ft": 52.5, "south_ft": -18.0, "north_ft": 62.5}
         },
         {
             "file": "mill-yard-night-light.jpg",
             "time": "night",
-            "theme": "light"
+            "theme": "light",
+            "frame_ft": {"west_ft": -55.0, "east_ft": 52.5, "south_ft": -18.0, "north_ft": 62.5}
         }
     ]
 }

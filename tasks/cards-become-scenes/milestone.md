@@ -58,6 +58,8 @@ Written 2026-11-28 from design §15 after Stas answered §16, in PR order. Rows 
 10. AGT-164 the loop, the Narrator's prompt and tools, the judge's `settled_in_narration` (PR 5), on ENG-52, MAP-45, AGT-149 and AGT-159
 11. AGT-165 the runs: rows 9 and 10, then the exit pair, last
 
+Beside them, from a review finding on table #603: API-66 a roster person the Narrator places stands as the roster holds them, on API-65; it gates the conversion of any scene at a place with roster people (MAP-42 on).
+
 # Status
 
 open, no number. Opened 2026-11-28 on Stas's decision (design header) and his answers to §16. Order (Yan, design §15, §17): Sign in with ChatGPT ‖ registries ‖ MAP-41 to ENG-52 now → AGT-164 and the exit after AGT-149 and AGT-159 → M20 for scenes, if taken → «Камень A» rewritten as drawn scenes → Arachas plus glue → the Mill plus glue. Cost in `docs/roadmap.md`.

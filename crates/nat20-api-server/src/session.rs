@@ -24,7 +24,7 @@ mod level_up;
 use crate::{
     adapter::{
         events::Pending,
-        game::{DAYS_FOOD_QUARTER_LB, Game, TriggerCause, Wait},
+        game::{DAYS_FOOD_QUARTER_LB, FightTerms, Game, TriggerCause, Wait},
     },
     campaign::{Campaign, SiteWorld, clock_view},
     errors::{error, rejected, with_awaiting},
@@ -273,8 +273,10 @@ impl Session {
         // Roll keys are per scene; the old scene's rolls are never cited again.
         self.roll_keys.clear();
         // So are creature handles: a card fight's named NPC who lived through it stays behind,
-        // and a new creature with the same handle here is not them (ENG-36).
-        self.card_npcs.clear();
+        // and a new creature with the same handle here is not them (ENG-36). One carried in
+        // with the party is still that person, and their death here is still theirs.
+        self.card_npcs
+            .retain(|handle, _| party.iter().any(|p| p.0 == *handle));
         self.wagon_fight = None;
         // A scene creature that is a person of the story writes `killed_<npc>` as a card
         // fight's does (API-57).
@@ -1036,13 +1038,32 @@ impl Session {
         })
     }
 
-    /// Starts a fight among creatures present that no authored encounter fits (API-34).
+    /// Starts a fight among creatures present that no authored encounter fits (API-34), under
+    /// the terms the DM names (API-65).
     pub fn start_fight(
         &mut self,
-        participants: &[Handle],
+        command: &Command,
         viewer: &Viewer,
     ) -> Result<CommandResult, ApiError> {
-        let result = self.game_mut()?.start_fight(participants);
+        let Command::StartFight {
+            participants,
+            surprised,
+            surrender,
+            end_reasons,
+            on_end,
+        } = command
+        else {
+            unreachable!("the server dispatches start_fight here");
+        };
+        let result = self.game_mut()?.start_fight(
+            participants,
+            FightTerms {
+                surprised: *surprised,
+                surrender: surrender.clone(),
+                end_reasons: end_reasons.clone(),
+                on_end: on_end.clone(),
+            },
+        );
         self.after_decision(result)?;
         Ok(CommandResult::StartFight {
             state: self.state_for(viewer)?,
@@ -1304,10 +1325,41 @@ impl Session {
             at,
             name,
             carries,
+            npc,
         } = command
         else {
             unreachable!("the server dispatches place_creature here");
         };
+        // A person of the story (API-65): the id is checked as a scene creature's is, and the
+        // dead are not placed again, as `load_scene` leaves them out.
+        if let Some(npc) = npc {
+            if !crate::scene::is_snake_case(npc) {
+                return Err(error(
+                    ErrorCode::BadRequest,
+                    format!("{}'s npc {npc:?} must be in snake_case.", handle.0),
+                ));
+            }
+            if *side == nat20_api_contract::Side::Party {
+                return Err(error(
+                    ErrorCode::BadRequest,
+                    format!(
+                        "{} is on the party's side, so it cannot be an npc ({npc}).",
+                        handle.0
+                    ),
+                ));
+            }
+            let dead = self.remembers(&world::killed_deed(npc))
+                || self
+                    .campaign
+                    .as_ref()
+                    .is_some_and(|c| c.world.state.npcs.get(npc).is_some_and(|n| !n.alive));
+            if dead {
+                return Err(rejected(
+                    RejectReason::PersonDead,
+                    format!("The world remembers {npc} dead; the dead are not placed again."),
+                ));
+            }
+        }
         let result = self.game_mut()?.place_creature(
             handle,
             monster,
@@ -1319,6 +1371,12 @@ impl Session {
         // Like a spawn, placing is not a decision: a pending prompt keeps its id.
         self.push_entries();
         result?;
+        // Its death writes `killed_<npc>`, as a scene creature's does (API-57). A creature
+        // placed as nobody is not the person who once stood under its handle and fled.
+        match npc {
+            Some(npc) => self.card_npcs.insert(handle.0.clone(), npc.clone()),
+            None => self.card_npcs.remove(&handle.0),
+        };
         Ok(CommandResult::PlaceCreature {
             state: self.state_for(viewer)?,
             handle: handle.clone(),
@@ -1627,6 +1685,11 @@ impl Session {
                 reach: c.reach(),
                 trip: c.trip(),
             }),
+            notes: match (&self.campaign, &self.site) {
+                (Some(c), _) => c.notes(),
+                (None, Some(site)) => site.notes(),
+                (None, None) => Vec::new(),
+            },
         };
         projection::state(viewer, full).ok_or_else(|| {
             error(

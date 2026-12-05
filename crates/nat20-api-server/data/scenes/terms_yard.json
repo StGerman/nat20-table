@@ -1,0 +1,12 @@
+{
+  "id": "terms_yard",
+  "description": "Fight terms (API-65): a bare yard, anchors and a party start only. The DM places every creature with place_creature and names each fight's terms in start_fight. Carry Bren and Maren in with load_scene{party}.",
+  "anchors": [
+    { "id": "yard_gate", "name": "the yard gate", "position_ft": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0 } },
+    { "id": "cart", "name": "the cart", "position_ft": { "x_ft": -10.0, "y_ft": 0.0, "z_ft": 0.0 } },
+    { "id": "woodpile", "name": "the woodpile", "position_ft": { "x_ft": 10.0, "y_ft": 0.0, "z_ft": 0.0 } },
+    { "id": "shed_door", "name": "the shed door", "position_ft": { "x_ft": 0.0, "y_ft": 10.0, "z_ft": 0.0 } },
+    { "id": "lane", "name": "the lane", "position_ft": { "x_ft": 30.0, "y_ft": 0.0, "z_ft": 0.0 } }
+  ],
+  "party_start": ["yard_gate", "cart"]
+}
