@@ -26,12 +26,14 @@ const CHANGED = new Set(["scene_loaded", "ledger", "rest", "card_drawn", "card_a
 /** Latin words a Russian line may carry: roll ids, keys and commands. */
 const latin = (line: string) => /[A-Za-z]{2,}/.test(line.replace(/\br\d+\b|Enter|Esc|\/\w+/g, ""));
 
-test("an English seat shows every unchanged line as the engine wrote it", () => {
+test("an English seat shows every unchanged line as the engine wrote it, with creatures by name, never by handle", () => {
   const names = new SeatNames();
   let seen = 0;
   for (const e of events) {
     if (CHANGED.has(e.kind)) continue;
-    assert.equal(seatLine(e, { names, site: "seat" }), e.text, `${e.kind} seq ${e.seq}`);
+    const line = seatLine(e, { names, site: "seat" }) ?? "";
+    assert.equal(line, names.named(e.text), `${e.kind} seq ${e.seq}`);
+    assert.doesNotMatch(line, /\b(goblin|wolf|giant_rat|goblin_boss|goblin_warrior)_\d+\b/, `${e.kind} seq ${e.seq}`);
     seen++;
   }
   assert.ok(seen > 100);
@@ -156,7 +158,7 @@ test("a Russian seat on the road to Wend reads Russian, cards and goods included
 });
 
 test("a foe alone of its kind loses its number; two of a kind and the fallen keep theirs", () => {
-  for (const [language, one, numbered] of [["ru", "гоблин", "гоблин 2"], ["en", "goblin", "goblin_2"]] as const) {
+  for (const [language, one, numbered] of [["ru", "гоблин", "гоблин 2"], ["en", "goblin", "goblin 2"]] as const) {
     const names = new SeatNames(language);
     names.seeing(["goblin_1", "goblin_2", "wolf_1"]);
     assert.equal(names.who("goblin_2"), numbered);
@@ -169,7 +171,7 @@ test("a foe alone of its kind loses its number; two of a kind and the fallen kee
 test("team animals of two wagons are one kind: both keep their numbers", () => {
   const names = new SeatNames("en");
   names.seeing(["draft_horse_1_1", "draft_horse_2_1"]);
-  assert.equal(names.who("draft_horse_1_1"), "draft_horse_1_1");
+  assert.equal(names.who("draft_horse_1_1"), "draft horse 1");
   names.seeing(["draft_horse_1_1"]);
   assert.equal(names.who("draft_horse_1_1"), "draft horse");
 });

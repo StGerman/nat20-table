@@ -121,7 +121,7 @@ export class SeatNames {
   who(id: string): string {
     const stem = /^(.*?)(?:_(\d+))?$/.exec(id)!;
     const lone = stem[2] !== undefined && this.alone(id);
-    if (this.language === "en") return id.startsWith("npc:") ? titled(id.slice(4)) : lone ? id.replace(/(_\d+)+$/, "").replace(/_/g, " ") : id;
+    if (this.language === "en") return this.english(id, stem[2], lone);
     const named = this.ru.get(id);
     if (named) return named;
     if (id === "world") return "мир";
@@ -132,6 +132,34 @@ export class SeatNames {
     // is the stem without them, and the seat names it by its own number.
     const kind = ruDictionary().creatures[stem[1]!] ?? ruDictionary().creatures[stem[1]!.replace(/(_\d+)+$/, "")];
     return kind ? `${kind}${stem[2] && !lone ? ` ${stem[2]}` : ""}` : id;
+  }
+
+  /**
+   * A creature as an English seat names it (Stas, 2026-12-05: names, never handles): the party's and
+   * the pack's people by their first name, a kind in words with its number («goblin 3», «goblin» once
+   * alone), any other handle in title case. Ledger holders (`wagon:`, `market:`, `world`) stay as they are.
+   */
+  private english(id: string, number: string | undefined, lone: boolean): string {
+    if (id.startsWith("npc:")) return titled(id.slice(4));
+    if (id.includes(":") || id === "world") return id;
+    const named = this.people.party.find((p) => p.handle === id)?.names[0] ?? this.people.npcs?.find((n) => n.id === id)?.names[0];
+    if (named) return named;
+    const kind = id.replace(/(_\d+)+$/, "");
+    if (number !== undefined) return `${kind.replace(/_/g, " ")}${lone ? "" : ` ${number}`}`;
+    return ruDictionary().creatures[kind] ? kind.replace(/_/g, " ") : titled(id);
+  }
+
+  /** Whether a word in an engine line is a creature's handle the seat should name. */
+  private isHandle(word: string): boolean {
+    if (this.standing.has(word) || this.people.party.some((p) => p.handle === word) || this.people.npcs?.some((n) => n.id === word)) return true;
+    const kind = /^([a-z][a-z_]*?)(?:_\d+)+$/.exec(word)?.[1];
+    return kind !== undefined && ruDictionary().creatures[kind] !== undefined;
+  }
+
+  /** An engine line with every creature handle in it named as the seat names it, its first letter raised. */
+  named(text: string): string {
+    const out = text.replace(/\b[a-z][a-z0-9_]*\b/g, (word) => (this.isHandle(word) ? this.who(word) : word));
+    return out.charAt(0).toUpperCase() + out.slice(1);
   }
 
   /** A party member as the seat's sentences start with it: "Bren", «Брен». */
@@ -245,7 +273,7 @@ function enLine(event: Event, ctx: SeatContext): string | null {
       break;
   }
   // `/log` keeps the roll id first, as it read before AGT-98; the seat writes it last.
-  return ctx.site === "log" ? eventLine(event) : event.text;
+  return ctx.site === "log" ? eventLine(event) : n.named(event.text);
 }
 
 function ruLine(event: Event, ctx: SeatContext): string | null {
