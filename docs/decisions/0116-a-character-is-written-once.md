@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-05
-- **Decided by:** Stas, 2026-12-05 10:05Z (thread "Rethink how characters are stored": all six questions as recommended); accepted on merge
+- **Decided by:** Stas, 2026-12-05 (thread "Rethink how characters are stored": 10:05Z six answers as recommended; 10:30Z three inputs; 10:40Z q7 to q9); accepted on merge
 
 ## Context
 
@@ -23,11 +23,11 @@ A character is spread over fourteen places (`docs/design/characters-design.md` �
 
 ## Decision
 
-A, with all six answers as recommended (design §7). Characters have a copy problem, not a format problem.
+A, with all six answers as recommended (design §7), reshaped by Stas's three inputs of 10:30Z (design §6 v2): a character is anyone's and lives in `characters/<id>/` (build, header, card, face); who sits is the table's; the world is the pack (`worlds/wend/`); the quest is the unit of story (`worlds/wend/quests/<id>.md`: header, brief, each person's turn). Titles belong to the person (q7). How a stranger joins the company is decided later (q8). The deck's companion notes become stances in MAP-43 (q9). Characters have a copy problem, not a format problem; the move goes in three steps so each file moves once.
 
 ## Consequences
 
-The target format is `docs/design/characters-design.md` §6: `worlds/wend/party.json`, `cards/<handle>.md`, `people/<id>.md` (what lasts) beside the pack's `prose/npcs/<id>.md` (the person's turn on that quest), one face folder by name with the `portrait` field dropped. Pack `party[]` keeps handle, seat and order; pack `npcs[]` keeps id, its own title forms and creatures. `pack:check` keeps briefs out of player views. Rows by Yan after Stas's yes.
+`pregens/`, the packs' `party[]` records, `cards/` and `prose/npcs/` go; `scenarios/` goes with the last quest, moved with the cards-become-scenes conversion. `pack:check` keeps briefs and quests out of player views, and lists deeds written and never read. Rows by Yan.
 
 ## Revisit when
 

@@ -1,6 +1,6 @@
 # Where a character lives
 
-Status: Proposed; Stas answered its six questions on 2026-12-05 (§7), then gave three inputs that reshape the target (§6 v2, 10:30Z): any character at any table, the world is the pack, the quest is the unit. Decision: 0116 (Proposed). Task rows (table #618) are redone after Stas reads §6 v2.
+Status: Proposed; Stas answered its six questions on 2026-12-05 (§7), then gave three inputs that reshape the target (§6 v2, 10:30Z): any character at any table, the world is the pack, the quest is the unit; and answered §7 q7 to q9 at 10:40Z. Accepted on merge. Decision: 0116 (Proposed). Task rows: table #618, rewritten for v2.
 
 ## 1. What Stas asked (thread, 2026-12-05)
 
@@ -166,9 +166,6 @@ follows: []
 start: s1_village_green
 scenes: [s1_village_green, s2_mill_road, s3_mill_yard, s4_captured_goblin, s5_mill_cellar, s6_wrap_up]
 people: [osric_hale, bertil_pell, wenna_thorne, snitt, gritch]
-titles:
-  osric_hale: [the reeve, староста, старосты, старосте, старосту, старостой]
-  bertil_pell: [the miller, мельник, мельника, мельнику, мельником, мельнике]
 ---
 
 ## Brief
@@ -197,9 +194,9 @@ titles:
 A road quest (Odda and the grain, Fenn's salt) adds its clock and contract to the header in the engine's own types, as today's `campaign.json` `world` block and `day_limit` hold them: `start`, `day`, `hour`, `route`, `caravan`, `escort`, `day_limit`, and which scene each place loads. The table writes the engine's `campaign.json` from that header, as `pack:places` writes scene files today, so the engine reads what it reads now. Odda's "Wants", "Keeps the days" and "On the cards" go word for word under her name in Odda and the grain; Fenn's salt gets its own turn for her.
 
 - `follows` names the quests that come before this one: the one link between quests that no file shows. The deeds a quest reads and writes are not listed (Zoya: a copied list goes stale the first time a scene changes); `pack:check` works them out from the scenes' `if` and `remember`.
-- `titles` stay with the quest, as MAP-38 decided: a title in the world's record would underline Bertil on a Wendford card that says "the miller's apprentice" and does not cast him. Zoya would put a title on the person (Osric is «староста» on the Wendford deck too) and let a quest add one only when its deeds moved the person (§7 q7).
+- **Titles belong to the person** (Stas, §7 q7): «староста», «мельник» and their forms join the person's `names` in `npcs.json`, and the quest names none. MAP-38 kept them in the pack for fear of a false underline: "the miller's apprentice" on a Wendford card would link to Bertil. That link is true (Wenna is Bertil's apprentice), so nothing is lost. A quest whose deeds change a person's standing adds the new title to the record through its deed, as the bible's compass says (Zoya).
 
-What the pack's `npcs[]` held moves: `id` into `people`, the title forms into `titles`, the `creatures` map into the scenes' headers (`here` / `later`, decision 0115), the turn into "People in this quest".
+What the pack's `npcs[]` held moves: `id` into `people`, the title forms into the person's `names`, the `creatures` map into the scenes' headers (`here` / `later`, decision 0115), the turn into "People in this quest".
 
 ### 6.5 People and faces
 
@@ -218,7 +215,7 @@ As v1: `npcs.json` stays the engine's record, less `portrait`; `people/<id>.md` 
 ### 6.7 What the checks hold
 
 1. Every character folder has a build, a header with `name` equal to the build's, and a card with every section.
-2. Every id in a quest's `people` and `titles` has an `npcs.json` record; every scene in `scenes` exists.
+2. Every id in a quest's `people` has an `npcs.json` record; every scene in `scenes` exists.
 3. A missing face is listed, not refused.
 4. No sentence of `people/` or `quests/` reaches a player prompt or a seat event: a test with no model (Rule 3).
 5. The `campaign.json` the table writes from a road quest equals today's, byte for byte, the day it lands.
@@ -249,11 +246,11 @@ Stas, 2026-12-05 10:05Z: «по вопросам все Ок идем по ре�
 5. **`notes`:** keep it as the one-line summary in the DM view (recommended: the DM view already reads it for people without a brief) or drop it where a brief exists. **Answer: keep.**
 6. **Bren's pronouns:** leave them out on purpose and say so in the record (recommended), or add them. **Answer: none, on purpose, said in the record.**
 
-Asked after §6 v2 (2026-12-05), recommendations first:
+Asked after §6 v2 (2026-12-05), recommendations first. Stas answered at 10:40Z: q7 against the recommendation, q8 and q9 as recommended.
 
-7. **Titles («староста»):** stay with the quest, as MAP-38 decided (recommended: no false underline on cards that don't cast the person), or move to the person, as Zoya would.
-8. **How a stranger joins the Undersigned** (a character from the editor): decide later, when the editor is built (recommended: nothing waits on it; until then the four are the table).
-9. **The deck's companion notes** become stances a seated AI takes: in the cards-become-scenes rewrite (MAP-43), not a separate pass (recommended: every scene text is rewritten there anyway).
+7. **Titles («староста»):** stay with the quest, as MAP-38 decided (recommended: no false underline on cards that don't cast the person), or move to the person, as Zoya would. **Answer: to the person.**
+8. **How a stranger joins the Undersigned** (a character from the editor): decide later, when the editor is built (recommended: nothing waits on it; until then the four are the table). **Answer: decide later.**
+9. **The deck's companion notes** become stances a seated AI takes: in the cards-become-scenes rewrite (MAP-43), not a separate pass (recommended: every scene text is rewritten there anyway). **Answer: in MAP-43.**
 
 Gap 3 (a creature that becomes a person keeps its old face) is the text-scenes build's `becomes` tool; it is listed here so it is not lost, not solved here.
 
