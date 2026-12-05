@@ -1,0 +1,132 @@
+{
+  "comment": "The surveyor's names (Zoya round four, notes/zoya-names-words-round4-2026-11-28.md, §1). The sheet letters only what it signs; a name shows only while its sign shows (feet json of the state). sign: the sign's feet key; at: sheet px centre for a water name, lettered by hand along its water (rot degrees). settle: upright and a size up; upright: upright; water: italic, letter-spaced, water ink; small: a size down. terrain: a range of country (the Hollin Hills, Stas 2026-11-28), upright, a size up, widely spaced, at a sheet px centre like water. Nothing past Saltmouth, nothing the Dead Man names in his own words (the Moss, the Halfway, the fire ring).",
+  "names": [
+    {
+      "sign": "Wendford, forty households at the ford",
+      "sheet": "area",
+      "en": "Wendford",
+      "ru": "Вендфорд",
+      "settle": true
+    },
+    {
+      "sign": "Pell's mill",
+      "sheet": "area",
+      "en": "Pell's Mill",
+      "ru": "Мельница Пелла",
+      "upright": true,
+      "offset": [
+        97,
+        -13
+      ]
+    },
+    {
+      "sign": "a Highsteads farm",
+      "sheet": "area",
+      "en": "The Highsteads",
+      "ru": "Хайстедс",
+      "settle": true
+    },
+    {
+      "sign": "Bald Hill farm",
+      "sheet": "area",
+      "en": "Bald Hill",
+      "ru": "Лысая гора",
+      "upright": true,
+      "offset": [
+        14,
+        -208
+      ]
+    },
+    {
+      "sign": "Embra's Spring",
+      "sheet": "area",
+      "en": "spring",
+      "ru": "родник",
+      "small": true
+    },
+    {
+      "sign": "the Barrow Oak",
+      "sheet": "area",
+      "en": "The Barrow Oak",
+      "ru": "Курганный дуб",
+      "upright": true,
+      "offset": [
+        30,
+        0
+      ]
+    },
+    {
+      "id": "river_wend",
+      "sheet": "area",
+      "en": "River Wend",
+      "ru": "река Венд",
+      "water": true,
+      "at": [
+        300,
+        1076
+      ],
+      "rot": -10.7
+    },
+    {
+      "sign": "Saltmouth",
+      "sheet": "region",
+      "en": "Saltmouth",
+      "ru": "Солтмут",
+      "settle": true,
+      "offset": [
+        -31,
+        -58
+      ]
+    },
+    {
+      "sign": "Wendford",
+      "sheet": "region",
+      "en": "Wendford",
+      "ru": "Вендфорд",
+      "settle": true
+    },
+    {
+      "sign": "Midwend",
+      "sheet": "region",
+      "en": "Midwend",
+      "ru": "Мидвенд",
+      "settle": true
+    },
+    {
+      "id": "millbeck",
+      "sheet": "region",
+      "en": "Millbeck",
+      "ru": "Миллбек",
+      "water": true,
+      "at": [
+        1972,
+        600
+      ],
+      "rot": -80.5
+    },
+    {
+      "id": "river_wend",
+      "sheet": "region",
+      "en": "River Wend",
+      "ru": "река Венд",
+      "water": true,
+      "at": [
+        1795,
+        711
+      ],
+      "rot": 4.2
+    },
+    {
+      "id": "hollin_hills",
+      "sheet": "region",
+      "en": "Hollin Hills",
+      "ru": "Холлинские холмы",
+      "terrain": true,
+      "at": [
+        2470,
+        1150
+      ],
+      "rot": -6
+    }
+  ]
+}

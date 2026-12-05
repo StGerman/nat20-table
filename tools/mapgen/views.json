@@ -1,0 +1,286 @@
+{
+  "wend-region": {
+    "title": "The Wend, region sheet, world turned 90 degrees clockwise (decision 0102): sea to the west (left), Hollin Hills to the east (right), the Snake and the Free Host to the south (front)",
+    "relief": "input/wend-relief.svg",
+    "viewBox": [
+      0,
+      0,
+      1000,
+      1500
+    ],
+    "px": [
+      2000,
+      3000
+    ],
+    "aspect": "16:9",
+    "angle": -90,
+    "pad": [
+      400,
+      0,
+      60,
+      0
+    ],
+    "glyphScale": 2.2,
+    "keep": [
+      [
+        0,
+        26
+      ],
+      [
+        30,
+        32
+      ],
+      [
+        43,
+        43
+      ],
+      [
+        50,
+        50
+      ]
+    ],
+    "roads": [],
+    "content": "a river valley running from hills on the right down to the sea on the left: the river Wend winds from the hills to a firth and a port town at its head, with a few villages along it; a long ridge lies across the front of the sheet, with open plains in front of it; low country behind the valley; a big island-strewn sea on the left",
+    "glyphs": [
+      {
+        "kind": "town",
+        "at": [
+          455,
+          912
+        ],
+        "r": 9,
+        "n": 18,
+        "note": "Saltmouth"
+      },
+      {
+        "kind": "village",
+        "at": [
+          425,
+          350
+        ],
+        "n": 8,
+        "r": 5,
+        "note": "Wendford"
+      },
+      {
+        "kind": "mill",
+        "at": [
+          429,
+          337
+        ],
+        "note": "Pell's mill"
+      },
+      {
+        "kind": "bridge",
+        "at": [
+          430,
+          520
+        ],
+        "note": "the Millbeck bridge"
+      },
+      {
+        "kind": "village",
+        "at": [
+          432,
+          715
+        ],
+        "n": 7,
+        "r": 5,
+        "note": "Midwend"
+      }
+    ],
+    "soft": [
+      [
+        26,
+        26
+      ]
+    ],
+    "upright": [
+      [
+        26,
+        28
+      ]
+    ]
+  },
+  "wendford-area-turned": {
+    "title": "Wendford and the Highsteads, area scale, in the turned world (decision 0102): hills to the east (right), Wendford downriver to the west (left)",
+    "relief": "input/wend-relief.svg",
+    "viewBox": [
+      280,
+      75,
+      270,
+      360
+    ],
+    "px": [
+      2048,
+      1536
+    ],
+    "aspect": "4:3",
+    "glyphScale": 1.9,
+    "keep": [
+      [
+        0,
+        11
+      ],
+      [
+        23,
+        28
+      ],
+      [
+        30,
+        32
+      ]
+    ],
+    "roads": [
+      [
+        52,
+        61
+      ]
+    ],
+    "content": "the upper Wend valley, with the hills rising to the east (right): the river Wend coming down out of the eastern hills, a village of about forty houses where the old road fords the river, a water mill a mile upriver on the bank at the end of a hedged lane, a peat moss north of the river (tussocks and cut peat banks, nothing upright), a spring, a lone standing stone where a lane forks; up the slopes to the east the upland farms, a bare round hill with a farm on its shoulder and an old ring of stones on its top, and beyond it a low back of old barrows with one hollow oak on the biggest",
+    "glyphs": [
+      {
+        "kind": "village",
+        "at": [
+          425,
+          350
+        ],
+        "n": 10,
+        "r": 3.5,
+        "note": "Wendford, forty households at the ford",
+        "tie": "wendford"
+      },
+      {
+        "kind": "mill",
+        "at": [
+          429,
+          337
+        ],
+        "note": "Pell's mill",
+        "tie": "pells_mill"
+      },
+      {
+        "kind": "farm",
+        "at": [
+          410,
+          204
+        ],
+        "note": "a Highsteads farm",
+        "tie": "highsteads"
+      },
+      {
+        "kind": "farm",
+        "at": [
+          430,
+          218
+        ],
+        "note": "a Highsteads farm",
+        "tie": "highsteads"
+      },
+      {
+        "kind": "farm",
+        "at": [
+          433,
+          202
+        ],
+        "note": "Bald Hill farm",
+        "tie": "highsteads"
+      },
+      {
+        "kind": "fire_ring",
+        "at": [
+          424,
+          195
+        ],
+        "note": "the Fire Ring",
+        "tie": "highsteads"
+      },
+      {
+        "kind": "mound",
+        "at": [
+          431,
+          186
+        ],
+        "r": 2.6,
+        "note": "the Barrow Oak",
+        "tie": "barrow_oak"
+      },
+      {
+        "kind": "barrows",
+        "at": [
+          438,
+          179
+        ],
+        "note": "old barrows",
+        "tie": "barrow_oak"
+      },
+      {
+        "kind": "spring",
+        "at": [
+          414,
+          284
+        ],
+        "note": "Embra's Spring",
+        "tie": "highsteads"
+      },
+      {
+        "kind": "stone",
+        "at": [
+          427,
+          344
+        ],
+        "note": "the Bound Stone",
+        "tie": "pells_mill"
+      }
+    ],
+    "angle": -90,
+    "sheetBox": [
+      1065,
+      262,
+      360,
+      270
+    ],
+    "upright": [
+      [
+        26,
+        28
+      ]
+    ],
+    "attrs": {
+      "3": {
+        "fill": "#f1e9d6"
+      },
+      "4": {
+        "fill": "#ece2cc"
+      },
+      "5": {
+        "fill": "#e6dac1"
+      },
+      "6": {
+        "fill": "#dfd0b5"
+      },
+      "7": {
+        "fill": "#d6c4a6"
+      },
+      "8": {
+        "fill": "#ccb797"
+      },
+      "9": {
+        "fill": "#c0a988"
+      },
+      "10": {
+        "fill": "#b39a7a"
+      },
+      "11": {
+        "fill": "#a68c6e"
+      }
+    },
+    "soft": [
+      [
+        27,
+        27
+      ]
+    ],
+    "blur": 1.2
+  }
+}
