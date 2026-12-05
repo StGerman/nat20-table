@@ -50,7 +50,8 @@
         ],
         "r": 9,
         "n": 18,
-        "note": "Saltmouth"
+        "note": "Saltmouth",
+        "place": "wendmouth"
       },
       {
         "kind": "village",
@@ -60,7 +61,8 @@
         ],
         "n": 8,
         "r": 5,
-        "note": "Wendford"
+        "note": "Wendford",
+        "place": "wendford"
       },
       {
         "kind": "mill",
@@ -68,7 +70,8 @@
           429,
           337
         ],
-        "note": "Pell's mill"
+        "note": "Pell's mill",
+        "place": "pells_mill"
       },
       {
         "kind": "bridge",
@@ -76,7 +79,8 @@
           430,
           520
         ],
-        "note": "the Millbeck bridge"
+        "note": "the Millbeck bridge",
+        "place": "millbeck_bridge"
       },
       {
         "kind": "village",
@@ -86,7 +90,8 @@
         ],
         "n": 7,
         "r": 5,
-        "note": "Midwend"
+        "note": "Midwend",
+        "place": "midwend"
       }
     ],
     "soft": [
@@ -100,7 +105,11 @@
         26,
         28
       ]
-    ]
+    ],
+    "hiddenRoads": {
+      "52": "highsteads",
+      "57": "barrow_oak"
+    }
   },
   "wendford-area-turned": {
     "title": "Wendford and the Highsteads, area scale, in the turned world (decision 0102): hills to the east (right), Wendford downriver to the west (left)",
@@ -281,6 +290,10 @@
         27
       ]
     ],
-    "blur": 1.2
+    "blur": 1.2,
+    "hiddenRoads": {
+      "52": "highsteads",
+      "57": "barrow_oak"
+    }
   }
 }
