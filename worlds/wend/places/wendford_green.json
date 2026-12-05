@@ -257,17 +257,20 @@
         {
             "file": "green-day-light.jpg",
             "time": "day",
-            "theme": "light"
+            "theme": "light",
+            "frame_ft": {"west_ft": -38.0, "east_ft": 58.0, "south_ft": -23.5, "north_ft": 30.0}
         },
         {
             "file": "green-day-dark.jpg",
             "time": "day",
-            "theme": "dark"
+            "theme": "dark",
+            "frame_ft": {"west_ft": -38.0, "east_ft": 58.0, "south_ft": -23.5, "north_ft": 30.0}
         },
         {
             "file": "green-night-light.jpg",
             "time": "night",
-            "theme": "light"
+            "theme": "light",
+            "frame_ft": {"west_ft": -38.0, "east_ft": 58.0, "south_ft": -23.5, "north_ft": 30.0}
         }
     ]
 }
