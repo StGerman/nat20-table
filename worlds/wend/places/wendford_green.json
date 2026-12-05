@@ -251,6 +251,41 @@
                 "x": 0.5,
                 "y": 0.4
             }
+        },
+        {
+            "file": "wendford-osric.jpg",
+            "time": "day",
+            "people": [
+                "osric_hale"
+            ],
+            "shows": "By his door, a step up from the green, a man in a good brown coat and grey scarf, tally sticks tucked in his coat, looks straight at you; behind him villagers by the well, and the river running white at the ford under a low amber sun.",
+            "shows_ru": "У своей двери, на ступеньку выше площади, человек в хорошей коричневой куртке и сером шарфе, с бирками за пазухой, смотрит прямо на вас; за ним деревенские у колодца и белая вода у брода под низким янтарным солнцем.",
+            "focus": {
+                "x": 0.23,
+                "y": 0.3
+            }
+        },
+        {
+            "file": "wendford-day.jpg",
+            "time": "day",
+            "people": [],
+            "shows": "A green with a cranked well where a goose stands and stares at you; the old oak leans over it, a red shawl dries on a line, and past the roofs the river runs gold and white at the ford under a low sun.",
+            "shows_ru": "Площадь с колодцем на вороте, у колодца стоит гусь и таращится на вас; над ней склонился старый дуб, на верёвке сохнет красный платок, за крышами у брода река золотится и белеет под низким солнцем.",
+            "focus": {
+                "x": 0.43,
+                "y": 0.6
+            }
+        },
+        {
+            "file": "wendford-night.jpg",
+            "time": "night",
+            "people": [],
+            "shows": "Night on the green: a cat sits on the well under the oak, a door stands open on warm yellow light, and past the houses the river shows dark.",
+            "shows_ru": "Ночь на площади: на колодце под дубом сидит кошка, открытая дверь светится тёплым жёлтым, за домами темнеет река.",
+            "focus": {
+                "x": 0.48,
+                "y": 0.6
+            }
         }
     ],
     "plans": [
@@ -258,19 +293,34 @@
             "file": "green-day-light.jpg",
             "time": "day",
             "theme": "light",
-            "frame_ft": {"west_ft": -38.0, "east_ft": 58.0, "south_ft": -23.5, "north_ft": 30.0}
+            "frame_ft": {
+                "west_ft": -38.0,
+                "east_ft": 58.0,
+                "south_ft": -23.5,
+                "north_ft": 30.0
+            }
         },
         {
             "file": "green-day-dark.jpg",
             "time": "day",
             "theme": "dark",
-            "frame_ft": {"west_ft": -38.0, "east_ft": 58.0, "south_ft": -23.5, "north_ft": 30.0}
+            "frame_ft": {
+                "west_ft": -38.0,
+                "east_ft": 58.0,
+                "south_ft": -23.5,
+                "north_ft": 30.0
+            }
         },
         {
             "file": "green-night-light.jpg",
             "time": "night",
             "theme": "light",
-            "frame_ft": {"west_ft": -38.0, "east_ft": 58.0, "south_ft": -23.5, "north_ft": 30.0}
+            "frame_ft": {
+                "west_ft": -38.0,
+                "east_ft": 58.0,
+                "south_ft": -23.5,
+                "north_ft": 30.0
+            }
         }
     ]
 }

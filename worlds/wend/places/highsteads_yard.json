@@ -52,6 +52,42 @@
             }
         }
     ],
-    "pictures": [],
+    "pictures": [
+        {
+            "file": "highsteads-gwyn.jpg",
+            "time": "day",
+            "people": [
+                "shepherd_gwyn"
+            ],
+            "shows": "A shepherd in a quilted jacket leans on the fold gate with her crook and looks at you; her sheep press behind the stone wall, peat is stacked by the farmhouse, and stones stand on the bare hill above.",
+            "shows_ru": "Пастушка в ватнике облокотилась с посохом на ворота овчарни и смотрит на вас; за каменной стеной теснятся овцы, у дома сложен торф, на голом холме над хутором стоят камни.",
+            "focus": {
+                "x": 0.53,
+                "y": 0.4
+            }
+        },
+        {
+            "file": "highsteads-day.jpg",
+            "time": "day",
+            "people": [],
+            "shows": "A farmyard of thatch and grey stone under a windy blue sky; black-faced sheep crowd the fold gate, one with its head over it staring at you; peat smoke leaks through the roof, and stones stand on the bare hills above.",
+            "shows_ru": "Двор из камня под соломой, над ним ветреное синее небо; черномордые овцы толпятся у ворот овчарни, одна высунула голову над воротами и смотрит прямо на вас; сквозь крышу сочится торфяной дым, а на голых холмах наверху стоят камни.",
+            "focus": {
+                "x": 0.55,
+                "y": 0.58
+            }
+        },
+        {
+            "file": "highsteads-night.jpg",
+            "time": "night",
+            "people": [],
+            "shows": "Night in the yard: sheep crowd close by the farmhouse, its open door glows red with the fire inside, and smoke climbs from the thatch.",
+            "shows_ru": "Ночь во дворе: овцы жмутся друг к другу у дома, открытая дверь светится красным от огня внутри, из соломы поднимается дым.",
+            "focus": {
+                "x": 0.7,
+                "y": 0.5
+            }
+        }
+    ],
     "plans": []
 }

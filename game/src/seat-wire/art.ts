@@ -99,31 +99,44 @@ function sameToken(given: string, token: string): boolean {
 }
 
 /** Answers one `/art/` request for the seat with this token. */
-export function serveArt(req: IncomingMessage, res: ServerResponse, token: string, gate: ArtGate, roots: ArtRoots = ART_ROOTS): void {
+export function serveArt(
+  req: IncomingMessage,
+  res: ServerResponse,
+  token: string,
+  gate: ArtGate,
+  roots: ArtRoots = ART_ROOTS,
+  log: (line: string) => void = (line) => process.stderr.write(line + "\n"),
+): void {
+  // One stderr line per request (path, status, why), so a live bug with a missing picture shows in the
+  // log. Never the token: a URL that tried to carry one is logged without its query.
+  const answer = (status: number, why: string, art?: string, headers: Record<string, string> = {}, body?: Buffer): void => {
+    log(`art ${status} ${art ?? (req.url ?? "/").split("?")[0]} ${why}`);
+    res.writeHead(status, headers).end(body);
+  };
   let url: URL;
   try {
     url = new URL(req.url ?? "/", "http://127.0.0.1");
   } catch {
-    res.writeHead(400).end();
-    return;
+    return answer(400, "bad-url");
   }
-  if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(405, { allow: "GET, HEAD" }).end();
+  if (req.method !== "GET" && req.method !== "HEAD") return answer(405, "method", undefined, { allow: "GET, HEAD" });
   // The token goes in a header only: a URL that carries one is refused, so no address holds it.
-  if (url.searchParams.has("token") || url.search.includes(token)) return void res.writeHead(400).end();
+  if (url.searchParams.has("token") || url.search.includes(token)) return answer(400, "token-in-url", url.pathname);
   const auth = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "");
-  if (!auth || !sameToken(auth[1]!, token)) return void res.writeHead(401, { "www-authenticate": "Bearer" }).end();
+  if (!auth || !sameToken(auth[1]!, token)) return answer(401, "token", url.pathname, { "www-authenticate": "Bearer" });
   let art: string;
   try {
     art = decodeURIComponent(url.pathname.replace(/^\/art\//, ""));
   } catch {
-    return void res.writeHead(404).end();
+    return answer(404, "bad-path", url.pathname);
   }
   const file = fileOf(art, roots);
-  if (!file || !gate.has(art) || !existsSync(file) || !statSync(file).isFile()) return void res.writeHead(404).end();
+  if (!file) return answer(404, "kind", art);
+  if (!gate.has(art)) return answer(404, "gate", art);
+  if (!existsSync(file) || !statSync(file).isFile()) return answer(404, "missing", art);
   const etag = etagOf(file);
   const headers = { etag, "cache-control": "private, no-cache", "content-type": file.endsWith(".webp") ? "image/webp" : "image/jpeg" };
-  if (req.headers["if-none-match"] === etag) return void res.writeHead(304, headers).end();
+  if (req.headers["if-none-match"] === etag) return answer(304, "unchanged", art, headers);
   const body = readFileSync(file);
-  res.writeHead(200, { ...headers, "content-length": body.length });
-  res.end(req.method === "HEAD" ? undefined : body);
+  answer(200, "ok", art, { ...headers, "content-length": String(body.length) }, req.method === "HEAD" ? undefined : body);
 }
