@@ -1,0 +1,83 @@
+{
+ "name:Wendford, forty households at the ford": {
+  "x": 261.3,
+  "y": 969
+ },
+ "name:Pell's mill": {
+  "x": 654.5,
+  "y": 992.1
+ },
+ "name:a Highsteads farm": {
+  "x": 1131.8,
+  "y": 793
+ },
+ "name:Bald Hill farm": {
+  "x": 1339.5,
+  "y": 752.3
+ },
+ "name:Embra's Spring": {
+  "x": 754.2,
+  "y": 864.2
+ },
+ "name:the Barrow Oak": {
+  "x": 1446.5,
+  "y": 947.9
+ },
+ "wendford": {
+  "x": 192.6,
+  "y": 775.3,
+  "right": false,
+  "edge": 620.8
+ },
+ "mill": {
+  "x": 573.5,
+  "y": 1227.1,
+  "right": false,
+  "edge": 1059.3
+ },
+ "moss": {
+  "x": 668.2,
+  "y": 400.4,
+  "right": false,
+  "edge": 1082.2
+ },
+ "highsteads": {
+  "x": 1288.4,
+  "y": 583.8,
+  "right": false,
+  "edge": 1724.4
+ },
+ "bald_hill_farm": {
+  "x": 1103.5,
+  "y": 1034.3,
+  "right": false,
+  "edge": 1502.7
+ },
+ "fire_ring": {
+  "x": 1535.3,
+  "y": 879.4,
+  "right": false,
+  "edge": 1992.7
+ },
+ "d_mill_dog": {
+  "x": 584.5,
+  "y": 1017.1,
+  "right": false,
+  "edge": 901.8,
+  "cx": 743.1
+ },
+ "d_ring_hands": {
+  "x": 1297.8,
+  "y": 792.2,
+  "right": false,
+  "edge": 1480.2,
+  "cx": 1389
+ },
+ "d_stocks_hat": {
+  "x": 63.6,
+  "y": 1121.3,
+  "right": true,
+  "edge": 413.6,
+  "cx": 238.6
+ }
+}

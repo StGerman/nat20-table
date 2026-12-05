@@ -198,3 +198,71 @@ fn option_summaries_name_no_dc_odds_or_target_number() {
         }
     }
 }
+
+/// Decision 0104: a company line reaches a player only once the world remembers its deed, and
+/// a player sees only the notes the DM's view says show. Replays `margin_notes.jsonl` and checks
+/// every party seat after each step. A deed written in an earlier session of the fixture rides
+/// on the saved roster into the next.
+#[test]
+fn no_company_line_shows_before_its_deed() {
+    let path = fixtures()
+        .into_iter()
+        .find(|path| path.file_stem().is_some_and(|stem| stem == "margin_notes"))
+        .expect("contract/fixtures/margin_notes.jsonl");
+    let mut server = Server::new();
+    let mut party = BTreeSet::new();
+    let mut company_lines = 0;
+    let mut remembered: BTreeSet<String> = BTreeSet::new();
+    for (index, request) in requests(&path).iter().enumerate() {
+        let response: Value = serde_json::from_str(&server.handle_line(request)).unwrap();
+        party_handles(&response, &mut party);
+        let dm = call(
+            &mut server,
+            json!({"v": 1, "id": format!("notes-dm-{index}"), "viewer": "dm", "cmd": "get_state"}),
+        );
+        let Some(notes) = dm["result"]["state"]["notes"].as_array() else {
+            continue;
+        };
+        let events = call(
+            &mut server,
+            json!({"v": 1, "id": format!("notes-ev-{index}"), "viewer": "dm", "cmd": "events", "since": 0}),
+        );
+        remembered.extend(
+            events["result"]["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|e| e["kind"] == "deed_remembered")
+                .filter_map(|e| e["deed"].as_str().map(str::to_string)),
+        );
+        for viewer in &party {
+            let state = call(
+                &mut server,
+                json!({"v": 1, "id": format!("notes-{index}-{viewer}"), "viewer": viewer, "cmd": "get_state"}),
+            );
+            for seen in state["result"]["state"]["notes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                let id = seen["id"].as_str().unwrap();
+                let note = notes.iter().find(|n| n["id"] == id).unwrap();
+                assert_eq!(
+                    note["shows"],
+                    true,
+                    "step {}: {viewer} sees {id}",
+                    index + 1
+                );
+                if let Some(deed) = note["when"].as_str() {
+                    assert!(
+                        remembered.contains(deed),
+                        "step {}: {viewer} sees {id} before {deed}",
+                        index + 1
+                    );
+                    company_lines += 1;
+                }
+            }
+        }
+    }
+    assert!(company_lines > 0, "the fixture never shows a company line");
+}

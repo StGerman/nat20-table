@@ -148,14 +148,45 @@ test("the human, scripted, plays the Milestone 3 trail across five scenes, and t
   matchesFixture("m3_trail", t.runDir);
 });
 
-test("the human's window is told the place of the scene it is in, from the pack's places, and nothing where the pack names none (CON-26)", async () => {
-  const green = { name: "The green", plate: "pack/green.jpg", plan: "pack/green" };
-  const yard = { name: "The yard", plate: "pack/yard.jpg", plan: "pack/yard" };
-  const { seat } = await play({ seed: 5, scene: "m3_s1_green", players: {}, dm: trailDm(), situation: true, loop: { places: new Map([["m3_s1_green", green], ["m3_s3_yard", yard]]) } });
+test("the window is told a scene's place once it opens, with the picture the table picked, and the Narrator what it shows (CON-26, AGT-159)", async () => {
+  const focus = { x: 0.4, y: 0.6 };
+  const frame_ft = { west_ft: -50, east_ft: 50, south_ft: -20, north_ft: 60 };
+  const pictures = new Map([
+    ["m3_s1_green", { id: "green", world: "wend", name: "The green", look: "Grass.", pictures: [], plans: [], people: {} }],
+    [
+      "m3_s3_yard",
+      {
+        id: "yard",
+        world: "wend",
+        name: "The yard",
+        look: "A cobbled yard.",
+        pictures: [
+          { art: "places/wend/yard-night.jpg", time: "night" as const, people: [], shows: "The yard by night.", focus },
+          { art: "places/wend/yard-flag.jpg", time: "any" as const, when: "never_set", people: [], shows: "A flag.", focus },
+          { art: "places/wend/yard.jpg", time: "day" as const, people: [], shows: "A wolf by the kennel.", focus },
+        ],
+        plans: [
+          { art: "plans/wend/yard-night.jpg", time: "night" as const, theme: "light" as const, frame_ft },
+          { art: "plans/wend/yard-day-dark.jpg", time: "day" as const, theme: "dark" as const, frame_ft },
+          { art: "plans/wend/yard-day.jpg", time: "day" as const, theme: "light" as const, frame_ft },
+        ],
+        people: {},
+      },
+    ],
+  ]);
+  const dm = trailDm();
+  const { seat } = await play({ seed: 5, scene: "m3_s1_green", players: {}, dm, situation: true, loop: { pictures } });
   const told = seat.shown.flatMap((e) => (e.kind === "situation" ? [e.place] : []));
-  // In the order played: the green, the road with no place, the yard, and none after it.
+  // In the order played: the green, the road with no place, the yard, and none after it; one object per place.
   const order = told.filter((place, i) => i === 0 || place !== told[i - 1]);
-  assert.deepEqual(order, [green, undefined, yard, undefined]);
+  assert.deepEqual(order, [
+    { name: "The green", plate: "wend/green", plan: "wend/green", id: "green", look: "Grass." },
+    undefined,
+    { name: "The yard", plate: "wend/yard.jpg", plan: "wend/yard", id: "yard", look: "A cobbled yard.", picture: { art: "places/wend/yard.jpg", focus, shows: "A wolf by the kennel." }, plan_art: { light: "plans/wend/yard-day.jpg", dark: "plans/wend/yard-day-dark.jpg" }, plan_frame_ft: frame_ft },
+    undefined,
+  ]);
+  const opening = dm.briefings.filter((b) => b.wake === "scene_open").map((b) => b.briefing);
+  assert.equal(opening.filter((b) => b.includes('It shows, as fact: "A wolf by the kennel."')).length, 1, "the yard's opening, and no other, is told what the picture shows");
   const plain = await play({ seed: 5, scene: "m3_s1_green", players: {}, dm: trailDm(), situation: true });
   assert.ok(plain.seat.shown.filter((e) => e.kind === "situation").every((e) => !("place" in e)), "a table with no places tells none");
 });
@@ -458,7 +489,7 @@ test("each part of a turn shows its engine lines, then its narration, before the
   // narrated with the monsters' turns around it.
   let played = 0;
   for (const [i, e] of shown.entries()) {
-    const pc = e.kind === "engine" ? /^(bren|torva|maren|ilsa)'s turn ends\.$/.exec(e.text)?.[1] : undefined;
+    const pc = e.kind === "engine" ? /^(Bren|Torva|Maren|Ilsa)'s turn ends\.$/.exec(e.text)?.[1] : undefined;
     if (!pc) continue;
     let start = i;
     while (start > 0 && shown[start].text !== `${pc}'s turn.`) start -= 1;
@@ -489,8 +520,8 @@ test("the DM's narration of the human's mapped words comes before the next turn,
   });
   const lines = seat.shown.flatMap((e) => (e.kind === "engine" || e.kind === "narration" ? [e.text] : []));
   const narration = lines.indexOf("Bren sprints for the woodpile.");
-  assert.ok(lines.indexOf("bren uses Dash.") < narration);
-  assert.ok(narration < lines.indexOf("goblin_2's turn."), "the monsters' turns wait for the narration of Bren's");
+  assert.ok(lines.indexOf("Bren uses Dash.") < narration);
+  assert.ok(narration < lines.indexOf("Goblin 2's turn."), "the monsters' turns wait for the narration of Bren's");
   assert.ok(!dm.briefings.some((b) => b.wake === "narrate" && b.briefing.includes("bren uses Dash.")), "the DM narrated Bren's turn once");
   assert.ok(dm.briefings.some((b) => b.wake === "narrate" && b.briefing.includes("goblin_2's turn.")), "and the monsters' turns after it");
 });
@@ -1104,7 +1135,7 @@ test("a foe beyond the human's movement says the walk stops short, and one numbe
   const { t, report, seat } = await play({
     seed: 27,
     seat: new ScriptedSeat("bren", [], (prompt, s) => {
-      if (s.shown.some((e) => e.kind === "engine" && /^bren moves/.test(e.text))) return { kind: "command", name: "quit" };
+      if (s.shown.some((e) => e.kind === "engine" && /^Bren moves/.test(e.text))) return { kind: "command", name: "quit" };
       if (prompt.kind === "pick") {
         menu = s.choices.map((c) => c.label);
         const dash = s.choices.find((c) => c.act?.kind === "dash_move");
@@ -1115,14 +1146,14 @@ test("a foe beyond the human's movement says the walk stops short, and one numbe
     }),
     dm: fightAtOnce,
   });
-  const short = menu.findIndex((l) => /^Move next to goblin_\d \(hostile, \d+ ft; 30 ft this turn, stops short\)$/.test(l));
+  const short = menu.findIndex((l) => /^Move next to goblin( \d)? \(hostile, \d+ ft; 30 ft this turn, stops short\)$/.test(l));
   assert.ok(short >= 0, menu.join("; "));
-  const target = menu[short].split(" ")[3];
+  const target = menu[short].slice("Move next to ".length, menu[short].indexOf(" ("));
   assert.equal(menu[short + 1], `Dash, then move next to ${target}${menu[short].slice(menu[short].indexOf(" ("), menu[short].indexOf(";"))})`);
   assert.equal(report.humanRejections, 0);
   const lines = seat.shown.flatMap((e) => (e.kind === "engine" ? [e.text] : []));
-  const dashed = lines.findIndex((l) => l === "bren uses Dash.");
-  assert.ok(dashed >= 0 && lines.slice(dashed).some((l) => l.startsWith("bren moves")), lines.join("\n"));
+  const dashed = lines.findIndex((l) => l === "Bren uses Dash.");
+  assert.ok(dashed >= 0 && lines.slice(dashed).some((l) => l.startsWith("Bren moves")), lines.join("\n"));
   assert.ok(runLines(t, "retry").length === 0);
 });
 
@@ -1152,13 +1183,13 @@ test("once the human has Dashed this turn, Action Surge's action brings a Dash l
     dm: fightAtOnce,
   });
   assert.deepEqual(steps, [], `stopped before: ${steps.join(", ")}`);
-  assert.ok(seat.shown.some((e) => e.kind === "engine" && e.text === "bren is under Dash."));
+  assert.ok(seat.shown.some((e) => e.kind === "engine" && e.text === "Bren is under Dash."));
   assert.equal(report.humanRejections, 0);
   assert.ok(menu.some((l) => l.includes("stops short")), menu.join("; "));
   assert.ok(menu.some((l) => l.startsWith("Dash, then")), menu.join("; "));
   // 17 ft left plus one more Speed (30 ft) reaches goblin_3 at 37 ft but not goblin_2 at 54 ft.
-  assert.ok(menu.includes("Dash, then move next to goblin_3 (hostile, 37 ft)"), menu.join("; "));
-  assert.ok(!menu.some((l) => l.startsWith("Dash, then move next to goblin_2")), menu.join("; "));
+  assert.ok(menu.includes("Dash, then move next to goblin 3 (hostile, 37 ft)"), menu.join("; "));
+  assert.ok(!menu.some((l) => l.startsWith("Dash, then move next to goblin 2")), menu.join("; "));
 });
 
 test("the human's words in a fight go to the DM, and back to the human when the DM can't map them", async () => {
@@ -1607,6 +1638,24 @@ test("narrations wait for the next talk round out of combat, and a fight drops t
   }
 });
 
+test("the party map's told-through mark moves only with a narration the human's seat hears (MAP-40)", async () => {
+  const t = await testTable({ seed: 27 });
+  try {
+    t.table.observe(await t.engine.request("dm", { cmd: "load_scene", scene_id: "m5_s3_yard" }));
+    await t.table.narrate("The yard is quiet.");
+    const heard = t.table.narratedToHuman;
+    assert.ok(heard >= 0);
+    t.table.observe(await t.engine.request("dm", { cmd: "load_scene", scene_id: "m5_s3_yard" }));
+    await t.table.narrate("Ilsa, you hear a door.", "ilsa");
+    assert.ok(t.table.narratedTo > heard, "the DM's own mark moves");
+    assert.equal(t.table.narratedToHuman, heard, "a line to Ilsa alone tells the human nothing");
+    await t.table.narrate("Bren, the door creaks.", "bren");
+    assert.equal(t.table.narratedToHuman, t.table.narratedTo);
+  } finally {
+    t.close();
+  }
+});
+
 test("every raised hand has the floor in its round, and the next round turns the seat order by one (decision 0049)", async () => {
   const say = (line: string) => async (tools: Parameters<NonNullable<ScriptedPlayerPolicy["declare"]>>[0]) => void (await tools.say(line));
   const t = await testTable({
@@ -2005,7 +2054,7 @@ test("the human accepts a surrender the DM offers: the table ends the fight, and
   const { t, report } = await play({ ...YARD, seat, dm: offeringDm(tried), onTable: (tt) => (table = tt) });
   assert.equal(report.ended, "the adventure is over");
   const offer = seat.shown.find((e) => e.kind === "options" && e.title === "Surrender");
-  assert.deepEqual(offer?.kind === "options" ? offer.lines : [], ["1. Accept the surrender of goblin_2", "2. Fight on"]);
+  assert.deepEqual(offer?.kind === "options" ? offer.lines : [], ["1. Spare goblin", "2. Fight on"]);
   // An offer of a creature the engine doesn't list as surrendering (goblin_1 is down) was refused.
   assert.deepEqual([tried[0].ok, tried[0].retryable], [false, true]);
   assert.match(tried[0].text, /name exactly the creatures that would surrender: goblin_2/);
@@ -2019,6 +2068,29 @@ test("the human accepts a surrender the DM offers: the table ends the fight, and
   const lines = t.table.transcript.records.map((r) => r.text);
   assert.ok(lines.includes("Combat is over: the other side surrendered."));
   assert.ok(lines.includes("bren accepts the surrender of goblin_2"));
+});
+
+test("foes ready to give up are a move of the human's turn, first on the list, even when the DM never offers", async () => {
+  // The DM narrates and never calls offer_surrender (seen live 2026-12-05, s3 round 5).
+  let spared: number | undefined;
+  const seat = new ScriptedSeat("bren", [], (prompt, s) => {
+    const line = s.choices.find((c) => c.act?.kind === "accept_surrender");
+    if (prompt.kind === "combat_turn" && line && spared === undefined) {
+      spared = line.number;
+      return { kind: "option", number: line.number };
+    }
+    return ScriptedSeat.fight(prompt, s);
+  });
+  const { t, report } = await play({
+    ...YARD,
+    seat,
+    dm: { scene_open: intoTheYard, narrate: async (tools) => void (await tools.narrate("Blades flash.")), combat_over: async (tools) => void (await tools.endAdventure("The yard falls quiet.")) },
+  });
+  assert.equal(report.ended, "the adventure is over");
+  assert.equal(spared, 1, "the surrender is the first move");
+  const lines = t.table.transcript.records.map((r) => r.text);
+  assert.ok(lines.includes("Combat is over: the other side surrendered."));
+  assert.ok(lines.some((l) => /^bren accepts the surrender of goblin_\d$/.test(l)));
 });
 
 test("fighting on closes the offer, the DM hears the refusal, and the fight goes on", async () => {

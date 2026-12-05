@@ -43,7 +43,8 @@ import { functionTool } from "../agents/responses/tools.ts";
 import { GameEngine, REPO, SESSION_LOG } from "../engine.ts";
 import { readCampaign, seatCards } from "../pack/campaign.ts";
 import { readPack } from "../pack/read.ts";
-import { readPlaces } from "../pack/places.ts";
+import { readScenePictures } from "../pack/place-pick.ts";
+import { packMap } from "../table/seat-map.ts";
 import { TableLoop, type Progress, type RunReport } from "../table/loop.ts";
 import { benchDm, chainDm, chainScenes, roadDm, ScriptedPlayer, ScriptedSeat, walkOnDm, type ScriptedPlayerPolicy, type SeatPolicy } from "../table/scripted.ts";
 import { TableState } from "../table/state.ts";
@@ -495,8 +496,10 @@ Ctrl+C here stops the run after the decision in flight.`);
     maxSteps: flags["max-steps"],
     // The situation panel (AGT-36) is drawn at the terminal and in the window.
     situation: web !== undefined,
-    // The window's picture of each scene's place (CON-26).
-    ...(web ? { places: readPlaces(flags.pack, language) } : {}),
+    // Each scene's place and the picture picked as it opens (CON-26, AGT-159).
+    ...(web ? { pictures: readScenePictures(flags.pack, pack.adventure, language) } : {}),
+    // The party's map (MAP-40), from the world's baked sheets.
+    ...(web ? ((map) => (map ? { map } : {}))(packMap(flags.pack, pack.adventure)) : {}),
     names: party.names,
     stallRounds: flags["stall-rounds"],
     onProgress: progress,
@@ -628,6 +631,14 @@ Ctrl+C here stops the run after the decision in flight.`);
   const verdictLine = `Verdict: ${verdict.verdict}: ${verdict.why}`;
   // Last, so a slow or failed push never holds back the record or the verdict.
   const uploaded = flags["no-upload"] && !flags.zip ? [] : await uploadStage(runDir, flags);
+  // The phone keeps the run's last screen: the table goes on serving its pictures for a while, so a
+  // page first opened after the end (the map, People) still draws (seen live 2026-12-05).
+  if (web && relay) {
+    // The run's own `caffeinate` has gone; the Mac stays awake for the wait too.
+    const awake = keepAwake();
+    await staysOpen(STAY_OPEN_MS);
+    awake?.kill();
+  }
   await web?.close();
   relay?.close();
   await listener?.close();
@@ -637,6 +648,23 @@ Ctrl+C here stops the run after the decision in flight.`);
   console.log(web ? `\nThe run is over: ${record.ended}. ${verdictLine}${kept}\n${written}` : `\n${[...verdictBlock(verdict).slice(1, -1), "", report].join("\n")}\n\n${written}`);
   for (const line of uploaded) console.log(line);
   process.exitCode = failure || (checked && !checked.passed) ? 1 : 0;
+}
+
+/** How long a phone's table stays open after the run ends, for its pictures. */
+const STAY_OPEN_MS = 30 * 60_000;
+
+/** Waits `ms`, or until Ctrl+C, saying so on the terminal. */
+export function staysOpen(ms: number): Promise<void> {
+  console.log(`\nThe run is over. The table stays open ${Math.round(ms / 60_000)} minutes so the phone can still show its pictures; Ctrl+C closes it now.`);
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      process.off("SIGINT", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    process.on("SIGINT", done);
+  });
 }
 
 /** The report's line on the saved party. */
