@@ -1,6 +1,6 @@
 ---
 name: fine-print-art
-description: Use when generating or fixing any Fine Print picture (person and creature portraits, scene and place plates, map doodles): models, prompt rules, text-first checks, Stas's review flow and the repo hand-off.
+description: "Use when generating or fixing any Fine Print picture (person and creature portraits, scene and place plates, map doodles): models, prompt rules, text-first checks, Stas's review flow and the repo hand-off."
 ---
 
 # Fine Print art

@@ -1,6 +1,6 @@
 # Scene style (Stas 2026-11-28 «E amber + Герман», amended 12-05)
 
-The style reference is `scene-style-v1/yard-J3a.png` in the project's generations folder (`/mnt/project-files/assets/generations/`), picked as the Mill yard. It is the brush example for every scene and place plate. The model is FLUX 3 edit, 3:4, 2k.
+The style reference is yard-J3a, Stas's pick for the Mill yard. Its checked-in copy is `worlds/wend/places/pictures/mill-yard.jpg` (1200x1600): use that one. The full-size original is `scene-style-v1/yard-J3a.png` in the project's generations folder (`/mnt/project-files/assets/generations/`), when that folder is mounted. It is the brush example for every scene and place plate. The model is FLUX 3 edit, 3:4, 2k.
 The names below (German, Disco) are our shorthand for where each part came from. They never go into a prompt, and the moodboard never goes to a model (Rule 7).
 
 ## The rule
