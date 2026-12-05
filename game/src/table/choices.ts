@@ -53,7 +53,7 @@ export interface Choice {
    * The option it plays, for the seat's action card (AGT-70): its id, or `move` and `end_turn`,
    * what it costs, and the rule's own `summary` from the engine when it has one.
    */
-  about?: { id: string; cost?: ActionCost; summary?: string };
+  about?: { id: string; cost?: ActionCost; summary?: string; heals?: true };
 }
 
 type Item = Omit<Choice, "number">;
@@ -89,7 +89,19 @@ export function fightOnly(id: string): boolean {
 function aboutOf(option: ActionOption, names: SeatNames): NonNullable<Choice["about"]> {
   // A rule summary the dictionary lacks stays off a Russian seat rather than read in English.
   const summary = names.summary(option.option_id, names.language === "ru" ? undefined : (option.summary ?? undefined));
-  return { id: option.option_id, cost: option.cost, ...(summary ? { summary } : {}) };
+  return { id: option.option_id, cost: option.cost, ...(summary ? { summary } : {}), ...(heals(option) ? { heals: true as const } : {}) };
+}
+
+/**
+ * Moves that restore Hit Points, so a seat can offer healing only for someone hurt (nat20-app design
+ * §7.1) without guessing from the id: Second Wind, a healing potion, the SRD's healing spells.
+ */
+const HEALING_SPELLS = new Set(["cure_wounds", "healing_word", "mass_cure_wounds", "mass_healing_word", "prayer_of_healing", "heal", "mass_heal", "regenerate", "aura_of_vitality", "goodberry"]);
+function heals(option: ActionOption): boolean {
+  if (option.option_id === SECOND_WIND) return true;
+  if (option.item) return /healing/.test(option.item.id);
+  const spell = /^cast\/([^/]+)/.exec(option.option_id);
+  return spell !== null && HEALING_SPELLS.has(spell[1]);
 }
 
 /** An item and the follow-up picks under it, marked with the option they play. A Dash-and-move line plays Dash. */

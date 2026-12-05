@@ -3,11 +3,11 @@
 // view the engine's projection already made for the human's viewer (Rule 3): this module never
 // builds a view and never reads the DM's. Names are resolved here, as the seat shows them, so a
 // window composes no sentence of its own.
-import type { CardPlayer, Event, Handle, PointFt, Sheet, State, WorldPlayer } from "@nat20-table/engine-client";
+import type { CardPlayer, Event, Handle, PointFt, RejectReason, Sheet, State, WorldPlayer } from "@nat20-table/engine-client";
 import type { LegalActionsResult } from "../view.ts";
 import type { SeatNames } from "./seat-lines.ts";
 import type { TableEvent } from "./types.ts";
-import { refusedRu } from "./words.ts";
+import { CLOSED_WORDS, refusedLine } from "./words.ts";
 
 /** The keys whose values name creatures or ledger holders in an engine event. */
 const HANDLE_KEYS = new Set(["actor", "roller", "target", "targets", "participants", "by", "attacker", "creature", "handle", "handles", "reactor", "mover", "scout", "waiting_for", "provoked", "thief", "placed"]);
@@ -42,14 +42,42 @@ export interface SeatUnavailable {
   message: string;
 }
 
-/** The engine's `unavailable` options of a listing, in the seat's words. */
-export function unavailableOf(listed: LegalActionsResult, names: SeatNames): SeatUnavailable[] {
+/** The engine's own sentence for a walk past the turn's movement (adapter `reason_for`, `InsufficientSpeed`). */
+const ENGINE_TOO_FAR = "Not enough movement left this turn to get there.";
+
+/**
+ * The engine's `unavailable` options of a listing, in the seat's words: never the engine's own
+ * sentence (nat20-app design §7.1). An `insufficient_resource` is told apart by the human's sheet and
+ * the turn's budget: the move's own uses or spell slot at nothing is "used up", a walk is "too far",
+ * and the rest is the turn's time, gone once the action or Bonus Action is spent.
+ */
+export function unavailableOf(listed: LegalActionsResult, names: SeatNames, sheet?: Sheet): SeatUnavailable[] {
+  const language = names.language === "en" ? "en" : "ru";
+  const message = (option: string, reason: RejectReason, engine: string): string => {
+    if (reason !== "insufficient_resource") return refusedLine(language, reason);
+    if (engine === ENGINE_TOO_FAR) return CLOSED_WORDS.tooFar[language];
+    if (sheet && usedUp(option, sheet)) return CLOSED_WORDS.usedUp[language];
+    const budget = listed.budget;
+    if (budget && (budget.action === 0 || budget.bonus_action === 0)) return refusedLine(language, "action_already_used");
+    return CLOSED_WORDS.usedUp[language];
+  };
   return (listed.unavailable ?? []).map((u) => ({
     option: u.option_id,
     name: names.option(u.option_id, u.name),
-    message: names.language === "en" ? u.message : refusedRu(undefined, u.reason),
+    message: message(u.option_id, u.reason, u.message),
   }));
 }
+
+/** Whether the option's own pool on the sheet is empty: `cast/<spell>/<level>` its slot, else the feature's uses (`fighter/second_wind` → `fighter.second_wind`). */
+function usedUp(option: string, sheet: Sheet): boolean {
+  const cast = /^cast\/[^/]+\/(\d+)$/.exec(option);
+  if (cast) return sheet.spell_slots.some((s) => s.level === Number(cast[1]) && s.remaining === 0);
+  const pool = POOL_OF[option] ?? option.replaceAll("/", ".");
+  return sheet.resources.some((r) => r.id === pool && r.remaining === 0);
+}
+
+/** Moves whose pool is named apart from the move: Divine Spark spends Channel Divinity. */
+const POOL_OF: Record<string, string> = { "cleric/divine_spark": "cleric.channel_divinity" };
 
 /** A limited use on the human's sheet: what is left of it. */
 export interface SeatUse {

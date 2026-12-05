@@ -131,3 +131,30 @@ test("eventNames names every creature an event names: handles, a thief, an effec
   // A roll's dice `source` names what they are for, not a creature.
   assert.deepEqual(named({ kind: "roll", roll: { roller: "bren", dice: [{ source: "d20", dice: "1d20", results: [3] }] } }), { bren: "Брен" });
 });
+
+test("a closed move says why in the seat's words: no time, used up, too far; never the engine's sentence (nat20-app design §7.1)", async () => {
+  const { unavailableOf } = await import("../src/table/seat-data.ts");
+  const engine = "The actor lacks the resources this option costs.";
+  const listed = {
+    prompt_id: "p1",
+    options: [],
+    can_end_turn: true,
+    budget: { action: 0, bonus_action: 1, reaction: 1, movement_ft: 30, speed_ft: 30 },
+    unavailable: [
+      { option_id: "melee_attack/longsword", name: "Longsword attack", reason: "insufficient_resource", message: engine },
+      { option_id: "fighter/second_wind", name: "Second Wind", reason: "insufficient_resource", message: engine },
+      { option_id: "cast/cure_wounds/1", name: "Cure Wounds", reason: "insufficient_resource", message: engine },
+      { option_id: "cleric/divine_spark", name: "Divine Spark", reason: "insufficient_resource", message: engine },
+      { option_id: "dash", name: "Dash", reason: "insufficient_resource", message: "Not enough movement left this turn to get there." },
+      { option_id: "help/assist_attack_roll", name: "Help", reason: "out_of_range", message: "The target is out of range." },
+    ],
+  } as unknown as Parameters<typeof unavailableOf>[0];
+  const sheet = {
+    resources: [{ id: "fighter.second_wind", name: "Second Wind", remaining: 0, max: 2 }, { id: "cleric.channel_divinity", name: "Channel Divinity", remaining: 0, max: 2 }],
+    spell_slots: [{ level: 1, remaining: 0, max: 2 }],
+  } as unknown as Parameters<typeof unavailableOf>[2];
+  const en = unavailableOf(listed, new SeatNames("en", new Map()), sheet).map((u) => u.message);
+  assert.deepEqual(en, ["No time left for this on this turn.", "Used up; it comes back after a rest.", "Used up; it comes back after a rest.", "Used up; it comes back after a rest.", "Too far to walk this turn.", "Too far: you can't reach from here."]);
+  const ru = unavailableOf(listed, new SeatNames("ru", new Map()), sheet).map((u) => u.message);
+  assert.deepEqual(ru.slice(0, 5), ["На это в этот ход уже нет времени.", "Израсходовано; вернётся после отдыха.", "Израсходовано; вернётся после отдыха.", "Израсходовано; вернётся после отдыха.", "Сюда за этот ход не дойти."]);
+});
