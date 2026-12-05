@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-05
-- **Decided by:** awaits Stas (thread "Rethink how characters are stored", 2026-12-05)
+- **Decided by:** Stas, 2026-12-05 10:05Z (thread "Rethink how characters are stored": all six questions as recommended); accepted on merge
 
 ## Context
 
@@ -23,7 +23,7 @@ A character is spread over fourteen places (`docs/design/characters-design.md` ย
 
 ## Decision
 
-Proposed: A. Characters have a copy problem, not a format problem.
+A, with all six answers as recommended (design ยง7). Characters have a copy problem, not a format problem.
 
 ## Consequences
 

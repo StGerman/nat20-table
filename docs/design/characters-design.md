@@ -1,6 +1,6 @@
 # Where a character lives
 
-Status: Proposed. Decision: 0116 (Proposed). Docs only: no task rows and no code until Stas picks an option (§7). §6 is the target format if A is picked.
+Status: Proposed; Stas answered its six questions on 2026-12-05 (§7), accepted on merge. Decision: 0116 (Proposed). §6 is the target format. Task rows follow in their own PR.
 
 ## 1. What Stas asked (thread, 2026-12-05)
 
@@ -220,14 +220,17 @@ What they want on this quest, the clock they keep, what they know of its trouble
 4. No file under `people/` or `prose/npcs/` is read into a player prompt or a seat event (Rule 3, Zoya).
 5. A pack's first scene's party `pregen` equals `party.json`, until text scenes generate it.
 
-## 7. Questions for Stas
+## 7. Questions, answered
 
-1. **A or B?** Recommended A.
-2. **Where the party lives:** `worlds/wend/` beside the people (recommended: the Undersigned and the Mill are both in Wend today) or top level beside `pregens/` (if a second world is coming soon).
-3. **Torva's own-move line** (AGT-99 put it in the Fair in Wend card only, table #373, 11-13): keep it in her one card for every pack with "On the road," cut, so it reads as her temperament (recommended, Zoya: Story-space 1, never a passenger), or keep it Fair in Wend only, as a pack turn. Either way the Mill and The Way Back prompts change if it spreads: her threat at Snitt's interrogation is new ground, and the next Mill run reads it.
-4. **Odda's quest-bound text** ("Wants", "On the cards", "Keeps the days"): word for word into Fair in Wend's prose, plus a new short Way Back turn (recommended, Zoya; MAP-30 is partial and that text already passed her and Vera), or all into her one brief.
-5. **`notes`:** keep it as the one-line summary in the DM view (recommended: the DM view already reads it for people without a brief) or drop it where a brief exists.
-6. **Bren's pronouns:** leave them out on purpose and say so in the record (recommended), or add them.
+Stas, 2026-12-05 10:05Z: «по вопросам все Ок идем по рекомендациям». Every question below takes its recommended answer.
+
+
+1. **A or B?** Recommended A. **Answer: A.**
+2. **Where the party lives:** `worlds/wend/` beside the people (recommended: the Undersigned and the Mill are both in Wend today) or top level beside `pregens/` (if a second world is coming soon). **Answer: `worlds/wend/`.**
+3. **Torva's own-move line** (AGT-99 put it in the Fair in Wend card only, table #373, 11-13): keep it in her one card for every pack with "On the road," cut, so it reads as her temperament (recommended, Zoya: Story-space 1, never a passenger), or keep it Fair in Wend only, as a pack turn. Either way the Mill and The Way Back prompts change if it spreads: her threat at Snitt's interrogation is new ground, and the next Mill run reads it. **Answer: one card, "On the road," cut.**
+4. **Odda's quest-bound text** ("Wants", "On the cards", "Keeps the days"): word for word into Fair in Wend's prose, plus a new short Way Back turn (recommended, Zoya; MAP-30 is partial and that text already passed her and Vera), or all into her one brief. **Answer: Fair in Wend's turn word for word, and a new Way Back turn.**
+5. **`notes`:** keep it as the one-line summary in the DM view (recommended: the DM view already reads it for people without a brief) or drop it where a brief exists. **Answer: keep.**
+6. **Bren's pronouns:** leave them out on purpose and say so in the record (recommended), or add them. **Answer: none, on purpose, said in the record.**
 
 Gap 3 (a creature that becomes a person keeps its old face) is the text-scenes build's `becomes` tool; it is listed here so it is not lost, not solved here.
 
