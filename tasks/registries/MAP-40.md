@@ -5,7 +5,7 @@ title: "The party's map in the app: a baked base, baked pieces the seat names, a
 pri: P2
 dest: Ours
 size: L
-state: done
+state: partial
 area: "7. Maps and scenario (E7)"
 ---
 
@@ -41,4 +41,4 @@ partial. 2026-12-04, PR 1 (Stas, card «Сразу MAP-40 целиком»): `wo
 
 Earlier: todo. Written 2026-11-28 with the design. Stas answered its §10 the same evening: the swipe and the button, the hands through the design guide first, the generator in the repo, and MAP-40 in this milestone. On 2026-12-03 Stas picked native SwiftUI as the client (§10.9), passed the bridge crop, and gave Lucide `map` to «Карта». The same night he chose baked pieces (§10.10) and a dark sheet (§10.5), and 0106 was accepted. He also took `land-plot` for «Где все» (§10.11), which is the client's work, not MAP-40's. Nothing waits on Stas before PR 1. `pri` and `size` are placeholders for Yan. Zoya's board check and Vera's two reads are quoted in the design's §12. 2026-12-04: PR 4 is nat20-app's PR 8, with the folding legend and the Map dot (nat20-app #13, #14 §5.7 P3).
 
-2026-12-05, UI sweep (Stas: «Зачистим сразу все что устарело»): done: PR 1 to 3 here (table #591, #592, #595, #596) and PR 4 in StGerman/nat20-app #24 (merged), with the folding legend and the Map dot. Left as written above: the map rides `situation`, and `fresh` is per session.
+2026-12-05, UI sweep: partial. PR 1 to 3 here (table #591, #592, #595, #596) and PR 4 in StGerman/nat20-app #24 (merged), with the folding legend and the Map dot. Open: Check 5's swipe back at the map's edge (nat20-app #24 said "not yet"; the edge-to-edge maps of open nat20-app #46 may carry it), and Zoya's look at the bases (Check 2). Left as written above: the map rides `situation`, and `fresh` is per session.
