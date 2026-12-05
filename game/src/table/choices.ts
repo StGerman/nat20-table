@@ -40,8 +40,13 @@ export interface Choice {
   act?: ChoiceAct;
   /** The follow-up pick it opens: the option's targets, variants or aims. */
   next?: Choice[];
-  /** The creature it is aimed at, for a seat that picks by rule (the scripted seats). */
-  target?: { handle: Handle; side: Side; in_range: boolean };
+  /**
+   * The move's own name when `label` also names its target («Удар длинным мечом» of «Удар длинным мечом → гоблин»),
+   * so a seat that draws the target apart never cuts the label (nat20-app design §7.1, variant F).
+   */
+  name?: string;
+  /** The creature it is aimed at, for a seat that picks by rule (the scripted seats); `name` as the seat calls it. */
+  target?: { handle: Handle; side: Side; in_range: boolean; name?: string };
   /**
    * The option it plays, for the seat's action card (AGT-70): its id, or `move` and `end_turn`,
    * what it costs, and the rule's own `summary` from the engine when it has one.
@@ -249,8 +254,9 @@ function targetLabel(t: TargetCandidate, talk: SeatTalk): string {
 function targetItems(option: ActionOption, targets: TargetCandidate[], talk: SeatTalk, variant?: string, name = talk.names.option(option.option_id, option.name)): Item[] {
   return targets.map((t) => ({
     label: `${name} → ${targetLabel(t, talk)}`,
+    name,
     act: submit(option, [t.handle], variant),
-    target: { handle: t.handle, side: t.side, in_range: t.in_range },
+    target: { handle: t.handle, side: t.side, in_range: t.in_range, name: talk.names.who(t.handle) },
   }));
 }
 
@@ -357,6 +363,7 @@ function moveItems(state: State, reach: Reach | undefined, talk: SeatTalk): Item
         handle: c.handle,
         side: c.side,
         in_range: false,
+        name: talk.names.who(c.handle),
       }),
     );
   const places = [...state.anchors]
