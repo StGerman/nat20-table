@@ -52,6 +52,18 @@
             }
         }
     ],
-    "pictures": [],
+    "pictures": [
+        {
+            "file": "road-day.jpg",
+            "time": "day",
+            "people": [],
+            "shows": "A rutted cart road runs along a broad slow river between willows; a wagon stands at the roadside, and a heron stands in the reeds at the water's edge.",
+            "shows_ru": "Изрезанная колеями дорога тянется вдоль широкой медленной реки между ивами; у обочины стоит фургон, а у воды в камышах стоит цапля.",
+            "focus": {
+                "x": 0.47,
+                "y": 0.47
+            }
+        }
+    ],
     "plans": []
 }
