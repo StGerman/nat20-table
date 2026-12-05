@@ -36,22 +36,28 @@
         "hp": {
           "template": "{0} of {1}"
         },
+        "mainMoveMade": "Your main move this turn is made. You still have time for something small.",
+        "mainMoveMadeAlone": "Your main move this turn is made.",
         "near": "Near",
         "noFaces": "No portraits:",
         "noPlan": "No plan of the place:",
         "noPlate": "The picture of the place is not drawn yet",
         "notNow": "Not now",
-        "orOwn": "Or say your own",
+        "orOwn": "Or write your own",
         "order": "turn order",
         "path": "Moving",
         "sheet": "Sheet",
         "sheetLater": "A fresh sheet comes when the table comes to you.",
         "story": "Story",
+        "turnPage": "Turn the page",
+        "typeHere": "What do you do? Type it here",
+        "unconscious": "unconscious",
         "waiting": {
           "none": "The table plays",
           "template": "{0}"
         },
         "walk": "You can get here this turn",
+        "whatWasRolled": "what was rolled",
         "where": "Who's where",
         "you": "you"
       },
@@ -187,22 +193,28 @@
         "hp": {
           "template": "{0} из {1}"
         },
+        "mainMoveMade": "Главное дело этого хода сделано. Осталось время на что-то небольшое.",
+        "mainMoveMadeAlone": "Главное дело этого хода сделано.",
         "near": "Рядом",
         "noFaces": "Нет портретов:",
         "noPlan": "Нет плана места:",
         "noPlate": "Картина места не нарисована",
         "notNow": "Сейчас нельзя",
-        "orOwn": "Или скажите своё",
+        "orOwn": "Или напиши своими словами",
         "order": "порядок ходов",
         "path": "Путь",
         "sheet": "Лист",
         "sheetLater": "Свежий лист придёт, когда очередь дойдёт до вас.",
         "story": "Рассказ",
+        "turnPage": "Перевернуть страницу",
+        "typeHere": "Что ты делаешь? Напиши здесь",
+        "unconscious": "без сознания",
         "waiting": {
           "none": "Стол играет",
           "template": "{0}"
         },
         "walk": "Сюда дойдёте за этот ход",
+        "whatWasRolled": "что выпало",
         "where": "Где все",
         "you": "вы"
       },

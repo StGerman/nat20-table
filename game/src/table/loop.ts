@@ -2611,7 +2611,7 @@ export class TableLoop {
     if (!combat && sheet?.xp?.can_level_up) {
       this.top = this.shown = [...this.top, { number: this.top.length + 1, label: this.words.levelUpLine((sheet.level ?? 0) + 1), act: { kind: "level_up" }, about: { id: "level_up" } }];
     }
-    const unavailable = unavailableOf(this.lastOptions, this.table.names);
+    const unavailable = unavailableOf(this.lastOptions, this.table.names, sheet);
     this.listData = { ...(unavailable.length > 0 ? { unavailable } : {}), ...(sheet ? { uses: usesOf(sheet, this.table.names) } : {}) };
     if (state) await this.showSituation(state, this.lastOptions);
     const budget = this.lastOptions.budget ?? undefined;

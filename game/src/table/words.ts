@@ -418,6 +418,69 @@ const ERROR_RU: Record<ErrorCode, string> = {
   internal: "Внутренняя ошибка стола.",
 };
 
+/** The same lines for an English seat: no engine sentence reaches a player (nat20-app design §7.1). */
+const REFUSED_EN: Record<RejectReason, string> = {
+  out_of_range: "Too far: you can't reach from here.",
+  no_valid_target: "There is no one to aim at now.",
+  invalid_target: "That target won't do.",
+  insufficient_resource: "Nothing is left for this now.",
+  action_already_used: "No time left for this on this turn.",
+  condition_prevents: "Your condition won't let you do this now.",
+  not_known: "Your character can't do this.",
+  needs_target: "Pick a target.",
+  needs_point: "Pick a place.",
+  needs_variant: "Pick how.",
+  no_path: "There is no way through to there.",
+  already_attempted: "That was tried already; a second go won't do better.",
+  condition_not_met: "There is no call for this now.",
+  automatic: "That will happen by itself.",
+  already_spawned: "That has happened already.",
+  not_proficient: "Your character isn't trained in this.",
+  no_item_left: "There is none of it left.",
+  area_empty: "There is nobody there.",
+  not_carried: "You don't have it with you.",
+  insufficient_funds: "Not enough money.",
+  not_fallen: "They haven't fallen: not like that.",
+  nothing_carried: "They carry nothing.",
+  no_room: "There isn't room.",
+  person_dead: "That person is no longer alive.",
+  not_driver: "You don't drive the caravan.",
+  no_road: "No road leads there from here.",
+  pace_too_fast: "This road can't be taken that fast.",
+  day_over: "The road is done for today: time to make camp.",
+  overloaded: "The caravan can't carry that.",
+  no_inn: "There is no inn here.",
+  card_pending: "First decide what to do on the road.",
+  no_card: "There is nothing to decide on the road now.",
+  card_not_offered: "That isn't offered now.",
+  no_say: "It isn't your word here.",
+  already_spoke: "You have had your say.",
+  waiting_for_advice: "The Hired Blades speak first.",
+  unknown_choice: "There is no such choice.",
+  not_enough_xp: "Not enough experience for a new level yet.",
+  level_up_open: "Finish the new level first.",
+  no_level_up: "There is no new level now.",
+  night_falls: "It is getting dark: time to make camp.",
+  bad_picks: "Pick as many as asked.",
+  own_move_taken: "Your own move is offered already.",
+  bad_own_move: "Your own move can't be offered like that.",
+};
+
+/** Why a move is closed, as a seat says it: the reason's line in the seat's language. */
+export function refusedLine(language: "ru" | "en", reason: RejectReason): string {
+  return (language === "en" ? REFUSED_EN : REFUSED_RU)[reason];
+}
+
+/**
+ * The engine closes a move with `insufficient_resource` whether the turn's action is gone, the move's
+ * own uses ran out or the walk is too long; a seat tells the three apart (nat20-app design §7.1).
+ * Time takes `action_already_used`'s line.
+ */
+export const CLOSED_WORDS = {
+  usedUp: { ru: "Израсходовано; вернётся после отдыха.", en: "Used up; it comes back after a rest." },
+  tooFar: { ru: "Сюда за этот ход не дойти.", en: "Too far to walk this turn." },
+} as const;
+
 /** A refusal at a Russian seat: the reason's line, else the code's. */
 export function refusedRu(code: ErrorCode | undefined, reason: RejectReason | undefined): string {
   return (reason ? REFUSED_RU[reason] : undefined) ?? (code ? ERROR_RU[code] : undefined) ?? "Так нельзя.";
@@ -471,6 +534,17 @@ export interface UiWords {
     answer: string;
     /** The capsule under a list of choices: words instead of a choice. */
     orOwn: string;
+    /** The empty field with no moves above it (nat20-app #44, Stas 2026-12-05: «ты»). */
+    typeHere: string;
+    /** The dock's one told line once the turn's action is spent, and its first sentence alone with no Bonus Action left (nat20-app design §7.1). */
+    mainMoveMade: string;
+    mainMoveMadeAlone: string;
+    /** Under a down creature's name beside a healing line: not the band's «вне боя», read as "works only out of a fight". */
+    unconscious: string;
+    /** The dock's one line while a new place waits for the reader (nat20-app design §7.2). */
+    turnPage: string;
+    /** The quiet line under a told line with rolls, opening them. */
+    whatWasRolled: string;
     /** The capsule while the table plays: who it waits on. */
     waiting(who: string | undefined): string;
     health: string;
@@ -608,7 +682,13 @@ export const UI_WORDS: Record<Language, UiWords> = {
     page: {
       ask: (name) => `What does ${name} do?`,
       answer: "Your answer",
-      orOwn: "Or say your own",
+      orOwn: "Or write your own",
+      typeHere: "What do you do? Type it here",
+      mainMoveMade: "Your main move this turn is made. You still have time for something small.",
+      mainMoveMadeAlone: "Your main move this turn is made.",
+      unconscious: "unconscious",
+      turnPage: "Turn the page",
+      whatWasRolled: "what was rolled",
       waiting: (who) => who ?? "The table plays",
       health: "Health",
       hp: (hp, max) => `${hp} of ${max}`,
@@ -728,7 +808,13 @@ export const UI_WORDS: Record<Language, UiWords> = {
     page: {
       ask: (name) => `Что делает ${name}?`,
       answer: "Ваш ответ",
-      orOwn: "Или скажите своё",
+      orOwn: "Или напиши своими словами",
+      typeHere: "Что ты делаешь? Напиши здесь",
+      mainMoveMade: "Главное дело этого хода сделано. Осталось время на что-то небольшое.",
+      mainMoveMadeAlone: "Главное дело этого хода сделано.",
+      unconscious: "без сознания",
+      turnPage: "Перевернуть страницу",
+      whatWasRolled: "что выпало",
       waiting: (who) => who ?? "Стол играет",
       health: "Здоровье",
       hp: (hp, max) => `${hp} из ${max}`,
