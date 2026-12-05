@@ -107,7 +107,7 @@ characters/<id>/                 NEW, replaces pregens/, the packs' party[] reco
   character.md                   header: who they are to everyone; body: the card (the AI player's prompt)
   face.jpg
 worlds/wend/                     THE PACK
-  world.json                     NEW: title, licence, lore, glossary_ru, named foe kinds (stat_blocks), the default table
+  world.json                     NEW: title, licence, lore, glossary_ru, anchors_ru, named foe kinds (stat_blocks), the default table; `glyphs` too, until the frozen page that uses them goes
   lore.md                        today's lore/the_wend_valley.md
   map.json goods.json customs.json margin-notes.json company.json places/   as today
   npcs.json                      as today, less `portrait`
@@ -138,7 +138,7 @@ look_ru: Высокая женщина с большим топором и бе�
 (today's card: Goal, Temperament, Quirk, With the party, Voice, Talk and silence, Voice in Russian)
 ```
 
-- `build.json` is today's `pregens/barbarian_l2.json`, renamed by the character; its `name` equals the header's. The engine reads it as today.
+- `build.json` is today's `pregens/barbarian_l2.json` word for word, its `id` unchanged; its `name` equals the header's. The server's pregen directory becomes `characters/` (a path in `paths.rs` and a line in protocol.md; no wire change), so the engine builds it as today.
 - The header is what anyone may see (Rule 3: player view); the body goes only into the prompt of the AI player who plays the character, and the human's suggest and describe helpers, as today. The Narrator gets names, pronouns and look from the header.
 - Bren has no `pronouns`, on purpose (§7 q6).
 - **The card is world-free; the world ties a character to it** (Zoya, by Compass "placing a person" 3: every party member gets a cell). Three parts:
@@ -150,7 +150,7 @@ look_ru: Высокая женщина с большим топором и бе�
 
 ### 6.3 The table: who sits
 
-Not content: the run's. `world.json` names a default (`"table": {"party": ["torva", "bren", "maren", "ilsa"], "human": "bren"}`), the play command and later the lobby can name any characters instead. The order is the table's: the first AI is asked first on a drawn scene's decision, as today's `party[]` order does. A quest may name the smallest party it is written for; nothing more until a quest needs it.
+Not content: the run's. `world.json` names a default (`"table": {"party": ["torva", "bren", "maren", "ilsa"], "human": "bren"}`), the play command and later the lobby can name any characters instead. The order is the table's: the first AI is asked first on a drawn scene's decision, as today's `party[]` order does. A quest may name the smallest party it is written for; nothing more until a quest needs it. Until the first scene seats whoever the table names (text scenes generate the party's way in; the editor needs it), the play command refuses a character the first scene does not stand, in one plain line.
 
 ### 6.4 A quest: `worlds/wend/quests/<id>.md`
 
@@ -223,7 +223,7 @@ As v1: `npcs.json` stays the engine's record, less `portrait`; `people/<id>.md` 
 
 ### 6.8 What "any character" breaks in today's content
 
-- **The deck's notes name the companion who speaks, 47 times** ("Maren speaks for mercy", "Bren speaks: they swung first"). At a table without Maren, the handrail lands on an empty chair; with Bren as the human, the Narrator speaks for the human's character (bible guardrails 1 and 8, Story-space 7). A note names the stance instead ("the companion who keeps mercy to the yielded") and the table gives it to a seated AI. This rides the cards-become-scenes rewrite of every scene's text (MAP-43), not a pass of its own (§7 q9).
+- **The deck's notes name the companion who speaks, 47 times** ("Maren speaks for mercy", "Bren speaks: they swung first"). At a table without Maren, the handrail lands on an empty chair; with Bren as the human, the Narrator speaks for the human's character (bible guardrails 1 and 8, Story-space 7). A note names the stance instead ("the companion who keeps mercy to the yielded"); the Narrator gives it to the seated AI whose card fits, by judgement, with no mechanism built for it. This rides the cards-become-scenes rewrite of every scene's text (MAP-43), not a pass of its own (§7 q9).
 - **The lore's line on how Torva, Maren and Ilsa read** assumes Bren is the human. The Narrator gets such lines only for AI seats.
 
 ### 6.9 Order of the move
@@ -232,7 +232,7 @@ Moving three packs into one world touches every reader, fixture and play command
 
 1. **Characters** first: `characters/<id>/` with build, header, card and face; `world.json`'s default table; the packs' `party[]` and `cards/` go. This is the editor's base and stands on its own. Lands after the text-scenes stack (table #604 changes the same pack reader).
 2. **People**: `people/<id>.md`, `portrait` out, faces by name. As v1's MAP-48 and MAP-49.
-3. **Quests and the world as the pack**: with the cards-become-scenes conversion, each pack becomes `worlds/wend/quests/<id>.md` and its scenes land in `worlds/wend/scenes/` as they are converted to text; `scenarios/` goes with the last one.
+3. **Quests and the world as the pack**: with the cards-become-scenes conversion, each pack becomes `worlds/wend/quests/<id>.md` and its scenes land in `worlds/wend/scenes/` as they are converted to text. The two Wend packs go first; the Mill becomes the third quest when its scenes convert, which has no row yet, and `scenarios/` goes with it. The company (`company.md`, world-free cards) is its own step, since it is new prose that changes every AI player's prompt.
 
 ## 7. Questions, answered
 
@@ -256,7 +256,18 @@ Gap 3 (a creature that becomes a person keeps its old face) is the text-scenes b
 
 ## 8. What it costs
 
-Option A, after Stas's yes: one rows PR by Yan, then about three PRs: party into the world (party.json, cards, pack readers, `pack:check`), briefs and pack `npcs[]` trimmed, faces into one folder and the `portrait` field dropped. No contract change, no engine change. The Narrator reads the pack's skeleton JSON today, so the reader must put each member's and person's names, pronouns and look back into it from the records; with that, the prompts see the same text except where q3 and q4 change it (Torva's line in two packs, Odda's turn in The Way Back); the next scheduled Mill and Way Back runs read those. Option B adds a generator PR and its stale check.
+Rows by Yan (table #618), one after another, since all touch the pack reader and `pack:check`:
+
+| Row | Step | Build | Stas's review |
+| --- | --- | --- | --- |
+| MAP-47 characters are anyone's | 1, after table #604 | 33–48 USD | 0.75–1.0 h |
+| MAP-48 people (and Odda's Way Back turn, P1) | 2 | 22–32 USD | 0.5–0.75 h |
+| MAP-49 faces by name | 2 | 12–18 USD | 0.25–0.3 h |
+| MAP-51 the company written once | 2 | 15–22 USD | 0.5–0.75 h |
+| MAP-50 quests and the world as the pack | 3, after MAP-41 to MAP-44 | 38–54 USD | 0.75–1.0 h |
+| MAP-43 notes become stances | inside its rewrite | +3–5 USD | +0.1–0.2 h |
+
+Total 123–179 USD and 2.85–4.0 h of Stas's review. No contract change. No run bought: the changed prompt lines are read by runs already planned (AGT-160's Mill runs, AGT-165's Way Back half).
 
 ## 9. Read by
 
