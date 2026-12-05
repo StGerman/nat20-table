@@ -5,7 +5,7 @@ title: "Developer mode, its screen, and the recorder that turns a moment into a 
 pri: P2
 dest: Ours
 size: S
-state: todo
+state: wont-do
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -21,3 +21,5 @@ Check: the mode on and off, the capsule, a pasted link sits: test, no model (UI 
 ## Status
 
 todo. Written 2026-12-04 after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design).
+
+2026-12-05, Won't Do after Lev's triage of the open phone UI items (Stas: «Won't Do - отменяем»): wont-do. Developer mode, its switch and "Paste a link" are built (nat20-app #20, #30). The recorder would copy what every run folder already holds in `seat-wire.jsonl`, the format the goldens replay. Lost: seat and relay numbers on the phone, the app-only "roll shown" action in a tape.

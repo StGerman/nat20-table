@@ -26,4 +26,4 @@ Takes over CON-27's open items on the drop cap and meetings.
 
 todo. Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11. Rewritten 2026-12-04 for the native app after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design): the page is frozen (decision 0113), and this row is built in StGerman/nat20-app.
 
-2026-12-05, UI sweep (Stas: «Зачистим сразу все что устарело»): partial. Built in StGerman/nat20-app #21 (drop cap, faces, the 44 pt face where the reader meets a person), #35 (the page turns, pictures fetched ahead) and #25. Open: a road card's picture in the line (0107, with AGT-159), `look` on the title page once the table sends it, the s3 yard picture in the pack (app #21).
+2026-12-05, UI sweep (Stas: «Зачистим сразу все что устарело»): partial. Built in nat20-app #21, #25 and #35 (drop cap, faces, the 44 pt face at a meeting, the page turns, `look` on the title page); the s3 yard picture is in the pack (table #606). Open: only a road card's picture in the line (0107, with AGT-159), which waits on Stas's answer on road-card pictures.

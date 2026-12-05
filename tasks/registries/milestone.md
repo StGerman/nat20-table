@@ -69,7 +69,7 @@ Rewritten and added 2026-12-04 for the native app, after Stas merged nat20-app #
 - CON-43 the app's `Seat` module (app PR 2), then CON-44 its `Screen` module against the goldens (app PR 3)
 - CON-28 the frame, theme and the screens before the table; the WebView leaves after CON-37 (app PR 4)
 - CON-29 chapters and meetings (app PR 5, needs AGT-159), CON-30 Who's where (app PR 6, needs MAP-39), CON-31 People and «Лист» (app PR 7), MAP-40's PR 4 the Map (app PR 8, needs MAP-40 PR 3)
-- CON-45 developer mode and the recorder (app PR 9, needs only CON-44)
+- CON-45 developer mode and the recorder (app PR 9, needs only CON-44): wont-do 2026-12-05, mode built in nat20-app #20 and #30
 
 CON-26 and CON-27 (moved in from Glass Table by decision 0099) close when MAP-38, MAP-39, AGT-159 and CON-29 take their open items.
 
