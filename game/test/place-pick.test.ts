@@ -37,20 +37,22 @@ test("the Snitt storeroom both ways", () => {
 test("a picture draws only people who stand in the scene: the dead are dropped", () => {
   const green = scenes.get("s1_village_green")!;
   assert.equal(pickPicture(green, { ...day, present: ["osric_hale", "bertil_pell"] })?.art, "places/wend/green.jpg");
-  assert.equal(pickPicture(green, { ...day, present: ["bertil_pell"] }), undefined, "the reeve is dead: no picture of him standing");
+  assert.equal(pickPicture(green, { ...day, present: ["bertil_pell"] })?.art, "places/wend/wendford-day.jpg", "the reeve is dead: the empty green, never him standing");
+  assert.equal(pickPicture(green, { ...day, present: ["osric_hale"] })?.art, "places/wend/wendford-osric.jpg", "the miller absent: the reeve alone");
+  assert.equal(pickPicture(green, { ...day, daylight: "night", present: ["osric_hale", "bertil_pell"] })?.art, "places/wend/wendford-night.jpg");
   const cellar = scenes.get("s5_mill_cellar")!;
   assert.equal(pickPicture(cellar, { ...day, present: ["boss"] })?.art, "places/wend/cellar.jpg", "the boss is Gritch, by the scene's npc");
   assert.equal(pickPicture(cellar, { ...day, present: ["goblin_5"] }), undefined);
 });
 
-test("the green after: Wenna saved and both standing, else the plain green or none", () => {
+test("the green after: Wenna saved and both standing, else the plain green or the empty one", () => {
   const after = scenes.get("s6_wrap_up")!;
   const pick = (flags: string[], present: string[]) => pickPicture(after, { ...day, flags, present })?.art;
   assert.equal(pick(["wenna_saved"], ["osric_hale", "bertil_pell", "wenna_thorne"]), "places/wend/green-after.jpg");
   assert.equal(pick([], ["osric_hale", "bertil_pell", "wenna_thorne"]), "places/wend/green.jpg", "never the saved Wenna without the deed");
   assert.equal(pick(["wenna_saved"], ["osric_hale", "bertil_pell"]), "places/wend/green.jpg", "Wenna dead: the plain green");
   assert.equal(pick(["wenna_saved"], ["bertil_pell", "wenna_thorne"]), "places/wend/green-after.jpg", "the reeve dead: the green after draws only Bertil and Wenna");
-  assert.equal(pick([], ["wenna_thorne"]), undefined, "the miller dead: no picture of him standing");
+  assert.equal(pick([], ["wenna_thorne"]), "places/wend/wendford-day.jpg", "the miller dead: the empty green, never him standing");
 });
 
 test("a deed the world remembers counts as held: the Snitt storeroom after his surrender, the green after Wenna is saved", () => {
