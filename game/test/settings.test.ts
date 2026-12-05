@@ -66,3 +66,7 @@ test("a bad typed flag or a missing profile is refused too", () => {
   assert.throws(() => resolveSettings(["--no-such-flag"]), SettingError);
   assert.throws(() => resolveSettings(["--profile", "no-such-profile"]), /no such profile/);
 });
+
+test("sol may narrate: a Narrator bench names it on the same plan as terra", () => {
+  assert.equal(resolveSettings(["--dm-model", "gpt-6.2-sol"]).values["dm-model"], "gpt-6.2-sol");
+});
