@@ -165,15 +165,32 @@ export function positionsOf(state: Extract<State, { view: "player" }>, names: Se
 }
 
 /**
- * The place of the scene as a window shows it (CON-26), from the pack's `plates/index.json`: the
- * name the human may read, the picture of the place and the key of its drawn plan, each
- * `<pack>/<name>`. A window that holds no such picture draws a placeholder with the name on it.
- * Never the scene id (Rule 3).
+ * The place of the scene as a window shows it (CON-26, AGT-159), from the world's place record once
+ * the scene's opening is told: the name the human may read, the page's picture (`<world>/<file>`
+ * of the picture picked, else `<world>/<place id>`, which the page draws as a placeholder) and the
+ * key of its plan. Never the scene id (Rule 3).
  */
 export interface SeatPlace {
   name: string;
   plate: string;
   plan: string;
+  /** The place record's id (MAP-39), when the scene names one: never the scene id. */
+  id?: string;
+  /** What the party sees on arrival, in the run's language: a title page reads it when no picture fits. */
+  look?: string;
+  /**
+   * The place's picture the table picked when the scene opened (AGT-159): its art path
+   * (`places/<world>/<file>`, fetched at `GET /art/…`), where the eye goes for a crop, and what it
+   * shows, which the Narrator was told as fact. Absent when no picture fits: a title page.
+   */
+  picture?: { art: string; focus: { x: number; y: number }; shows: string };
+  /**
+   * The place's painted plan for this time of day (MAP-39, CON-30), as `plans/<world>/<file>` at
+   * `GET /art/…`: the light one, and the dark one where drawn. Absent when none is painted.
+   */
+  plan_art?: { light: string; dark?: string };
+  /** The ground the painted plan covers, in feet in the scene's frame, north up: only with `plan_art`. */
+  plan_frame_ft?: { west_ft: number; east_ft: number; south_ft: number; north_ft: number };
 }
 
 /** The data fields an event carries beside its text (AGT-140), which the human's input record leaves out. */
