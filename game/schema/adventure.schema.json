@@ -355,246 +355,269 @@
       "minItems": 1,
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "_comment": {
-            "description": "A note for people editing the file; the game ignores it.",
-            "type": "string"
-          },
-          "id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "The engine scene id: `scenes/<id>.json` in the pack."
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1
-          },
-          "title_ru": {
-            "description": "The title a Russian run's seat shows (MAP-19).",
-            "type": "string",
-            "minLength": 1
-          },
-          "beat": {
-            "type": "string",
-            "enum": [
-              "social",
-              "exploration",
-              "fight",
-              "narrative"
-            ]
-          },
-          "target_minutes": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991,
-            "description": "The scene's share of the run (scope §3)."
-          },
-          "prose": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Read-aloud opening, what the characters can notice, how to run it."
-          },
-          "npcs": {
-            "default": [],
-            "description": "NPCs present, by id.",
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]+$"
-            }
-          },
-          "place": {
-            "description": "The scene's place (MAP-39): a record in `worlds/<world>/places/<id>.json`. With it, the scene file's `anchors` are generated from `anchors_used` and `spots` (`npm run pack:places`).",
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]+$"
-          },
-          "anchors_used": {
-            "default": [],
-            "description": "The place anchors this scene shows, in the scene file's order: it filters and renames, it never moves one.",
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "anchor": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "_comment": {
+                "description": "A note for people editing the file; the game ignores it.",
+                "type": "string"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "description": "The engine scene id: `scenes/<id>.json` in the pack."
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "title_ru": {
+                "description": "The title a Russian run's seat shows (MAP-19).",
+                "type": "string",
+                "minLength": 1
+              },
+              "beat": {
+                "type": "string",
+                "enum": [
+                  "social",
+                  "exploration",
+                  "fight",
+                  "narrative"
+                ]
+              },
+              "target_minutes": {
+                "description": "The scene's share of the run (scope §3). Required for a scene with a hand-written file; a text scene may leave it out.",
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "prose": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Read-aloud opening, what the characters can notice, how to run it."
+              },
+              "npcs": {
+                "default": [],
+                "description": "NPCs present, by id.",
+                "type": "array",
+                "items": {
                   "type": "string",
-                  "pattern": "^[a-z0-9_]+$",
-                  "description": "The place anchor's id."
-                },
-                "id": {
-                  "description": "The id this scene knows it by, when that differs (the wagon packs' the_well is the green's green_well).",
-                  "type": "string",
-                  "pattern": "^[a-z0-9_]+$"
-                },
-                "name": {
-                  "description": "The scene's own name for it, such as Odda's empty stall.",
-                  "type": "string",
-                  "minLength": 1
+                  "pattern": "^[A-Za-z0-9_-]+$"
                 }
               },
-              "required": [
-                "anchor"
-              ],
-              "additionalProperties": false,
-              "description": "A place anchor the scene shows: a scene filters and renames, it never moves one."
-            }
-          },
-          "spots": {
-            "default": [],
-            "description": "Start points of this scene's own, in the place's frame, after the place anchors.",
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "pattern": "^[a-z0-9_]+$"
-                },
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "position_ft": {
+              "place": {
+                "description": "The scene's place (MAP-39): a record in `worlds/<world>/places/<id>.json`. With it, the scene file's `anchors` are generated from `anchors_used` and `spots` (`npm run pack:places`).",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "anchors_used": {
+                "default": [],
+                "description": "The place anchors this scene shows, in the scene file's order: it filters and renames, it never moves one.",
+                "type": "array",
+                "items": {
                   "type": "object",
                   "properties": {
-                    "x_ft": {
-                      "type": "number"
+                    "anchor": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9_]+$",
+                      "description": "The place anchor's id."
                     },
-                    "y_ft": {
-                      "type": "number"
+                    "id": {
+                      "description": "The id this scene knows it by, when that differs (the wagon packs' the_well is the green's green_well).",
+                      "type": "string",
+                      "pattern": "^[a-z0-9_]+$"
                     },
-                    "z_ft": {
-                      "type": "number"
+                    "name": {
+                      "description": "The scene's own name for it, such as Odda's empty stall.",
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "required": [
-                    "x_ft",
-                    "y_ft",
-                    "z_ft"
+                    "anchor"
+                  ],
+                  "additionalProperties": false,
+                  "description": "A place anchor the scene shows: a scene filters and renames, it never moves one."
+                }
+              },
+              "spots": {
+                "default": [],
+                "description": "Start points of this scene's own, in the place's frame, after the place anchors.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9_]+$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "position_ft": {
+                      "type": "object",
+                      "properties": {
+                        "x_ft": {
+                          "type": "number"
+                        },
+                        "y_ft": {
+                          "type": "number"
+                        },
+                        "z_ft": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x_ft",
+                        "y_ft",
+                        "z_ft"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "position_ft"
                   ],
                   "additionalProperties": false
                 }
               },
-              "required": [
-                "id",
-                "name",
-                "position_ft"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "checks": {
-            "default": [],
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "_comment": {
-                  "description": "A note for people editing the file; the game ignores it.",
-                  "type": "string"
-                },
-                "check": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9_-]+$",
-                  "description": "A check id in the scene's file."
-                },
-                "intent": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "The kind of thing a character says or does that this check answers."
-                }
-              },
-              "required": [
-                "check",
-                "intent"
-              ],
-              "additionalProperties": false,
-              "description": "Which engine check fits which player intent. Anything else the DM checks from the SRD DC ladder."
-            }
-          },
-          "encounters": {
-            "default": [],
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "_comment": {
-                  "description": "A note for people editing the file; the game ignores it.",
-                  "type": "string"
-                },
-                "encounter": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9_-]+$",
-                  "description": "An encounter id in the scene's file."
-                },
-                "when": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "What starts it."
-                }
-              },
-              "required": [
-                "encounter",
-                "when"
-              ],
-              "additionalProperties": false,
-              "description": "A fight the scene holds."
-            }
-          },
-          "rest": {
-            "description": "The DM offers a Short Rest here. Leaving the scene while the party is hurt and nobody rested in it reminds the DM once.",
-            "type": "string",
-            "const": "short"
-          },
-          "exits": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "_comment": {
-                  "description": "A note for people editing the file; the game ignores it.",
-                  "type": "string"
-                },
-                "to": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9_-]+$",
-                  "description": "The scene it loads: a scene id of this skeleton."
-                },
-                "when": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "What ends the scene this way."
-                },
-                "carry": {
-                  "type": "string",
-                  "enum": [
-                    "party",
-                    "party_and_captives"
+              "checks": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "_comment": {
+                      "description": "A note for people editing the file; the game ignores it.",
+                      "type": "string"
+                    },
+                    "check": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "description": "A check id in the scene's file."
+                    },
+                    "intent": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The kind of thing a character says or does that this check answers."
+                    }
+                  },
+                  "required": [
+                    "check",
+                    "intent"
                   ],
-                  "description": "Who goes along: the party, or the party and any creature that surrendered to it."
+                  "additionalProperties": false,
+                  "description": "Which engine check fits which player intent. Anything else the DM checks from the SRD DC ladder."
                 }
               },
-              "required": [
-                "to",
-                "when",
-                "carry"
-              ],
-              "additionalProperties": false,
-              "description": "A way out of a scene."
+              "encounters": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "_comment": {
+                      "description": "A note for people editing the file; the game ignores it.",
+                      "type": "string"
+                    },
+                    "encounter": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "description": "An encounter id in the scene's file."
+                    },
+                    "when": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "What starts it."
+                    }
+                  },
+                  "required": [
+                    "encounter",
+                    "when"
+                  ],
+                  "additionalProperties": false,
+                  "description": "A fight the scene holds."
+                }
+              },
+              "rest": {
+                "description": "The DM offers a Short Rest here. Leaving the scene while the party is hurt and nobody rested in it reminds the DM once.",
+                "type": "string",
+                "const": "short"
+              },
+              "exits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "_comment": {
+                      "description": "A note for people editing the file; the game ignores it.",
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]+$",
+                      "description": "The scene it loads: a scene id of this skeleton."
+                    },
+                    "when": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "What ends the scene this way."
+                    },
+                    "carry": {
+                      "type": "string",
+                      "enum": [
+                        "party",
+                        "party_and_captives"
+                      ],
+                      "description": "Who goes along: the party, or the party and any creature that surrendered to it."
+                    }
+                  },
+                  "required": [
+                    "to",
+                    "when",
+                    "carry"
+                  ],
+                  "additionalProperties": false,
+                  "description": "A way out of a scene."
+                },
+                "description": "Empty for the last scene."
+              }
             },
-            "description": "Empty for the last scene."
+            "required": [
+              "id",
+              "title",
+              "beat",
+              "prose",
+              "exits"
+            ],
+            "additionalProperties": false,
+            "description": "One scene, in play order."
+          },
+          {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "_comment": {
+                "description": "A note for people editing the file; the game ignores it.",
+                "type": "string"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "description": "The scene id: `scenes/<id>.md` in the pack."
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false,
+            "description": "A scene that is text: its header and prose are `scenes/<id>.md`."
           }
-        },
-        "required": [
-          "id",
-          "title",
-          "beat",
-          "target_minutes",
-          "prose",
-          "exits"
-        ],
-        "additionalProperties": false,
-        "description": "One scene, in play order."
+        ]
       },
       "description": "In play order; the first places the party, every later one carries it in."
     },

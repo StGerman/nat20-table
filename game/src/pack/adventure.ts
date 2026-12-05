@@ -168,7 +168,12 @@ const Scene = z
     title: z.string().min(1),
     title_ru: z.string().min(1).optional().describe("The title a Russian run's seat shows (MAP-19)."),
     beat: z.enum(["social", "exploration", "fight", "narrative"]),
-    target_minutes: z.number().int().positive().describe("The scene's share of the run (scope §3)."),
+    target_minutes: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe("The scene's share of the run (scope §3). Required for a scene with a hand-written file; a text scene may leave it out."),
     prose: packPath.describe("Read-aloud opening, what the characters can notice, how to run it."),
     npcs: z.array(id).default([]).describe("NPCs present, by id."),
     place: id
@@ -253,11 +258,22 @@ export type StatBlockEntry = z.infer<typeof StatBlock>;
 /** Where the skeleton's JSON Schema is published. */
 export const SCHEMA_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../schema/adventure.schema.json");
 
-/** The skeleton's JSON Schema. */
+/**
+ * A scene that is text (MAP-45, decision 0115), as the skeleton file lists it: its id alone. The
+ * rest of its entry comes from the header of `scenes/<id>.md` (`text-scene.ts`), so `Adventure`
+ * above is the skeleton after that filling in.
+ */
+const TextSceneEntry = z
+  .strictObject({ _comment: comment, id: id.describe("The scene id: `scenes/<id>.md` in the pack.") })
+  .describe("A scene that is text: its header and prose are `scenes/<id>.md`.");
+
+/** The skeleton's JSON Schema: the file's shape, where a scene is a full entry or a text scene's id. */
 function adventureSchema(): Record<string, unknown> {
+  const schema = z.toJSONSchema(Adventure, { io: "input" }) as unknown as { properties: { scenes: { items: unknown } } };
+  schema.properties.scenes.items = { anyOf: [schema.properties.scenes.items, z.toJSONSchema(TextSceneEntry, { io: "input" })] };
   return {
     $comment: "Generated from game/src/pack/adventure.ts by `npm run pack:schema`. Do not edit by hand.",
-    ...z.toJSONSchema(Adventure, { io: "input" }),
+    ...schema,
   };
 }
 

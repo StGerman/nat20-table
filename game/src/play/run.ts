@@ -199,7 +199,7 @@ export function guards(pack: string, engine: GameEngine, language: Language = "e
  * into `scene`, or undefined when it is the first.
  */
 export async function startAt(engine: GameEngine, pack: string, scene: string, party: Handle[]): Promise<Handle[] | undefined> {
-  const scenes = Adventure.parse(JSON.parse(readFileSync(skeletonFile(pack), "utf8"))).scenes.map((s) => s.id);
+  const scenes = readSkeleton(pack).scenes.map((s) => s.id);
   const at = scenes.indexOf(scene);
   if (at < 0) throw new Error(`${pack} has no scene ${scene}; its scenes: ${scenes.join(", ")}`);
   for (const [i, id] of scenes.slice(0, at).entries()) {
@@ -219,7 +219,7 @@ export async function startAt(engine: GameEngine, pack: string, scene: string, p
  * `onScene`.
  */
 export function scenePlan(pack: string, listed: string[]): { first: string; onScene: (sceneId: string, played: readonly string[]) => SceneChoice } {
-  const order = Adventure.parse(JSON.parse(readFileSync(skeletonFile(pack), "utf8"))).scenes.map((s) => s.id);
+  const order = readSkeleton(pack).scenes.map((s) => s.id);
   const at = listed.map((id) => order.indexOf(id));
   const unknown = listed.filter((_, i) => at[i] < 0);
   if (listed.length === 0) throw new Error("no scene to play");
