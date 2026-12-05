@@ -72,9 +72,12 @@ export function unavailableOf(listed: LegalActionsResult, names: SeatNames, shee
 function usedUp(option: string, sheet: Sheet): boolean {
   const cast = /^cast\/[^/]+\/(\d+)$/.exec(option);
   if (cast) return sheet.spell_slots.some((s) => s.level === Number(cast[1]) && s.remaining === 0);
-  const pool = option.replaceAll("/", ".");
+  const pool = POOL_OF[option] ?? option.replaceAll("/", ".");
   return sheet.resources.some((r) => r.id === pool && r.remaining === 0);
 }
+
+/** Moves whose pool is named apart from the move: Divine Spark spends Channel Divinity. */
+const POOL_OF: Record<string, string> = { "cleric/divine_spark": "cleric.channel_divinity" };
 
 /** A limited use on the human's sheet: what is left of it. */
 export interface SeatUse {
