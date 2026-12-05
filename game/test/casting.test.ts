@@ -49,6 +49,6 @@ test("--play puts the human's seat on that character, in run.json and the transc
 
 test("a Russian run opens with what is played and who plays it, in a player's words (AGT-136)", () => {
   const note = playingRu({ title: "Тихая мельница", scenes: 6, ai: ["Торва", "Марен"], human: { name: "Брен", you: true }, dmModel: true, playersModel: true });
-  assert.equal(note, "Играем «Тихая мельница», 6 сцен. Вы — Брен. За Рассказчика, Торву и Марен играет ChatGPT.");
+  assert.equal(note, "Играем «Тихая мельница», 6 сцен. Ты — Брен. За Рассказчика, Торву и Марен играет ChatGPT.");
   assert.equal(playingRu({ title: "Т", scenes: 1, ai: ["Торва"], dmModel: false, playersModel: false }), "Играем «Т», 1 сцена.");
 });

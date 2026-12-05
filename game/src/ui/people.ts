@@ -180,18 +180,18 @@ export const PEOPLE_WORDS: Record<Language, PeopleWords> = {
   },
   ru: {
     title: "Люди",
-    here: "Сейчас рядом с вами.",
+    here: "Сейчас рядом с тобой.",
     elsewhere: "Сейчас не рядом.",
     lastSeen: (place) => `Последняя встреча: ${place}.`,
-    companion: "Идёт с вами.",
-    heard: "Вы только слышали это имя.",
+    companion: "Идёт с тобой.",
+    heard: "Это имя пока только на слуху.",
     dead: "Нет в живых.",
     health: { unhurt: "Серьёзных ран не видно.", bloodied: "Тяжёлые раны, но ещё на ногах.", down: "Лежит без сознания." },
     remembers: "Помнит",
     closes: "Esc закрывает",
-    unknown: (name) => `Имя «${name}» в рассказе пока не звучало. Вот кого вы знаете.`,
-    lists: { companion: "С вами идут", met: "Вы встречали", dead: "Нет в живых", heard: "Только слышали" },
-    nobody: "Пока вы никого не знаете по имени.",
+    unknown: (name) => `Имя «${name}» в рассказе пока не звучало. Вот кого ты знаешь.`,
+    lists: { companion: "С тобой идут", met: "Встречались", dead: "Нет в живых", heard: "Только слышали" },
+    nobody: "Пока ты никого не знаешь по имени.",
   },
 };
 
@@ -216,9 +216,9 @@ export function personCard(p: Person, words: PeopleWords): string[] {
   return rows;
 }
 
-/** «Вы сами…» after «Помнит:» reads «вы сами…»; a line that starts with a name keeps it. */
+/** «Вы сами…» or «Ты сам…» after «Помнит:» reads «вы сами…»; a line that starts with a name keeps it. */
 function lower(line: string): string {
-  return /^(Вы|Ваш|You|Your)(?![\p{L}])/u.test(line) ? line.charAt(0).toLowerCase() + line.slice(1) : line;
+  return /^(Вы|Ваш|Ты|Твой|Твоя|Твоё|You|Your)(?![\p{L}])/u.test(line) ? line.charAt(0).toLowerCase() + line.slice(1) : line;
 }
 
 /** The `/кто` lists, each only when it has someone. */

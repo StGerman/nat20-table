@@ -60,11 +60,11 @@ test("each state's card, in the run's language", () => {
   const w = PEOPLE_WORDS.ru;
   const card = (id: string) => personCard(peopleOf(state(), ru).find((p) => p.id === id)!, w);
   assert.deepEqual(card("shepherd_gwyn"), ["Гвин", "Сейчас не рядом.", "Последняя встреча: Хайстедс.", "Пастушка; у каждой её овцы есть имя.", "Помнит: вы сами накормили её собаку на речной дороге.", "Esc закрывает"]);
-  assert.deepEqual(card("osric_hale"), ["Осрик Хейл", "Сейчас рядом с вами.", "Староста Вендфорда.", "Серьёзных ран не видно.", "Esc закрывает"]);
-  assert.deepEqual(card("tam"), ["Тэм", "Сейчас рядом с вами.", "Лежит без сознания.", "Esc закрывает"]);
-  assert.deepEqual(card("torva"), ["Торва", "Идёт с вами.", "Широкая женщина с топором.", "Тяжёлые раны, но ещё на ногах.", "Esc закрывает"]);
+  assert.deepEqual(card("osric_hale"), ["Осрик Хейл", "Сейчас рядом с тобой.", "Староста Вендфорда.", "Серьёзных ран не видно.", "Esc закрывает"]);
+  assert.deepEqual(card("tam"), ["Тэм", "Сейчас рядом с тобой.", "Лежит без сознания.", "Esc закрывает"]);
+  assert.deepEqual(card("torva"), ["Торва", "Идёт с тобой.", "Широкая женщина с топором.", "Тяжёлые раны, но ещё на ногах.", "Esc закрывает"]);
   assert.deepEqual(card("odda_vell"), ["Одда", "Нет в живых.", "Esc закрывает"]);
-  assert.deepEqual(card("rufus"), ["Руфус", "Вы только слышали это имя.", "Говорят, он скупает урожай на бумаге ещё до ярмарки.", "Esc закрывает"]);
+  assert.deepEqual(card("rufus"), ["Руфус", "Это имя пока только на слуху.", "Говорят, он скупает урожай на бумаге ещё до ярмарки.", "Esc закрывает"]);
   // An English seat reads the engine's own lines.
   const en = personCard(peopleOf(state(), new SeatNames("en", new Map(), book)).find((p) => p.id === "shepherd_gwyn")!, PEOPLE_WORDS.en);
   assert.deepEqual(en, ["Gwyn", "Not here now.", "Last seen at Highsteads.", "A shepherd with a name for every sheep.", "Remembers: you fed her dog on the river road.", "Esc closes"]);
@@ -106,11 +106,11 @@ test("/кто: a name opens its card, an unknown one says so, none lists everyon
   assert.deepEqual(readLine("/мышь", undefined), { kind: "mouse" });
   const found = whoAnswer("осрика", people, w);
   assert.ok("person" in found && found.person.id === "osric_hale");
-  assert.deepEqual(whoLists(people, w), ["С вами идут: Торва.", "Вы встречали: Гвин, Осрик Хейл, Тэм.", "Нет в живых: Одда.", "Только слышали: Руфус."]);
+  assert.deepEqual(whoLists(people, w), ["С тобой идут: Торва.", "Встречались: Гвин, Осрик Хейл, Тэм.", "Нет в живых: Одда.", "Только слышали: Руфус."]);
   const unknown = whoAnswer("Гаррик", people, w);
   assert.ok("rows" in unknown);
-  assert.equal(unknown.rows[0], "Имя «Гаррик» в рассказе пока не звучало. Вот кого вы знаете.");
-  assert.deepEqual(whoAnswer("", [], w), { rows: ["Пока вы никого не знаете по имени."] });
+  assert.equal(unknown.rows[0], "Имя «Гаррик» в рассказе пока не звучало. Вот кого ты знаешь.");
+  assert.deepEqual(whoAnswer("", [], w), { rows: ["Пока ты никого не знаешь по имени."] });
 });
 
 test("a click finds the name under it, by column (AGT-108)", () => {
