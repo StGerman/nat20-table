@@ -121,7 +121,8 @@ export class SeatNames {
   who(id: string): string {
     const stem = /^(.*?)(?:_(\d+))?$/.exec(id)!;
     const lone = stem[2] !== undefined && this.alone(id);
-    if (this.language === "en") return this.english(id, stem[2], lone);
+    const number = stem[2] === undefined ? undefined : this.numberOf(id, stem[2]);
+    if (this.language === "en") return this.english(id, number, lone);
     const named = this.ru.get(id);
     if (named) return named;
     if (id === "world") return "мир";
@@ -131,7 +132,18 @@ export class SeatNames {
     // A team animal's handle carries its wagon's number and its own (`draft_horse_1_2`): the kind
     // is the stem without them, and the seat names it by its own number.
     const kind = ruDictionary().creatures[stem[1]!] ?? ruDictionary().creatures[stem[1]!.replace(/(_\d+)+$/, "")];
-    return kind ? `${kind}${stem[2] && !lone ? ` ${stem[2]}` : ""}` : id;
+    return kind ? `${kind}${number && !lone ? ` ${number}` : ""}` : id;
+  }
+
+  /**
+   * The number a creature goes by: its own (`draft_horse_1_2` → «2»), or its wagon's and its own
+   * («1-2») while another standing creature of its kind has the same own number.
+   */
+  private numberOf(id: string, own: string): string {
+    const suffix = /(?:_\d+)+$/.exec(id)![0];
+    const kind = id.slice(0, -suffix.length);
+    for (const h of this.standing) if (h !== id && h.startsWith(`${kind}_`) && /^(?:_\d+)+$/.test(h.slice(kind.length)) && h.endsWith(`_${own}`)) return suffix.slice(1).replace(/_/g, "-");
+    return own;
   }
 
   /**

@@ -171,7 +171,15 @@ test("a foe alone of its kind loses its number; two of a kind and the fallen kee
 test("team animals of two wagons are one kind: both keep their numbers", () => {
   const names = new SeatNames("en");
   names.seeing(["draft_horse_1_1", "draft_horse_2_1"]);
-  assert.equal(names.who("draft_horse_1_1"), "draft horse 1");
+  assert.equal(names.who("draft_horse_1_1"), "draft horse 1-1");
+  assert.equal(names.who("draft_horse_2_1"), "draft horse 2-1");
+  names.seeing(["draft_horse_1_1", "draft_horse_1_2"]);
+  assert.equal(names.who("draft_horse_1_2"), "draft horse 2");
   names.seeing(["draft_horse_1_1"]);
   assert.equal(names.who("draft_horse_1_1"), "draft horse");
+});
+
+test("an English engine line names every party handle in it, not only the first word", () => {
+  const names = new SeatNames("en", new Map(), { lines: new Map(), party: [{ handle: "bren", names: ["Bren"] }] });
+  assert.equal(names.named("Combat begins: goblin_1, bren, goblin_2."), "Combat begins: goblin 1, Bren, goblin 2.");
 });
