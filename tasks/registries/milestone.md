@@ -38,7 +38,7 @@ Each row names its lowest layer (decision 0080).
 
 1. Every scene of the three packs names a `place` and its `spots`; every anchor id a scene uses today survives, and every change of position is listed in its PR: test, no model.
 2. `pack:check` holds every place: record, layout, look in both languages; every prop with `solid`, `cover`, `height_ft`; no start spot within 5 ft of a prop; no lettered spot: test, no model.
-3. Everyone who speaks in the three packs has one people record with `names`, `look`, `look_ru` and a `portrait`; the page finds a face by the person's id, so Gritch has his: test, no model.
+3. Everyone who speaks in the three packs has one people record with `names`, `look`, `look_ru` and a face by id: a person's or a kind's in `worlds/wend/portraits/`, a party character's in `characters/<id>/face.jpg` (decision 0116 drops the `portrait` field, MAP-49); the page finds a face by the person's id, so Gritch has his: test, no model.
 4. The table picks a place's picture by place, time, deeds and who stands there: the storeroom with Snitt only after `snitt_yielded`; no picture with a person who is dead or absent; the seat sends no picture before the scene's opening is told, a held campaign scene included; the Narrator's brief carries the picture's `shows` line: test, no model (seat-wire replay). Zoya reads each picture and plan against its scene: a person.
 5. The app: its screen equals the page's golden screens both ways on every tape and is never ahead of the telling nor stuck behind it, and a screen rebuilt by `resume` equals the live one (CON-42, CON-44); a chapter opens on a new place or picture with picture, name and drop cap; no parallax under Reduce Motion; the pages open by the bar and the swipe; Literata ships with its licence; a roll reads "Roll no. 11" while the transcript still cites `r11`. SwiftPM on tapes and UI tests on the simulator: test, no model.
 6. The tour pictures, light and dark, next to the prototype's screens look like it: a person (Stas).
@@ -72,6 +72,15 @@ Rewritten and added 2026-12-04 for the native app, after Stas merged nat20-app #
 - CON-45 developer mode and the recorder (app PR 9, needs only CON-44)
 
 CON-26 and CON-27 (moved in from Glass Table by decision 0099) close when MAP-38, MAP-39, AGT-159 and CON-29 take their open items.
+
+Added 2026-12-05 from `docs/design/characters-design.md` §6.9 and §8 (table #617, decision 0116), after Stas answered its §7 and gave its three inputs (10:30Z: any character at any table, the world is the pack, the quest is the unit). One after another, since each changes the pack reader and `pack:check`; the first lands after the text-scenes stack (table #604):
+
+- MAP-47 characters are anyone's: `characters/<id>/` with build, header and card, `world.json`'s default table, the play command names who sits; the packs' `party[]` and `cards/` go
+- MAP-48 people: `people/<id>.md`, titles join the person's `names`, Odda's new Way Back turn (P1), the Rule 3 test
+- MAP-49 faces by name: people and kinds in `worlds/wend/portraits/`, a character's in its own folder; the `portrait` field goes
+- MAP-51 the company written once: `worlds/wend/company.md`, cards without the world, each character's tie to Wend; Zoya reads it
+
+Step 3, quests and the world as the pack, is MAP-50 in `tasks/cards-become-scenes/`: it moves the packs as their scenes convert. The five rows and MAP-43's stances: build 123 to 179 USD, Stas's review 2.85 to 4.0 h, no run bought.
 
 # Answered before the design (Stas, 2026-11-23)
 
