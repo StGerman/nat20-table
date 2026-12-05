@@ -16,3 +16,7 @@ generations, no WotC material): `osric_hale`, `bertil_pell`, `wenna_thorne`, eac
 creature's handle. Gritch has a portrait and no file here: his handle in the pack is `boss`, which
 names no one. A creature with no file is drawn as an initial in a dashed ring, and its file's name
 is listed under «Где все» as not drawn yet.
+
+`giant_rat.jpg` (the Mill cellar's chute rats, by kind) and `gwyns_dog.jpg` (Gwyn's sheepdog when it rides with the company): the same drawn technique, Stas's picks of 2026-12-05, cut to 128 px.
+
+> fal Seedream 5.5 edit 2026-12-04, our drawn wolf as the technique reference; наша генерация; без WotC.
