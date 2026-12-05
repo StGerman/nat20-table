@@ -322,8 +322,11 @@ function endedRu(reason: string, stop: StopKind | undefined): string {
       return "вышло время игры";
     case "stalled":
       return "история перестала двигаться";
-    case "usage_limit":
-      return "кончился лимит подписки";
+    case "usage_limit": {
+      // The reset time, when ChatGPT gave one (AGT-169), in this Mac's own clock.
+      const at = /resets at (\d{4}-\d\d-\d\dT[\d:.]+Z)/.exec(reason)?.[1];
+      return at ? `кончился лимит подписки; он сбросится в ${new Date(at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : "кончился лимит подписки";
+    }
     case "login":
       return "нужно снова войти в учётную запись";
     case "offline":

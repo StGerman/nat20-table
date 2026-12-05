@@ -8,10 +8,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { z } from "zod";
-import { DirectTransport, expired } from "../src/agents/responses/direct.ts";
+import { DirectTransport, expired, resetOf } from "../src/agents/responses/direct.ts";
 import { ResponsesSession, type ResponsesConfig } from "../src/agents/responses/session.ts";
 import { FakeTransport, RESTART, type ResponsesTransport, type ScriptedAnswer } from "../src/agents/responses/transport.ts";
 import { reply, seatTool, type SessionConfig } from "../src/agents/turn-session.ts";
+import { SEAT_WORDS } from "../src/table/words.ts";
 import { ConnectionLost, LoginExpired, PlanNotEligible, TurnCancelled, TurnTimeout, UsageLimitReached } from "../src/errors.ts";
 import { answer, fakeServer, refusals, response } from "./responses-events.ts";
 
@@ -173,6 +174,37 @@ test("a usage limit that comes mid-stream is a usage limit, not tried again; a s
   const cut = new FakeTransport((_b, n) => (n === 1 ? { events: response([{ text: "half" }]).slice(0, -1) } : answer([{ text: "whole" }])));
   assert.equal((await session(cut).turn("x", "summary")).final, "whole");
   assert.equal(cut.bodies.length, 2);
+});
+
+test("a plan limit's 429 says when it resets, from the body or the headers, and the run's stop says it (AGT-169)", async () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "nat20-token-")), "chatgpt.json");
+  writeFileSync(file, JSON.stringify({ access_token: "test-token" }));
+  const limited = (body: object, headers: Record<string, string> = {}) =>
+    new DirectTransport({ file, fetch: async () => new Response(JSON.stringify(body), { status: 429, headers }) });
+  const code = "subscription_sharing_usage_limit_exceeded";
+  const error = await session(limited({ error: { code, message: "limit", resets_at: 1_765_000_000 } })).turn("x", "summary").catch((e: unknown) => e);
+  assert.ok(error instanceof UsageLimitReached);
+  assert.equal(error.resetsAt, 1_765_000_000);
+  assert.match(error.message, /resets at 2025-12-06T05:46:40\.000Z/);
+  // No reset time anywhere: the stop says only that the limit was reached.
+  const bare = await session(limited({ error: { code } })).turn("x", "summary").catch((e: unknown) => e);
+  assert.ok(bare instanceof UsageLimitReached);
+  assert.equal(bare.resetsAt, undefined);
+  // The Russian end line names the time in this Mac's clock; with none, it says what it said before.
+  const ended = SEAT_WORDS.ru.ended;
+  const local = new Date(1_765_000_000_000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  assert.equal(ended(error.message, "usage_limit"), `кончился лимит подписки; он сбросится в ${local}`);
+  assert.equal(ended(bare.message, "usage_limit"), "кончился лимит подписки");
+
+  const now = 1_000_000_000_000;
+  const h = (pairs: Record<string, string>) => new Headers(pairs);
+  assert.equal(resetOf({ resets_in_seconds: 90 }, h({}), now), 1_000_000_090);
+  // A spent window's reset wins over one that still has room; the later of two spent ones.
+  assert.equal(resetOf(undefined, h({ "x-codex-primary-used-percent": "40", "x-codex-primary-reset-after-seconds": "60", "x-codex-secondary-used-percent": "100", "x-codex-secondary-reset-after-seconds": "3600" }), now), 1_000_003_600);
+  assert.equal(resetOf(undefined, h({ "x-codex-primary-used-percent": "100", "x-codex-primary-reset-at": "1000000500" }), now), 1_000_000_500);
+  assert.equal(resetOf(undefined, h({ "retry-after": "120" }), now), 1_000_000_120);
+  assert.equal(resetOf(undefined, h({ "retry-after": "Sun, 09 Sep 2001 01:50:00 GMT" }), now), 1_000_000_200);
+  assert.equal(resetOf({ resets_in_seconds: -5 }, h({ "retry-after": "soon" }), now), undefined);
 });
 
 test("a cancel during a retry's wait ends the turn at once", async () => {
