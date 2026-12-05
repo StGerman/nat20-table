@@ -5,7 +5,7 @@ title: "The party's map in the app: a baked base, baked pieces the seat names, a
 pri: P2
 dest: Ours
 size: L
-state: partial
+state: done
 area: "7. Maps and scenario (E7)"
 ---
 
@@ -40,3 +40,5 @@ partial. 2026-12-04, PR 1 (Stas, card «Сразу MAP-40 целиком»): `wo
 2026-12-04, PR 3, the seat: the human's `situation` carries `map` (`SeatMap`, `game/src/table/seat-data.ts`; built in `game/src/table/seat-map.ts`) when it changed: both sheets, each a base and the pieces the party knows of in drawing order, the mark on the sign of the place the scene lies in, and `fresh`, the company's pieces new since the last map sent. A company line waits until the narration that tells its deed has reached the seat: the table builds the map at `narratedTo`, the seq the latest narration covers, against each deed's `deed_remembered` seq; a deed remembered before the session counts as told. A site session knows its site and the places of the scenes it opened. `/art` serves the bases and pieces once the seat's map names them (`map/<world>/…`, `image/webp`), not a separate `/map` route. Tape `party-map-ru` for nat20-app PR 8. Tests `game/test/seat-map.test.ts` (rows 1 and 3). Not done: the map rides on `situation`, not on its own event as design §5.2 had it; `fresh` is per session, so a reload replays it from the seat's record.
 
 Earlier: todo. Written 2026-11-28 with the design. Stas answered its §10 the same evening: the swipe and the button, the hands through the design guide first, the generator in the repo, and MAP-40 in this milestone. On 2026-12-03 Stas picked native SwiftUI as the client (§10.9), passed the bridge crop, and gave Lucide `map` to «Карта». The same night he chose baked pieces (§10.10) and a dark sheet (§10.5), and 0106 was accepted. He also took `land-plot` for «Где все» (§10.11), which is the client's work, not MAP-40's. Nothing waits on Stas before PR 1. `pri` and `size` are placeholders for Yan. Zoya's board check and Vera's two reads are quoted in the design's §12. 2026-12-04: PR 4 is nat20-app's PR 8, with the folding legend and the Map dot (nat20-app #13, #14 §5.7 P3).
+
+2026-12-05, UI sweep (Stas: «Зачистим сразу все что устарело»): done: PR 1 to 3 here (table #591, #592, #595, #596) and PR 4 in StGerman/nat20-app #24 (merged), with the folding legend and the Map dot. Left as written above: the map rides `situation`, and `fresh` is per session.

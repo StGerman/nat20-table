@@ -5,7 +5,7 @@ title: "The native table's frame and the screens before it; the WebView leaves t
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -23,3 +23,5 @@ Check: the entry states, a table code and a foreign code fed to the scanner, a d
 ## Status
 
 todo. Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11. Rewritten 2026-12-04 for the native app after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design): the page is frozen (decision 0113), and this row is built in StGerman/nat20-app.
+
+2026-12-05, UI sweep (Stas: «Зачистим сразу все что устарело»): done in StGerman/nat20-app #20 (merged): the native frame, sign-in, Table link with the scanner, Settings, the WebView gone; UI tests 9 of 9. Stas has since scanned his Mac's code and played on his iPhone. Vera's read of the app's Russian lines goes to the app's open UI list, not this row.

@@ -5,7 +5,7 @@ title: "Who's where in the app, over the place's painted plan"
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: partial
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -24,3 +24,5 @@ The page's dots and one-time hint (2026-11-24) are gone: the bar of four replace
 ## Status
 
 todo. Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11. Rewritten 2026-12-04 for the native app after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design): the page is frozen (decision 0113), and this row is built in StGerman/nat20-app.
+
+2026-12-05, UI sweep (Stas: «Зачистим сразу все что устарело»): partial. Built in StGerman/nat20-app #22 (merged): tokens in rings, names after their narration, the reach ring, the road and the way to Map. Open: the painted plan under the tokens, which waits on `plan_frame_ft` on `SeatPlace` (this row's `table:` part, MAP-39's seat half).
