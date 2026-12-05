@@ -10,7 +10,7 @@ import { z } from "zod";
 import { TurnTimeout, UsageLimitReached } from "../errors.ts";
 import { GOODS_SINCE, russianNames } from "../pack/adventure.ts";
 import type { PackText } from "../pack/read.ts";
-import { OWN_MOVE_RULE, type DmTools } from "../table/tools.ts";
+import { OWN_MOVE_RULE, type DmTools, type FightTerms } from "../table/tools.ts";
 import type { DmAgent, DmWake, ToolOutcome } from "../table/types.ts";
 import type { UsageLog } from "../usage.ts";
 import { dmLanguage, type Language } from "./language.ts";
@@ -166,6 +166,10 @@ export function dmPrompt(pack: PackText, human: Handle | undefined, players: Han
   const improvised = creatures.length === 0
     ? "there is no fight with anyone the scene doesn't hold. "
     : `a fight starts only through the engine. When the story calls for a creature the scene doesn't hold, bring it in with place_creature from this list, never another: ${creatures.map((c) => `${c.id} (${c.name ?? c.monster})`).join(", ")}. When a fight breaks out that none of the scene's encounters holds (a robbery turns to blades, a beast attacks), call start_fight with everyone in it, then narrate. A fight needs a cause in the story: never start one to fill time. What a creature carries is the engine's: never name coin or goods it hasn't shown in an event. `;
+  // A scene that is text (MAP-45, decision 0115): the DM stands it, under the header's few rules.
+  const standing = pack.textScenes.size === 0
+    ? ""
+    : `- Scenes that are text (${[...pack.textScenes.keys()].join(", ")}): nobody stands in such a scene until you place them. When one loads, before you narrate its opening, place who its text says is there (its part "Who is here"): one place_creature each, all in one response, with the list entry the text gives in backticks, a handle of your own, and the place the text names. A person the header lists under here is placed with person and stands under their own id as the handle; one whose id is already among the scene's creatures is there and is not placed again; if the engine answers that the person is dead, they are not there and the scene opens without them. Fit the others to what happened: a creature that is no person of here and that the party killed or saw leave is not placed. When a creature comes to be a person the header lists under later, say so once with becomes. A fight there starts with start_fight and the terms the text gives: who may give up and when, whether the foes may flee. Name a side surprised only when a check the engine rolled says so (a flag in get_state, or a successful check in this scene or an earlier one), never on your own judgement. What the world remembers of the fight the engine writes; never say a deed happened. Where such a scene leads is in its text, not in the skeleton's exits.\n`;
   const goodsRule = pack.adventure.format_version < GOODS_SINCE
     ? "- Coin: when a character hands coin or an item to someone, or the pack says a creature pays, call give; the engine moves it. Name amounts only as the engine's events or the pack's text show them.\n"
     : "- Coin and items: when a character hands something over, tries to steal, or takes from the fallen, call give, steal or loot with that character as actor; the engine moves the goods and rolls a theft. Name amounts only as the engine's events show them. A theft that goes unseen you tell to the thief alone (narrate to their handle): the victim and the others never learn of it. One that is noticed, the whole table sees.\n";
@@ -204,7 +208,7 @@ ${surrender}
 - Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party (${party.join(", ")}), adding the handle of any creature that surrendered when the exit carries captives, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, call end_adventure with the closing narration.
 - Memory: remember keeps a fact you established in fiction that the engine doesn't track (a name you improvised, a promise, a door you called locked) for the rest of the adventure. Fiction only: positions, Hit Points and results always come fresh from the engine. Memory can change which check you ask for; it never decides an outcome.
 - Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, usually a ladder check. Nothing changes hands and nobody is hurt unless the engine says so; ${improvised}A consequence the engine doesn't track is fiction you remember, and the adventure goes on along its exits.
-${goodsRule}
+${goodsRule}${standing}
 Be quick: decide, call the tools, narrate once. Most wakes need one to three tool calls.
 
 ${[...guidance, ...dmLanguage(language, Boolean(human), [...russianNames(pack.adventure), ...(pack.placeNames ?? [])], pack.adventure.glossary_ru)].join("\n")}
@@ -286,6 +290,24 @@ function storySpacePrompt(human: Handle | undefined): string {
     "- No \"pleasant nothing\": a scene or a stop that asks nothing of the party is told in one or two sentences and left behind.",
   ].join("\n");
 }
+
+/** A fight's terms as the DM reads them from a text scene (MAP-45, design §3.4), said before Initiative. */
+const FIGHT_TERMS = {
+  surprised: z
+    .enum(["party", "foes"])
+    .optional()
+    .describe("The side caught unready: it rolls Initiative with Disadvantage. Only when a check the engine rolled says so (a flag in get_state, a successful check), never on your own judgement."),
+  surrender: z
+    .object({
+      creatures: z.array(z.string()).describe("The handles of those who may give up, each one in the fight."),
+      standing_at_most: z.number().int().positive().optional().describe("They give up once at most this many of them still stand."),
+      hp_fraction_at_most: z.number().optional().describe("They give up once their Hit Points together are at most this share, above 0 and below 1."),
+      leader_down: z.string().optional().describe("They give up once this one of them, by handle, is down."),
+    })
+    .optional()
+    .describe("Who may give up and when, as the scene's text says. Without it nobody surrenders in this fight."),
+  flee: z.boolean().optional().describe("Whether the foes may run, as the scene's text says. Never in a scene whose header has on_end."),
+};
 
 export class ModelDm implements DmAgent {
   readonly systemPrompt: string;
@@ -415,6 +437,8 @@ export class ModelDm implements DmAgent {
     const human = this.config.human;
     const handle = z.string().describe("A creature's handle, such as goblin_1.");
     const refuse = (text: string): ToolOutcome => ({ ok: false, text });
+    // A pack with a scene that is text (MAP-45): the DM stands it, and names its fights' terms.
+    const textScenes = this.config.pack.textScenes.size > 0;
     const tools = [
       seatTool(
         "get_state",
@@ -463,19 +487,37 @@ export class ModelDm implements DmAgent {
               place: z.string().optional().describe("A place in the scene (anchor id)."),
               beside: handle.optional().describe("A creature to stand beside."),
               name: z.string().optional().describe("What the table calls it, in the language you narrate in (such as «Пиклер»); without it, the list entry's name."),
+              ...(textScenes ? { person: z.string().optional().describe("In a text scene: the person of its header's `here` this creature is, by id. Never anyone else. A person stands under their own id: it is the creature's handle from then on, whatever handle you give.") } : {}),
             },
             (i) =>
               this.bound((t) => {
                 if (Boolean(i.place) === Boolean(i.beside)) return refuse("give either a place or a creature to stand beside");
-                return t.placeCreature(i.entry, i.handle, i.place ? { place: i.place } : { near: i.beside! }, i.name);
+                return t.placeCreature(i.entry, i.handle, i.place ? { place: i.place } : { near: i.beside! }, i.name, (i as { person?: string }).person);
               }),
           ),
           seatTool(
             "start_fight",
-            "Start a fight the scene's encounters don't hold, among creatures present: someone of the party and someone against them, every one standing. A neutral creature you name turns hostile and stays so: the fight is the attack on it, or its attack on the party. The engine rolls Initiative and plays the monsters. It ends only when one side is down.",
-            { participants: z.array(handle).describe("Every creature in the fight.") },
-            (i) => this.bound((t) => t.startFight(i.participants)),
+            `Start a fight the scene's encounters don't hold, among creatures present: someone of the party and someone against them, every one standing. A neutral creature you name turns hostile and stays so: the fight is the attack on it, or its attack on the party. The engine rolls Initiative and plays the monsters. ${textScenes ? "Without terms it" : "It"} ends only when one side is down.`,
+            {
+              participants: z.array(handle).describe("Every creature in the fight."),
+              ...(textScenes ? FIGHT_TERMS : {}),
+            },
+            (i) => {
+              const { surprised, surrender, flee } = i as { surprised?: "party" | "foes"; surrender?: FightTerms["surrender"]; flee?: boolean };
+              return this.bound((t) => t.startFight(i.participants, { ...(surprised ? { surprised } : {}), ...(surrender ? { surrender } : {}), ...(flee ? { flee } : {}) }));
+            },
           ),
+          // A creature comes to be a person the header expects later (MAP-45).
+          ...(textScenes
+            ? [
+                seatTool(
+                  "becomes",
+                  "In a text scene: a creature comes to be one of the people its header lists under `later` (the goblin that yields is Snitt from then on). Say it once; the table calls the creature by that person's name from then on.",
+                  { handle: handle.describe("The creature."), person: z.string().describe("The person's id, from the header's `later`.") },
+                  (i) => this.bound((t) => t.becomes(i.handle, i.person)),
+                ),
+              ]
+            : []),
           ]),
       // Time in a place (API-50): any living-world pack, whatever its format; outside one the tool
       // list drops it with the scenes-only tools (Copilot on table #295).

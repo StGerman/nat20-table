@@ -43,6 +43,7 @@ import { functionTool } from "../agents/responses/tools.ts";
 import { GameEngine, REPO, SESSION_LOG } from "../engine.ts";
 import { readCampaign, seatCards } from "../pack/campaign.ts";
 import { readPack } from "../pack/read.ts";
+import { textSceneTerms } from "../pack/text-scene.ts";
 import { readScenePictures } from "../pack/place-pick.ts";
 import { packMap } from "../table/seat-map.ts";
 import { TableLoop, type Progress, type RunReport } from "../table/loop.ts";
@@ -493,6 +494,8 @@ Ctrl+C here stops the run after the decision in flight.`);
     rests: pack.adventure.scenes.filter((s) => s.rest).map((s) => s.id),
     // The creatures the DM may bring in beyond the scene files (AGT-24).
     statBlocks: pack.adventure.stat_blocks,
+    // The scenes that are text (MAP-45): the Narrator stands each from its text, and the table holds it to the header.
+    ...(pack.textScenes.size > 0 ? { textScenes: textSceneTerms(pack, language) } : {}),
     maxSteps: flags["max-steps"],
     // The situation panel (AGT-36) is drawn at the terminal and in the window.
     situation: web !== undefined,

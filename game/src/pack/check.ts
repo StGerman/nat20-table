@@ -9,6 +9,8 @@ import { Adventure, CARD_SECTIONS, FORMAT_VERSIONS, STAT_BLOCKS_SINCE } from "./
 import { goodsWithoutRu, readCampaign, rosterProblems, seatCards, worldDir } from "./campaign.ts";
 import { packWorld, type PersonRecord, skeletonFile, withPeople, worldPeople } from "./read.ts";
 import { packPlaceProblems } from "./place-records.ts";
+import { expandTextScenes } from "./text-scene.ts";
+import { textSceneProblems } from "./text-scene-check.ts";
 
 /** Every pack in the repository: each folder of `scenarios/`. */
 export function repoPacks(): string[] {
@@ -87,7 +89,12 @@ export async function checkPack(dir: string, options: { binary?: string; pregens
     problem(`${name} is not JSON: ${(error as Error).message}`);
     return report;
   }
-  const parsed = Adventure.safeParse(raw);
+  // A scene listed by its id alone is text (MAP-45): its entry is filled in from its header.
+  const expanded = expandTextScenes(dir, raw);
+  for (const text of expanded.problems) problem(text);
+  if (expanded.problems.length > 0) return report;
+  const textScenes = expanded.scenes;
+  const parsed = Adventure.safeParse(expanded.raw);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) problem(`${name} ${issue.path.join(".") || "(root)"}: ${issue.message}`);
     return report;
@@ -222,7 +229,12 @@ export async function checkPack(dir: string, options: { binary?: string; pregens
   }
   // The world's place records (MAP-39): every scene stands in one, and its file's anchors come from it.
   try {
-    for (const text of packPlaceProblems(dir, packWorld(dir, adventure), adventure.scenes, new Set(people.keys()))) problem(text);
+    const scenes = adventure.scenes.map((s) => {
+      const text = textScenes.get(s.id);
+      return text ? { ...s, bare: { ...(text.header.enter ? { enter: text.header.enter } : {}), checks: text.header.checks } } : s;
+    });
+    for (const text of packPlaceProblems(dir, packWorld(dir, adventure), scenes, new Set(people.keys()))) problem(text);
+    for (const text of textSceneProblems(dir, adventure, textScenes, packWorld(dir, adventure))) problem(text);
   } catch (error) {
     problem(`the world's places can't be read: ${(error as Error).message}`);
   }
@@ -254,8 +266,11 @@ export async function checkPack(dir: string, options: { binary?: string; pregens
     for (const npc of scene.npcs) if (!npcIds.has(npc)) problem(`scene ${scene.id} lists npc ${npc}, which the skeleton doesn't`);
     for (const exit of scene.exits) if (!sceneIdList.includes(exit.to)) problem(`scene ${scene.id} exits to ${exit.to}, which the skeleton doesn't list`);
     const last = index === adventure.scenes.length - 1;
+    // A text scene's ways out are sentences, and its share of the run is optional (MAP-45).
+    const text = textScenes.has(scene.id);
+    if (!text && scene.target_minutes === undefined) problem(`scene ${scene.id}: no target_minutes`);
     if (!campaign && last && scene.exits.length > 0) problem(`scene ${scene.id} is the last and has exits`);
-    if (!campaign && !last && scene.exits.length === 0) problem(`scene ${scene.id} has no exit`);
+    if (!campaign && !last && !text && scene.exits.length === 0) problem(`scene ${scene.id} has no exit`);
     if (!declared) continue;
     for (const hint of scene.checks) if (!declared.checks.has(hint.check)) problem(`scene ${scene.id} names check ${hint.check}, which its file doesn't declare`);
     for (const hint of scene.encounters) if (!declared.encounters.has(hint.encounter)) problem(`scene ${scene.id} names encounter ${hint.encounter}, which its file doesn't declare`);
@@ -265,7 +280,7 @@ export async function checkPack(dir: string, options: { binary?: string; pregens
       for (const member of adventure.party) {
         if (declared.creatures.get(member.handle) !== "party") problem(`the first scene doesn't place party member ${member.handle}`);
       }
-    } else if (declared.partyStarts < adventure.party.length) {
+    } else if (!text && declared.partyStarts < adventure.party.length) {
       problem(`scene ${scene.id} has ${declared.partyStarts} party_start anchors for a party of ${adventure.party.length}`);
     }
   }

@@ -21,6 +21,8 @@ Done means:
 
 Check: rows 2 and 3: a live run smaller than a fight, then a live run of one scene, on Stas's ChatGPT plan through his Mac, terra only, never in parallel. Row 5: a person (Zoya).
 
+Also read in the proof (from table #604's review): after `becomes`, whether the seat needs the person's card and face on the goblin that came to be Snitt, or the name is enough until Scene 4 stands him under his own id.
+
 Waits on: MAP-45.
 
 ## Status
