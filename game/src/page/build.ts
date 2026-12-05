@@ -31,15 +31,15 @@ if (!built.success) {
   process.exit(1);
 }
 for (const file of ["index.html", "page.css"]) copyFileSync(path.join(here, file), path.join(out, file));
-// The pictures of the places (CON-26), as files beside the page: `plates/<pack>/<name>.jpg`, the
-// name a pack's `plates/index.json` gives the seat. A shell draws them from its own copy of the page.
-// Laid out anew each time: a picture taken out of a pack is not left for a shell to draw.
+// The pictures of the places (AGT-159), as files beside the page: `plates/<world>/<file>.jpg`, the
+// world's place pictures, as `SeatPlace.plate` names the one the table picked. Laid out anew each
+// time: a picture taken out of a world is not left behind.
 rmSync(path.join(out, "plates"), { recursive: true, force: true });
-const scenarios = path.resolve(here, "../../../scenarios");
-for (const pack of readdirSync(scenarios)) {
-  const from = path.join(scenarios, pack, "plates");
+const worlds = path.resolve(here, "../../../worlds");
+for (const world of readdirSync(worlds)) {
+  const from = path.join(worlds, world, "places", "pictures");
   if (!existsSync(from)) continue;
-  const to = path.join(out, "plates", pack);
+  const to = path.join(out, "plates", world);
   mkdirSync(to, { recursive: true });
   for (const file of readdirSync(from).filter((f) => f.endsWith(".jpg"))) copyFileSync(path.join(from, file), path.join(to, file));
 }

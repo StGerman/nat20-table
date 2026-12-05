@@ -148,14 +148,39 @@ test("the human, scripted, plays the Milestone 3 trail across five scenes, and t
   matchesFixture("m3_trail", t.runDir);
 });
 
-test("the human's window is told the place of the scene it is in, from the pack's places, and nothing where the pack names none (CON-26)", async () => {
-  const green = { name: "The green", plate: "pack/green.jpg", plan: "pack/green" };
-  const yard = { name: "The yard", plate: "pack/yard.jpg", plan: "pack/yard" };
-  const { seat } = await play({ seed: 5, scene: "m3_s1_green", players: {}, dm: trailDm(), situation: true, loop: { places: new Map([["m3_s1_green", green], ["m3_s3_yard", yard]]) } });
+test("the window is told a scene's place once it opens, with the picture the table picked, and the Narrator what it shows (CON-26, AGT-159)", async () => {
+  const focus = { x: 0.4, y: 0.6 };
+  const pictures = new Map([
+    ["m3_s1_green", { id: "green", world: "wend", name: "The green", look: "Grass.", pictures: [], people: {} }],
+    [
+      "m3_s3_yard",
+      {
+        id: "yard",
+        world: "wend",
+        name: "The yard",
+        look: "A cobbled yard.",
+        pictures: [
+          { art: "places/wend/yard-night.jpg", time: "night" as const, people: [], shows: "The yard by night.", focus },
+          { art: "places/wend/yard-flag.jpg", time: "any" as const, when: "never_set", people: [], shows: "A flag.", focus },
+          { art: "places/wend/yard.jpg", time: "day" as const, people: [], shows: "A wolf by the kennel.", focus },
+        ],
+        people: {},
+      },
+    ],
+  ]);
+  const dm = trailDm();
+  const { seat } = await play({ seed: 5, scene: "m3_s1_green", players: {}, dm, situation: true, loop: { pictures } });
   const told = seat.shown.flatMap((e) => (e.kind === "situation" ? [e.place] : []));
-  // In the order played: the green, the road with no place, the yard, and none after it.
+  // In the order played: the green, the road with no place, the yard, and none after it; one object per place.
   const order = told.filter((place, i) => i === 0 || place !== told[i - 1]);
-  assert.deepEqual(order, [green, undefined, yard, undefined]);
+  assert.deepEqual(order, [
+    { name: "The green", plate: "wend/green", plan: "wend/green", id: "green", look: "Grass." },
+    undefined,
+    { name: "The yard", plate: "wend/yard.jpg", plan: "wend/yard", id: "yard", look: "A cobbled yard.", picture: { art: "places/wend/yard.jpg", focus, shows: "A wolf by the kennel." } },
+    undefined,
+  ]);
+  const opening = dm.briefings.filter((b) => b.wake === "scene_open").map((b) => b.briefing);
+  assert.equal(opening.filter((b) => b.includes('It shows, as fact: "A wolf by the kennel."')).length, 1, "the yard's opening, and no other, is told what the picture shows");
   const plain = await play({ seed: 5, scene: "m3_s1_green", players: {}, dm: trailDm(), situation: true });
   assert.ok(plain.seat.shown.filter((e) => e.kind === "situation").every((e) => !("place" in e)), "a table with no places tells none");
 });

@@ -1,6 +1,6 @@
 // The art a seat may fetch (CON-42; nat20-app system design §7, design #13 §5): `GET /art/<path>`
 // with `Authorization: Bearer <seat token>`, served only once this seat's own data has named the
-// file: a place's picture once a scene opened there, a portrait once the character has seen that
+// file: a place's picture once a scene opened there with it, a portrait once the character has seen that
 // creature or met that person. A guessed name, or one not named yet, gets the same 404 as a missing
 // file, so the route says nothing a window was not told. The token never rides in the URL, so an
 // address is the same across runs and caches; a URL that carries one is refused. A map piece joins
@@ -13,22 +13,25 @@ import { REPO } from "../paths.ts";
 import { faceFiles } from "../page/portraits.ts";
 import type { TableEvent } from "../table/types.ts";
 
-/** Where each kind of art lies on this Mac: `plates/<pack>/<file>` under the scenarios, `portraits/<file>` beside the page. */
+/**
+ * Where each kind of art lies on this Mac: `plates/<pack>/<file>` under the scenarios,
+ * `places/<world>/<file>` in a world's place pictures (AGT-159), `portraits/<file>` beside the page.
+ */
 export interface ArtRoots {
-  scenarios: string;
+  worlds: string;
   portraits: string;
 }
 
-export const ART_ROOTS: ArtRoots = { scenarios: path.join(REPO, "scenarios"), portraits: path.join(REPO, "game/src/page/portraits") };
+export const ART_ROOTS: ArtRoots = { worlds: path.join(REPO, "worlds"), portraits: path.join(REPO, "game/src/page/portraits") };
 
-/** The art this seat's data has named so far, as `plates/<pack>/<file>` and `portraits/<file>`. */
+/** The art this seat's data has named so far, as `places/<world>/<file>` and `portraits/<file>`. */
 export class ArtGate {
   private readonly named = new Set<string>();
 
   /** Reads what an event shown to the seat names. */
   see(event: TableEvent): void {
     if (event.kind !== "situation") return;
-    if (event.place) this.named.add(`plates/${event.place.plate}`);
+    if (event.place?.picture) this.named.add(event.place.picture.art);
     const s = event.situation;
     // The English seat sends the engine's name for a kind as the creature's `name`; only the Russian one adds `kind`.
     const seen: Array<[string, string | undefined]> = [];
@@ -48,8 +51,8 @@ export class ArtGate {
 
 /** The file on disk for an art path, or undefined for a path outside the two kinds. */
 function fileOf(art: string, roots: ArtRoots): string | undefined {
-  const plate = /^plates\/([a-z0-9_-]+)\/([a-z0-9-]+\.jpg)$/.exec(art);
-  if (plate) return path.join(roots.scenarios, plate[1]!, "plates", plate[2]!);
+  const picture = /^places\/([a-z0-9_-]+)\/([a-z0-9-]+\.jpg)$/.exec(art);
+  if (picture) return path.join(roots.worlds, picture[1]!, "places", "pictures", picture[2]!);
   const face = /^portraits\/([a-z0-9_]+\.jpg)$/.exec(art);
   if (face) return path.join(roots.portraits, face[1]!);
   return undefined;
