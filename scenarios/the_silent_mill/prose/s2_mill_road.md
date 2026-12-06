@@ -15,7 +15,7 @@
 
 **Running it**
 
-- Following the tracks or watching the path (`find_tracks`): on a success, the tracker reads small clawed feet, many of them, and paw prints as big as a hand, and spots a snare at the hedge bend in time to lead the party round it: a bent sapling pegged down under the leaves, lashed with sharpened stakes. On a failure the engine springs the snare (`road_snare`) on that character: the sapling whips loose and swings the stakes into whoever leads; narrate it and the save as the engine rolled it.
+- Following the tracks or watching the path (`find_tracks`): on a success, the tracker reads small clawed feet, many of them, and paw prints as big as a hand, and spots a snare at the hedge bend in time to lead the party round it: a bent sapling pegged down under the leaves, lashed with sharpened stakes. On a failure the engine springs the snare (`road_snare`) on that character: the sapling whips loose and swings the stakes at that character; narrate it and the save as the engine rolled it.
 - Scouting ahead (`spot_lookouts`): on a success, the scout sees a goblin lying flat on top of the woodpile and another in the mill doorway, both watching the lane, and a gap in the hedge that leads round to the yard gate out of their sight. By the kennel, what looks like a heap of grey sacks. The engine sets `party_ambushes`, and the goblins start Scene 3's fight surprised. On a failure nothing changes, and the party walks up the lane in plain sight.
 - A party that heard Abel's story on the green knows what made the tracks before anyone kneels to look.
 - Ask for each check once; the party chooses who tries. If nobody tries, they simply arrive.

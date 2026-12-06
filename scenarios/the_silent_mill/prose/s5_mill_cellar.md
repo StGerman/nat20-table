@@ -25,7 +25,7 @@
 - **If the party falls:** Gritch keeps Wenna at the quern, and Wendford's grain goes up to the hills in goblin sacks.
 - If Snitt talked (`knows_cellar_layout`), the party knows Gritch's name, the back door and the rats in the chute before they see them. If `boss_warned` is set, the grinding has stopped, and Gritch is already facing the stairs.
 - Start `cellar_fight` when the party reaches the foot of the stairs, or at once if anyone attacks from them. Nobody is surprised. If the party talks from the stair, Gritch answers once; at a second stall the bows come up, and the fight starts with the party on the stair.
-- Gritch taunts and gives orders in Goblin; the wolves go for the first body off the stair, not for a place; if the party holds the stair, Gritch sends them up it, one at a time. Gritch fights to the end. So do his goblins. Nothing here surrenders or flees.
+- Gritch taunts and gives orders in Goblin; the engine moves the wolves and picks whom they bite: once it has, tell it as his orders, and a wolf that comes up a held stair as one he sent. Gritch fights to the end. So do his goblins. Nothing here surrenders or flees.
 - Nothing in the fight can hurt Wenna. A character beside her can cut her rope with their action; freed, she drops behind the stone and shouts what she sees. Otherwise they untie her when the fight ends with the party standing.
 - Wenna will not leave with the sluice down: if it is still down, she goes for the race herself, rope burns and all, unless someone gets there first.
 - The scene ends when the fight is over with the party standing and the party leaves with Wenna, on to `s6_wrap_up`. She tells them on the way that she dropped the sluice gate herself, and that she heard Gritch talk of tribute for "the Hollow King".
