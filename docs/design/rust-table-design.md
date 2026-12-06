@@ -123,7 +123,7 @@ Decided by Stas, 2026-12-06 23:31Z ("продано"): plain `tokio` tasks and `
 
 ### 5.4 Tables from the terminal
 
-Stas asked (2026-12-06 23:33Z) for a command line that starts a session straight from the terminal and shows its QR code, as the binary `nat20` in a package of its own (23:34Z: «просто nat20 и отдельно для него репу nat20-cli», 23:35Z: «или как минимум отдельный пакет»). It is the crate `crates/nat20-cli` in this workspace; a repository of its own would pin `nat20-table` by rev and need a pin bump for every table change the CLI ships, and the crate can move out later at no cost to its code. Subcommands by `clap` (derive; MIT or Apache-2.0):
+Stas asked (2026-12-06 23:33Z) for a command line that starts a session straight from the terminal and shows its QR code, as the binary `nat20` in a package of its own (23:34Z: «просто nat20 и отдельно для него репу nat20-cli», 23:35Z: «или как минимум отдельный пакет»). It is the crate `crates/nat20-cli` in this workspace; a repository of its own would pin `nat20-table` by rev and need a pin bump for every table change the CLI ships, and the crate can move out later at no cost to its code. Stas picked the crate on a card, 2026-12-06 23:35Z. Subcommands by `clap` (derive; MIT or Apache-2.0):
 
 | Command | What it does |
 |---|---|
