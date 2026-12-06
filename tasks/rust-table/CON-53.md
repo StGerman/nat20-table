@@ -1,0 +1,16 @@
+---
+type: Task
+id: CON-53
+title: "B7: the seat tools, guards, choices, words, seat lines and state in Rust"
+pri: P1
+dest: Ours
+size: L
+state: todo
+area: "8. Agents, game loop, interface (all new)"
+---
+
+Done: `game/src/table/` except the loop (`tools.ts`, `guards.ts`, `choices.ts`, `words.ts`, `seat-lines.ts`, `state.ts`, `seat-data.ts`, `floor.ts`, `types.ts`) in Rust; every tool's name, description and parameter schema equal to today's by design §7.2; a player agent's tools bind `viewer` to its own handle (Rule 3). Freezes `game/src/table/` and `game/src/agents/`.
+
+## Status
+
+todo. Written 2026-12-06 from `docs/design/rust-table-design.md` §7.1 (B7), decision 0118. Price: about 10,200 lines, 4 PRs, 7 to 9 thread-days, 5.1 h review.

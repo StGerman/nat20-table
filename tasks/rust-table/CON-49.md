@@ -1,0 +1,16 @@
+---
+type: Task
+id: CON-49
+title: "B3: the Rust seat server, relay hub, QR code and tape replay"
+pri: P1
+dest: Ours
+size: L
+state: todo
+area: "8. Agents, game loop, interface (all new)"
+---
+
+Done: the seat wire and the relay wire served from Rust (`tokio-tungstenite`) with today's guards (the link's token, the home-network check, a dropped relay resends its calls, a locked phone waits); the `fineprint://` link built there and printed as a QR code (crate `qrcode`, half blocks, explicit colours, four-module quiet zone, decoded back with `rqrr` in a test); `nat20-table replay <seat-wire.jsonl>` plays a recorded tape to the phone with no model. Checked against nat20-app's client and the recorded tapes. Freezes `game/src/seat-wire/` and `game/src/relay-wire/` (milestone Freeze).
+
+## Status
+
+todo. Written 2026-12-06 from `docs/design/rust-table-design.md` §7.1 (B3), decision 0118. Price: about 2,400 lines, 2 PRs, 3 to 4 thread-days, 1.2 h review.
