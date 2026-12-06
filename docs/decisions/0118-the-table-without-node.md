@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-06
-- **Decided by:** Stas. He asked in the project chat, 2026-12-06 22:30Z: «как бы ты построил систему где для nat20-table не требуется npm и js?», and picked the goal "one language, Rust" (option B) on a card in the thread "Design moving the table to Rust", 2026-12-06 23:19Z. Claude had recommended A, for an install with no Node. Accepted on merge.
+- **Decided by:** Stas. He asked in the project chat, 2026-12-06 22:30Z: «как бы ты построил систему где для nat20-table не требуется npm и js?», and picked the goal "one language, Rust" (option B) on a card in the thread "Design moving the table to Rust", 2026-12-06 23:19Z, and "now, with the freeze" on the next card at 23:21Z. Claude had recommended A, for an install with no Node. Accepted on merge.
 
 ## Context
 
@@ -24,7 +24,7 @@ The table (loop, Narrator and player agents, seat tools, the Responses session, 
 
 ## Decision
 
-B. The goal is one language and less glue (design §3 goal b), not only an install with no Node, and A does nothing for that. When B starts, before the content milestones or after them with `table/` and `agents/` frozen meanwhile, is design §9 question 2.
+B. The goal is one language and less glue (design §3 goal b), not only an install with no Node, and A does nothing for that. It starts now, with the freeze of design §8 (Stas, card, 2026-12-06 23:21Z): `seat-wire/` and `relay-wire/` from B3, `pack/` from B6, `table/` and `agents/` from B7, each until the cutover; Claude had recommended B0 to B3 now and the loop after the content milestones.
 
 ## Consequences
 

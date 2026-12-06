@@ -1,6 +1,6 @@
 # The table without Node: a Rust table, or a compiled one
 
-Status: Proposed. Stas picked goal (b), one language, so option B, on 2026-12-06 23:19Z (§9 question 1). Decision: [0118](../decisions/0118-the-table-without-node.md) (Proposed, accepted on merge). Task rows follow in their own PR once §9 question 2 (when B starts) is answered. Priced by Yan (cloud fallback) on main e229470, 2026-12-06.
+Status: Proposed. Stas picked goal (b), one language, so option B, on 2026-12-06 23:19Z (§9 question 1). Decision: [0118](../decisions/0118-the-table-without-node.md) (Proposed, accepted on merge). Stas answered §9 question 2 on 2026-12-06 23:21Z: start now, with the freeze of §8. Task rows in their own PR (`tasks/rust-table/`). Priced by Yan (cloud fallback) on main e229470, 2026-12-06.
 
 ## 1. What Stas asked (project chat, 2026-12-06)
 
@@ -174,8 +174,8 @@ Byte-for-byte comparison of the seat wire is not needed and is expensive: `JSON.
 Claude's recommendation: if the goal is (a), take A; it gives Vera the same install for about 1.5 hours of review instead of 23 and two months, and the gate is the Apple account, not Node. If the goal is (b) or (c), B is the right shape, but after the current content milestones, with B0 to B3 first because each pays off alone.
 
 1. **Which goal: (a) install with no Node, (b) one language and less glue, or (c) later the whole table on the phone?** Answered: (b), Stas, 2026-12-06 23:19Z. So B, and A is not built.
-2. If B: does it wait until after the current content milestones, or start now with `table/` and `agents/` frozen for 4 to 5 weeks?
-3. If (c) is on the horizon: run the 1 to 2 day iOS engine spike now, before anything else of B?
+2. If B: does it wait until after the current content milestones, or start now with `table/` and `agents/` frozen for 4 to 5 weeks? Answered: now, with the freeze, Stas, 2026-12-06 23:21Z (Claude had recommended B0 to B3 now and the loop after the content milestones).
+3. If (c) is on the horizon: run the 1 to 2 day iOS engine spike now, before anything else of B? Not asked: the goal is (b).
 
 ## 10. What changes in the docs if B is accepted
 
