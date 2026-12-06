@@ -28,7 +28,7 @@ B. The goal is one language and less glue (design §3 goal b), not only an insta
 
 ## Consequences
 
-Design §7 order (seat wire and Responses session first, loop last), the semantic oracle of §7.2, the freeze of §8; this record supersedes 0105's "the table stays on Node" (not its variant) and the CLAUDE.md Commands, Layout and Architecture sections change at cutover. Many games in one process (design §5.3), Stas, 2026-12-06 23:31Z: plain `tokio` tasks and `mpsc` channels on the "Actors with Tokio" pattern, one `axum` server routing by table id, each game's engine session on its own OS thread; no actor framework. In every option, the process that builds the `fineprint://` link prints its QR code (design §6).
+Design §7 order (seat wire and Responses session first, loop last), the semantic oracle of §7.2, the freeze of §8; this record supersedes 0105's "the table stays on Node" (not its variant) and the CLAUDE.md Commands, Layout and Architecture sections change at cutover. Many games in one process (design §5.3), Stas, 2026-12-06 23:31Z: plain `tokio` tasks and `mpsc` channels on the "Actors with Tokio" pattern, one `axum` server routing by table id, each game's engine session on its own OS thread; no actor framework. Tables are started, listed, shown as a QR code and stopped from the terminal (`nat20-table serve|new|ls|qr|stop`, design §5.4; Stas, 2026-12-06 23:33Z). In every option, the process that builds the `fineprint://` link prints its QR code (design §6).
 
 ## Revisit when
 

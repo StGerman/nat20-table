@@ -36,7 +36,7 @@ Each row names its lowest layer (decision 0080); design §7.2 says how tapes and
 2. The roll audit, the leak scan, the engine contract's `hello` hash and the seat wire hash are green on the Rust table: test, no model.
 3. nat20-app builds against Swift wire types generated from `nat20-seat-contract`, with no hand-written seat message type left: test, no model.
 4. An all-AI full *Silent Mill* on the Rust build, on `DirectTransport`, within 120 minutes, every roll cited: a full run.
-5. Stas plays Mill scenes 1 and 3 from the iPhone on the same build, sitting down by the QR code: a person.
+5. Stas starts the table with `nat20-table new` in a terminal and plays Mill scenes 1 and 3 from the iPhone on the same build, sitting down by the QR code it prints: a person.
 6. `git ls-files` holds no `package.json`, `*.ts` or `*.mjs`, and CI has no `ts` or `page` job: test, no model.
 
 # Tasks
@@ -46,12 +46,12 @@ In PR order (design §7.1). Each row's PR is one concern; the price is Yan's (de
 1. CON-46 B0: the TS table records every Responses request and answer; one all-AI full Mill recorded on TS main as the baseline; waits on nothing
 2. CON-47 B1: the engine called in process; waits on nothing
 3. CON-48 B2: `nat20-seat-contract`, typed `TableEvent` and `HumanPrompt`, Swift and TS generated; on CON-47
-4. CON-49 B3: the Rust seat server, relay hub, QR and `replay`; on CON-48
+4. CON-49 B3: the Rust seat server, relay hub, QR, and the command line `serve`, `ls`, `qr`, `stop`, `new --replay`; on CON-48
 5. CON-50 B4: the Rust Responses session and its transports; on CON-46, CON-48
 6. CON-51 B5: tracing to Langfuse and `prompts pull/push`; on CON-50
 7. CON-52 B6: packs, text scenes and `pack check`; on CON-47
 8. CON-53 B7: seat tools, guards, choices, words, seat lines, state; on CON-52
-9. CON-54 B8: the loop and the agents, and the parity harness; on CON-49, CON-50, CON-53
+9. CON-54 B8: the loop and the agents, the parity harness, and `new <adventure>`; on CON-49, CON-50, CON-53
 10. CON-55 B9: `cargo xtask` for `play`, `bench`, `runs`, `audit`, and the cutover with exit rows 4 and 5; on CON-51, CON-54
 11. CON-56 B10: TS removed, mapgen on `resvg`, `tasks` in xtask, CI jobs go; on CON-55
 
