@@ -85,7 +85,7 @@ New crates, all ours:
 | Crate | Holds | Depends on |
 |---|---|---|
 | `nat20-seat-contract` | seat wire and relay wire messages: serde + schemars, doc comments, `WIRE_VERSION`, hash. Wire types only, under the engine contract's purity rules (`contract-pure` covers both crates), with one more allowed dependency: the engine contract, because a seat event carries the engine's `Event` and an options list its `TurnBudget` (`game/src/table/types.ts`) | `nat20-api-contract`, serde, serde_json, schemars |
-| `nat20-table` | seat server, relay hub, Responses session, loop, agents, tools, packs, tracing; the `nat20-table` binary | the two contracts, `nat20-api-server` lib, tokio, tokio-tungstenite, reqwest, qrcode, opentelemetry-otlp |
+| `nat20-table` | seat server, relay hub, Responses session, loop, agents, tools, packs, tracing; the `nat20-table` binary | the two contracts, `nat20-api-server` lib, tokio, tokio-util, axum, reqwest, qrcode, opentelemetry-otlp (§5.3) |
 | `xtask` | `play`, `bench`, `runs`, `pack`, `audit`, `prompts`, `tasks`, `gen` | `nat20-table` |
 
 `game/prompts/*.md`, `scenarios/`, `worlds/`, `pregens/`, `content/` stay files, read at start as today.
@@ -99,7 +99,26 @@ New crates, all ours:
 - **Swift types are generated, never hand-written.** `cargo xtask gen` emits `Wire.generated.swift` from `nat20-seat-contract`'s schema (a small emitter for the shapes we use, or `typeshare`, after `cargo deny` checks its licence). `SeatMessage.swift` and the hand-written event shapes in the app go. `TableEvent` and `HumanPrompt` get real types on the way, which is most of B2's size.
 - **Agents over determinism.** The port changes no behaviour: same prompts, same tool descriptions, same guards and retries. Nothing the agents judge today becomes a rule in Rust.
 
-### 5.3 What is dropped, not ported
+### 5.3 Many games in one process
+
+Stas asked (2026-12-06 23:25Z and 23:27Z) whether the port should start with running sessions in parallel, and what Rust's usual way is to serve many sessions by id.
+
+**What runs in parallel today.** Separate runs already do: each `npm run play:*` is its own process with its own engine, the seat listener takes a free port (`listen(0)`), and run folders are named by time. Two runs on one Mac need two processes and nothing else. What one process cannot do is hold two games, and the table server cannot outlive a game (CON-32).
+
+**What core allows in one process.** The registries are read-only globals loaded once (`LazyLock`), so games can share them. The dice generator is `thread_local!` (`core/src/components/rng.rs`), and so is the reference recorder, so two games on one thread would share one generator and one seed. `mlua` is built with its `send` feature, so the script engine can cross threads. The rule that follows: **each game's engine session lives on its own OS thread**, reached by channels.
+
+**The shape, as the Rust community usually builds it** (tokio's own guidance, Alice Ryhl's "Actors with Tokio"):
+
+- One `axum` server on `tokio` for HTTP and both WebSockets, routing by table id (`/table/{id}/seat`, `/table/{id}/relay`); `axum`'s WebSocket is `tokio-tungstenite` underneath.
+- Each game is an actor: one task that owns the loop's state and takes messages on an `mpsc` channel; nothing else touches that state, so there are no locks around it.
+- A registry `HashMap<TableId, mpsc::Sender<…>>` hands each connection to its game's actor.
+- The engine session runs on its own `std::thread` per game (above), with a request channel and a reply `oneshot`.
+- Shutdown by `JoinSet` and a `CancellationToken` (`tokio-util`).
+- No actor framework (`actix`, `ractor`): plain tasks and channels are the documented practice and add no dependency.
+
+**When.** Not a step before B0: it unblocks nothing today, since runs already go in parallel as processes, and the shared limit is the ChatGPT plan's five-hour window (a full all-AI Mill is a guessed 15 to 25% of it), not the table. It is a property of the port at almost no extra cost: CON-47 puts each engine session on its own thread, CON-49 routes by table id, CON-54 makes the loop an actor. CON-32 (the server outlives a game) then becomes a small step on top, after the cutover.
+
+### 5.4 What is dropped, not ported
 
 The frozen page and its React build (0113; deleted with app PR 4 before B ends), `packages/engine-client`, `tools/codegen` (replaced by `xtask gen` and a Rust breaking-change check), Playwright (mapgen moves to `resvg`), the `ts` and `page` CI jobs.
 
@@ -165,7 +184,7 @@ Byte-for-byte comparison of the seat wire is not needed and is expensive: `JSON.
 
 **Why B needs a freeze.** Since 11-28, 39% of merges touched `table/` or `agents/`, about 620 lines a day. Over 7 to 9 weeks that churn is as large as the port, so a port without a freeze never catches up. The freeze holds back Cards become scenes, the registries, «Камень A», the Godmother and the Mill by the same 7 to 9 weeks. CON-32 (seat wire v2) and AGT-164 rewrite exactly what B2, B3, B7 and B8 copy, and should land on TS first. AGT-151 (the baseline run on TS) should run first, or the exit pair has nothing to compare with.
 
-**Ongoing cost of B.** tokio, reqwest, opentelemetry, resvg and qrcode are 0.x or move fast; under Rule 9 each 0.x minor is its own PR for Stas, about 1 or 2 a month.
+**Ongoing cost of B.** tokio, axum, reqwest, opentelemetry, resvg and qrcode are 0.x or move fast; under Rule 9 each 0.x minor is its own PR for Stas, about 1 or 2 a month.
 
 **For (c), B is needed but not enough.** Still left after B: the iOS FFI, bundled content, core's compile-time geometry path (a fork change), the global registry, and keeping the Langfuse secret off the phone: about 8 to 12 more thread-days. 0105 names the trigger: OpenAI ruling out calls a server composes on a player's token, which is still unchecked. The cheap probe now is a 1 to 2 thread-day spike: the engine as an iOS static library replaying the contract fixtures in the simulator.
 
