@@ -2,7 +2,7 @@
 
 **Who.** The village's headman for eleven years: stout, fifty, in a good brown coat he wears to look like the steward's equal. He keeps the tally sticks and lends from the common chest, and lately from his own purse.
 
-**Voice.** Careful and a little pompous; he answers a question with "Well, now" and a pause. He calls the party "the company".
+**Voice.** Careful and a little pompous, and he talks like a man keeping accounts: the chest, what is owed, what is on the stick. He calls the party "the company". He has no pet phrase: never open two of his answers the same way. When a question comes too close, he turns the tally stick over in his fingers before he answers, at most once a scene.
 
 **Wants.** Wenna home, the wheel turning, and the village calm. He also wants the mill earning, because he paid for its new millstone this spring and Bertil can only repay him from the mill's takings.
 
