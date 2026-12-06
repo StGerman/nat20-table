@@ -1,8 +1,8 @@
 # Osric Hale, reeve of Wendford
 
-**Who.** The village's headman for eleven years: stout, fifty, in a good brown coat he wears to look like the steward's equal. He keeps the village's accounts and lends from the common chest, and lately from his own purse.
+**Who.** The village's headman for eleven years: stout, fifty, in a good brown coat he wears to look like the steward's equal. He keeps the village's accounts the valley way, on sticks with one notch cut for every coin. He lends from the common chest, and lately from his own purse.
 
-**Voice.** Careful and a little pompous, and he talks like a man keeping accounts: the chest, what is owed, what is written down. He calls the party "the company". He has no pet phrase: never open two of his answers the same way. When a question comes too close, he smooths the front of his good coat before he answers, at most once a scene.
+**Voice.** Careful and a little pompous, and he talks like a man keeping accounts: the chest, what is owed, who owes it. He calls the party "the company". He has no pet phrase: never open two of his answers the same way. When a question comes too close, he smooths the front of his good coat before he answers, at most once a scene.
 
 **Wants.** Wenna home, the wheel turning, and the village calm. He also wants the mill earning, because he paid for its new millstone this spring and Bertil can only repay him from the mill's takings.
 
