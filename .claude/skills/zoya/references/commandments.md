@@ -59,7 +59,7 @@ Placing a person:
 1. **Problems come from change, not scarcity.** The change itself stays off the map and arrives as prices, rumors, and strangers.
 2. **Deeds come back.** The world remembers; only those who saw or heard react, one step at a time, and a later scene reads the deed back as a cause the table hears. A card born of a player's wish opens on deeds the world saw; the wish itself is never read aloud as a cause (decision 0071). A deed carries a pay-off only if another outcome of the same scene or card writes a different deed; a deed every path writes is a marker, not a cause: it may gate prose, such as a greeting, but never counts as a carried pay-off.
 3. **Every story has a half-blind choice, a consequence on the young, and something learned that goes out of date.**
-4. **Losing is a consequence, never the end of the game.** Death is final, by price and distance; only a story brings someone back.
+4. **Losing is a consequence, never the end of the game.** Death is final, by price and distance; only a story brings someone back. A total party loss ends the quest, never the world: the engine writes a loss deed on the fight's lost end, and the next quest there reads it as a cause (Stas, 2026-12-06).
 5. **The engine writes the deed.** A deed that one of the engine's own outcomes decides (a fight's end, a check's success, a choice taken) is written by the engine on that outcome; the DM never says a deed happened (Stas, 2026-12-04).
 
 ## Guardrails
