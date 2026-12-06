@@ -1,6 +1,6 @@
 # 0107. Road cards carry pictures the way places do; scene and card become one entity later
 
-- **Status:** Proposed
+- **Status:** Superseded in part (rules 1 to 3) by [0117](0117-road-card-pictures-dropped.md)
 - **Date:** 2026-11-28
 - **Decided by:** Stas, on a card in the scene pictures thread, 2026-11-28 19:28Z: «Как сводим сцену и карточку?», option «Плюс слияние позже». Before the card he wrote that he wants a card to use the same picture mechanism as a scene, because to him they are the same thing, and that he would like them to become one entity. Accepted on merge.
 

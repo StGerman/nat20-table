@@ -15,7 +15,7 @@ One record per person and one per place, and the page that shows them as a book.
 
 **The picture book.** The page from the prototype ([Picture Book Table](https://claude.ai/artifact/8mAsZEZfHCFXtt4eUQPebd), v6):
 1. A new place, or a place whose picture the party's deeds changed, opens a chapter: its picture full width, the place name lettered on it with a shadow, a light parallax, and a drop cap on the first line told there. Going back to a place that looks the same opens no chapter. A person met inside a chapter sits in the line, on the phone and the Mac.
-2. The Mac's wide window is an open book: the right page is the place's picture with its name in the system serif, and it turns with the reading. Moved to CON-39 with the Mac target (2026-12-04).
+2. The Mac's wide window is an open book: the right page is the place's picture with its name in the system serif, and it turns with the reading. Moved to CON-39 with the Mac target (2026-12-04); cancelled with it 2026-12-05 (CON-39 wont-do).
 3. «Где все» is the nearer layer: a second page that slides over the story, reached by the swipe and the bottom bar of four (the dots and the one-time hint gave way to the bar: Stas, 2026-12-04). Under the lens lies the place's painted plan («План землемера», day or night, light or dark) or its drawn layout.
 4. Type and marks by decision 0098: Literata for everything the Narrator says, the system font for the table's controls, Lucide marks always beside a word, "Roll no. 11" on the page while `r11` stays in the log.
 5. The party's map (MAP-40, design `docs/design/party-map-design.md`, decisions 0104 and 0106): «Карта» by a button and as the third page after «Где все», the Dead Man's pencil corrected in the company's ink.
@@ -69,7 +69,7 @@ Rewritten and added 2026-12-04 for the native app, after Stas merged nat20-app #
 - CON-43 the app's `Seat` module (app PR 2), then CON-44 its `Screen` module against the goldens (app PR 3)
 - CON-28 the frame, theme and the screens before the table; the WebView leaves after CON-37 (app PR 4)
 - CON-29 chapters and meetings (app PR 5, needs AGT-159), CON-30 Who's where (app PR 6, needs MAP-39), CON-31 People and «Лист» (app PR 7), MAP-40's PR 4 the Map (app PR 8, needs MAP-40 PR 3)
-- CON-45 developer mode and the recorder (app PR 9, needs only CON-44)
+- CON-45 developer mode and the recorder (app PR 9, needs only CON-44): wont-do 2026-12-05, mode built in nat20-app #20 and #30
 
 CON-26 and CON-27 (moved in from Glass Table by decision 0099) close when MAP-38, MAP-39, AGT-159 and CON-29 take their open items.
 

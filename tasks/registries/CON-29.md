@@ -5,7 +5,7 @@ title: "A new place or picture opens a chapter; a person met sits in the line"
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -25,3 +25,5 @@ Takes over CON-27's open items on the drop cap and meetings.
 ## Status
 
 todo. Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11. Rewritten 2026-12-04 for the native app after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design): the page is frozen (decision 0113), and this row is built in StGerman/nat20-app.
+
+2026-12-05, Won't Do (Stas, «ок по всем», on Lev's triage of the open phone UI items): done. Its last open item, a road card's picture in the line, is cancelled by decision 0117.

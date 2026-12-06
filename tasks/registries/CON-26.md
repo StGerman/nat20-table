@@ -5,7 +5,7 @@ title: "The right page of the Mac's open book shows the picture of the place, an
 pri: P2
 dest: Ours
 size: M
-state: partial
+state: wont-do
 ---
 
 Stas on his own Mac, 2026-11-25, full screen at a live table of *The Silent Mill*: the open book of CON-25 runs and looks bad. Without pictures its right page frames a small map on an empty ground, people stand as letters, and the story is pressed to the top. Of three ways on (park the book until the picture-book milestone, mend it as it is, pull the pictures in now) he picked the pictures now (card in the thread, 2026-11-25 20:54Z), knowing it costs days against the iPhone goal. He then asked that what is missing be drawn as a placeholder by its type, with the name of the place or the person on it, so a picture of the window says which picture, portrait or plan to make (20:57Z, 21:00Z).
@@ -33,3 +33,5 @@ Not checked: the page turning back to the picture when a fight ends (the recorde
 Moved from Glass Table on 2026-11-28 (decision 0099: Glass Table closed without this row's open items). Now with People and places registries, where the pictures and the faces belong. Since the note above: the road and the yard are drawn (`/mnt/project-files/assets/generations/scenes-v1/picks/`, the road provisional) and not in the pack; the storeroom with the goblin who yielded shows only when a goblin surrendered in scene 3 (Stas, 2026-11-27), which needs a picture chosen by what happened.
 
 2026-12-04: the page is frozen and the shell goes (decision 0113). Its page-side items stop here: the Mac's right page moves to CON-39, the missing art's placeholder to the app's developer mode (CON-45), the face for Gritch and the road and yard pictures stay with MAP-38 and MAP-39.
+
+2026-12-05, UI sweep (Stas: «Зачистим сразу все что устарело»): wont-do: the page is frozen and the shell goes (decision 0113); every open item was handed on in the note above.

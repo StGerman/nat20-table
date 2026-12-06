@@ -5,7 +5,7 @@ title: "A new place opens the story with its picture, and a person's card with t
 pri: P2
 dest: Ours
 size: S
-state: partial
+state: wont-do
 ---
 
 Stas at a live table of *The Silent Mill* on the iPhone simulator, 2026-11-25 22:15Z: «На мобилке все еще нет илюстраций и портретов». CON-26 put the picture of the place on the right page of the Mac's open book only; a phone has no right page, and neither has a Mac window narrower than a book or a browser. Of three ways on (the picture in the story and a face on the person's card now; the picture only; after Sign in with ChatGPT, with the picture book) he picked the first (card in the thread, 2026-11-25 22:17Z). The form is his decision of 2026-11-24 in the picture-book design: a new place opens with its picture, as a chapter does.
@@ -29,3 +29,5 @@ partial. Built: all of the above. Open: Stas's look at it on his phone; the face
 Moved from Glass Table on 2026-11-28 (decision 0099: Glass Table closed without this row's open items). Now with People and places registries. Stas saw the green's picture in the story on his own iPhone on 2026-11-27; the other open items stand.
 
 2026-12-04: the page is frozen and the shell goes (decision 0113); the opener and the face on a card are built again in the app by CON-29 and CON-31, and this row closes with them.
+
+2026-12-05, UI sweep (Stas: «Зачистим сразу все что устарело»): wont-do: closes with CON-29 and CON-31 as the note above says; CON-31 is done and CON-29 carries what is left.

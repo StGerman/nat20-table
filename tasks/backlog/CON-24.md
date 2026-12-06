@@ -5,7 +5,7 @@ title: "The shell at the largest type sizes and by ear"
 pri: P2
 dest: Ours
 size: S
-state: todo
+state: wont-do
 ---
 
 Left open by CON-22 (table #490). The system's accessibility audit runs in the `shell` job on the turn's screen and lists its findings in the job's `accessibility.txt`; it fails nothing. CON-22 fixed two of them (the list button's hit area, the grey second line of a chip). Still listed on 2026-11-23:
@@ -21,3 +21,5 @@ Check: the audit's list is empty for the shell's own controls, or each line left
 ## Status
 
 todo. Written 2026-11-23 with table #490.
+
+2026-12-05, UI sweep (Stas: «Зачистим сразу все что устарело»): wont-do: the audit is of the old shell, which CON-38 removes (decision 0113). Large type and VoiceOver in the native app are on the app's open UI list for Lev's triage.

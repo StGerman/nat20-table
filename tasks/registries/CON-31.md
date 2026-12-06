@@ -5,7 +5,7 @@ title: "People, the person card and «Лист» in the app"
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -23,3 +23,5 @@ What this row held before, the old shell's colours and the Mac's right page, is 
 ## Status
 
 todo. Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11. Rewritten 2026-12-04 for the native app after Stas merged nat20-app #13 (design), #14 (spec) and #15 (system design): the page is frozen (decision 0113), and this row is built in StGerman/nat20-app.
+
+2026-12-05, UI sweep (Stas: «Зачистим сразу все что устарело»): done in StGerman/nat20-app #23 (merged): People in the groups `/кто` uses, a face only once met, the card with «Помнит».

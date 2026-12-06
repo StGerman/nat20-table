@@ -26,3 +26,5 @@ Waits on: MAP-42 (and so MAP-46's proof, decision 0115) and MAP-39 (place record
 todo. Written 2026-11-28 from `docs/design/cards-become-scenes-design.md` §15, after Stas answered its §16 questions (2026-11-28). Price 15 to 25 USD, the six pictures outside it; Stas's review about 0.5 h with the picture picks. No extra run: rows 9 to 11 cross all three places.
 
 2026-12-04, decision 0115 (`docs/design/text-scenes-design.md`, table #599): no base scene is written. Repriced 13 to 23 USD (was 15 to 25); Stas's review about 0.5 h, unchanged.
+
+2026-12-05, Won't Do (Stas, «ок по всем», on Lev's triage of the open phone UI items): takes the two road paintings that decision 0117 moves off the cards: the Millbeck bridge (Stas's pick, scenes-v1) becomes a picture of the toll bridge place, the roadfolk fire one of the roadside camp.
