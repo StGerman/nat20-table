@@ -4,17 +4,17 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { readRecording, recordedAnswers, RecordingTransport } from "../src/agents/responses/record.ts";
+import { readRecording, RecordingTransport, ReplayTransport, requestKey, type RecordedCall } from "../src/agents/responses/record.ts";
 import { FakeTransport, RESTART, type ResponsesTransport } from "../src/agents/responses/transport.ts";
 
-async function drain(transport: ResponsesTransport, body: object): Promise<{ events: Array<string | typeof RESTART>; status: number }> {
-  const call = transport.post(body, new AbortController().signal);
+async function drain(transport: ResponsesTransport, body: object, signal = new AbortController().signal): Promise<{ events: Array<string | typeof RESTART>; status: number }> {
+  const call = transport.post(body, signal);
   const events: Array<string | typeof RESTART> = [];
   for await (const event of call.events) events.push(event);
   return { events, status: (await call.done).status };
 }
 
-test("every call is recorded with its body and its last attempt, and served back in order", async () => {
+test("every call is recorded with its body and its last attempt", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "record-"));
   try {
     const file = path.join(dir, "run", "responses.jsonl");
@@ -31,14 +31,62 @@ test("every call is recorded with its body and its last attempt, and served back
     assert.equal(calls.length, 2);
     assert.deepEqual(calls[0], { n: 1, body: { model: "gpt-6.1-terra", input: [{ role: "user", content: "Где мельник?" }] }, events: ["b1", "b2"], restarts: 1, end: { status: 200 } });
     assert.deepEqual(calls[1]!.end, { status: 429, code: "usage_limit_reached" });
-
-    const replay = new FakeTransport(recordedAnswers(calls));
-    assert.deepEqual(await drain(replay, {}), { events: ["b1", "b2"], status: 200 });
-    assert.deepEqual(await drain(replay, {}), { events: ["c1"], status: 429 });
-    assert.deepEqual(await drain(replay, {}), { events: [], status: 0 });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const call = (n: number, body: Record<string, unknown>, events: string[], more: Partial<RecordedCall> = {}): RecordedCall => ({ n, body, events, restarts: 0, end: { status: 200 }, ...more });
+
+test("a replay answers each call by its body, in whatever order the calls come, and keeps a limit's end whole", async () => {
+  const stops: string[] = [];
+  const end = { status: 429, code: "usage_limit_reached", message: "limit", resetsAt: 1765000000 };
+  const replay = new ReplayTransport(
+    [call(1, { who: "dm", input: [1] }, ["d1"]), call(2, { input: [1], who: "rook" }, ["r1", "r2"]), call(3, { who: "dm", input: [1] }, ["d2"], { end })],
+    { onStop: (why) => stops.push(why) },
+  );
+  assert.equal(requestKey({ a: 1, b: [{ c: 2, d: 3 }] }), requestKey({ b: [{ d: 3, c: 2 }], a: 1 }));
+  assert.deepEqual(await drain(replay, { who: "rook", input: [1] }), { events: ["r1", "r2"], status: 200 });
+  assert.deepEqual(await drain(replay, { who: "dm", input: [1] }), { events: ["d1"], status: 200 });
+  // The same body again (a retry): the next recorded call with it.
+  const limited = replay.post({ input: [1], who: "dm" }, new AbortController().signal);
+  for await (const _ of limited.events) void _;
+  assert.deepEqual(await limited.done, end);
+  // Past the recording's end, the replay stops the run.
+  assert.deepEqual(await drain(replay, { who: "dm", input: [1, 2] }), { events: [], status: 400 });
+  assert.deepEqual(stops, ["call 4: the recording ends here"]);
+  assert.deepEqual(replay.report(), { answered: 3, held: 0, unused: 0, stopped: "call 4: the recording ends here" });
+});
+
+test("a call the recorded run cut, or one the recording lacks, waits for the table to cut it again", async () => {
+  const stops: string[] = [];
+  const replay = new ReplayTransport([call(1, { who: "rook" }, ["half"], { aborted: true, end: { status: 0, code: "aborted" } }), call(2, { who: "dm" }, ["d1"])], {
+    onStop: (why) => stops.push(why),
+    holdMs: 20,
+  });
+  // Recorded as aborted: streams what it streamed, then waits until the table cuts it.
+  const cut = new AbortController();
+  const rook = replay.post({ who: "rook" }, cut.signal);
+  const seen: string[] = [];
+  const reading = (async () => {
+    for await (const event of rook.events) if (typeof event === "string") seen.push(event);
+  })();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  cut.abort();
+  await reading;
+  assert.deepEqual(seen, ["half"]);
+  assert.deepEqual(await rook.done, { status: 0, code: "aborted" });
+  // Missing from the recording while a recorded call is still unused: an aborted call an older recorder never wrote.
+  const lost = new AbortController();
+  const missing = replay.post({ who: "pip" }, lost.signal);
+  lost.abort();
+  for await (const _ of missing.events) void _;
+  assert.deepEqual(stops, []);
+  // Nothing cuts it: the run went another way, and the replay stops it.
+  await drain(replay, { who: "nobody" });
+  assert.deepEqual(stops, ["call 3 matches no recorded call and nothing cut it in 0.02 s: the run went another way"]);
+  assert.deepEqual(await drain(replay, { who: "dm" }), { events: [], status: 400 });
+  assert.deepEqual(replay.report(), { answered: 0, held: 3, unused: 1, stopped: stops[0] });
 });
 
 /** A transport whose `done` settles before its queued payloads are read, as the relay's can. */
@@ -83,7 +131,7 @@ test("a call is written after its last queued payload, even when done settled fi
   }
 });
 
-test("an aborted call is written at once, the abort still reaches the reader, and replay keeps the numbers", async () => {
+test("an aborted call is written at once, and the abort still reaches the reader", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "record-"));
   try {
     const file = path.join(dir, "responses.jsonl");
@@ -99,20 +147,6 @@ test("an aborted call is written at once, the abort still reaches the reader, an
     const [aborted] = readRecording(file);
     assert.deepEqual(aborted, { n: 1, body: { n: 1 }, events: ["half"], restarts: 0, aborted: true, end: { status: 0, code: "aborted" } });
 
-    // A recording with a gap (call 2 never written) and a limit with its reset time, served by number.
-    const answers = recordedAnswers([
-      aborted!,
-      { n: 3, body: {}, events: [], restarts: 0, end: { status: 429, code: "usage_limit_reached", message: "limit", resetsAt: 1765000000 } },
-    ]);
-    assert.deepEqual(answers({}, 2), { events: [], status: 0, code: "aborted" });
-    assert.deepEqual(answers({}, 3), { events: [], status: 429, code: "usage_limit_reached", message: "limit", resetsAt: 1765000000 });
-    assert.deepEqual(answers({}, 4), { events: [], status: 0, code: "recording_ended" });
-    const replay = new FakeTransport(answers);
-    await drain(replay, {});
-    await drain(replay, {});
-    const limited = replay.post({}, new AbortController().signal);
-    for await (const _ of limited.events) void _;
-    assert.deepEqual(await limited.done, { status: 429, code: "usage_limit_reached", message: "limit", resetsAt: 1765000000 });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
