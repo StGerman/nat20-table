@@ -180,8 +180,8 @@
                 },
                 {
                     "deed": "named_self_for_the_goblin",
-                    "you": "You gave him your own name for his tally.",
-                    "company": "Your company gave him a name for his tally.",
+                    "you": "He put the goblin's notch against your name.",
+                    "company": "He put the goblin's notch against one of your company.",
                     "you_ru": "Зарубку за гоблина он записал на тебя.",
                     "company_ru": "Зарубку за гоблина он записал на одного из твоего отряда."
                 },
