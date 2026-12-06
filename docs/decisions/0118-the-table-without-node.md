@@ -1,8 +1,8 @@
 # 0118. The table without Node: compiled now, or rewritten in Rust
 
-- **Status:** Proposed (no option picked yet: Stas names the goal, design §9)
+- **Status:** Proposed
 - **Date:** 2026-12-06
-- **Decided by:** open. Stas asked in the project chat, 2026-12-06 22:30Z: «как бы ты построил систему где для nat20-table не требуется npm и js?». Claude recommends A if the goal is an install with no Node, B after the content milestones if the goal is one language or a table on the phone.
+- **Decided by:** Stas. He asked in the project chat, 2026-12-06 22:30Z: «как бы ты построил систему где для nat20-table не требуется npm и js?», and picked the goal "one language, Rust" (option B) on a card in the thread "Design moving the table to Rust", 2026-12-06 23:19Z. Claude had recommended A, for an install with no Node. Accepted on merge.
 
 ## Context
 
@@ -24,11 +24,11 @@ The table (loop, Narrator and player agents, seat tools, the Responses session, 
 
 ## Decision
 
-Open. To be written when Stas names the goal: (a) install with no Node, (b) one language and less glue, (c) later the whole table on the phone.
+B. The goal is one language and less glue (design §3 goal b), not only an install with no Node, and A does nothing for that. When B starts, before the content milestones or after them with `table/` and `agents/` frozen meanwhile, is design §9 question 2.
 
 ## Consequences
 
-If A: a release job builds the compiled host beside the engine and plays the scripted scene on it; a Mac starter app launches both and draws the QR from the link the table prints. If B: design §7 order (seat wire and Responses session first, loop last), the semantic oracle of §7.2, the freeze of §8; this record supersedes 0105's "the table stays on Node" (not its variant) and the CLAUDE.md Commands, Layout and Architecture sections change at cutover. In every option, the process that builds the `fineprint://` link prints its QR code (design §6).
+Design §7 order (seat wire and Responses session first, loop last), the semantic oracle of §7.2, the freeze of §8; this record supersedes 0105's "the table stays on Node" (not its variant) and the CLAUDE.md Commands, Layout and Architecture sections change at cutover. In every option, the process that builds the `fineprint://` link prints its QR code (design §6).
 
 ## Revisit when
 
