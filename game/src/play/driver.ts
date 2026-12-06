@@ -38,6 +38,7 @@ import type { Language } from "../agents/language.ts";
 import { ModelPlayer } from "../agents/player.ts";
 import { Describer } from "../agents/describe.ts";
 import { Suggester } from "../agents/suggest.ts";
+import { RecordingTransport } from "../agents/responses/record.ts";
 import { requestBody } from "../agents/responses/request.ts";
 import { functionTool } from "../agents/responses/tools.ts";
 import { GameEngine, REPO, SESSION_LOG } from "../engine.ts";
@@ -67,6 +68,7 @@ import { readRoster, replayRoster, ROSTER_NAME, rosterLine, rosterRefusal, saveR
 import { audit, castParty, endState, guards, reportSections, runFolder, scenePlan, startAt, suggestionLine, timingLines, type Casting, type PackParty } from "./run.ts";
 import { resolveSettings, SettingError, type SettingName, type Settings } from "./settings.ts";
 import { setTurnTracer, type Effort } from "../agents/turn-session.ts";
+import type { ResponsesTransport } from "../agents/responses/transport.ts";
 import { directFromEnv, responsesModel, sessionOpener } from "../agents/responses/open.ts";
 import { RelayHub, type RelayState } from "../relay-wire/hub.ts";
 import { promptsFromEnv, tracerFromEnv } from "../tracing.ts";
@@ -166,6 +168,17 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   // table waits for it. With no phone, benches post from this Mac (`NAT20_CHATGPT_TOKEN_FILE`).
   let relayState: ((state: RelayState) => void) | undefined;
   const relay = flags["seat-lan"] ? new RelayHub({ onState: (state) => relayState?.(state) }) : undefined;
+  // `--record-calls` (CON-46): every model call and its answer go to `responses.jsonl` in the run folder,
+  // so the run can be played again with no model. The folder is known only below; the first call comes after.
+  let recordTo: string | undefined;
+  const recorded = (transport: () => ResponsesTransport): (() => ResponsesTransport) =>
+    flags["record-calls"]
+      ? () =>
+          new RecordingTransport(transport(), () => {
+            if (!recordTo) throw new Error("--record-calls: a model call came before the run folder was made");
+            return recordTo;
+          })
+      : transport;
   const open = (() => {
     try {
       // Only the agents this run opens: the suggester and describer exist with a human at a model table.
@@ -179,8 +192,8 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
       const other = used.filter((flag) => !responsesModel(flags[flag]));
       if (other.length > 0) throw new Error(`The table posts to /v1/responses: ${other.map((flag) => `--${flag} ${flags[flag]}`).join(", ")} is not a ChatGPT model.`);
       if (relay && !party.human) throw new Error("--seat-lan seats the phone: the party needs a human.");
-      if (relay) return sessionOpener(() => relay.transport());
-      if (used.length > 0 && !flags["dry-run"]) return sessionOpener(directFromEnv());
+      if (relay) return sessionOpener(recorded(() => relay.transport()));
+      if (used.length > 0 && !flags["dry-run"]) return sessionOpener(recorded(directFromEnv()));
       return sessionOpener(() => {
         throw new Error("this run makes no model call");
       });
@@ -276,6 +289,7 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
   // One way of naming things for the seat and the table's lines (AGT-98).
   const seatNames = new SeatNames(language, party.seatRu, party.people);
   const runDir = runFolder(flags.out, play.folder);
+  recordTo = path.join(runDir, "responses.jsonl");
   // What the seat drew, as the screen showed it (AGT-103): Vera reads /options and /sheet from it (AGT-13).
   const seatFile = path.join(runDir, SEAT_JSONL);
   const drawnTo = (drawn: { kind: string; text: string }) => appendFileSync(seatFile, JSON.stringify({ at: new Date().toISOString(), ...drawn }) + "\n");
