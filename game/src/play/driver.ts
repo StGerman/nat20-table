@@ -693,7 +693,7 @@ export function rosterReport(r: NonNullable<RunRecord["roster"]>): string {
 export function playingRu(p: { title: string; scenes: number; ai: string[]; human?: { name: string; you: boolean }; dmModel: boolean; playersModel: boolean }): string {
   const scenes = plural(p.scenes, "сцена", "сцены", "сцен");
   const byModel = [...(p.dmModel ? ["Рассказчика"] : []), ...(p.playersModel ? p.ai.map(accusative) : [])];
-  const you = p.human?.you ? ` Вы — ${p.human.name}.` : "";
+  const you = p.human?.you ? ` Ты — ${p.human.name}.` : "";
   return `Играем «${p.title}», ${scenes}.${you}${byModel.length ? ` За ${joinedRu(byModel)} играет ChatGPT.` : ""}`;
 }
 

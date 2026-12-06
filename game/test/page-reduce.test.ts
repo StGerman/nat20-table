@@ -341,8 +341,8 @@ test("page reducer: a sheet goes to «Лист», not over the story, and is old
   let v = reduce(EMPTY, hello(WIRES[1]));
   v = reduce(v, HostMessageSchema.parse({ type: "event", seq: 1, event: me(20) }));
   v = reduce(v, HostMessageSchema.parse({ type: "ask", id: "a1", prompt: { kind: "explore" } }));
-  v = reduce(v, HostMessageSchema.parse({ type: "event", seq: 2, event: { kind: "info", title: "Где вы", text: "У фургона." } }));
-  assert.equal(v.overlay?.title, "Где вы");
+  v = reduce(v, HostMessageSchema.parse({ type: "event", seq: 2, event: { kind: "info", title: "Где ты", text: "У фургона." } }));
+  assert.equal(v.overlay?.title, "Где ты");
   // A native shell asks the seat for a sheet only while this holds (CON-22): not on every touch of «Лист».
   assert.equal(chromeOf(v).sheetStale, true, "no sheet yet");
   v = reduce(v, HostMessageSchema.parse({ type: "event", seq: 3, event: { kind: "info", title: "Лист персонажа", text: "Брен: человек, воин, уровень 2\nЗдоровье 20 из 20" } }));

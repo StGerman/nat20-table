@@ -335,9 +335,9 @@ function ruLine(event: Event, ctx: SeatContext): string | null {
     case "round":
       return `Раунд ${event.number}.`;
     case "turn_start":
-      return you(event.actor) ? "Ваш ход." : `Ходит ${n.who(event.actor)}.`;
+      return you(event.actor) ? "Твой ход." : `Ходит ${n.who(event.actor)}.`;
     case "turn_end":
-      return you(event.actor) ? "Ваш ход окончен." : `${who(event.actor)} заканчивает ход.`;
+      return you(event.actor) ? "Твой ход окончен." : `${who(event.actor)} заканчивает ход.`;
     case "action":
       return `${who(event.actor)}: ${lower(n.option(event.option_id, event.name))}${event.targets.length > 0 && !(event.targets.length === 1 && event.targets[0] === event.actor) ? `, цель: ${n.list(event.targets)}` : ""}.`;
     case "action_dropped":
@@ -349,7 +349,7 @@ function ruLine(event: Event, ctx: SeatContext): string | null {
     case "healed":
       return `${who(event.target)}: здоровье +${event.amount}.`;
     case "hit_points":
-      return `${you(event.target) ? "Ваше здоровье" : `${who(event.target)}, здоровье`}: ${event.hp} из ${event.hp_max}${event.temp_hp > 0 ? `, и ещё ${event.temp_hp} сверху` : ""}.`;
+      return `${you(event.target) ? "Твоё здоровье" : `${who(event.target)}, здоровье`}: ${event.hp} из ${event.hp_max}${event.temp_hp > 0 ? `, и ещё ${event.temp_hp} сверху` : ""}.`;
     case "condition_added":
       return `${who(event.target)} ${CONDITIONS_RU[event.condition].on}.`;
     case "condition_removed":
@@ -418,7 +418,7 @@ function ruLine(event: Event, ctx: SeatContext): string | null {
       return event.change >= 0 ? `Обоз получает: ${n.good(event.good)}, ${event.change}.` : `Обоз теряет: ${n.good(event.good)}, ${-event.change}.`;
     case "xp_awarded":
       return you(event.actor)
-        ? `Вы получаете ${event.xp} опыта, всего ${event.total}${event.can_level_up ? ": хватает на следующий уровень" : ""}.`
+        ? `Ты получаешь ${event.xp} опыта, всего ${event.total}${event.can_level_up ? ": хватает на следующий уровень" : ""}.`
         : `${who(event.actor)} получает ${event.xp} опыта.`;
     case "leveled_up":
       return `${who(event.actor)} достигает ${event.level}-го уровня.`;
@@ -436,8 +436,8 @@ function ruLine(event: Event, ctx: SeatContext): string | null {
       return event.saw ? `${who(event.actor)} замечает, что ждёт впереди.` : `${who(event.actor)} смотрит вперёд, но ничего не замечает.`;
     case "escort_settled":
       // A dead merchant pays nobody (ENG-49, rule M4).
-      if (event.purse === "carried") return `Обоз прибыл: ${n.place(event.destination)}. Наёмникам отсчитали плату из кошеля, который вы довезли.`;
-      if (event.purse === "shared") return `Обоз прибыл: ${n.place(event.destination)}. Кошель торговца вы уже поделили между собой; платить больше нечем.`;
+      if (event.purse === "carried") return `Обоз прибыл: ${n.place(event.destination)}. Наёмникам отсчитали плату из кошеля, который отряд довёз.`;
+      if (event.purse === "shared") return `Обоз прибыл: ${n.place(event.destination)}. Кошель торговца отряд уже поделил; платить больше нечем.`;
       return `Обоз прибыл: ${n.place(event.destination)}. Наёмникам заплачено, что положено.`;
   }
 }
@@ -520,7 +520,7 @@ function rollRu(roll: RollView, n: SeatNames, human: Handle | undefined): string
     case "healing":
       return `${who}, лечение: ${roll.total}.`;
     case "death_save":
-      return `${roll.roller === human ? "Вы боретесь" : `${who} борется`} со смертью: ${roll.outcome === "success" ? "держится" : "слабеет"}. ${dieWords || `Всего ${roll.total}`}.`;
+      return `${roll.roller === human ? "Ты борешься" : `${who} борется`} со смертью: ${roll.outcome === "success" ? "держится" : "слабеет"}. ${dieWords || `Всего ${roll.total}`}.`;
     case "table":
       return `${who}, жребий: ${roll.total}.`;
   }
@@ -535,27 +535,27 @@ function ledgerRu(event: Extract<Event, { kind: "ledger" }>, n: SeatNames, human
   if (event.to === human) {
     switch (event.reason) {
       case "wage":
-        return `Вам платят жалованье: ${goods}.`;
+        return `Тебе платят жалованье: ${goods}.`;
       case "loot":
       case "theft":
-        return `Вы забираете: ${goods}.`;
+        return `Ты забираешь: ${goods}.`;
       case "reward":
-        return `Вам дают награду: ${goods}.`;
+        return `Тебе дают награду: ${goods}.`;
       default:
-        return thing(event.from) ? `Вы получаете: ${goods}.` : `${from} даёт вам: ${goods}.`;
+        return thing(event.from) ? `Ты получаешь: ${goods}.` : `${from} даёт тебе: ${goods}.`;
     }
   }
   if (event.from === human) {
     switch (event.reason) {
       case "inn":
-        return `Вы платите за постой: ${goods}.`;
+        return `Ты платишь за постой: ${goods}.`;
       case "toll":
-        return `Вы платите: ${goods}.`;
+        return `Ты платишь: ${goods}.`;
       case "loot":
       case "theft":
-        return thing(event.to) ? `Вы теряете: ${goods}.` : `${to} забирает ваше: ${goods}.`;
+        return thing(event.to) ? `Ты теряешь: ${goods}.` : `${to} забирает твоё: ${goods}.`;
       default:
-        return thing(event.to) ? `Вы платите: ${goods}.` : `Вы отдаёте: ${goods}; берёт ${n.who(event.to)}.`;
+        return thing(event.to) ? `Ты платишь: ${goods}.` : `Ты отдаёшь: ${goods}; берёт ${n.who(event.to)}.`;
     }
   }
   switch (event.reason) {

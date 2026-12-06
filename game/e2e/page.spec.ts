@@ -103,7 +103,7 @@ test("a road card shows its choices, the table's word lands on them, and the dec
   await replay(page, w, 17);
   const card = page.locator('[data-test="card"]');
   // Who decides is said once, by the story just above the card.
-  await expect(page.locator(".story")).toContainText("Решает хозяин обоза, а ваше слово будет советом.");
+  await expect(page.locator(".story")).toContainText("Решает хозяин обоза, а твоё слово будет советом.");
   await expect(card).not.toContainText("Решает хозяин обоза");
   await expect(card.locator(".choice")).toHaveText(["Укрыть мешки плащами.", "Встать под ивами и переждать.", "Идти дальше сквозь дождь."]);
   await expect(card.locator(".choice").first()).toBeEnabled();
@@ -124,7 +124,7 @@ test("a name in the story opens what the character knows of them, and «Люди
   await expect(page.locator('[data-test="person-card"]')).toHaveCount(0);
   await page.locator('[data-test="people"]').click();
   const list = page.locator('[data-test="people-list"]');
-  await expect(list.locator("h3")).toContainText(["Вы встречали", "Только слышали"]);
+  await expect(list.locator("h3")).toContainText(["Встречались", "Только слышали"]);
   await list.locator('[data-person="warden_brannock"]').click();
   await expect(page.locator('[data-test="person-card"] .remembers')).toHaveText(["Помнит: you gave him a sack of wheat for a pitch by the well."]);
   // Esc closes the card on top first, then the list under it.
@@ -186,7 +186,7 @@ test("a fight turn: the round's rolls sit in its sentences, turn order is one to
   await page.locator('[data-test="all-moves"]').click();
   await expect(page.locator(".sheet .group h3")).toContainText(["Действие", "Быстрое действие"]);
   await expect(page.locator('.sheet [data-move="fighter/second_wind"] .left')).toHaveText("осталось 2");
-  await expect(page.locator('[data-test="turn"]')).toContainText("Раунд 1 · ваш ход");
+  await expect(page.locator('[data-test="turn"]')).toContainText("Раунд 1 · твой ход");
 });
 
 test("the end of the run is said once", async ({ page }) => {
@@ -231,7 +231,7 @@ test("«Где все» draws everyone where the engine puts them and the scene'
   for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) expect(Math.min(a.r, b.r) - Math.max(a.l, b.l) <= 0.5 || Math.min(a.b, b.b) - Math.max(a.t, b.t) <= 0.5, `«${a.text}» and «${b.text}»`).toBe(true);
   // The ring of where Bren can walk this turn: the turn's 30 feet.
   await expect(lens.locator(".walk circle")).toHaveAttribute("r", "30");
-  await expect(lens.locator(".walk text")).toHaveText("Сюда дойдёте за этот ход");
+  await expect(lens.locator(".walk text")).toHaveText("Сюда дойдёшь за этот ход");
   await expect(page.locator(".story")).toHaveCount(0);
   await page.locator('[data-test="story"]').click();
   await expect(lens).toHaveCount(0);
@@ -247,7 +247,7 @@ test("«Лист» shows the sheet in the seat's words, and says when it is olde
   await expect(sheet.locator("hgroup p")).toHaveText("человек, воин, уровень 2");
   await expect(sheet.locator("dt")).toContainText(["Кошелёк"]);
   // The sheet came before the fight; Bren has been hurt since.
-  await expect(sheet.locator('[data-test="sheet-later"]')).toHaveText("Свежий лист придёт, когда очередь дойдёт до вас.");
+  await expect(sheet.locator('[data-test="sheet-later"]')).toHaveText("Свежий лист придёт, когда очередь дойдёт до тебя.");
   // Its Hit Points are the panel's, as the capsule says them: never two healths at once.
   await expect(sheet.locator('[data-test="sheet-hp"]')).toHaveText("Здоровье12 из 20");
   await expect(page.locator('[data-test="hp"] b')).toHaveText("12 из 20");
