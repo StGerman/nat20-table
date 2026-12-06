@@ -9,7 +9,7 @@ state: todo
 area: "8. Agents, game loop, interface (all new)"
 ---
 
-Done: the seat wire and the relay wire served from Rust (`tokio-tungstenite`) with today's guards (the link's token, the home-network check, a dropped relay resends its calls, a locked phone waits); the `fineprint://` link built there and printed as a QR code (crate `qrcode`, half blocks, explicit colours, four-module quiet zone, decoded back with `rqrr` in a test); `nat20-table replay <seat-wire.jsonl>` plays a recorded tape to the phone with no model. Checked against nat20-app's client and the recorded tapes. Freezes `game/src/seat-wire/` and `game/src/relay-wire/` (milestone Freeze).
+Done: the seat wire and the relay wire served from Rust by one `axum` server that routes by table id (`/table/{id}/seat`, `/table/{id}/relay`) to each game's actor through a registry of senders (design §5.3), so one process can host several tables, with today's guards (the link's token, the home-network check, a dropped relay resends its calls, a locked phone waits); the `fineprint://` link built there and printed as a QR code (crate `qrcode`, half blocks, explicit colours, four-module quiet zone, decoded back with `rqrr` in a test); `nat20-table replay <seat-wire.jsonl>` plays a recorded tape to the phone with no model. Checked against nat20-app's client and the recorded tapes. Freezes `game/src/seat-wire/` and `game/src/relay-wire/` (milestone Freeze).
 
 ## Status
 
