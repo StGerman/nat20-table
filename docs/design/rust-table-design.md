@@ -1,0 +1,223 @@
+# The table without Node: a Rust table, or a compiled one
+
+Status: Proposed. Stas picked goal (b), one language, so option B, on 2026-12-06 23:19Z (§9 question 1). Decision: [0118](../decisions/0118-the-table-without-node.md) (Proposed, accepted on merge). Stas answered §9 question 2 on 2026-12-06 23:21Z: start now, with the freeze of §8. Task rows in their own PR (`tasks/rust-table/`). Priced by Yan (cloud fallback) on main e229470, 2026-12-06.
+
+## 1. What Stas asked (project chat, 2026-12-06)
+
+1. "How would you build the system so that nat20-table needs no npm and no JS?"
+2. Whether the migration oracle must match the seat wire byte for byte, and what that costs.
+3. Who makes the QR code with the table's link.
+
+## 2. Facts checked on main (e229470)
+
+**What runs on Node today.** 25,793 lines of TypeScript in `game/src`, not counting tests:
+
+| Area | Lines | What it is | Ported in B? |
+|---|---|---|---|
+| `table/` | 9,612 | the loop (`loop.ts` 2,970), seat tools (`tools.ts` 1,334), words, state, seat lines, the scripted seat | yes |
+| `play/` | 4,342 | the dev harness: driver, verdict, runs, bench, upload | yes, as `cargo xtask` |
+| `agents/` | 3,083 | Narrator (737), player (484), describe, suggest, `responses/` (1,029: session, stream, relay, direct and fake transports) | yes |
+| `page/` | 2,918 | the browser seat, frozen by 0113, leaves with nat20-app PR 4 | no |
+| `pack/` | 2,043 | packs, text scenes, place records, `pack:check` | yes |
+| `check/` | 991 | narration audit, Dina's answers, the judge | yes |
+| `seat-wire/` + `relay-wire/` | 1,148 | the phone's two sockets | yes |
+| `ui/` + root files | 1,656 | words, tracing (Langfuse over OTel), usage, view | yes |
+
+Tests: 13,074 lines in 71 files. `packages/engine-client`: 189 hand-written lines plus 6,240 generated. `tools/`: 1,501 (mapgen 1,071 renders SVG to PNG through Playwright Chromium; codegen 216; tasks 155). Rust today: 41,642 lines in 5 crates.
+
+**Runtime npm dependencies:** Langfuse and OpenTelemetry (7 packages), `ws`, `zod`, `yaml`, `qrcode-generator`, and React for the frozen page. Dev: Bun, TypeScript, Playwright, `json-schema-to-typescript`.
+
+**The model call.** Under 0105 (variant 4a) the table composes every Responses request and the phone carries it over the relay wire; `DirectTransport` posts from the Mac only for benches and all-AI runs. So "the ChatGPT client" in the table is a request composer, an SSE reader and a tool loop, not a sign-in.
+
+**The engine.** `nat20-api-server` is already a library (`src/lib.rs`, `Server::handle_line`) with a 31-line stdio `main`. Core's registry is a process-wide global, so one game per process stays the rule either way.
+
+**Wasm is not a way out.** Running the engine as wasm inside the JS table would remove the process boundary without a port, but core does not build for `wasm32-unknown-unknown` today: the check stops at `getrandom`, and `mlua` 0.12 with vendored Lua 5.4 is C code behind it. The engine stays native in every option.
+
+**The wire to the phone.** The seat wire's types are zod in `game/src/seat-wire/schema.ts`; `TableEvent` and `HumanPrompt` cross it as untyped `looseObject`. The app gets only the wire hash and the table's words generated (`ci/pull-goldens.sh` writes `Wire.generated.swift`, `Words.generated.swift`); `SeatMessage.swift` is written by hand against the hash.
+
+**The compiled table is already proven.** `bun build --compile` made the host one 92 MB file (glass table design, 2026-11-20). CON-20's hosted runs showed a signed Mac app starting that host and the engine from its bundle with no shell `PATH`. CON-21 (the DMG) went `wont-do` on 2026-12-05: who starts the table for an outside player is undecided and waits for the first one.
+
+**The QR code already exists** (§6): `game/src/play/qr.ts`, CON-41, table #576, merged 2026-12-04.
+
+## 3. Goals
+
+The answer depends on which of these Stas wants. They are different prices.
+
+- **(a) A friend installs and plays with no Node and no Terminal.** Vera's bar.
+- **(b) One language and less glue for us.** No npm, no TS codegen, no `ts`/`page` CI jobs, one toolchain.
+- **(c) Later, the whole table on the phone** (0105 option 2): no Mac at all.
+
+## 4. Options
+
+### A. The table compiled to one file, inside a Mac app
+The current table, `bun build --compile`, bundled with `nat20-api-server` in a Mac starter app that launches both and shows the QR. Nothing is rewritten.
+- Pro: (a) in 2 PRs, about 2 to 4 thread-days and 1 hour of Stas's review. No freeze.
+- Con: tests run on Node and the app ships on Bun; the scripted scene played on the compiled binary in CI is the guard. Signing needs the Apple Developer account (99 USD a year), which is the real gate for (a) in every option.
+- Con: does nothing for (b) or (c).
+
+### B. The table rewritten in Rust, the engine in the same process
+§5. One binary, no npm.
+- Pro: (b) in full; the first half of (c).
+- Con: about 45,000 lines of Rust and tests, 25 to 27 PRs, about 23 hours of Stas's review, 7 to 9 weeks, with `table/` and `agents/` frozen for 4 to 5 weeks of it (§8).
+
+### C. Nothing now
+- Pro: free.
+- Con: Node stays a dev requirement; (a) still needs A when the first outside player comes.
+
+## 5. Design of B
+
+### 5.1 Shape
+
+```
+iPhone app ⇄ seat wire (WebSocket) ┐
+iPhone app ⇄ relay wire (WebSocket)┤
+                                   ▼
+            nat20 (one Rust binary: crates/nat20-cli over the nat20-table library)
+              seat server + QR · relay hub · Responses session (relay | direct | fake)
+              loop · Narrator and player agents · seat tools · packs · tracing
+                                   │ in-process call, contract types (no JSON on this hop)
+                                   ▼
+            nat20-api-server lib ── adapter/ ──► nat20_core
+```
+
+New crates, all ours:
+
+| Crate | Holds | Depends on |
+|---|---|---|
+| `nat20-seat-contract` | seat wire, relay wire and the `/admin` messages of §5.4: serde + schemars, doc comments, `WIRE_VERSION`, hash. Wire types only, under the engine contract's purity rules (`contract-pure` covers both crates), with one more allowed dependency: the engine contract, because a seat event carries the engine's `Event` and an options list its `TurnBudget` (`game/src/table/types.ts`) | `nat20-api-contract`, serde, serde_json, schemars |
+| `nat20-table` | the library: seat server, relay hub, Responses session, loop, agents, tools, packs, tracing | the two contracts, `nat20-api-server` lib, tokio, tokio-util, axum, reqwest, qrcode, opentelemetry-otlp (§5.3) |
+| `nat20-cli` | the `nat20` binary: the commands of §5.4 (`clap`); `serve` runs the library's server, the others call its `/admin` routes | `nat20-table`, `nat20-seat-contract`, clap, reqwest |
+| `xtask` | `play`, `bench`, `runs`, `pack`, `audit`, `prompts`, `tasks`, `gen` | `nat20-table` |
+
+`game/prompts/*.md`, `scenarios/`, `worlds/`, `pregens/`, `content/` stay files, read at start as today.
+
+### 5.2 The rules, as they stand after B
+
+- **Rule 1.** The engine contract stays the boundary: the table calls `Session::handle(Request) -> Response` with the contract crate's types. The stdio binary stays for the conformance fixtures, the audit tools and anything outside. The seat wire becomes contract-first too (`nat20-seat-contract`), which it is not today. Generated outputs: the JSON Schema bundles and hashes, and the Swift types for the app (below). TS output goes.
+- **Rule 3.** `projection.rs` stays the only place that makes a view; a player agent's tools bind `viewer` to its own handle, as in `game/src/agents/player.ts` today.
+- **Rule 4.** Unchanged: the engine rolls, the transcript cites roll ids, the audit reads the engine log.
+- **Rule 5.** Only `adapter/` uses `nat20_core`. The table depends on the server's library, never on core.
+- **Swift types are generated, never hand-written.** `cargo xtask gen` emits `Wire.generated.swift` from `nat20-seat-contract`'s schema (a small emitter for the shapes we use, or `typeshare`, after `cargo deny` checks its licence). `SeatMessage.swift` and the hand-written event shapes in the app go. `TableEvent` and `HumanPrompt` get real types on the way, which is most of B2's size.
+- **Agents over determinism.** The port changes no behaviour: same prompts, same tool descriptions, same guards and retries. Nothing the agents judge today becomes a rule in Rust.
+
+### 5.3 Many games in one process
+
+Stas asked (2026-12-06 23:25Z and 23:27Z) whether the port should start with running sessions in parallel, and what Rust's usual way is to serve many sessions by id.
+
+**What runs in parallel today.** Separate runs already do: each `npm run play:*` is its own process with its own engine, the seat listener takes a free port (`listen(0)`), and run folders are named by time. Two runs on one Mac need two processes and nothing else. What one process cannot do is hold two games, and the table server cannot outlive a game (CON-32).
+
+**What core allows in one process.** The registries are read-only globals loaded once (`LazyLock`), so games can share them. The dice generator is `thread_local!` (`core/src/components/rng.rs`), and so is the reference recorder, so two games on one thread would share one generator and one seed. `mlua` is built with its `send` feature, so the script engine can cross threads. The rule that follows: **each game's engine session lives on its own OS thread**, reached by channels.
+
+**The shape, as the Rust community usually builds it** (tokio's own guidance, Alice Ryhl's "Actors with Tokio"):
+
+- One `axum` server on `tokio` for HTTP and both WebSockets, routing by table id (`/table/{id}/seat`, `/table/{id}/relay`); `axum`'s WebSocket is `tokio-tungstenite` underneath.
+- Each game is an actor: one task that owns the loop's state and takes messages on an `mpsc` channel; nothing else touches that state, so there are no locks around it.
+- A registry `HashMap<TableId, mpsc::Sender<…>>` hands each connection to its game's actor.
+- The engine session runs on its own `std::thread` per game (above), with a request channel and a reply `oneshot`.
+- Shutdown by `JoinSet` and a `CancellationToken` (`tokio-util`).
+- No actor framework (`actix`, `ractor`, `kameo`): plain tasks and channels are the documented practice and add no dependency.
+
+Decided by Stas, 2026-12-06 23:31Z ("продано"): plain `tokio` tasks and `mpsc` channels on the "Actors with Tokio" pattern, no actor framework.
+
+**When.** Not a step before B0: it unblocks nothing today, since runs already go in parallel as processes, and the shared limit is the ChatGPT plan's five-hour window (a full all-AI Mill is a guessed 15 to 25% of it), not the table. It is a property of the port at almost no extra cost: CON-47 puts each engine session on its own thread, CON-49 routes by table id, CON-54 makes the loop an actor. CON-32 (the server outlives a game) then becomes a small step on top, after the cutover.
+
+### 5.4 Tables from the terminal
+
+Stas asked (2026-12-06 23:33Z) for a command line that starts a session straight from the terminal and shows its QR code, as the binary `nat20` in a package of its own (23:34Z: «просто nat20 и отдельно для него репу nat20-cli», 23:35Z: «или как минимум отдельный пакет»). It is the crate `crates/nat20-cli` in this workspace; a repository of its own would pin `nat20-table` by rev and need a pin bump for every table change the CLI ships, and the crate can move out later at no cost to its code. Stas picked the crate on a card, 2026-12-06 23:35Z. Subcommands by `clap` (derive; MIT or Apache-2.0):
+
+| Command | What it does |
+|---|---|
+| `nat20 serve` | Starts the server (§5.3) in this terminal and keeps it running; prints where it listens. |
+| `nat20 new <adventure> [--lang ru] [--seat phone\|ai]` | Asks the running server for a new table; prints its id, its `fineprint://` link and the QR code. `--replay <seat-wire.jsonl>` instead plays a recorded tape to the phone, with no model. |
+| `nat20 ls` | The tables the server holds: id, adventure, state, whether a phone is seated. |
+| `nat20 qr <id>` | Prints that table's link and QR code again. |
+| `nat20 stop <id>` | Ends that table: its game stops as an operator stop, and its run folder is written as today. |
+
+- **How the client reaches the server.** Over HTTP on `127.0.0.1` only, at `/admin/...` on the same `axum` server. `nat20 serve` writes its port and an admin token to a file only the user can read (`~/.nat20/server.json`, mode 0600); the other commands read it. A phone on the home network never reaches `/admin`.
+- **Who prints the QR code.** The server builds the link (§6); `new` and `qr` print what the server returns, so the link still exists in one place.
+- **What `ls` shows.** Nothing a player view could not carry (Rule 3): no scene, no hidden state.
+- **When.** `serve`, `ls`, `qr`, `stop` and `new --replay` land with CON-49, since a replayed tape needs no loop; `new <adventure>` lands with CON-54, when a game can run. The dev harness (`cargo xtask play`) stays for benches and runs with a profile; `new` is how a person sits down.
+
+### 5.5 What is dropped, not ported
+
+The frozen page and its React build (0113; deleted with app PR 4 before B ends), `packages/engine-client`, `tools/codegen` (replaced by `xtask gen` and a Rust breaking-change check), Playwright (mapgen moves to `resvg`), the `ts` and `page` CI jobs.
+
+## 6. Who makes the QR code
+
+**Whoever builds the `fineprint://` link prints it**, so the link exists in one place and everything else only draws it.
+
+- **Today:** the TS table. The link is built in `game/src/play/listener.ts` (`fineprint://table?…`, address, port, token), and `game/src/play/qr.ts` prints it in the Mac's terminal with `qrcode-generator` 2.0.4 (MIT): half blocks, explicit dark-on-light colours so it reads on a light or dark terminal, a four-module quiet zone; `qr.test.ts` decodes it back with `jsqr`. Nothing to do.
+- **In A:** the table still builds and prints the link. The Mac starter app reads that line from the table's output and draws the same link on screen with Core Image (`CIQRCodeGenerator`); it never builds a link of its own.
+- **In B:** the Rust seat server builds the link and prints it with the `qrcode` crate (MIT or Apache-2.0, passes `cargo deny`), `unicode::Dense1x2` with the same colours and quiet zone; its test decodes it back with `rqrr`.
+
+## 7. Migration order and oracle
+
+### 7.1 Order (Yan's price, §8)
+
+| PR | What | Pays off alone? |
+|---|---|---|
+| B0 | A recorder: the TS table writes every Responses request and answer of a run, so runs can be replayed with no model | yes: replayable runs for any bench |
+| B1 | The engine called in process: a typed `Session::handle`, `catch_unwind` at the boundary | yes, small |
+| B2 | `nat20-seat-contract` with typed `TableEvent`/`HumanPrompt`; Swift and (until cutover) TS generated from it | yes: the app stops hand-writing the wire |
+| B3 | Rust seat server, relay hub, QR, and `nat20 new --replay <tape>` that plays a recorded seat wire to the phone | yes: show a game on the phone with no model |
+| B4 | Rust Responses session: request bodies, SSE, tool loop, relay/direct/fake transports | no |
+| B5 | Tracing to Langfuse over OTLP; `prompts pull/push` | no |
+| B6 | Packs, text scenes, `pack check` | no |
+| B7 | Seat tools, guards, choices, words, seat lines, state | no |
+| B8 | Loop, scripted seat, Narrator, players, describe, suggest; the parity harness runs both tables | no |
+| B9 | `cargo xtask` for `play`, `bench`, `runs`, `audit`; cutover: Rust is the default, one exit pair on it | no |
+| B10 | TS removed; mapgen on `resvg`; `tasks` in xtask; CI jobs go | no |
+
+Seat wire and Responses session first, loop last, as proposed. B0 to B3 are worth having even if B stops there.
+
+### 7.2 The oracle: compare what the reader reads
+
+Byte-for-byte comparison of the seat wire is not needed and is expensive: `JSON.stringify` and serde differ in key order, number form (`1.0` and `1`), unicode escapes and `null` against a missing field, none of which the phone sees. Matching them is days of work and a test that fails on noise.
+
+1. **Seat wire (the phone reads values).** Parse both tapes and compare whole values, every field, with a missing field and `null` counted as the same. Not the screen goldens' subset rule (only the golden's keys): between two tables an extra field is a change in behaviour, as `own: true` on an engine event shows a line at once instead of holding it for its narration.
+2. **Model requests (the model reads text).** Compare as values too, with two stricter parts: every string exact (instructions, tool descriptions, input items), and key order kept inside each tool's parameter schema, because the model is shown the parameters in that order. Whitespace and number form do not matter: OpenAI parses the body before the model sees it. Yan asked for full byte equality here; values plus these two parts is what the model and the prompt cache actually see, and an exit pair checks the rest.
+3. **Determinism.** Both tables run with the scripted seat and the fake Responses server answering from B0's recordings, so both get the same answers and the event sequences must match.
+4. **Separately, as today:** the roll audit, the leak scan, the engine contract's `hello` hash and the seat wire hash.
+
+## 8. Price (Yan, cloud fallback, calibrated on 565 merged PRs)
+
+| | A | B |
+|---|---|---|
+| PRs | 2 | 25 to 27 |
+| New lines | small | about 45,000 (Rust from 41.6k to about 86k), then minus about 47,000 lines of TS |
+| Claude thread-days | 2 to 4 | 41 to 56 |
+| Stas's review | about 1 h, plus 0.5 h on a Mac account with no Node | about 23 h (18 to 28), five milestones' worth |
+| Calendar | 3 to 5 days after the Apple account is active | 7 to 9 weeks, cutover late January to early February 2027 |
+| Exit | the scripted scene on the compiled binary, Stas opens the app with no Node | CI parity on 5 scripted fixtures, 7 seat tapes and B0's recordings; then an all-AI full Mill on `DirectTransport` (15 to 25% of a Plus five-hour window, a guess) and Stas plays scenes 1 and 3 from the iPhone (about 0.75 h) |
+| Freeze | none | `table/` and `agents/` from B7 to cutover, 4 to 5 weeks; `pack/` from B6, `seat-wire/` from B3 |
+
+**Exit rows and their lowest layer (decision 0080).**
+
+| Exit row | Lowest layer |
+|---|---|
+| A: the compiled table plays the scripted scene in CI with no Node installed | a test with no model |
+| A: Stas opens the Mac app on an account with no Node and plays from the phone | a person |
+| B: both tables give the same seat events and model requests on the scripted fixtures, the seat tapes and B0's recordings (§7.2) | a test with no model |
+| B: roll audit, leak scan, both hashes green on the Rust table | a test with no model |
+| B: an all-AI full Mill on the Rust build | a full run |
+| B: Stas plays Mill scenes 1 and 3 from the iPhone on the same build | a person |
+
+**Why B needs a freeze.** Since 11-28, 39% of merges touched `table/` or `agents/`, about 620 lines a day. Over 7 to 9 weeks that churn is as large as the port, so a port without a freeze never catches up. The freeze holds back Cards become scenes, the registries, «Камень A», the Godmother and the Mill by the same 7 to 9 weeks. CON-32 (seat wire v2) and AGT-164 rewrite exactly what B2, B3, B7 and B8 copy, and should land on TS first. AGT-151 (the baseline run on TS) should run first, or the exit pair has nothing to compare with.
+
+**Ongoing cost of B.** tokio, axum, reqwest, opentelemetry, resvg and qrcode are 0.x or move fast; under Rule 9 each 0.x minor is its own PR for Stas, about 1 or 2 a month.
+
+**For (c), B is needed but not enough.** Still left after B: the iOS FFI, bundled content, core's compile-time geometry path (a fork change), the global registry, and keeping the Langfuse secret off the phone: about 8 to 12 more thread-days. 0105 names the trigger: OpenAI ruling out calls a server composes on a player's token, which is still unchecked. The cheap probe now is a 1 to 2 thread-day spike: the engine as an iOS static library replaying the contract fixtures in the simulator.
+
+## 9. Recommendation and questions for Stas
+
+Claude's recommendation: if the goal is (a), take A; it gives Vera the same install for about 1.5 hours of review instead of 23 and two months, and the gate is the Apple account, not Node. If the goal is (b) or (c), B is the right shape, but after the current content milestones, with B0 to B3 first because each pays off alone.
+
+1. **Which goal: (a) install with no Node, (b) one language and less glue, or (c) later the whole table on the phone?** Answered: (b), Stas, 2026-12-06 23:19Z. So B, and A is not built.
+2. If B: does it wait until after the current content milestones, or start now with `table/` and `agents/` frozen for 4 to 5 weeks? Answered: now, with the freeze, Stas, 2026-12-06 23:21Z (Claude had recommended B0 to B3 now and the loop after the content milestones).
+3. If (c) is on the horizon: run the 1 to 2 day iOS engine spike now, before anything else of B? Not asked: the goal is (b).
+
+## 10. What changes in the docs if B is accepted
+
+- Decision 0105 says the table stays "on Node, with its tests"; 0118 supersedes that sentence, not the variant (the phone still carries the call).
+- Decision 0113's consequence that the page's reducer writes the goldens ends with the page, as 0113 already plans.
+- CLAUDE.md: the Commands block, the Layout table and the Architecture drawing change at cutover (B9/B10); "one engine process per game session" becomes "one game per table process".
