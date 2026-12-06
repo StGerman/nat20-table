@@ -127,6 +127,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0115](0115-a-scene-is-text-the-narrator-stands-it.md) | A scene is one text file and the Narrator stands it: it places the creatures and sends a fight's terms before Initiative, and the engine writes every deed; only the place, the people, the deeds and a drawn scene's draw and choices stay data; amends 0109 and 0035 | Proposed | 2026-12-04 | Stas (thread); on merge |
 | [0116](0116-a-character-is-written-once.md) | A character is written once and is anyone's (`characters/<id>/`); the world is the pack; the quest is the unit of story and holds each person's turn; one face folder by name | Proposed | 2026-12-05 | Stas (thread, 2026-12-05 10:05Z); on merge |
 | [0117](0117-road-card-pictures-dropped.md) | Road cards get no pictures of their own; the bridge and fire paintings become place pictures with MAP-44 | Proposed | 2026-12-05 | Stas (thread, 2026-12-05 19:35Z); on merge |
+| [0118](0118-the-table-without-node.md) | The table without Node: compiled into a Mac app (A) or rewritten in Rust as one binary with the engine in process (B); the process that builds the table link prints its QR code | Proposed | 2026-12-06 | Open: Stas names the goal |
 
 ## Open questions to watch
 
