@@ -9,7 +9,8 @@
 //! (`advantage_sources`); a DM-only or another owner's event, or a scenario event kind
 //! (`check_resolved`, `flag_set`, `hazard_triggered`, `spawned`) whatever its visibility; another
 //! creature's `hit_points` event; a margin note's trigger (`when`, `show`, `over`, `shows`) or
-//! `check`; an AC or DC number in free text.
+//! `check`; an AC or DC number in free text. A place picture's `shows` is its caption, which the
+//! seat is given with the picture, and is no leak.
 
 use serde_json::Value;
 
@@ -88,6 +89,12 @@ pub fn names_a_target_number(text: &str) -> bool {
     })
 }
 
+/// True for the `shows` of a place picture (the seat's `place.picture`): what the picture shows,
+/// given to the seat with it. Only a margin note's `shows` is hidden.
+fn is_picture_caption(path: &str, key: &str) -> bool {
+    key == "shows" && path.ends_with(".picture")
+}
+
 fn scan(viewer: &str, node: &Value, path: &str, found: &mut Vec<String>) {
     match node {
         Value::Object(map) => {
@@ -100,7 +107,7 @@ fn scan(viewer: &str, node: &Value, path: &str, found: &mut Vec<String>) {
                 }
             }
             for hidden in HIDDEN_KEYS {
-                if map.contains_key(*hidden) {
+                if map.contains_key(*hidden) && !is_picture_caption(path, hidden) {
                     found.push(format!("{path}.{hidden}"));
                 }
             }
@@ -155,6 +162,15 @@ mod tests {
         assert!(names_a_target_number("DC 12 Wisdom (Perception)"));
         assert!(!names_a_target_number("Bren hits the goblin for 7 damage."));
         assert!(!names_a_target_number("ABC 12"));
+    }
+
+    #[test]
+    fn a_place_pictures_caption_passes_and_a_margin_notes_shows_leaks() {
+        let place =
+            json!({"place": {"picture": {"art": "places/wend/mill.png", "shows": "The mill"}}});
+        assert!(json_leaks("bren", &place).is_empty());
+        let note = json!({"notes": [{"lines": ["Wolves"], "shows": true}]});
+        assert_eq!(json_leaks("bren", &note), ["$.notes[0].shows"]);
     }
 
     #[test]
