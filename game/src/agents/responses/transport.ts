@@ -41,6 +41,9 @@ export interface ScriptedAnswer {
   events: Array<string | typeof RESTART>;
   status?: number;
   code?: string;
+  /** The error body's message and a limit's reset time, as `CallEnd` carries them (a replayed recording). */
+  message?: string;
+  resetsAt?: number;
 }
 
 /**
@@ -68,7 +71,12 @@ export class FakeTransport implements ResponsesTransport {
         await Promise.resolve();
         yield event;
       }
-      finish({ status: scripted.status ?? 200, ...(scripted.code ? { code: scripted.code } : {}) });
+      finish({
+        status: scripted.status ?? 200,
+        ...(scripted.code ? { code: scripted.code } : {}),
+        ...(scripted.message !== undefined ? { message: scripted.message } : {}),
+        ...(scripted.resetsAt !== undefined ? { resetsAt: scripted.resetsAt } : {}),
+      });
     }
     return { events: events(), done };
   }

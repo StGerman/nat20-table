@@ -49,28 +49,37 @@ export class RecordingTransport implements ResponsesTransport {
     const call = this.inner.post(body, signal);
     const events: string[] = [];
     let restarts = 0;
+    let written = false;
+    // Written once, when the reader is done with the call: after its last payload and its end on a
+    // whole answer (a relay can end a call while payloads still wait in its queue), at once when the
+    // call was aborted or broke off (a transport may then never settle `done`).
     const write = (end: CallEnd) => {
+      if (written) return;
+      written = true;
       const line: RecordedCall = { n, body: sent, events, restarts, ...(signal.aborted ? { aborted: true as const } : {}), end };
       const file = this.file();
       mkdirSync(path.dirname(file), { recursive: true });
       appendFileSync(file, JSON.stringify(line) + "\n");
     };
     async function* recorded(): AsyncGenerator<string | typeof RESTART> {
-      for await (const event of call.events) {
-        if (event === RESTART) {
-          events.length = 0;
-          restarts += 1;
-        } else {
-          events.push(event);
+      let whole = false;
+      try {
+        for await (const event of call.events) {
+          if (event === RESTART) {
+            events.length = 0;
+            restarts += 1;
+          } else {
+            events.push(event);
+          }
+          yield event;
         }
-        yield event;
+        whole = true;
+      } finally {
+        if (whole) write(await call.done);
+        else write({ status: 0, code: signal.aborted ? "aborted" : "broken_off" });
       }
     }
-    const done = call.done.then((end) => {
-      write(end);
-      return end;
-    });
-    return { events: recorded(), done };
+    return { events: recorded(), done: call.done };
   }
 }
 
@@ -83,11 +92,17 @@ export function readRecording(file: string): RecordedCall[] {
     .sort((a, b) => a.n - b.n);
 }
 
-/** Answers call `n` with the recording's call `n`, for `FakeTransport`; past the end it refuses. */
+/**
+ * Answers call `n` with the recording's call `n`, for `FakeTransport`, its end whole. A number the
+ * recording lacks (a call the run aborted before the recorder kept aborted calls) answers as aborted;
+ * past the last call it refuses.
+ */
 export function recordedAnswers(calls: RecordedCall[]): (body: Record<string, unknown>, n: number) => ScriptedAnswer {
+  const byNumber = new Map(calls.map((call) => [call.n, call]));
+  const last = calls.reduce((most, call) => Math.max(most, call.n), 0);
   return (_body, n) => {
-    const call = calls[n - 1];
-    if (!call) return { events: [], status: 0, code: "recording_ended" };
-    return { events: call.events, status: call.end.status, ...(call.end.code ? { code: call.end.code } : {}) };
+    const call = byNumber.get(n);
+    if (!call) return { events: [], status: 0, code: n > last ? "recording_ended" : "aborted" };
+    return { events: call.events, ...call.end };
   };
 }
