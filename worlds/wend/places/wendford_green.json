@@ -245,8 +245,8 @@
                 "osric_hale",
                 "bertil_pell"
             ],
-            "shows": "Under the old oak a man in a good brown coat, tally sticks under his arm, looks straight at you; beside him a big floury man on a crutch, his leg in splints, looks away up the lane; women by the well watch, and a cart of sacks waits by the tree.",
-            "shows_ru": "Под старым дубом человек в хорошей коричневой куртке, с бирками под мышкой, смотрит прямо на вас; рядом грузный мужчина в муке, на костыле, с ногой в лубке, смотрит куда-то вдаль по дороге; женщины у колодца наблюдают, у дерева ждёт тележка с мешками.",
+            "shows": "Under the old oak a man in a good brown coat, under his arm the notched sticks that keep the common chest's count, looks straight at you; beside him a big floury man on a crutch, his leg in splints, looks away up the lane; women by the well watch, and a cart of sacks waits by the tree.",
+            "shows_ru": "Под старым дубом человек в хорошей коричневой куртке, под мышкой палки с зарубками, счёт общинной казны, смотрит прямо на вас; рядом грузный мужчина в муке, на костыле, с ногой в лубке, смотрит куда-то вдаль по дороге; женщины у колодца наблюдают, у дерева ждёт тележка с мешками.",
             "focus": {
                 "x": 0.5,
                 "y": 0.4
@@ -258,8 +258,8 @@
             "people": [
                 "osric_hale"
             ],
-            "shows": "By his door, a step up from the green, a man in a good brown coat and grey scarf, tally sticks tucked in his coat, looks straight at you; behind him villagers by the well, and the river running white at the ford under a low amber sun.",
-            "shows_ru": "У своей двери, на ступеньку выше площади, человек в хорошей коричневой куртке и сером шарфе, с бирками за пазухой, смотрит прямо на вас; за ним деревенские у колодца и белая вода у брода под низким янтарным солнцем.",
+            "shows": "By his door, a step up from the green, a man in a good brown coat and grey scarf, the common chest's notched sticks tucked in his coat, looks straight at you; behind him villagers by the well, and the river running white at the ford under a low amber sun.",
+            "shows_ru": "У своей двери, на ступеньку выше площади, человек в хорошей коричневой куртке и сером шарфе, за пазухой палки с зарубками, счёт общинной казны, смотрит прямо на вас; за ним деревенские у колодца и белая вода у брода под низким янтарным солнцем.",
             "focus": {
                 "x": 0.23,
                 "y": 0.3
