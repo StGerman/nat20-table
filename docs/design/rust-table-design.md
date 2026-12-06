@@ -72,7 +72,7 @@ The current table, `bun build --compile`, bundled with `nat20-api-server` in a M
 iPhone app ⇄ seat wire (WebSocket) ┐
 iPhone app ⇄ relay wire (WebSocket)┤
                                    ▼
-            nat20-table (one Rust binary)
+            nat20 (one Rust binary: crates/nat20-cli over the nat20-table library)
               seat server + QR · relay hub · Responses session (relay | direct | fake)
               loop · Narrator and player agents · seat tools · packs · tracing
                                    │ in-process call, contract types (no JSON on this hop)
@@ -84,8 +84,9 @@ New crates, all ours:
 
 | Crate | Holds | Depends on |
 |---|---|---|
-| `nat20-seat-contract` | seat wire and relay wire messages: serde + schemars, doc comments, `WIRE_VERSION`, hash. Wire types only, under the engine contract's purity rules (`contract-pure` covers both crates), with one more allowed dependency: the engine contract, because a seat event carries the engine's `Event` and an options list its `TurnBudget` (`game/src/table/types.ts`) | `nat20-api-contract`, serde, serde_json, schemars |
-| `nat20-table` | seat server, relay hub, Responses session, loop, agents, tools, packs, tracing; the `nat20-table` binary | the two contracts, `nat20-api-server` lib, tokio, tokio-util, axum, reqwest, qrcode, opentelemetry-otlp (§5.3) |
+| `nat20-seat-contract` | seat wire, relay wire and the `/admin` messages of §5.4: serde + schemars, doc comments, `WIRE_VERSION`, hash. Wire types only, under the engine contract's purity rules (`contract-pure` covers both crates), with one more allowed dependency: the engine contract, because a seat event carries the engine's `Event` and an options list its `TurnBudget` (`game/src/table/types.ts`) | `nat20-api-contract`, serde, serde_json, schemars |
+| `nat20-table` | the library: seat server, relay hub, Responses session, loop, agents, tools, packs, tracing | the two contracts, `nat20-api-server` lib, tokio, tokio-util, axum, reqwest, qrcode, opentelemetry-otlp (§5.3) |
+| `nat20-cli` | the `nat20` binary: the commands of §5.4 (`clap`); `serve` runs the library's server, the others call its `/admin` routes | `nat20-table`, `nat20-seat-contract`, clap, reqwest |
 | `xtask` | `play`, `bench`, `runs`, `pack`, `audit`, `prompts`, `tasks`, `gen` | `nat20-table` |
 
 `game/prompts/*.md`, `scenarios/`, `worlds/`, `pregens/`, `content/` stay files, read at start as today.
@@ -122,17 +123,17 @@ Decided by Stas, 2026-12-06 23:31Z ("продано"): plain `tokio` tasks and `
 
 ### 5.4 Tables from the terminal
 
-Stas asked (2026-12-06 23:33Z) for a command line that starts a session straight from the terminal and shows its QR code. One binary, subcommands by `clap` (derive; MIT or Apache-2.0):
+Stas asked (2026-12-06 23:33Z) for a command line that starts a session straight from the terminal and shows its QR code, as the binary `nat20` in a package of its own (23:34Z: «просто nat20 и отдельно для него репу nat20-cli», 23:35Z: «или как минимум отдельный пакет»). It is the crate `crates/nat20-cli` in this workspace; a repository of its own would pin `nat20-table` by rev and need a pin bump for every table change the CLI ships, and the crate can move out later at no cost to its code. Subcommands by `clap` (derive; MIT or Apache-2.0):
 
 | Command | What it does |
 |---|---|
-| `nat20-table serve` | Starts the server (§5.3) in this terminal and keeps it running; prints where it listens. |
-| `nat20-table new <adventure> [--lang ru] [--seat phone\|ai]` | Asks the running server for a new table; prints its id, its `fineprint://` link and the QR code. `--replay <seat-wire.jsonl>` instead plays a recorded tape to the phone, with no model. |
-| `nat20-table ls` | The tables the server holds: id, adventure, state, whether a phone is seated. |
-| `nat20-table qr <id>` | Prints that table's link and QR code again. |
-| `nat20-table stop <id>` | Ends that table: its game stops as an operator stop, and its run folder is written as today. |
+| `nat20 serve` | Starts the server (§5.3) in this terminal and keeps it running; prints where it listens. |
+| `nat20 new <adventure> [--lang ru] [--seat phone\|ai]` | Asks the running server for a new table; prints its id, its `fineprint://` link and the QR code. `--replay <seat-wire.jsonl>` instead plays a recorded tape to the phone, with no model. |
+| `nat20 ls` | The tables the server holds: id, adventure, state, whether a phone is seated. |
+| `nat20 qr <id>` | Prints that table's link and QR code again. |
+| `nat20 stop <id>` | Ends that table: its game stops as an operator stop, and its run folder is written as today. |
 
-- **How the client reaches the server.** Over HTTP on `127.0.0.1` only, at `/admin/...` on the same `axum` server. `serve` writes its port and an admin token to a file only the user can read (`~/.nat20/server.json`, mode 0600); the other commands read it. A phone on the home network never reaches `/admin`.
+- **How the client reaches the server.** Over HTTP on `127.0.0.1` only, at `/admin/...` on the same `axum` server. `nat20 serve` writes its port and an admin token to a file only the user can read (`~/.nat20/server.json`, mode 0600); the other commands read it. A phone on the home network never reaches `/admin`.
 - **Who prints the QR code.** The server builds the link (§6); `new` and `qr` print what the server returns, so the link still exists in one place.
 - **What `ls` shows.** Nothing a player view could not carry (Rule 3): no scene, no hidden state.
 - **When.** `serve`, `ls`, `qr`, `stop` and `new --replay` land with CON-49, since a replayed tape needs no loop; `new <adventure>` lands with CON-54, when a game can run. The dev harness (`cargo xtask play`) stays for benches and runs with a profile; `new` is how a person sits down.
@@ -158,7 +159,7 @@ The frozen page and its React build (0113; deleted with app PR 4 before B ends),
 | B0 | A recorder: the TS table writes every Responses request and answer of a run, so runs can be replayed with no model | yes: replayable runs for any bench |
 | B1 | The engine called in process: a typed `Session::handle`, `catch_unwind` at the boundary | yes, small |
 | B2 | `nat20-seat-contract` with typed `TableEvent`/`HumanPrompt`; Swift and (until cutover) TS generated from it | yes: the app stops hand-writing the wire |
-| B3 | Rust seat server, relay hub, QR, and `nat20-table replay <tape>` that plays a recorded seat wire to the phone | yes: show a game on the phone with no model |
+| B3 | Rust seat server, relay hub, QR, and `nat20 new --replay <tape>` that plays a recorded seat wire to the phone | yes: show a game on the phone with no model |
 | B4 | Rust Responses session: request bodies, SSE, tool loop, relay/direct/fake transports | no |
 | B5 | Tracing to Langfuse over OTLP; `prompts pull/push` | no |
 | B6 | Packs, text scenes, `pack check` | no |
