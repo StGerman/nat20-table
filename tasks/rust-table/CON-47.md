@@ -9,7 +9,7 @@ state: todo
 area: "8. Agents, game loop, interface (all new)"
 ---
 
-`nat20-api-server` is already a library (`src/lib.rs`, `Server::handle_line`) with a 31-line stdio main. Done: a typed `Session::handle(Request) -> Response` on the contract's types, a panic caught at that boundary and answered as an engine error, a test that drives a fixture through it; the stdio binary and the conformance fixtures stay as they are. Rule 5 unchanged: only `adapter/` uses `nat20_core`.
+`nat20-api-server` is already a library (`src/lib.rs`, `Server::handle_line`) with a 31-line stdio main. Done: a typed `Session::handle(Request) -> Response` on the contract's types, each game's session on its own OS thread behind a request channel (core's dice generator is `thread_local!`, design §5.3), so two games in one process never share a generator or a seed, a panic caught at that boundary and answered as an engine error, a test that drives a fixture through it; the stdio binary and the conformance fixtures stay as they are. Rule 5 unchanged: only `adapter/` uses `nat20_core`.
 
 ## Status
 
