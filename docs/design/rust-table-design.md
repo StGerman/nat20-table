@@ -114,7 +114,9 @@ Stas asked (2026-12-06 23:25Z and 23:27Z) whether the port should start with run
 - A registry `HashMap<TableId, mpsc::Sender<…>>` hands each connection to its game's actor.
 - The engine session runs on its own `std::thread` per game (above), with a request channel and a reply `oneshot`.
 - Shutdown by `JoinSet` and a `CancellationToken` (`tokio-util`).
-- No actor framework (`actix`, `ractor`): plain tasks and channels are the documented practice and add no dependency.
+- No actor framework (`actix`, `ractor`, `kameo`): plain tasks and channels are the documented practice and add no dependency.
+
+Decided by Stas, 2026-12-06 23:31Z: plain `tokio` tasks and `mpsc` channels on the "Actors with Tokio" pattern, no actor framework.
 
 **When.** Not a step before B0: it unblocks nothing today, since runs already go in parallel as processes, and the shared limit is the ChatGPT plan's five-hour window (a full all-AI Mill is a guessed 15 to 25% of it), not the table. It is a property of the port at almost no extra cost: CON-47 puts each engine session on its own thread, CON-49 routes by table id, CON-54 makes the loop an actor. CON-32 (the server outlives a game) then becomes a small step on top, after the cutover.
 
