@@ -116,11 +116,28 @@ Stas asked (2026-12-06 23:25Z and 23:27Z) whether the port should start with run
 - Shutdown by `JoinSet` and a `CancellationToken` (`tokio-util`).
 - No actor framework (`actix`, `ractor`, `kameo`): plain tasks and channels are the documented practice and add no dependency.
 
-Decided by Stas, 2026-12-06 23:31Z: plain `tokio` tasks and `mpsc` channels on the "Actors with Tokio" pattern, no actor framework.
+Decided by Stas, 2026-12-06 23:31Z ("продано"): plain `tokio` tasks and `mpsc` channels on the "Actors with Tokio" pattern, no actor framework.
 
 **When.** Not a step before B0: it unblocks nothing today, since runs already go in parallel as processes, and the shared limit is the ChatGPT plan's five-hour window (a full all-AI Mill is a guessed 15 to 25% of it), not the table. It is a property of the port at almost no extra cost: CON-47 puts each engine session on its own thread, CON-49 routes by table id, CON-54 makes the loop an actor. CON-32 (the server outlives a game) then becomes a small step on top, after the cutover.
 
-### 5.4 What is dropped, not ported
+### 5.4 Tables from the terminal
+
+Stas asked (2026-12-06 23:33Z) for a command line that starts a session straight from the terminal and shows its QR code. One binary, subcommands by `clap` (derive; MIT or Apache-2.0):
+
+| Command | What it does |
+|---|---|
+| `nat20-table serve` | Starts the server (§5.3) in this terminal and keeps it running; prints where it listens. |
+| `nat20-table new <adventure> [--lang ru] [--seat phone\|ai]` | Asks the running server for a new table; prints its id, its `fineprint://` link and the QR code. `--replay <seat-wire.jsonl>` instead plays a recorded tape to the phone, with no model. |
+| `nat20-table ls` | The tables the server holds: id, adventure, state, whether a phone is seated. |
+| `nat20-table qr <id>` | Prints that table's link and QR code again. |
+| `nat20-table stop <id>` | Ends that table: its game stops as an operator stop, and its run folder is written as today. |
+
+- **How the client reaches the server.** Over HTTP on `127.0.0.1` only, at `/admin/...` on the same `axum` server. `serve` writes its port and an admin token to a file only the user can read (`~/.nat20/server.json`, mode 0600); the other commands read it. A phone on the home network never reaches `/admin`.
+- **Who prints the QR code.** The server builds the link (§6); `new` and `qr` print what the server returns, so the link still exists in one place.
+- **What `ls` shows.** Nothing a player view could not carry (Rule 3): no scene, no hidden state.
+- **When.** `serve`, `ls`, `qr`, `stop` and `new --replay` land with CON-49, since a replayed tape needs no loop; `new <adventure>` lands with CON-54, when a game can run. The dev harness (`cargo xtask play`) stays for benches and runs with a profile; `new` is how a person sits down.
+
+### 5.5 What is dropped, not ported
 
 The frozen page and its React build (0113; deleted with app PR 4 before B ends), `packages/engine-client`, `tools/codegen` (replaced by `xtask gen` and a Rust breaking-change check), Playwright (mapgen moves to `resvg`), the `ts` and `page` CI jobs.
 
