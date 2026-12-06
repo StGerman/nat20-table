@@ -36,7 +36,7 @@ Each row names its lowest layer (decision 0080); design §7.2 says how tapes and
 2. The roll audit, the leak scan, the engine contract's `hello` hash and the seat wire hash are green on the Rust table: test, no model.
 3. nat20-app builds against Swift wire types generated from `nat20-seat-contract`, with no hand-written seat message type left: test, no model.
 4. An all-AI full *Silent Mill* on the Rust build, on `DirectTransport`, within 120 minutes, every roll cited: a full run.
-5. Stas starts the table with `nat20-table new` in a terminal and plays Mill scenes 1 and 3 from the iPhone on the same build, sitting down by the QR code it prints: a person.
+5. Stas starts the table with `nat20 new` in a terminal and plays Mill scenes 1 and 3 from the iPhone on the same build, sitting down by the QR code it prints: a person.
 6. `git ls-files` holds no `package.json`, `*.ts` or `*.mjs`, and CI has no `ts` or `page` job: test, no model.
 
 # Tasks
