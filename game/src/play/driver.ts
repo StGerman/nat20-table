@@ -38,7 +38,7 @@ import type { Language } from "../agents/language.ts";
 import { ModelPlayer } from "../agents/player.ts";
 import { Describer } from "../agents/describe.ts";
 import { Suggester } from "../agents/suggest.ts";
-import { RecordingTransport } from "../agents/responses/record.ts";
+import { readRecording, RecordingTransport, ReplayTransport, replayLine } from "../agents/responses/record.ts";
 import { requestBody } from "../agents/responses/request.ts";
 import { functionTool } from "../agents/responses/tools.ts";
 import { GameEngine, REPO, SESSION_LOG } from "../engine.ts";
@@ -179,6 +179,9 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
             return recordTo;
           })
       : transport;
+  // `--replay-calls` (CON-46): the recorded answers instead of a model. The replay stops the table when the run goes another way.
+  let stopReplay: (why: string) => void = () => undefined;
+  let replay: ReplayTransport | undefined;
   const open = (() => {
     try {
       // Only the agents this run opens: the suggester and describer exist with a human at a model table.
@@ -192,6 +195,11 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
       const other = used.filter((flag) => !responsesModel(flags[flag]));
       if (other.length > 0) throw new Error(`The table posts to /v1/responses: ${other.map((flag) => `--${flag} ${flags[flag]}`).join(", ")} is not a ChatGPT model.`);
       if (relay && !party.human) throw new Error("--seat-lan seats the phone: the party needs a human.");
+      if (flags["replay-calls"] && used.length > 0) {
+        const played = new ReplayTransport(readRecording(flags["replay-calls"]), { onStop: (why) => stopReplay(why) });
+        replay = played;
+        return sessionOpener(recorded(() => played));
+      }
       if (relay) return sessionOpener(recorded(() => relay.transport()));
       if (used.length > 0 && !flags["dry-run"]) return sessionOpener(recorded(directFromEnv()));
       return sessionOpener(() => {
@@ -444,6 +452,7 @@ Ctrl+C here stops the run after the decision in flight.`);
     table.log("system", loaded ? `the party saved as ${r.name}${partyChoice === "again" ? ", playing its last journey again from where it began" : ""}: ${rosterLine(loaded.roster)}${r.chain === "broken" ? "; its file was changed after its last save" : ""}` : `a new party, saved as ${r.name} when the run ends`);
   }
   quit = () => table.end("the human quit", "operator");
+  stopReplay = (why) => table.end(`the replay stopped: ${why}`, "crash");
   // Without a keyboard seat, Ctrl+C stops the run between decisions; a second one exits at once.
   const interrupted = () => {
     if (table.ended) process.exit(130);
@@ -632,6 +641,7 @@ Ctrl+C here stops the run after the decision in flight.`);
     ...(record.roster ? [`- ${rosterReport(record.roster)}`] : []),
     ...(tracer ? [`- Tracing: on, Langfuse session ${record.run_id}`] : []),
     ...(prompts.length > 0 ? [`- ${promptsLine(prompts)}`] : []),
+    ...(replay ? [`- ${replayLine(replay.report())}`] : []),
     ...reportSections({ run, failure, transcript: transcript.records, usage: usage.records, endState: end, audit: checked }),
     ...wordReport(runDir, sessionLog),
     ...(narration ? ["", ...narration.lines] : []),
