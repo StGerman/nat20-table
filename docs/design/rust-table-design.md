@@ -84,7 +84,7 @@ New crates, all ours:
 
 | Crate | Holds | Depends on |
 |---|---|---|
-| `nat20-seat-contract` | seat wire and relay wire messages: serde + schemars, doc comments, `WIRE_VERSION`, hash. Wire types only, under the engine contract's purity rules (`contract-pure` covers both crates) | serde, serde_json, schemars |
+| `nat20-seat-contract` | seat wire and relay wire messages: serde + schemars, doc comments, `WIRE_VERSION`, hash. Wire types only, under the engine contract's purity rules (`contract-pure` covers both crates), with one more allowed dependency: the engine contract, because a seat event carries the engine's `Event` and an options list its `TurnBudget` (`game/src/table/types.ts`) | `nat20-api-contract`, serde, serde_json, schemars |
 | `nat20-table` | seat server, relay hub, Responses session, loop, agents, tools, packs, tracing; the `nat20-table` binary | the two contracts, `nat20-api-server` lib, tokio, tokio-tungstenite, reqwest, qrcode, opentelemetry-otlp |
 | `xtask` | `play`, `bench`, `runs`, `pack`, `audit`, `prompts`, `tasks`, `gen` | `nat20-table` |
 
@@ -135,7 +135,7 @@ Seat wire and Responses session first, loop last, as proposed. B0 to B3 are wort
 
 Byte-for-byte comparison of the seat wire is not needed and is expensive: `JSON.stringify` and serde differ in key order, number form (`1.0` and `1`), unicode escapes and `null` against a missing field, none of which the phone sees. Matching them is days of work and a test that fails on noise.
 
-1. **Seat wire (the phone reads values).** Parse both tapes and compare as values on the golden's keys; an extra field does not fail. This is the rule the Swift port already uses.
+1. **Seat wire (the phone reads values).** Parse both tapes and compare whole values, every field, with a missing field and `null` counted as the same. Not the screen goldens' subset rule (only the golden's keys): between two tables an extra field is a change in behaviour, as `own: true` on an engine event shows a line at once instead of holding it for its narration.
 2. **Model requests (the model reads text).** Compare as values too, with two stricter parts: every string exact (instructions, tool descriptions, input items), and key order kept inside each tool's parameter schema, because the model is shown the parameters in that order. Whitespace and number form do not matter: OpenAI parses the body before the model sees it. Yan asked for full byte equality here; values plus these two parts is what the model and the prompt cache actually see, and an exit pair checks the rest.
 3. **Determinism.** Both tables run with the scripted seat and the fake Responses server answering from B0's recordings, so both get the same answers and the event sequences must match.
 4. **Separately, as today:** the roll audit, the leak scan, the engine contract's `hello` hash and the seat wire hash.
