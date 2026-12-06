@@ -1,18 +1,25 @@
 # Scene 1: the village green
 
-**Read aloud.** Wendford's green is quiet for a market morning. Women at the well stop talking as you pass. Under the old oak a stout man in a good brown coat waits for you with a tally stick in his hand, and beside him a big man on a crutch, flour still in the creases of his knuckles. Upriver, where you would expect to hear a mill wheel, there is nothing.
+**Read aloud.** Wendford's green is quiet for a market morning. Women at the well stop talking as you pass. Under the old oak a stout man in a good brown coat waits for you with a tally stick in his hand, and beside him a big man on a crutch, flour worked into his knuckles for good. Upriver, where you would expect to hear a mill wheel, there is nothing. It has been nothing for two days, and the girl who went up to run that wheel has not come down.
 
 **What the characters can notice**
 
 - The stout man is the reeve, Osric Hale, and he does the talking. The man on the crutch is the miller, Bertil Pell; he keeps looking up the lane toward the mill.
-- Nobody has gone up to the mill since the wheel stopped. Villagers mutter that the place is cursed.
+- The women at the well have gone quiet to listen. One says, not quite to you, that the mill is cursed, and nobody has gone up since the wheel stopped.
+- Bertil starts to speak twice, and twice the reeve talks over him.
 - The mill lane leaves the green past the oak. The mill is a mile upriver.
+
+**Who is here**
+
+- Osric Hale, the reeve (`osric_hale`), under the old oak (`old_oak`).
+- Bertil Pell, the miller (`bertil_pell`), beside him on his crutch.
 
 **Running it**
 
-- Osric asks the party to find Wenna and offers twenty gold pieces from the common chest, paid when she is home. He answers plain questions plainly: when the wheel stopped, who Wenna is, the way to the mill.
-- Reading the reeve (`reeve_insight`): on a success, that character sees he is worried about more than the girl: his eyes go to Bertil whenever money comes up. The engine sets `knows_miller_debt`. Asked straight, Bertil admits the reeve paid for his new millstone and the mill must run to pay it back.
-- Pressing the reeve for more (`reeve_persuasion`): on a success, Osric admits that Abel the shepherd saw small clawed footprints and big dog tracks on the mill lane two days ago, and that he kept it quiet so the village wouldn't panic. The engine sets `knows_goblin_tracks`.
+- Osric asks the party to find Wenna and offers twenty gold pieces from the common chest, paid when she is home. He names the sum and watches their faces. The measure is the green's, not his: one of the women at the well says to her bucket, "My man cuts hay a hundred days for twenty gold, and the reeve pays it for a walk up the lane." A companion may answer him with its honest line, that for four hired swords it is two and a half days' wages. He answers plain questions plainly: when the wheel stopped, who Wenna is, the way to the mill.
+- Reading the reeve (`reeve_insight`): on a success, that character sees he is worried about more than the girl: his eyes go to Bertil when he names the pay. The engine sets `knows_miller_debt`. Asked straight, Bertil admits the reeve paid for his new millstone and the mill must run to pay it back. Given room to speak, or asked about money, he admits it without the roll too.
+- Pressing the reeve for more is a Persuasion check of the same DC: on a success, Osric admits that Abel the shepherd saw small clawed footprints and big dog tracks on the mill lane two days ago, and that he kept it to himself. `remember` it.
 - Haggling over the pay (`reeve_bargain`, `reeve_bargain_chest`): the haggle is the human's to make, in their own words; never raise it for them. An AI player who asks for more gets Osric's "Well, now" and a promise to see, with no roll. At a table with no human, any character may haggle. An ask above twenty and below forty rolls `reeve_bargain`: on a success Osric agrees to thirty, and no more, and the engine sets `pay_thirty`. An ask for forty or more rolls `reeve_bargain_chest`: on a success he gives up the whole chest, forty, and the engine sets `pay_forty`. On a failure he holds at twenty. The first bargain rolled is his last word: roll no second one, whoever asks. After a success, `remember` who won it, so Scene 6 pays the right hand.
-- Bertil broke his leg falling from the wheel housing last week, which is why Wenna ran the mill alone. He can describe the building: the yard with its woodpile and old kennel, the storeroom inside the door, the cellar under the stones, the back door onto the millrace.
-- The scene ends when the party sets off up the lane. If they linger, Bertil begs them to go.
+- Bertil broke his leg falling from the wheel housing last week, which is why Wenna ran the mill alone. Asked what Wenna would do first: "Check the sluice, then the stones," his eyes on the lane. He describes the building only when someone asks about it: the yard with its woodpile and old kennel (his dogs died last winter), the storeroom inside the door, the cellar under the stones, the back door onto the millrace.
+- If the party won't take the job, Bertil picks up his crutch and starts up the lane alone.
+- The scene ends when the party sets off up the lane, on to `s2_mill_road`, knowing what the reeve let slip or not, and on the pay they settled.

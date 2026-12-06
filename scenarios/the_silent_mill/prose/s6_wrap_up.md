@@ -1,16 +1,27 @@
 # Scene 6: back on the green
 
-**Read aloud.** By the time you reach the green, half of Wendford is waiting. Somebody has raised the sluice: behind you, faint at first and then steady, the mill wheel is turning again. Bertil Pell drops his crutch to hold his apprentice, and the reeve comes down off his porch with the common chest's purse in both hands.
+**Read aloud.** Behind you, faint at first and then steady, the mill wheel is turning again, and by the time you reach the green half of Wendford has come out to hear it. Wenna runs the last stretch and catches Bertil as his crutch goes from under him. The reeve comes down off his porch weighing the common chest's purse in his palm.
 
 **What the characters can notice**
 
 - The village is grateful and loud. Bread and cider appear from nowhere.
-- The reeve is relieved twice over, and a sharp character can see it.
+- The reeve laughs a little too loud, and looks at the wheel as often as at the girl.
+- The women from the well are back at the well, and this time they are talking about you.
+
+**Who is here**
+
+- Osric Hale (`osric_hale`) on his porch (`reeve_porch`), with the purse.
+- Bertil Pell (`bertil_pell`) and Wenna Thorne (`wenna_thorne`) together on the green.
 
 **Running it**
 
 - Let each character have a moment: a villager's thanks, a question about the fight, Wenna's own thanks.
 - The reeve pays what was agreed on the green, and only through the engine. Read the flags in `get_state`: 40 GP on `pay_forty`, else 30 GP on `pay_thirty`, else the 20 GP he offered. Move Osric beside the character who won the bargain, as you remembered it (when nobody won, or the winner is dead: Bren, else the first living character in the party's order), then `give` that character the sum in gold from Osric. Tell the sum as the ledger line shows it. One character is paid; sharing is the party's own `give`.
+- If the party learned of the loan on the green, Osric's eyes go to the turning wheel before they go to Wenna.
+- If the party left Snitt tied at the mill, a villager asks what is to be done with the goblin. Whatever the party answers is the last word on it.
+- If the party fought the yard to the end (`yard_to_the_end`), Osric asks whether any of them got away. If the answer is none, he nods: "Good. Then nobody carries word back to the hills," and Wenna looks at him a moment too long. On any other answer: "Well, now."
+- **The purse**, when Osric holds it out. Before the choice, the green hears the price: Bertil, behind Wenna, says to nobody, "Stone's not paid for. Two days dead, that's two days I can't pay him," and Osric does not look round; the reeve is the one who hires in Wendford. Offer the choices as written: taking it leaves Bertil's stone unpaid; a share goes through the party's own `give` to Bertil, in a sum the player names (never propose a sum or a fraction); asking aloud is offered only when the party knows of the loan (`knows_miller_debt`, or Bertil told them under the oak), with its cause said ("you saw where his eyes went under the oak", or "Bertil told us"): Osric goes red and pushes the purse at them all the same.
+- Asked aloud before the purse is out, by a party that knows of the loan, that is the third choice taken. Wenna answers what is asked of her; a question put to the reeve waits for the reeve.
 - On `pay_forty` the purse comes back to the porch empty. A woman at the well asks Osric, loud enough for the green, what the chest is for now. He says "Well, now," and nothing else.
 - The hook: Wenna repeats what Gritch said about the Hollow King, and an old shepherd says the barrows in the Hollin Hills have been lit at night all autumn. Leave it there.
-- End the adventure with a closing line of narration to the table. There is no exit.
+- The scene ends, and the quest with it, when the purse is settled and the goblin answered for. The closing line says what the party carries out: the pay, in one hand or shared; the goblin where they left it; the Hollow King's name. It stops at nightfall, before any morning the party has planned: that morning belongs to the next quest. There is no exit.
