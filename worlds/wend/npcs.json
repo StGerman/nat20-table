@@ -95,8 +95,8 @@
                     "gp": 2
                 }
             },
-            "look": "A reeve in a good brown coat and a mohair scarf, the common chest's tally sticks always under his arm.",
-            "look_ru": "Староста в хорошей коричневой куртке и мохеровом шарфе; под мышкой у него вечно бирки общинной казны.",
+            "look": "A reeve in a good brown coat and a mohair scarf.",
+            "look_ru": "Староста в хорошей коричневой куртке и мохеровом шарфе.",
             "heard": "They say he counts the common chest twice and still does not trust it.",
             "heard_ru": "Говорят, он пересчитывает общинную казну дважды и всё равно ей не верит.",
             "portrait": "osric_hale.jpg",
@@ -182,8 +182,8 @@
                     "deed": "named_self_for_the_goblin",
                     "you": "You gave him your own name for his tally.",
                     "company": "Your company gave him a name for his tally.",
-                    "you_ru": "Вы сами назвали ему своё имя для бирки.",
-                    "company_ru": "Ваш отряд назвал ему имя для бирки."
+                    "you_ru": "Зарубку за гоблина он записал на тебя.",
+                    "company_ru": "Зарубку за гоблина он записал на одного из твоего отряда."
                 },
                 {
                     "deed": "said_the_goblin_should_have_died",
@@ -891,8 +891,8 @@
             ],
             "monster": "bandit",
             "attitude": "indifferent",
-            "look": "A man in a torn sheepskin coat and a striped knitted hat, with a notched tally stick.",
-            "look_ru": "Мужчина в рваном тулупе и полосатой вязаной шапке, в руке бирка с зарубками.",
+            "look": "A man in a torn sheepskin coat and a striped knitted hat, with a stick, one notch cut for every coin.",
+            "look_ru": "Мужчина в рваном тулупе и полосатой вязаной шапке, в руке палка, по зарубке за каждую монету.",
             "heard": "They say the goblins took the whole flock from the brothers on Bald Hill this autumn.",
             "heard_ru": "Говорят, этой осенью гоблины угнали у братьев с Лысой горы всю отару.",
             "portrait": "col.jpg",
@@ -926,7 +926,7 @@
                     "company_ru": "Твой отряд оставил его в колодках."
                 }
             ],
-            "notes": "Of the two brothers from the farm on Bald Hill, the one who does the talking; counts every coin on a tally stick he cut himself. Sat on the bridge to pay Rufus a farm debt."
+            "notes": "Of the two brothers from the farm on Bald Hill, the one who does the talking; counts every coin by cutting a notch in a stick he cut himself, the way the reeve keeps the chest. Sat on the bridge to pay Rufus a farm debt."
         },
         {
             "id": "dunn",
