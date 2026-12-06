@@ -84,7 +84,7 @@ New crates, all ours:
 
 | Crate | Holds | Depends on |
 |---|---|---|
-| `nat20-seat-contract` | seat wire and relay wire messages: serde + schemars, doc comments, `WIRE_VERSION`, hash. Wire types only, like the engine contract | serde, serde_json, schemars |
+| `nat20-seat-contract` | seat wire and relay wire messages: serde + schemars, doc comments, `WIRE_VERSION`, hash. Wire types only, under the engine contract's purity rules (`contract-pure` covers both crates) | serde, serde_json, schemars |
 | `nat20-table` | seat server, relay hub, Responses session, loop, agents, tools, packs, tracing; the `nat20-table` binary | the two contracts, `nat20-api-server` lib, tokio, tokio-tungstenite, reqwest, qrcode, opentelemetry-otlp |
 | `xtask` | `play`, `bench`, `runs`, `pack`, `audit`, `prompts`, `tasks`, `gen` | `nat20-table` |
 
@@ -126,8 +126,8 @@ The frozen page and its React build (0113; deleted with app PR 4 before B ends),
 | B6 | Packs, text scenes, `pack check` | no |
 | B7 | Seat tools, guards, choices, words, seat lines, state | no |
 | B8 | Loop, scripted seat, Narrator, players, describe, suggest; the parity harness runs both tables | no |
-| B9 | `cargo xtask play|bench|runs|audit`; cutover: Rust is the default, one exit pair on it | — |
-| B10 | TS removed; mapgen on `resvg`; `tasks` in xtask; CI jobs go | — |
+| B9 | `cargo xtask` for `play`, `bench`, `runs`, `audit`; cutover: Rust is the default, one exit pair on it | no |
+| B10 | TS removed; mapgen on `resvg`; `tasks` in xtask; CI jobs go | no |
 
 Seat wire and Responses session first, loop last, as proposed. B0 to B3 are worth having even if B stops there.
 
@@ -151,6 +151,17 @@ Byte-for-byte comparison of the seat wire is not needed and is expensive: `JSON.
 | Calendar | 3 to 5 days after the Apple account is active | 7 to 9 weeks, cutover late January to early February 2027 |
 | Exit | the scripted scene on the compiled binary, Stas opens the app with no Node | CI parity on 5 scripted fixtures, 7 seat tapes and B0's recordings; then an all-AI full Mill on `DirectTransport` (15 to 25% of a Plus five-hour window, a guess) and Stas plays scenes 1 and 3 from the iPhone (about 0.75 h) |
 | Freeze | none | `table/` and `agents/` from B7 to cutover, 4 to 5 weeks; `pack/` from B6, `seat-wire/` from B3 |
+
+**Exit rows and their lowest layer (decision 0080).**
+
+| Exit row | Lowest layer |
+|---|---|
+| A: the compiled table plays the scripted scene in CI with no Node installed | a test with no model |
+| A: Stas opens the Mac app on an account with no Node and plays from the phone | a person |
+| B: both tables give the same seat events and model requests on the scripted fixtures, the seat tapes and B0's recordings (§7.2) | a test with no model |
+| B: roll audit, leak scan, both hashes green on the Rust table | a test with no model |
+| B: an all-AI full Mill on the Rust build | a full run |
+| B: Stas plays Mill scenes 1 and 3 from the iPhone on the same build | a person |
 
 **Why B needs a freeze.** Since 11-28, 39% of merges touched `table/` or `agents/`, about 620 lines a day. Over 7 to 9 weeks that churn is as large as the port, so a port without a freeze never catches up. The freeze holds back Cards become scenes, the registries, «Камень A», the Godmother and the Mill by the same 7 to 9 weeks. CON-32 (seat wire v2) and AGT-164 rewrite exactly what B2, B3, B7 and B8 copy, and should land on TS first. AGT-151 (the baseline run on TS) should run first, or the exit pair has nothing to compare with.
 
