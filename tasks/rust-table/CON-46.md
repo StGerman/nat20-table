@@ -5,7 +5,7 @@ title: "B0: the TS table records every Responses call, and one all-AI Mill is re
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: partial
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -14,3 +14,5 @@ A run can be replayed with no model only if every request body and every streame
 ## Status
 
 todo. Written 2026-12-06 from `docs/design/rust-table-design.md` §7.1 (B0), decision 0118. Price: about 400 lines of TS, 1 thread-day, 0.2 h review; the run takes one evening on Stas's Mac and about 15 to 25% of a Plus five-hour window.
+
+2026-12-06: the recorder (`--record-calls`, `game/src/agents/responses/record.ts`: `RecordingTransport`, `readRecording`, `recordedAnswers` for `FakeTransport`), with a test. Left: the baseline run on Stas's Mac and the one-scene fixture cut from it.
