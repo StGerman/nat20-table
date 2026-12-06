@@ -22,5 +22,6 @@ If the party has a prisoner, add: "At the sound from below, your goblin digs in 
 - On a failure the engine sets `boss_warned`: Snitt shrieks a warning through the hatch before anyone can stop him, and the grinding stops. Gritch calls in a fourth goblin from the millrace, and it waits at the back door in Scene 5.
 - Without a prisoner, the party searches the storeroom and finds the bedding, the hatch and the stair; nobody is warned.
 - Anyone who calls down the stair or through the hatch is heard: Wenna shouts back, and the grinding stops.
+- If the party holds the top of the stair and waits, the wolves come up it, one at a time: go on to `s5_mill_cellar` and start its fight with the party on the stair.
 - Offer a short rest here. The grinding below goes on; Gritch doesn't come up.
 - The scene ends when the party goes down the stair, on to `s5_mill_cellar`, knowing what waits below or with the cellar warned. Snitt stays where the party leaves him.

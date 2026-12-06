@@ -10,6 +10,6 @@
 
 **How the check plays.** He tells all of that on a success, haggling all the way. On a failure he shrieks a warning down the storeroom hatch (Scene 4 prose).
 
-**Afterwards.** He stays tied to the post. What the party does with him is up to them; if they promised to let him go, the village will hold them to it, or not.
+**Afterwards.** He stays where the party leaves him. What the party does with him is up to them; if they promised to let him go, the village will hold them to it, or not.
 
 **Scenes.** 3 (as a goblin in the yard) and 4.

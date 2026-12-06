@@ -17,6 +17,7 @@
 
 - Let each character have a moment: a villager's thanks, a question about the fight, Wenna's own thanks.
 - The reeve pays what was agreed on the green, and only through the engine. Read the flags in `get_state`: 40 GP on `pay_forty`, else 30 GP on `pay_thirty`, else the 20 GP he offered. Move Osric beside the character who won the bargain, as you remembered it (when nobody won, or the winner is dead: Bren, else the first living character in the party's order), then `give` that character the sum in gold from Osric. Tell the sum as the ledger line shows it. One character is paid; sharing is the party's own `give`.
+- Asked about the loan without `knows_miller_debt`, Osric says "Well, now," and Bertil's stone line plays: who lent the money stays for the party to find. A share given to Bertil is in his hand; the loan itself does not move.
 - If the party learned of the loan on the green, Osric's eyes go to the turning wheel before they go to Wenna.
 - If the party left Snitt tied at the mill, a villager asks what is to be done with the goblin. Whatever the party answers is the last word on it.
 - If the party fought the yard to the end (`yard_to_the_end`), Osric asks whether any of them got away. If the answer is none, he nods: "Good. Then nobody carries word back to the hills," and Wenna looks at him a moment too long. On any other answer: "Well, now."

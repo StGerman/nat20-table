@@ -6,7 +6,7 @@
 
 - The stout man is the reeve, Osric Hale, and he does the talking. The man on the crutch is the miller, Bertil Pell; he keeps looking up the lane toward the mill.
 - The women at the well have gone quiet to listen. One says, not quite to you, that the mill is cursed, and nobody has gone up since the wheel stopped.
-- Bertil starts to speak twice, and twice the reeve talks over him.
+- Bertil starts to speak twice, and twice the reeve talks over him. Whenever money comes up, the reeve talks over Bertil, whoever was asked.
 - The mill lane leaves the green past the oak. The mill is a mile upriver.
 
 **Who is here**

@@ -8,7 +8,7 @@
 - Wenna is tied, frightened and furious. She screams a warning when she sees something coming at the party.
 - The grain bins are chest-high and solid oak: something to put between you and a bow.
 - The stair is narrow: one at a time on it, and whoever holds its foot holds the way down.
-- A wooden grain chute comes down from the floor above; something in it is scratching.
+- A wooden grain chute comes down from the floor above; something in it is scratching. If no rats come, it keeps scratching and stays shut: nothing in it can be reached.
 
 **Who is here**
 
