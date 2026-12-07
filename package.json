@@ -47,7 +47,7 @@
     "map:pieces": "node --experimental-strip-types --no-warnings tools/mapgen/pieces.ts"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
