@@ -908,6 +908,17 @@
               "type": "string",
               "const": "replay"
             },
+            "language": {
+              "description": "The language the window is told the run is in; the tape's own when absent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Language"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "pace_ms": {
               "description": "The pause between events, in milliseconds; 300 when absent.",
               "type": [

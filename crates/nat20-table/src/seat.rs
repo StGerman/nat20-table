@@ -40,6 +40,13 @@ pub struct SeatConfig {
     pub names: Option<BTreeMap<String, String>>,
 }
 
+/// How many messages may wait for one socket. A window that reads slower than that is dropped (its
+/// log stays for its resume), so a stalled reader cannot grow the server's memory.
+pub const OUTBOX: usize = 1024;
+
+/// Where an actor writes to one socket.
+pub type Outbox = mpsc::Sender<Outgoing>;
+
 /// What a connection writes to its socket.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outgoing {
@@ -61,7 +68,7 @@ pub struct SeatStatus {
 enum SeatMsg {
     Connect {
         conn: u64,
-        out: mpsc::UnboundedSender<Outgoing>,
+        out: Outbox,
     },
     Frame {
         conn: u64,
@@ -121,9 +128,15 @@ impl SeatHandle {
 
     /// Asks the human and waits for the answer; `quit` once the window quit or the table stopped.
     pub async fn ask(&self, prompt: Value) -> PlayerIntent {
+        self.ask_open(prompt).await.wait().await
+    }
+
+    /// Asks the human without waiting, so the table can still send what goes with the ask
+    /// (suggestions, who it waits on); [`Asked::wait`] takes the answer.
+    pub async fn ask_open(&self, prompt: Value) -> Asked {
         let (reply, answer) = oneshot::channel();
         self.send(SeatMsg::Ask { prompt, reply }).await;
-        answer.await.unwrap_or_else(|_| quit())
+        Asked(answer)
     }
 
     /// Who the table waits on, or nothing named.
@@ -169,7 +182,7 @@ impl SeatHandle {
     }
 
     /// A window's socket arrived: `out` is where the actor writes to it. Called by the server.
-    pub async fn connect(&self, conn: u64, out: mpsc::UnboundedSender<Outgoing>) {
+    pub async fn connect(&self, conn: u64, out: Outbox) {
         self.send(SeatMsg::Connect { conn, out }).await;
     }
 
@@ -184,6 +197,16 @@ impl SeatHandle {
     }
 }
 
+/// An ask the human has not answered yet.
+pub struct Asked(oneshot::Receiver<PlayerIntent>);
+
+impl Asked {
+    /// The human's answer; `quit` once the window quit or the table stopped.
+    pub async fn wait(self) -> PlayerIntent {
+        self.0.await.unwrap_or_else(|_| quit())
+    }
+}
+
 struct OpenAsk {
     id: String,
     reply: oneshot::Sender<PlayerIntent>,
@@ -193,7 +216,7 @@ struct OpenAsk {
 struct Seat {
     config: SeatConfig,
     log: SeatLog,
-    client: Option<(u64, mpsc::UnboundedSender<Outgoing>)>,
+    client: Option<(u64, Outbox)>,
     ever_seated: bool,
     waiting_for_seat: Vec<oneshot::Sender<()>>,
     open: Option<OpenAsk>,
@@ -231,7 +254,7 @@ impl Seat {
             let _ = open.reply.send(quit());
         }
         if let Some((_, out)) = self.client.take() {
-            let _ = out.send(Outgoing::Close(1001, "the table stopped"));
+            let _ = out.try_send(Outgoing::Close(1001, "the table stopped"));
         }
     }
 
@@ -286,9 +309,9 @@ impl Seat {
         }
     }
 
-    fn connected(&mut self, conn: u64, out: mpsc::UnboundedSender<Outgoing>) {
+    fn connected(&mut self, conn: u64, out: Outbox) {
         if let Some((_, before)) = self.client.take() {
-            let _ = before.send(Outgoing::Close(CLOSE_REPLACED, "replaced"));
+            let _ = before.try_send(Outgoing::Close(CLOSE_REPLACED, "replaced"));
         }
         self.client = Some((conn, out));
         self.ever_seated = true;
@@ -348,7 +371,7 @@ impl Seat {
         }
     }
 
-    fn refuse(&self, why: &str) {
+    fn refuse(&mut self, why: &str) {
         self.send(&HostMessage::Refused {
             why: why.to_owned(),
         });
@@ -360,10 +383,13 @@ impl Seat {
         self.send(&message);
     }
 
-    fn send(&self, message: &HostMessage) {
+    fn send(&mut self, message: &HostMessage) {
         if let Some((_, out)) = &self.client {
             let text = serde_json::to_string(message).expect("seat messages serialize");
-            let _ = out.send(Outgoing::Text(text));
+            if out.try_send(Outgoing::Text(text)).is_err() {
+                // Too slow, or gone: the window is dropped and comes back with `resume`.
+                self.client = None;
+            }
         }
     }
 }

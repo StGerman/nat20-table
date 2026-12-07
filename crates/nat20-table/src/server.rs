@@ -44,7 +44,7 @@ use crate::{
     link, relay,
     relay::RelayHandle,
     replay::{self, Tape},
-    seat::{self, Outgoing, SeatHandle},
+    seat::{self, Outbox, Outgoing, SeatHandle},
     token,
 };
 
@@ -171,7 +171,7 @@ enum Door {
 }
 
 impl Door {
-    async fn connect(&self, conn: u64, out: mpsc::UnboundedSender<Outgoing>) {
+    async fn connect(&self, conn: u64, out: Outbox) {
         match self {
             Door::Seat(seat) => seat.connect(conn, out).await,
             Door::Relay(relay) => relay.connect(conn, out).await,
@@ -250,7 +250,7 @@ fn open_socket(
 /// close (a sleeping laptop, a locked phone) is cut after a second.
 async fn pump(socket: WebSocket, door: Door, conn: u64, stop: CancellationToken) {
     let (mut sink, mut stream) = socket.split();
-    let (out, mut outbox) = mpsc::unbounded_channel::<Outgoing>();
+    let (out, mut outbox) = mpsc::channel::<Outgoing>(seat::OUTBOX);
     door.connect(conn, out).await;
     let mut writer = tokio::spawn(async move {
         while let Some(item) = outbox.recv().await {
@@ -398,20 +398,36 @@ async fn new_table(
             format!("Not a new-table request: {error}."),
         )
     })?;
-    let TableSource::Replay { tape, pace_ms } = request.source;
-    let tape = Tape::read(Path::new(&tape)).map_err(|why| {
+    let TableSource::Replay {
+        tape,
+        pace_ms,
+        language,
+    } = request.source;
+    let mut tape = Tape::read(Path::new(&tape)).map_err(|why| {
         refusal(
             StatusCode::UNPROCESSABLE_ENTITY,
             AdminErrorCode::BadTape,
             why,
         )
     })?;
+    if let Some(language) = language {
+        tape.config.language = language;
+    }
     let pace = Duration::from_millis(pace_ms.unwrap_or(replay::DEFAULT_PACE_MS));
     let stop = shared.stop.child_token();
     let title = tape.title();
     let seat = SeatHandle::spawn(tape.config, stop.clone());
     let relay = RelayHandle::spawn(stop.clone());
-    let game = tokio::spawn(replay::play(seat.clone(), tape.steps, pace));
+    let game = tokio::spawn({
+        let (seat, stop) = (seat.clone(), stop.clone());
+        async move {
+            // A stopped table's tape stops too, mid-pause or mid-ask.
+            tokio::select! {
+                () = replay::play(seat, tape.steps, pace) => {}
+                () = stop.cancelled() => {}
+            }
+        }
+    });
     let (info, link) = {
         let mut registry = shared.tables.lock().expect("registry lock");
         registry.next += 1;
