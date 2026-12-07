@@ -254,7 +254,7 @@
                     "deed": "warden_threw_out_the_bruisers",
                     "you": "You brought him your quarrel, and he put two big men outside the gate.",
                     "company": "Your company brought him its quarrel, and he put two big men outside the gate.",
-                    "you_ru": "К твоему приходу он выставил двоих здоровяков за ворота.",
+                    "you_ru": "На твоё слово он выставил двоих здоровяков за ворота.",
                     "company_ru": "Твой отряд пришёл к нему, и он выставил двоих здоровяков за ворота."
                 },
                 {
@@ -604,7 +604,7 @@
                     "deed": "sedge_charm",
                     "you": "You took one of her charms.",
                     "company": "Your company took one of her charms.",
-                    "you_ru": "Её оберег теперь у тебя.",
+                    "you_ru": "Её оберег перешёл тебе в руки.",
                     "company_ru": "Твой отряд взял у неё оберег."
                 },
                 {
@@ -843,7 +843,7 @@
                     "deed": "took_rufus_coin",
                     "you": "You took his coin.",
                     "company": "Your company took his coin.",
-                    "you_ru": "Его монета теперь у тебя.",
+                    "you_ru": "Его монета перешла тебе в руки.",
                     "company_ru": "Твой отряд взял его монету."
                 },
                 {
