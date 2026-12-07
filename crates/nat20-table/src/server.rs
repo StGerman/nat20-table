@@ -245,12 +245,12 @@ fn open_socket(
         .on_upgrade(move |socket| pump(socket, door, conn, stop))
 }
 
-/// Carries one socket: frames in to the actor, what the actor writes out to the socket. Once the
-/// actor closed the socket (a window replaced, a relay refused), a peer that never answers the
-/// close (a sleeping laptop, a locked phone) is cut after a second.
 /// How long one socket write may wait before its window counts as gone.
 const WRITE_DEADLINE: Duration = Duration::from_secs(10);
 
+/// Carries one socket: frames in to the actor, what the actor writes out to the socket. Once the
+/// actor closed the socket (a window replaced, a relay refused), a peer that never answers the
+/// close (a sleeping laptop, a locked phone) is cut after a second.
 async fn pump(socket: WebSocket, door: Door, conn: u64, stop: CancellationToken) {
     let (mut sink, mut stream) = socket.split();
     let (out, mut outbox) = mpsc::channel::<Outgoing>(seat::OUTBOX);
