@@ -286,14 +286,18 @@ async fn pump(socket: WebSocket, door: Door, conn: u64, stop: CancellationToken)
         let _ = tokio::time::timeout(WRITE_DEADLINE, sink.close()).await;
     });
     let mut written = false;
+    // Set once when the writer ends: a peer that keeps sending frames is still cut a second later.
+    let cut = tokio::time::sleep(Duration::MAX);
+    tokio::pin!(cut);
     loop {
         let frame = tokio::select! {
             () = stop.cancelled() => break,
             _ = &mut writer, if !written => {
                 written = true;
+                cut.as_mut().reset(tokio::time::Instant::now() + Duration::from_secs(1));
                 continue;
             }
-            () = tokio::time::sleep(Duration::from_secs(1)), if written => break,
+            () = &mut cut, if written => break,
             frame = stream.next() => frame,
         };
         match frame {
