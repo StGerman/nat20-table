@@ -8,6 +8,7 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { RESTART, type CallEnd, type ResponsesCall, type ResponsesTransport } from "./transport.ts";
 
 /** One recorded call: what was posted and what came back. */
@@ -84,9 +85,11 @@ export class RecordingTransport implements ResponsesTransport {
   }
 }
 
-/** The calls of a `responses.jsonl`, in call order. */
+/** The calls of a `responses.jsonl` (or `responses.jsonl.gz`: a full run's is too big to upload as it is), in call order. */
 export function readRecording(file: string): RecordedCall[] {
-  return readFileSync(file, "utf8")
+  const bytes = readFileSync(file);
+  return (file.endsWith(".gz") ? gunzipSync(bytes) : bytes)
+    .toString("utf8")
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => JSON.parse(line) as RecordedCall)
