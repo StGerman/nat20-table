@@ -104,10 +104,15 @@ export function requestKey(body: unknown): string {
   return createHash("sha256").update(JSON.stringify(sorted(body))).digest("hex");
 }
 
-/** What a replay served: answered calls, calls held until the table cut them, recorded calls never asked for. */
+/** What a replay served. */
 export interface ReplayReport {
+  /** Calls answered from the recording. */
   answered: number;
-  held: number;
+  /** Calls the recorded run cut, held until the table cut them again. */
+  cut: number;
+  /** Calls missing from the recording, taken for aborted calls an older recorder never wrote, held the same way. */
+  unrecorded: number;
+  /** Recorded calls nobody asked for. */
   unused: number;
   /** Why the replay stopped the run, when it did. */
   stopped?: string;
@@ -115,33 +120,35 @@ export interface ReplayReport {
 
 /** The run report's line on a replay. */
 export function replayLine(r: ReplayReport): string {
-  return `Replay: ${r.answered} calls answered from the recording, ${r.held} cut by the table as in the recorded run, ${r.unused} recorded calls not asked for${r.stopped ? `; stopped: ${r.stopped}` : ""}`;
+  const unrecorded = r.unrecorded > 0 ? `, ${r.unrecorded} missing from the recording and cut by the table (taken for calls an older recorder never wrote)` : "";
+  return `Replay: ${r.answered} calls answered from the recording, ${r.cut} cut by the table as in the recorded run${unrecorded}, ${r.unused} recorded calls not asked for${r.stopped ? `; stopped: ${r.stopped}` : ""}`;
 }
 
 /**
  * Plays a recording back (CON-46): each call is answered by the recorded call with the same body, so
- * calls the table makes side by side may come in another order than they were recorded. A call that was
- * aborted in the recorded run, or that the recording lacks while recorded calls remain unused (a
- * recorder before table #637's fixes kept no aborted call), streams what it streamed then and waits for
- * the table to cut it, as the table did then; if nothing cuts it within `holdMs`, the run went another
- * way and the replay stops it. A call past the recording's end stops the run too: `onStop` gets why.
+ * calls the table makes side by side may come in another order than they were recorded. A call the
+ * recorded run aborted streams what it streamed then and waits until the table cuts it again. A
+ * recorder before table #637's fixes wrote no aborted call and left a gap in the numbers instead; as
+ * many calls as there are gaps may match nothing and are held the same way. Any other call that matches
+ * nothing means the run went another way, and a call past the recording's end means it went on longer:
+ * either stops the run, and `onStop` gets why.
  */
 export class ReplayTransport implements ResponsesTransport {
   private readonly byKey = new Map<string, RecordedCall[]>();
   private readonly onStop: (why: string) => void;
-  private readonly holdMs: number;
+  /** Gaps in the recording's numbers still to be taken by a call that matches nothing. */
+  private gaps: number;
   private posted = 0;
   private readonly counts: ReplayReport;
 
-  constructor(calls: readonly RecordedCall[], options: { onStop: (why: string) => void; holdMs?: number }) {
+  constructor(calls: readonly RecordedCall[], options: { onStop: (why: string) => void }) {
     for (const call of calls) {
       const key = requestKey(call.body);
       this.byKey.set(key, [...(this.byKey.get(key) ?? []), call]);
     }
     this.onStop = options.onStop;
-    // Above every turn's own limit (a player's long wake, 45 s), so a call the recorded run timed out is cut by the table first.
-    this.holdMs = options.holdMs ?? 60_000;
-    this.counts = { answered: 0, held: 0, unused: calls.length };
+    this.gaps = calls.reduce((last, call) => Math.max(last, call.n), 0) - new Set(calls.map((call) => call.n)).size;
+    this.counts = { answered: 0, cut: 0, unrecorded: 0, unused: calls.length };
   }
 
   report(): ReplayReport {
@@ -152,22 +159,26 @@ export class ReplayTransport implements ResponsesTransport {
     const n = ++this.posted;
     if (this.counts.stopped) return ended({ status: 400, code: "replay_stopped" });
     const recorded = this.byKey.get(requestKey(body))?.shift();
-    if (recorded) this.counts.unused -= 1;
-    if (recorded && !recorded.aborted) {
-      this.counts.answered += 1;
-      return answered(recorded.events, recorded.end, signal);
+    if (recorded) {
+      this.counts.unused -= 1;
+      if (!recorded.aborted) {
+        this.counts.answered += 1;
+        return answered(recorded.events, recorded.end, signal);
+      }
+      this.counts.cut += 1;
+      return held(recorded.events, signal);
     }
-    if (!recorded && this.counts.unused === 0) {
-      this.stop(`call ${n}: the recording ends here`);
-      return ended({ status: 400, code: "recording_ended" });
+    if (this.gaps > 0 && this.counts.unused > 0) {
+      this.gaps -= 1;
+      this.counts.unrecorded += 1;
+      return held([], signal);
     }
-    this.counts.held += 1;
-    return held(recorded?.events ?? [], signal, this.holdMs, () => this.stop(`call ${n} matches no recorded call and nothing cut it in ${this.holdMs / 1000} s: the run went another way`));
+    this.stop(this.counts.unused === 0 ? `call ${n}: the recording ends here` : `call ${n} matches no recorded call: the run went another way`);
+    return ended({ status: 400, code: "replay_stopped" });
   }
 
   private stop(why: string): void {
-    if (this.counts.stopped) return;
-    this.counts.stopped = why;
+    this.counts.stopped ??= why;
     this.onStop(why);
   }
 }
@@ -192,8 +203,8 @@ function answered(events: readonly string[], end: CallEnd, signal: AbortSignal):
   return { events: stream(), done };
 }
 
-/** A call the recorded run cut: what it streamed, then nothing until `signal` aborts it, or `overdue` after `holdMs`. */
-function held(events: readonly string[], signal: AbortSignal, holdMs: number, overdue: () => void): ResponsesCall {
+/** A call the recorded run cut: what it streamed, then nothing until `signal` aborts it. */
+function held(events: readonly string[], signal: AbortSignal): ResponsesCall {
   let finish!: (end: CallEnd) => void;
   const done = new Promise<CallEnd>((resolve) => (finish = resolve));
   async function* stream(): AsyncGenerator<string> {
@@ -202,17 +213,7 @@ function held(events: readonly string[], signal: AbortSignal, holdMs: number, ov
       await Promise.resolve();
       yield event;
     }
-    if (!signal.aborted) {
-      let timer: NodeJS.Timeout | undefined;
-      await new Promise<void>((resolve) => {
-        signal.addEventListener("abort", () => resolve(), { once: true });
-        timer = setTimeout(() => {
-          overdue();
-          resolve();
-        }, holdMs);
-      });
-      clearTimeout(timer);
-    }
+    if (!signal.aborted) await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
     finish({ status: 0, code: "aborted" });
   }
   return { events: stream(), done };

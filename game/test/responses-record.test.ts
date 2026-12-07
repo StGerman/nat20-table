@@ -55,14 +55,14 @@ test("a replay answers each call by its body, in whatever order the calls come, 
   // Past the recording's end, the replay stops the run.
   assert.deepEqual(await drain(replay, { who: "dm", input: [1, 2] }), { events: [], status: 400 });
   assert.deepEqual(stops, ["call 4: the recording ends here"]);
-  assert.deepEqual(replay.report(), { answered: 3, held: 0, unused: 0, stopped: "call 4: the recording ends here" });
+  assert.deepEqual(replay.report(), { answered: 3, cut: 0, unrecorded: 0, unused: 0, stopped: "call 4: the recording ends here" });
 });
 
-test("a call the recorded run cut, or one the recording lacks, waits for the table to cut it again", async () => {
+test("a call the recorded run cut, or one an older recorder never wrote, waits for the table to cut it again", async () => {
   const stops: string[] = [];
-  const replay = new ReplayTransport([call(1, { who: "rook" }, ["half"], { aborted: true, end: { status: 0, code: "aborted" } }), call(2, { who: "dm" }, ["d1"])], {
+  // Call 2 is a gap: an older recorder wrote no aborted call.
+  const replay = new ReplayTransport([call(1, { who: "rook" }, ["half"], { aborted: true, end: { status: 0, code: "aborted" } }), call(3, { who: "dm" }, ["d1"])], {
     onStop: (why) => stops.push(why),
-    holdMs: 20,
   });
   // Recorded as aborted: streams what it streamed, then waits until the table cuts it.
   const cut = new AbortController();
@@ -72,21 +72,21 @@ test("a call the recorded run cut, or one the recording lacks, waits for the tab
     for await (const event of rook.events) if (typeof event === "string") seen.push(event);
   })();
   await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(seen, ["half"]);
   cut.abort();
   await reading;
-  assert.deepEqual(seen, ["half"]);
   assert.deepEqual(await rook.done, { status: 0, code: "aborted" });
-  // Missing from the recording while a recorded call is still unused: an aborted call an older recorder never wrote.
+  // Matches nothing, and the recording has one gap: held the same way.
   const lost = new AbortController();
   const missing = replay.post({ who: "pip" }, lost.signal);
   lost.abort();
   for await (const _ of missing.events) void _;
   assert.deepEqual(stops, []);
-  // Nothing cuts it: the run went another way, and the replay stops it.
-  await drain(replay, { who: "nobody" });
-  assert.deepEqual(stops, ["call 3 matches no recorded call and nothing cut it in 0.02 s: the run went another way"]);
+  // No gap left: the run went another way, and the replay stops it at once.
+  assert.deepEqual(await drain(replay, { who: "nobody" }), { events: [], status: 400 });
+  assert.deepEqual(stops, ["call 3 matches no recorded call: the run went another way"]);
   assert.deepEqual(await drain(replay, { who: "dm" }), { events: [], status: 400 });
-  assert.deepEqual(replay.report(), { answered: 0, held: 3, unused: 1, stopped: stops[0] });
+  assert.deepEqual(replay.report(), { answered: 0, cut: 1, unrecorded: 1, unused: 1, stopped: stops[0] });
 });
 
 /** A transport whose `done` settles before its queued payloads are read, as the relay's can. */
