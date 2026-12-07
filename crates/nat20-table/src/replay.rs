@@ -10,7 +10,7 @@ use nat20_seat_contract::{HostMessage, Language, PlayerIntent, SeatCommand};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::seat::{SeatConfig, SeatHandle};
+use crate::seat::{Asked, SeatConfig, SeatHandle};
 
 /// The pause between events when the request names none.
 pub const DEFAULT_PACE_MS: u64 = 300;
@@ -132,21 +132,25 @@ impl Tape {
 /// quits.
 pub async fn play(seat: SeatHandle, steps: Vec<Step>, pace: Duration) {
     seat.seated().await;
+    let mut asked = None;
     for step in steps {
+        // An ask stays open while the messages after it (suggestions, who the table waits on)
+        // go out; the next event or ask waits for its answer.
+        if matches!(
+            step,
+            Step::Event(_) | Step::Message(HostMessage::Ask { .. })
+        ) && let Some(open) = asked.take()
+            && answered_quit(open).await
+        {
+            return;
+        }
         match step {
             Step::Event(event) => {
                 seat.show(event).await;
                 tokio::time::sleep(pace).await;
             }
             Step::Message(HostMessage::Ask { prompt, .. }) => {
-                let intent = seat.ask(prompt).await;
-                if intent
-                    == (PlayerIntent::Command {
-                        name: SeatCommand::Quit,
-                    })
-                {
-                    break;
-                }
+                asked = Some(seat.ask_open(prompt).await);
             }
             Step::Message(HostMessage::Busy { on }) => seat.busy(on).await,
             Step::Message(HostMessage::Preview { text }) => seat.preview(text).await,
@@ -156,7 +160,19 @@ pub async fn play(seat: SeatHandle, steps: Vec<Step>, pace: Duration) {
             Step::Message(_) => {}
         }
     }
+    if let Some(open) = asked
+        && answered_quit(open).await
+    {
+        return;
+    }
     seat.busy(None).await;
+}
+
+async fn answered_quit(asked: Asked) -> bool {
+    asked.wait().await
+        == PlayerIntent::Command {
+            name: SeatCommand::Quit,
+        }
 }
 
 #[cfg(test)]
@@ -187,6 +203,56 @@ mod tests {
         .unwrap();
         assert_eq!(tape.config.handle, "bren");
         assert_eq!(tape.title(), "seat-wire");
+    }
+
+    /// The next message the window gets that is not `hello`, or nothing within 200 ms.
+    async fn next(rx: &mut tokio::sync::mpsc::Receiver<crate::seat::Outgoing>) -> Option<Value> {
+        loop {
+            let got = tokio::time::timeout(Duration::from_millis(200), rx.recv())
+                .await
+                .ok()??;
+            let crate::seat::Outgoing::Text(text) = got else {
+                return None;
+            };
+            let value: Value = serde_json::from_str(&text).unwrap();
+            if value["type"] != "hello" {
+                return Some(value);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn what_follows_an_ask_goes_out_before_its_answer_and_the_next_event_after() {
+        let tape = Tape::parse(
+            concat!(
+                r#"{"seq":1,"seat":"bren","event":{"kind":"narration","text":"one"}}"#,
+                "\n",
+                r#"{"seat":"bren","message":{"type":"ask","id":"a1","prompt":{"kind":"free"}}}"#,
+                "\n",
+                r#"{"seat":"bren","message":{"type":"suggest","state":"rows","rows":["Go"]}}"#,
+                "\n",
+                r#"{"seq":2,"seat":"bren","event":{"kind":"narration","text":"two"}}"#,
+            ),
+            "t",
+        )
+        .unwrap();
+        assert_eq!(tape.steps.len(), 4, "{:?}", tape.steps);
+        let stop = tokio_util::sync::CancellationToken::new();
+        let seat = SeatHandle::spawn(tape.config, stop.clone());
+        let (out, mut rx) = tokio::sync::mpsc::channel(crate::seat::OUTBOX);
+        seat.connect(1, out).await;
+        tokio::spawn(play(seat.clone(), tape.steps, Duration::ZERO));
+        assert_eq!(next(&mut rx).await.unwrap()["type"], "event");
+        assert_eq!(next(&mut rx).await.unwrap()["type"], "ask");
+        assert_eq!(next(&mut rx).await.unwrap()["type"], "suggest");
+        assert_eq!(next(&mut rx).await, None, "event 2 waits for the answer");
+        seat.frame(
+            1,
+            r#"{"type":"intent","id":"a1","intent":{"kind":"text","text":"go"}}"#.into(),
+        )
+        .await;
+        assert_eq!(next(&mut rx).await.unwrap()["event"]["text"], "two");
+        stop.cancel();
     }
 
     #[test]

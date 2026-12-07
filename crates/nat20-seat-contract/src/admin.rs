@@ -15,6 +15,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::seat::Language;
+
 /// Asks the server for a new table.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -34,6 +36,9 @@ pub enum TableSource {
         /// The pause between events, in milliseconds; 300 when absent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pace_ms: Option<u64>,
+        /// The language the window is told the run is in; the tape's own when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<Language>,
     },
 }
 

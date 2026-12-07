@@ -8,7 +8,8 @@ use std::{net::IpAddr, path::PathBuf, process::ExitCode};
 
 use clap::{Parser, Subcommand};
 use nat20_seat_contract::{
-    AdminError, NewTable, ServerFile, TableInfo, TableList, TableOpened, TableSource, TableStopped,
+    AdminError, Language, NewTable, ServerFile, TableInfo, TableList, TableOpened, TableSource,
+    TableStopped,
 };
 use nat20_table::{home, link, qr, server, token};
 use reqwest::{Client, Method, StatusCode};
@@ -39,9 +40,9 @@ enum Command {
     New {
         /// The adventure (a live game comes with CON-54; today only `--replay` plays).
         adventure: Option<String>,
-        /// The run's language.
-        #[arg(long, default_value = "en")]
-        lang: String,
+        /// The run's language, `en` or `ru`; a replay keeps its tape's when left out.
+        #[arg(long, value_parser = parse_language)]
+        lang: Option<Language>,
         /// Play this recorded seat wire to the phone instead, with no model.
         #[arg(long, value_name = "SEAT-WIRE.JSONL")]
         replay: Option<PathBuf>,
@@ -70,11 +71,11 @@ async fn main() -> ExitCode {
         Command::Serve { port, local, host } => serve(port, local, host).await,
         Command::New {
             adventure,
-            lang: _,
+            lang,
             replay,
             pace,
         } => match replay {
-            Some(tape) => new_replay(tape, pace).await,
+            Some(tape) => new_replay(tape, pace, lang).await,
             None => Err(format!(
                 "A live game{} is not in the Rust table yet (CON-54). Play a recorded one with `nat20 new --replay <seat-wire.jsonl>`.",
                 adventure.map(|a| format!(" of {a}")).unwrap_or_default()
@@ -161,7 +162,19 @@ async fn serve(port: u16, local: bool, host: Option<String>) -> Result<(), Strin
     Ok(())
 }
 
-async fn new_replay(tape: PathBuf, pace_ms: Option<u64>) -> Result<(), String> {
+fn parse_language(word: &str) -> Result<Language, String> {
+    match word {
+        "en" => Ok(Language::En),
+        "ru" => Ok(Language::Ru),
+        _ => Err("the language is `en` or `ru`".to_owned()),
+    }
+}
+
+async fn new_replay(
+    tape: PathBuf,
+    pace_ms: Option<u64>,
+    language: Option<Language>,
+) -> Result<(), String> {
     // The server reads the tape where it runs: this machine, so its path is made whole here.
     let tape = std::fs::canonicalize(&tape)
         .map_err(|error| format!("cannot find {}: {error}", tape.display()))?;
@@ -169,6 +182,7 @@ async fn new_replay(tape: PathBuf, pace_ms: Option<u64>) -> Result<(), String> {
         source: TableSource::Replay {
             tape: tape.to_string_lossy().into_owned(),
             pace_ms,
+            language,
         },
     })
     .expect("requests serialize");
