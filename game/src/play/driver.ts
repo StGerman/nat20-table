@@ -179,7 +179,8 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
             return recordTo;
           })
       : transport;
-  // `--replay-calls` (CON-46): the recorded answers instead of a model. The replay stops the table when the run goes another way.
+  // `--replay-calls` (CON-46): the recorded answers instead of a model. The replay stops the table when the run goes another way
+  // (the table exists only below: a stop before it is read from the report once it does).
   let stopReplay: (why: string) => void = () => undefined;
   let replay: ReplayTransport | undefined;
   const open = (() => {
@@ -195,7 +196,8 @@ export async function playRun(play: PlayCommand, args: string[]): Promise<void> 
       const other = used.filter((flag) => !responsesModel(flags[flag]));
       if (other.length > 0) throw new Error(`The table posts to /v1/responses: ${other.map((flag) => `--${flag} ${flags[flag]}`).join(", ")} is not a ChatGPT model.`);
       if (relay && !party.human) throw new Error("--seat-lan seats the phone: the party needs a human.");
-      if (flags["replay-calls"] && used.length > 0) {
+      if (flags["replay-calls"]) {
+        if (used.length === 0) throw new Error("--replay-calls answers model calls: this run makes none (a scripted DM and scripted players).");
         const played = new ReplayTransport(readRecording(flags["replay-calls"]), { onStop: (why) => stopReplay(why) });
         replay = played;
         return sessionOpener(recorded(() => played));
@@ -453,6 +455,8 @@ Ctrl+C here stops the run after the decision in flight.`);
   }
   quit = () => table.end("the human quit", "operator");
   stopReplay = (why) => table.end(`the replay stopped: ${why}`, "crash");
+  const early = replay?.report().stopped;
+  if (early) stopReplay(early);
   // Without a keyboard seat, Ctrl+C stops the run between decisions; a second one exits at once.
   const interrupted = () => {
     if (table.ended) process.exit(130);
