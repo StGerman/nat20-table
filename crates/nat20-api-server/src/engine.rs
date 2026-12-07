@@ -5,7 +5,7 @@
 //! generator and one seed. Each [`Engine`] therefore owns a [`Server`] on a thread of its own and
 //! takes typed requests on a channel; the caller gets the typed response back on a one-shot reply
 //! channel. Nothing crosses as JSON on this hop. A panic inside the engine is caught at this
-//! boundary and answered as an `internal` error; that engine then answers every later request the
+//! boundary and answered as an `internal` error (a panic midway may already have changed the game); that engine then answers every later request the
 //! same way, since its state can no longer be trusted, and the other games go on.
 
 use std::{
@@ -74,16 +74,22 @@ impl Engine {
 /// The engine thread's loop: one request at a time, in the order they came.
 fn serve(mut server: Server, inbox: mpsc::Receiver<Job>) {
     let mut broken = false;
+    // What the last good response said of the log and the turn, so an error answer keeps them.
+    let mut last = (0, Awaiting::Idle);
     for Job { request, reply } in inbox {
         let id = request.id.clone();
         let response = if broken {
             internal(
                 id,
                 "The engine stopped after an earlier bug; start a new game.",
+                &last,
             )
         } else {
             match panic::catch_unwind(AssertUnwindSafe(|| server.handle(request))) {
-                Ok(response) => response,
+                Ok(response) => {
+                    last = (response.log_head, response.awaiting.clone());
+                    response
+                }
                 Err(payload) => {
                     broken = true;
                     let what = payload
@@ -92,7 +98,7 @@ fn serve(mut server: Server, inbox: mpsc::Receiver<Job>) {
                         .or_else(|| payload.downcast_ref::<String>().cloned())
                         .unwrap_or_else(|| "no message".to_owned());
                     eprintln!("nat20 engine: panic answered as internal: {what}");
-                    internal(id, "The engine hit a bug; the request did nothing.")
+                    internal(id, "The engine hit a bug.", &last)
                 }
             }
         };
@@ -101,8 +107,9 @@ fn serve(mut server: Server, inbox: mpsc::Receiver<Job>) {
     }
 }
 
-/// An `internal` error with no events, for a request the engine could not answer.
-fn internal(id: String, message: &str) -> Response {
+/// An `internal` error with no events, for a request the engine could not answer; `last` is the
+/// log head and the awaiting of the last good response.
+fn internal(id: String, message: &str, last: &(u64, Awaiting)) -> Response {
     Response {
         v: V1::CURRENT,
         id: Some(id),
@@ -110,7 +117,7 @@ fn internal(id: String, message: &str) -> Response {
         result: None,
         error: Some(errors::error(ErrorCode::Internal, message)),
         events: Vec::new(),
-        awaiting: Awaiting::Idle,
-        log_head: 0,
+        awaiting: last.1.clone(),
+        log_head: last.0,
     }
 }
