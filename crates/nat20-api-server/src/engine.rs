@@ -74,7 +74,8 @@ impl Engine {
 /// The engine thread's loop: one request at a time, in the order they came.
 fn serve(mut server: Server, inbox: mpsc::Receiver<Job>) {
     let mut broken = false;
-    // What the last good response said of the log and the turn, so an error answer keeps them.
+    // The log head and the turn after the last request that ran, so an error answer keeps them.
+    // Read from the server, not from the response: a replayed request id answers a stored one.
     let mut last = (0, Awaiting::Idle);
     for Job { request, reply } in inbox {
         let id = request.id.clone();
@@ -87,7 +88,7 @@ fn serve(mut server: Server, inbox: mpsc::Receiver<Job>) {
         } else {
             match panic::catch_unwind(AssertUnwindSafe(|| server.handle(request))) {
                 Ok(response) => {
-                    last = (response.log_head, response.awaiting.clone());
+                    last = server.head();
                     response
                 }
                 Err(payload) => {
@@ -108,7 +109,7 @@ fn serve(mut server: Server, inbox: mpsc::Receiver<Job>) {
 }
 
 /// An `internal` error with no events, for a request the engine could not answer; `last` is the
-/// log head and the awaiting of the last good response.
+/// log head and the awaiting after the last request that ran.
 fn internal(id: String, message: &str, last: &(u64, Awaiting)) -> Response {
     Response {
         v: V1::CURRENT,
