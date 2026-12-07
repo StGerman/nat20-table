@@ -56,6 +56,11 @@ impl Tape {
             .trim_end_matches(".jsonl")
             .trim_end_matches(".tape")
             .to_owned();
+        // A run folder's `seat-wire.jsonl` has no `hello`: its folder is the run's id.
+        let name = match path.parent().and_then(Path::file_name) {
+            Some(folder) if name == "seat-wire" => folder.to_string_lossy().into_owned(),
+            _ => name,
+        };
         Tape::parse(&text, &name)
     }
 
@@ -253,6 +258,21 @@ mod tests {
         .await;
         assert_eq!(next(&mut rx).await.unwrap()["event"]["text"], "two");
         stop.cancel();
+    }
+
+    #[test]
+    fn a_run_folders_seat_wire_is_named_by_its_folder() {
+        let dir = std::env::temp_dir().join(format!("full-2026-12-06-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("seat-wire.jsonl");
+        std::fs::write(
+            &path,
+            r#"{"seq":1,"seat":"bren","event":{"kind":"narration","text":"x"}}"#,
+        )
+        .unwrap();
+        let tape = Tape::read(&path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(tape.config.run, dir.file_name().unwrap().to_str().unwrap());
     }
 
     #[test]

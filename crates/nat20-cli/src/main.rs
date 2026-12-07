@@ -40,7 +40,8 @@ enum Command {
     New {
         /// The adventure (a live game comes with CON-54; today only `--replay` plays).
         adventure: Option<String>,
-        /// The run's language, `en` or `ru`; a replay keeps its tape's when left out.
+        /// The run's language, `en` or `ru`. Left out, a replay keeps its tape's `hello`; a run folder's
+        /// `seat-wire.jsonl` has none and plays in `en`.
         #[arg(long, value_parser = parse_language)]
         lang: Option<Language>,
         /// Play this recorded seat wire to the phone instead, with no model.

@@ -61,7 +61,10 @@ type Socket =
 
 async fn admin(port: u16, call: &Value) -> (u16, Value) {
     let method: reqwest::Method = call["method"].as_str().unwrap().parse().unwrap();
-    let mut request = reqwest::Client::new()
+    let mut request = reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .unwrap()
         .request(
             method,
             format!("http://127.0.0.1:{port}{}", call["path"].as_str().unwrap()),
