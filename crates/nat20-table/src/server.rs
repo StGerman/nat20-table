@@ -248,25 +248,42 @@ fn open_socket(
 /// Carries one socket: frames in to the actor, what the actor writes out to the socket. Once the
 /// actor closed the socket (a window replaced, a relay refused), a peer that never answers the
 /// close (a sleeping laptop, a locked phone) is cut after a second.
+/// How long one socket write may wait before its window counts as gone.
+const WRITE_DEADLINE: Duration = Duration::from_secs(10);
+
 async fn pump(socket: WebSocket, door: Door, conn: u64, stop: CancellationToken) {
     let (mut sink, mut stream) = socket.split();
     let (out, mut outbox) = mpsc::channel::<Outgoing>(seat::OUTBOX);
     door.connect(conn, out).await;
     let mut writer = tokio::spawn(async move {
         while let Some(item) = outbox.recv().await {
-            let message = match item {
-                Outgoing::Text(text) => Message::Text(text.into()),
-                Outgoing::Close(code, reason) => Message::Close(Some(CloseFrame {
-                    code,
-                    reason: reason.into(),
-                })),
+            let (texts, close) = match item {
+                Outgoing::Text(text) => (vec![text], None),
+                Outgoing::Batch(texts) => (texts, None),
+                Outgoing::Close(code, reason) => (Vec::new(), Some((code, reason))),
             };
-            let closing = matches!(message, Message::Close(_));
-            if sink.send(message).await.is_err() || closing {
+            let messages = texts
+                .into_iter()
+                .map(|text| Message::Text(text.into()))
+                .chain(close.map(|(code, reason)| {
+                    Message::Close(Some(CloseFrame {
+                        code,
+                        reason: reason.into(),
+                    }))
+                }));
+            for message in messages {
+                // A window that takes nothing for WRITE_DEADLINE is gone (a locked phone with a
+                // full socket buffer); it comes back with `resume`.
+                match tokio::time::timeout(WRITE_DEADLINE, sink.send(message)).await {
+                    Ok(Ok(())) => {}
+                    _ => return,
+                }
+            }
+            if close.is_some() {
                 break;
             }
         }
-        let _ = sink.close().await;
+        let _ = tokio::time::timeout(WRITE_DEADLINE, sink.close()).await;
     });
     let mut written = false;
     loop {

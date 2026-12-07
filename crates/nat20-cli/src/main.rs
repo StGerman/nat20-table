@@ -4,7 +4,7 @@
 //! `~/.nat20/server.json` and ask its `/admin` routes on `127.0.0.1`. The server builds each
 //! table's link; `new` and `qr` print it and its QR code as the server returned it.
 
-use std::{net::IpAddr, path::PathBuf, process::ExitCode};
+use std::{net::IpAddr, path::PathBuf, process::ExitCode, time::Duration};
 
 use clap::{Parser, Subcommand};
 use nat20_seat_contract::{
@@ -253,7 +253,14 @@ async fn request<T: DeserializeOwned>(
     body: Option<serde_json::Value>,
 ) -> Result<T, String> {
     let url = format!("http://127.0.0.1:{}{path}", file.port);
-    let mut call = Client::new().request(method, url).bearer_auth(&file.token);
+    let mut call = Client::builder()
+        // A stale server file may name a port something else holds; never wait on it forever.
+        .timeout(Duration::from_secs(10))
+        .no_proxy()
+        .build()
+        .map_err(|error| error.to_string())?
+        .request(method, url)
+        .bearer_auth(&file.token);
     if let Some(body) = body {
         call = call.json(&body);
     }
