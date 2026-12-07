@@ -52,6 +52,9 @@ pub type Outbox = mpsc::Sender<Outgoing>;
 pub enum Outgoing {
     /// One message, as JSON text.
     Text(String),
+    /// Several messages in order, taking one place in the outbox: a resume, however long the
+    /// game's log.
+    Batch(Vec<String>),
     /// Close the socket with this code and reason.
     Close(u16, &'static str),
 }
@@ -343,9 +346,8 @@ impl Seat {
         };
         match message {
             PageMessage::Resume { seq } => {
-                for message in self.log.resume(seq) {
-                    self.send(&message);
-                }
+                let texts = self.log.resume(seq).iter().map(to_text).collect();
+                self.put(Outgoing::Batch(texts));
             }
             PageMessage::Intent { id, intent } => match self.open.take() {
                 Some(open) if open.id == id => {
@@ -384,14 +386,21 @@ impl Seat {
     }
 
     fn send(&mut self, message: &HostMessage) {
-        if let Some((_, out)) = &self.client {
-            let text = serde_json::to_string(message).expect("seat messages serialize");
-            if out.try_send(Outgoing::Text(text)).is_err() {
-                // Too slow, or gone: the window is dropped and comes back with `resume`.
-                self.client = None;
-            }
+        self.put(Outgoing::Text(to_text(message)));
+    }
+
+    fn put(&mut self, item: Outgoing) {
+        if let Some((_, out)) = &self.client
+            && out.try_send(item).is_err()
+        {
+            // Too slow, or gone: the window is dropped and comes back with `resume`.
+            self.client = None;
         }
     }
+}
+
+fn to_text(message: &HostMessage) -> String {
+    serde_json::to_string(message).expect("seat messages serialize")
 }
 
 /// The checks a schema does not make: a text of 1 to 2000 characters, numbers from 1.
@@ -527,6 +536,40 @@ mod tests {
             id: id.into(),
             prompt: json!({"kind": "free"}),
         }
+    }
+
+    #[tokio::test]
+    async fn a_resume_longer_than_the_outbox_keeps_the_window() {
+        let stop = CancellationToken::new();
+        let seat = SeatHandle::spawn(
+            SeatConfig {
+                run: "r".into(),
+                language: Language::En,
+                handle: "bren".into(),
+                title: String::new(),
+                names: None,
+            },
+            stop.clone(),
+        );
+        for n in 0..OUTBOX + 500 {
+            seat.show(json!({"kind": "narration", "text": n.to_string()}))
+                .await;
+        }
+        let (out, mut rx) = mpsc::channel(OUTBOX);
+        seat.connect(1, out).await;
+        seat.frame(1, r#"{"type":"resume","seq":0}"#.into()).await;
+        seat.show(json!({"kind": "narration", "text": "after"}))
+            .await;
+        assert!(matches!(rx.recv().await, Some(Outgoing::Text(_))), "hello");
+        let Some(Outgoing::Batch(texts)) = rx.recv().await else {
+            panic!("the resume comes as one batch");
+        };
+        assert_eq!(texts.len(), OUTBOX + 500);
+        let Some(Outgoing::Text(after)) = rx.recv().await else {
+            panic!("the window is still seated");
+        };
+        assert!(after.contains("after"));
+        stop.cancel();
     }
 
     #[test]
