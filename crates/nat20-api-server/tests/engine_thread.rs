@@ -65,3 +65,18 @@ fn a_repeated_request_id_runs_once() {
     let again = engine.call(request).unwrap();
     assert_eq!(first, again);
 }
+
+#[test]
+fn a_replayed_request_leaves_the_head_where_the_game_is() {
+    // Copilot on table #642: the head an error answer keeps comes from the server, so a replayed
+    // id (which answers a stored, older response) cannot move it back.
+    let mut server = nat20_api_server::Server::new();
+    let steps = fixture("duel");
+    for (request, _) in steps.iter().take(3) {
+        server.handle(request.clone());
+    }
+    let now = server.head();
+    let replayed = server.handle(steps[0].0.clone());
+    assert!(replayed.log_head < now.0);
+    assert_eq!(server.head(), now);
+}

@@ -362,6 +362,12 @@ impl Server {
         }
     }
 
+    /// The session log's length and who the engine waits on, as they stand now.
+    pub fn head(&mut self) -> (u64, Awaiting) {
+        let log_head = self.session.as_ref().map_or(0, |s| s.log_head());
+        (log_head, self.awaiting())
+    }
+
     fn awaiting(&mut self) -> Awaiting {
         match self.session.as_mut() {
             Some(session) => session.awaiting(),
