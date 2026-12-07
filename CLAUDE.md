@@ -102,6 +102,8 @@ Run `check:contract`, the cargo checks above (fmt, clippy, test, doc, deny) and 
 | Path | What | Edit by hand? |
 |---|---|---|
 | `crates/nat20-api-contract/` | Engine API contract: wire types only (serde + schemars). **Source of truth for the wire** | Yes, under Rule 1 |
+| `crates/nat20-seat-contract/` | The table server's wires: seat, relay, `/admin` (CON-49). Wire types only, under `contract-pure`; fixtures in `contract/seat/` | Yes, under Rule 1 |
+| `crates/nat20-table/`, `crates/nat20-cli/` | The Rust table: the server of many tables by id, its actors, the link and QR; the `nat20` command line (design `rust-table-design.md` §5.3, §5.4) | Yes |
 | `crates/nat20-ledger/` | Ledger for the living world: holders, entries, journal, trial balance against the owners' numbers. serde only, never the world (CI job `world-pure`, decision 0057) | Yes |
 | `contract/protocol.md` | What a schema can't say: ordering, idempotency, lifecycle, the visibility table | Yes |
 | `contract/fixtures/*.jsonl` | Seeded conformance transcripts: request line → exact response line | Yes |

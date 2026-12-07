@@ -12,6 +12,8 @@ publish = false
 [workspace.dependencies]
 nat20-api-contract = { path = "crates/nat20-api-contract" }
 nat20-ledger = { path = "crates/nat20-ledger" }
+nat20-seat-contract = { path = "crates/nat20-seat-contract" }
+nat20-table = { path = "crates/nat20-table" }
 nat20-world = { path = "crates/nat20-world" }
 # Pinned by rev. Bump only in its own PR with the full suite green (CLAUDE.md Rule 5).
 # c17c4bd = fork `demo` after core #14 to #20: Second Wind's and Rage's one use back on a
@@ -49,6 +51,15 @@ nat20_core = { git = "https://github.com/StGerman/nat20", rev = "a17ac1fd3a32810
 schemars = "1.2.1"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
+# The table server and the command line (CON-49, design rust-table-design §5.3, §5.4).
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
+clap = { version = "4.6.10", features = ["derive"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+getrandom = "0.3.4"
+qrcode = { version = "0.15.0", default-features = false }
+reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
+tokio = { version = "1.53.3", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-util = "0.7.20"
 
 # Dependencies (nat20_core included) build at opt-level 1, not 3: a cold `cargo test --no-run`
 # drops from 243 s to 176 s on 4 cores while the test suite stays at about 8 s. opt-level 0 builds
