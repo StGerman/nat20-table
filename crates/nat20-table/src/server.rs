@@ -24,7 +24,7 @@ use std::{
 use axum::{
     Json, Router,
     extract::{
-        ConnectInfo, Path as UrlPath, Query, State,
+        ConnectInfo, DefaultBodyLimit, Path as UrlPath, Query, State,
         ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
     },
     http::{HeaderMap, StatusCode, header},
@@ -47,6 +47,9 @@ use crate::{
     seat::{self, Outgoing, SeatHandle},
     token,
 };
+
+/// The largest `/admin` body.
+const ADMIN_BODY: usize = 16 * 1024;
 
 /// How the server is started.
 #[derive(Debug, Clone)]
@@ -108,9 +111,10 @@ impl Registry {
     }
 }
 
-/// `t7` → 7.
+/// `t7` → 7; only the id as the server spells it (`t07`, `t+7` are no table).
 fn number(id: &str) -> Option<u64> {
-    id.strip_prefix('t')?.parse().ok()
+    let n = id.strip_prefix('t')?.parse().ok()?;
+    (format!("t{n}") == id).then_some(n)
 }
 
 /// Starts the server.
@@ -130,6 +134,8 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
         .route("/table/{id}/relay", get(relay_socket))
         .route("/admin/tables", get(list_tables).post(new_table))
         .route("/admin/tables/{id}", get(show_table).delete(stop_table))
+        // An admin body is a few hundred bytes; read before its token is checked, it stays small.
+        .layer(DefaultBodyLimit::max(ADMIN_BODY))
         .with_state(shared);
     let shutdown = stop.clone();
     let done = tokio::spawn(async move {
@@ -239,12 +245,14 @@ fn open_socket(
         .on_upgrade(move |socket| pump(socket, door, conn, stop))
 }
 
-/// Carries one socket: frames in to the actor, what the actor writes out to the socket.
+/// Carries one socket: frames in to the actor, what the actor writes out to the socket. Once the
+/// actor closed the socket (a window replaced, a relay refused), a peer that never answers the
+/// close (a sleeping laptop, a locked phone) is cut after a second.
 async fn pump(socket: WebSocket, door: Door, conn: u64, stop: CancellationToken) {
     let (mut sink, mut stream) = socket.split();
     let (out, mut outbox) = mpsc::unbounded_channel::<Outgoing>();
     door.connect(conn, out).await;
-    let writer = tokio::spawn(async move {
+    let mut writer = tokio::spawn(async move {
         while let Some(item) = outbox.recv().await {
             let message = match item {
                 Outgoing::Text(text) => Message::Text(text.into()),
@@ -260,9 +268,15 @@ async fn pump(socket: WebSocket, door: Door, conn: u64, stop: CancellationToken)
         }
         let _ = sink.close().await;
     });
+    let mut written = false;
     loop {
         let frame = tokio::select! {
             () = stop.cancelled() => break,
+            _ = &mut writer, if !written => {
+                written = true;
+                continue;
+            }
+            () = tokio::time::sleep(Duration::from_secs(1)), if written => break,
             frame = stream.next() => frame,
         };
         match frame {
@@ -273,8 +287,13 @@ async fn pump(socket: WebSocket, door: Door, conn: u64, stop: CancellationToken)
         }
     }
     door.gone(conn).await;
-    // A peer that never answers a close is cut after a moment.
-    let _ = tokio::time::timeout(Duration::from_secs(1), writer).await;
+    if !written
+        && tokio::time::timeout(Duration::from_secs(1), &mut writer)
+            .await
+            .is_err()
+    {
+        writer.abort();
+    }
 }
 
 // --- /admin ---------------------------------------------------------------------------------

@@ -99,7 +99,7 @@ impl RelayHandle {
         let (state_tx, state) = watch::channel(RelayState::Idle);
         tokio::spawn(
             Hub {
-                tx: tx.clone(),
+                tx: tx.downgrade(),
                 state: state_tx,
                 relay: None,
                 welcomed: BTreeMap::new(),
@@ -153,7 +153,8 @@ struct Open {
 }
 
 struct Hub {
-    tx: mpsc::Sender<RelayMsg>,
+    /// For the hello timers; weak, so the hub still ends when every handle is dropped.
+    tx: mpsc::WeakSender<RelayMsg>,
     state: watch::Sender<RelayState>,
     /// The device that said a good `hello`.
     relay: Option<(u64, mpsc::UnboundedSender<Outgoing>)>,
@@ -206,7 +207,9 @@ impl Hub {
                 let tx = self.tx.clone();
                 tokio::spawn(async move {
                     tokio::time::sleep(HELLO).await;
-                    let _ = tx.send(RelayMsg::HelloLate { conn }).await;
+                    if let Some(tx) = tx.upgrade() {
+                        let _ = tx.send(RelayMsg::HelloLate { conn }).await;
+                    }
                 });
             }
             RelayMsg::HelloLate { conn } => {
@@ -265,7 +268,9 @@ impl Hub {
     }
 
     fn received(&mut self, conn: u64, text: &str) {
-        let message = serde_json::from_str::<DeviceMessage>(text).ok();
+        let message = serde_json::from_str::<DeviceMessage>(text)
+            .ok()
+            .filter(well_formed);
         let current = self.relay.as_ref().is_some_and(|(c, _)| *c == conn);
         if let Some(out) = self.welcomed.remove(&conn) {
             // The first message of a socket must be a good `hello`.
@@ -369,6 +374,31 @@ impl Hub {
         if let Some((_, out)) = &self.relay {
             let text = serde_json::to_string(message).expect("relay messages serialize");
             let _ = out.send(Outgoing::Text(text));
+        }
+    }
+}
+
+/// The bounds the TS wire's schema sets that serde does not: a call id `c` and 1 to 9 digits, a
+/// payload of at most 4,000,000 characters, a status up to 599, an error code up to 200.
+fn well_formed(message: &DeviceMessage) -> bool {
+    let call_id = |id: &str| {
+        id.strip_prefix('c')
+            .is_some_and(|n| (1..=9).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
+    };
+    match message {
+        DeviceMessage::Hello { hash, .. } => {
+            hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        }
+        DeviceMessage::SignedOut {} => true,
+        DeviceMessage::Event { id, data } => {
+            call_id(id) && data.encode_utf16().count() <= 4_000_000
+        }
+        DeviceMessage::Done { id, status, code } => {
+            call_id(id)
+                && *status <= 599
+                && code
+                    .as_ref()
+                    .is_none_or(|c| c.encode_utf16().count() <= 200)
         }
     }
 }
