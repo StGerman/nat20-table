@@ -1,9 +1,10 @@
 // CON-46: a run's model calls are recorded and served back with no model (decision 0118, design §7.2).
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { readRecording, RecordingTransport, ReplayTransport, requestKey, type RecordedCall } from "../src/agents/responses/record.ts";
 import { FakeTransport, RESTART, type ResponsesTransport } from "../src/agents/responses/transport.ts";
 
@@ -29,6 +30,8 @@ test("every call is recorded with its body and its last attempt", async () => {
 
     const calls = readRecording(file);
     assert.equal(calls.length, 2);
+    writeFileSync(`${file}.gz`, gzipSync(readFileSync(file)));
+    assert.deepEqual(readRecording(`${file}.gz`), calls);
     assert.deepEqual(calls[0], { n: 1, body: { model: "gpt-6.1-terra", input: [{ role: "user", content: "Где мельник?" }] }, events: ["b1", "b2"], restarts: 1, end: { status: 200 } });
     assert.deepEqual(calls[1]!.end, { status: 429, code: "usage_limit_reached" });
   } finally {
