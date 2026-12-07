@@ -220,6 +220,9 @@ struct Seat {
     config: SeatConfig,
     log: SeatLog,
     client: Option<(u64, Outbox)>,
+    /// The window at the seat already resumed: one resume per connection, so a window that
+    /// repeats it cannot queue the log again and again.
+    resumed: bool,
     ever_seated: bool,
     waiting_for_seat: Vec<oneshot::Sender<()>>,
     open: Option<OpenAsk>,
@@ -233,6 +236,7 @@ impl Seat {
             config,
             log: SeatLog::default(),
             client: None,
+            resumed: false,
             ever_seated: false,
             waiting_for_seat: Vec::new(),
             open: None,
@@ -317,6 +321,7 @@ impl Seat {
             let _ = before.try_send(Outgoing::Close(CLOSE_REPLACED, "replaced"));
         }
         self.client = Some((conn, out));
+        self.resumed = false;
         self.ever_seated = true;
         for waiting in self.waiting_for_seat.drain(..) {
             let _ = waiting.send(());
@@ -345,7 +350,11 @@ impl Seat {
             return self.refuse("not a seat-wire message");
         };
         match message {
+            PageMessage::Resume { .. } if self.resumed => {
+                self.refuse("one resume per connection");
+            }
             PageMessage::Resume { seq } => {
+                self.resumed = true;
                 let texts = self.log.resume(seq).iter().map(to_text).collect();
                 self.put(Outgoing::Batch(texts));
             }
@@ -569,6 +578,12 @@ mod tests {
             panic!("the window is still seated");
         };
         assert!(after.contains("after"));
+        // A second resume on the same connection queues nothing but its refusal.
+        seat.frame(1, r#"{"type":"resume","seq":0}"#.into()).await;
+        let Some(Outgoing::Text(refused)) = rx.recv().await else {
+            panic!("the second resume is refused");
+        };
+        assert!(refused.contains("one resume per connection"), "{refused}");
         stop.cancel();
     }
 
