@@ -22,7 +22,7 @@ use crate::wire;
 /// The largest frame a window may send: a bigger one drops the window, not the table.
 pub const MAX_FRAME: usize = 64 * 1024;
 
-/// The longest text intent, in characters.
+/// The longest text intent, in UTF-16 units.
 const MAX_TEXT: usize = 2000;
 
 /// What the seat says in `hello` about its run.
@@ -375,7 +375,8 @@ fn well_formed(message: &PageMessage) -> bool {
     };
     match intent {
         PlayerIntent::Text { text, suggestion } => {
-            (1..=MAX_TEXT).contains(&text.chars().count())
+            // Counted as the TS wire counts: UTF-16 units.
+            (1..=MAX_TEXT).contains(&text.encode_utf16().count())
                 && suggestion.as_ref().is_none_or(|s| s.n >= 1)
         }
         PlayerIntent::Option { number } => *number >= 1,
@@ -398,8 +399,8 @@ pub struct SeatLog {
     entries: Vec<Entry>,
     events: u64,
     open: Option<HostMessage>,
-    busy: Option<Option<String>>,
-    preview: Option<Option<String>>,
+    busy: Option<String>,
+    preview: Option<String>,
     answering: bool,
     suggest: Option<HostMessage>,
 }
@@ -429,8 +430,8 @@ impl SeatLog {
                 self.place(message);
             }
             HostMessage::Unnarrated {} => self.place(message),
-            HostMessage::Busy { on } => self.busy = Some(on.clone()),
-            HostMessage::Preview { text } => self.preview = Some(text.clone()),
+            HostMessage::Busy { on } => self.busy.clone_from(on),
+            HostMessage::Preview { text } => self.preview.clone_from(text),
             HostMessage::Answering { on } => self.answering = *on,
             HostMessage::Suggest { .. } => self.suggest = Some(message.clone()),
             _ => {}
@@ -469,13 +470,13 @@ impl SeatLog {
         {
             out.push(open.clone());
         }
-        // A busy or preview line cleared since is sent as cleared; one never set is not sent.
-        if let Some(Some(on)) = &self.busy {
+        // A busy or preview line that stands is sent again; a cleared one is not sent.
+        if let Some(on) = &self.busy {
             out.push(HostMessage::Busy {
                 on: Some(on.clone()),
             });
         }
-        if let Some(Some(text)) = &self.preview {
+        if let Some(text) = &self.preview {
             out.push(HostMessage::Preview {
                 text: Some(text.clone()),
             });
