@@ -92,6 +92,23 @@ test("a call the recorded run cut, or one an older recorder never wrote, waits f
   assert.deepEqual(replay.report(), { answered: 0, cut: 1, unrecorded: 1, unused: 1, stopped: stops[0] });
 });
 
+test("a gap is taken even after the last recorded call was answered: the cut call can come last", async () => {
+  const stops: string[] = [];
+  // Call 1 was aborted and an older recorder never wrote it; call 2 came back.
+  const replay = new ReplayTransport([call(2, { who: "maren" }, ["m1"])], { onStop: (why) => stops.push(why) });
+  assert.deepEqual(await drain(replay, { who: "maren" }), { events: ["m1"], status: 200 });
+  const cut = new AbortController();
+  const torva = replay.post({ who: "torva" }, cut.signal);
+  cut.abort();
+  for await (const _ of torva.events) void _;
+  assert.deepEqual(await torva.done, { status: 0, code: "aborted" });
+  assert.deepEqual(stops, []);
+  // No gap left: past the recording's end.
+  await drain(replay, { who: "dm" });
+  assert.deepEqual(stops, ["call 3: the recording ends here"]);
+  assert.deepEqual(replay.report(), { answered: 1, cut: 0, unrecorded: 1, unused: 0, stopped: stops[0] });
+});
+
 /** A transport whose `done` settles before its queued payloads are read, as the relay's can. */
 function settlesEarly(events: string[]): ResponsesTransport {
   return {

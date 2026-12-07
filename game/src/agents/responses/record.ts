@@ -132,7 +132,7 @@ export function replayLine(r: ReplayReport): string {
  * calls the table makes side by side may come in another order than they were recorded. A call the
  * recorded run aborted streams what it streamed then and waits until the table cuts it again. A
  * recorder before table #637's fixes wrote no aborted call and left a gap in the numbers instead; as
- * many calls as there are gaps may match nothing and are held the same way. Any other call that matches
+ * many calls as there are gaps may match nothing, in any order, and are held the same way. Any other call that matches
  * nothing means the run went another way, and a call past the recording's end means it went on longer:
  * either stops the run, and `onStop` gets why.
  */
@@ -171,7 +171,7 @@ export class ReplayTransport implements ResponsesTransport {
       this.counts.cut += 1;
       return held(recorded.events, signal);
     }
-    if (this.gaps > 0 && this.counts.unused > 0) {
+    if (this.gaps > 0) {
       this.gaps -= 1;
       this.counts.unrecorded += 1;
       return held([], signal);

@@ -454,7 +454,10 @@ Ctrl+C here stops the run after the decision in flight.`);
     table.log("system", loaded ? `the party saved as ${r.name}${partyChoice === "again" ? ", playing its last journey again from where it began" : ""}: ${rosterLine(loaded.roster)}${r.chain === "broken" ? "; its file was changed after its last save" : ""}` : `a new party, saved as ${r.name} when the run ends`);
   }
   quit = () => table.end("the human quit", "operator");
-  stopReplay = (why) => table.end(`the replay stopped: ${why}`, "crash");
+  stopReplay = (why) => {
+    table.end(`the replay stopped: ${why}`, "crash");
+    web?.stopAsking(UI_WORDS[language].stoppedAtHost);
+  };
   const early = replay?.report().stopped;
   if (early) stopReplay(early);
   // Without a keyboard seat, Ctrl+C stops the run between decisions; a second one exits at once.
@@ -592,6 +595,9 @@ Ctrl+C here stops the run after the decision in flight.`);
   } catch (error) {
     failure = error;
   }
+  // A replay that stopped once the table had already ended (the DM's suggested cards come after it) still fails the run.
+  const replayStop = replay?.report().stopped;
+  if (run && replayStop && !run.stop) run = { ...run, ended: `the replay stopped: ${replayStop}`, stop: "crash" };
   clearTimeout(deadline);
   caffeinate?.kill();
   // The table's turns go out now, so a post-run stage that fails cannot lose them.
