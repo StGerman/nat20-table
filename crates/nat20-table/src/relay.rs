@@ -1,0 +1,490 @@
+//! The relay hub actor (TS `game/src/relay-wire/hub.ts`, CON-34, CON-36): the table's end of the
+//! relay wire. It owns the one relay socket and every model call in flight. A relay that drops
+//! fails nothing: its calls wait, with no time limit, and go out again, same id and body, to the
+//! next relay that says a good `hello` (a locked phone is a pause, never an end). A cancelled call
+//! is never sent again. The Responses session (CON-50) posts through [`RelayHandle::call`].
+
+use std::{collections::BTreeMap, time::Duration};
+
+use nat20_seat_contract::{CLOSE_RELAY_REFUSED, CLOSE_RELAY_REPLACED, DeviceMessage, TableMessage};
+use serde_json::{Map, Value};
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio_util::sync::CancellationToken;
+
+use crate::{seat::Outgoing, wire};
+
+/// The largest frame a device may send: a completed response with its reasoning can be large.
+pub const MAX_FRAME: usize = 8 * 1024 * 1024;
+
+/// How long a new relay has to say `hello`.
+const HELLO: Duration = Duration::from_secs(5);
+
+/// What the table waits on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelayState {
+    /// Nothing waits on the phone, though none is here.
+    Idle,
+    /// A call waits for a phone.
+    Waiting,
+    /// A phone is here and signed in.
+    Ready,
+    /// A phone is here but signed out of ChatGPT; calls wait for its sign-in.
+    SignedOut,
+}
+
+/// What a call's reader takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CallItem {
+    /// One SSE `data:` payload.
+    Data(String),
+    /// The call went out again to a new relay: drop what was read and read from the start.
+    Restart,
+}
+
+/// How a call ended: the HTTP status (0 for none) and the error's code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallEnd {
+    /// The status.
+    pub status: u16,
+    /// The error's `code`, when there was one.
+    pub code: Option<String>,
+}
+
+/// One call in flight, as its caller holds it.
+pub struct Call {
+    /// The call's id.
+    pub id: String,
+    /// The payloads as they come.
+    pub items: mpsc::UnboundedReceiver<CallItem>,
+    /// How it ended.
+    pub done: oneshot::Receiver<CallEnd>,
+}
+
+enum RelayMsg {
+    Connect {
+        conn: u64,
+        out: mpsc::UnboundedSender<Outgoing>,
+    },
+    Frame {
+        conn: u64,
+        text: String,
+    },
+    Gone {
+        conn: u64,
+    },
+    HelloLate {
+        conn: u64,
+    },
+    Call {
+        body: Map<String, Value>,
+        reply: oneshot::Sender<Call>,
+    },
+    Cancel {
+        id: String,
+    },
+}
+
+/// The handle to a table's relay hub. Cheap to clone.
+#[derive(Clone)]
+pub struct RelayHandle {
+    tx: mpsc::Sender<RelayMsg>,
+    state: watch::Receiver<RelayState>,
+}
+
+impl RelayHandle {
+    /// Starts the hub; it ends when `stop` is cancelled or every handle is dropped, and every
+    /// call still open ends with status 0.
+    pub fn spawn(stop: CancellationToken) -> Self {
+        let (tx, rx) = mpsc::channel(256);
+        let (state_tx, state) = watch::channel(RelayState::Idle);
+        tokio::spawn(
+            Hub {
+                tx: tx.clone(),
+                state: state_tx,
+                relay: None,
+                welcomed: BTreeMap::new(),
+                signed_out: false,
+                calls: BTreeMap::new(),
+                next: 0,
+            }
+            .run(rx, stop),
+        );
+        Self { tx, state }
+    }
+
+    /// What the table waits on, as it changes.
+    pub fn state(&self) -> watch::Receiver<RelayState> {
+        self.state.clone()
+    }
+
+    /// Hands one Responses body to the phone; it is held while no phone is here.
+    pub async fn call(&self, body: Map<String, Value>) -> Option<Call> {
+        let (reply, call) = oneshot::channel();
+        self.tx.send(RelayMsg::Call { body, reply }).await.ok()?;
+        call.await.ok()
+    }
+
+    /// Aborts a call: the phone is told, and it ends with status 0.
+    pub async fn cancel(&self, id: &str) {
+        let _ = self.tx.send(RelayMsg::Cancel { id: id.to_owned() }).await;
+    }
+
+    /// A device's socket arrived. Called by the server.
+    pub async fn connect(&self, conn: u64, out: mpsc::UnboundedSender<Outgoing>) {
+        let _ = self.tx.send(RelayMsg::Connect { conn, out }).await;
+    }
+
+    /// A text frame from that device.
+    pub async fn frame(&self, conn: u64, text: String) {
+        let _ = self.tx.send(RelayMsg::Frame { conn, text }).await;
+    }
+
+    /// That device's socket closed.
+    pub async fn gone(&self, conn: u64) {
+        let _ = self.tx.send(RelayMsg::Gone { conn }).await;
+    }
+}
+
+struct Open {
+    body: Map<String, Value>,
+    items: mpsc::UnboundedSender<CallItem>,
+    done: oneshot::Sender<CallEnd>,
+    sent: bool,
+}
+
+struct Hub {
+    tx: mpsc::Sender<RelayMsg>,
+    state: watch::Sender<RelayState>,
+    /// The device that said a good `hello`.
+    relay: Option<(u64, mpsc::UnboundedSender<Outgoing>)>,
+    /// Sockets still to say `hello`.
+    welcomed: BTreeMap<u64, mpsc::UnboundedSender<Outgoing>>,
+    signed_out: bool,
+    calls: BTreeMap<String, Open>,
+    next: u64,
+}
+
+impl Hub {
+    async fn run(mut self, mut rx: mpsc::Receiver<RelayMsg>, stop: CancellationToken) {
+        loop {
+            let message = tokio::select! {
+                () = stop.cancelled() => break,
+                message = rx.recv() => match message {
+                    Some(message) => message,
+                    None => break,
+                },
+            };
+            self.handle(message);
+        }
+        for (_, call) in std::mem::take(&mut self.calls) {
+            let _ = call.done.send(CallEnd {
+                status: 0,
+                code: None,
+            });
+        }
+        if let Some((_, out)) = self.relay.take() {
+            let _ = out.send(Outgoing::Close(1001, "the table stopped"));
+        }
+    }
+
+    fn ready(&self) -> bool {
+        self.relay.is_some() && !self.signed_out
+    }
+
+    fn tell(&self, state: RelayState) {
+        self.state.send_if_modified(|now| {
+            let changed = *now != state;
+            *now = state;
+            changed
+        });
+    }
+
+    fn handle(&mut self, message: RelayMsg) {
+        match message {
+            RelayMsg::Connect { conn, out } => {
+                self.welcomed.insert(conn, out);
+                let tx = self.tx.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(HELLO).await;
+                    let _ = tx.send(RelayMsg::HelloLate { conn }).await;
+                });
+            }
+            RelayMsg::HelloLate { conn } => {
+                if let Some(out) = self.welcomed.remove(&conn) {
+                    let _ = out.send(Outgoing::Close(CLOSE_RELAY_REFUSED, "no hello"));
+                }
+            }
+            RelayMsg::Frame { conn, text } => self.received(conn, &text),
+            RelayMsg::Gone { conn } => {
+                self.welcomed.remove(&conn);
+                if self.relay.as_ref().is_some_and(|(c, _)| *c == conn) {
+                    self.relay = None;
+                    self.signed_out = false;
+                    // Nothing fails and no timer runs out: the calls wait for the next relay.
+                    self.tell(if self.calls.is_empty() {
+                        RelayState::Idle
+                    } else {
+                        RelayState::Waiting
+                    });
+                }
+            }
+            RelayMsg::Call { body, reply } => {
+                self.next += 1;
+                let id = format!("c{}", self.next);
+                let (items_tx, items) = mpsc::unbounded_channel();
+                let (done_tx, done) = oneshot::channel();
+                self.calls.insert(
+                    id.clone(),
+                    Open {
+                        body,
+                        items: items_tx,
+                        done: done_tx,
+                        sent: false,
+                    },
+                );
+                if self.ready() {
+                    self.dispatch(&id);
+                } else {
+                    self.tell(if self.signed_out {
+                        RelayState::SignedOut
+                    } else {
+                        RelayState::Waiting
+                    });
+                }
+                let _ = reply.send(Call { id, items, done });
+            }
+            RelayMsg::Cancel { id } => {
+                if let Some(call) = self.calls.get(&id) {
+                    if call.sent && !self.signed_out {
+                        self.send(&TableMessage::Cancel { id: id.clone() });
+                    }
+                    self.finish(&id, 0, None);
+                }
+            }
+        }
+    }
+
+    fn received(&mut self, conn: u64, text: &str) {
+        let message = serde_json::from_str::<DeviceMessage>(text).ok();
+        let current = self.relay.as_ref().is_some_and(|(c, _)| *c == conn);
+        if let Some(out) = self.welcomed.remove(&conn) {
+            // The first message of a socket must be a good `hello`.
+            match message {
+                Some(DeviceMessage::Hello { wire, hash }) if good(wire, &hash) => {
+                    self.welcome(conn, out)
+                }
+                _ => {
+                    let _ = out.send(Outgoing::Close(CLOSE_RELAY_REFUSED, "wrong hello"));
+                }
+            }
+            return;
+        }
+        if !current {
+            return;
+        }
+        let Some(message) = message else {
+            return self.close_relay(CLOSE_RELAY_REFUSED, "not a relay message");
+        };
+        match message {
+            DeviceMessage::Event { id, data } => {
+                if let Some(call) = self.calls.get(&id) {
+                    let _ = call.items.send(CallItem::Data(data));
+                }
+            }
+            DeviceMessage::Done { id, status, code } => self.finish(&id, status, code),
+            DeviceMessage::SignedOut {} => {
+                if !self.signed_out {
+                    self.signed_out = true;
+                    self.tell(RelayState::SignedOut);
+                }
+            }
+            // A `hello` again on the same socket: the phone signed in again.
+            DeviceMessage::Hello { wire, hash } if self.signed_out => {
+                if good(wire, &hash) {
+                    let out = self.relay.take().expect("the current relay").1;
+                    self.welcome(conn, out);
+                } else {
+                    self.close_relay(CLOSE_RELAY_REFUSED, "wrong hello");
+                }
+            }
+            DeviceMessage::Hello { .. } => {}
+        }
+    }
+
+    fn close_relay(&mut self, code: u16, why: &'static str) {
+        if let Some((_, out)) = &self.relay {
+            let _ = out.send(Outgoing::Close(code, why));
+        }
+    }
+
+    /// A good `hello`: this device is the relay, the one before it is replaced, and every call
+    /// open goes out again.
+    fn welcome(&mut self, conn: u64, out: mpsc::UnboundedSender<Outgoing>) {
+        if let Some((before, old)) = self.relay.take()
+            && before != conn
+        {
+            let _ = old.send(Outgoing::Close(
+                CLOSE_RELAY_REPLACED,
+                "another relay took this table",
+            ));
+        }
+        self.relay = Some((conn, out));
+        self.signed_out = false;
+        self.send(&TableMessage::Welcome {});
+        self.tell(RelayState::Ready);
+        let ids: Vec<String> = self.calls.keys().cloned().collect();
+        for id in ids {
+            self.dispatch(&id);
+        }
+    }
+
+    /// Sends a call to the relay; a call sent before restarts its reader.
+    fn dispatch(&mut self, id: &str) {
+        let Some(call) = self.calls.get_mut(id) else {
+            return;
+        };
+        if call.sent {
+            let _ = call.items.send(CallItem::Restart);
+        }
+        call.sent = true;
+        let message = TableMessage::Call {
+            id: id.to_owned(),
+            body: call.body.clone(),
+        };
+        self.send(&message);
+    }
+
+    fn finish(&mut self, id: &str, status: u16, code: Option<String>) {
+        if let Some(call) = self.calls.remove(id) {
+            let _ = call.done.send(CallEnd { status, code });
+        }
+        // The last call that waited for a phone ended without one; a signed-out phone keeps its
+        // line, since it still needs a sign-in.
+        if self.calls.is_empty() && !self.ready() && !self.signed_out {
+            self.tell(RelayState::Idle);
+        }
+    }
+
+    fn send(&self, message: &TableMessage) {
+        if let Some((_, out)) = &self.relay {
+            let text = serde_json::to_string(message).expect("relay messages serialize");
+            let _ = out.send(Outgoing::Text(text));
+        }
+    }
+}
+
+fn good(version: u32, hash: &str) -> bool {
+    let wire = wire::relay();
+    version == wire.version && hash == wire.hash
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn hello() -> String {
+        let wire = wire::relay();
+        json!({"type": "hello", "wire": wire.version, "hash": wire.hash}).to_string()
+    }
+
+    fn body() -> Map<String, Value> {
+        json!({"model": "m", "input": []})
+            .as_object()
+            .unwrap()
+            .clone()
+    }
+
+    async fn next(out: &mut mpsc::UnboundedReceiver<Outgoing>) -> Outgoing {
+        tokio::time::timeout(Duration::from_secs(2), out.recv())
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    fn text(message: &TableMessage) -> Outgoing {
+        Outgoing::Text(serde_json::to_string(message).unwrap())
+    }
+
+    #[tokio::test]
+    async fn a_call_waits_for_a_phone_then_streams_and_ends() {
+        let hub = RelayHandle::spawn(CancellationToken::new());
+        let mut call = hub.call(body()).await.unwrap();
+        assert_eq!(*hub.state().borrow(), RelayState::Waiting);
+        let (out, mut device) = mpsc::unbounded_channel();
+        hub.connect(1, out).await;
+        hub.frame(1, hello()).await;
+        assert_eq!(next(&mut device).await, text(&TableMessage::Welcome {}));
+        assert_eq!(
+            next(&mut device).await,
+            text(&TableMessage::Call {
+                id: "c1".into(),
+                body: body()
+            })
+        );
+        hub.frame(
+            1,
+            json!({"type": "event", "id": "c1", "data": "{}"}).to_string(),
+        )
+        .await;
+        hub.frame(
+            1,
+            json!({"type": "done", "id": "c1", "status": 200}).to_string(),
+        )
+        .await;
+        assert_eq!(call.items.recv().await, Some(CallItem::Data("{}".into())));
+        assert_eq!(
+            call.done.await.unwrap(),
+            CallEnd {
+                status: 200,
+                code: None
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn a_dropped_phone_gets_the_call_again_and_the_reader_restarts() {
+        let hub = RelayHandle::spawn(CancellationToken::new());
+        let (out, mut first) = mpsc::unbounded_channel();
+        hub.connect(1, out).await;
+        hub.frame(1, hello()).await;
+        let mut call = hub.call(body()).await.unwrap();
+        next(&mut first).await;
+        next(&mut first).await;
+        hub.gone(1).await;
+        let (out, mut second) = mpsc::unbounded_channel();
+        hub.connect(2, out).await;
+        hub.frame(2, hello()).await;
+        assert_eq!(next(&mut second).await, text(&TableMessage::Welcome {}));
+        assert_eq!(
+            next(&mut second).await,
+            text(&TableMessage::Call {
+                id: "c1".into(),
+                body: body()
+            })
+        );
+        assert_eq!(call.items.recv().await, Some(CallItem::Restart));
+        hub.cancel(&call.id).await;
+        assert_eq!(
+            next(&mut second).await,
+            text(&TableMessage::Cancel { id: "c1".into() })
+        );
+        assert_eq!(call.done.await.unwrap().status, 0);
+    }
+
+    #[tokio::test]
+    async fn a_wrong_hello_is_refused() {
+        let hub = RelayHandle::spawn(CancellationToken::new());
+        let (out, mut device) = mpsc::unbounded_channel();
+        hub.connect(1, out).await;
+        hub.frame(
+            1,
+            json!({"type": "hello", "wire": 1, "hash": "0".repeat(64)}).to_string(),
+        )
+        .await;
+        assert_eq!(
+            next(&mut device).await,
+            Outgoing::Close(CLOSE_RELAY_REFUSED, "wrong hello")
+        );
+    }
+}

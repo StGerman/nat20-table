@@ -1,0 +1,207 @@
+//! The seat wire (decision 0090; TS `game/src/seat-wire/messages.ts`): one WebSocket between the
+//! table and the human's window. The table numbers every event from 1 and keeps them, so a window
+//! that drops comes back with `resume` and is sent what it missed.
+
+use std::collections::BTreeMap;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// The seat wire's version: bumped on any change to a message, with the hash.
+pub const WIRE_VERSION: u32 = 1;
+
+/// The WebSocket close code a window gets when another window with the token took its seat (one
+/// seat, one window). It is the socket's own frame, not a message: a window closed with it stops
+/// asking for the seat, where any other close makes it come back and resume.
+pub const CLOSE_REPLACED: u16 = 4001;
+
+/// The run's language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Language {
+    /// English.
+    En,
+    /// Russian.
+    Ru,
+}
+
+/// Messages from the table to the window.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum HostMessage {
+    /// The first message on every connection: which wire, which run, whose seat.
+    Hello {
+        /// The wire's version; a window built for another refuses the table.
+        wire: u32,
+        /// The wire's hash; a window built against another refuses the table.
+        hash: String,
+        /// The table's last event `seq` when this window connected: the window has caught up once
+        /// it has drawn this one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seq: Option<u64>,
+        /// The run's id.
+        run: String,
+        /// The run's language.
+        language: Language,
+        /// The human's character's handle.
+        handle: String,
+        /// The adventure's title in the run's language; empty when it has none.
+        title: String,
+        /// How the seat names each party character, by handle, in the run's language.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        names: Option<BTreeMap<String, String>>,
+    },
+    /// One table event, numbered from 1 in the order the seat was shown it.
+    Event {
+        /// The event's number.
+        seq: u64,
+        /// The event as the table made it for the human's viewer (`TableEvent`, typed by CON-48).
+        event: serde_json::Value,
+    },
+    /// The table waits on the human: one prompt, answered by an `intent` with this id.
+    Ask {
+        /// The ask's id: `a1`, `a2`, … per table.
+        id: String,
+        /// What is asked (`HumanPrompt`, typed by CON-48).
+        prompt: serde_json::Value,
+    },
+    /// Who the table waits on, or nothing named.
+    Busy {
+        /// The line to show; absent clears it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<String>,
+    },
+    /// The narration as it is written, or cleared.
+    Preview {
+        /// The text so far; absent clears it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
+    /// Suggestions for the open ask: a call started, its rows, or none.
+    Suggest {
+        /// Where the suggestions are.
+        state: SuggestState,
+        /// The rows, with `state: rows`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rows: Option<Vec<String>>,
+    },
+    /// The narration of the lines shown failed: show held lines as they are.
+    Unnarrated {},
+    /// The table is answering a command the human typed, or is done.
+    Answering {
+        /// `true` while it answers.
+        on: bool,
+    },
+    /// A message the table would not take, and why; the open ask stays open.
+    Refused {
+        /// Why, in plain words.
+        why: String,
+    },
+}
+
+/// Where the suggestions for the open ask are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SuggestState {
+    /// A call for suggestions started.
+    Waiting,
+    /// The rows are here.
+    Rows,
+    /// There are none.
+    None,
+}
+
+/// Messages from the window to the table. Input: anything else is refused.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum PageMessage {
+    /// The answer to the open ask with this id.
+    Intent {
+        /// The open ask's id.
+        id: String,
+        /// The human's answer.
+        intent: PlayerIntent,
+    },
+    /// After a reload or a dropped socket: every event after `seq` again, with each ask and
+    /// `unnarrated` in its place, then what stands now. `seq` 0 is the whole run.
+    Resume {
+        /// The last event the window has.
+        seq: u64,
+    },
+    /// A command with no ask open: the table stops between decisions.
+    Command {
+        /// Only `quit`.
+        name: PageCommand,
+    },
+}
+
+/// The one command a window sends with no ask open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PageCommand {
+    /// Stop the table.
+    Quit,
+}
+
+/// What the human sends at an open ask (`PlayerIntent`, `game/src/table/types.ts`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum PlayerIntent {
+    /// Words the human wrote: 1 to 2000 characters.
+    Text {
+        /// What the human wrote.
+        text: String,
+        /// The suggestion it started from, when it did.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        suggestion: Option<SuggestionUsed>,
+    },
+    /// An option of the list shown, numbered from 1.
+    Option {
+        /// The option's number.
+        number: u32,
+    },
+    /// Back out of the open choice.
+    Back {},
+    /// Take or let pass the reaction offered.
+    Reaction {
+        /// `true` takes it.
+        take: bool,
+    },
+    /// A command at the ask.
+    Command {
+        /// Which one.
+        name: SeatCommand,
+    },
+}
+
+/// The suggestion a written intent started from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SuggestionUsed {
+    /// The suggestion's row, from 1.
+    pub n: u32,
+    /// Whether the human changed it before sending.
+    pub edited: bool,
+}
+
+/// The commands a human may give at an ask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SeatCommand {
+    /// The character's sheet.
+    Sheet,
+    /// Where everyone is.
+    Where,
+    /// The party map.
+    Map,
+    /// The options again.
+    Options,
+    /// The log.
+    Log,
+    /// The model usage so far.
+    Usage,
+    /// Suggestions for the open ask.
+    Suggest,
+    /// Stop the table.
+    Quit,
+}

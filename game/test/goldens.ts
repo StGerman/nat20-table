@@ -11,7 +11,8 @@
 //   previous line's), and `screen.view.rolls` only the rolls new or changed. A reader rebuilds the
 //   whole screen before comparing it. Every other key is the whole value;
 // - `words.json`: the table's words the reducer and the screen module read, both languages;
-// - `wire.json`: `WIRE_VERSION` and `WIRE_HASH`.
+// - `wire.json`: `WIRE_VERSION` and `WIRE_HASH`, and the relay wire's under `relay`: the Rust table server
+//   (CON-49) says them in its `hello` and checks them in the relay's, until CON-48 makes them in Rust.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -19,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { EMPTY, type PageView } from "../src/page/reduce.ts";
 import { screenOf } from "../src/page/screen.ts";
 import { canonical, step, withActions, type TapeLine } from "../src/page/tape.ts";
+import { RELAY_HASH, RELAY_VERSION } from "../src/relay-wire/schema.ts";
 import { WIRE_HASH, WIRE_VERSION } from "../src/seat-wire/schema.ts";
 import type { LifeState } from "@nat20-table/engine-client";
 import { CONDITION_NAMES_RU, SEAT_WORDS, UI_WORDS } from "../src/table/words.ts";
@@ -142,7 +144,7 @@ export function goldens(): Map<string, string> {
     files.set(`${tape.name}.screens.jsonl`, screens.join("\n") + "\n");
   }
   files.set("words.json", JSON.stringify(JSON.parse(canonical(wordsJson())), null, 2) + "\n");
-  files.set("wire.json", JSON.stringify({ hash: WIRE_HASH, version: WIRE_VERSION }, null, 2) + "\n");
+  files.set("wire.json", JSON.stringify({ hash: WIRE_HASH, version: WIRE_VERSION, relay: { hash: RELAY_HASH, version: RELAY_VERSION } }, null, 2) + "\n");
   return files;
 }
 
