@@ -51,7 +51,7 @@ All three are in as peoples (§4.2, "The three peoples"). Zoya's round 5 "satyr 
 Round 7, Stas (19:12Z to 19:13Z), on round 6's eight questions:
 - The hooks: «Кланяются не только Ильзе, но и любому драконорождённому»: the kobolds bow to every dragonborn, a dragonborn hero included (§4.2, K3). His line names only this hook; the other three went to a card, and he took all three (19:19Z).
 - «Берём "Behind the Door"». «Берём пещеры кобольдов под мысом Плясунов и ночные команды лихтеров». The two bible rules: «Да». The clerk looks up once: «Да».
-- "Stronger than the nine": «чем именно сильнее?» (answered in §4.2, asked again in §8 q2). Five lines in the clerk's book: «не понимаю, тут объясни» (§4.2, §8 q3).
+- "Stronger than the nine": «чем именно сильнее?» (answered in §4.2; on the card he took them as the SRD words them). Five lines in the clerk's book: «не понимаю, тут объясни» (§4.2, §8 q3).
 - «Пока не делаем ни Кованного, ни Восставшего»: no made people and no risen one for now.
 - «Можно ещё попросить фотографию на визу или придумать какой-то аналог или просто посмотреть на себя в зеркало, которое где-то там стоит, короче, придумай что-то, как сделать портрет персонажа и его описание» (§4.5). «План взять модель генерации изображений из подписки OpenAI, но кажется, что это отдельная задача.»
 - «А можешь дальше через Decision Cards»: open questions go to him as decision cards.
@@ -130,11 +130,11 @@ SRD 5.2.1 has nine species. Core has two. Each line below is what the clerk's bo
   | Candidate | SRD pieces | Verdict |
   | --- | --- | --- |
   | **Kobold** | Small, Darkvision, Pack Tactics, Sunlight Sensitivity (Kobold Warrior) | **In** (Stas, round 6). The one species that plays the light: daylight is against it, the dark and a friend at its shoulder are for it |
-  | **Hobgoblin** | Medium, Darkvision, Pack Tactics (Hobgoblin Warrior) | **In** (Stas, round 6). Pack Tactics with no drawback is stronger than any SRD species' trait (§8 q2) |
+  | **Hobgoblin** | Medium, Darkvision, Pack Tactics (Hobgoblin Warrior) | **In** (Stas, round 6). Pack Tactics with no drawback is stronger than any SRD species' trait (taken as the SRD words it, round 7) |
   | Bugbear | Abduct, Grab | No: built on grappling, which is out |
   | Merfolk | Speed 10 ft. on land, Amphibious | No: can't walk the road |
   | Centaur, Minotaur | Large | No: Large heroes break the maps and the party |
-  | **Satyr** | Magic Resistance, Speed 40 (Satyr) | **In** (Stas, round 6). Magic Resistance is stronger than the nine once a quest has an enemy caster (§8 q2) |
+  | **Satyr** | Magic Resistance, Speed 40 (Satyr) | **In** (Stas, round 6). Magic Resistance is stronger than the nine once a quest has an enemy caster (taken as the SRD words it, round 7) |
   | A made people | Constructs: every SRD one is immune to Poison damage and to Charmed and Poisoned; Darkvision on six of the nine; the Flesh Golem's Aversion to Fire | **Not now** (Stas, round 7), nor a risen one |
   | Gnoll | a Fiend in the SRD; Rampage | No: the SRD makes it a fiend, not a people |
   | Grimlock | Blindsight | No: outside vision's cut |
@@ -167,7 +167,7 @@ SRD 5.2.1 has nine species. Core has two. Each line below is what the clerk's bo
   - **Pack Tactics** (hobgoblin, kobold), SRD 5.2.1: "Advantage on an attack roll against a creature if at least one of [its] allies is within 5 feet of the creature and the ally doesn't have the Incapacitated condition." Advantage is two d20s, keep the higher. A hero who hits on 11 or more hits 50% of the time; with Advantage, 75%. A natural 20 goes from 5% to about 10%. In a company of four the condition holds on nearly every melee attack, because Bren or Torva stands next to the same goblin. Over the Mill's two fights that is about half as many hits again for this one hero, for free and for ever.
   - **The kobold pays for it**, in the SRD's own words: "While in sunlight, the kobold has Disadvantage on ability checks and attack rolls." Outdoors by day the two cancel and the kobold rolls like anyone; in the yard at noon it is worse than anyone at checks; in the cellar it has the Advantage. So the kobold is fair once the engine knows sunlight (E11), and only the **hobgoblin** is plainly stronger.
   - **Magic Resistance** (satyr): "Advantage on saving throws against spells and other magical effects." At the Mill it does nothing: goblins, wolves and rats cast no spells. It starts to matter the first time a quest has an enemy caster, and then it is strong.
-  - What it costs us: one human plays, beside AI companions, so no player is outshone; the cost is that the Mill's fights, budgeted for four level 2 characters, get easier for a hobgoblin hero. Weakening the trait would be a rule of our own, not the SRD's (§8 q2).
+  - What it costs us: one human plays, beside AI companions, so no player is outshone; the cost is that the Mill's fights, budgeted for four level 2 characters, get easier for a hobgoblin hero. Weakening the trait would be a rule of our own, not the SRD's. Stas, round 7 card: as the SRD words them.
 
   **A made people, and a risen one: not now** (Stas, round 7: «Пока не делаем ни Кованного, ни Восставшего»). For the day it comes back: the warforged are not in SRD 5.2.1, and their name and story belong to a Wizards setting, so Rule 7 keeps out both; a made person of our own could be built from SRD Construct pieces (all nine are immune to Poison damage and to the Charmed and Poisoned conditions; the Flesh Golem's Aversion to Fire as its price), and Saltmouth's `paper_is_law` would seat it (which book does the clerk write it in, arrivals or cargo?). No row.
 - **What the world does with it:** a goblin in Wendford the week a band raids the mill is the hottest seat at the table. The Narrator plays it from the scene text and people's `remembers`, never as a meter (bible: no reputation meter).
@@ -381,6 +381,6 @@ Round 1 (the signing page, the two-quest outline) and round 2 (the arrivals book
 Answered (rounds 2 and 3): story XP at a quest's end; silhouettes first; all nine SRD species in two core PRs; vision into scope; levels 1 to 2 with level 3 at the Mill's end; the one who shares the hero's trade left this autumn; the company writes its own paper, for every contract; the bare sleeve; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue, and choosing the ready-made hero skips it; the clerk never looks up; Darkness by the SRD as written; the goblin stays as our own species; the kobold, the hobgoblin and the satyr are in as peoples (round 6); the kobolds bow to every dragonborn; the satyrs' country is "Behind the Door"; the kobolds' caves under Dancers' Cape and the night crews; the two bible rules A1 and A2; the clerk looks up once, at "What are you?"; no made people and no risen one for now; the drawing of the face is a task of its own, on the image model of the OpenAI subscription (round 7). Open, each put to Stas as a decision card:
 
 1. ~~The other three hooks.~~ Answered on the card, 19:19Z: «Все три». H1, S2 and H2 are all in; H2 brings the Free Host's outline on the compass with it.
-2. **The hobgoblin's and the satyr's strength** (§4.2, "Stronger than the nine, exactly how"). As the SRD words them, or weakened by a rule of our own? Recommended: as the SRD words them; Lev reads the Mill's numbers before any row.
+2. ~~The hobgoblin's and the satyr's strength.~~ Answered on the card, 19:20Z: «Как в SRD». Pack Tactics and Magic Resistance stand as the SRD words them; Lev reads the Mill's numbers before any row.
 3. **How many lines the clerk's book shows at "What are you?"** Five and "Someone rarer", which unfolds the other eight, or all thirteen at once under three headings? Recommended: five and the fold.
 4. **The face and the description** (§4.5): the bearer's description and the boy's drawing shown at the town gate; or a mirror; or a set of ready faces. Recommended: the description and the boy.
