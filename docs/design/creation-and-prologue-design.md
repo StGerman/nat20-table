@@ -502,6 +502,7 @@ What the two sets show side by side:
 - **The tail.** Each of Astra's tails is a written scene that plays once; the thread's tail is a mark in the description (cats, no whisper) that the Narrator plays anywhere, with nothing to build.
 - **The languages.** Astra's English is the stronger half (Vera lists ten Russian lines that read as translated); the thread's Russian is.
 - **Decided by Stas, 21:50Z:** the joint list as the thread proposed it, without the share in the ship, so fourteen: nobody notices me, the scar and the goose, singing and funerals, no marks, the scent and the cats, the quiet one, the one with money, Tom the Second; and from Astra the coin, the glazier, the grandfather's keys, no enemy left alive, the convent, the smell of earth. The clerk's second sentence takes Astra's manner (advice from one who knows the place), and the tail stays a mark in the description.
+- **Struck by Stas, 22:11Z and 22:15Z:** the scar and the goose («Убери Гуся пожалуйста, это тупо»; card: out of the list altogether), and the swan objection with it. **Thirteen lines stand.** Where older paragraphs of this section say fourteen or quote the goose, they are the record of the round.
 
 **The clerk knows all of Wend, and may add to it** (Stas, 21:50Z, on the thread's "new places owe a read against the lore": «Я бы расщирил на весь Wend а не только Солтмут. И давай мы позволим добавлять конкретно Клерку любую дичь в карту и Лор. Это буквально его job description»).
 - His local knowledge is the whole valley, not the port: the three without marks are looked for "from here to Wendford".
@@ -516,7 +517,7 @@ What the two sets show side by side:
 - **The reading splits the entry in two**: "By her own account" and "The clerk's observations". The player hears which words were theirs.
 - **The rubber finger-stall is out** (Stas: «дай ему что-то паучье трикстерское или даже слегка дьявольское из 90х»). **He wears fingerless black gloves** (Stas, card, 22:09Z; the other three on the card were a spider set in resin on a cord, a crimson jacket, a string vest). The long fingers do the hinting; there is still no spider, web or thread on him, which stays Arachas's sign.
 
-**One whole visit** (English; the Russian and the fourteen in both languages with their marks are in `/mnt/project-files/engine/creation-prologue/tower-scene-2026-12-10.md`). This is the form after Stas's 22:06Z and 22:11Z (one opening sentence; **no goose**: «Убери Гуся пожалуйста, это тупо», so the mark here is "No distinguishing marks" and the objection is a mole). Vera read the 22:06Z form (round 13, below); the mole and its strike she has not read. Whether the scar and the goose also leave the fourteen is on a card with him. The lines in brackets are the answers the screen offers.
+**One whole visit** (English; the Russian and the thirteen lines in both languages with their marks are in `/mnt/project-files/engine/creation-prologue/tower-scene-2026-12-10.md`). This is the form after Stas's 22:06Z and 22:11Z (one opening sentence; **no goose**: «Убери Гуся пожалуйста, это тупо», so the mark here is "No distinguishing marks" and the objection is a mole). Vera read the 22:06Z form (round 13, below); the mole and its strike she has not read. The scar and the goose have left the list too (card, 22:15Z). The lines in brackets are the answers the screen offers.
 
 > He does not look up. "I ask, you answer."
 >
@@ -581,7 +582,7 @@ What the two sets show side by side:
 Stas also named "now written down as gay" as a consequence. Number 8 is the thread's version of it: the laugh is at the clerk's literalism ("everyone means everyone"), not at the hero. Told as a penalty, an English-speaking audience reads it as a joke at gay people; the thread said so and left the choice with Stas.
 
 **Open, for Stas, after his picks:**
-- ~~which of the fifty-three go into the book~~: fourteen, decided 21:50Z; hiccups when lying is out with the rest of the bag unless he calls it back;
+- ~~which of the fifty-three go into the book~~: fourteen, decided 21:50Z, thirteen since 22:15Z (the goose is out); hiccups when lying is out with the rest of the bag unless he calls it back;
 - ~~"Granted" in English~~: "Just as you say." (card, 21:58Z). It is the nearest to «Так и запишем» and carries the joke: he is formally right because the player said it;
 - what, if anything, a "but" does to the numbers. The thread's reading: when the player's words touch an ability ("a strong wizard"), the hero's best score simply goes where the player said, and nothing else is priced. The other reading is that the numbers come from the trade and the "buts" are words only.
 
