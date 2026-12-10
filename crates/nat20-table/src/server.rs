@@ -1,0 +1,539 @@
+//! The table server (design §5.3, §5.4): one `axum` server that routes by table id to each table's
+//! actors, through a registry of their handles.
+//!
+//! - `GET /table/{id}/seat?token=…`: the seat wire, with the table's seat token.
+//! - `GET /table/{id}/relay?relay=…`: the relay wire, with the table's relay token.
+//! - `/admin/tables[/{id}]`: what `nat20` asks; only from `127.0.0.1` with the admin token.
+//!
+//! Both WebSockets refuse a request that carries an `Origin` header: every browser sends one, the
+//! Fine Print app sends none, and this server serves no page (the frozen page stays on the TS
+//! table). A table's tokens are its own, so a link for one table opens no other.
+
+use std::{
+    collections::BTreeMap,
+    io,
+    net::{IpAddr, SocketAddr},
+    path::Path,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+
+use axum::{
+    Json, Router,
+    extract::{
+        ConnectInfo, DefaultBodyLimit, Path as UrlPath, Query, State,
+        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
+    },
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use futures_util::{SinkExt, StreamExt};
+use nat20_seat_contract::{
+    AdminError, AdminErrorCode, NewTable, TableInfo, TableKind, TableList, TableOpened,
+    TableSource, TableState, TableStopped,
+};
+use serde::Deserialize;
+use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
+use tokio_util::sync::CancellationToken;
+
+use crate::{
+    link, relay,
+    relay::RelayHandle,
+    replay::{self, Tape},
+    seat::{self, Outbox, Outgoing, SeatHandle},
+    token,
+};
+
+/// The largest `/admin` body.
+const ADMIN_BODY: usize = 16 * 1024;
+
+/// How the server is started.
+#[derive(Debug, Clone)]
+pub struct ServerConfig {
+    /// The address to listen on: `0.0.0.0` for phones on the home network, `127.0.0.1` for this
+    /// machine only.
+    pub bind: IpAddr,
+    /// The port; 0 takes a free one.
+    pub port: u16,
+    /// The host a table's link names: this machine's address on the home network.
+    pub link_host: String,
+    /// The admin token `/admin` asks for.
+    pub admin_token: String,
+}
+
+/// A server that is running.
+pub struct Running {
+    /// Where it listens.
+    pub addr: SocketAddr,
+    /// Cancel to stop the server and every table.
+    pub stop: CancellationToken,
+    /// Ends when the server has stopped.
+    pub done: JoinHandle<io::Result<()>>,
+}
+
+/// One table in the registry.
+struct Table {
+    id: String,
+    title: String,
+    kind: TableKind,
+    seat: SeatHandle,
+    relay: RelayHandle,
+    seat_token: String,
+    /// The relay's token, in the link only when the table makes model calls (none does before
+    /// CON-54).
+    relay_token: String,
+    stop: CancellationToken,
+    game: JoinHandle<()>,
+}
+
+/// The registry and what every route needs.
+struct Shared {
+    config: ServerConfig,
+    port: u16,
+    stop: CancellationToken,
+    tables: Mutex<Registry>,
+    connections: AtomicU64,
+}
+
+#[derive(Default)]
+struct Registry {
+    next: u64,
+    tables: BTreeMap<u64, Table>,
+}
+
+impl Registry {
+    fn get(&self, id: &str) -> Option<&Table> {
+        number(id).and_then(|n| self.tables.get(&n))
+    }
+}
+
+/// `t7` → 7; only the id as the server spells it (`t07`, `t+7` are no table).
+fn number(id: &str) -> Option<u64> {
+    let n = id.strip_prefix('t')?.parse().ok()?;
+    (format!("t{n}") == id).then_some(n)
+}
+
+/// Starts the server.
+pub async fn start(config: ServerConfig) -> io::Result<Running> {
+    let listener = TcpListener::bind((config.bind, config.port)).await?;
+    let addr = listener.local_addr()?;
+    let stop = CancellationToken::new();
+    let shared = Arc::new(Shared {
+        config,
+        port: addr.port(),
+        stop: stop.clone(),
+        tables: Mutex::new(Registry::default()),
+        connections: AtomicU64::new(0),
+    });
+    let app = Router::new()
+        .route("/table/{id}/seat", get(seat_socket))
+        .route("/table/{id}/relay", get(relay_socket))
+        .route("/admin/tables", get(list_tables).post(new_table))
+        .route("/admin/tables/{id}", get(show_table).delete(stop_table))
+        // An admin body is a few hundred bytes; read before its token is checked, it stays small.
+        .layer(DefaultBodyLimit::max(ADMIN_BODY))
+        .with_state(shared);
+    let shutdown = stop.clone();
+    let done = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(shutdown.cancelled_owned())
+        .await
+    });
+    Ok(Running { addr, stop, done })
+}
+
+// --- The sockets ----------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+struct SeatQuery {
+    #[serde(default)]
+    token: String,
+}
+
+#[derive(Deserialize)]
+struct RelayQuery {
+    #[serde(default)]
+    relay: String,
+}
+
+/// Where a socket's frames go.
+#[derive(Clone)]
+enum Door {
+    Seat(SeatHandle),
+    Relay(RelayHandle),
+}
+
+impl Door {
+    async fn connect(&self, conn: u64, out: Outbox) {
+        match self {
+            Door::Seat(seat) => seat.connect(conn, out).await,
+            Door::Relay(relay) => relay.connect(conn, out).await,
+        }
+    }
+
+    async fn frame(&self, conn: u64, text: String) {
+        match self {
+            Door::Seat(seat) => seat.frame(conn, text).await,
+            Door::Relay(relay) => relay.frame(conn, text).await,
+        }
+    }
+
+    async fn gone(&self, conn: u64) {
+        match self {
+            Door::Seat(seat) => seat.gone(conn).await,
+            Door::Relay(relay) => relay.gone(conn).await,
+        }
+    }
+}
+
+async fn seat_socket(
+    State(shared): State<Arc<Shared>>,
+    UrlPath(id): UrlPath<String>,
+    Query(query): Query<SeatQuery>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let door = {
+        let tables = shared.tables.lock().expect("registry lock");
+        tables
+            .get(&id)
+            .filter(|t| token::same(&query.token, &t.seat_token))
+            .map(|t| (Door::Seat(t.seat.clone()), t.stop.clone()))
+    };
+    open_socket(&shared, door, &headers, ws, seat::MAX_FRAME)
+}
+
+async fn relay_socket(
+    State(shared): State<Arc<Shared>>,
+    UrlPath(id): UrlPath<String>,
+    Query(query): Query<RelayQuery>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let door = {
+        let tables = shared.tables.lock().expect("registry lock");
+        tables
+            .get(&id)
+            .filter(|t| token::same(&query.relay, &t.relay_token))
+            .map(|t| (Door::Relay(t.relay.clone()), t.stop.clone()))
+    };
+    open_socket(&shared, door, &headers, ws, relay::MAX_FRAME)
+}
+
+/// Upgrades a socket for a table found with a good token and no `Origin`; else 401, the same for
+/// an unknown table as for a wrong token, so the route says nothing a caller was not told.
+fn open_socket(
+    shared: &Shared,
+    door: Option<(Door, CancellationToken)>,
+    headers: &HeaderMap,
+    ws: WebSocketUpgrade,
+    max_frame: usize,
+) -> Response {
+    let Some((door, stop)) = door.filter(|_| !headers.contains_key(header::ORIGIN)) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let conn = shared.connections.fetch_add(1, Ordering::Relaxed) + 1;
+    ws.max_message_size(max_frame)
+        .max_frame_size(max_frame)
+        .on_upgrade(move |socket| pump(socket, door, conn, stop))
+}
+
+/// How long one socket write may wait before its window counts as gone.
+const WRITE_DEADLINE: Duration = Duration::from_secs(10);
+
+/// Carries one socket: frames in to the actor, what the actor writes out to the socket. Once the
+/// actor closed the socket (a window replaced, a relay refused), a peer that never answers the
+/// close (a sleeping laptop, a locked phone) is cut after a second.
+async fn pump(socket: WebSocket, door: Door, conn: u64, stop: CancellationToken) {
+    let (mut sink, mut stream) = socket.split();
+    let (out, mut outbox) = mpsc::channel::<Outgoing>(seat::OUTBOX);
+    door.connect(conn, out).await;
+    let mut writer = tokio::spawn(async move {
+        while let Some(item) = outbox.recv().await {
+            let (texts, close) = match item {
+                Outgoing::Text(text) => (vec![text], None),
+                Outgoing::Batch(texts) => (texts, None),
+                Outgoing::Close(code, reason) => (Vec::new(), Some((code, reason))),
+            };
+            let messages = texts
+                .into_iter()
+                .map(|text| Message::Text(text.into()))
+                .chain(close.map(|(code, reason)| {
+                    Message::Close(Some(CloseFrame {
+                        code,
+                        reason: reason.into(),
+                    }))
+                }));
+            for message in messages {
+                // A window that takes nothing for WRITE_DEADLINE is gone (a locked phone with a
+                // full socket buffer); it comes back with `resume`.
+                match tokio::time::timeout(WRITE_DEADLINE, sink.send(message)).await {
+                    Ok(Ok(())) => {}
+                    _ => return,
+                }
+            }
+            if close.is_some() {
+                break;
+            }
+        }
+        let _ = tokio::time::timeout(WRITE_DEADLINE, sink.close()).await;
+    });
+    let mut written = false;
+    // Set once when the writer ends: a peer that keeps sending frames is still cut a second later.
+    let cut = tokio::time::sleep(Duration::MAX);
+    tokio::pin!(cut);
+    loop {
+        let frame = tokio::select! {
+            () = stop.cancelled() => break,
+            _ = &mut writer, if !written => {
+                written = true;
+                cut.as_mut().reset(tokio::time::Instant::now() + Duration::from_secs(1));
+                continue;
+            }
+            () = &mut cut, if written => break,
+            frame = stream.next() => frame,
+        };
+        match frame {
+            Some(Ok(Message::Text(text))) => door.frame(conn, text.to_string()).await,
+            Some(Ok(Message::Binary(_) | Message::Ping(_) | Message::Pong(_))) => {}
+            // A close, an oversized or broken frame, or the end: this window goes, never the table.
+            Some(Ok(Message::Close(_)) | Err(_)) | None => break,
+        }
+    }
+    door.gone(conn).await;
+    if !written
+        && tokio::time::timeout(Duration::from_secs(1), &mut writer)
+            .await
+            .is_err()
+    {
+        writer.abort();
+    }
+}
+
+// --- /admin ---------------------------------------------------------------------------------
+
+type AdminReply<T> = Result<(StatusCode, Json<T>), (StatusCode, Json<AdminError>)>;
+
+fn refusal(
+    status: StatusCode,
+    code: AdminErrorCode,
+    message: impl Into<String>,
+) -> (StatusCode, Json<AdminError>) {
+    (
+        status,
+        Json(AdminError {
+            code,
+            message: message.into(),
+        }),
+    )
+}
+
+/// `/admin` answers only this machine, with the admin token.
+fn authorize(
+    shared: &Shared,
+    from: SocketAddr,
+    headers: &HeaderMap,
+) -> Result<(), (StatusCode, Json<AdminError>)> {
+    let given = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or("");
+    if from.ip().is_loopback() && token::same(given, &shared.config.admin_token) {
+        Ok(())
+    } else {
+        Err(refusal(
+            StatusCode::UNAUTHORIZED,
+            AdminErrorCode::Unauthorized,
+            "The admin routes answer only this machine, with the token in ~/.nat20/server.json.",
+        ))
+    }
+}
+
+/// What the registry knows of a table; the seat's part is filled by [`described`], which asks the
+/// seat actor and so cannot run under the registry's lock.
+fn info(table: &Table) -> TableInfo {
+    TableInfo {
+        id: table.id.clone(),
+        title: table.title.clone(),
+        kind: table.kind,
+        state: if table.game.is_finished() {
+            TableState::Ended
+        } else {
+            TableState::Waiting
+        },
+        seated: false,
+    }
+}
+
+/// A table's info with its seat's state, read from the seat actor.
+async fn described(info: TableInfo, seat: &SeatHandle) -> TableInfo {
+    let status = seat.status().await;
+    TableInfo {
+        seated: status.seated,
+        state: match info.state {
+            TableState::Ended => TableState::Ended,
+            _ if status.ever_seated => TableState::Playing,
+            _ => TableState::Waiting,
+        },
+        ..info
+    }
+}
+
+fn opened(shared: &Shared, table: &Table) -> String {
+    link::table_link(
+        &shared.config.link_host,
+        shared.port,
+        &table.seat_token,
+        None,
+        &table.id,
+    )
+}
+
+fn not_found(id: &str) -> (StatusCode, Json<AdminError>) {
+    refusal(
+        StatusCode::NOT_FOUND,
+        AdminErrorCode::NotFound,
+        format!("No table {id} on this server; `nat20 ls` lists them."),
+    )
+}
+
+async fn new_table(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: String,
+) -> AdminReply<TableOpened> {
+    authorize(&shared, from, &headers)?;
+    let request: NewTable = serde_json::from_str(&body).map_err(|error| {
+        refusal(
+            StatusCode::BAD_REQUEST,
+            AdminErrorCode::BadRequest,
+            format!("Not a new-table request: {error}."),
+        )
+    })?;
+    let TableSource::Replay {
+        tape,
+        pace_ms,
+        language,
+    } = request.source;
+    let mut tape = Tape::read(Path::new(&tape)).map_err(|why| {
+        refusal(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            AdminErrorCode::BadTape,
+            why,
+        )
+    })?;
+    if let Some(language) = language {
+        tape.config.language = language;
+    }
+    let pace = Duration::from_millis(pace_ms.unwrap_or(replay::DEFAULT_PACE_MS));
+    let stop = shared.stop.child_token();
+    let title = tape.title();
+    let seat = SeatHandle::spawn(tape.config, stop.clone());
+    let relay = RelayHandle::spawn(stop.clone());
+    let game = tokio::spawn({
+        let (seat, stop) = (seat.clone(), stop.clone());
+        async move {
+            // A stopped table's tape stops too, mid-pause or mid-ask.
+            tokio::select! {
+                () = replay::play(seat, tape.steps, pace) => {}
+                () = stop.cancelled() => {}
+            }
+        }
+    });
+    let (info, link) = {
+        let mut registry = shared.tables.lock().expect("registry lock");
+        registry.next += 1;
+        let n = registry.next;
+        let table = Table {
+            id: format!("t{n}"),
+            title,
+            kind: TableKind::Replay,
+            seat: seat.clone(),
+            relay,
+            seat_token: token::fresh(),
+            relay_token: token::fresh(),
+            stop,
+            game,
+        };
+        let out = (info(&table), opened(&shared, &table));
+        registry.tables.insert(n, table);
+        out
+    };
+    Ok((
+        StatusCode::CREATED,
+        Json(TableOpened {
+            table: described(info, &seat).await,
+            link,
+        }),
+    ))
+}
+
+async fn list_tables(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> AdminReply<TableList> {
+    authorize(&shared, from, &headers)?;
+    let rows: Vec<(TableInfo, SeatHandle)> = {
+        let registry = shared.tables.lock().expect("registry lock");
+        registry
+            .tables
+            .values()
+            .map(|t| (info(t), t.seat.clone()))
+            .collect()
+    };
+    let mut tables = Vec::with_capacity(rows.len());
+    for (info, seat) in rows {
+        tables.push(described(info, &seat).await);
+    }
+    Ok((StatusCode::OK, Json(TableList { tables })))
+}
+
+async fn show_table(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    UrlPath(id): UrlPath<String>,
+    headers: HeaderMap,
+) -> AdminReply<TableOpened> {
+    authorize(&shared, from, &headers)?;
+    let (info, seat, link) = {
+        let registry = shared.tables.lock().expect("registry lock");
+        let table = registry.get(&id).ok_or_else(|| not_found(&id))?;
+        (info(table), table.seat.clone(), opened(&shared, table))
+    };
+    Ok((
+        StatusCode::OK,
+        Json(TableOpened {
+            table: described(info, &seat).await,
+            link,
+        }),
+    ))
+}
+
+async fn stop_table(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    UrlPath(id): UrlPath<String>,
+    headers: HeaderMap,
+) -> AdminReply<TableStopped> {
+    authorize(&shared, from, &headers)?;
+    let table = {
+        let mut registry = shared.tables.lock().expect("registry lock");
+        number(&id)
+            .and_then(|n| registry.tables.remove(&n))
+            .ok_or_else(|| not_found(&id))?
+    };
+    // The game ends as an operator stop: its actors close their sockets and end.
+    table.stop.cancel();
+    table.game.abort();
+    Ok((StatusCode::OK, Json(TableStopped { id: table.id })))
+}

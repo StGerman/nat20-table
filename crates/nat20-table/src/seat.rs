@@ -1,0 +1,623 @@
+//! The seat actor (TS `game/src/seat-wire/web-seat.ts` and `seat-log.ts`): one task per table that
+//! owns the human's seat: the window connected now, every event and ask it was sent, and the ask
+//! open. A game drives it through [`SeatHandle`], the table's `Seat`; the server hands it each
+//! window's socket. Nothing else touches its state.
+//!
+//! A window with the token replaces the one before it, which is closed with `CLOSE_REPLACED`. A
+//! window that drops comes back with `resume` and is sent what it missed (the log below). The
+//! table never waits for a window: what it shows while none is here is kept for the next.
+
+use std::collections::BTreeMap;
+
+use nat20_seat_contract::{
+    CLOSE_REPLACED, HostMessage, Language, PageCommand, PageMessage, PlayerIntent, SeatCommand,
+    SuggestState,
+};
+use serde_json::Value;
+use tokio::sync::{mpsc, oneshot};
+use tokio_util::sync::CancellationToken;
+
+use crate::wire;
+
+/// The largest frame a window may send: a bigger one drops the window, not the table.
+pub const MAX_FRAME: usize = 64 * 1024;
+
+/// The longest text intent, in UTF-16 units.
+const MAX_TEXT: usize = 2000;
+
+/// What the seat says in `hello` about its run.
+#[derive(Debug, Clone)]
+pub struct SeatConfig {
+    /// The run's id.
+    pub run: String,
+    /// The run's language.
+    pub language: Language,
+    /// The human's character's handle.
+    pub handle: String,
+    /// The adventure's title in the run's language.
+    pub title: String,
+    /// How the seat names each party character, when known.
+    pub names: Option<BTreeMap<String, String>>,
+}
+
+/// How many messages may wait for one socket. A window that reads slower than that is dropped (its
+/// log stays for its resume), so a stalled reader cannot grow the server's memory.
+pub const OUTBOX: usize = 1024;
+
+/// Where an actor writes to one socket.
+pub type Outbox = mpsc::Sender<Outgoing>;
+
+/// What a connection writes to its socket.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Outgoing {
+    /// One message, as JSON text.
+    Text(String),
+    /// Several messages in order, taking one place in the outbox: a resume, however long the
+    /// game's log.
+    Batch(Vec<String>),
+    /// Close the socket with this code and reason.
+    Close(u16, &'static str),
+}
+
+/// Whether a window is at the seat now, and whether one ever sat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeatStatus {
+    /// A window is connected now.
+    pub seated: bool,
+    /// A window has connected at least once.
+    pub ever_seated: bool,
+}
+
+enum SeatMsg {
+    Connect {
+        conn: u64,
+        out: Outbox,
+    },
+    Frame {
+        conn: u64,
+        text: String,
+    },
+    Gone {
+        conn: u64,
+    },
+    Show(Value),
+    Ask {
+        prompt: Value,
+        reply: oneshot::Sender<PlayerIntent>,
+    },
+    Busy(Option<String>),
+    Preview(Option<String>),
+    Unnarrated,
+    Answering(bool),
+    Suggest {
+        state: SuggestState,
+        rows: Option<Vec<String>>,
+    },
+    Status(oneshot::Sender<SeatStatus>),
+    WhenSeated(oneshot::Sender<()>),
+}
+
+/// The handle to a table's seat actor: the `Seat` a game shows to and asks, and the door the
+/// server hands windows through. Cheap to clone. Every call returns once the actor has the
+/// message; an actor that is gone (the table stopped) takes nothing and answers `quit`.
+#[derive(Clone)]
+pub struct SeatHandle {
+    tx: mpsc::Sender<SeatMsg>,
+}
+
+/// The intent a stopped seat answers every ask with.
+fn quit() -> PlayerIntent {
+    PlayerIntent::Command {
+        name: SeatCommand::Quit,
+    }
+}
+
+impl SeatHandle {
+    /// Starts the seat actor; it ends when `stop` is cancelled or every handle is dropped.
+    pub fn spawn(config: SeatConfig, stop: CancellationToken) -> Self {
+        let (tx, rx) = mpsc::channel(256);
+        tokio::spawn(Seat::new(config).run(rx, stop));
+        Self { tx }
+    }
+
+    async fn send(&self, message: SeatMsg) {
+        let _ = self.tx.send(message).await;
+    }
+
+    /// Shows the human one table event.
+    pub async fn show(&self, event: Value) {
+        self.send(SeatMsg::Show(event)).await;
+    }
+
+    /// Asks the human and waits for the answer; `quit` once the window quit or the table stopped.
+    pub async fn ask(&self, prompt: Value) -> PlayerIntent {
+        self.ask_open(prompt).await.wait().await
+    }
+
+    /// Asks the human without waiting, so the table can still send what goes with the ask
+    /// (suggestions, who it waits on); [`Asked::wait`] takes the answer.
+    pub async fn ask_open(&self, prompt: Value) -> Asked {
+        let (reply, answer) = oneshot::channel();
+        self.send(SeatMsg::Ask { prompt, reply }).await;
+        Asked(answer)
+    }
+
+    /// Who the table waits on, or nothing named.
+    pub async fn busy(&self, on: Option<String>) {
+        self.send(SeatMsg::Busy(on)).await;
+    }
+
+    /// The narration as it is written, or cleared.
+    pub async fn preview(&self, text: Option<String>) {
+        self.send(SeatMsg::Preview(text)).await;
+    }
+
+    /// The narration of the lines shown failed.
+    pub async fn unnarrated(&self) {
+        self.send(SeatMsg::Unnarrated).await;
+    }
+
+    /// The table is answering a typed command, or is done.
+    pub async fn answering(&self, on: bool) {
+        self.send(SeatMsg::Answering(on)).await;
+    }
+
+    /// Suggestions for the open ask.
+    pub async fn suggest(&self, state: SuggestState, rows: Option<Vec<String>>) {
+        self.send(SeatMsg::Suggest { state, rows }).await;
+    }
+
+    /// Whether a window is here.
+    pub async fn status(&self) -> SeatStatus {
+        let (reply, answer) = oneshot::channel();
+        self.send(SeatMsg::Status(reply)).await;
+        answer.await.unwrap_or(SeatStatus {
+            seated: false,
+            ever_seated: false,
+        })
+    }
+
+    /// Returns once a window has sat at the seat (at once if one has), or the seat is gone.
+    pub async fn seated(&self) {
+        let (reply, answer) = oneshot::channel();
+        self.send(SeatMsg::WhenSeated(reply)).await;
+        let _ = answer.await;
+    }
+
+    /// A window's socket arrived: `out` is where the actor writes to it. Called by the server.
+    pub async fn connect(&self, conn: u64, out: Outbox) {
+        self.send(SeatMsg::Connect { conn, out }).await;
+    }
+
+    /// A text frame from that window.
+    pub async fn frame(&self, conn: u64, text: String) {
+        self.send(SeatMsg::Frame { conn, text }).await;
+    }
+
+    /// That window's socket closed.
+    pub async fn gone(&self, conn: u64) {
+        self.send(SeatMsg::Gone { conn }).await;
+    }
+}
+
+/// An ask the human has not answered yet.
+pub struct Asked(oneshot::Receiver<PlayerIntent>);
+
+impl Asked {
+    /// The human's answer; `quit` once the window quit or the table stopped.
+    pub async fn wait(self) -> PlayerIntent {
+        self.0.await.unwrap_or_else(|_| quit())
+    }
+}
+
+struct OpenAsk {
+    id: String,
+    reply: oneshot::Sender<PlayerIntent>,
+}
+
+/// The actor's state.
+struct Seat {
+    config: SeatConfig,
+    log: SeatLog,
+    client: Option<(u64, Outbox)>,
+    /// The window at the seat already resumed: one resume per connection, so a window that
+    /// repeats it cannot queue the log again and again.
+    resumed: bool,
+    ever_seated: bool,
+    waiting_for_seat: Vec<oneshot::Sender<()>>,
+    open: Option<OpenAsk>,
+    asks: u64,
+    quitting: bool,
+}
+
+impl Seat {
+    fn new(config: SeatConfig) -> Self {
+        Self {
+            config,
+            log: SeatLog::default(),
+            client: None,
+            resumed: false,
+            ever_seated: false,
+            waiting_for_seat: Vec::new(),
+            open: None,
+            asks: 0,
+            quitting: false,
+        }
+    }
+
+    async fn run(mut self, mut rx: mpsc::Receiver<SeatMsg>, stop: CancellationToken) {
+        loop {
+            let message = tokio::select! {
+                () = stop.cancelled() => break,
+                message = rx.recv() => match message {
+                    Some(message) => message,
+                    None => break,
+                },
+            };
+            self.handle(message);
+        }
+        // An open ask ends as quit; the window's socket closes as for a table that ended.
+        if let Some(open) = self.open.take() {
+            let _ = open.reply.send(quit());
+        }
+        if let Some((_, out)) = self.client.take() {
+            let _ = out.try_send(Outgoing::Close(1001, "the table stopped"));
+        }
+    }
+
+    fn handle(&mut self, message: SeatMsg) {
+        match message {
+            SeatMsg::Connect { conn, out } => self.connected(conn, out),
+            SeatMsg::Frame { conn, text } => {
+                if self.client.as_ref().is_some_and(|(c, _)| *c == conn) {
+                    self.received(&text);
+                }
+            }
+            SeatMsg::Gone { conn } => {
+                if self.client.as_ref().is_some_and(|(c, _)| *c == conn) {
+                    self.client = None;
+                }
+            }
+            SeatMsg::Show(event) => {
+                let seq = self.log.event(event.clone());
+                self.send(&HostMessage::Event { seq, event });
+            }
+            SeatMsg::Ask { prompt, reply } => {
+                if self.quitting {
+                    let _ = reply.send(quit());
+                    return;
+                }
+                self.asks += 1;
+                let id = format!("a{}", self.asks);
+                self.open = Some(OpenAsk {
+                    id: id.clone(),
+                    reply,
+                });
+                self.emit(HostMessage::Ask { id, prompt });
+            }
+            SeatMsg::Busy(on) => self.emit(HostMessage::Busy { on }),
+            SeatMsg::Preview(text) => self.emit(HostMessage::Preview { text }),
+            SeatMsg::Unnarrated => self.emit(HostMessage::Unnarrated {}),
+            SeatMsg::Answering(on) => self.emit(HostMessage::Answering { on }),
+            SeatMsg::Suggest { state, rows } => self.emit(HostMessage::Suggest { state, rows }),
+            SeatMsg::Status(reply) => {
+                let _ = reply.send(SeatStatus {
+                    seated: self.client.is_some(),
+                    ever_seated: self.ever_seated,
+                });
+            }
+            SeatMsg::WhenSeated(reply) => {
+                if self.ever_seated {
+                    let _ = reply.send(());
+                } else {
+                    self.waiting_for_seat.push(reply);
+                }
+            }
+        }
+    }
+
+    fn connected(&mut self, conn: u64, out: Outbox) {
+        if let Some((_, before)) = self.client.take() {
+            let _ = before.try_send(Outgoing::Close(CLOSE_REPLACED, "replaced"));
+        }
+        self.client = Some((conn, out));
+        self.resumed = false;
+        self.ever_seated = true;
+        for waiting in self.waiting_for_seat.drain(..) {
+            let _ = waiting.send(());
+        }
+        let wire = wire::seat();
+        self.send(&HostMessage::Hello {
+            wire: wire.version,
+            hash: wire.hash,
+            seq: Some(self.log.seq()),
+            run: self.config.run.clone(),
+            language: self.config.language,
+            handle: self.config.handle.clone(),
+            title: self.config.title.clone(),
+            names: self.config.names.clone(),
+        });
+    }
+
+    fn received(&mut self, text: &str) {
+        let Ok(value) = serde_json::from_str::<Value>(text) else {
+            return self.refuse("not JSON");
+        };
+        let Some(message) = serde_json::from_value::<PageMessage>(value)
+            .ok()
+            .filter(well_formed)
+        else {
+            return self.refuse("not a seat-wire message");
+        };
+        match message {
+            PageMessage::Resume { .. } if self.resumed => {
+                self.refuse("one resume per connection");
+            }
+            PageMessage::Resume { seq } => {
+                self.resumed = true;
+                let texts = self.log.resume(seq).iter().map(to_text).collect();
+                self.put(Outgoing::Batch(texts));
+            }
+            PageMessage::Intent { id, intent } => match self.open.take() {
+                Some(open) if open.id == id => {
+                    self.log.closed();
+                    let _ = open.reply.send(intent);
+                }
+                other => {
+                    self.open = other;
+                    self.refuse(&format!("no open ask {id}"));
+                }
+            },
+            PageMessage::Command {
+                name: PageCommand::Quit,
+            } => {
+                self.log.closed();
+                match self.open.take() {
+                    Some(open) => {
+                        let _ = open.reply.send(quit());
+                    }
+                    None => self.quitting = true,
+                }
+            }
+        }
+    }
+
+    fn refuse(&mut self, why: &str) {
+        self.send(&HostMessage::Refused {
+            why: why.to_owned(),
+        });
+    }
+
+    /// Keeps a message other than an event in the log, then sends it.
+    fn emit(&mut self, message: HostMessage) {
+        self.log.message(&message);
+        self.send(&message);
+    }
+
+    fn send(&mut self, message: &HostMessage) {
+        self.put(Outgoing::Text(to_text(message)));
+    }
+
+    fn put(&mut self, item: Outgoing) {
+        if let Some((_, out)) = &self.client
+            && out.try_send(item).is_err()
+        {
+            // Too slow, or gone: the window is dropped and comes back with `resume`.
+            self.client = None;
+        }
+    }
+}
+
+fn to_text(message: &HostMessage) -> String {
+    serde_json::to_string(message).expect("seat messages serialize")
+}
+
+/// The checks a schema does not make: a text of 1 to 2000 characters, numbers from 1.
+fn well_formed(message: &PageMessage) -> bool {
+    let PageMessage::Intent { intent, .. } = message else {
+        return true;
+    };
+    match intent {
+        PlayerIntent::Text { text, suggestion } => {
+            // Counted as the TS wire counts: UTF-16 units.
+            (1..=MAX_TEXT).contains(&text.encode_utf16().count())
+                && suggestion.as_ref().is_none_or(|s| s.n >= 1)
+        }
+        PlayerIntent::Option { number } => *number >= 1,
+        _ => true,
+    }
+}
+
+/// One entry of the log: an event with its number, or an `ask` or `unnarrated` sent after `at`
+/// events.
+#[derive(Debug, Clone)]
+enum Entry {
+    Event { seq: u64, event: Value },
+    Placed { at: u64, message: HostMessage },
+}
+
+/// What a window is sent again when it comes back (TS `SeatLog`, CON-42): every event, and every
+/// `unnarrated` and `ask`, in the order sent; then what stands now.
+#[derive(Debug, Default)]
+pub struct SeatLog {
+    entries: Vec<Entry>,
+    events: u64,
+    open: Option<HostMessage>,
+    busy: Option<String>,
+    preview: Option<String>,
+    answering: bool,
+    suggest: Option<HostMessage>,
+}
+
+impl SeatLog {
+    /// The last event's number: 0 before the first.
+    pub fn seq(&self) -> u64 {
+        self.events
+    }
+
+    /// Numbers the event and keeps it; gives its `seq`.
+    pub fn event(&mut self, event: Value) -> u64 {
+        self.events += 1;
+        self.entries.push(Entry::Event {
+            seq: self.events,
+            event,
+        });
+        self.events
+    }
+
+    /// Keeps a message other than an event as what a resume must say again.
+    pub fn message(&mut self, message: &HostMessage) {
+        match message {
+            HostMessage::Ask { .. } => {
+                self.open = Some(message.clone());
+                self.suggest = None;
+                self.place(message);
+            }
+            HostMessage::Unnarrated {} => self.place(message),
+            HostMessage::Busy { on } => self.busy.clone_from(on),
+            HostMessage::Preview { text } => self.preview.clone_from(text),
+            HostMessage::Answering { on } => self.answering = *on,
+            HostMessage::Suggest { .. } => self.suggest = Some(message.clone()),
+            _ => {}
+        }
+    }
+
+    fn place(&mut self, message: &HostMessage) {
+        self.entries.push(Entry::Placed {
+            at: self.events,
+            message: message.clone(),
+        });
+    }
+
+    /// The open ask was answered, or ended.
+    pub fn closed(&mut self) {
+        self.open = None;
+    }
+
+    /// What a window that has every event up to `seq` is sent again: each later event, and each
+    /// `ask` and `unnarrated` sent since that event, in place; then what stands now. The open ask
+    /// comes again even when it was sent before `seq`.
+    pub fn resume(&self, seq: u64) -> Vec<HostMessage> {
+        let mut out = Vec::new();
+        for entry in &self.entries {
+            match entry {
+                Entry::Event { seq: s, event } if *s > seq => out.push(HostMessage::Event {
+                    seq: *s,
+                    event: event.clone(),
+                }),
+                Entry::Placed { at, message } if *at >= seq => out.push(message.clone()),
+                _ => {}
+            }
+        }
+        if let Some(open) = &self.open
+            && !out.contains(open)
+        {
+            out.push(open.clone());
+        }
+        // A busy or preview line that stands is sent again; a cleared one is not sent.
+        if let Some(on) = &self.busy {
+            out.push(HostMessage::Busy {
+                on: Some(on.clone()),
+            });
+        }
+        if let Some(text) = &self.preview {
+            out.push(HostMessage::Preview {
+                text: Some(text.clone()),
+            });
+        }
+        if self.answering {
+            out.push(HostMessage::Answering { on: true });
+        }
+        if let (Some(_), Some(suggest)) = (&self.open, &self.suggest) {
+            out.push(suggest.clone());
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn ask(id: &str) -> HostMessage {
+        HostMessage::Ask {
+            id: id.into(),
+            prompt: json!({"kind": "free"}),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_resume_longer_than_the_outbox_keeps_the_window() {
+        let stop = CancellationToken::new();
+        let seat = SeatHandle::spawn(
+            SeatConfig {
+                run: "r".into(),
+                language: Language::En,
+                handle: "bren".into(),
+                title: String::new(),
+                names: None,
+            },
+            stop.clone(),
+        );
+        for n in 0..OUTBOX + 500 {
+            seat.show(json!({"kind": "narration", "text": n.to_string()}))
+                .await;
+        }
+        let (out, mut rx) = mpsc::channel(OUTBOX);
+        seat.connect(1, out).await;
+        seat.frame(1, r#"{"type":"resume","seq":0}"#.into()).await;
+        seat.show(json!({"kind": "narration", "text": "after"}))
+            .await;
+        assert!(matches!(rx.recv().await, Some(Outgoing::Text(_))), "hello");
+        let Some(Outgoing::Batch(texts)) = rx.recv().await else {
+            panic!("the resume comes as one batch");
+        };
+        assert_eq!(texts.len(), OUTBOX + 500);
+        let Some(Outgoing::Text(after)) = rx.recv().await else {
+            panic!("the window is still seated");
+        };
+        assert!(after.contains("after"));
+        // A second resume on the same connection queues nothing but its refusal.
+        seat.frame(1, r#"{"type":"resume","seq":0}"#.into()).await;
+        let Some(Outgoing::Text(refused)) = rx.recv().await else {
+            panic!("the second resume is refused");
+        };
+        assert!(refused.contains("one resume per connection"), "{refused}");
+        stop.cancel();
+    }
+
+    #[test]
+    fn a_resume_sends_what_came_after_and_what_stands() {
+        let mut log = SeatLog::default();
+        log.event(json!({"kind": "narration", "text": "one"}));
+        log.message(&HostMessage::Busy {
+            on: Some("the DM".into()),
+        });
+        log.event(json!({"kind": "narration", "text": "two"}));
+        log.message(&ask("a1"));
+        let again = log.resume(1);
+        assert_eq!(
+            again,
+            vec![
+                HostMessage::Event {
+                    seq: 2,
+                    event: json!({"kind": "narration", "text": "two"})
+                },
+                ask("a1"),
+                HostMessage::Busy {
+                    on: Some("the DM".into())
+                },
+            ]
+        );
+        // The open ask comes again for a window that has every event.
+        assert_eq!(log.resume(2)[0], ask("a1"));
+        log.closed();
+        assert_eq!(
+            log.resume(2)[0],
+            ask("a1"),
+            "an ask after event 2 is in place"
+        );
+        assert_eq!(log.resume(3).len(), 1, "only the busy line stands");
+    }
+}

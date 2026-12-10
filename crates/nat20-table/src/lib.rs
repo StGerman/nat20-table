@@ -1,0 +1,27 @@
+//! The Rust table (design `docs/design/rust-table-design.md` §5.3, CON-49): one `axum` server that
+//! hosts many tables by id. Each table is an actor ("Actors with Tokio"): a task that owns its
+//! state and takes messages on an `mpsc` channel, so nothing else touches that state and no lock
+//! guards it. The server's registry maps a table id to the senders of its actors.
+//!
+//! - [`seat`]: the seat actor (one window, its log, the open ask) and [`seat::SeatHandle`], the
+//!   `Seat` a game drives.
+//! - [`relay`]: the relay hub actor and [`relay::RelayHandle`], through which a game hands model
+//!   calls to the phone (used from CON-50).
+//! - [`replay`]: a recorded seat wire played to a seat with no model.
+//! - [`server`]: the routes `/table/{id}/seat`, `/table/{id}/relay` and `/admin/...`, and the
+//!   registry.
+//! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
+//! - [`home`] reads and writes `~/.nat20/server.json`.
+//! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
+//!
+//! Wire types come from `nat20_seat_contract` (Rule 1); this crate defines none.
+
+pub mod home;
+pub mod link;
+pub mod qr;
+pub mod relay;
+pub mod replay;
+pub mod seat;
+pub mod server;
+pub mod token;
+pub mod wire;

@@ -1,0 +1,137 @@
+//! The `/admin` routes of the table server (design §5.4): what the `nat20` command line asks the
+//! running server. Reached only from this machine (`127.0.0.1`) with the admin token from the
+//! server file. Nothing here may say what a player view could not (Rule 3): no scene, no hidden
+//! state.
+//!
+//! | Route | Body | Answer |
+//! |---|---|---|
+//! | `POST /admin/tables` | [`NewTable`] | [`TableOpened`] |
+//! | `GET /admin/tables` | none | [`TableList`] |
+//! | `GET /admin/tables/{id}` | none | [`TableOpened`] |
+//! | `DELETE /admin/tables/{id}` | none | [`TableStopped`] |
+//!
+//! Any refusal answers [`AdminError`] with an HTTP status of 4xx.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::seat::Language;
+
+/// Asks the server for a new table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NewTable {
+    /// What the table plays.
+    pub source: TableSource,
+}
+
+/// What a table plays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum TableSource {
+    /// A recorded seat wire played to the phone with no model: each ask waits for any answer.
+    Replay {
+        /// The tape on the server's machine: a run's `seat-wire.jsonl` or a golden `*.tape.jsonl`.
+        tape: String,
+        /// The pause between events, in milliseconds; 300 when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pace_ms: Option<u64>,
+        /// The language the window is told the run is in; the tape's own when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<Language>,
+    },
+}
+
+/// What kind of game a table holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TableKind {
+    /// A recorded seat wire.
+    Replay,
+}
+
+/// Where a table's game is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TableState {
+    /// No phone has sat at it yet.
+    Waiting,
+    /// The game is going.
+    Playing,
+    /// The game is over; the table stays until it is stopped.
+    Ended,
+}
+
+/// One table as `nat20 ls` shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TableInfo {
+    /// The table's id: `t1`, `t2`, … per server.
+    pub id: String,
+    /// The adventure's title, or the tape's name.
+    pub title: String,
+    /// What kind of game it holds.
+    pub kind: TableKind,
+    /// Where its game is.
+    pub state: TableState,
+    /// Whether a phone is at the seat now.
+    pub seated: bool,
+}
+
+/// A table and the link a phone sits at it with: answers `new` and `qr`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TableOpened {
+    /// The table.
+    pub table: TableInfo,
+    /// `fineprint://table?host=…&port=…&token=…&table=…`, the relay's token added when the table
+    /// makes model calls. The command line prints it and its QR code as it is.
+    pub link: String,
+}
+
+/// Every table the server holds, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TableList {
+    /// The tables.
+    pub tables: Vec<TableInfo>,
+}
+
+/// A table was stopped and forgotten.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TableStopped {
+    /// Its id.
+    pub id: String,
+}
+
+/// Why the server refused an admin request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AdminError {
+    /// What kind of refusal.
+    pub code: AdminErrorCode,
+    /// What went wrong, in plain words.
+    pub message: String,
+}
+
+/// The kinds of admin refusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AdminErrorCode {
+    /// Not from this machine, or without the admin token (HTTP 401).
+    Unauthorized,
+    /// No table with that id (HTTP 404).
+    NotFound,
+    /// The body is not a request this server reads (HTTP 400).
+    BadRequest,
+    /// The tape cannot be read, or holds no seat-wire line (HTTP 422).
+    BadTape,
+}
+
+/// The file `nat20 serve` writes at `~/.nat20/server.json`, readable only by the user (mode
+/// 0600), and removes when it stops; the other commands find the server by it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ServerFile {
+    /// The port the server listens on; `/admin` answers only on `127.0.0.1`.
+    pub port: u16,
+    /// The admin token, sent as `Authorization: Bearer <token>`.
+    pub token: String,
+    /// The server's process id.
+    pub pid: u32,
+}

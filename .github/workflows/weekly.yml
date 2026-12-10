@@ -16,7 +16,7 @@ env:
   CARGO_PROFILE_TEST_DEBUG: line-tables-only
 
 jobs:
-  # Builds and tests against the head of fork branch `demo` instead of the pinned rev. Red here means
+  # Builds and tests against the head of fork branch `master` instead of the pinned rev. Red here means
   # the next pin bump (Rule 5) will need adapter work; nothing is pushed or bumped automatically.
   core-drift:
     name: core-drift
@@ -29,15 +29,15 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: core-drift
-      - name: Point nat20_core at fork branch demo
+      - name: Point nat20_core at fork branch master
         run: |
           pinned=$(grep -oP 'nat20_core = \{ git = "https://github.com/StGerman/nat20", rev = "\K[0-9a-f]+' Cargo.toml)
-          sed -i -E 's|(nat20_core = \{ git = "https://github.com/StGerman/nat20", )rev = "[0-9a-f]+"|\1branch = "demo"|' Cargo.toml
+          sed -i -E 's|(nat20_core = \{ git = "https://github.com/StGerman/nat20", )rev = "[0-9a-f]+"|\1branch = "master"|' Cargo.toml
           cargo update -p nat20_core
           head=$(grep -A2 'name = "nat20_core"' Cargo.lock | grep -oP 'source = ".*#\K[0-9a-f]+')
           echo "Pinned rev: $pinned" >> "$GITHUB_STEP_SUMMARY"
-          echo "demo HEAD:  $head" >> "$GITHUB_STEP_SUMMARY"
+          echo "master HEAD: $head" >> "$GITHUB_STEP_SUMMARY"
           # Cargo.lock records a branch source by its short hash.
-          if [ "${pinned#"$head"}" != "$pinned" ]; then echo "demo has not moved since the pin." >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ "${pinned#"$head"}" != "$pinned" ]; then echo "master has not moved since the pin." >> "$GITHUB_STEP_SUMMARY"; fi
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features

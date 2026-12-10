@@ -122,6 +122,7 @@
             "prose": "prose/s5_mill_cellar.md",
             "npcs": ["gritch", "wenna_thorne"],
             "encounters": [{ "encounter": "cellar_fight", "when": "The party reaches the foot of the stairs, or anyone attacks." }],
+            "rest": "short",
             "exits": [{ "to": "s6_wrap_up", "when": "The fight is over with the party standing and Wenna untied.", "carry": "party" }]
         },
         {

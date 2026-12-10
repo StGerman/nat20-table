@@ -38,7 +38,7 @@ The map of these places, with roads and miles, is `worlds/wend/map.json`.
 
 ## People and customs
 
-- A **reeve** is a village's headman, chosen by the households and answerable to the lord's steward, who visits once a year. The reeve keeps the tally sticks, settles small quarrels and lends from the common chest.
+- A **reeve** is a village's headman, chosen by the households and answerable to the lord's steward, who visits once a year. The reeve keeps the valley's accounts on tally sticks, one notch cut for every coin, settles small quarrels and lends from the common chest.
 - **Embra, the Hearth Mother**, is the valley's goddess of home fires, bread and mercy. Her sign is a round loaf scored with a cross. Her priests are expected to feed the hungry and to spare an enemy who yields.
 - Most coin in the valley is silver pennies, with copper for small things; gold is merchants' money: it comes up the river in their purses and goes out as the pay of the Hired Blades they hire. A mill is the richest thing a village owns after its land, and a stopped one is felt in every kitchen within a week.
 
@@ -65,7 +65,8 @@ The four pregenerated characters are a company of Hired Blades called **the Unde
 - At a contract, whoever wrote the paper reads it aloud, all of it, and a Blade who reads follows the lines. *Fair in Wend* and *The Way Back* open after that: the paper has been read and marked. Say so once in the opening, in a clause.
 - When a player asks what the paper says, say all of it, in the merchant's voice: who pays, the wage, what was paid ahead and where the rest is paid, as get_state's escort contract shows them; that a Blade who falls is paid for the days served; what becomes of the pay if the merchant dies, as the pack says. The paper holds nothing else.
 - Never invent a clause, a penalty, a seal or a line in small letters; never hide a line because a roll failed; never tell the table the company missed something.
-- Any other paper (a board, a tally, a letter): say what it says. Ask for a check (Investigation, the Blade who studies it as actor) only when the pack's text says what there is to find beyond the words. A failure never takes the words away: the other side sees the Blade looking for more.
+- If a Blade asks why a stick and not paper, and only then, answer as the valley says it, never in your own voice: "A notch is cut once. Paper can be written over." («Зарубку режут один раз. Бумагу можно переписать.»)
+- Any other paper (a board, a receipt, a letter): say what it says. Ask for a check (Investigation, the Blade who studies it as actor) only when the pack's text says what there is to find beyond the words. A failure never takes the words away: the other side sees the Blade looking for more.
 
 The company tells the story as Holt told it, in his words. Tell it only when someone at the table asks how the company got its name or what the crosses are. A companion may begin it ("Holt told it like this"); never put it in the mouth of the human's character, and never add a moral:
 

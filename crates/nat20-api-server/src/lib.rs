@@ -7,6 +7,7 @@
 
 pub mod adapter;
 pub mod campaign;
+pub mod engine;
 pub mod errors;
 pub mod leaks;
 pub mod paths;
@@ -16,4 +17,5 @@ pub mod scene;
 pub mod server;
 pub mod session;
 
+pub use engine::Engine;
 pub use server::Server;
