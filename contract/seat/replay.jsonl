@@ -10,17 +10,17 @@
 {"host":{"type":"busy","on":"The DM is thinking"}}
 {"host":{"type":"event","seq":1,"event":{"kind":"narration","speaker":"dm","text":"Goblins wait in the mill yard."}}}
 {"host":{"type":"busy"}}
-{"host":{"type":"ask","id":"a1","prompt":{"kind":"free","text":"What do you do?"}}}
+{"host":{"type":"ask","id":"a1","prompt":{"kind":"explore"}}}
 {"page":{"type":"resume","seq":0}}
 {"host":{"type":"event","seq":1,"event":{"kind":"narration","speaker":"dm","text":"Goblins wait in the mill yard."}}}
-{"host":{"type":"ask","id":"a1","prompt":{"kind":"free","text":"What do you do?"}}}
+{"host":{"type":"ask","id":"a1","prompt":{"kind":"explore"}}}
 {"page":{"type":"intent","id":"a1","intent":{"kind":"text","text":""}}}
 {"host":{"type":"refused","why":"not a seat-wire message"}}
 {"page":{"type":"intent","id":"a9","intent":{"kind":"back"}}}
 {"host":{"type":"refused","why":"no open ask a9"}}
 {"admin":{"method":"GET","path":"/admin/tables"},"answer":{"status":200,"body":{"tables":[{"id":"t1","title":"replay-tape","kind":"replay","state":"playing","seated":true}]}}}
 {"page":{"type":"intent","id":"a1","intent":{"kind":"option","number":1}}}
-{"host":{"type":"event","seq":2,"event":{"kind":"said","text":"I wait."}}}
+{"host":{"type":"event","seq":2,"event":{"kind":"said","intent":{"kind":"text","text":"I wait."},"text":"I wait."}}}
 {"host":{"type":"busy"}}
 {"admin":{"method":"GET","path":"/admin/tables/t1"},"answer":{"status":200,"body":{"table":{"id":"t1","title":"replay-tape","kind":"replay","state":"ended","seated":true},"link":"fineprint://table?host=127.0.0.1&port=$PORT&token=$TOKEN&table=t1"}}}
 {"admin":{"method":"DELETE","path":"/admin/tables/t1"},"answer":{"status":200,"body":{"id":"t1"}}}

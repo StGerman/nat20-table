@@ -1852,6 +1852,7 @@ dependencies = [
 name = "nat20-seat-contract"
 version = "0.1.0"
 dependencies = [
+ "nat20-api-contract",
  "schemars 1.2.3",
  "serde",
  "serde_json",

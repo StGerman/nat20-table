@@ -1,0 +1,87 @@
+//! The typed seat wire takes every recorded seat tape as it was sent (CON-48, design
+//! rust-table §7.2): each event and message parses into its type and gives back the same value,
+//! with a missing field equal to `null` and numbers compared as numbers.
+
+use std::path::{Path, PathBuf};
+
+use nat20_seat_contract::{HostMessage, TableEvent};
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The recorded tapes: the page's goldens and the seat fixtures.
+fn tapes() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for (dir, suffix) in [
+        ("game/test/goldens", ".tape.jsonl"),
+        ("contract/seat", ".jsonl"),
+    ] {
+        for entry in std::fs::read_dir(root().join(dir)).expect("tape folder") {
+            let path = entry.expect("entry").path();
+            if path.to_string_lossy().ends_with(suffix) {
+                out.push(path);
+            }
+        }
+    }
+    out.sort();
+    assert!(out.len() >= 9, "the 7 goldens and the seat fixtures");
+    out
+}
+
+/// The value with `null` fields dropped and every number as an `f64`.
+fn normal(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .filter(|(_, v)| !v.is_null())
+                .map(|(k, v)| (k.clone(), normal(v)))
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.iter().map(normal).collect()),
+        Value::Number(n) => serde_json::json!(n.as_f64().expect("a finite number")),
+        other => other.clone(),
+    }
+}
+
+/// Parses `value` as `T` and checks it gives the same value back.
+fn round_trip<T: Serialize + DeserializeOwned>(value: &Value, at: &str) {
+    let typed: T = serde_json::from_value(value.clone())
+        .unwrap_or_else(|error| panic!("{at}: {error}\n{value}"));
+    // As the wire sends it: an `f32` prints as its shortest form, which `to_value` would widen.
+    let sent = serde_json::to_string(&typed).expect("serializes");
+    let back: Value = serde_json::from_str(&sent).expect("parses");
+    assert_eq!(normal(&back), normal(value), "{at}: the value changed");
+}
+
+#[test]
+fn every_recorded_event_and_message_round_trips() {
+    let (mut events, mut messages) = (0, 0);
+    for path in tapes() {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&path).expect("tape");
+        for (index, raw) in text.lines().enumerate() {
+            if raw.trim().is_empty() {
+                continue;
+            }
+            let line: Value = serde_json::from_str(raw).expect("a JSON line");
+            let at = format!("{name}:{}", index + 1);
+            if let Some(event) = line.get("event") {
+                round_trip::<TableEvent>(event, &at);
+                events += 1;
+            }
+            for key in ["message", "host"] {
+                if let Some(message) = line.get(key) {
+                    round_trip::<HostMessage>(message, &at);
+                    messages += 1;
+                }
+            }
+        }
+    }
+    assert!(
+        events > 400 && messages > 400,
+        "{events} events, {messages} messages"
+    );
+}
