@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-10
-- **Decided by:** Stas, in the thread, 2026-12-10 17:29Z and 18:03Z; on merge. He asked in the thread "Design character creation and a prologue to level 3", 2026-12-10 17:01Z: «А давай подумаем над созданием персонажа и онбордингом-обучением, что-то типа кампейна до мельницы, где мы прокачаем героя до третьего уровня.»
+- **Decided by:** Stas, in the thread, 2026-12-10 17:29Z to 18:37Z; on merge. He asked in the thread "Design character creation and a prologue to level 3", 2026-12-10 17:01Z: «А давай подумаем над созданием персонажа и онбордингом-обучением, что-то типа кампейна до мельницы, где мы прокачаем героя до третьего уровня.»
 
 ## Context
 
@@ -19,16 +19,16 @@ Character creation is out of scope (demo scope §5, living-world scope §4). Lev
 - Con: fails Vera at the first number; most species and three backgrounds need fork work touching out-of-scope rules (vision, stealth).
 
 ### C. Six plain questions in a clerk's arrivals book, then a three-stop prologue from Saltmouth Firth to Wendford green, level 1 to 2, with story XP (recommended)
-- Pro: the player owns the hero in six answers, each with a pencilled-in pick (ten species lines, four trades, twelve origins, or own words); everything else is the class template's; the hero starts alone and meets the company by the roles it lacks, so the Mill always gets a balanced four at the level it was written for; fits 0116 (`characters/<id>/`).
-- Con: three core PRs (seven species, two feats) and our own goblin, the one exception to "SRD is the world"; one contract change (story XP on a quest's end); content for three stops, a lore clause and lines in the Mill; vision comes into scope as its own core and contract work (light, Darkvision, Blinded), Stealth stays out; the table side waits for the Rust cutover (0118).
+- Pro: the player owns the hero in six answers, each with a pencilled-in pick (thirteen species lines, four trades, twelve origins, or own words); everything else is the class template's; the hero starts alone and meets the company by the roles it lacks, so the Mill always gets a balanced four at the level it was written for; fits 0116 (`characters/<id>/`).
+- Con: three core PRs (seven species, two feats) and four species of our own built from SRD stat blocks (goblin, kobold, hobgoblin, satyr), exceptions to "SRD is the world" that Stas asked for, three of them stronger than the SRD's nine; one contract change (story XP on a quest's end); content for three stops, a lore clause and lines in the Mill; vision comes into scope as its own core and contract work (light, Darkvision, Blinded), Stealth stays out; the table side waits for the Rust cutover (0118).
 
 ## Decision
 
-C, on Stas's answers in the thread on 2026-12-10 (17:29Z and 18:03Z): the nine SRD species and a batch of origins; the hero alone first and companions by the missing role, the one who shares the hero's trade having left this autumn; story XP at a quest's end; level 1 to 2 in the prologue and level 3 at the Mill's end; vision into scope, with Darkness by the SRD as written (18:19Z); the goblin kept as our own species from SRD pieces; the company writes its own paper, for every contract (18:09Z); the newcomer's sleeve stays bare; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue unless they choose the ready-made hero; silhouettes before portraits. Accepted on merge. The design's §8 holds three questions still open, all on species of our own after Zoya's read (the kobold's people, the hobgoblin later, the satyr never).
+C, on Stas's answers in the thread on 2026-12-10 (17:29Z to 18:33Z): the nine SRD species and a batch of origins; the hero alone first and companions by the missing role, the one who shares the hero's trade having left this autumn; story XP at a quest's end; level 1 to 2 in the prologue and level 3 at the Mill's end; vision into scope, with Darkness by the SRD as written (18:19Z); the goblin kept as our own species from SRD pieces, and the kobold, the hobgoblin and the satyr added the same way as peoples whose "where from" is a hook like the Hollow King (18:33Z); the company writes its own paper, for every contract (18:09Z); the newcomer's sleeve stays bare; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue unless they choose the ready-made hero; silhouettes before portraits. Accepted on merge. The design's §8 holds eight questions still open: four hooks, the satyrs' country's name, the kobolds' caves, two bible rules, the three peoples' strength against the nine, how many lines the clerk's book shows at once, a made people (asked 18:37Z), and the clerk's one look up.
 
 ## Consequences
 
-If C: a new scope doc brings creation and level 1 → 2 into scope, the demo scope stays frozen; rows E1 to E11 of design §6, priced by Yan; the lore gains "until this autumn"; 0116 q8 (how a stranger joins the Undersigned) is answered by the prologue.
+If C: a new scope doc brings creation and level 1 → 2 into scope, the demo scope stays frozen; rows E1 to E15 of design §6, priced by Yan; the lore gains "until this autumn"; 0116 q8 (how a stranger joins the Undersigned) is answered by the prologue.
 
 ## Revisit when
 

@@ -1,6 +1,6 @@
 # Your own hero, and the road to the Mill
 
-Status: Proposed, design only. No task rows and no code until Stas accepts it. Decision: 0119 (Proposed). Round 2 (2026-12-10 17:29Z): Stas answered round 1 and widened it (§1); this text replaces round 1's §4 to §9. Round 3 (18:03Z): he answered round 2's eleven questions (§1, §8); three small ones remain.
+Status: Proposed, design only. No task rows and no code until Stas accepts it. Decision: 0119 (Proposed). Round 2 (2026-12-10 17:29Z): Stas answered round 1 and widened it (§1); this text replaces round 1's §4 to §9. Round 3 (18:03Z): he answered round 2's eleven questions (§1, §8). Round 6 (18:33Z, 18:37Z): the kobold, the hobgoblin and the satyr come in as peoples on his direction, and he asked about a forged people (§4.2); eight questions in §8.
 
 ## 1. What Stas asked (thread, 2026-12-10)
 
@@ -40,6 +40,14 @@ Round 5, Stas (18:19Z):
 - Darkness: «SRD как написано» (§4.4, option A).
 - «Гоблина как нашу расу оставляем, и отдаём Зое Кобольда, Сатира и Хобгоблина»: the goblin stays; Zoya read the three the same evening (§4.2).
 
+Round 6, Stas (18:33Z), on Zoya's read of the three, and 18:37Z:
+- «Кобольды они же драконопоклонники и живут в пещерах, есть даже легенда, что могут переродиться в дракона, посмотри другой DnD лор, как именно их вписывают, и оставь зацепки для будущих сюжетов.»
+- «Хобгоблин я бы оставил как народ из-за гор, где из-за гор нам объяснять не надо, может быть как-то связаны с Hollow King, но это не точно.»
+- «То же про Сатира: народ из страны или даже мира фей, что за мир или страна оставляем как зацепку по типу "hollow king".»
+- A link to another app's list of races (238 races and subraces from every published book, 2014 and 2024; ours stays the SRD's, Rule 7) and «и что по кованным у нас?»: §4.2, "A made people".
+
+All three are in as peoples (§4.2, "The three peoples"). Zoya's round 5 "satyr never" and "hobgoblin later" are withdrawn.
+
 ## 2. What this changes in scope (said plainly)
 
 | Rule today | Where | After this design |
@@ -49,7 +57,7 @@ Round 5, Stas (18:19Z):
 | Long rests are out | demo scope §5 | In since Milestone 9. Nothing new |
 | Vision and darkvision are out | demo scope §5, living-world scope §4 | **In** (Stas, round 3): light and Darkvision, the narrow cut of §4.4 |
 | Hide and Stealth are out | demo scope §5, living-world scope §4 | **Still out.** The halfling's Naturally Stealthy and the Hide half of the goblin's Nimble Escape are written on the sheet in words and do nothing |
-| "SRD is the world, no exceptions" (bible, Stas 2026-11-06) | storytelling bible, Why | The goblin is the one exception asked for: built only from SRD pieces (§4.2) |
+| "SRD is the world, no exceptions" (bible, Stas 2026-11-06) | storytelling bible, Why | Four species of our own, each asked for by Stas and each built only from SRD pieces: goblin, kobold, hobgoblin, satyr (§4.2) |
 
 The demo scope is frozen and stays so. A new scope doc (`docs/scope/your-own-hero-scope.md`) needs Stas's agreement before rows; `CLAUDE.md`'s Scope gets one line pointing to it.
 
@@ -86,7 +94,7 @@ The four trades (round 1, Vera and Zoya fixes in):
 
 **Skip it all:** "Play a ready-made hero instead: Bren, a sergeant of hired blades" / «Играть готовым героем: Брен, сержант наёмников» seats today's pregen at the Mill (Vera, round 2: "which company? Am I in a company?").
 
-### 4.2 Species: the nine of SRD 5.2.1, and the goblin
+### 4.2 Species: the nine of SRD 5.2.1, and four of our own
 
 SRD 5.2.1 has nine species. Core has two. Each line below is what the clerk's book shows (one plain line, no rules word); the right-hand columns are for the fork (Rule 6).
 
@@ -102,33 +110,58 @@ SRD 5.2.1 has nine species. Core has two. Each line below is what the clerk's bo
 | Gnome | "Small, and very hard to fool." | from over the sea | M: Gnomish Cunning, lineage spells | Darkvision |
 | Tiefling | "Horned, with something old and not quite human in your blood." | from over the sea | M: legacy spells, resistance | Darkvision |
 | **Goblin** (ours) | "Green-skinned, sharp-toothed, and people look at you twice." | the hills; a goblin hero comes by origins 4 to 6 only | S: our overlay species `nat20_demo::species.goblin` | Darkvision · the Hide half of Nimble Escape inert |
+| **Kobold** (ours) | "No taller than a child, scaled, squinting at daylight; your people call a dragon kin." | the firth's night crews; the caves under Dancers' Cape | S: overlay; Small, Darkvision, Pack Tactics, Sunlight Sensitivity (SRD Kobold Warrior) | Darkvision · Sunlight Sensitivity bites only once E11 can tell sunlight from other Bright Light |
+| **Hobgoblin** (ours) | "Tall kin of the goblins, and you keep step with whoever stands beside you." | from beyond the mountains | S: overlay; Medium, Darkvision, Pack Tactics (SRD Hobgoblin Warrior) | Darkvision |
+| **Satyr** (ours) | "Goat-legged and fleet, from a country on no map, and magic rarely takes hold of you." | from Behind the Door | S: overlay; Medium, Speed 40 ft., Magic Resistance (SRD Satyr) | no |
 
 - **Which nine, and why nine** (Stas, round 3): SRD 5.2.1's "Character Species" chapter lists exactly these: Dragonborn, Dwarf, Elf, Gnome, Goliath, Halfling, Human, Orc, Tiefling. The 2024 Player's Handbook has a tenth, the Aasimar; it is not in the SRD, so Rule 7 keeps it out.
 - **All ten, in two core PRs:** the S tier first (Halfling, Dwarf, Orc, Goliath, Goblin), the spell lineages second (Elf, Gnome, Tiefling). Lineage spells need their cantrips in core; the second PR is the larger.
-- **The goblin is not an SRD 5.2.1 player species** (Stas asked in round 3). The SRD has goblins only as monsters: Goblin Minion, Goblin Warrior, Goblin Boss. A playable goblin exists in a Wizards book outside the SRD, and Rule 7 forbids its text. So ours is built only from SRD pieces, and the rules stay SRD: Small, Darkvision 60 ft, and **Nimble Escape** as the SRD 5.2.1 Goblin Warrior has it (Disengage or Hide as a Bonus Action; Hide does nothing while Stealth is out). Our own text, CC-BY-4.0, in our overlay, not core's registry (Rule 6: adventure-only content). It is an addition the SRD does not make ("ours only adds", the bible's guardrail 2), the one of its kind: kept in the design on Stas's round 2 word, confirmed or struck in §8 q1.
+- **The goblin is not an SRD 5.2.1 player species** (Stas asked in round 3). The SRD has goblins only as monsters: Goblin Minion, Goblin Warrior, Goblin Boss. A playable goblin exists in a Wizards book outside the SRD, and Rule 7 forbids its text. So ours is built only from SRD pieces, and the rules stay SRD: Small, Darkvision 60 ft, and **Nimble Escape** as the SRD 5.2.1 Goblin Warrior has it (Disengage or Hide as a Bonus Action; Hide does nothing while Stealth is out). Our own text, CC-BY-4.0, in our overlay, not core's registry (Rule 6: adventure-only content). It is an addition the SRD does not make ("ours only adds", the bible's guardrail 2), the first of four: kept on Stas's word in round 5, joined by three peoples in round 6.
 - **Others we could build the same way** (Stas, round 4). The test for a species of our own: every trait is on an SRD 5.2.1 stat block; none needs a rule that is out of scope; the Wend has, or can be given, a people behind it; and it gives a seat the nine don't. Against the SRD's 330 stat blocks:
 
   | Candidate | SRD pieces | Verdict |
   | --- | --- | --- |
-  | **Kobold** | Small, Darkvision, Pack Tactics, Sunlight Sensitivity (Kobold Warrior) | **Add with the goblin, if Stas takes Zoya's people for it** (below). The one species that plays the light: daylight is against it, the dark and a friend at its shoulder are for it |
-  | **Hobgoblin** | Medium, Darkvision, Pack Tactics (Hobgoblin Warrior) | **Later** (Zoya): it waits for the Free Host's place on the compass and a quest across the Dyke. Pack Tactics with no drawback is also stronger than any SRD species' trait |
+  | **Kobold** | Small, Darkvision, Pack Tactics, Sunlight Sensitivity (Kobold Warrior) | **In** (Stas, round 6). The one species that plays the light: daylight is against it, the dark and a friend at its shoulder are for it |
+  | **Hobgoblin** | Medium, Darkvision, Pack Tactics (Hobgoblin Warrior) | **In** (Stas, round 6). Pack Tactics with no drawback is stronger than any SRD species' trait (§8 q5) |
   | Bugbear | Abduct, Grab | No: built on grappling, which is out |
   | Merfolk | Speed 10 ft. on land, Amphibious | No: can't walk the road |
   | Centaur, Minotaur | Large | No: Large heroes break the maps and the party |
-  | Satyr | Magic Resistance, Speed 40 | **Never, in this world** (Zoya, below); also stronger than the nine |
+  | **Satyr** | Magic Resistance, Speed 40 (Satyr) | **In** (Stas, round 6). Magic Resistance is stronger than the nine (§8 q5) |
+  | **A made people** | Constructs: every SRD one is immune to Poison damage and to Charmed and Poisoned; Darkvision on six of the nine; the Flesh Golem's Aversion to Fire | **Asked by Stas, round 6; open** (below, §8 q7) |
   | Gnoll | a Fiend in the SRD; Rampage | No: the SRD makes it a fiend, not a people |
   | Grimlock | Blindsight | No: outside vision's cut |
   | Aasimar and other book species | not in the SRD | No: Rule 7 |
 
   In the Wend a seat is made more by a people than by a species: customs are per people (the valley, the Corrins, the Free Host, the hill bands, Saltmouth, the far ports), and the twelve origins already seat a human among any of them. A new species earns its place only when a people stands behind it.
 
-  **Zoya's read of the three** (2026-12-10, on Stas's ask; quoted in full in the PR). Her order: kobold, then hobgoblin, the satyr never.
-  - **Kobold: now, with the goblin, on one line of new lore.** No people on the board today, but one empty place: the lighters that carry everyone up the firth have no crew anywhere. Her smallest true addition: "The lighters work the night tides too, crewed by small folk who sleep under the decking by day. Saltmouth pays them by the load and shuts its gate at dusk all the same." "The goblin is what the valley fears from the hills. The kobold is what the town uses and won't house." A new people is Stas's call (§8 q1). The Mill owes it only each scene's light; in the cellar, putting the lantern out is this hero's hard choice, because it blinds the company too. Clerk's line: "You squint by day, see by night, and fight best with a friend at your shoulder."
-  - **Hobgoblin: later.** Two places hold room for it: the hill bands "led by the strongest goblin that can keep it", and the Free Host, who "take in anyone who comes to them". Her line: "Now and then a hill-born grows too big for a band and goes down to the plains, where the Free Host asks nobody where he came from." Its story is the other side of the war: he fought the lord at the Snake, against the Undersigned's side, and now signs their paper. It waits for the Free Host's outline on the compass and its custom (an oath, not a paper) and for a quest across the Dyke.
-  - **Satyr: never.** The only empty place that would take it is Bald Hill's fires, "nobody says why any more", and filling it answers a why the board keeps empty on purpose; a creature with no trade has no custom, god or price, so no cell on the compass. "The Mill would never notice it."
-  - A flag for the Russian table: «кобольд» and «хобгоблин» are house spirits in European folklore, so a Russian reader may picture a sprite. Her three clerk's lines have not been read by Vera.
+  **The three peoples** (round 6: Stas's direction, Zoya's page; quoted in full in the PR). Each has a "where from" that is a hook like the Hollow King: named, pointed at, never explained and never confirmed by the Narrator. One comes from the west (the sea), one from the east (the mountains), one from no direction at all (a door), and no mountain is drawn. Each arrives as one stranger, the hero; only the kobolds have a place in the Wend, and it is in the firth, not up the valley.
+
+  What was looked at for "how other D&D lore seats them": SRD 5.2.1's stat blocks, public-domain folklore (the German mine kobold that cobalt is named after; Hob or Puck; the Greek satyr) and two secondary summaries of the kobold's history in the game (from goblin-like raiders in the 1970s to trap-making, dragon-serving cave folk from the third edition on). No Wizards book and no D&D Beyond page was opened, and nothing below quotes a published setting. The legend that a faithful kobold is reborn as a dragon is Stas's; it was not verified in a source that day and does not need to be: here it is the kobolds' own belief.
+
+  - **Kobold** («кобольд»). Lore, as the valley tells it: "Kobolds work the firth's lighters on the night tides. They are small and scaled and squint in daylight. By day they sleep in the caves under Dancers' Cape, below the lord's gallows, where nobody else goes down. Saltmouth pays them by the load, and shuts its gate on them at dusk all the same. They came over the sea from caves of their own. They say they work for a dragon: the best part of their pay is sent home to its hoard, and the crew lives on the rest. They say a kobold who serves the dragon faithfully is born again as one. Nobody in Saltmouth has seen it happen. The kobolds say that is because nobody in Saltmouth has seen a faithful kobold."
+    - Zoya kept her round 5 night crews and joined them to Stas's caves: the crews are the one place a kobold stands among its own in the Wend, and they are paid out of the salt duty the lore already names.
+    - Hooks. **K1** (safe now): the crews work the hours when the island's watch drinks, so the watch takes every kobold for a salt runner; pays off in a salt-flats quest the `old_channel` margin note already owes. **K2** (safe now): kobolds take their drowned back from the quarantine yard and row them out to sea at night; the rebirth legend as a custom, nothing shown. **K3** (Stas's yes): on the quay a kobold crew bows to Ilsa, or will not work a lighter with her aboard; she writes it down and does not bow back.
+    - Never answered: whether the dragon exists; where the home caves are; whether a faithful kobold comes back (no resurrection, never shown); what Ilsa is to them.
+    - A kobold hero: any origin; hottest are 4 and 6, the salt runners. Owed: Mill Scene 1 (the woman at the well looks at the hero's feet, after Abel's "small clawed footprints"); Scene 5 (putting the lantern out blinds everyone but the hero); prologue stop 2 (the gate shuts on kobolds at dusk: does the company sleep outside with them); Ilsa's card (her one awkward question about the dragon); Bel Corrin's card (Tam asks when the hero turns into one).
+  - **Hobgoblin** («хобгоблин»). Lore: "Hobgoblins come from beyond the mountains. The valley has no mountains and says it all the same. Ask a hobgoblin which mountains, and they point east, past the hills and past nobody's land, and do not argue. People say they are kin to the goblins: taller, and drilled. They march in step, keep rank even at supper, and hire out by the company, banner and law together. To the valley a hobgoblin is a goblin that grew. To a hobgoblin, a goblin is a hobgoblin nobody drilled. The hill bands say they have no kin that tall."
+    - Hooks. **H1** (Stas's yes; his "maybe the Hollow King"): Snitt in Scene 4 and Gritch in Scene 5 take a hobgoblin hero for the Hollow King's collector; the goblins don't know the truth either, so nothing is confirmed, and the player decides half-blind whether to play along. **H2** (Stas's yes; adds a line to the war): a company that marched in step came over the Snake's Head from the east and held one of the breaches; the lord's men say it fought for the Free Host, the Free Host say it fought for the lord. **H3** (safe now): hobgoblins say a company that gives back its banner has died; the Undersigned gave theirs back, so at the company's paper Torva or Bren asks once what banner the hero served under.
+    - Never answered: which mountains; who hired the company at the breach; any link to the Hollow King beyond the goblins' fear.
+    - A hobgoblin hero: origins 1 to 3 fit as written. "Led by the strongest goblin that can keep it" holds: he is a stranger to every band (`kin_before_strangers`) and can never take one. Owed: the hills deck's `goblin_scouts` and `goblin_ambush` notes (a stranger, not kin).
+  - **Satyr** («сатир»; never «сатира», which is "satire"). Lore: "Satyrs come from Behind the Door: a country, they say, or a world, and they will not say which. Each says they came through a door and names a different one: a well, a ship's hold, an inn's back stair. None has found their door again. Goat-legged and quick, they live as guests: they play, drink and eat at any table that will have them, and pay in music, never in coin. A gift to one is answered, always, and not always the way the giver wanted. They are cold in the Wend from the first frost on, and say so at every table."
+    - Hooks. **S1** (safe now): Rufus once tried to buy a debt owed to a satyr and found no paper to buy. **S2** (Stas's yes): the Wizards' Council makes the laws for magic and has none for a door it has never seen; a Council mage asks every satyr where theirs was. The name **"Behind the Door" / «Из-за двери»** is the handle, built like "the Hollow King" (Stas's yes).
+    - Never answered: what or where Behind the Door is; where the doors are and why they don't open again. **Bald Hill is held:** the ring stays cold for a satyr as for anyone; no card, scene or person puts a satyr on a hilltop or by a fire (they revel indoors). Zoya's flag: in Russian «Лысая гора» already means a witches' gathering, so a Russian reader connects the two unprompted; only the DM note holds it.
+    - A satyr hero: any origin (7, Embra's loaves, is a good seat); the prologue never says which door. Owed: Mill Scene 1 (the woman at the well says the mill is cursed, looking at the hero).
+  - **What the three cost** (Zoya, one flag each): the caves are a place the map does not show; a war-and-hire people arrives before the Free Host has an outline on the compass; Bald Hill is now kept by a note, not by nothing being able to reach it. And by the SRD goblins, hobgoblins and satyrs are all Fey by kind while the hill goblins pay the Hollow King: three hooks point at one answer. It holds only if no line ever says a creature's kind aloud and no people explains another; she proposes both as bible rules (§8 q4). The sheet must not print "Fey" or "Dragon" in words a player reads.
+  - Compass outlines, three customs (`hoard_first`, `line_held`, `gift_answered`) and a people record for the kobolds are drafted on her page; they go by PR after Stas's yes.
+
+  **A made people** (Stas, round 6: «и что по кованным у нас?»). What we have: nothing. The warforged are not in SRD 5.2.1; the name and their story belong to a Wizards setting, so Rule 7 keeps out both (and «кованые» is that name's Russian translation). A made person as such is nobody's: the golem, the bronze guard, the tin man are folklore. By our own test it can be built: all nine SRD Constructs are immune to Poison damage and to the Charmed and Poisoned conditions; six have Darkvision; SRD 5.2.1's healing spells mend any creature, so Maren heals one like anyone. The smallest honest cut is the Homunculus's: Medium, Darkvision, no poison harms it, it cannot be Charmed; and the Flesh Golem's Aversion to Fire as its price (Fire damage gives it Disadvantage until the end of its next turn). The larger construct immunities (Exhaustion, Frightened, Paralyzed) are left on the monsters.
+  - Its seat is the best one this game has: Saltmouth's custom is `paper_is_law`, and the first thing the clerk must decide is which book a made person goes in, arrivals or cargo. Somewhere a maker holds a paper on the hero. Who made them stays a hook of the same kind as the other three; the Wizards' Council "makes the laws for magic" and is the direction people point.
+  - Needs: our own name in both languages (working: "the made" / «деланные»; Zoya's to find); a people or a single maker (hers to seat); a clerk's line (draft, read by Vera: "Made, not born. No poison takes you, and fire frightens you more than it should." / «Тебя не родили, а сделали. Яд тебя не берёт, а огня ты боишься больше, чем стоило бы.»). Not read by Zoya. §8 q7.
 - **What the world does with it:** a goblin in Wendford the week a band raids the mill is the hottest seat at the table. The Narrator plays it from the scene text and people's `remembers`, never as a meter (bible: no reputation meter).
-- Vera, round 2, could not tell three "small" lines apart, nor "big" from "huge", and asked "which valley?" on an island: the lines above are the redraft, not yet re-read by her. Her pick: "Small, and very hard to fool." Russian lines are written with her after Stas picks the set.
+- Vera, round 2, could not tell three "small" lines apart, nor "big" from "huge", and asked "which valley?" on an island; the first ten lines above are the redraft.
+- **Vera, round 6, on all fourteen lines** (the made people's draft among them): never a passenger; she picked the satyr ("the only line with a homeland in it, and 'a country on no map' is a story I want to be told"), second the made one. But: "Four or five lines would leave me choosing. Fourteen leaves me sorting"; "by line nine I was comparing heights rather than imagining people". The redraft did not cure the blur: halfling against gnome ("both are just 'small'"), dwarf against orc ("both are someone you cannot knock over"), two tall ones, and the goblin read as an orc. So the list owes a third pass in which each line carries a picture and not a size, and the book should not show fourteen at once (§8 q6). At "What are you?" she stopped believing the clerk who never looks up: "he would glance up, if only to check what I am standing on" (§8 q8).
+- Russian, the four new lines: the kobold's and the made one's read as natural Russian ("sounds better than the English"); the hobgoblin's «держишь шаг с тем» "sounds translated" (redrafted: «Рослая родня гоблинов; в любом строю идёшь в ногу.»); the satyr's is "a list with no breath in it". The words themselves bring other pictures: «кобольд» a bearded mine spirit out of Hoffmann, «хобгоблин» Puck, «сатир» Pan and wine. Each needs its people's lines to correct the picture, and the rumours did that for her ("I like him better than the Greek one"). The remaining Russian lines are written with her after Stas picks the set.
+- In the rumours she smiled at "nobody here has seen a faithful kobold", "We have no mountains, and we say it all the same", "They pay in music, never in coin"; she stopped at kobolds who "dig" while working boats all night (fixed above: they "work for a dragon") and at "law" and "hire" twice in two sentences.
 
 ### 4.3 Origins: twelve, three per background
 
@@ -222,13 +255,15 @@ The Mill's state is level 2: four level 2 characters. So the prologue takes the 
 | E6 | overlay | The goblin species from SRD pieces | S |
 | E11 | core, then contract + engine (Rules 6 and 1) | Vision by the SRD as written (§4.4): light levels on a place; Torch, Lamp, Lantern and Oil; Lightly and Heavily Obscured; Blinded's effect; Darkvision read; a scene's light in its header and in the state; the class packs' lights in the builds | L (2 PRs) |
 | E12 | content | A light in every scene's header across the three packs; the Mill's stair and cellar; the cellar lantern's place | M |
-| E13 | overlay + content | Only on Stas's yes to §8 q1: the kobold species from SRD pieces and the lighter crews' line of lore | S |
+| E13 | overlay | The kobold, hobgoblin and satyr species from SRD pieces (Pack Tactics, Sunlight Sensitivity, Magic Resistance as the SRD's stat blocks word them); a creature's kind never printed on the sheet | M |
+| E14 | content | The three peoples: a "Strangers in the firth" section of the lore, a people record for the kobolds, three customs, compass outlines (bible, by PR), the safe hooks (K1, K2, H3, S1) and the lines the Mill, the prologue, Ilsa's card and the hills deck owe (§4.2) | M |
+| E15 | overlay + content | Only on Stas's yes to §8 q7: a made people from SRD Construct pieces, after Zoya seats and names it | S to M |
 | E7 | table (after cutover) | The answers write `characters/<id>/`; the party fills by role; the hero is seated at Scene 1 | M |
 | E8 | nat20-app | The arrivals book page, the level-up page, the skip line; a silhouette per trade until portraits | M |
 | E9 | content | Three prologue stops as text scenes; the lore clause and the cards' "company's call"; the company's own paper through the lore, three packs' openings and cards; the carriers in Scenes 1 and 5; the rows the hot origins owe | L |
 | E10 | content | Only with the goblin: one line in five of the Mill's six scenes (Scene 6's "the goblin" becomes "the prisoner"; in Scene 3 the one who yields begs the hero in Goblin; Gritch opens with "The village hires goblins now") and a pass on the hills deck's 13 goblin mentions | M |
 
-About 13 PRs plus content. Yan prices it on Stas's yes.
+About 15 PRs plus content. Fourteen species where core has two is the largest single part of it; a first build can ship the nine and the goblin and add the three peoples next without changing the design. Yan prices it on Stas's yes.
 
 ### 6.1 Exit rows, first cut (decision 0080: each names its lowest layer)
 
@@ -251,7 +286,7 @@ The scope doc owns these; drafted here so nothing is built without a way to chec
 | Phrase | Answered? |
 | --- | --- |
 | «Хочу играть эльфийкой» | Yes, after E4 |
-| «А можно за гоблина?» | Yes, after E6 and Stas's §8 q2 |
+| «А можно за гоблина?» | Yes, after E6 |
 | «Пусть её зовут Ната, она возила соль через отмели» | Yes: name, «она», origin 4 or own words |
 | «Что я теперь умею?» | Yes: the level-up page and the sheet in words |
 | «Давай сразу к мельнице» | Yes: the ready-made Bren |
@@ -279,12 +314,19 @@ Round 1 (the signing page, the two-quest outline) and round 2 (the arrivals book
 
 - **Vera, round 2**: "A clerk with a ledger is a person I can picture, and 'pencil until you sign' tells me I can change my mind." Never a passenger. Picks: "Small, and very hard to fool", "I know words that bend the world a little", "Read every paper aloud for a village that couldn't". Stopped at the three "small" species, at "which valley?", at eight proper names in the origins, and at "Bren, the company's sergeant" ("which company?").
 - **Zoya, round 2**: the route holds if the bridge is empty and the miles are told; companions by role holds with "this autumn", not "that winter"; five origins on the bible, five fixed, three hot ones owe rows; the board holds a goblin hero ("ours only adds"; "no exceptions" is Stas's) and the Mill owes it a line in five scenes.
-- Not yet re-read by Vera: the redrafted species and origin lines, and every Russian line.
+- **Zoya, round 6** (the three peoples on Stas's direction): no contradiction with the lore; the Free Host still has no outline on the compass, so H2 waits for it; "three fey or dragon peoples in one evening: is the world still the Wend? Yes, on three conditions: each arrives as one stranger (the hero), not as a crowd; only the kobolds have a place, and it is in the firth, not up the valley; the valley reacts to all three the same way: it stares."
+- **Vera, round 6** (fourteen species lines, four in Russian, the three rumours): §4.2. Never a passenger; fourteen is too many at once.
+- Not yet re-read by Vera: the redrafted origin lines, and the Russian of everything but the four new species lines.
 
 ## 8. Questions for Stas
 
-Answered (rounds 2 and 3): story XP at a quest's end; silhouettes first; all nine SRD species in two core PRs; vision into scope; levels 1 to 2 with level 3 at the Mill's end; the one who shares the hero's trade left this autumn; the company writes its own paper, for every contract; the bare sleeve; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue, and choosing the ready-made hero skips it; the clerk never looks up; Darkness by the SRD as written; the goblin stays as our own species. Open:
+Answered (rounds 2 and 3): story XP at a quest's end; silhouettes first; all nine SRD species in two core PRs; vision into scope; levels 1 to 2 with level 3 at the Mill's end; the one who shares the hero's trade left this autumn; the company writes its own paper, for every contract; the bare sleeve; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue, and choosing the ready-made hero skips it; the clerk never looks up; Darkness by the SRD as written; the goblin stays as our own species; the kobold, the hobgoblin and the satyr are in as peoples (round 6). Open:
 
-1. **The kobold's people.** Zoya seats the kobold as the lighters' night crews in Saltmouth Firth ("small folk who sleep under the decking by day. Saltmouth pays them by the load and shuts its gate at dusk all the same") and would add it now, with the goblin. A new people is yours to allow. Take her line and add the kobold? Recommended: yes.
-2. **The hobgoblin, later.** Zoya holds it until the Free Host has its place on the compass and a quest crosses the Dyke. Agree to wait? Recommended: yes.
-3. **The satyr, never.** Zoya: the only place for it is Bald Hill's fires, and seating it there answers a why the board keeps empty on purpose. Agree to drop it? Recommended: yes.
+1. **Four hooks that need your yes.** (a) H1: the Mill's goblins take a hobgoblin hero for the Hollow King's collector, and nothing confirms it. (b) K3: a kobold crew bows to Ilsa, or will not work a lighter with her aboard. (c) S2: a Council mage asks every satyr where their door was. (d) H2: a company that marched in step held one of the breaches in the border war, and nobody agrees for whom. Recommended: yes to (a), (b), (c); (d) waits until the Free Host has its outline on the compass.
+2. **The satyrs' country is called "Behind the Door" / «Из-за двери»**, named and never explained, like the Hollow King. Take the name? Recommended: yes.
+3. **The kobolds sleep in caves under Dancers' Cape, below the lord's gallows, and crew the lighters on the night tides.** It puts your caves on the firth without changing the map, and keeps Zoya's night crews. Take it? Recommended: yes.
+4. **Two new rules for the bible** (Zoya; by PR after this is accepted). A1: a people's "where from" is a hook, told in the people's own word or as a direction they point, never a place on the map, never confirmed by the Narrator. A2: a creature's kind in the rules (Fey, Dragon) is never said aloud by anyone in the world. Recommended: yes to both.
+5. **The three are stronger than the nine SRD species.** Pack Tactics (kobold, hobgoblin) gives Advantage on most attacks beside a companion; Magic Resistance (satyr) gives Advantage on saves against spells. Take them as the SRD words them, or weaken them, which would be our own rule and not the SRD's? Recommended: as the SRD words them, with Lev reading the Mill's numbers before any row.
+6. **Fourteen lines in the clerk's book is too many** (Vera: "fourteen leaves me sorting"). Show five first (human, halfling, dwarf, elf, orc) and one line "Someone rarer" / «Кто-то пореже» that opens the rest? Recommended: yes.
+7. **A made people** (your «кованые»). The warforged are not in the SRD and their name is not ours to use; a made person of our own can be built from SRD Construct pieces, and Saltmouth's "paper is law" gives it the best seat in the game (arrivals book or cargo book?). Add it as a fifth species of our own, under our own name, and give it to Zoya? Recommended: yes to the design, built last.
+8. **The clerk looks up once.** You kept the clerk who never looks up; Vera stopped believing him exactly at "What are you?". Let that be the one question he looks up for? Recommended: yes.
