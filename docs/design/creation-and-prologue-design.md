@@ -78,10 +78,33 @@ The four trades:
 
 ### 4.2 The clerk
 
-**Who he is.** He keeps the arrivals book and writes down everyone the lighters carry up the firth. He keeps his word to the letter, never lies, never says no, and gives each stranger exactly what they said, a little more literally than they meant it. He takes no coin. He wants a line worth the ink, and what he really collects is the ending, which he asks every stranger to come back and tell him.
+**The card.** Stas brought this from a session of his own with another model ("Astra") at 21:30Z and asked at 22:44Z that it stay. It is kept word for word; §4.2 and §4.3 are built on it.
+
+> «Мелкий шрифт» · Писарь
+>
+> Писарь выигрывает предложение, игрок выигрывает историю.
+>
+> **Пять принципов**
+> 1. Буквальная щедрость. Писарь действительно даёт игроку то, что он просит. Иногда даже больше.
+> 2. Скрытая цена. Проблема не в полученном, а в том, что шло с ним в комплекте.
+> 3. Двусмысленная реальность. Непонятно, обладает ли писарь сверхъестественными способностями или просто исключительно хорошо разбирается в людях.
+> 4. Необратимость. Сказанное становится частью биографии. Возражения лишь обогащают её.
+> 5. Комедийная справедливость. Игрок должен подумать: «Вот же сволочь. А ведь формально прав».
+>
+> **Голос и тайна**
+>
+> Ориентир — Ананси. Писарь помогает тебе получить в точности ту жизнь, о которой ты попросил. В его распоряжении книга прибытий, казённые чернила и знание портовых нравов. Он умён, устал и немного тщеславен насчёт почерка. Ему хватает одной-двух фраз.
+>
+> Природа писаря остаётся открытой до конца игры. Рассказчик может показать влажные чернила, быстрый взгляд писаря, собаку у порога. Что из этого было причиной, игрок решает сам. Даже в финале у этой сцены нет авторской разгадки.
+>
+> **Последнее слово игрока**
+>
+> Возражая, игрок добавляет в биографию новую подробность. При чтении записи вслух у него остаётся обещанное право вычеркнуть одну строку до закрытия книги.
+
+**Who he is.** He keeps the arrivals book and writes down everyone the lighters carry up the firth. He keeps his word to the letter, never lies, never says no, and gives each stranger exactly what they said, a little more literally than they meant it. He is clever, tired, and a little vain about his hand; what he has is the arrivals book, the harbour's ink and a knowledge of how the port lives. He takes no coin. He wants a line worth the ink, and what he really collects is the ending, which he asks every stranger to come back and tell him.
 
 - **His reference is Anansi**, in this design and in his prompt: "He helps you get exactly the life you asked for." The older project rule "never Anansi" is about the Narrator's voices and stays there. He has no name in the world, and nobody there calls him Anansi, a trickster or a devil. Asked, he says "Clerk. It's done for the book so far." / «Писарь. Книге пока хватало».
-- **He wears fingerless black gloves** / «чёрные перчатки без пальцев»: long fingers that pick their way along the lines. They are his one anachronism (the project's rule: exactly one worn everyday item from the 1970s to 90s per character). He never appears with a spider, a web or a thread: the web is the Arachas cult's sign, and his prompt says so next to the name.
+- **Long spidery fingers in fingerless black gloves** / «длинные паучьи пальцы в чёрных перчатках» (Stas, 22:45Z: «его длинные паучьи пальцы в перчатках»). The gloves are his one anachronism (the project's rule: exactly one worn everyday item from the 1970s to 90s per character). The fingers are as far as the spider goes: no spider, web or thread appears on him or near him as a thing, because the web is the Arachas cult's sign, and his prompt says so next to the name.
 - **He knows all of Wend**, not only the port: his second sentence is the advice of a man who knows the whole valley.
 - **He may add to the map and the lore.** He, and only he, may put new things into the world without a read against the lore first: a convent, a chapel with a blind man, a first Tom with tabs in three taverns. What he writes is so. «Это буквально его job description». The rule that nothing is added to creatures or scenes without Stas's yes stands for everyone else. For a written line, what it adds is added once, as content, with the line; for a player's own words, what the model's clerk adds lives in that hero's entry, which the Narrator reads, so it is true at that table.
 - **It is never settled what he is.** Whether he has any power or simply knows people very well stays open to the end of the game. The Narrator may show wet ink, a quick glance, a dog at the door; which was the cause is the player's to decide. The Narrator shows and never confirms.
@@ -142,7 +165,7 @@ Russian lines take the hero's gender from question 2; where a form differs, both
 | 4 | 7 | I smell of expensive scent. | "Just as you say. Real scent, from over the sea. Whale oil." He writes. "The cats here know quality." | От меня пахнет дорогими духами. | «Так и запишем. Духи настоящие, заморские. На ворвани». Пишет. «Кошки тут разбираются». | cats follow |
 | 5 | 6 | I don't talk much. | "Just as you say. In these parts silence gives consent." He writes for some time. "While I was writing you stood surety for a stranger, and took a goat till Thursday." | Я мало говорю. | «Так и запишем. В наших краях молчание — знак согласия». Пишет довольно долго. «Пока я писал, ты поручился / поручилась за незнакомца и взял / взяла козла до четверга». | silence is taken as yes |
 | 6 | 6 | I've got money. | "Just as you say. The book lies open; that's the rule." He turns a page. "The pickpockets here can read." | Я при деньгах. | «Так и запишем. Книга лежит открытой, порядок такой». Переворачивает страницу. «Карманники тут грамотные». | the purse is known |
-| 7 | 1 | (the name, here Tom) | "Good name. It already has tabs running in three taverns." He writes. "Tom the Second. The first Tom ran them up." | (имя, здесь Том) | «Хорошее имя. На него в трёх трактирах уже записан долг». Пишет. «Том Второй. Долги остались от первого». | taken for the namesake |
+| 7 | 1 | (the name, here Tom) | "Good name. It owes money in three taverns already." He writes. "Tom the Second. The debts are the first Tom's." | (имя, здесь Том) | «Хорошее имя. На него в трёх трактирах уже записан долг». Пишет. «Том Второй. Долги остались от первого». | taken for the namesake |
 | 8 | 6 | I can tell any coin by its ring. | "Just as you say. So can the blind man by the chapel. Bear it in mind when you tell people what you gave." | Любую монету узнаю по звону. | «Так и запишем. Слепой у часовни тоже узнаёт. Помни об этом, когда станешь рассказывать о своей щедрости». | someone always knows what was really given |
 | 9 | 7 | My low notes make the windows rattle. | "Just as you say. Get paid before the serenade. Especially if the glazier's paying." | Беру такую низкую ноту, что стёкла дрожат. | «Так и запишем. Под окнами пой только за плату вперёд. Особенно если платит стекольщик». | glass does not last near the hero |
 | 10 | 6 | Nobody ever hears me come into a room. | "Just as you say. My grandfather walked like that. Took to wearing his keys on his belt." | Хожу так тихо, что никто не слышит, как я вхожу. | «Так и запишем. Мой дед так ходил. Потом стал носить ключи на поясе». | the hero hears what was not meant for them |
@@ -156,7 +179,7 @@ Each line owes one written objection and the clerk's answer to it, for the scree
 
 | On | The clerk (EN) | Писарь (RU) |
 | --- | --- | --- |
-| a halfling | "A halfling. You pay the harbour due in full all the same." | «Полурослик. Пошлину беру как с целого / целой». |
+| a halfling | "A halfling. The harbour due is not halved." | «Полурослик. Пошлину беру как с целого / целой». |
 | an elf | "An elf. The column for age is narrow. I'll put: long ago." | «Эльф. Графа „возраст“ у меня узкая. Пишу: давно». |
 | a dragonborn | "Dragonborn. Just as you say. Don't breathe on the book." | «Драконорождённый. Так и запишем. На книгу не дыши». |
 | a goblin | "A goblin. Purses in town get counted twice now: before you, and after." | «Гоблин. Кошельки в городе теперь считают дважды: до тебя и после». |
@@ -175,13 +198,13 @@ Struck from the list by Stas: the bald one-eyed blonde, the share in the ship, t
 
 A sample of the whole form, with the clerk using his leave: he writes "she" from the name, jokes about the halfling, the trade and the past, and writes the description himself. The lines in brackets are the answers the screen offers. The species and origin lines are shown here in the hero's first person; §4.7 and §4.8 still hold them in the second, and the third pass turns them. The mole is a sample of the player's own words; it is not one of the thirteen.
 
-> He does not look up. Black gloves with the tips cut off, long fingers, a pen. "I ask, you answer."
+> He does not look up. Long spidery fingers in black gloves with the tips cut off, and a pen. "I ask, you answer."
 >
 > "We'll start with the name. It's what you'll be called."
 >
 > — Ann.
 >
-> "Good name. There are tabs in that name in three taverns already." He writes. "Ann the Second. The first Ann ran them up. I'll put 'she', same as the first."
+> "Good name. It owes money in three taverns already." He writes. "Ann the Second. The debts are the first Ann's. I'll put 'she', same as the first."
 >
 > (offered: I've never even met the first Ann. · Put "he". · own words · say nothing)
 >
@@ -195,7 +218,7 @@ A sample of the whole form, with the clerk using his leave: he writes "she" from
 >
 > — Small, light on my feet, and luck tends to like me.
 >
-> "A halfling. You pay the harbour due in full all the same." His eyes go back to the book.
+> "A halfling. The harbour due is not halved." His eyes go back to the book.
 >
 > "What's your trade?"
 >
@@ -235,11 +258,11 @@ A sample of the whole form, with the clerk using his leave: he writes "she" from
 >
 > — Read it to me first.
 >
-> "Aloud, then. It's better aloud." One long finger goes down the lines. He reads flatly: "Ann the Second, she. Halfling. By her own account: knows words that bend the world a little; read papers to a village; talks little; a mole on the left cheek. The clerk's observations: owes in three taverns; has not met the first Ann; pays the harbour due whole; answers for the barn; a village remembers her; agrees readily, has stood surety for a stranger and taken a goat till Thursday; wanted, by the mole." He holds out the pen again.
+> "Aloud, then. It's better aloud." He turns the book back to himself. One long finger goes down the lines. He reads flatly: "Ann the Second, a halfling. By her own account: knows words that bend the world a little; read papers to a village; talks little; a mole on the left cheek. The clerk's observations: owes in three taverns; has not met the first Ann; pays the harbour due unhalved; answers for the barn; a village remembers her; agrees readily, has stood surety for a stranger and taken a goat till Thursday; wanted, by the mole." He holds out the pen again.
 >
 > (offered: touch any one of his observations to strike it · Sign as it stands.)
 >
-> — Strike the goat.
+> — Strike the stranger and the goat.
 >
 > "Struck." One neat stroke. "The surety and the goat are off the page. Nobody has told the goat." He caps the inkwell. "Don't ask for a second. The ink's not mine to waste."
 >
@@ -249,7 +272,7 @@ A sample of the whole form, with the clerk using his leave: he writes "she" from
 
 In Russian:
 
-> Он не поднимает глаз. Чёрные перчатки без пальцев, перо. «Я спрашиваю, ты отвечаешь».
+> Он не поднимает глаз. Из чёрных перчаток торчат длинные паучьи пальцы. В них перо. «Я спрашиваю, ты отвечаешь».
 >
 > «Начнём с имени. Так тебя и будут звать».
 >
@@ -309,11 +332,11 @@ In Russian:
 >
 > — Сначала прочти вслух.
 >
-> «Вслух так вслух. Вслух оно даже лучше». Длинный палец идёт по строчкам. Читает он ровно: «Анна Вторая, она. Полурослик. С её слов: знает слова, которые чуть-чуть гнут мир; читала бумаги деревне; говорит мало; родинка на левой щеке. Наблюдения писаря: должна в трёх трактирах; с первой Анной не знакома; пошлину платит как целая; за сарай ответит; деревня её помнит; соглашается легко, поручилась за незнакомца, взяла козла до четверга; по родинке разыскивается». Он снова протягивает перо.
+> «Вслух так вслух. Вслух оно даже лучше». Он разворачивает книгу обратно к себе. Длинный палец идёт по строчкам. Читает он ровно: «Анна Вторая, полурослик. С её слов: знает слова, которые чуть-чуть гнут мир; читала бумаги деревне; говорит мало; родинка на левой щеке. Наблюдения писаря: должна в трёх трактирах; с первой Анной не знакома; пошлину платит как целая; за сарай ответит; деревня её помнит; соглашается легко, поручилась за незнакомца, взяла козла до четверга; по родинке разыскивается». Он снова протягивает перо.
 >
 > (на выбор: тронь любую строку его наблюдений, чтобы вычеркнуть · Подписать как есть.)
 >
-> — Вычеркнуть козла.
+> — Вычеркнуть незнакомца и козла.
 >
 > «Вычеркнул». Ровная черта. «Поручительства и козла на странице больше нет. Козлу пока не сказали». Закрывает чернильницу. «Вторую не проси. Чернила казённые».
 >
@@ -532,8 +555,9 @@ Nine of ten.
 
 Verbatim pages are in the PR's comments.
 
-- **Vera on the visit in this form** (round 15, before five small fixes from her read): never fully a passenger; length "about right"; "she" from the name "took nothing from me"; his guess of her past "I liked it. It took away my own invention, but his was better"; the description "I liked it, especially the ink on both hands"; the strike "a real choice"; "Nobody has told the goat": "I laughed". Seven remarks in a page are "slightly too many, but only slightly", and "Just as you say" five times let her "hear the machinery" (fixed: he now says it twice). Not clear to her: whether striking "wanted, by the mole" removes the mole too.
-- **Vera comparing five versions of the visit side by side** (asked by Stas, 22:36Z; shuffled, unlabelled): she ranked this form **last** and the 22:06Z form with the goose and the swan first. Her reasons against this one: it is "the longest and the most like a form"; where he guesses her past and writes her description "I have already become a passenger"; "I'll put 'she'" "pulls me out of the harbour and into a form with tick-boxes". She also wants the animal back ("The goose is a living creature that looks at me, hisses and follows me. The mole is a line on a page") and "a little explanation, in the clerk's own voice". Her three best lines across all five: "She says the same of you", the swan ("They hang for that"), and this form's "Nobody has told the goat". One flaw of that packet counts for this form: the species and trade answers were shown to her as placeholders, and that is where she "almost" closed the laptop. Her read is a litmus, and it goes against three of Stas's decisions of the same evening (no goose, nothing explained, more leave for the clerk); it was put to him as it stands. His answer (22:43Z): the leave and "That you?" stay, the guessing goes, and the visit above is changed on that. It has not been read by her since.
+- **Vera on the visit in this form** (round 16, asked by Stas before the merge; read before six small fixes from it): "A book", not a form: "It tipped at 'Good name…'. From then on it was a person writing me." A passenger "nowhere. Every choice was mine." Length "about right. I wouldn't cut anything." She learned arguing "at once" from the first offered answer, correcting from "No. Write: …", the reading and the strike from the offered answers. "Yes, gladly, with my tea. There was no moment where I'd have closed the laptop." Her one warning, left as it is for Stas: correcting the description got her hunted for the mole, "one more punishment for speaking up, and I'd stop speaking up." Also left: she would like to know the strike is only one before she chooses; "Someone rarer" / «Кто-то пореже» she cannot picture; the Russian trade lines are stiff (owed with the third pass). Fixed from her read: the tavern debts in English, the harbour due, the book turned back to him before he reads, the strike named for the whole line it removes.
+- **Vera on the form with the guess of the past** (round 15, before five small fixes from her read): never fully a passenger; length "about right"; "she" from the name "took nothing from me"; his guess of her past "I liked it. It took away my own invention, but his was better"; the description "I liked it, especially the ink on both hands"; the strike "a real choice"; "Nobody has told the goat": "I laughed". Seven remarks in a page are "slightly too many, but only slightly", and "Just as you say" five times let her "hear the machinery" (fixed: he now says it twice). Not clear to her: whether striking "wanted, by the mole" removes the mole too.
+- **Vera comparing five versions of the visit side by side** (asked by Stas, 22:36Z; shuffled, unlabelled): she ranked this form **last** and the 22:06Z form with the goose and the swan first. Her reasons against this one: it is "the longest and the most like a form"; where he guesses her past and writes her description "I have already become a passenger"; "I'll put 'she'" "pulls me out of the harbour and into a form with tick-boxes". She also wants the animal back ("The goose is a living creature that looks at me, hisses and follows me. The mole is a line on a page") and "a little explanation, in the clerk's own voice". Her three best lines across all five: "She says the same of you", the swan ("They hang for that"), and this form's "Nobody has told the goat". One flaw of that packet counts for this form: the species and trade answers were shown to her as placeholders, and that is where she "almost" closed the laptop. Her read is a litmus, and it goes against three of Stas's decisions of the same evening (no goose, nothing explained, more leave for the clerk); it was put to him as it stands. His answer (22:43Z): the leave and "That you?" stay, the guessing goes, and the visit above is changed on that. She read the result in round 16, above.
 - **Vera on the form before the clerk's leave** (round 14): never a passenger; "I chose every time, and the choices answered back"; "This is the first game opening that gave me a person instead of a form."
 - **Vera on the lines** (rounds 10 and 10b): of the thirteen, her own favourites are "Remind me. Who?", the funerals, the coin and the blind man, the glazier, the grandfather's keys. Her warning, kept as a rule of content: a mark the Narrator never plays is a broken promise, so each line needs one place before level 3 where it plays.
 - **Vera on the face** (round 7): "Nothing here would make me quit."
@@ -553,6 +577,7 @@ Kept: a name field with three suggestions; a backstory in own words or one sugge
 - Two fences on the clerk's leave to add to the world: he adds and never erases what the map or the lore already holds; he never brings a name out of Wizards' books (Rule 7).
 - The clerk's voice rules and written lines in §4.2, as Zoya wrote them and as the later decisions changed them.
 - The mole in the sample visit, and how the model's clerk handles own words.
+- That no spider, web or thread appears on the clerk as a thing (Zoya's fence for Arachas). The spidery fingers are Stas's.
 - That the table checks the seven fields rather than the order, and the twelve first lines on species, trades and origins in §4.4.
 
 **Owed before rows, none of it a question:** the clerk's line for each of the thirteen species, four trades and twelve origins (twelve are drafted); a written objection and its answer for each of the thirteen lines; one place before level 3 for each of the thirteen marks; the third pass on the species lines and the Russian of every line, with Vera; the rows the hot origins owe, with the prologue; Zoya's read of §4.3 to §4.6; the bible PR (A1, A2, and her two: a cost written on the human's character names what was paid, never a fault they did not claim; a people's sign belongs to that people); the scope doc `docs/scope/your-own-hero-scope.md`; Yan's price.
