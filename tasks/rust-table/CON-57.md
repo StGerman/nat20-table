@@ -9,7 +9,7 @@ state: todo
 area: "1. Engine (core fork)"
 ---
 
-Done: upstream `main` merged into our fork branch in one `core: Sync upstream` PR (merge commit, Rule 6); for each rule built twice, one implementation kept, never losing an SRD rule we test (the shield's Armor Training check, `shield_without_training_adds_nothing`); the table pin moved to the merge in its own `table:` PR with the adapter ported and the full suite green; `git grep "UPSTREAM(CON-57)"` empty in both repos.
+Done: upstream `main` merged into our fork branch in one `core: Sync upstream` PR (merge commit, Rule 6); for each rule built twice, one implementation kept, never losing an SRD rule we test (the shield's Armor Training check, `shield_without_training_adds_nothing`); the table pin moved to the merge in its own `table:` PR with the adapter ported and the full suite green; `git grep "UPSTREAM(CON-57): " -- ':!tasks'` empty in both repos (the task files name the mark themselves).
 
 ## Marked places
 
