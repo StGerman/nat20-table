@@ -69,14 +69,14 @@ After Milestone 7 the order is 10, then 9. Milestone 10, Speed and polish, was d
 
 ## Design in brief
 
-- **Core** (`nat20_core`) owns the rules. It lives in our fork: `main` mirrors upstream, and `demo` is upstream `main` merged in regularly plus our own core changes (Rule 6).
+- **Core** (`nat20_core`) owns the rules. It lives in our fork: `upstream` mirrors upstream `main`, and `master` is that merged in regularly plus our own core changes (Rule 6; the branches were `main` and `demo` until decision 0120).
 - **This repo** holds everything that is ours:
   - the API package: the contract crate and the server;
   - the game side: game loop, agents, text UI, scenarios, pregens, maps, lore;
   - the data pipeline: Foundry structured fields and 5e-bits numbers into registry JSON.
 - Two contracts:
   - the engine wire is ours and contract-first (Rule 1);
-  - the registry formats are core's (upstream's plus ours on `demo`), generated from core code, and we consume them as pinned by the core rev.
+  - the registry formats are core's (upstream's plus ours on `master`), generated from core code, and we consume them as pinned by the core rev.
 
 ## Commands
 
@@ -102,6 +102,8 @@ Run `check:contract`, the cargo checks above (fmt, clippy, test, doc, deny) and 
 | Path | What | Edit by hand? |
 |---|---|---|
 | `crates/nat20-api-contract/` | Engine API contract: wire types only (serde + schemars). **Source of truth for the wire** | Yes, under Rule 1 |
+| `crates/nat20-seat-contract/` | The table server's wires: seat, relay, `/admin` (CON-49). Wire types only, under `contract-pure`; fixtures in `contract/seat/` | Yes, under Rule 1 |
+| `crates/nat20-table/`, `crates/nat20-cli/` | The Rust table: the server of many tables by id, its actors, the link and QR; the `nat20` command line (design `rust-table-design.md` §5.3, §5.4) | Yes |
 | `crates/nat20-ledger/` | Ledger for the living world: holders, entries, journal, trial balance against the owners' numbers. serde only, never the world (CI job `world-pure`, decision 0057) | Yes |
 | `contract/protocol.md` | What a schema can't say: ordering, idempotency, lifecycle, the visibility table | Yes |
 | `contract/fixtures/*.jsonl` | Seeded conformance transcripts: request line → exact response line | Yes |
@@ -110,7 +112,7 @@ Run `check:contract`, the cargo checks above (fmt, clippy, test, doc, deny) and 
 | `crates/nat20-api-server/src/adapter/` | The only code that imports `nat20_core` | Yes |
 | `crates/nat20-api-server/src/` (rest) | Session log, roll and prompt ids, idempotency, projection, stdio loop, monster stat blocks | Yes |
 | `packages/engine-client/` | Thin TS client that spawns the server; uses the generated types | Yes, outside `generated/` |
-| `content/registries/` | Our registry overlay, namespace `nat20_demo::` (needs U1, in fork `demo`) | Yes |
+| `content/registries/` | Our registry overlay, namespace `nat20_demo::` (needs U1, in fork `master`) | Yes |
 | `game/` | Game loop, DM and player agents, per-agent tool bindings, text UI, transcripts, audit | Yes |
 | `scenarios/`, `pregens/`, `maps/` | Our adventure content, CC-BY-4.0 | Yes |
 | `worlds/` | Shared world maps and goods for the living world (`<id>/map.json`, `goods.json`), CC-BY-4.0; a pack fills a `pack_slot` and never redraws the map | Yes |
@@ -134,7 +136,7 @@ text UI ⇄ game loop ⇄ AI DM agent, AI player agents
        nat20-api-server ── uses ──► nat20-api-contract (wire types)  ──gen──► generated/ schema ──gen──► TS
               │ adapter/ only
               ▼
-       nat20_core (git dep, pinned rev, StGerman/nat20 branch demo)
+       nat20_core (git dep, pinned rev, StGerman/nat20 branch master)
 ```
 
 - Dependencies point down only. `nat20-api-contract` depends on serde, serde_json and schemars and nothing else. `nat20_core` depends on nothing of ours. Nothing depends on `game/`.
@@ -194,13 +196,13 @@ Any change to what crosses the engine boundary (a command, field, event, error c
 
 Upstream declines AI-authored contributions, so nothing goes upstream and the fork is ours for good (`docs/decisions/0023-long-lived-fork.md`).
 
-- The fork's `main` mirrors upstream `main` exactly. Change it only by fast-forwarding it to upstream.
-- `demo` is our engine branch: upstream `main` plus our core changes. Sync it by merging the fork's `main` into `demo` in a `core: Sync upstream` PR (branch `core/sync-upstream`) when upstream moves. Never rebase or force-push `demo`, because nat20-table pins its commits by rev.
-- PRs into `demo` merge with a merge commit, never squash or rebase-merge. That keeps a pinned branch head reachable from `demo`, and keeps upstream as a merge parent so the next sync doesn't re-conflict. A table pin may name an open core PR's head (stacked work); once that PR merges, the merge commit keeps the head reachable from `demo`.
-- `demo` holds core and fork upkeep only: core code, registry JSON, core tests, plus the fork's CI workflows, `dependabot.yml`, `deny.toml` and `rust-toolchain.toml`. Never the server, the contract, game code, CLAUDE.md, scenario data or lore.
-- Generic SRD content (classes, species, spells, items) goes into core's own registry tree on `demo`, with core's ids, as the Milestone 4 spec does. If upstream later adds the same id, the sync PR keeps one copy and says which. Content that exists only for our adventure goes into this repo's `content/registries/` overlay under `nat20_demo::`.
+- The fork's `upstream` branch mirrors upstream `main` exactly. Change it only by fast-forwarding it to upstream `main`.
+- `master` is our engine branch and the fork's default: upstream `main` plus our core changes. Sync it by merging the fork's `upstream` into `master` in a `core: Sync upstream` PR (branch `core/sync-upstream`). Never rebase or force-push `master`, because nat20-table pins its commits by rev.
+- PRs into `master` merge with a merge commit, never squash or rebase-merge. That keeps a pinned branch head reachable from `master`, and keeps upstream as a merge parent so the next sync doesn't re-conflict. A table pin may name an open core PR's head (stacked work); once that PR merges, the merge commit keeps the head reachable from `master`.
+- `master` holds core and fork upkeep only: core code, registry JSON, core tests, plus the fork's CI workflows, `dependabot.yml`, `deny.toml` and `rust-toolchain.toml`. Never the server, the contract, game code, CLAUDE.md, scenario data or lore.
+- Generic SRD content (classes, species, spells, items) goes into core's own registry tree on `master`, with core's ids, as the Milestone 4 spec does. If upstream later adds the same id, the sync PR keeps one copy and says which. Content that exists only for our adventure goes into this repo's `content/registries/` overlay under `nat20_demo::`.
 - Core never contains API vocabulary: session, viewer, projection, roll id, prompt id, request id, JSON wire, AI. Core stays a rules engine; anything about the API lives in this repo's adapter.
-- Each core change gets its own branch off `demo` (named by Rule 8) and a PR into `demo`. Keep it close to the maintainer's patterns so syncs stay cheap:
+- Each core change gets its own branch off `master` (named by Rule 8) and a PR into `master`. Keep it close to the maintainer's patterns so syncs stay cheap:
   - registry JSON over code;
   - a test in `core/tests/`;
   - regenerated `assets/registries/.schemas` (his freshness test must pass);
@@ -243,7 +245,7 @@ Upstream declines AI-authored contributions, so nothing goes upstream and the fo
 
 Stay current, behind a cooldown and hard gates, in both repos (`docs/decisions/0024-dependency-policy.md`). The config that enforces it is UPS-11 to UPS-15. Where a line below says "until UPS-n", the interim rule applies until that row is done.
 
-- Dependabot runs weekly on cargo, npm, GitHub Actions and the Rust toolchain. In the fork it runs on `demo`, which must be the default branch because Dependabot reads its config only there. It waits 3 days after a patch release and 7 after a minor or major one; Actions and the toolchain wait 7 days for any release. Security updates skip the wait and merge within 48 hours.
+- Dependabot runs weekly on cargo, npm, GitHub Actions and the Rust toolchain. In the fork it runs on `master`, which must be the default branch because Dependabot reads its config only there. It waits 3 days after a patch release and 7 after a minor or major one; Actions and the toolchain wait 7 days for any release. Security updates skip the wait and merge within 48 hours.
 - Breaking means a new major, or a new minor of a 0.x crate (Cargo semver). Dependabot can't tell a 0.x minor from a 1.x minor, so the grouped cargo PR carries patch updates only, and each cargo minor arrives as its own PR.
 - Grouped patch PRs, npm and Actions minor and patch PRs, and cargo minor PRs of crates at 1.0 or later are merged by Claude once CI is green, within 7 days.
 - A breaking bump becomes its own `core:` or `table:` PR on a `core/deps-<crate>` or `table/deps-<crate>` branch with the code it needs, reviewed by Stas, adopted within 30 days. A crate held back longer needs a task saying why.

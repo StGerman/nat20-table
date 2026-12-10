@@ -1,0 +1,45 @@
+//! The table's own wires (design `docs/design/rust-table-design.md` §5.1): what the Fine Print app
+//! and the `nat20` command line exchange with the table server. Not the engine's wire: nothing here
+//! goes to the engine.
+//!
+//! This crate is the source of truth for these messages in Rust (CLAUDE.md Rule 1). It holds types
+//! and their doc comments only, under the engine contract's purity rules (CI job `contract-pure`).
+//! `npm run gen` exports their JSON Schema from [`Nat20Seat`] to `generated/nat20-seat.schema.json`.
+//!
+//! Modules:
+//! - [`seat`]: the seat wire, one WebSocket per table at `/table/{id}/seat`: the table's events and
+//!   asks out, the human's intents in. A seat event's and a prompt's body stay untyped JSON here
+//!   until CON-48 types them; the TS table (`game/src/seat-wire/`) still owns the wire's hash.
+//! - [`relay`]: the relay wire at `/table/{id}/relay`: the table hands each model call to the
+//!   player's device, which posts it with its own ChatGPT sign-in and streams the answer back.
+//! - [`admin`]: the `/admin` routes the `nat20` command line calls on `127.0.0.1` (design §5.4),
+//!   and the server file it finds them by.
+//!
+//! Ordering, tokens, close codes and who may reach which route are in `contract/protocol.md`
+//! §Table server.
+
+use schemars::JsonSchema;
+
+pub mod admin;
+pub mod relay;
+pub mod seat;
+
+pub use admin::*;
+pub use relay::*;
+pub use seat::*;
+
+/// Schema root: every message of the three wires. Exported by `export-seat-schema`; not itself sent.
+#[derive(JsonSchema)]
+#[allow(dead_code, missing_docs)]
+pub struct Nat20Seat {
+    pub host: HostMessage,
+    pub page: PageMessage,
+    pub device: DeviceMessage,
+    pub table: TableMessage,
+    pub new_table: NewTable,
+    pub table_opened: TableOpened,
+    pub table_list: TableList,
+    pub table_stopped: TableStopped,
+    pub admin_error: AdminError,
+    pub server_file: ServerFile,
+}

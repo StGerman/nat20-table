@@ -1,0 +1,19 @@
+[package]
+name = "nat20-seat-contract"
+version = "0.1.0"
+description = "The seat wire, the relay wire and the table server's /admin messages: wire types only (CLAUDE.md Rule 1, design rust-table-design §5.1)."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Only serde, serde_json and schemars are allowed here (CI job contract-pure); the design also allows
+# nat20-api-contract, which CON-48 needs for the engine types inside a seat event.
+[dependencies]
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[[bin]]
+name = "export-seat-schema"
+path = "src/bin/export-seat-schema.rs"

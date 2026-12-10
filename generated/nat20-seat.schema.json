@@ -1,0 +1,978 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Nat20Seat",
+  "description": "Schema root: every message of the three wires. Exported by `export-seat-schema`; not itself sent.",
+  "type": "object",
+  "properties": {
+    "admin_error": {
+      "$ref": "#/$defs/AdminError"
+    },
+    "device": {
+      "$ref": "#/$defs/DeviceMessage"
+    },
+    "host": {
+      "$ref": "#/$defs/HostMessage"
+    },
+    "new_table": {
+      "$ref": "#/$defs/NewTable"
+    },
+    "page": {
+      "$ref": "#/$defs/PageMessage"
+    },
+    "server_file": {
+      "$ref": "#/$defs/ServerFile"
+    },
+    "table": {
+      "$ref": "#/$defs/TableMessage"
+    },
+    "table_list": {
+      "$ref": "#/$defs/TableList"
+    },
+    "table_opened": {
+      "$ref": "#/$defs/TableOpened"
+    },
+    "table_stopped": {
+      "$ref": "#/$defs/TableStopped"
+    }
+  },
+  "required": [
+    "host",
+    "page",
+    "device",
+    "table",
+    "new_table",
+    "table_opened",
+    "table_list",
+    "table_stopped",
+    "admin_error",
+    "server_file"
+  ],
+  "x-nat20-wires": {
+    "relay": 1,
+    "seat": 1
+  },
+  "$defs": {
+    "AdminError": {
+      "description": "Why the server refused an admin request.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "description": "What kind of refusal.",
+          "$ref": "#/$defs/AdminErrorCode"
+        },
+        "message": {
+          "description": "What went wrong, in plain words.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "AdminErrorCode": {
+      "description": "The kinds of admin refusal.",
+      "oneOf": [
+        {
+          "description": "Not from this machine, or without the admin token (HTTP 401).",
+          "type": "string",
+          "const": "unauthorized"
+        },
+        {
+          "description": "No table with that id (HTTP 404).",
+          "type": "string",
+          "const": "not_found"
+        },
+        {
+          "description": "The body is not a request this server reads (HTTP 400).",
+          "type": "string",
+          "const": "bad_request"
+        },
+        {
+          "description": "The tape cannot be read, or holds no seat-wire line (HTTP 422).",
+          "type": "string",
+          "const": "bad_tape"
+        }
+      ]
+    },
+    "DeviceMessage": {
+      "description": "What the device sends.",
+      "oneOf": [
+        {
+          "description": "A relay is here and signed in, built against this wire.",
+          "type": "object",
+          "properties": {
+            "hash": {
+              "description": "The wire's hash: 64 lowercase hex digits.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "hello"
+            },
+            "wire": {
+              "description": "The wire's version.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "wire",
+            "hash"
+          ]
+        },
+        {
+          "description": "No token, or its refresh failed: the device dropped the calls it held, and the table waits\nfor a sign-in on the phone; the device says `hello` again once signed in.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "signed_out"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "One SSE `data:` payload of a call, verbatim.",
+          "type": "object",
+          "properties": {
+            "data": {
+              "description": "The payload, at most 4,000,000 characters.",
+              "type": "string"
+            },
+            "id": {
+              "description": "The call's id: `c1`, `c2`, … per table.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "event"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "id",
+            "data"
+          ]
+        },
+        {
+          "description": "The call ended.",
+          "type": "object",
+          "properties": {
+            "code": {
+              "description": "The error's `code`, when there was one.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "The call's id.",
+              "type": "string"
+            },
+            "status": {
+              "description": "The HTTP status, 0 for no answer.",
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "done"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "id",
+            "status"
+          ]
+        }
+      ]
+    },
+    "HostMessage": {
+      "description": "Messages from the table to the window.",
+      "oneOf": [
+        {
+          "description": "The first message on every connection: which wire, which run, whose seat.",
+          "type": "object",
+          "properties": {
+            "handle": {
+              "description": "The human's character's handle.",
+              "type": "string"
+            },
+            "hash": {
+              "description": "The wire's hash; a window built against another refuses the table.",
+              "type": "string"
+            },
+            "language": {
+              "description": "The run's language.",
+              "$ref": "#/$defs/Language"
+            },
+            "names": {
+              "description": "How the seat names each party character, by handle, in the run's language.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "run": {
+              "description": "The run's id.",
+              "type": "string"
+            },
+            "seq": {
+              "description": "The table's last event `seq` when this window connected: the window has caught up once\nit has drawn this one.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            },
+            "title": {
+              "description": "The adventure's title in the run's language; empty when it has none.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "hello"
+            },
+            "wire": {
+              "description": "The wire's version; a window built for another refuses the table.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "wire",
+            "hash",
+            "run",
+            "language",
+            "handle",
+            "title"
+          ]
+        },
+        {
+          "description": "One table event, numbered from 1 in the order the seat was shown it.",
+          "type": "object",
+          "properties": {
+            "event": {
+              "description": "The event as the table made it for the human's viewer (`TableEvent`, typed by CON-48)."
+            },
+            "seq": {
+              "description": "The event's number.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "event"
+            }
+          },
+          "required": [
+            "type",
+            "seq",
+            "event"
+          ]
+        },
+        {
+          "description": "The table waits on the human: one prompt, answered by an `intent` with this id.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "The ask's id: `a1`, `a2`, … per table.",
+              "type": "string"
+            },
+            "prompt": {
+              "description": "What is asked (`HumanPrompt`, typed by CON-48)."
+            },
+            "type": {
+              "type": "string",
+              "const": "ask"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "prompt"
+          ]
+        },
+        {
+          "description": "Who the table waits on, or nothing named.",
+          "type": "object",
+          "properties": {
+            "on": {
+              "description": "The line to show; absent clears it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "busy"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The narration as it is written, or cleared.",
+          "type": "object",
+          "properties": {
+            "text": {
+              "description": "The text so far; absent clears it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "preview"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Suggestions for the open ask: a call started, its rows, or none.",
+          "type": "object",
+          "properties": {
+            "rows": {
+              "description": "The rows, with `state: rows`.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "state": {
+              "description": "Where the suggestions are.",
+              "$ref": "#/$defs/SuggestState"
+            },
+            "type": {
+              "type": "string",
+              "const": "suggest"
+            }
+          },
+          "required": [
+            "type",
+            "state"
+          ]
+        },
+        {
+          "description": "The narration of the lines shown failed: show held lines as they are.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "unnarrated"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The table is answering a command the human typed, or is done.",
+          "type": "object",
+          "properties": {
+            "on": {
+              "description": "`true` while it answers.",
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "answering"
+            }
+          },
+          "required": [
+            "type",
+            "on"
+          ]
+        },
+        {
+          "description": "A message the table would not take, and why; the open ask stays open.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "refused"
+            },
+            "why": {
+              "description": "Why, in plain words.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "why"
+          ]
+        }
+      ]
+    },
+    "Language": {
+      "description": "The run's language.",
+      "oneOf": [
+        {
+          "description": "English.",
+          "type": "string",
+          "const": "en"
+        },
+        {
+          "description": "Russian.",
+          "type": "string",
+          "const": "ru"
+        }
+      ]
+    },
+    "NewTable": {
+      "description": "Asks the server for a new table.",
+      "type": "object",
+      "properties": {
+        "source": {
+          "description": "What the table plays.",
+          "$ref": "#/$defs/TableSource"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source"
+      ]
+    },
+    "PageCommand": {
+      "description": "The one command a window sends with no ask open.",
+      "oneOf": [
+        {
+          "description": "Stop the table.",
+          "type": "string",
+          "const": "quit"
+        }
+      ]
+    },
+    "PageMessage": {
+      "description": "Messages from the window to the table. Input: anything else is refused.",
+      "oneOf": [
+        {
+          "description": "The answer to the open ask with this id.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "The open ask's id.",
+              "type": "string"
+            },
+            "intent": {
+              "description": "The human's answer.",
+              "$ref": "#/$defs/PlayerIntent"
+            },
+            "type": {
+              "type": "string",
+              "const": "intent"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "id",
+            "intent"
+          ]
+        },
+        {
+          "description": "After a reload or a dropped socket: every event after `seq` again, with each ask and\n`unnarrated` in its place, then what stands now. `seq` 0 is the whole run.",
+          "type": "object",
+          "properties": {
+            "seq": {
+              "description": "The last event the window has.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "resume"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "seq"
+          ]
+        },
+        {
+          "description": "A command with no ask open: the table stops between decisions.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "Only `quit`.",
+              "$ref": "#/$defs/PageCommand"
+            },
+            "type": {
+              "type": "string",
+              "const": "command"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "name"
+          ]
+        }
+      ]
+    },
+    "PlayerIntent": {
+      "description": "What the human sends at an open ask (`PlayerIntent`, `game/src/table/types.ts`).",
+      "oneOf": [
+        {
+          "description": "Words the human wrote: 1 to 2000 characters.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "text"
+            },
+            "suggestion": {
+              "description": "The suggestion it started from, when it did.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SuggestionUsed"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "text": {
+              "description": "What the human wrote.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "description": "An option of the list shown, numbered from 1.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "option"
+            },
+            "number": {
+              "description": "The option's number.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "number"
+          ]
+        },
+        {
+          "description": "Back out of the open choice.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "back"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Take or let pass the reaction offered.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "reaction"
+            },
+            "take": {
+              "description": "`true` takes it.",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "take"
+          ]
+        },
+        {
+          "description": "A command at the ask.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "command"
+            },
+            "name": {
+              "description": "Which one.",
+              "$ref": "#/$defs/SeatCommand"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name"
+          ]
+        }
+      ]
+    },
+    "SeatCommand": {
+      "description": "The commands a human may give at an ask.",
+      "oneOf": [
+        {
+          "description": "The character's sheet.",
+          "type": "string",
+          "const": "sheet"
+        },
+        {
+          "description": "Where everyone is.",
+          "type": "string",
+          "const": "where"
+        },
+        {
+          "description": "The party map.",
+          "type": "string",
+          "const": "map"
+        },
+        {
+          "description": "The options again.",
+          "type": "string",
+          "const": "options"
+        },
+        {
+          "description": "The log.",
+          "type": "string",
+          "const": "log"
+        },
+        {
+          "description": "The model usage so far.",
+          "type": "string",
+          "const": "usage"
+        },
+        {
+          "description": "Suggestions for the open ask.",
+          "type": "string",
+          "const": "suggest"
+        },
+        {
+          "description": "Stop the table.",
+          "type": "string",
+          "const": "quit"
+        }
+      ]
+    },
+    "ServerFile": {
+      "description": "The file `nat20 serve` writes at `~/.nat20/server.json`, readable only by the user (mode\n0600), and removes when it stops; the other commands find the server by it.",
+      "type": "object",
+      "properties": {
+        "pid": {
+          "description": "The server's process id.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "port": {
+          "description": "The port the server listens on; `/admin` answers only on `127.0.0.1`.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "token": {
+          "description": "The admin token, sent as `Authorization: Bearer <token>`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "port",
+        "token",
+        "pid"
+      ]
+    },
+    "SuggestState": {
+      "description": "Where the suggestions for the open ask are.",
+      "oneOf": [
+        {
+          "description": "A call for suggestions started.",
+          "type": "string",
+          "const": "waiting"
+        },
+        {
+          "description": "The rows are here.",
+          "type": "string",
+          "const": "rows"
+        },
+        {
+          "description": "There are none.",
+          "type": "string",
+          "const": "none"
+        }
+      ]
+    },
+    "SuggestionUsed": {
+      "description": "The suggestion a written intent started from.",
+      "type": "object",
+      "properties": {
+        "edited": {
+          "description": "Whether the human changed it before sending.",
+          "type": "boolean"
+        },
+        "n": {
+          "description": "The suggestion's row, from 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "n",
+        "edited"
+      ]
+    },
+    "TableInfo": {
+      "description": "One table as `nat20 ls` shows it.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The table's id: `t1`, `t2`, … per server.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "What kind of game it holds.",
+          "$ref": "#/$defs/TableKind"
+        },
+        "seated": {
+          "description": "Whether a phone is at the seat now.",
+          "type": "boolean"
+        },
+        "state": {
+          "description": "Where its game is.",
+          "$ref": "#/$defs/TableState"
+        },
+        "title": {
+          "description": "The adventure's title, or the tape's name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "state",
+        "seated"
+      ]
+    },
+    "TableKind": {
+      "description": "What kind of game a table holds.",
+      "oneOf": [
+        {
+          "description": "A recorded seat wire.",
+          "type": "string",
+          "const": "replay"
+        }
+      ]
+    },
+    "TableList": {
+      "description": "Every table the server holds, oldest first.",
+      "type": "object",
+      "properties": {
+        "tables": {
+          "description": "The tables.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TableInfo"
+          }
+        }
+      },
+      "required": [
+        "tables"
+      ]
+    },
+    "TableMessage": {
+      "description": "What the table sends.",
+      "oneOf": [
+        {
+          "description": "The `hello` was good: the device is the table's relay now.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "welcome"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "POST this body as it is to `/v1/responses`, adding only `Authorization`.",
+          "type": "object",
+          "properties": {
+            "body": {
+              "description": "The request body.",
+              "type": "object",
+              "additionalProperties": true
+            },
+            "id": {
+              "description": "The call's id.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "call"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "body"
+          ]
+        },
+        {
+          "description": "Abort that call; nothing more is sent for it.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "The call's id.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "cancel"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        }
+      ]
+    },
+    "TableOpened": {
+      "description": "A table and the link a phone sits at it with: answers `new` and `qr`.",
+      "type": "object",
+      "properties": {
+        "link": {
+          "description": "`fineprint://table?host=…&port=…&token=…&table=…`, the relay's token added when the table\nmakes model calls. The command line prints it and its QR code as it is.",
+          "type": "string"
+        },
+        "table": {
+          "description": "The table.",
+          "$ref": "#/$defs/TableInfo"
+        }
+      },
+      "required": [
+        "table",
+        "link"
+      ]
+    },
+    "TableSource": {
+      "description": "What a table plays.",
+      "oneOf": [
+        {
+          "description": "A recorded seat wire played to the phone with no model: each ask waits for any answer.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "replay"
+            },
+            "language": {
+              "description": "The language the window is told the run is in; the tape's own when absent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Language"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "pace_ms": {
+              "description": "The pause between events, in milliseconds; 300 when absent.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            },
+            "tape": {
+              "description": "The tape on the server's machine: a run's `seat-wire.jsonl` or a golden `*.tape.jsonl`.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "tape"
+          ]
+        }
+      ]
+    },
+    "TableState": {
+      "description": "Where a table's game is.",
+      "oneOf": [
+        {
+          "description": "No phone has sat at it yet.",
+          "type": "string",
+          "const": "waiting"
+        },
+        {
+          "description": "The game is going.",
+          "type": "string",
+          "const": "playing"
+        },
+        {
+          "description": "The game is over; the table stays until it is stopped.",
+          "type": "string",
+          "const": "ended"
+        }
+      ]
+    },
+    "TableStopped": {
+      "description": "A table was stopped and forgotten.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Its id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  }
+}

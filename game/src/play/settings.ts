@@ -73,6 +73,8 @@ export const SETTINGS = {
   "no-audit": { kind: "bool", default: false },
   /** Keep every model call and its answer in the run folder's `responses.jsonl`, to play the run again with no model (CON-46). */
   "record-calls": { kind: "bool", default: false },
+  /** Play a run again with no model from its `responses.jsonl` (CON-46): each call gets the recorded answer to the same body. Give the recorded run's seed and settings. */
+  "replay-calls": { kind: "string" },
   /** Minutes from the first scene's load until the run stops as a fail (`time_limit`); 0 for none. */
   "time-limit-min": { kind: "int", default: 0 },
   /** Explore rounds in a row with no engine event before the run stops as a fail (`stalled`); 0 for none. */

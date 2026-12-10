@@ -111,14 +111,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust release pinned in rust-toolchain.toml
         run: rustup toolchain install
-      - name: Contract crate depends only on serde, serde_json, schemars (Rule 1)
+      - name: Contract crates depend only on serde, serde_json, schemars (Rule 1); the seat contract also on the engine contract (design rust-table §5.1)
         run: |
-          extra=$(cargo tree --locked -p nat20-api-contract --edges normal,build --depth 1 --prefix none \
-            | tail -n +2 | awk '{print $1}' | sort -u | grep -vxE 'serde|serde_json|schemars' || true)
-          if [ -n "$extra" ]; then
-            echo "::error::nat20-api-contract has extra dependencies: $extra"
-            exit 1
-          fi
+          status=0
+          for crate in nat20-api-contract nat20-seat-contract; do
+            allowed='serde|serde_json|schemars'
+            [ "$crate" = nat20-seat-contract ] && allowed="$allowed|nat20-api-contract"
+            extra=$(cargo tree --locked -p "$crate" --edges normal,build --depth 1 --prefix none \
+              | tail -n +2 | awk '{print $1}' | sort -u | grep -vxE "$allowed" || true)
+            if [ -n "$extra" ]; then
+              echo "::error::$crate has extra dependencies: $extra"
+              status=1
+            fi
+          done
+          exit $status
 
   world-pure:
     name: world-pure
@@ -302,7 +308,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Licences (Rule 7), bans and dependency sources
-        uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd # v2.1.3
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check bans licenses sources
 
@@ -314,7 +320,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd # v2.1.3
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check advisories
 

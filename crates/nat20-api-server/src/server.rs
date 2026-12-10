@@ -31,7 +31,7 @@ pub struct Server {
     data_dir: PathBuf,
     session: Option<Session>,
     sessions_started: u64,
-    answered: HashMap<String, String>,
+    answered: HashMap<String, Response>,
     order: VecDeque<String>,
 }
 
@@ -112,12 +112,18 @@ impl Server {
             }
         };
 
+        encode(&self.handle(request))
+    }
+
+    /// Handles one typed request: the in-process call (CON-47). A request id seen among the last 256
+    /// gets the stored response again and runs nothing (protocol §Envelope).
+    pub fn handle(&mut self, request: Request) -> Response {
         if let Some(stored) = self.answered.get(&request.id) {
             return stored.clone();
         }
-        let line = encode(&self.execute(&request));
-        self.remember(request.id, line.clone());
-        line
+        let response = self.execute(&request);
+        self.remember(request.id, response.clone());
+        response
     }
 
     fn execute(&mut self, request: &Request) -> Response {
@@ -356,6 +362,12 @@ impl Server {
         }
     }
 
+    /// The session log's length and who the engine waits on, as they stand now.
+    pub fn head(&mut self) -> (u64, Awaiting) {
+        let log_head = self.session.as_ref().map_or(0, |s| s.log_head());
+        (log_head, self.awaiting())
+    }
+
     fn awaiting(&mut self) -> Awaiting {
         match self.session.as_mut() {
             Some(session) => session.awaiting(),
@@ -376,14 +388,14 @@ impl Server {
         }
     }
 
-    fn remember(&mut self, id: String, line: String) {
+    fn remember(&mut self, id: String, response: Response) {
         if self.order.len() == REMEMBERED_IDS
             && let Some(oldest) = self.order.pop_front()
         {
             self.answered.remove(&oldest);
         }
         self.order.push_back(id.clone());
-        self.answered.insert(id, line);
+        self.answered.insert(id, response);
     }
 }
 

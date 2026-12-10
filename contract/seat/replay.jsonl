@@ -1,0 +1,27 @@
+{"admin":{"method":"GET","path":"/admin/tables","token":"wrong"},"answer":{"status":401,"body":{"code":"unauthorized","message":"The admin routes answer only this machine, with the token in ~/.nat20/server.json."}}}
+{"admin":{"method":"POST","path":"/admin/tables","body":{"source":{"kind":"replay","tape":"$TAPE","pace_ms":0,"language":"ru"}}},"answer":{"status":201,"body":{"table":{"id":"t1","title":"replay-tape","kind":"replay","state":"waiting","seated":false},"link":"fineprint://table?host=127.0.0.1&port=$PORT&token=$TOKEN&table=t1"}}}
+{"admin":{"method":"POST","path":"/admin/tables","body":{"source":{"kind":"replay","tape":"$TAPE.missing"}}},"answer":{"status":422,"body":{"code":"bad_tape","message":"cannot read $TAPE.missing: No such file or directory (os error 2)"}}}
+{"admin":{"method":"GET","path":"/admin/tables/t9"},"answer":{"status":404,"body":{"code":"not_found","message":"No table t9 on this server; `nat20 ls` lists them."}}}
+{"admin":{"method":"GET","path":"/admin/tables/t01"},"answer":{"status":404,"body":{"code":"not_found","message":"No table t01 on this server; `nat20 ls` lists them."}}}
+{"connect":{"table":"t1","token":"wrong"},"status":401}
+{"connect":{"table":"t1","origin":"http://example.com"},"status":401}
+{"connect":{"table":"t1"}}
+{"host":{"type":"hello","wire":1,"hash":"$SEAT_HASH","seq":0,"run":"replay-tape","language":"ru","handle":"bren","title":""}}
+{"host":{"type":"busy","on":"The DM is thinking"}}
+{"host":{"type":"event","seq":1,"event":{"kind":"narration","speaker":"dm","text":"Goblins wait in the mill yard."}}}
+{"host":{"type":"busy"}}
+{"host":{"type":"ask","id":"a1","prompt":{"kind":"free","text":"What do you do?"}}}
+{"page":{"type":"resume","seq":0}}
+{"host":{"type":"event","seq":1,"event":{"kind":"narration","speaker":"dm","text":"Goblins wait in the mill yard."}}}
+{"host":{"type":"ask","id":"a1","prompt":{"kind":"free","text":"What do you do?"}}}
+{"page":{"type":"intent","id":"a1","intent":{"kind":"text","text":""}}}
+{"host":{"type":"refused","why":"not a seat-wire message"}}
+{"page":{"type":"intent","id":"a9","intent":{"kind":"back"}}}
+{"host":{"type":"refused","why":"no open ask a9"}}
+{"admin":{"method":"GET","path":"/admin/tables"},"answer":{"status":200,"body":{"tables":[{"id":"t1","title":"replay-tape","kind":"replay","state":"playing","seated":true}]}}}
+{"page":{"type":"intent","id":"a1","intent":{"kind":"option","number":1}}}
+{"host":{"type":"event","seq":2,"event":{"kind":"said","text":"I wait."}}}
+{"host":{"type":"busy"}}
+{"admin":{"method":"GET","path":"/admin/tables/t1"},"answer":{"status":200,"body":{"table":{"id":"t1","title":"replay-tape","kind":"replay","state":"ended","seated":true},"link":"fineprint://table?host=127.0.0.1&port=$PORT&token=$TOKEN&table=t1"}}}
+{"admin":{"method":"DELETE","path":"/admin/tables/t1"},"answer":{"status":200,"body":{"id":"t1"}}}
+{"admin":{"method":"GET","path":"/admin/tables"},"answer":{"status":200,"body":{"tables":[]}}}

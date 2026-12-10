@@ -1,0 +1,283 @@
+//! `nat20`: tables from the terminal (design `docs/design/rust-table-design.md` §5.4).
+//!
+//! `nat20 serve` runs the table server in this terminal; the other commands find it by
+//! `~/.nat20/server.json` and ask its `/admin` routes on `127.0.0.1`. The server builds each
+//! table's link; `new` and `qr` print it and its QR code as the server returned it.
+
+use std::{net::IpAddr, path::PathBuf, process::ExitCode, time::Duration};
+
+use clap::{Parser, Subcommand};
+use nat20_seat_contract::{
+    AdminError, Language, NewTable, ServerFile, TableInfo, TableList, TableOpened, TableSource,
+    TableStopped,
+};
+use nat20_table::{home, link, qr, server, token};
+use reqwest::{Client, Method, StatusCode};
+use serde::de::DeserializeOwned;
+
+#[derive(Parser)]
+#[command(name = "nat20", version, about = "Fine Print tables from the terminal")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Start the table server in this terminal and keep it running (Ctrl+C stops it).
+    Serve {
+        /// The port; a free one when not given.
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+        /// Listen on this machine only: no phone can reach it.
+        #[arg(long)]
+        local: bool,
+        /// The host a table's link names; this machine's address on the home network by default.
+        #[arg(long)]
+        host: Option<String>,
+    },
+    /// Open a new table and print its link and QR code.
+    New {
+        /// The adventure (a live game comes with CON-54; today only `--replay` plays).
+        adventure: Option<String>,
+        /// The run's language, `en` or `ru`. Left out, a replay keeps its tape's `hello`; a run folder's
+        /// `seat-wire.jsonl` has none and plays in `en`.
+        #[arg(long, value_parser = parse_language)]
+        lang: Option<Language>,
+        /// Play this recorded seat wire to the phone instead, with no model.
+        #[arg(long, value_name = "SEAT-WIRE.JSONL")]
+        replay: Option<PathBuf>,
+        /// The pause between replayed events, in milliseconds.
+        #[arg(long, value_name = "MS")]
+        pace: Option<u64>,
+    },
+    /// List the tables the server holds.
+    Ls,
+    /// Print a table's link and QR code again.
+    Qr {
+        /// The table's id, as `nat20 ls` shows it.
+        id: String,
+    },
+    /// Stop a table.
+    Stop {
+        /// The table's id.
+        id: String,
+    },
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let outcome = match cli.command {
+        Command::Serve { port, local, host } => serve(port, local, host).await,
+        Command::New {
+            adventure,
+            lang,
+            replay,
+            pace,
+        } => match replay {
+            Some(tape) => new_replay(tape, pace, lang).await,
+            None => Err(format!(
+                "A live game{} is not in the Rust table yet (CON-54). Play a recorded one with `nat20 new --replay <seat-wire.jsonl>`.",
+                adventure.map(|a| format!(" of {a}")).unwrap_or_default()
+            )),
+        },
+        Command::Ls => ls().await,
+        Command::Qr { id } => {
+            admin::<TableOpened>(Method::GET, &format!("/admin/tables/{id}"), None)
+                .await
+                .map(|opened| print_opened(&opened))
+        }
+        Command::Stop { id } => {
+            admin::<TableStopped>(Method::DELETE, &format!("/admin/tables/{id}"), None)
+                .await
+                .map(|stopped| println!("Table {} stopped.", stopped.id))
+        }
+    };
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("nat20: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn serve(port: u16, local: bool, host: Option<String>) -> Result<(), String> {
+    if let Ok(Some(file)) = home::read()
+        && answers(&file).await
+    {
+        return Err(format!(
+            "a server already runs on port {} (process {}); `nat20 ls` lists its tables.",
+            file.port, file.pid
+        ));
+    }
+    let bind: IpAddr = if local {
+        [127, 0, 0, 1].into()
+    } else {
+        [0, 0, 0, 0].into()
+    };
+    let link_host = host.unwrap_or_else(|| {
+        if local {
+            "127.0.0.1".to_owned()
+        } else {
+            link::lan_address().to_string()
+        }
+    });
+    let admin_token = token::fresh();
+    let running = server::start(server::ServerConfig {
+        bind,
+        port,
+        link_host: link_host.clone(),
+        admin_token: admin_token.clone(),
+    })
+    .await
+    .map_err(|error| format!("cannot listen: {error}"))?;
+    let file = ServerFile {
+        port: running.addr.port(),
+        token: admin_token,
+        pid: std::process::id(),
+    };
+    let path =
+        home::write(&file).map_err(|error| format!("cannot write the server file: {error}"))?;
+    println!(
+        "The table server listens on {}:{} (links name {link_host}); its admin token is in {}.",
+        bind,
+        file.port,
+        path.display()
+    );
+    if !local {
+        println!("Anyone on this network who has a table's link can sit at that table.");
+    }
+    println!(
+        "Open a table in another terminal: nat20 new --replay <seat-wire.jsonl>. Ctrl+C here stops the server."
+    );
+    let stop = running.stop.clone();
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => stop.cancel(),
+        () = stop.cancelled() => {}
+    }
+    let _ = running.done.await;
+    home::remove_own();
+    println!("The table server stopped.");
+    Ok(())
+}
+
+fn parse_language(word: &str) -> Result<Language, String> {
+    match word {
+        "en" => Ok(Language::En),
+        "ru" => Ok(Language::Ru),
+        _ => Err("the language is `en` or `ru`".to_owned()),
+    }
+}
+
+async fn new_replay(
+    tape: PathBuf,
+    pace_ms: Option<u64>,
+    language: Option<Language>,
+) -> Result<(), String> {
+    // The server reads the tape where it runs: this machine, so its path is made whole here.
+    let tape = std::fs::canonicalize(&tape)
+        .map_err(|error| format!("cannot find {}: {error}", tape.display()))?;
+    let body = serde_json::to_value(NewTable {
+        source: TableSource::Replay {
+            tape: tape.to_string_lossy().into_owned(),
+            pace_ms,
+            language,
+        },
+    })
+    .expect("requests serialize");
+    let opened: TableOpened = admin(Method::POST, "/admin/tables", Some(body)).await?;
+    print_opened(&opened);
+    Ok(())
+}
+
+async fn ls() -> Result<(), String> {
+    let list: TableList = admin(Method::GET, "/admin/tables", None).await?;
+    if list.tables.is_empty() {
+        println!("No tables. Open one with: nat20 new --replay <seat-wire.jsonl>");
+    }
+    for TableInfo {
+        id,
+        title,
+        kind,
+        state,
+        seated,
+    } in list.tables
+    {
+        let seat = if seated { "phone seated" } else { "no phone" };
+        println!("{id}\t{}\t{}\t{seat}\t{title}", word(&kind), word(&state));
+    }
+    Ok(())
+}
+
+/// An enum as the wire spells it: `replay`, `waiting`.
+fn word<T: serde::Serialize>(value: &T) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+fn print_opened(opened: &TableOpened) {
+    let table = &opened.table;
+    println!("Table {} ({}): {}", table.id, table.title, opened.link);
+    println!("Point the iPhone's camera at this code to sit at the table in Fine Print:");
+    for line in qr::qr_lines(&opened.link) {
+        println!("{line}");
+    }
+}
+
+/// Whether a server answers at the file's port with its token.
+async fn answers(file: &ServerFile) -> bool {
+    request::<TableList>(file, Method::GET, "/admin/tables", None)
+        .await
+        .is_ok()
+}
+
+/// Asks the running server's `/admin`.
+async fn admin<T: DeserializeOwned>(
+    method: Method,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Result<T, String> {
+    let file = home::read()
+        .map_err(|error| format!("cannot read the server file: {error}"))?
+        .ok_or("no server is running: start one with `nat20 serve`.")?;
+    request(&file, method, path, body).await
+}
+
+async fn request<T: DeserializeOwned>(
+    file: &ServerFile,
+    method: Method,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Result<T, String> {
+    let url = format!("http://127.0.0.1:{}{path}", file.port);
+    let mut call = Client::builder()
+        // A stale server file may name a port something else holds; never wait on it forever.
+        .timeout(Duration::from_secs(10))
+        .no_proxy()
+        .build()
+        .map_err(|error| error.to_string())?
+        .request(method, url)
+        .bearer_auth(&file.token);
+    if let Some(body) = body {
+        call = call.json(&body);
+    }
+    let response = call
+        .send()
+        .await
+        .map_err(|_| "the server does not answer: start one with `nat20 serve`.".to_owned())?;
+    let status = response.status();
+    let text = response.text().await.map_err(|error| error.to_string())?;
+    if status.is_success() {
+        serde_json::from_str(&text).map_err(|error| format!("the server's answer: {error}"))
+    } else if let Ok(error) = serde_json::from_str::<AdminError>(&text) {
+        Err(error.message)
+    } else if status == StatusCode::UNAUTHORIZED {
+        Err("the server refused the admin token.".into())
+    } else {
+        Err(format!("the server answered {status}"))
+    }
+}
