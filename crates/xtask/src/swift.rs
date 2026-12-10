@@ -16,8 +16,9 @@
 //! - a struct that flattens a tagged enum (`Event`: `properties` and `oneOf` together) → a struct
 //!   with its own fields and `kind: <Name>Kind`, the enum read from the same object.
 //!
-//! Only the types the four wire roots reach are emitted: `HostMessage`, `PageMessage`,
-//! `DeviceMessage`, `TableMessage`. Field names become camelCase, with `CodingKeys` for the wire's.
+//! Only the types the seat wire's two roots reach are emitted: `HostMessage` and `PageMessage`. The
+//! relay wire's messages stay the app's own: a `call`'s body must reach OpenAI byte for byte, which a
+//! decoded JSON value would not keep. Field names become camelCase, with `CodingKeys` for the wire's.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -25,12 +26,7 @@ use std::fmt::Write as _;
 use serde_json::{Map, Value};
 
 /// The roots the app speaks.
-const ROOTS: [&str; 4] = [
-    "HostMessage",
-    "PageMessage",
-    "DeviceMessage",
-    "TableMessage",
-];
+const ROOTS: [&str; 2] = ["HostMessage", "PageMessage"];
 
 const KEYWORDS: &[&str] = &[
     "Any",
@@ -303,11 +299,8 @@ impl Emitter<'_> {
                 format!("[{}]", self.ty(items)?.0)
             }
             "object" => match schema.get("additionalProperties") {
-                Some(Value::Bool(true)) | None if schema.get("properties").is_none() => {
-                    "[String: JSONValue]".to_owned()
-                }
                 Some(values @ Value::Object(_)) => format!("[String: {}]", self.ty(values)?.0),
-                _ => return Err("an inline object".into()),
+                _ => return Err("an inline or untyped object".into()),
             },
             other => return Err(format!("type {other}")),
         };
@@ -702,8 +695,6 @@ mod tests {
         let bundle = json!({"$defs": {
             "HostMessage": {"type": "integer"},
             "PageMessage": {"type": "string"},
-            "DeviceMessage": {"type": "string"},
-            "TableMessage": {"type": "string"},
         }});
         assert!(emit(&bundle, &[]).unwrap_err().contains("HostMessage"));
     }
@@ -714,8 +705,6 @@ mod tests {
         let bundle = json!({"$defs": {
             "HostMessage": {"oneOf": [variant("one"), {"type": "object", "properties": {"type": {"type": "string", "const": "two"}}, "required": ["type"]}]},
             "PageMessage": {"type": "string"},
-            "DeviceMessage": {"type": "string"},
-            "TableMessage": {"type": "string"},
         }});
         let swift = emit(&bundle, &[]).unwrap();
         assert!(swift.contains("case one(OneBody)"), "{swift}");
@@ -733,8 +722,6 @@ mod tests {
         let bundle = json!({"$defs": {
             "HostMessage": {"oneOf": [unit("dex_save"), unit("where")]},
             "PageMessage": {"type": "string"},
-            "DeviceMessage": {"type": "string"},
-            "TableMessage": {"type": "string"},
         }});
         let swift = emit(&bundle, &[]).unwrap();
         assert!(swift.contains("case dexSave\n"), "{swift}");
@@ -751,8 +738,6 @@ mod tests {
         let bundle = json!({"$defs": {
             "HostMessage": {"type": "string", "enum": ["a", "b"]},
             "PageMessage": {"type": "string"},
-            "DeviceMessage": {"type": "string"},
-            "TableMessage": {"type": "string"},
         }});
         assert!(emit(&bundle, &[]).is_err());
     }
