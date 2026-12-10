@@ -5,7 +5,7 @@ title: "Fork advisories red since 2026-12-07: serde yanked, serde_json RUSTSEC"
 pri: P0
 dest: Fork
 size: XS
-state: partial
+state: done
 area: "11. Repo split and contract pipeline (system design, 2026-10-16)"
 ---
 
@@ -13,4 +13,4 @@ The fork's daily `advisories` job on `demo` has been red since 2026-12-07. `Carg
 
 ## Status
 
-Partial: core #96 bumps all five, lockfile only; `cargo deny --all-features --exclude nat20_gui check` is clean and `cargo test --locked -p nat20_core` is green. Done when core #96 merges into `demo`.
+Done: core #96 (merged into `demo` 2026-12-10) bumps all five, lockfile only; `cargo deny --all-features --exclude nat20_gui check` is clean and `cargo test --locked -p nat20_core` is green.
