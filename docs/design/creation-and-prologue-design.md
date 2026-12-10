@@ -501,12 +501,45 @@ What the two sets show side by side:
 - **What the player says.** Astra's player lines are written for the punchline; a real first-timer answers "strong", "unmarried", "Tom". Vera would say nine of those fifteen about her own heroine. The thread's lines answer the plain answers; Astra's suit own words.
 - **The tail.** Each of Astra's tails is a written scene that plays once; the thread's tail is a mark in the description (cats, no whisper) that the Narrator plays anywhere, with nothing to build.
 - **The languages.** Astra's English is the stronger half (Vera lists ten Russian lines that read as translated); the thread's Russian is.
-- **Proposed to Stas, not decided:** Astra's manner for the clerk's second sentence (advice from one who knows the port), the tail kept as a mark; and a joint fifteen: nobody notices me, the scar and the goose, singing and funerals, no marks, the scent and the cats, the quiet one, the one with money, Tom the Second; and from Astra the coin, the glazier, the grandfather's keys, no enemy left alive, the share in the ship, the convent, the smell of earth. The convent, the playhouse, the chapel and a palace are new places in Saltmouth and owe a read against the lore before they are used.
+- **Decided by Stas, 21:50Z:** the joint list as the thread proposed it, without the share in the ship, so fourteen: nobody notices me, the scar and the goose, singing and funerals, no marks, the scent and the cats, the quiet one, the one with money, Tom the Second; and from Astra the coin, the glazier, the grandfather's keys, no enemy left alive, the convent, the smell of earth. The clerk's second sentence takes Astra's manner (advice from one who knows the place), and the tail stays a mark in the description.
+
+**The clerk knows all of Wend, and may add to it** (Stas, 21:50Z, on the thread's "new places owe a read against the lore": «Я бы расщирил на весь Wend а не только Солтмут. И давай мы позволим добавлять конкретно Клерку любую дичь в карту и Лор. Это буквально его job description»).
+- His local knowledge is the whole valley, not the port: the three without marks are looked for "from here to Wendford".
+- He, and only he, may put new things on the map and into the lore without a read against it first: a convent, a chapel with a blind man, a widow on a quay street, a first Tom with tabs in three taverns. What he writes is so. This is an exception made for him by name; the rule that nothing is added to creatures or scenes without Stas's yes stands for everyone else.
+- For the written lines, what they add is added once, as content, with the line. For a player's own words, what the model's clerk adds lives in that hero's description, which the Narrator reads, so it is true at that table.
+- Two fences the thread keeps unless Stas takes them down: he adds and never erases (a thing already on the map or in the lore stays as it is), and he never brings a name out of Wizards' books (Rule 7 is a licence, not a taste).
+
+**One whole visit** (English; the Russian and the fourteen in both languages with their marks are in `/mnt/project-files/engine/creation-prologue/tower-scene-2026-12-10.md`). The form here is after Vera's round 11.
+
+> He does not look up. "Name."
+> — Ann.
+> "Good name. It already has a tab running in three taverns." He writes. "Ann the Second. The first Ann ran them up."
+> — I've never even met the first Ann.
+> "Noted: never met her. She says the same of you." The pen moves on. "And what are you like?"
+> — I don't talk much.
+> "Granted. In these parts silence gives consent." He writes for some time. "You've agreed to two things while I was writing."
+> He dips the pen. "Any marks on you?"
+> — A battle scar right across my face.
+> "Granted: battle. Your opponent lived, and remembers you." He writes one word. "A goose."
+> There is a goose at the foot of the stair. It turns its head and fixes you with one eye.
+> — It wasn't a goose. It was a swan.
+> "Noted: a swan. The king's bird. They hang for that."
+> He turns the book round to you and holds out the pen. "Sign."
+> — Read it to me first.
+> "Aloud, then. It's better aloud." A finger in a rubber finger-stall runs under the lines. He reads flatly: "Ann the Second. Owes in three taverns. Has not met the first Ann. Agrees readily, twice so far. A scar across the face, from a swan, for which she is wanted." He lingers on the last. "One line you may strike. One. The ink's not mine to waste."
+> — Strike the taverns. / — Strike the two agreements. / — Strike the swan.
+> "Struck." One neat stroke. "A goose it is, and nobody hangs for a goose. He'll be pleased."
+> You sign. He blots your name without reading it.
+> "Come back and tell me how it ends. I've left the column open."
+> At the foot of the stair the goose hisses, lets you by, and comes waddling after.
+
+**Vera on the visit** (round 11, first form, both languages; verbatim in the PR): "I understand that he is making my heroine. Whatever I tell him, he writes down something slightly worse, and that becomes true." "I did not need anyone to explain what to do, and that was a relief." Arguing: "I understood it… It was clear and it was funny." "Yes, I want to play her. I want to know what the two agreements were." A passenger "only at 'Strike the swan'… the choice was obvious", and the strike she "half understood" ("So am I still wanted or not?"): the reading now puts the swan and the hanging in one line, says what striking it leaves, and offers the taverns and the agreements beside it, so the strike is a choice between three troubles. Also from her: a goose does not look up and wait (it eyes you sideways, hisses, and waddles after); "thimble" is for sewing (now a finger-stall); "In this valley" confused her at a harbour (now "In these parts"); «два согласия», «Какая ты?» read as translated (now «ты уже на две вещи согласилась», «Сама-то какая?»). She flagged "Granted" as a genie's word for the third time, and the clerk's «ты» to a stranger; the second is the project's rule, the first is open with Stas. Her warning to keep: "You've agreed to two things… if it never does [come back], I'll feel cheated": a mark the Narrator never plays is a broken promise, so each of the fourteen is checked for one place before level 3 where it plays.
 
 Stas also named "now written down as gay" as a consequence. Number 8 is the thread's version of it: the laugh is at the clerk's literalism ("everyone means everyone"), not at the hero. Told as a penalty, an English-speaking audience reads it as a joke at gay people; the thread said so and left the choice with Stas.
 
 **Open, for Stas, after his picks:**
-- which of the fifty-three go into the book, and how dark it may get;
+- ~~which of the fifty-three go into the book~~: fourteen, decided 21:50Z; hiccups when lying is out with the rest of the bag unless he calls it back;
+- "Granted" in English: Vera hears a genie three times running. Keep it for the ambiguity, or take a clerk's phrase ("Just as you say.");
 - what, if anything, a "but" does to the numbers. The thread's reading: when the player's words touch an ability ("a strong wizard"), the hero's best score simply goes where the player said, and nothing else is priced. The other reading is that the numbers come from the trade and the "buts" are words only.
 
 Not read by Vera or Zoya yet: the tower scene is rewritten on Stas's picks first, and goes to Vera then.
