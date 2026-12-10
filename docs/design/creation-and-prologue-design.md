@@ -162,6 +162,19 @@ The Mill's state is level 2: four level 2 characters. So the prologue takes the 
 
 About 10 PRs plus content. Yan prices it on Stas's yes.
 
+### 6.1 Exit rows, first cut (decision 0080: each names its lowest layer)
+
+The scope doc owns these; drafted here so nothing is built without a way to check it.
+
+| # | Row | Lowest layer |
+| --- | --- | --- |
+| 1 | Every trade template builds at level 1 with every species and levels to 3 on `recommended` picks alone | a test with no model (engine) |
+| 2 | A quest end with story XP logs `xp_awarded` and opens the level-up when due; the Narrator has no way to set it | a test with no model (contract fixture) |
+| 3 | For each of the four trades the party at Scene 1 is four, with the other three trades in it | a test with no model (table) |
+| 4 | The three stops play from the outer quay to Wendford green and end at level 2, with no `travel` on the bridge road | a live run smaller than the exit run (`play:scene` on the three stops) |
+| 5 | A made hero plays the prologue and the Mill in one sitting; every roll cited; no narration contradicts the hero's species, trade or origin | a full run |
+| 6 | A first-timer makes a hero and reaches the green asking nobody anything | a person (Vera on the pages first, then a friend) |
+
 ## 7. Checks
 
 ### Scope litmus: what Stas would type at the table
