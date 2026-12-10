@@ -15,6 +15,8 @@ Working files live in `/mnt/project-files/assets/generations/`, one folder per s
 
 Names in this skill and its references (German, Disco, Zheleznova) are our shorthand. A prompt uses the descriptive words from `references/style.md`, never a name. Never feed the moodboard to a model (Rule 7).
 
+**Mood** (Stas, 2026-12-10, mood only): a woodcut band of flowers with a small skull in the middle bloom, under the line "From my rotting body flowers shall grow", attributed to Edvard Munch. Things grow out of what fell, and the flower does not hide the skull. Draw toward that feeling and copy nothing: the band is someone else's work under an unknown licence, so it never goes to a model or into the app, and the line never goes on screen.
+
 ## 1. Text first
 1. A picture never goes ahead of the world's text. There is no portrait without a `look` in `worlds/<world>/npcs.json`, and no plate without the place's record.
 2. When the picture and the text disagree, the text wins. If the picture is better, the text change is a content PR for Stas with a Vera read, never a quiet edit.
