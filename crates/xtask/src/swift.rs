@@ -87,8 +87,10 @@ const KEYWORDS: &[&str] = &[
     "while",
 ];
 
-/// The Swift source for the schema bundle `bundle`, headed by `header` comment lines.
-pub fn emit(bundle: &Value, header: &[&str]) -> Result<String, String> {
+/// The Swift source for the schema bundle `bundle`: `import Foundation` and `public enum Wire`
+/// holding `constants` (whole lines) and every type, so no generated name meets an app's or a
+/// framework's at the top level (`Wire.TableEvent`, `Wire.Sheet`). Headed by `header` comment lines.
+pub fn emit(bundle: &Value, header: &[&str], constants: &[String]) -> Result<String, String> {
     let defs = bundle["$defs"]
         .as_object()
         .ok_or("the bundle has no $defs")?;
@@ -97,15 +99,29 @@ pub fn emit(bundle: &Value, header: &[&str]) -> Result<String, String> {
         reach(defs, root, &mut reached)?;
     }
     let emitter = Emitter { defs };
+    let mut types = String::new();
+    for name in &reached {
+        types.push('\n');
+        emitter.def(&mut types, name, &defs[name.as_str()])?;
+    }
     let mut out = String::new();
     for line in header {
         writeln!(out, "// {line}").unwrap();
     }
-    out.push_str("\nimport Foundation\n");
-    for name in &reached {
-        out.push('\n');
-        emitter.def(&mut out, name, &defs[name.as_str()])?;
+    out.push_str("\nimport Foundation\n\n");
+    out.push_str("/// The seat wire this app is built for (nat20-seat-contract): its version, its hash and its types.\n");
+    out.push_str("public enum Wire {\n");
+    for line in constants {
+        writeln!(out, "    {line}").unwrap();
     }
+    for line in types.lines() {
+        if line.is_empty() {
+            out.push('\n');
+        } else {
+            writeln!(out, "    {line}").unwrap();
+        }
+    }
+    out.push_str("}\n");
     Ok(out)
 }
 
@@ -696,7 +712,7 @@ mod tests {
             "HostMessage": {"type": "integer"},
             "PageMessage": {"type": "string"},
         }});
-        assert!(emit(&bundle, &[]).unwrap_err().contains("HostMessage"));
+        assert!(emit(&bundle, &[], &[]).unwrap_err().contains("HostMessage"));
     }
 
     #[test]
@@ -706,7 +722,7 @@ mod tests {
             "HostMessage": {"oneOf": [variant("one"), {"type": "object", "properties": {"type": {"type": "string", "const": "two"}}, "required": ["type"]}]},
             "PageMessage": {"type": "string"},
         }});
-        let swift = emit(&bundle, &[]).unwrap();
+        let swift = emit(&bundle, &[], &[]).unwrap();
         assert!(swift.contains("case one(OneBody)"), "{swift}");
         assert!(swift.contains("case two\n"), "{swift}");
         assert!(swift.contains("case unknown(String)"), "{swift}");
@@ -723,7 +739,7 @@ mod tests {
             "HostMessage": {"oneOf": [unit("dex_save"), unit("where")]},
             "PageMessage": {"type": "string"},
         }});
-        let swift = emit(&bundle, &[]).unwrap();
+        let swift = emit(&bundle, &[], &[]).unwrap();
         assert!(swift.contains("case dexSave\n"), "{swift}");
         assert!(swift.contains("case `where`\n"), "{swift}");
         assert!(swift.contains("case \"where\": self = .where"), "{swift}");
@@ -739,6 +755,6 @@ mod tests {
             "HostMessage": {"type": "string", "enum": ["a", "b"]},
             "PageMessage": {"type": "string"},
         }});
-        assert!(emit(&bundle, &[]).is_err());
+        assert!(emit(&bundle, &[], &[]).is_err());
     }
 }
