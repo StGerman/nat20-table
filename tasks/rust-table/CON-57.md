@@ -18,7 +18,7 @@ Each carries `UPSTREAM(CON-57)` (rule in `TASKS.md`).
 - `crates/nat20-api-server/src/adapter/conditions.rs`, `events.rs`, `sheet.rs`, `game.rs`: a creature's name read from `EntityIdentifier`. Upstream 90ab64f drops the name from it; names come from `EngineState::entity_name` and an `EntityCensus` that keeps despawned creatures' names.
 - `crates/nat20-api-server/src/adapter/game/level_up.rs`: we award XP when the table says a fight is won. Upstream 2bea6ab awards it itself when a monster is defeated (`experience::award_for_defeat`, `ExperienceDistribution` in the registry rules): keeping both pays twice.
 - `crates/nat20-api-server/src/adapter/monster.rs`: our stat-block registry and `systems::monsters::spawn`. Upstream 6487f7a has its own monster registry (`MonsterDefinition`, `EntityTemplate`, fractional CR) with the same Goblin Warrior and Goblin Boss ids.
-- The fork's own marks, listed in its PR.
+- In the fork (core #94): `core/src/systems/experience.rs` (XP, upstream 2bea6ab and fb1a2d7), `core/src/systems/monsters.rs` (monster registry, upstream 6487f7a, 572d6df, 5c3be99, 4d9ea61), `ArmorType::Shield` in `armor.rs` (upstream a8bb172, no Armor Training check).
 
 ## Status
 
