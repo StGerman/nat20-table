@@ -86,9 +86,12 @@ impl Tape {
                 config.handle.clone_from(seat);
             }
             if let Some(event) = line.event {
-                let event: TableEvent = serde_json::from_value(event)
-                    .map_err(|error| format!("line {}: not a table event: {error}", index + 1))?;
-                steps.push(Step::Event(event));
+                // An event this table cannot type (an older run's, or a kind it does not know) is
+                // skipped, as a window skips it; the rest of the tape still plays.
+                match serde_json::from_value::<TableEvent>(event) {
+                    Ok(TableEvent::Unknown) | Err(_) => {}
+                    Ok(event) => steps.push(Step::Event(event)),
+                }
             } else if let Some(message) = line.message {
                 let message: HostMessage = serde_json::from_value(message).map_err(|error| {
                     format!("line {}: not a seat-wire message: {error}", index + 1)
@@ -275,6 +278,25 @@ mod tests {
         let tape = Tape::read(&path).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(tape.config.run, dir.file_name().unwrap().to_str().unwrap());
+    }
+
+    #[test]
+    fn an_event_it_cannot_type_is_skipped() {
+        let tape = Tape::parse(
+            concat!(
+                r#"{"seq":1,"seat":"bren","event":{"kind":"said","text":"/pause"}}"#,
+                "\n",
+                r#"{"seq":2,"seat":"bren","event":{"kind":"later","text":"x"}}"#,
+                "\n",
+                r#"{"seq":3,"seat":"bren","event":{"kind":"status","text":"ok"}}"#,
+            ),
+            "x",
+        )
+        .unwrap();
+        assert_eq!(
+            tape.steps,
+            vec![Step::Event(TableEvent::Status { text: "ok".into() })]
+        );
     }
 
     #[test]

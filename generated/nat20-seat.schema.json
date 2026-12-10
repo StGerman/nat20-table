@@ -575,7 +575,7 @@
           ]
         },
         "heals": {
-          "description": "`true` when it heals. Absent otherwise.",
+          "description": "`true` when it heals. Absent otherwise; never sent as `false`.",
           "type": [
             "boolean",
             "null"
@@ -3461,6 +3461,19 @@
             "kind": {
               "type": "string",
               "const": "road"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "A kind this reader does not know: a reader answers it as an open question in words\n(Rule 2). Never sent.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unknown"
             }
           },
           "required": [
@@ -6628,7 +6641,7 @@
               }
             },
             "own": {
-              "description": "`true` when it happened on the human's own turn: shown at once, not held for the\nnarration (AGT-37). Absent otherwise.",
+              "description": "`true` when it happened on the human's own turn: shown at once, not held for the\nnarration (AGT-37). Absent otherwise; never sent as `false`.",
               "type": [
                 "boolean",
                 "null"
@@ -6970,6 +6983,19 @@
             "kind",
             "intent",
             "text"
+          ]
+        },
+        {
+          "description": "A kind this reader does not know: a reader skips it (Rule 2). Never sent.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unknown"
+            }
+          },
+          "required": [
+            "kind"
           ]
         }
       ]

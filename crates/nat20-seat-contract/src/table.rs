@@ -63,7 +63,7 @@ pub enum TableEvent {
         /// The engine log's `seq` of the event.
         seq: u64,
         /// `true` when it happened on the human's own turn: shown at once, not held for the
-        /// narration (AGT-37). Absent otherwise.
+        /// narration (AGT-37). Absent otherwise; never sent as `false`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         own: Option<bool>,
         /// The engine event itself, projected for the human's viewer (a roll in its player view).
@@ -162,6 +162,9 @@ pub enum TableEvent {
         /// How it reads.
         text: String,
     },
+    /// A kind this reader does not know: a reader skips it (Rule 2). Never sent.
+    #[serde(other)]
+    Unknown,
 }
 
 /// Why the table waits on the human, tagged by `kind`.
@@ -191,6 +194,10 @@ pub enum HumanPrompt {
     /// The Narrator says the party moves on or settles for the night, and the human drives the
     /// caravan (AGT-80).
     Road {},
+    /// A kind this reader does not know: a reader answers it as an open question in words
+    /// (Rule 2). Never sent.
+    #[serde(other)]
+    Unknown,
 }
 
 /// One numbered line of the human's options.
@@ -304,7 +311,7 @@ pub struct ChoiceAbout {
     /// The rule's own summary from the engine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
-    /// `true` when it heals. Absent otherwise.
+    /// `true` when it heals. Absent otherwise; never sent as `false`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heals: Option<bool>,
 }
