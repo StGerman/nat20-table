@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-10
-- **Decided by:** Stas, in the project chat, 2026-12-10 23:04Z, and in the thread, 23:08Z; on merge. «Да меняет! Но не так как ты ожидаешь: мы наоборот смотрим на то что получилось и выбираем максимально полезные для отыгрыша персонажа числа». Then: «Давай их тоже отдадим Клерку на прокачку. Пусть выберет лучший из возможных вариант под описание персонажа и может даже задать пару уточняющих вопросов».
+- **Decided by:** Stas, in the project chat, 2026-12-10 23:04Z, and in the thread, 23:08Z and 23:17Z; on merge. «Да меняет! Но не так как ты ожидаешь: мы наоборот смотрим на то что получилось и выбираем максимально полезные для отыгрыша персонажа числа». Then: «Давай их тоже отдадим Клерку на прокачку. Пусть выберет лучший из возможных вариант под описание персонажа и может даже задать пару уточняющих вопросов».
 
 ## Context
 
@@ -24,7 +24,7 @@ Decision 0119 left one question open: whether anything the player says in the cl
 
 ## Decision
 
-C. When the book closes, the clerk reads the whole entry and makes the picks the SRD leaves open (scores, the background's bonus, skills, spells, the fighting style, arms) so that the hero is good to play as written, and he may ask a question or two of his own on the way. That code checks him, that arms come from a short list, and the two limits are in design §4.9; they are the thread's draft and are listed in its §9 as not yet his word.
+C. When the book closes, the clerk reads the whole entry and makes the picks the SRD leaves open (scores, the background's bonus, skills, spells, the fighting style, arms) so that the hero is good to play as written, and he may ask a question or two of his own on the way. That code checks him, that arms come from a short list, and the two limits are in design §4.9; they are the thread's draft and are listed in its §9 as not yet his word. Levels 2 and 3 are not the clerk's: the table does them itself (23:17Z).
 
 ## Consequences
 
