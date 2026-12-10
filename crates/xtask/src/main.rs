@@ -74,15 +74,18 @@ fn write(root: &Path, file: &str, text: &str) {
     std::fs::write(root.join(file), text).unwrap_or_else(|e| panic!("cannot write {file}: {e}"));
 }
 
-/// A wire's hash: the sha256 of its version and its schema, with every `description` taken out
-/// and keys sorted, so a changed field or type changes it and a changed doc comment does not.
+/// A wire's hash: the sha256 of its version and its schema, with every `description` and `title`
+/// keyword taken out and keys sorted, so a changed field or type changes it and a changed doc comment
+/// does not. The Rust names of the types are in it too (`$defs`, `$ref`), as are the order of
+/// variants and of required fields: renaming or reordering a type in the crate changes the hash.
 fn hash(version: u32, schema: Schema) -> String {
     let shape = shape(&json!({ "version": version, "schema": schema.to_value() }));
     let digest = Sha256::digest(serde_json::to_string(&shape).expect("serializes"));
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The value with `description` and `title` keys dropped and object keys sorted.
+/// A schema with its `description` and `title` keywords dropped and object keys sorted. Under
+/// `properties` and `$defs` the keys are names, which stay, even a field named `title`.
 fn shape(value: &Value) -> Value {
     match value {
         Value::Object(map) => {
@@ -93,7 +96,23 @@ fn shape(value: &Value) -> Value {
             keys.sort();
             Value::Object(
                 keys.into_iter()
-                    .map(|k| (k.clone(), shape(&map[k])))
+                    .map(|k| {
+                        let v = &map[k];
+                        let v = match v {
+                            Value::Object(named) if k == "properties" || k == "$defs" => {
+                                let mut names: Vec<_> = named.keys().collect();
+                                names.sort();
+                                Value::Object(
+                                    names
+                                        .into_iter()
+                                        .map(|n| (n.clone(), shape(&named[n])))
+                                        .collect(),
+                                )
+                            }
+                            _ => shape(v),
+                        };
+                        (k.clone(), v)
+                    })
                     .collect(),
             )
         }
@@ -118,5 +137,13 @@ mod tests {
             hash(1, Schema::try_from(base.clone()).unwrap()),
             hash(2, Schema::try_from(base).unwrap())
         );
+    }
+
+    #[test]
+    fn a_field_named_title_is_in_the_hash() {
+        let text = json!({"type": "object", "properties": {"title": {"type": "string"}}});
+        let number = json!({"type": "object", "properties": {"title": {"type": "integer"}}});
+        let h = |v: Value| hash(1, Schema::try_from(v).unwrap());
+        assert_ne!(h(text), h(number));
     }
 }
