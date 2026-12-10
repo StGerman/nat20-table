@@ -4,12 +4,12 @@
 //!
 //! This crate is the source of truth for these messages in Rust (CLAUDE.md Rule 1). It holds types
 //! and their doc comments only, under the engine contract's purity rules (CI job `contract-pure`).
-//! `npm run gen` exports their JSON Schema from [`Nat20Seat`] to `generated/nat20-seat.schema.json`.
+//! `cargo run -p xtask -- gen` (inside `npm run gen`) exports their JSON Schema from [`Nat20Seat`]
+//! to `generated/nat20-seat.schema.json` and each wire's hash to `generated/nat20-seat.wires.json`.
 //!
 //! Modules:
 //! - [`seat`]: the seat wire, one WebSocket per table at `/table/{id}/seat`: the table's events and
-//!   asks out, the human's intents in. The TS table (`game/src/seat-wire/`) still owns the wire's
-//!   hash until the generated types replace its own.
+//!   asks out, the human's intents in.
 //! - [`table`]: what a seat event and a prompt carry (CON-48): the table's events for the human's
 //!   viewer and the data a window draws from them.
 //! - [`relay`]: the relay wire at `/table/{id}/relay`: the table hands each model call to the
@@ -32,7 +32,7 @@ pub use relay::*;
 pub use seat::*;
 pub use table::*;
 
-/// Schema root: every message of the three wires. Exported by `export-seat-schema`; not itself sent.
+/// Schema root: every message of the three wires. Exported by `xtask gen`; not itself sent.
 #[derive(JsonSchema)]
 #[allow(dead_code, missing_docs)]
 pub struct Nat20Seat {

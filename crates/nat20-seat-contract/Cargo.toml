@@ -14,7 +14,3 @@ nat20-api-contract = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-
-[[bin]]
-name = "export-seat-schema"
-path = "src/bin/export-seat-schema.rs"

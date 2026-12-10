@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Nat20Seat",
-  "description": "Schema root: every message of the three wires. Exported by `export-seat-schema`; not itself sent.",
+  "description": "Schema root: every message of the three wires. Exported by `xtask gen`; not itself sent.",
   "type": "object",
   "properties": {
     "admin_error": {

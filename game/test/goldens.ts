@@ -12,7 +12,7 @@
 //   whole screen before comparing it. Every other key is the whole value;
 // - `words.json`: the table's words the reducer and the screen module read, both languages;
 // - `wire.json`: `WIRE_VERSION` and `WIRE_HASH`, and the relay wire's under `relay`: the Rust table server
-//   (CON-49) says them in its `hello` and checks them in the relay's, until CON-48 makes them in Rust.
+//   (CON-49) says them in its `hello` and checks them in the relay's; both come from nat20-seat-contract (CON-48).
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
