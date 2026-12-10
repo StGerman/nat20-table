@@ -64,7 +64,7 @@ And at 19:54Z: «It should be like "deal with the devil" you get what you want b
 
 §4.6 is that game.
 
-Round 9, Stas (20:03Z): «Можно возразить Клерку без проблем, но он ответит и допишет от себя и может быть даже жестче чем было. Одно после прочтения можно таки вечеркнуть. Дай можалуйста Клерку прям хороший Devil/[…]/Трикстер personality» (one name out of a book is left out of the quote, by the standing rule in §4.7). And at 20:04Z: «После вычитки Веры отдай Льву пусть скажет что он думает о махенике». §4.7 is the clerk, Vera's read of him and Lev's read of the mechanic.
+Round 9, Stas (20:03Z): «Можно возразить Клерку без проблем, но он ответит и допишет от себя и может быть даже жестче чем было. Одно после прочтения можно таки вечеркнуть. Дай можалуйста Клерку прям хороший Devil/Ананси/Трикстер personality». And at 20:04Z: «После вычитки Веры отдай Льву пусть скажет что он думает о махенике». §4.7 is the clerk, Vera's read of him and Lev's read of the mechanic.
 
 Round 10, Stas (20:48Z), on that read: «Мы тут сидим… над тем как сделать персонажа уникальным а не [считаем] метки. Давай сделаем просто забавное создание персонажа». On Vera's "He's the best thing here": «Вот ради этого мы стараемся». «Отсавляем и хобгоблина и сатира!» And on what arguing costs: «Да не только возражения У НАС ТУТ ИГРА ДА НО! Ты привлекательная красивая блондинка колдун, но у тебя нет глаза и ты лысая. Включи вооброения и brainstorm последствия от того как персонаж выглядит пахнет скрипучий голос… Дай мне миллион вуариантов выбери самые смешные тут как раз должно цеплять игрока а не [считать] механики!» In the project chat (20:50Z): «Это не хвастовство! Это создание персонажа со смешной цепляющей механикой». Two words in square brackets stand for his ruder ones. §4.8 is that turn.
 
@@ -346,7 +346,7 @@ Scope litmus for this step: «Я сильный маг» yes; «Я самая у
 
 ### 4.7 The clerk, and arguing with him (round 9)
 
-Decided by Stas (20:03Z, §1): the player may object to the clerk; he answers, writes more of his own, and it may be harsher than it was; after the reading one line may be struck (this closes round 8's question 7); and the clerk is a trickster. The trickster is an archetype here and never a name: no file and no line of ours names him after one out of a book, and nobody in the world calls him a devil (standing project rule).
+Decided by Stas (20:03Z, §1): the player may object to the clerk; he answers, writes more of his own, and it may be harsher than it was; after the reading one line may be struck (this closes round 8's question 7); and the clerk is a trickster. His reference is Anansi (Stas named him at 20:03Z, the text he brought at 21:30Z names him again, and on a card at 21:34Z he chose «Везде, и в промпте»: the name stands in this design and in the clerk's prompt; the older project rule "never Anansi" is about the Narrator's voices and stays there). Two limits stay: the clerk has no name in the world and nobody there calls him Anansi or a devil, and he never appears with a spider, a web or a thread, because the web is the Arachas cult's sign; the clerk's prompt says so next to the name.
 
 Zoya wrote him; her brief, Vera's read and Lev's read are verbatim on the PR. What follows is what the three pages come to.
 
@@ -435,7 +435,7 @@ Stas's turn (20:48Z and 20:50Z, §1), in one line: the hero is made unique by be
 4. **No taking back.** What is said becomes biography. An objection only enriches it: objecting, the player adds a new detail to the biography in their own words, which answers Vera's "written about me, not by me". The promised right stays: when the entry is read aloud, one line may be struck before the book closes.
 5. **Comic justice.** The player should think: "What a swine. And formally he's right." / «Вот же сволочь. А ведь формально прав». This is the test of every "but", and the question Vera is asked about each.
 
-The same text names a trickster out of a book as the clerk's reference. Whether that name may stand in our design text is on a card with Stas (21:3xZ); it is in no prompt and no player line either way, because a model given the name brings a spider and a web, and the web is the Arachas cult's sign here.
+The same text names Anansi as the clerk's reference ("He helps you get exactly the life you asked for"). On a card at 21:34Z Stas chose «Везде, и в промпте» (§4.7).
 
 **Withdrawn by this round:**
 - the objection ladder and its steps, the skills picked "for the story", the bonus spread thin, and every price table;
