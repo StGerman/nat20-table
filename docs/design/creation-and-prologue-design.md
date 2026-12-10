@@ -156,7 +156,7 @@ How it plays:
 - **Objecting.** After every "but" the screen offers one written objection, own words, and saying nothing. An objection takes nothing back. It adds a detail to the hero's own account, in the player's words ("Noted: a mole, left cheek."), and he answers it by the same three kinds: another trouble if the detail is a claim, a kindness if it is a confession, a bare "Noted." if it is neither.
 - **The reading.** At "Sign." the screen offers "Sign." and "Read it to me first." Asked, he reads the entry aloud in two parts: "By her own account" / «С её слов», which is everything the player said, objections included; and "The clerk's observations" / «Наблюдения писаря», which is every "but". This is the first time the word "observations" is heard.
 - **The strike.** After the reading the screen offers each of his observations to strike, and "Sign as it stands." One may be struck, any one. He says "Struck." and what is left without it. Only his observation goes; the hero's own words under it stand. The limit is said only after it is used. Whoever signs unread keeps every line.
-- **Nothing is counted.** There is no price table, no ladder for arguing, no deed for objecting, reading or signing unread, and no margin note a scene must read.
+- **Nothing is counted in the visit.** There is no price table, no ladder for arguing, no deed for objecting, reading or signing unread, and no margin note a scene must read. The hero's numbers are chosen once, after the book closes, from the whole entry (§4.9).
 - **What the lines leave.** Each kept observation is a standing mark in the hero's entry (cats follow; the watch looks twice; nobody asks the liar to stand surety), which the Narrator plays wherever it fits, for the hero or against, as it was written. It is not a bespoke scene.
 
 ### 4.4 The thirteen lines
@@ -459,7 +459,12 @@ Each origin is one line in the book, a background in core, and the place where t
 
 ### 4.9 Numbers, gear, and the ready-made hero
 
-- **Everything a first-timer can't judge comes from the trade's template**: ability scores, skills, spells, gear, and the recommended picks for levels 1 to 3. The sheet shows it afterwards in words. Nothing the player says in the visit is priced in the rules (one open question, §9).
+- **The numbers follow the book, and they are chosen last** (Stas, 23:04Z: «Да меняет! Но не так как ты ожидаешь: мы наоборот смотрим на то что получилось и выбираем максимально полезные для отыгрыша персонажа числа»). Nothing said in the visit moves a number while the visit lasts. When the book closes, the table reads the whole entry (species, trade, origin, the one thing, the description, the observations that were kept) and makes the picks SRD 5.2.1 leaves open so that the sheet is the hero the book describes. The aim is a hero who is good to play as written, not a price and not a reward.
+- **What is picked** (the open choices, and nothing of our own with an effect in the rules, as on the card of 19:59Z): where each score of the Standard Array goes; how the background's bonus is spread over its three abilities; which of the trade's skills the hero has. "A strong wizard" gets Intelligence first and Strength next to it; "I sing so that people cry" gets Charisma; a hero who reads faces gets Wisdom, and Insight where the trade's list has it; a hero who talks little may carry the low score there. A skill no trade or past of ours offers (Performance is one) stays words.
+- **Who picks.** One call to the model after "Sign.", which proposes the picks and the line of the entry each one rests on. Code checks every pick against the SRD's legal choices and takes the template's for any that is illegal or missing. Nobody rolls and nothing is ruled, so Rule 4 is untouched.
+- **Two limits**, so that a fitted hero can still be played: the trade's own ability never gets less than the second-best score, and Constitution never gets the lowest (Lev's finding: a wizard with 8 there stands alone at the first stop with 5 hit points).
+- **The player sees no number in the tower.** The clerk never says one (§4.2), and the screen shows none. The sheet shows the result afterwards, in words.
+- **The trade's template gives the rest and every default**: spells, gear, the fighting style and the like, and the recommended picks for levels 1 to 3. The description's "Carries" line is the template's and is written before the numbers are chosen, so the two never disagree.
 - **Skip it all:** "Play a ready-made hero instead: Bren, a sergeant of hired blades" / «Играть готовым героем: Брен, сержант наёмников» seats today's pregen at the Mill and skips the prologue. Every other new player plays the prologue.
 
 ## 5. Vision comes into scope: the SRD as written
@@ -515,7 +520,7 @@ The Mill is budgeted for four level 2 characters and stays as it is. The prologu
 | # | Where | What | Size |
 | --- | --- | --- | --- |
 | E1 | contract + engine (Rule 1) | A quest's or scene's `on_end` awards story XP, written by the engine with the deed (`xp_awarded`, reason `story`) | S |
-| E2 | data | Four class templates at level 1: ability scores, skills, spells, gear, and `recommended` picks for levels 1 to 3 | S |
+| E2 | data | Four class templates at level 1: default ability scores and skills, spells, gear, and `recommended` picks for levels 1 to 3 | S |
 | E3 | core (Rule 6) | Halfling, Dwarf, Orc, Goliath | M |
 | E4 | core | Elf, Gnome, Tiefling with lineage spells | M to L |
 | E5 | core | Alert and Magic Initiate (Criminal, Acolyte, Sage work) | M |
@@ -531,8 +536,9 @@ The Mill is budgeted for four level 2 characters and stays as it is. The prologu
 | E15 | table (after cutover) + app | The description and the entry (§4.6): two lines from the model, the third from the template by code; own words in place; the entry saved as `look`; read by the Narrator, the companions and the drawing | S |
 | E16 | its own task | The hero's drawn face from the image model of the player's OpenAI subscription: a spike on the sign-in and the relay, a bench of the drawn style on the thirteen species, two drawings by the quay gate of stop 2, the silent fallback to the outline | M, outside this design's count |
 | E17 | data, then table (after cutover) + app | The visit (§4.1 to §4.4): the form of seven fields and the check that it is filled before "Sign."; the thirteen written lines and the lines on species, trades and origins, with their objections, both languages and both genders; the clerk's prompt with his leave, his voice rules and his written lines; the offered answers after every "but" and after every answer he gives for the hero; the reading in two parts; the one strike | M |
+| E18 | table (after cutover) | The fit (§4.9): after "Sign.", one model call proposes where the Standard Array goes, how the background's bonus is spread and which trade skills the hero has, each with the line of the entry it rests on; code checks the picks against the SRD's legal choices and the two limits, and takes the template's for any that fails | S to M |
 
-About 15 PRs plus content, the face apart. Thirteen species where core has two is the largest single part; a first build can ship the nine and the goblin and add the three peoples next without changing the design. Table code lands after the Rust cutover (0118). Yan prices it on Stas's yes.
+About 16 PRs plus content, the face apart. Thirteen species where core has two is the largest single part; a first build can ship the nine and the goblin and add the three peoples next without changing the design. Table code lands after the Rust cutover (0118). Yan prices it on Stas's yes.
 
 ### 7.1 Exit rows, first cut (decision 0080: each names its lowest layer)
 
@@ -547,6 +553,8 @@ About 15 PRs plus content, the face apart. Thirteen species where core has two i
 | 7 | On own words the model's clerk keeps his voice rules: his pen words, no number, no rules word, nothing taken back | a live run smaller than the exit run (the visit alone, a fixed set of answers) |
 | 8 | A made hero plays the prologue and the Mill in one sitting; every roll cited; no narration contradicts the hero's species, trade, origin or entry | a full run |
 | 9 | A first-timer makes a hero and reaches the green asking nobody anything | a person (Vera on the pages first, then a friend) |
+| 10 | Every legal fit builds at level 1 for every species, trade and origin; an illegal or missing pick falls back to the template's; the trade's own ability is never below the second-best score and Constitution never holds the lowest | a test with no model (table, over generated picks) |
+| 11 | On a fixed set of entries the fit follows the book: "a strong wizard" has Strength next to Intelligence, the singer has Charisma high, the one who talks little has it low | a live run smaller than the exit run (the fit alone) |
 
 ## 8. Checks
 
@@ -557,7 +565,7 @@ About 15 PRs plus content, the face apart. Thirteen species where core has two i
 | «Хочу играть эльфийкой» | Yes, after E4 |
 | «А можно за гоблина?» | Yes, after E6 |
 | «Пусть её зовут Ната, она возила соль через отмели» | Yes: name, «она», origin 4 or own words |
-| «Я сильный маг» | Yes: written down as said, with an observation. Whether it moves a number is §9's question |
+| «Я сильный маг» | Yes: written down as said, with an observation; when the book closes, Strength gets the best score the Wizard can spare (§4.9) |
 | «Я такого не говорил» | Yes: "Noted", the detail goes in, and he adds |
 | «Вычеркни это» | Yes: one, after the reading |
 | «Что я теперь умею?» | Yes: the level-up page and the sheet in words |
@@ -586,16 +594,16 @@ Kept: a name field with three suggestions; a backstory in own words or one sugge
 
 ## 9. Open, and what here is not yet Stas's word
 
-**One question for Stas** (on a card):
-1. **Does anything said in the visit move a number?** A: no, numbers come from the trade's template and the "buts" are words only. B: when the player's own words name an ability ("a strong wizard"), the hero's best score goes where the player said, inside the SRD's open choices, and nothing else changes. §4.9 is written as A.
+Nothing is on a card with Stas. The question that was ("does anything said in the visit move a number?") he answered at 23:04Z: yes, and the other way round, after the visit and from the whole entry (§4.9, decision 0121).
 
 **Drafted by the thread or its agents, standing until he says otherwise:**
 - Two fences on the clerk's leave to add to the world: he adds and never erases what the map or the lore already holds; he never brings a name out of Wizards' books (Rule 7).
 - The clerk's voice rules and written lines in §4.2, as Zoya wrote them and as the later decisions changed them.
 - How the model's clerk tells the three kinds of answer apart in a player's own words; the five drafted lines of the third kind (§4.4).
-- The reading of «плюсы в карму» as words: a kindness is a line in the entry that the Narrator plays in the hero's favour, and nothing is counted. If he meant a number, it goes with the card above.
+- The reading of «плюсы в карму» as words: a kindness is a line in the entry that the Narrator plays in the hero's favour, and nothing is counted for it by itself. Like every line of the entry, it is read when the numbers are chosen (§4.9).
 - That the clerk's favour shows only in what he writes: his manner stays dry and he is never warm (the never-list of §4.2 was "is friendly", and now says "is warm in manner").
 - That no spider, web or thread appears on the clerk as a thing (Zoya's fence for Arachas). The spidery fingers are Stas's.
+- In §4.9, everything but the rule itself: which picks are fitted (the scores, the background's bonus and the trade's skills, and not spells, the fighting style or gear); that a model proposes and code checks; the two limits; that the low score may follow the entry; that the player sees no number in the tower.
 - That the table checks the seven fields rather than the order, and the twelve first lines on species, trades and origins in §4.4.
 
 **Owed before rows, none of it a question:** the clerk's line for each of the thirteen species, four trades and twelve origins (twelve are drafted); a written objection and its answer for each of the thirteen lines; one place before level 3 for each of the thirteen marks; the third pass on the species lines and the Russian of every line, with Vera; the rows the hot origins owe, with the prologue; Zoya's read of §4.3 to §4.6; the bible PR (A1, A2, and her two: a cost written on the human's character names what was paid, never a fault they did not claim; a people's sign belongs to that people); the scope doc `docs/scope/your-own-hero-scope.md`; Yan's price.
