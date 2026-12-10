@@ -492,7 +492,7 @@ Each origin is one line in the book, a background in core, and the place where t
 - **Two limits**, so that a fitted hero can still be played: the trade's own ability never gets less than the second-best score, and Constitution never gets the lowest (Lev's finding: a wizard with 8 there stands alone at the first stop with 5 hit points).
 - **The player sees no number in the tower.** The clerk never says one (§4.2), and the screen shows none. The sheet shows the result afterwards, in words.
 - **The trade's template is the default and the fallback** for every pick.
-- **Levels 2 and 3 are not the clerk's** (Stas, 23:17Z: «Прокачка уровней на втором и третьем уровне мы делаем сами, какая там механика только богу известно»). The table levels the hero itself, on the template's `recommended` picks, and the level-up page tells the player in words what the hero can now do.
+- **Levels 2 and 3 are not the clerk's** (Stas, 23:17Z: «Прокачка уровней на втором и третьем уровне мы делаем сами, какая там механика только богу известно»). The table levels the hero itself on the template's `recommended` picks. Where a level leaves a real choice, the player most likely still makes it on the level-up page, with the recommended one marked (23:19Z: «скорее всего если есть из чего выбирать»); where there is none, the page only tells in words what the hero can now do.
 - **Skip it all:** "Play a ready-made hero instead: Bren, a sergeant of hired blades" / «Играть готовым героем: Брен, сержант наёмников» seats today's pregen at the Mill and skips the prologue. Every other new player plays the prologue.
 
 ## 5. Vision comes into scope: the SRD as written
@@ -596,7 +596,7 @@ About 16 PRs plus content, the face apart. Thirteen species where core has two i
 | «Я сильный маг» | Yes: written down as said, with an observation; when the book closes, Strength gets the best score the Wizard can spare (§4.9) |
 | «Я такого не говорил» | Yes: "Noted", the detail goes in, and he adds |
 | «Вычеркни это» | Yes: one, after the reading |
-| «Что я теперь умею?» | Yes: the level-up page, which tells and asks nothing, and the sheet in words |
+| «Что я теперь умею?» | Yes: the level-up page and the sheet in words |
 | «Давай сразу к мельнице» | Yes: the ready-made Bren |
 | «Я вижу в темноте?» (an elf in the cellar, the lantern out) | Yes, after E11 |
 | «Я хочу спрятаться за ящиками» (a halfling) | No: Hide is out of scope |
@@ -634,7 +634,6 @@ Nothing is on a card with Stas. The question that was ("does anything said in th
 - That no spider, web or thread appears on the clerk as a thing (Zoya's fence for Arachas). The spidery fingers are Stas's.
 - In §4.9, everything but the two rules themselves (the numbers follow the book and are chosen last; the build, spells, style and arms included, is the clerk's, and he may ask a question or two): that code checks him and the template is the fallback; that arms come from a short list in the template and he never invents a carried thing; the two limits; that the low score may follow the entry; that the player sees no number in the tower.
 - That his own questions come before the description, are at most two, and are never fields of the form; the two drafted questions of §4.1.
-- That at levels 2 and 3 the player is asked nothing: Stas said the table does those levels itself and not the clerk; that the level-up page only tells, and offers no pick, is the thread's reading of it.
 - That the table checks the seven fields rather than the order, and the twelve first lines on species, trades and origins in §4.4.
 
 **Owed before rows, none of it a question:** the clerk's line for each of the thirteen species, four trades and twelve origins (twelve are drafted); a written objection and its answer for each of the thirteen lines; one place before level 3 for each of the thirteen marks; the third pass on the species lines and the Russian of every line, with Vera; the rows the hot origins owe, with the prologue; Zoya's read of §4.3 to §4.6; the bible PR (A1, A2, and her two: a cost written on the human's character names what was paid, never a fault they did not claim; a people's sign belongs to that people); the scope doc `docs/scope/your-own-hero-scope.md`; Yan's price.
