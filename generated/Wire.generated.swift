@@ -4,7 +4,7 @@
 import Foundation
 
 /// The six abilities.
-public enum Ability: String, Equatable, Sendable, Codable, CaseIterable {
+public enum Ability: Hashable, Sendable, Codable {
     /// Strength.
     case strength
     /// Dexterity.
@@ -17,6 +17,43 @@ public enum Ability: String, Equatable, Sendable, Codable, CaseIterable {
     case wisdom
     /// Charisma.
     case charisma
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .strength: "strength"
+        case .dexterity: "dexterity"
+        case .constitution: "constitution"
+        case .intelligence: "intelligence"
+        case .wisdom: "wisdom"
+        case .charisma: "charisma"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "strength": self = .strength
+        case "dexterity": self = .dexterity
+        case "constitution": self = .constitution
+        case "intelligence": self = .intelligence
+        case "wisdom": self = .wisdom
+        case "charisma": self = .charisma
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// One ability on a sheet.
@@ -80,13 +117,44 @@ public struct ActionCost: Equatable, Sendable, Codable {
 }
 
 /// Advantage state of a d20 roll.
-public enum AdvantageState: String, Equatable, Sendable, Codable, CaseIterable {
+public enum AdvantageState: Hashable, Sendable, Codable {
     /// One d20.
     case normal
     /// Two d20s, keep the higher.
     case advantage
     /// Two d20s, keep the lower.
     case disadvantage
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .normal: "normal"
+        case .advantage: "advantage"
+        case .disadvantage: "disadvantage"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "normal": self = .normal
+        case "advantage": self = .advantage
+        case "disadvantage": self = .disadvantage
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// The number a roll was compared with.
@@ -103,27 +171,56 @@ public struct Against: Equatable, Sendable, Codable {
 }
 
 /// Armor Class or Difficulty Class.
-public enum AgainstKind: String, Equatable, Sendable, Codable, CaseIterable {
+public enum AgainstKind: Hashable, Sendable, Codable {
     /// Armor Class.
     case AC
     /// Difficulty Class.
     case DC
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .AC: "AC"
+        case .DC: "DC"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "AC": self = .AC
+        case "DC": self = .DC
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// Where an area is aimed: its centre, or for an area that starts at the actor, the direction it
 /// points.
 public enum Aim: Equatable, Sendable, Codable {
     /// At a creature, where it stands.
-    case creature(Creature)
+    case creature(CreatureBody)
     /// At a named landmark the scene defines.
-    case anchor(Anchor)
+    case anchor(AnchorBody)
     /// At an exact point.
-    case point(Point)
+    case point(PointBody)
     /// A `kind` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
     /// At a creature, where it stands.
-    public struct Creature: Equatable, Sendable, Codable {
+    public struct CreatureBody: Equatable, Sendable, Codable {
         /// The creature.
         public let handle: Handle
 
@@ -133,7 +230,7 @@ public enum Aim: Equatable, Sendable, Codable {
     }
 
     /// At a named landmark the scene defines.
-    public struct Anchor: Equatable, Sendable, Codable {
+    public struct AnchorBody: Equatable, Sendable, Codable {
         /// Anchor id from the scene.
         public let anchor: String
 
@@ -143,7 +240,7 @@ public enum Aim: Equatable, Sendable, Codable {
     }
 
     /// At an exact point.
-    public struct Point: Equatable, Sendable, Codable {
+    public struct PointBody: Equatable, Sendable, Codable {
         /// The point, in feet.
         public let point: PointFt
 
@@ -159,9 +256,9 @@ public enum Aim: Equatable, Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .kind)
         switch tag {
-        case "creature": self = .creature(try Creature(from: decoder))
-        case "anchor": self = .anchor(try Anchor(from: decoder))
-        case "point": self = .point(try Point(from: decoder))
+        case "creature": self = .creature(try CreatureBody(from: decoder))
+        case "anchor": self = .anchor(try AnchorBody(from: decoder))
+        case "point": self = .point(try PointBody(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -184,23 +281,85 @@ public enum Aim: Equatable, Sendable, Codable {
 }
 
 /// Whose purse paid the Blades at the destination (ENG-49, protocol §4.17).
-public enum ArrivalPurse: String, Equatable, Sendable, Codable, CaseIterable {
+public enum ArrivalPurse: Hashable, Sendable, Codable {
     /// The caravan's owner paid them, alive.
     case owner
     /// The owner is dead, and the Blades carried the purse in: they were paid from it.
     case carried
     /// The owner is dead, and the Blades shared the purse out on the road: nothing was paid.
     case shared
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .owner: "owner"
+        case .carried: "carried"
+        case .shared: "shared"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "owner": self = .owner
+        case "carried": self = .carried
+        case "shared": self = .shared
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// How a road card came to the table (API-53).
-public enum CardCame: String, Equatable, Sendable, Codable, CaseIterable {
+public enum CardCame: Hashable, Sendable, Codable {
     /// The DM picked it among the offered (`pick_card`).
-    case dmPick = "dm_pick"
+    case dmPick
     /// The game loop picked the first card rolled because the DM did not answer.
-    case enginePick = "engine_pick"
+    case enginePick
     /// An earlier choice queued it (`add_card` with `soon`): no roll, no pick.
     case soon
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .dmPick: "dm_pick"
+        case .enginePick: "engine_pick"
+        case .soon: "soon"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "dm_pick": self = .dmPick
+        case "engine_pick": self = .enginePick
+        case "soon": self = .soon
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// One choice on a road card, as the DM sees it (API-55): the players' words and the
@@ -239,7 +398,7 @@ public struct CardChoiceView: Equatable, Sendable, Codable {
 }
 
 /// How a road card was decided.
-public enum CardDecided: String, Equatable, Sendable, Codable, CaseIterable {
+public enum CardDecided: Hashable, Sendable, Codable {
     /// The player owner chose, after the Blades' advice.
     case owner
     /// The Blades' majority.
@@ -247,28 +406,123 @@ public enum CardDecided: String, Equatable, Sendable, Codable, CaseIterable {
     /// A tie, broken by the human seat (Blade cards) or the card's own pick.
     case tie
     /// The NPC owner insisted on a choice; the DM narrates why.
-    case ownerInsists = "owner_insists"
+    case ownerInsists
     /// Nobody could speak; the card's default.
     case `default`
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .owner: "owner"
+        case .majority: "majority"
+        case .tie: "tie"
+        case .ownerInsists: "owner_insists"
+        case .default: "default"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "owner": self = .owner
+        case "majority": self = .majority
+        case "tie": self = .tie
+        case "owner_insists": self = .ownerInsists
+        case "default": self = .default
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// Who decides a road card.
-public enum CardTarget: String, Equatable, Sendable, Codable, CaseIterable {
+public enum CardTarget: Hashable, Sendable, Codable {
     /// The road, the wagons, the cargo: the caravan owner decides after every Hired Blade
     /// advises; an NPC owner takes the Blades' majority.
     case caravan
     /// The escort themselves: the Hired Blades vote.
     case blades
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .caravan: "caravan"
+        case .blades: "blades"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "caravan": self = .caravan
+        case "blades": self = .blades
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// When a road card is drawn (AGT-91), as the deck file's `when` says.
-public enum CardWhen: String, Equatable, Sendable, Codable, CaseIterable {
+public enum CardWhen: Hashable, Sendable, Codable {
     /// After a journey leg.
     case road
     /// After a night.
     case night
     /// When a leg ends in the card's place: the place's pay-offs (ENG-35).
     case arrival
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .road: "road"
+        case .night: "night"
+        case .arrival: "arrival"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "road": self = .road
+        case "night": self = .night
+        case "arrival": self = .arrival
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// One numbered line of the human's options.
@@ -321,28 +575,28 @@ public struct ChoiceAbout: Equatable, Sendable, Codable {
 /// What picking a numbered line does, tagged by `kind`.
 public enum ChoiceAct: Equatable, Sendable, Codable {
     /// Submit a decision to the engine.
-    case submit(Submit)
+    case submit(SubmitBody)
     /// Move.
-    case move(Move)
+    case move(MoveBody)
     /// Dash, then walk to `to` on the doubled movement, as far as it goes.
-    case dashMove(DashMove)
+    case dashMove(DashMoveBody)
     /// End the turn.
     case endTurn
     /// Move the caravan on one stretch (AGT-80).
-    case travel(Travel)
+    case travel(TravelBody)
     /// End the day at the inn or in camp (AGT-80).
-    case restNight(RestNight)
+    case restNight(RestNightBody)
     /// Walk ahead of the caravan as the scout (AGT-90).
     case scout
     /// Start the next level (AGT-80).
     case levelUp
     /// Accept the surrender the foes offer (AGT-30).
-    case acceptSurrender(AcceptSurrender)
+    case acceptSurrender(AcceptSurrenderBody)
     /// A `kind` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
     /// Submit a decision to the engine.
-    public struct Submit: Equatable, Sendable, Codable {
+    public struct SubmitBody: Equatable, Sendable, Codable {
         /// The decision.
         public let decision: DecisionInput
 
@@ -352,7 +606,7 @@ public enum ChoiceAct: Equatable, Sendable, Codable {
     }
 
     /// Move.
-    public struct Move: Equatable, Sendable, Codable {
+    public struct MoveBody: Equatable, Sendable, Codable {
         /// Where to.
         public let to: MoveTarget
 
@@ -362,7 +616,7 @@ public enum ChoiceAct: Equatable, Sendable, Codable {
     }
 
     /// Dash, then walk to `to` on the doubled movement, as far as it goes.
-    public struct DashMove: Equatable, Sendable, Codable {
+    public struct DashMoveBody: Equatable, Sendable, Codable {
         /// Where to.
         public let to: MoveTarget
 
@@ -372,7 +626,7 @@ public enum ChoiceAct: Equatable, Sendable, Codable {
     }
 
     /// Move the caravan on one stretch (AGT-80).
-    public struct Travel: Equatable, Sendable, Codable {
+    public struct TravelBody: Equatable, Sendable, Codable {
         /// The pace.
         public let pace: Pace
         /// The place it heads for, when named.
@@ -385,7 +639,7 @@ public enum ChoiceAct: Equatable, Sendable, Codable {
     }
 
     /// End the day at the inn or in camp (AGT-80).
-    public struct RestNight: Equatable, Sendable, Codable {
+    public struct RestNightBody: Equatable, Sendable, Codable {
         /// Where.
         public let `where`: Lodging
 
@@ -395,7 +649,7 @@ public enum ChoiceAct: Equatable, Sendable, Codable {
     }
 
     /// Accept the surrender the foes offer (AGT-30).
-    public struct AcceptSurrender: Equatable, Sendable, Codable {
+    public struct AcceptSurrenderBody: Equatable, Sendable, Codable {
         /// Who surrenders.
         public let handles: [Handle]
 
@@ -411,15 +665,15 @@ public enum ChoiceAct: Equatable, Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .kind)
         switch tag {
-        case "submit": self = .submit(try Submit(from: decoder))
-        case "move": self = .move(try Move(from: decoder))
-        case "dash_move": self = .dashMove(try DashMove(from: decoder))
+        case "submit": self = .submit(try SubmitBody(from: decoder))
+        case "move": self = .move(try MoveBody(from: decoder))
+        case "dash_move": self = .dashMove(try DashMoveBody(from: decoder))
         case "end_turn": self = .endTurn
-        case "travel": self = .travel(try Travel(from: decoder))
-        case "rest_night": self = .restNight(try RestNight(from: decoder))
+        case "travel": self = .travel(try TravelBody(from: decoder))
+        case "rest_night": self = .restNight(try RestNightBody(from: decoder))
         case "scout": self = .scout
         case "level_up": self = .levelUp
-        case "accept_surrender": self = .acceptSurrender(try AcceptSurrender(from: decoder))
+        case "accept_surrender": self = .acceptSurrender(try AcceptSurrenderBody(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -522,33 +776,101 @@ public struct Coins: Equatable, Sendable, Codable {
 }
 
 /// Why combat ended.
-public enum CombatOverReason: String, Equatable, Sendable, Codable, CaseIterable {
+public enum CombatOverReason: Hashable, Sendable, Codable {
     /// Every creature on one side is down.
-    case sideDown = "side_down"
+    case sideDown
     /// The DM ended it: the other side surrendered.
     case surrender
     /// The DM ended it: the other side fled.
     case fled
     /// A scenario trigger ended it.
     case scenario
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .sideDown: "side_down"
+        case .surrender: "surrender"
+        case .fled: "fled"
+        case .scenario: "scenario"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "side_down": self = .sideDown
+        case "surrender": self = .surrender
+        case "fled": self = .fled
+        case "scenario": self = .scenario
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// Why concentration ended (SRD 5.2.1, Concentration).
-public enum ConcentrationEndReason: String, Equatable, Sendable, Codable, CaseIterable {
+public enum ConcentrationEndReason: Hashable, Sendable, Codable {
     /// The caster started concentrating on another spell.
     case replaced
     /// The caster failed the Constitution save after taking damage.
-    case failedSave = "failed_save"
+    case failedSave
     /// The caster was incapacitated or died.
     case incapacitated
     /// The spell's duration ran out.
     case expired
     /// Anything else, such as the caster ending it.
     case ended
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .replaced: "replaced"
+        case .failedSave: "failed_save"
+        case .incapacitated: "incapacitated"
+        case .expired: "expired"
+        case .ended: "ended"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "replaced": self = .replaced
+        case "failed_save": self = .failedSave
+        case "incapacitated": self = .incapacitated
+        case "expired": self = .expired
+        case "ended": self = .ended
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// The SRD 5.2.1 conditions (Exhaustion is a level on the sheet, not listed here).
-public enum Condition: String, Equatable, Sendable, Codable, CaseIterable {
+public enum Condition: Hashable, Sendable, Codable {
     /// Blinded.
     case blinded
     /// Charmed.
@@ -577,10 +899,63 @@ public enum Condition: String, Equatable, Sendable, Codable, CaseIterable {
     case stunned
     /// Unconscious.
     case unconscious
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .blinded: "blinded"
+        case .charmed: "charmed"
+        case .deafened: "deafened"
+        case .frightened: "frightened"
+        case .grappled: "grappled"
+        case .incapacitated: "incapacitated"
+        case .invisible: "invisible"
+        case .paralyzed: "paralyzed"
+        case .petrified: "petrified"
+        case .poisoned: "poisoned"
+        case .prone: "prone"
+        case .restrained: "restrained"
+        case .stunned: "stunned"
+        case .unconscious: "unconscious"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "blinded": self = .blinded
+        case "charmed": self = .charmed
+        case "deafened": self = .deafened
+        case "frightened": self = .frightened
+        case "grappled": self = .grappled
+        case "incapacitated": self = .incapacitated
+        case "invisible": self = .invisible
+        case "paralyzed": self = .paralyzed
+        case "petrified": self = .petrified
+        case "poisoned": self = .poisoned
+        case "prone": self = .prone
+        case "restrained": self = .restrained
+        case "stunned": self = .stunned
+        case "unconscious": self = .unconscious
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// SRD damage types.
-public enum DamageType: String, Equatable, Sendable, Codable, CaseIterable {
+public enum DamageType: Hashable, Sendable, Codable {
     /// Acid.
     case acid
     /// Bludgeoning.
@@ -607,24 +982,112 @@ public enum DamageType: String, Equatable, Sendable, Codable, CaseIterable {
     case slashing
     /// Thunder.
     case thunder
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .acid: "acid"
+        case .bludgeoning: "bludgeoning"
+        case .cold: "cold"
+        case .fire: "fire"
+        case .force: "force"
+        case .lightning: "lightning"
+        case .necrotic: "necrotic"
+        case .piercing: "piercing"
+        case .poison: "poison"
+        case .psychic: "psychic"
+        case .radiant: "radiant"
+        case .slashing: "slashing"
+        case .thunder: "thunder"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "acid": self = .acid
+        case "bludgeoning": self = .bludgeoning
+        case "cold": self = .cold
+        case "fire": self = .fire
+        case "force": self = .force
+        case "lightning": self = .lightning
+        case "necrotic": self = .necrotic
+        case "piercing": self = .piercing
+        case "poison": self = .poison
+        case "psychic": self = .psychic
+        case "radiant": self = .radiant
+        case "slashing": self = .slashing
+        case "thunder": self = .thunder
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// Where a DC came from.
-public enum DcSource: String, Equatable, Sendable, Codable, CaseIterable {
+public enum DcSource: Hashable, Sendable, Codable {
     /// The scenario file.
     case scenario
     /// The SRD DC ladder, picked by the DM.
     case ladder
     /// A stat block.
-    case statBlock = "stat_block"
+    case statBlock
     /// A rule of the game: the DC 10 of a death save, or of the Medicine check of a Help that
     /// stabilizes; a Concentration save's DC (10 or half the damage taken).
     case rule
     /// The caster's spell save DC (8 + spellcasting ability modifier + Proficiency Bonus): a
     /// spell's save, or a class feature that uses it, such as Divine Spark.
-    case spellSaveDc = "spell_save_dc"
+    case spellSaveDc
     /// The target's passive score, as core computes it: passive Perception against a theft.
     case passive
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .scenario: "scenario"
+        case .ladder: "ladder"
+        case .statBlock: "stat_block"
+        case .rule: "rule"
+        case .spellSaveDc: "spell_save_dc"
+        case .passive: "passive"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "scenario": self = .scenario
+        case "ladder": self = .ladder
+        case "stat_block": self = .statBlock
+        case "rule": self = .rule
+        case "spell_save_dc": self = .spellSaveDc
+        case "passive": self = .passive
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// Death saving throws so far.
@@ -705,19 +1168,19 @@ public struct DeedDm: Equatable, Sendable, Codable {
 /// What the device sends.
 public enum DeviceMessage: Equatable, Sendable, Codable {
     /// A relay is here and signed in, built against this wire.
-    case hello(Hello)
+    case hello(HelloBody)
     /// No token, or its refresh failed: the device dropped the calls it held, and the table waits
     /// for a sign-in on the phone; the device says `hello` again once signed in.
     case signedOut
     /// One SSE `data:` payload of a call, verbatim.
     case event(EventBody)
     /// The call ended.
-    case done(Done)
+    case done(DoneBody)
     /// A `type` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
     /// A relay is here and signed in, built against this wire.
-    public struct Hello: Equatable, Sendable, Codable {
+    public struct HelloBody: Equatable, Sendable, Codable {
         /// The wire's hash: 64 lowercase hex digits.
         public let hash: String
         /// The wire's version.
@@ -743,7 +1206,7 @@ public enum DeviceMessage: Equatable, Sendable, Codable {
     }
 
     /// The call ended.
-    public struct Done: Equatable, Sendable, Codable {
+    public struct DoneBody: Equatable, Sendable, Codable {
         /// The error's `code`, when there was one.
         public let code: String?
         /// The call's id.
@@ -765,10 +1228,10 @@ public enum DeviceMessage: Equatable, Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .type)
         switch tag {
-        case "hello": self = .hello(try Hello(from: decoder))
+        case "hello": self = .hello(try HelloBody(from: decoder))
         case "signed_out": self = .signedOut
         case "event": self = .event(try EventBody(from: decoder))
-        case "done": self = .done(try Done(from: decoder))
+        case "done": self = .done(try DoneBody(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -904,173 +1367,173 @@ public struct Event: Equatable, Sendable, Codable {
 /// What happened in an `Event`, tagged by its own field.
 public enum EventKind: Equatable, Sendable, Codable {
     /// The session started.
-    case sessionStarted(SessionStarted)
+    case sessionStarted(SessionStartedBody)
     /// A scene loaded.
-    case sceneLoaded(SceneLoaded)
+    case sceneLoaded(SceneLoadedBody)
     /// Initiative was rolled; combat started.
-    case combatStarted(CombatStarted)
+    case combatStarted(CombatStartedBody)
     /// Creatures surrendered: the DM called the surrender while their encounter allowed it. They
     /// are now `neutral` and stay in the scene.
-    case surrendered(Surrendered)
+    case surrendered(SurrenderedBody)
     /// Neutral creatures turned hostile: the DM named them in a `start_fight`, so the party has
     /// attacked them or they the party. They are now `hostile`, and stay so after the fight.
-    case turnedHostile(TurnedHostile)
+    case turnedHostile(TurnedHostileBody)
     /// Creatures fled: the DM ended the fight with `end_combat{fled}` while their encounter
     /// allowed it. They have left the scene; creatures of their side at 0 Hit Points stay where
     /// they fell.
-    case fled(Fled)
+    case fled(FledBody)
     /// Combat ended.
-    case combatOver(CombatOver)
+    case combatOver(CombatOverBody)
     /// A new combat round started.
-    case round(Round)
+    case round(RoundBody)
     /// A creature's turn started.
-    case turnStart(TurnStart)
+    case turnStart(TurnStartBody)
     /// A creature's turn ended.
-    case turnEnd(TurnEnd)
+    case turnEnd(TurnEndBody)
     /// A creature took an option.
-    case action(Action)
+    case action(ActionBody)
     /// A creature walked to reach the target of the option it submitted (one whose target was out
     /// of reach or sight, protocol §4.4) and did not get to take it: an Opportunity Attack the walk
     /// provoked dropped it or left it unable to move (§4.1), or the option could not be taken
     /// where it ended.
     /// Nothing the option costs is spent; the movement is. In a fight the creature's action prompt
     /// stays open. Logged in place of the `action` it did not take.
-    case actionDropped(ActionDropped)
+    case actionDropped(ActionDroppedBody)
     /// The engine rolled dice.
-    case roll(Roll)
+    case roll(RollBody)
     /// A creature took damage. The amount is said at the table; the Hit Points left are not.
-    case damageTaken(DamageTaken)
+    case damageTaken(DamageTakenBody)
     /// A creature regained Hit Points.
-    case healed(Healed)
+    case healed(HealedBody)
     /// A creature's Hit Points changed. DM and owner only.
-    case hitPoints(HitPoints)
+    case hitPoints(HitPointsBody)
     /// A condition started.
-    case conditionAdded(ConditionAdded)
+    case conditionAdded(ConditionAddedBody)
     /// A condition ended.
-    case conditionRemoved(ConditionRemoved)
+    case conditionRemoved(ConditionRemovedBody)
     /// A caster started concentrating on a spell. Public: a caster visibly maintains a spell.
-    case concentrationStarted(ConcentrationStarted)
+    case concentrationStarted(ConcentrationStartedBody)
     /// A caster's concentration ended, and with it the spell's effects. Public.
-    case concentrationEnded(ConcentrationEnded)
+    case concentrationEnded(ConcentrationEndedBody)
     /// A lasting effect began on a creature (Bless, a Help's Advantage, Rage). Owner and DM
     /// only: the table hears the spell or action, not its numbers.
-    case effectStarted(EffectStarted)
+    case effectStarted(EffectStartedBody)
     /// A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.
     /// Owner and DM only.
-    case effectEnded(EffectEnded)
+    case effectEnded(EffectEndedBody)
     /// A creature used up a carried item, e.g. drank a Potion of Healing or gave it to someone.
     /// Public: it is seen at the table. Logged right after the `action` that used it.
-    case itemUsed(ItemUsed)
+    case itemUsed(ItemUsedBody)
     /// Coin or items changed hands: one entry of the ledger (`nat20-ledger`). Public, except a
     /// theft, which only the thief and the DM see.
-    case ledger(Ledger)
+    case ledger(LedgerBody)
     /// A theft failed: the target caught the thief, and nothing moved. Public.
-    case theftNoticed(TheftNoticed)
+    case theftNoticed(TheftNoticedBody)
     /// A creature's life state changed.
     case lifeState(LifeStateBody)
     /// A creature moved: by a `move`, or on its own on the way to an option's target (a
     /// `submit` on a target out of reach, a scripted monster's approach), logged once it stopped
     /// and before the `action` it walked for (protocol §4.1).
-    case moved(Moved)
+    case moved(MovedBody)
     /// A check resolved. DM only: `check_id` is scenario data.
-    case checkResolved(CheckResolved)
+    case checkResolved(CheckResolvedBody)
     /// A scene flag was set for the first time this session. DM only.
-    case flagSet(FlagSet)
+    case flagSet(FlagSetBody)
     /// A scenario hazard was set off; its saving throw follows. DM only: players see the save
     /// and any damage.
-    case hazardTriggered(HazardTriggered)
+    case hazardTriggered(HazardTriggeredBody)
     /// A rest finished, after any Hit Point Dice it spent; resources have recharged. Public.
-    case rest(Rest)
+    case rest(RestBody)
     /// Creatures were placed by a spawn: on `spawn`, or by the engine when a flag spawn's fight
     /// starts or a round spawn's round comes. In a running fight their `initiative` rolls follow.
     /// DM only, because the spawn id is scenario data; players see the creatures in
     /// their state.
-    case spawned(Spawned)
+    case spawned(SpawnedBody)
     /// The DM placed a creature the scene file doesn't list (`place_creature`). DM only, like
     /// `spawned`; players see the creature in their state. In a running fight its `initiative`
     /// roll follows.
-    case creaturePlaced(CreaturePlaced)
+    case creaturePlaced(CreaturePlacedBody)
     /// The caravan travelled one leg (`travel`). Public. On arrival `place_discovered` may
     /// follow, then `scene_loaded` for the scene the leg ended in.
-    case traveled(Traveled)
+    case traveled(TraveledBody)
     /// A road card was drawn after a leg or a night in camp (protocol §4.13). Public: the text
     /// and choices only; the card id and the draw roll are DM-only. The card's own words are
     /// `card_text`: a field named `text` here would clash with the event's own `text`, which the
     /// variant is flattened into.
-    case cardDrawn(CardDrawn)
+    case cardDrawn(CardDrawnBody)
     /// A Hired Blade's advice on a caravan card or vote on a Blade card. Public.
-    case cardAdvice(CardAdvice)
+    case cardAdvice(CardAdviceBody)
     /// The card on the table was decided; its effects follow in the log. Public.
-    case cardResolved(CardResolved)
+    case cardResolved(CardResolvedBody)
     /// A road card added or took goods from the caravan. Public.
-    case cargoChanged(CargoChanged)
+    case cargoChanged(CargoChangedBody)
     /// A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the
     /// defeated foes, split evenly). Owner and DM only.
-    case xpAwarded(XpAwarded)
+    case xpAwarded(XpAwardedBody)
     /// A character reached a new level (`level_up`). Public.
-    case leveledUp(LeveledUp)
+    case leveledUp(LeveledUpBody)
     /// A road card cost the party time: the clock moved on and the day's travel shrank.
     /// Public.
-    case timeLost(TimeLost)
+    case timeLost(TimeLostBody)
     /// Time passed out of combat at the DM's call (`pass_time`, API-50): the clock moved on and
     /// the day's travel shrank, as a road card's lost time does. Public.
-    case timePassed(TimePassed)
+    case timePassed(TimePassedBody)
     /// The world remembered a deed (Milestone 11, API-52): a road card's choice wrote it, or a
     /// card fight's named NPC died. DM only: deeds never reach a player view, prompt or line
     /// (Rule 3); the players remember what they did through the story.
-    case deedRemembered(DeedRemembered)
+    case deedRemembered(DeedRememberedBody)
     /// A draw offered two or three road cards for the DM's pick (API-53), after their draw
     /// rolls. DM only: the players never learn which cards were passed over.
-    case cardsOffered(CardsOffered)
+    case cardsOffered(CardsOfferedBody)
     /// A new contract took up the world the last one left (API-51, ENG-37), right after
     /// `start_campaign`'s own lines: the party traveled from where the last contract ended to
     /// this one's start. The DM tells the trip in one line. Public.
-    case tripToStart(TripToStart)
+    case tripToStart(TripToStartBody)
     /// A Hired Blade walks ahead of the caravan as the scout (API-54), from now until another
     /// takes the role. Public.
-    case scoutAhead(ScoutAhead)
+    case scoutAhead(ScoutAheadBody)
     /// The scout looked ahead before a road card was shown (API-54): after the scout's check
     /// roll, right before `card_drawn`. On a success the card offers its forewarned choice.
     /// Public, like the roll.
-    case scoutLooked(ScoutLooked)
+    case scoutLooked(ScoutLookedBody)
     /// The DM's narration named people of the roster (API-58; `mention`). DM only. `placed`
     /// lists those it put in the scene, each at their anchor or the scene's first.
-    case npcNamed(NpcNamed)
+    case npcNamed(NpcNamedBody)
     /// How the next card came to the table (API-53), right before its `card_drawn`. DM only.
     /// Not logged for a zone's only card, whose draw roll alone shows it.
-    case cardPicked(CardPicked)
+    case cardPicked(CardPickedBody)
     /// A seat's own move went on the card on the table (API-56; protocol §4.13): the DM turned
     /// the seat's words into a check. Public: the words were said aloud, and the skill says
     /// what the seats vote for. `own_move_set` comes with it, DM only.
-    case cardOwnMove(CardOwnMove)
+    case cardOwnMove(CardOwnMoveBody)
     /// The own move's mapping (API-56), right after `card_own_move`: the run record's copy of
     /// what the DM view loses once the card is decided. DM only.
-    case ownMoveSet(OwnMoveSet)
+    case ownMoveSet(OwnMoveSetBody)
     /// The card was decided on its own move and the proposer's check is rolled (API-56):
     /// after `card_resolved` and the roll, before the named choice's effects. For a move
     /// with no failure (decision 0079) the roll comes first: on a success `card_resolved`
     /// and then this event; on a fall this event with `choice: null`, the deed, and the card
     /// back on the table. DM only: which choice the roll brought is the DM's; players see
     /// its effects and the narration.
-    case ownMoveRan(OwnMoveRan)
+    case ownMoveRan(OwnMoveRanBody)
     /// The card that goes on the table, as the DM sees it (AGT-91), right before its
     /// `card_drawn`, after any `card_picked` and `scout_looked`: logged for every card, so a
     /// run's record names each card, when it came and what it paid off. DM only.
-    case cardShown(CardShown)
+    case cardShown(CardShownBody)
     /// The caravan reached the escort contract's destination and the Blades' pay was settled
     /// (API-47), after its `wage` ledger entries. Public.
-    case escortSettled(EscortSettled)
+    case escortSettled(EscortSettledBody)
     /// A night passed (`rest_night`), after its `ledger`, saving throw and `rest` entries.
     /// Public.
-    case night(Night)
+    case night(NightBody)
     /// The party found a place it did not know: it is in every player's `world.places` from
     /// now on. Public.
-    case placeDiscovered(PlaceDiscovered)
+    case placeDiscovered(PlaceDiscoveredBody)
     /// A `kind` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
     /// The session started.
-    public struct SessionStarted: Equatable, Sendable, Codable {
+    public struct SessionStartedBody: Equatable, Sendable, Codable {
         /// Contract version the engine speaks.
         public let protocolVersion: String
         /// The dice seed in use.
@@ -1088,7 +1551,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A scene loaded.
-    public struct SceneLoaded: Equatable, Sendable, Codable {
+    public struct SceneLoadedBody: Equatable, Sendable, Codable {
         /// The mode the scene starts in.
         public let mode: Mode
         /// Scene id.
@@ -1106,7 +1569,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// Initiative was rolled; combat started.
-    public struct CombatStarted: Equatable, Sendable, Codable {
+    public struct CombatStartedBody: Equatable, Sendable, Codable {
         /// Every creature in the fight, in initiative order.
         public let participants: [Handle]
 
@@ -1117,7 +1580,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// Creatures surrendered: the DM called the surrender while their encounter allowed it. They
     /// are now `neutral` and stay in the scene.
-    public struct Surrendered: Equatable, Sendable, Codable {
+    public struct SurrenderedBody: Equatable, Sendable, Codable {
         /// The creatures that surrendered, in the encounter's order.
         public let handles: [Handle]
 
@@ -1128,7 +1591,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// Neutral creatures turned hostile: the DM named them in a `start_fight`, so the party has
     /// attacked them or they the party. They are now `hostile`, and stay so after the fight.
-    public struct TurnedHostile: Equatable, Sendable, Codable {
+    public struct TurnedHostileBody: Equatable, Sendable, Codable {
         /// The creatures that turned, in the order `start_fight` listed them.
         public let handles: [Handle]
 
@@ -1140,7 +1603,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     /// Creatures fled: the DM ended the fight with `end_combat{fled}` while their encounter
     /// allowed it. They have left the scene; creatures of their side at 0 Hit Points stay where
     /// they fell.
-    public struct Fled: Equatable, Sendable, Codable {
+    public struct FledBody: Equatable, Sendable, Codable {
         /// The creatures that fled, in scene order.
         public let handles: [Handle]
 
@@ -1150,7 +1613,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// Combat ended.
-    public struct CombatOver: Equatable, Sendable, Codable {
+    public struct CombatOverBody: Equatable, Sendable, Codable {
         /// Why.
         public let reason: CombatOverReason
         /// The side left standing, if any.
@@ -1163,7 +1626,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A new combat round started.
-    public struct Round: Equatable, Sendable, Codable {
+    public struct RoundBody: Equatable, Sendable, Codable {
         /// The round number, from 1.
         public let number: Int
 
@@ -1173,7 +1636,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A creature's turn started.
-    public struct TurnStart: Equatable, Sendable, Codable {
+    public struct TurnStartBody: Equatable, Sendable, Codable {
         /// Whose turn.
         public let actor: Handle
 
@@ -1183,7 +1646,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A creature's turn ended.
-    public struct TurnEnd: Equatable, Sendable, Codable {
+    public struct TurnEndBody: Equatable, Sendable, Codable {
         /// Whose turn.
         public let actor: Handle
 
@@ -1193,7 +1656,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A creature took an option.
-    public struct Action: Equatable, Sendable, Codable {
+    public struct ActionBody: Equatable, Sendable, Codable {
         /// Who acted.
         public let actor: Handle
         /// Its display name.
@@ -1224,7 +1687,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     /// where it ended.
     /// Nothing the option costs is spent; the movement is. In a fight the creature's action prompt
     /// stays open. Logged in place of the `action` it did not take.
-    public struct ActionDropped: Equatable, Sendable, Codable {
+    public struct ActionDroppedBody: Equatable, Sendable, Codable {
         /// Who walked.
         public let actor: Handle
         /// Its display name.
@@ -1250,7 +1713,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// The engine rolled dice.
-    public struct Roll: Equatable, Sendable, Codable {
+    public struct RollBody: Equatable, Sendable, Codable {
         /// The roll, in the view the viewer may see.
         public let roll: RollView
 
@@ -1260,7 +1723,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A creature took damage. The amount is said at the table; the Hit Points left are not.
-    public struct DamageTaken: Equatable, Sendable, Codable {
+    public struct DamageTakenBody: Equatable, Sendable, Codable {
         /// Damage after resistances and vulnerabilities.
         public let amount: Int
         /// Its type.
@@ -1286,7 +1749,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A creature regained Hit Points.
-    public struct Healed: Equatable, Sendable, Codable {
+    public struct HealedBody: Equatable, Sendable, Codable {
         /// Hit Points regained.
         public let amount: Int
         /// The healing roll, when one was made.
@@ -1308,7 +1771,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A creature's Hit Points changed. DM and owner only.
-    public struct HitPoints: Equatable, Sendable, Codable {
+    public struct HitPointsBody: Equatable, Sendable, Codable {
         /// Current Hit Points.
         public let hp: Int
         /// Hit Point maximum.
@@ -1334,7 +1797,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A condition started.
-    public struct ConditionAdded: Equatable, Sendable, Codable {
+    public struct ConditionAddedBody: Equatable, Sendable, Codable {
         /// Which.
         public let condition: Condition
         /// What caused it, e.g. a spell or feature id.
@@ -1350,7 +1813,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A condition ended.
-    public struct ConditionRemoved: Equatable, Sendable, Codable {
+    public struct ConditionRemovedBody: Equatable, Sendable, Codable {
         /// Which.
         public let condition: Condition
         /// What ended it.
@@ -1366,7 +1829,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A caster started concentrating on a spell. Public: a caster visibly maintains a spell.
-    public struct ConcentrationStarted: Equatable, Sendable, Codable {
+    public struct ConcentrationStartedBody: Equatable, Sendable, Codable {
         /// The caster.
         public let actor: Handle
         /// The spell's id, as in the caster's `spells` (`bless`).
@@ -1379,7 +1842,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A caster's concentration ended, and with it the spell's effects. Public.
-    public struct ConcentrationEnded: Equatable, Sendable, Codable {
+    public struct ConcentrationEndedBody: Equatable, Sendable, Codable {
         /// The caster.
         public let actor: Handle
         /// Why it ended.
@@ -1396,7 +1859,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// A lasting effect began on a creature (Bless, a Help's Advantage, Rage). Owner and DM
     /// only: the table hears the spell or action, not its numbers.
-    public struct EffectStarted: Equatable, Sendable, Codable {
+    public struct EffectStartedBody: Equatable, Sendable, Codable {
         /// The effect's id, as in `effects` on the sheet (`spell/bless`).
         public let effect: String
         /// Its display name.
@@ -1416,7 +1879,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.
     /// Owner and DM only.
-    public struct EffectEnded: Equatable, Sendable, Codable {
+    public struct EffectEndedBody: Equatable, Sendable, Codable {
         /// The effect's id, as in `effects` on the sheet (`spell/bless`).
         public let effect: String
         /// Its display name.
@@ -1433,7 +1896,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// A creature used up a carried item, e.g. drank a Potion of Healing or gave it to someone.
     /// Public: it is seen at the table. Logged right after the `action` that used it.
-    public struct ItemUsed: Equatable, Sendable, Codable {
+    public struct ItemUsedBody: Equatable, Sendable, Codable {
         /// Who used it.
         public let actor: Handle
         /// The item's id, as on the sheet (`potion_of_healing`).
@@ -1450,7 +1913,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// Coin or items changed hands: one entry of the ledger (`nat20-ledger`). Public, except a
     /// theft, which only the thief and the DM see.
-    public struct Ledger: Equatable, Sendable, Codable {
+    public struct LedgerBody: Equatable, Sendable, Codable {
         /// Who gave: a creature handle, or `npc:<id>`, `wagon:<n>`, `market:<place>`, `world`.
         public let from: String
         /// Why it moved.
@@ -1480,7 +1943,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A theft failed: the target caught the thief, and nothing moved. Public.
-    public struct TheftNoticed: Equatable, Sendable, Codable {
+    public struct TheftNoticedBody: Equatable, Sendable, Codable {
         /// Who caught them.
         public let target: Handle
         /// The thief.
@@ -1508,7 +1971,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     /// A creature moved: by a `move`, or on its own on the way to an option's target (a
     /// `submit` on a target out of reach, a scripted monster's approach), logged once it stopped
     /// and before the `action` it walked for (protocol §4.1).
-    public struct Moved: Equatable, Sendable, Codable {
+    public struct MovedBody: Equatable, Sendable, Codable {
         /// Who.
         public let actor: Handle
         /// The anchor it moved to, when it moved to one and got there.
@@ -1527,7 +1990,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A check resolved. DM only: `check_id` is scenario data.
-    public struct CheckResolved: Equatable, Sendable, Codable {
+    public struct CheckResolvedBody: Equatable, Sendable, Codable {
         /// Who made it.
         public let actor: Handle
         /// The scenario check id, for scenario checks.
@@ -1553,7 +2016,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A scene flag was set for the first time this session. DM only.
-    public struct FlagSet: Equatable, Sendable, Codable {
+    public struct FlagSetBody: Equatable, Sendable, Codable {
         /// The flag.
         public let flag: String
 
@@ -1564,7 +2027,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// A scenario hazard was set off; its saving throw follows. DM only: players see the save
     /// and any damage.
-    public struct HazardTriggered: Equatable, Sendable, Codable {
+    public struct HazardTriggeredBody: Equatable, Sendable, Codable {
         /// The creature that set it off and makes the save.
         public let actor: Handle
         /// Hazard id from the scene.
@@ -1582,7 +2045,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A rest finished, after any Hit Point Dice it spent; resources have recharged. Public.
-    public struct Rest: Equatable, Sendable, Codable {
+    public struct RestBody: Equatable, Sendable, Codable {
         /// Who rested.
         public let participants: [Handle]
         /// Which rest.
@@ -1598,7 +2061,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     /// starts or a round spawn's round comes. In a running fight their `initiative` rolls follow.
     /// DM only, because the spawn id is scenario data; players see the creatures in
     /// their state.
-    public struct Spawned: Equatable, Sendable, Codable {
+    public struct SpawnedBody: Equatable, Sendable, Codable {
         /// The creatures placed.
         public let handles: [Handle]
         /// Spawn id from the scene.
@@ -1618,7 +2081,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     /// The DM placed a creature the scene file doesn't list (`place_creature`). DM only, like
     /// `spawned`; players see the creature in their state. In a running fight its `initiative`
     /// roll follows.
-    public struct CreaturePlaced: Equatable, Sendable, Codable {
+    public struct CreaturePlacedBody: Equatable, Sendable, Codable {
         /// The new creature.
         public let handle: Handle
         /// Its stat block id.
@@ -1632,7 +2095,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// The caravan travelled one leg (`travel`). Public. On arrival `place_discovered` may
     /// follow, then `scene_loaded` for the scene the leg ended in.
-    public struct Traveled: Equatable, Sendable, Codable {
+    public struct TraveledBody: Equatable, Sendable, Codable {
         /// The leg.
         public let leg: LegView
 
@@ -1645,7 +2108,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     /// and choices only; the card id and the draw roll are DM-only. The card's own words are
     /// `card_text`: a field named `text` here would clash with the event's own `text`, which the
     /// variant is flattened into.
-    public struct CardDrawn: Equatable, Sendable, Codable {
+    public struct CardDrawnBody: Equatable, Sendable, Codable {
         /// What the players read: the card's own words.
         public let cardText: String
         /// The choices.
@@ -1667,7 +2130,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A Hired Blade's advice on a caravan card or vote on a Blade card. Public.
-    public struct CardAdvice: Equatable, Sendable, Codable {
+    public struct CardAdviceBody: Equatable, Sendable, Codable {
         /// Who spoke.
         public let actor: Handle
         /// The choice id.
@@ -1680,7 +2143,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// The card on the table was decided; its effects follow in the log. Public.
-    public struct CardResolved: Equatable, Sendable, Codable {
+    public struct CardResolvedBody: Equatable, Sendable, Codable {
         /// The choice id.
         public let choice: String
         /// How it was decided.
@@ -1693,7 +2156,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A road card added or took goods from the caravan. Public.
-    public struct CargoChanged: Equatable, Sendable, Codable {
+    public struct CargoChangedBody: Equatable, Sendable, Codable {
         /// Units gained (positive) or lost (negative).
         public let change: Int
         /// The good id.
@@ -1707,7 +2170,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the
     /// defeated foes, split evenly). Owner and DM only.
-    public struct XpAwarded: Equatable, Sendable, Codable {
+    public struct XpAwardedBody: Equatable, Sendable, Codable {
         /// The character.
         public let actor: Handle
         /// It has the points for its next level.
@@ -1733,7 +2196,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     }
 
     /// A character reached a new level (`level_up`). Public.
-    public struct LeveledUp: Equatable, Sendable, Codable {
+    public struct LeveledUpBody: Equatable, Sendable, Codable {
         /// The character.
         public let actor: Handle
         /// The level it reached.
@@ -1747,7 +2210,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// A road card cost the party time: the clock moved on and the day's travel shrank.
     /// Public.
-    public struct TimeLost: Equatable, Sendable, Codable {
+    public struct TimeLostBody: Equatable, Sendable, Codable {
         /// Minutes lost.
         public let minutes: Int
 
@@ -1758,7 +2221,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// Time passed out of combat at the DM's call (`pass_time`, API-50): the clock moved on and
     /// the day's travel shrank, as a road card's lost time does. Public.
-    public struct TimePassed: Equatable, Sendable, Codable {
+    public struct TimePassedBody: Equatable, Sendable, Codable {
         /// The world's time after it.
         public let clock: ClockView
         /// Minutes passed.
@@ -1773,7 +2236,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     /// The world remembered a deed (Milestone 11, API-52): a road card's choice wrote it, or a
     /// card fight's named NPC died. DM only: deeds never reach a player view, prompt or line
     /// (Rule 3); the players remember what they did through the story.
-    public struct DeedRemembered: Equatable, Sendable, Codable {
+    public struct DeedRememberedBody: Equatable, Sendable, Codable {
         /// Who did it: the seats whose word made the choice, the handles that rolled the check it
         /// sits under, or the creature that dealt the last blow; empty when nobody spoke.
         public let by: [Handle]
@@ -1794,7 +2257,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// A draw offered two or three road cards for the DM's pick (API-53), after their draw
     /// rolls. DM only: the players never learn which cards were passed over.
-    public struct CardsOffered: Equatable, Sendable, Codable {
+    public struct CardsOfferedBody: Equatable, Sendable, Codable {
         /// The cards, in roll order: the first is the one the engine takes when the DM does
         /// not pick.
         public let cards: [OfferedCard]
@@ -1810,7 +2273,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     /// A new contract took up the world the last one left (API-51, ENG-37), right after
     /// `start_campaign`'s own lines: the party traveled from where the last contract ended to
     /// this one's start. The DM tells the trip in one line. Public.
-    public struct TripToStart: Equatable, Sendable, Codable {
+    public struct TripToStartBody: Equatable, Sendable, Codable {
         /// The days the trip took at a normal pace: 0 when the party was already there.
         public let days: Int
         /// Where the party set out from: the place it was in when the last contract ended,
@@ -1825,7 +2288,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// A Hired Blade walks ahead of the caravan as the scout (API-54), from now until another
     /// takes the role. Public.
-    public struct ScoutAhead: Equatable, Sendable, Codable {
+    public struct ScoutAheadBody: Equatable, Sendable, Codable {
         /// The scout.
         public let actor: Handle
 
@@ -1837,7 +2300,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     /// The scout looked ahead before a road card was shown (API-54): after the scout's check
     /// roll, right before `card_drawn`. On a success the card offers its forewarned choice.
     /// Public, like the roll.
-    public struct ScoutLooked: Equatable, Sendable, Codable {
+    public struct ScoutLookedBody: Equatable, Sendable, Codable {
         /// The scout.
         public let actor: Handle
         /// The check roll.
@@ -1854,7 +2317,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// The DM's narration named people of the roster (API-58; `mention`). DM only. `placed`
     /// lists those it put in the scene, each at their anchor or the scene's first.
-    public struct NpcNamed: Equatable, Sendable, Codable {
+    public struct NpcNamedBody: Equatable, Sendable, Codable {
         /// The roster ids named, as sent.
         public let npcs: [String]
         /// The creatures placed in the scene by this mention; empty, and left out, when none.
@@ -1868,7 +2331,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// How the next card came to the table (API-53), right before its `card_drawn`. DM only.
     /// Not logged for a zone's only card, whose draw roll alone shows it.
-    public struct CardPicked: Equatable, Sendable, Codable {
+    public struct CardPickedBody: Equatable, Sendable, Codable {
         /// How it came.
         public let came: CardCame
         /// The card id.
@@ -1886,7 +2349,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     /// A seat's own move went on the card on the table (API-56; protocol §4.13): the DM turned
     /// the seat's words into a check. Public: the words were said aloud, and the skill says
     /// what the seats vote for. `own_move_set` comes with it, DM only.
-    public struct CardOwnMove: Equatable, Sendable, Codable {
+    public struct CardOwnMoveBody: Equatable, Sendable, Codable {
         /// The seat whose words they are.
         public let actor: Handle
         /// The check's skill.
@@ -1903,7 +2366,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// The own move's mapping (API-56), right after `card_own_move`: the run record's copy of
     /// what the DM view loses once the card is decided. DM only.
-    public struct OwnMoveSet: Equatable, Sendable, Codable {
+    public struct OwnMoveSetBody: Equatable, Sendable, Codable {
         /// The check's ability.
         public let ability: Ability
         /// The seat whose words they are.
@@ -1936,7 +2399,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     /// and then this event; on a fall this event with `choice: null`, the deed, and the card
     /// back on the table. DM only: which choice the roll brought is the DM's; players see
     /// its effects and the narration.
-    public struct OwnMoveRan: Equatable, Sendable, Codable {
+    public struct OwnMoveRanBody: Equatable, Sendable, Codable {
         /// The card id.
         public let card: String
         /// The choice id whose effects run; null when the move named no failure and fell,
@@ -1956,7 +2419,7 @@ public enum EventKind: Equatable, Sendable, Codable {
     /// The card that goes on the table, as the DM sees it (AGT-91), right before its
     /// `card_drawn`, after any `card_picked` and `scout_looked`: logged for every card, so a
     /// run's record names each card, when it came and what it paid off. DM only.
-    public struct CardShown: Equatable, Sendable, Codable {
+    public struct CardShownBody: Equatable, Sendable, Codable {
         /// The card id.
         public let card: String
         /// The forewarned choice the scout's look opened (API-54), by choice id; absent when
@@ -1981,7 +2444,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// The caravan reached the escort contract's destination and the Blades' pay was settled
     /// (API-47), after its `wage` ledger entries. Public.
-    public struct EscortSettled: Equatable, Sendable, Codable {
+    public struct EscortSettledBody: Equatable, Sendable, Codable {
         /// The destination, a place id.
         public let destination: String
         /// Whose purse the pay came out of (ENG-49): the owner's, or the purse the Blades
@@ -1997,7 +2460,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// A night passed (`rest_night`), after its `ledger`, saving throw and `rest` entries.
     /// Public.
-    public struct Night: Equatable, Sendable, Codable {
+    public struct NightBody: Equatable, Sendable, Codable {
         /// The night.
         public let night: NightView
 
@@ -2008,7 +2471,7 @@ public enum EventKind: Equatable, Sendable, Codable {
 
     /// The party found a place it did not know: it is in every player's `world.places` from
     /// now on. Public.
-    public struct PlaceDiscovered: Equatable, Sendable, Codable {
+    public struct PlaceDiscoveredBody: Equatable, Sendable, Codable {
         /// Its name.
         public let name: String
         /// The place id.
@@ -2027,62 +2490,62 @@ public enum EventKind: Equatable, Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .kind)
         switch tag {
-        case "session_started": self = .sessionStarted(try SessionStarted(from: decoder))
-        case "scene_loaded": self = .sceneLoaded(try SceneLoaded(from: decoder))
-        case "combat_started": self = .combatStarted(try CombatStarted(from: decoder))
-        case "surrendered": self = .surrendered(try Surrendered(from: decoder))
-        case "turned_hostile": self = .turnedHostile(try TurnedHostile(from: decoder))
-        case "fled": self = .fled(try Fled(from: decoder))
-        case "combat_over": self = .combatOver(try CombatOver(from: decoder))
-        case "round": self = .round(try Round(from: decoder))
-        case "turn_start": self = .turnStart(try TurnStart(from: decoder))
-        case "turn_end": self = .turnEnd(try TurnEnd(from: decoder))
-        case "action": self = .action(try Action(from: decoder))
-        case "action_dropped": self = .actionDropped(try ActionDropped(from: decoder))
-        case "roll": self = .roll(try Roll(from: decoder))
-        case "damage_taken": self = .damageTaken(try DamageTaken(from: decoder))
-        case "healed": self = .healed(try Healed(from: decoder))
-        case "hit_points": self = .hitPoints(try HitPoints(from: decoder))
-        case "condition_added": self = .conditionAdded(try ConditionAdded(from: decoder))
-        case "condition_removed": self = .conditionRemoved(try ConditionRemoved(from: decoder))
-        case "concentration_started": self = .concentrationStarted(try ConcentrationStarted(from: decoder))
-        case "concentration_ended": self = .concentrationEnded(try ConcentrationEnded(from: decoder))
-        case "effect_started": self = .effectStarted(try EffectStarted(from: decoder))
-        case "effect_ended": self = .effectEnded(try EffectEnded(from: decoder))
-        case "item_used": self = .itemUsed(try ItemUsed(from: decoder))
-        case "ledger": self = .ledger(try Ledger(from: decoder))
-        case "theft_noticed": self = .theftNoticed(try TheftNoticed(from: decoder))
+        case "session_started": self = .sessionStarted(try SessionStartedBody(from: decoder))
+        case "scene_loaded": self = .sceneLoaded(try SceneLoadedBody(from: decoder))
+        case "combat_started": self = .combatStarted(try CombatStartedBody(from: decoder))
+        case "surrendered": self = .surrendered(try SurrenderedBody(from: decoder))
+        case "turned_hostile": self = .turnedHostile(try TurnedHostileBody(from: decoder))
+        case "fled": self = .fled(try FledBody(from: decoder))
+        case "combat_over": self = .combatOver(try CombatOverBody(from: decoder))
+        case "round": self = .round(try RoundBody(from: decoder))
+        case "turn_start": self = .turnStart(try TurnStartBody(from: decoder))
+        case "turn_end": self = .turnEnd(try TurnEndBody(from: decoder))
+        case "action": self = .action(try ActionBody(from: decoder))
+        case "action_dropped": self = .actionDropped(try ActionDroppedBody(from: decoder))
+        case "roll": self = .roll(try RollBody(from: decoder))
+        case "damage_taken": self = .damageTaken(try DamageTakenBody(from: decoder))
+        case "healed": self = .healed(try HealedBody(from: decoder))
+        case "hit_points": self = .hitPoints(try HitPointsBody(from: decoder))
+        case "condition_added": self = .conditionAdded(try ConditionAddedBody(from: decoder))
+        case "condition_removed": self = .conditionRemoved(try ConditionRemovedBody(from: decoder))
+        case "concentration_started": self = .concentrationStarted(try ConcentrationStartedBody(from: decoder))
+        case "concentration_ended": self = .concentrationEnded(try ConcentrationEndedBody(from: decoder))
+        case "effect_started": self = .effectStarted(try EffectStartedBody(from: decoder))
+        case "effect_ended": self = .effectEnded(try EffectEndedBody(from: decoder))
+        case "item_used": self = .itemUsed(try ItemUsedBody(from: decoder))
+        case "ledger": self = .ledger(try LedgerBody(from: decoder))
+        case "theft_noticed": self = .theftNoticed(try TheftNoticedBody(from: decoder))
         case "life_state": self = .lifeState(try LifeStateBody(from: decoder))
-        case "moved": self = .moved(try Moved(from: decoder))
-        case "check_resolved": self = .checkResolved(try CheckResolved(from: decoder))
-        case "flag_set": self = .flagSet(try FlagSet(from: decoder))
-        case "hazard_triggered": self = .hazardTriggered(try HazardTriggered(from: decoder))
-        case "rest": self = .rest(try Rest(from: decoder))
-        case "spawned": self = .spawned(try Spawned(from: decoder))
-        case "creature_placed": self = .creaturePlaced(try CreaturePlaced(from: decoder))
-        case "traveled": self = .traveled(try Traveled(from: decoder))
-        case "card_drawn": self = .cardDrawn(try CardDrawn(from: decoder))
-        case "card_advice": self = .cardAdvice(try CardAdvice(from: decoder))
-        case "card_resolved": self = .cardResolved(try CardResolved(from: decoder))
-        case "cargo_changed": self = .cargoChanged(try CargoChanged(from: decoder))
-        case "xp_awarded": self = .xpAwarded(try XpAwarded(from: decoder))
-        case "leveled_up": self = .leveledUp(try LeveledUp(from: decoder))
-        case "time_lost": self = .timeLost(try TimeLost(from: decoder))
-        case "time_passed": self = .timePassed(try TimePassed(from: decoder))
-        case "deed_remembered": self = .deedRemembered(try DeedRemembered(from: decoder))
-        case "cards_offered": self = .cardsOffered(try CardsOffered(from: decoder))
-        case "trip_to_start": self = .tripToStart(try TripToStart(from: decoder))
-        case "scout_ahead": self = .scoutAhead(try ScoutAhead(from: decoder))
-        case "scout_looked": self = .scoutLooked(try ScoutLooked(from: decoder))
-        case "npc_named": self = .npcNamed(try NpcNamed(from: decoder))
-        case "card_picked": self = .cardPicked(try CardPicked(from: decoder))
-        case "card_own_move": self = .cardOwnMove(try CardOwnMove(from: decoder))
-        case "own_move_set": self = .ownMoveSet(try OwnMoveSet(from: decoder))
-        case "own_move_ran": self = .ownMoveRan(try OwnMoveRan(from: decoder))
-        case "card_shown": self = .cardShown(try CardShown(from: decoder))
-        case "escort_settled": self = .escortSettled(try EscortSettled(from: decoder))
-        case "night": self = .night(try Night(from: decoder))
-        case "place_discovered": self = .placeDiscovered(try PlaceDiscovered(from: decoder))
+        case "moved": self = .moved(try MovedBody(from: decoder))
+        case "check_resolved": self = .checkResolved(try CheckResolvedBody(from: decoder))
+        case "flag_set": self = .flagSet(try FlagSetBody(from: decoder))
+        case "hazard_triggered": self = .hazardTriggered(try HazardTriggeredBody(from: decoder))
+        case "rest": self = .rest(try RestBody(from: decoder))
+        case "spawned": self = .spawned(try SpawnedBody(from: decoder))
+        case "creature_placed": self = .creaturePlaced(try CreaturePlacedBody(from: decoder))
+        case "traveled": self = .traveled(try TraveledBody(from: decoder))
+        case "card_drawn": self = .cardDrawn(try CardDrawnBody(from: decoder))
+        case "card_advice": self = .cardAdvice(try CardAdviceBody(from: decoder))
+        case "card_resolved": self = .cardResolved(try CardResolvedBody(from: decoder))
+        case "cargo_changed": self = .cargoChanged(try CargoChangedBody(from: decoder))
+        case "xp_awarded": self = .xpAwarded(try XpAwardedBody(from: decoder))
+        case "leveled_up": self = .leveledUp(try LeveledUpBody(from: decoder))
+        case "time_lost": self = .timeLost(try TimeLostBody(from: decoder))
+        case "time_passed": self = .timePassed(try TimePassedBody(from: decoder))
+        case "deed_remembered": self = .deedRemembered(try DeedRememberedBody(from: decoder))
+        case "cards_offered": self = .cardsOffered(try CardsOfferedBody(from: decoder))
+        case "trip_to_start": self = .tripToStart(try TripToStartBody(from: decoder))
+        case "scout_ahead": self = .scoutAhead(try ScoutAheadBody(from: decoder))
+        case "scout_looked": self = .scoutLooked(try ScoutLookedBody(from: decoder))
+        case "npc_named": self = .npcNamed(try NpcNamedBody(from: decoder))
+        case "card_picked": self = .cardPicked(try CardPickedBody(from: decoder))
+        case "card_own_move": self = .cardOwnMove(try CardOwnMoveBody(from: decoder))
+        case "own_move_set": self = .ownMoveSet(try OwnMoveSetBody(from: decoder))
+        case "own_move_ran": self = .ownMoveRan(try OwnMoveRanBody(from: decoder))
+        case "card_shown": self = .cardShown(try CardShownBody(from: decoder))
+        case "escort_settled": self = .escortSettled(try EscortSettledBody(from: decoder))
+        case "night": self = .night(try NightBody(from: decoder))
+        case "place_discovered": self = .placeDiscovered(try PlaceDiscoveredBody(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -2303,13 +2766,44 @@ public struct FeatureLine: Equatable, Sendable, Codable {
 public typealias Handle = String
 
 /// Coarse health that every viewer may see. SRD 5.2.1: Bloodied means half Hit Points or fewer.
-public enum HealthBand: String, Equatable, Sendable, Codable, CaseIterable {
+public enum HealthBand: Hashable, Sendable, Codable {
     /// More than half Hit Points.
     case unhurt
     /// Half Hit Points or fewer, above 0.
     case bloodied
     /// At 0 Hit Points or dead.
     case down
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .unhurt: "unhurt"
+        case .bloodied: "bloodied"
+        case .down: "down"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "unhurt": self = .unhurt
+        case "bloodied": self = .bloodied
+        case "down": self = .down
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// Hit Point Dice of one size.
@@ -2331,28 +2825,28 @@ public struct HitDicePool: Equatable, Sendable, Codable {
 /// Messages from the table to the window.
 public enum HostMessage: Equatable, Sendable, Codable {
     /// The first message on every connection: which wire, which run, whose seat.
-    case hello(Hello)
+    case hello(HelloBody)
     /// One table event, numbered from 1 in the order the seat was shown it.
     case event(EventBody)
     /// The table waits on the human: one prompt, answered by an `intent` with this id.
-    case ask(Ask)
+    case ask(AskBody)
     /// Who the table waits on, or nothing named.
-    case busy(Busy)
+    case busy(BusyBody)
     /// The narration as it is written, or cleared.
-    case preview(Preview)
+    case preview(PreviewBody)
     /// Suggestions for the open ask: a call started, its rows, or none.
-    case suggest(Suggest)
+    case suggest(SuggestBody)
     /// The narration of the lines shown failed: show held lines as they are.
     case unnarrated
     /// The table is answering a command the human typed, or is done.
-    case answering(Answering)
+    case answering(AnsweringBody)
     /// A message the table would not take, and why; the open ask stays open.
-    case refused(Refused)
+    case refused(RefusedBody)
     /// A `type` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
     /// The first message on every connection: which wire, which run, whose seat.
-    public struct Hello: Equatable, Sendable, Codable {
+    public struct HelloBody: Equatable, Sendable, Codable {
         /// The human's character's handle.
         public let handle: String
         /// The wire's hash; a window built against another refuses the table.
@@ -2397,7 +2891,7 @@ public enum HostMessage: Equatable, Sendable, Codable {
     }
 
     /// The table waits on the human: one prompt, answered by an `intent` with this id.
-    public struct Ask: Equatable, Sendable, Codable {
+    public struct AskBody: Equatable, Sendable, Codable {
         /// The ask's id: `a1`, `a2`, … per table.
         public let id: String
         /// What is asked.
@@ -2410,7 +2904,7 @@ public enum HostMessage: Equatable, Sendable, Codable {
     }
 
     /// Who the table waits on, or nothing named.
-    public struct Busy: Equatable, Sendable, Codable {
+    public struct BusyBody: Equatable, Sendable, Codable {
         /// The line to show; absent clears it.
         public let on: String?
 
@@ -2420,7 +2914,7 @@ public enum HostMessage: Equatable, Sendable, Codable {
     }
 
     /// The narration as it is written, or cleared.
-    public struct Preview: Equatable, Sendable, Codable {
+    public struct PreviewBody: Equatable, Sendable, Codable {
         /// The text so far; absent clears it.
         public let text: String?
 
@@ -2430,7 +2924,7 @@ public enum HostMessage: Equatable, Sendable, Codable {
     }
 
     /// Suggestions for the open ask: a call started, its rows, or none.
-    public struct Suggest: Equatable, Sendable, Codable {
+    public struct SuggestBody: Equatable, Sendable, Codable {
         /// The rows, with `state: rows`.
         public let rows: [String]?
         /// Where the suggestions are.
@@ -2443,7 +2937,7 @@ public enum HostMessage: Equatable, Sendable, Codable {
     }
 
     /// The table is answering a command the human typed, or is done.
-    public struct Answering: Equatable, Sendable, Codable {
+    public struct AnsweringBody: Equatable, Sendable, Codable {
         /// `true` while it answers.
         public let on: Bool
 
@@ -2453,7 +2947,7 @@ public enum HostMessage: Equatable, Sendable, Codable {
     }
 
     /// A message the table would not take, and why; the open ask stays open.
-    public struct Refused: Equatable, Sendable, Codable {
+    public struct RefusedBody: Equatable, Sendable, Codable {
         /// Why, in plain words.
         public let why: String
 
@@ -2469,15 +2963,15 @@ public enum HostMessage: Equatable, Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .type)
         switch tag {
-        case "hello": self = .hello(try Hello(from: decoder))
+        case "hello": self = .hello(try HelloBody(from: decoder))
         case "event": self = .event(try EventBody(from: decoder))
-        case "ask": self = .ask(try Ask(from: decoder))
-        case "busy": self = .busy(try Busy(from: decoder))
-        case "preview": self = .preview(try Preview(from: decoder))
-        case "suggest": self = .suggest(try Suggest(from: decoder))
+        case "ask": self = .ask(try AskBody(from: decoder))
+        case "busy": self = .busy(try BusyBody(from: decoder))
+        case "preview": self = .preview(try PreviewBody(from: decoder))
+        case "suggest": self = .suggest(try SuggestBody(from: decoder))
         case "unnarrated": self = .unnarrated
-        case "answering": self = .answering(try Answering(from: decoder))
-        case "refused": self = .refused(try Refused(from: decoder))
+        case "answering": self = .answering(try AnsweringBody(from: decoder))
+        case "refused": self = .refused(try RefusedBody(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -2530,7 +3024,7 @@ public enum HumanPrompt: Equatable, Sendable, Codable {
     /// The foes offered a surrender: accept it (1), fight on (2), or say what you do (AGT-30).
     case surrender
     /// A road card waits for the human's word (AGT-87).
-    case card(Card)
+    case card(CardBody)
     /// A choice for the human's new level (AGT-80).
     case levelUp
     /// The Narrator says the party moves on or settles for the night, and the human drives the
@@ -2540,7 +3034,7 @@ public enum HumanPrompt: Equatable, Sendable, Codable {
     case unknown(String)
 
     /// A road card waits for the human's word (AGT-87).
-    public struct Card: Equatable, Sendable, Codable {
+    public struct CardBody: Equatable, Sendable, Codable {
         /// The prompt line in the run's language; it names Enter only when a choice is marked.
         public let line: String?
 
@@ -2562,7 +3056,7 @@ public enum HumanPrompt: Equatable, Sendable, Codable {
         case "answer": self = .answer
         case "pick": self = .pick
         case "surrender": self = .surrender
-        case "card": self = .card(try Card(from: decoder))
+        case "card": self = .card(try CardBody(from: decoder))
         case "level_up": self = .levelUp
         case "road": self = .road
         default: self = .unknown(tag)
@@ -2608,11 +3102,40 @@ public struct ItemLine: Equatable, Sendable, Codable {
 }
 
 /// The run's language.
-public enum Language: String, Equatable, Sendable, Codable, CaseIterable {
+public enum Language: Hashable, Sendable, Codable {
     /// English.
     case en
     /// Russian.
     case ru
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .en: "en"
+        case .ru: "ru"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "en": self = .en
+        case "ru": self = .ru
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// What one ledger entry moves.
@@ -2620,7 +3143,7 @@ public enum LedgerGoods: Equatable, Sendable, Codable {
     /// Coins, as their worth in copper pieces.
     case coins(CoinsBody)
     /// Some of one item.
-    case item(Item)
+    case item(ItemBody)
     /// A `kind` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
@@ -2635,7 +3158,7 @@ public enum LedgerGoods: Equatable, Sendable, Codable {
     }
 
     /// Some of one item.
-    public struct Item: Equatable, Sendable, Codable {
+    public struct ItemBody: Equatable, Sendable, Codable {
         /// The item's id, as on the sheet.
         public let item: String
         /// How many.
@@ -2655,7 +3178,7 @@ public enum LedgerGoods: Equatable, Sendable, Codable {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .kind)
         switch tag {
         case "coins": self = .coins(try CoinsBody(from: decoder))
-        case "item": self = .item(try Item(from: decoder))
+        case "item": self = .item(try ItemBody(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -2675,7 +3198,7 @@ public enum LedgerGoods: Equatable, Sendable, Codable {
 }
 
 /// Why something moved in the ledger. A closed set.
-public enum LedgerReason: String, Equatable, Sendable, Codable, CaseIterable {
+public enum LedgerReason: Hashable, Sendable, Codable {
     /// Handed over, bought or sold.
     case trade
     /// A Hired Blade's pay.
@@ -2690,6 +3213,45 @@ public enum LedgerReason: String, Equatable, Sendable, Codable, CaseIterable {
     case theft
     /// A reward.
     case reward
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .trade: "trade"
+        case .wage: "wage"
+        case .loot: "loot"
+        case .toll: "toll"
+        case .inn: "inn"
+        case .theft: "theft"
+        case .reward: "reward"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "trade": self = .trade
+        case "wage": self = .wage
+        case "loot": self = .loot
+        case "toll": self = .toll
+        case "inn": self = .inn
+        case "theft": self = .theft
+        case "reward": self = .reward
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// One journey leg, in `travel`'s result and the `traveled` event.
@@ -2722,7 +3284,7 @@ public struct LegView: Equatable, Sendable, Codable {
 }
 
 /// Life state of a creature.
-public enum LifeState: String, Equatable, Sendable, Codable, CaseIterable {
+public enum LifeState: Hashable, Sendable, Codable {
     /// Above 0 Hit Points.
     case conscious
     /// At 0 Hit Points, making death saving throws.
@@ -2731,24 +3293,115 @@ public enum LifeState: String, Equatable, Sendable, Codable, CaseIterable {
     case stable
     /// Dead.
     case dead
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .conscious: "conscious"
+        case .unconscious: "unconscious"
+        case .stable: "stable"
+        case .dead: "dead"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "conscious": self = .conscious
+        case "unconscious": self = .unconscious
+        case "stable": self = .stable
+        case "dead": self = .dead
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// Where the party spends a night.
-public enum Lodging: String, Equatable, Sendable, Codable, CaseIterable {
+public enum Lodging: Hashable, Sendable, Codable {
     /// The inn of the place the caravan is in: each party member pays the place's `inn_cp`
     /// for room and board.
     case inn
     /// A camp, in a place or on the road: each party member eats one day's rations from the
     /// caravan while they last.
     case camp
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .inn: "inn"
+        case .camp: "camp"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "inn": self = .inn
+        case "camp": self = .camp
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// Whether the session is out of combat or in initiative order.
-public enum Mode: String, Equatable, Sendable, Codable, CaseIterable {
+public enum Mode: Hashable, Sendable, Codable {
     /// Exploration and social play: no initiative, checks on request.
     case explore
     /// Initiative order: one actor at a time, reactions interrupt.
     case combat
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .explore: "explore"
+        case .combat: "combat"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "explore": self = .explore
+        case "combat": self = .combat
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// One modifier added to a roll.
@@ -2767,16 +3420,16 @@ public struct Modifier: Equatable, Sendable, Codable {
 /// Where a `move` goes.
 public enum MoveTarget: Equatable, Sendable, Codable {
     /// A named landmark the scene defines, e.g. `millwheel`.
-    case anchor(Anchor)
+    case anchor(AnchorBody)
     /// Within 5 feet of a creature.
-    case creature(Creature)
+    case creature(CreatureBody)
     /// An exact point.
-    case point(Point)
+    case point(PointBody)
     /// A `kind` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
     /// A named landmark the scene defines, e.g. `millwheel`.
-    public struct Anchor: Equatable, Sendable, Codable {
+    public struct AnchorBody: Equatable, Sendable, Codable {
         /// Anchor id from the scene.
         public let anchor: String
 
@@ -2786,7 +3439,7 @@ public enum MoveTarget: Equatable, Sendable, Codable {
     }
 
     /// Within 5 feet of a creature.
-    public struct Creature: Equatable, Sendable, Codable {
+    public struct CreatureBody: Equatable, Sendable, Codable {
         /// The creature to move next to.
         public let handle: Handle
 
@@ -2796,7 +3449,7 @@ public enum MoveTarget: Equatable, Sendable, Codable {
     }
 
     /// An exact point.
-    public struct Point: Equatable, Sendable, Codable {
+    public struct PointBody: Equatable, Sendable, Codable {
         /// The point, in feet.
         public let point: PointFt
 
@@ -2812,9 +3465,9 @@ public enum MoveTarget: Equatable, Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .kind)
         switch tag {
-        case "anchor": self = .anchor(try Anchor(from: decoder))
-        case "creature": self = .creature(try Creature(from: decoder))
-        case "point": self = .point(try Point(from: decoder))
+        case "anchor": self = .anchor(try AnchorBody(from: decoder))
+        case "creature": self = .creature(try CreatureBody(from: decoder))
+        case "point": self = .point(try PointBody(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -2917,35 +3570,93 @@ public struct OfferedCard: Equatable, Sendable, Codable {
 public typealias OptionId = String
 
 /// How fast the party travels (SRD 5.2.1, Travel Pace).
-public enum Pace: String, Equatable, Sendable, Codable, CaseIterable {
+public enum Pace: Hashable, Sendable, Codable {
     /// 2 miles an hour, 18 a day.
     case slow
     /// 3 miles an hour, 24 a day.
     case normal
     /// 4 miles an hour, 30 a day.
     case fast
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .slow: "slow"
+        case .normal: "normal"
+        case .fast: "fast"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "slow": self = .slow
+        case "normal": self = .normal
+        case "fast": self = .fast
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// The one command a window sends with no ask open.
-public enum PageCommand: String, Equatable, Sendable, Codable, CaseIterable {
+public enum PageCommand: Hashable, Sendable, Codable {
     /// Stop the table.
     case quit
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .quit: "quit"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "quit": self = .quit
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// Messages from the window to the table. Input: anything else is refused.
 public enum PageMessage: Equatable, Sendable, Codable {
     /// The answer to the open ask with this id.
-    case intent(Intent)
+    case intent(IntentBody)
     /// After a reload or a dropped socket: every event after `seq` again, with each ask and
     /// `unnarrated` in its place, then what stands now. `seq` 0 is the whole run.
-    case resume(Resume)
+    case resume(ResumeBody)
     /// A command with no ask open: the table stops between decisions.
-    case command(Command)
+    case command(CommandBody)
     /// A `type` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
     /// The answer to the open ask with this id.
-    public struct Intent: Equatable, Sendable, Codable {
+    public struct IntentBody: Equatable, Sendable, Codable {
         /// The open ask's id.
         public let id: String
         /// The human's answer.
@@ -2959,7 +3670,7 @@ public enum PageMessage: Equatable, Sendable, Codable {
 
     /// After a reload or a dropped socket: every event after `seq` again, with each ask and
     /// `unnarrated` in its place, then what stands now. `seq` 0 is the whole run.
-    public struct Resume: Equatable, Sendable, Codable {
+    public struct ResumeBody: Equatable, Sendable, Codable {
         /// The last event the window has.
         public let seq: Int
 
@@ -2969,7 +3680,7 @@ public enum PageMessage: Equatable, Sendable, Codable {
     }
 
     /// A command with no ask open: the table stops between decisions.
-    public struct Command: Equatable, Sendable, Codable {
+    public struct CommandBody: Equatable, Sendable, Codable {
         /// Only `quit`.
         public let name: PageCommand
 
@@ -2985,9 +3696,9 @@ public enum PageMessage: Equatable, Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .type)
         switch tag {
-        case "intent": self = .intent(try Intent(from: decoder))
-        case "resume": self = .resume(try Resume(from: decoder))
-        case "command": self = .command(try Command(from: decoder))
+        case "intent": self = .intent(try IntentBody(from: decoder))
+        case "resume": self = .resume(try ResumeBody(from: decoder))
+        case "command": self = .command(try CommandBody(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -3047,7 +3758,7 @@ public struct Person: Equatable, Sendable, Codable {
 }
 
 /// Where a person stands for the viewer.
-public enum PersonState: String, Equatable, Sendable, Codable, CaseIterable {
+public enum PersonState: Hashable, Sendable, Codable {
     /// In the scene.
     case here
     /// Met, and elsewhere.
@@ -3060,25 +3771,62 @@ public enum PersonState: String, Equatable, Sendable, Codable, CaseIterable {
     case unconscious
     /// Dead.
     case dead
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .here: "here"
+        case .elsewhere: "elsewhere"
+        case .companion: "companion"
+        case .heard: "heard"
+        case .unconscious: "unconscious"
+        case .dead: "dead"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "here": self = .here
+        case "elsewhere": self = .elsewhere
+        case "companion": self = .companion
+        case "heard": self = .heard
+        case "unconscious": self = .unconscious
+        case "dead": self = .dead
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// What the human sends at an open ask (`PlayerIntent`, `game/src/table/types.ts`).
 public enum PlayerIntent: Equatable, Sendable, Codable {
     /// Words the human wrote: 1 to 2000 characters.
-    case text(Text)
+    case text(TextBody)
     /// An option of the list shown, numbered from 1.
-    case option(Option)
+    case option(OptionBody)
     /// Back out of the open choice.
     case back
     /// Take or let pass the reaction offered.
-    case reaction(Reaction)
+    case reaction(ReactionBody)
     /// A command at the ask.
-    case command(Command)
+    case command(CommandBody)
     /// A `kind` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
     /// Words the human wrote: 1 to 2000 characters.
-    public struct Text: Equatable, Sendable, Codable {
+    public struct TextBody: Equatable, Sendable, Codable {
         /// The suggestion it started from, when it did.
         public let suggestion: SuggestionUsed?
         /// What the human wrote.
@@ -3091,7 +3839,7 @@ public enum PlayerIntent: Equatable, Sendable, Codable {
     }
 
     /// An option of the list shown, numbered from 1.
-    public struct Option: Equatable, Sendable, Codable {
+    public struct OptionBody: Equatable, Sendable, Codable {
         /// The option's number.
         public let number: Int
 
@@ -3101,7 +3849,7 @@ public enum PlayerIntent: Equatable, Sendable, Codable {
     }
 
     /// Take or let pass the reaction offered.
-    public struct Reaction: Equatable, Sendable, Codable {
+    public struct ReactionBody: Equatable, Sendable, Codable {
         /// `true` takes it.
         public let take: Bool
 
@@ -3111,7 +3859,7 @@ public enum PlayerIntent: Equatable, Sendable, Codable {
     }
 
     /// A command at the ask.
-    public struct Command: Equatable, Sendable, Codable {
+    public struct CommandBody: Equatable, Sendable, Codable {
         /// Which one.
         public let name: SeatCommand
 
@@ -3127,11 +3875,11 @@ public enum PlayerIntent: Equatable, Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .kind)
         switch tag {
-        case "text": self = .text(try Text(from: decoder))
-        case "option": self = .option(try Option(from: decoder))
+        case "text": self = .text(try TextBody(from: decoder))
+        case "option": self = .option(try OptionBody(from: decoder))
         case "back": self = .back
-        case "reaction": self = .reaction(try Reaction(from: decoder))
-        case "command": self = .command(try Command(from: decoder))
+        case "reaction": self = .reaction(try ReactionBody(from: decoder))
+        case "command": self = .command(try CommandBody(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -3180,13 +3928,44 @@ public struct PointFt: Equatable, Sendable, Codable {
 }
 
 /// Proficiency in a skill.
-public enum ProficiencyLevel: String, Equatable, Sendable, Codable, CaseIterable {
+public enum ProficiencyLevel: Hashable, Sendable, Codable {
     /// Not proficient.
     case none
     /// Proficient: adds the Proficiency Bonus.
     case proficient
     /// Expertise: adds twice the Proficiency Bonus.
     case expertise
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .none: "none"
+        case .proficient: "proficient"
+        case .expertise: "expertise"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "none": self = .none
+        case "proficient": self = .proficient
+        case "expertise": self = .expertise
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// What a creature's purse holds.
@@ -3230,15 +4009,48 @@ public struct ReachView: Equatable, Sendable, Codable {
 }
 
 /// When a resource recharges.
-public enum Recharge: String, Equatable, Sendable, Codable, CaseIterable {
+public enum Recharge: Hashable, Sendable, Codable {
     /// At the start of each turn.
     case turn
     /// On a Short or Long Rest.
-    case shortRest = "short_rest"
+    case shortRest
     /// On a Long Rest.
-    case longRest = "long_rest"
+    case longRest
     /// Never on its own.
     case never
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .turn: "turn"
+        case .shortRest: "short_rest"
+        case .longRest: "long_rest"
+        case .never: "never"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "turn": self = .turn
+        case "short_rest": self = .shortRest
+        case "long_rest": self = .longRest
+        case "never": self = .never
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// A limited-use feature.
@@ -3277,11 +4089,40 @@ public struct ResourcePool: Equatable, Sendable, Codable {
 }
 
 /// Which rest.
-public enum RestKind: String, Equatable, Sendable, Codable, CaseIterable {
+public enum RestKind: Hashable, Sendable, Codable {
     /// A Short Rest.
     case short
     /// A Long Rest.
     case long
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .short: "short"
+        case .long: "long"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "short": self = .short
+        case "long": self = .long
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// A road between two discovered places, as a player sees it.
@@ -3331,15 +4172,15 @@ public struct RoadKnown: Equatable, Sendable, Codable {
 public typealias RollId = String
 
 /// What kind of roll.
-public enum RollKind: String, Equatable, Sendable, Codable, CaseIterable {
+public enum RollKind: Hashable, Sendable, Codable {
     /// An attack roll.
     case attack
     /// A saving throw.
-    case savingThrow = "saving_throw"
+    case savingThrow
     /// An ability check without a skill.
-    case abilityCheck = "ability_check"
+    case abilityCheck
     /// An ability check with a skill.
-    case skillCheck = "skill_check"
+    case skillCheck
     /// Initiative.
     case initiative
     /// Damage.
@@ -3347,17 +4188,60 @@ public enum RollKind: String, Equatable, Sendable, Codable, CaseIterable {
     /// Healing.
     case healing
     /// A death saving throw.
-    case deathSave = "death_save"
+    case deathSave
     /// A roll on a world table, such as a road card draw. Its roller is `world`.
     case table
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .attack: "attack"
+        case .savingThrow: "saving_throw"
+        case .abilityCheck: "ability_check"
+        case .skillCheck: "skill_check"
+        case .initiative: "initiative"
+        case .damage: "damage"
+        case .healing: "healing"
+        case .deathSave: "death_save"
+        case .table: "table"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "attack": self = .attack
+        case "saving_throw": self = .savingThrow
+        case "ability_check": self = .abilityCheck
+        case "skill_check": self = .skillCheck
+        case "initiative": self = .initiative
+        case "damage": self = .damage
+        case "healing": self = .healing
+        case "death_save": self = .deathSave
+        case "table": self = .table
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// A roll's result.
-public enum RollOutcome: String, Equatable, Sendable, Codable, CaseIterable {
+public enum RollOutcome: Hashable, Sendable, Codable {
     /// An attack hit.
     case hit
     /// An attack hit with a natural 20.
-    case criticalHit = "critical_hit"
+    case criticalHit
     /// An attack missed.
     case miss
     /// A check or save succeeded.
@@ -3366,6 +4250,43 @@ public enum RollOutcome: String, Equatable, Sendable, Codable, CaseIterable {
     case failure
     /// A roll with nothing to compare, such as damage or initiative.
     case value
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .hit: "hit"
+        case .criticalHit: "critical_hit"
+        case .miss: "miss"
+        case .success: "success"
+        case .failure: "failure"
+        case .value: "value"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "hit": self = .hit
+        case "critical_hit": self = .criticalHit
+        case "miss": self = .miss
+        case "success": self = .success
+        case "failure": self = .failure
+        case "value": self = .value
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// A roll, in one of two views, tagged by `view`. `full` goes to the DM only. Every player, the
@@ -3373,14 +4294,14 @@ public enum RollOutcome: String, Equatable, Sendable, Codable, CaseIterable {
 /// a player reads their own modifiers from their sheet.
 public enum RollView: Equatable, Sendable, Codable {
     /// Everything the engine knows about the roll. The audit runs on this view.
-    case full(Full)
+    case full(FullBody)
     /// What another player sees: the dice, the total and the result.
-    case player(Player)
+    case player(PlayerBody)
     /// A `view` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
     /// Everything the engine knows about the roll. The audit runs on this view.
-    public struct Full: Equatable, Sendable, Codable {
+    public struct FullBody: Equatable, Sendable, Codable {
         /// Advantage state of the d20.
         public let advantage: AdvantageState
         /// The rules reasons behind `advantage`, as the engine tracked them, e.g. a condition or
@@ -3445,7 +4366,7 @@ public enum RollView: Equatable, Sendable, Codable {
     }
 
     /// What another player sees: the dice, the total and the result.
-    public struct Player: Equatable, Sendable, Codable {
+    public struct PlayerBody: Equatable, Sendable, Codable {
         /// Advantage state of the d20.
         public let advantage: AdvantageState
         /// The dice.
@@ -3485,8 +4406,8 @@ public enum RollView: Equatable, Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .view)
         switch tag {
-        case "full": self = .full(try Full(from: decoder))
-        case "player": self = .player(try Player(from: decoder))
+        case "full": self = .full(try FullBody(from: decoder))
+        case "player": self = .player(try PlayerBody(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -3631,7 +4552,7 @@ public struct SeatCardWho: Equatable, Sendable, Codable {
 }
 
 /// The commands a human may give at an ask.
-public enum SeatCommand: String, Equatable, Sendable, Codable, CaseIterable {
+public enum SeatCommand: Hashable, Sendable, Codable {
     /// The character's sheet.
     case sheet
     /// Where everyone is.
@@ -3648,6 +4569,47 @@ public enum SeatCommand: String, Equatable, Sendable, Codable, CaseIterable {
     case suggest
     /// Stop the table.
     case quit
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .sheet: "sheet"
+        case .where: "where"
+        case .map: "map"
+        case .options: "options"
+        case .log: "log"
+        case .usage: "usage"
+        case .suggest: "suggest"
+        case .quit: "quit"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "sheet": self = .sheet
+        case "where": self = .where
+        case "map": self = .map
+        case "options": self = .options
+        case "log": self = .log
+        case "usage": self = .usage
+        case "suggest": self = .suggest
+        case "quit": self = .quit
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// The escort contract's terms with the names the seat shows.
@@ -3714,33 +4676,62 @@ public struct SeatMap: Equatable, Sendable, Codable {
     /// The company's pieces this seat sees for the first time this session.
     public let fresh: [String]
     /// The sheet with the party's mark; the area sheet when the mark is on both or on neither.
-    public let open: SeatMapSheetId
+    public let `open`: SeatMapSheetId
     /// Where the pieces lie, before `/<theme>/<id>.webp`: `map/<world>/pieces/<lang>`.
     public let piecesArt: String
     /// The sheets.
     public let sheets: [SeatMapSheet]
 
-    public init(fresh: [String], open: SeatMapSheetId, piecesArt: String, sheets: [SeatMapSheet]) {
+    public init(fresh: [String], `open`: SeatMapSheetId, piecesArt: String, sheets: [SeatMapSheet]) {
         self.fresh = fresh
-        self.open = open
+        self.open = `open`
         self.piecesArt = piecesArt
         self.sheets = sheets
     }
 
     private enum CodingKeys: String, CodingKey {
         case fresh
-        case open
+        case `open`
         case piecesArt = "pieces_art"
         case sheets
     }
 }
 
 /// Whose hand wrote a map piece.
-public enum SeatMapHand: String, Equatable, Sendable, Codable, CaseIterable {
+public enum SeatMapHand: Hashable, Sendable, Codable {
     /// The Dead Man's pencil.
     case stranger
     /// The company's ink.
     case company
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .stranger: "stranger"
+        case .company: "company"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "stranger": self = .stranger
+        case "company": self = .company
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// One piece of the party's map.
@@ -3772,7 +4763,7 @@ public struct SeatMapPiece: Equatable, Sendable, Codable {
 }
 
 /// What a map piece is.
-public enum SeatMapPieceKind: String, Equatable, Sendable, Codable, CaseIterable {
+public enum SeatMapPieceKind: Hashable, Sendable, Codable {
     /// A road.
     case road
     /// A sign.
@@ -3789,6 +4780,47 @@ public enum SeatMapPieceKind: String, Equatable, Sendable, Codable, CaseIterable
     case caption
     /// A strike through a note.
     case strike
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .road: "road"
+        case .sign: "sign"
+        case .name: "name"
+        case .leader: "leader"
+        case .drawing: "drawing"
+        case .line: "line"
+        case .caption: "caption"
+        case .strike: "strike"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "road": self = .road
+        case "sign": self = .sign
+        case "name": self = .name
+        case "leader": self = .leader
+        case "drawing": self = .drawing
+        case "line": self = .line
+        case "caption": self = .caption
+        case "strike": self = .strike
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// One sheet of the party's map.
@@ -3817,11 +4849,40 @@ public struct SeatMapSheet: Equatable, Sendable, Codable {
 }
 
 /// Which sheet of the party's map.
-public enum SeatMapSheetId: String, Equatable, Sendable, Codable, CaseIterable {
+public enum SeatMapSheetId: Hashable, Sendable, Codable {
     /// The area around the party.
     case area
     /// The whole region.
     case region
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .area: "area"
+        case .region: "region"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "area": self = .area
+        case "region": self = .region
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// A place's picture.
@@ -4200,13 +5261,44 @@ public struct SheetConcentration: Equatable, Sendable, Codable {
 }
 
 /// Which side of a fight a creature is on, as seen by the party.
-public enum Side: String, Equatable, Sendable, Codable, CaseIterable {
+public enum Side: Hashable, Sendable, Codable {
     /// The player characters and their allies.
     case party
     /// Enemies of the party.
     case hostile
     /// Neither.
     case neutral
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .party: "party"
+        case .hostile: "hostile"
+        case .neutral: "neutral"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "party": self = .party
+        case "hostile": self = .hostile
+        case "neutral": self = .neutral
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// What the human's character perceives now (AGT-36), for the situation panel.
@@ -4360,11 +5452,40 @@ public struct SituationMe: Equatable, Sendable, Codable {
 }
 
 /// Explore or a fight.
-public enum SituationMode: String, Equatable, Sendable, Codable, CaseIterable {
+public enum SituationMode: Hashable, Sendable, Codable {
     /// Out of a fight.
     case explore
     /// In a fight.
     case combat
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .explore: "explore"
+        case .combat: "combat"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "explore": self = .explore
+        case "combat": self = .combat
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// The day and where the caravan is, for the situation panel.
@@ -4387,11 +5508,11 @@ public struct SituationRoad: Equatable, Sendable, Codable {
 }
 
 /// The eighteen skills.
-public enum Skill: String, Equatable, Sendable, Codable, CaseIterable {
+public enum Skill: Hashable, Sendable, Codable {
     /// Dexterity.
     case acrobatics
     /// Wisdom.
-    case animalHandling = "animal_handling"
+    case animalHandling
     /// Intelligence.
     case arcana
     /// Strength.
@@ -4419,11 +5540,72 @@ public enum Skill: String, Equatable, Sendable, Codable, CaseIterable {
     /// Intelligence.
     case religion
     /// Dexterity.
-    case sleightOfHand = "sleight_of_hand"
+    case sleightOfHand
     /// Dexterity.
     case stealth
     /// Wisdom.
     case survival
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .acrobatics: "acrobatics"
+        case .animalHandling: "animal_handling"
+        case .arcana: "arcana"
+        case .athletics: "athletics"
+        case .deception: "deception"
+        case .history: "history"
+        case .insight: "insight"
+        case .intimidation: "intimidation"
+        case .investigation: "investigation"
+        case .medicine: "medicine"
+        case .nature: "nature"
+        case .perception: "perception"
+        case .performance: "performance"
+        case .persuasion: "persuasion"
+        case .religion: "religion"
+        case .sleightOfHand: "sleight_of_hand"
+        case .stealth: "stealth"
+        case .survival: "survival"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "acrobatics": self = .acrobatics
+        case "animal_handling": self = .animalHandling
+        case "arcana": self = .arcana
+        case "athletics": self = .athletics
+        case "deception": self = .deception
+        case "history": self = .history
+        case "insight": self = .insight
+        case "intimidation": self = .intimidation
+        case "investigation": self = .investigation
+        case "medicine": self = .medicine
+        case "nature": self = .nature
+        case "perception": self = .perception
+        case "performance": self = .performance
+        case "persuasion": self = .persuasion
+        case "religion": self = .religion
+        case "sleight_of_hand": self = .sleightOfHand
+        case "stealth": self = .stealth
+        case "survival": self = .survival
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// One skill on a sheet.
@@ -4509,13 +5691,44 @@ public struct SpellcastingLine: Equatable, Sendable, Codable {
 }
 
 /// Where the suggestions for the open ask are.
-public enum SuggestState: String, Equatable, Sendable, Codable, CaseIterable {
+public enum SuggestState: Hashable, Sendable, Codable {
     /// A call for suggestions started.
     case waiting
     /// The rows are here.
     case rows
     /// There are none.
     case none
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .waiting: "waiting"
+        case .rows: "rows"
+        case .none: "none"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "waiting": self = .waiting
+        case "rows": self = .rows
+        case "none": self = .none
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// The suggestion a written intent started from.
@@ -4534,34 +5747,34 @@ public struct SuggestionUsed: Equatable, Sendable, Codable {
 /// One thing the table shows the human's seat, tagged by `kind`.
 public enum TableEvent: Equatable, Sendable, Codable {
     /// A line of the Narrator's narration (guarded) or a character's spoken line.
-    case narration(Narration)
+    case narration(NarrationBody)
     /// What a character says aloud.
-    case speech(Speech)
+    case speech(SpeechBody)
     /// What a character sets out to do out of a fight, as its player declared it.
-    case intent(Intent)
+    case intent(IntentBody)
     /// An engine event's own text, rendered for the human's viewer, with its roll id if any.
-    case engine(Engine)
+    case engine(EngineBody)
     /// Numbered decisions the human can pick by number, or a follow-up pick inside one.
-    case options(Options)
+    case options(OptionsBody)
     /// A reaction the human may take: yes or no.
-    case reaction(Reaction)
+    case reaction(ReactionBody)
     /// A question the Narrator asks the human (guarded).
-    case question(Question)
+    case question(QuestionBody)
     /// The answer to a command (`/sheet`, `/where`, `/log`), already formatted.
-    case info(Info)
+    case info(InfoBody)
     /// What the human's character perceives now, made from the human's own state.
     case situation(SituationBody)
     /// Whose turn it is, the round, the scene.
-    case status(Status)
+    case status(StatusBody)
     /// The run ended or stopped.
-    case end(End)
+    case end(EndBody)
     /// What the human sent, as the seat echoes it (AGT-140).
-    case said(Said)
+    case said(SaidBody)
     /// A `kind` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
     /// A line of the Narrator's narration (guarded) or a character's spoken line.
-    public struct Narration: Equatable, Sendable, Codable {
+    public struct NarrationBody: Equatable, Sendable, Codable {
         /// The roll ids the line tells (AGT-140).
         public let rolls: [String]?
         /// Who speaks: `dm` for the Narrator, else a character's handle.
@@ -4580,7 +5793,7 @@ public enum TableEvent: Equatable, Sendable, Codable {
     }
 
     /// What a character says aloud.
-    public struct Speech: Equatable, Sendable, Codable {
+    public struct SpeechBody: Equatable, Sendable, Codable {
         /// The character who speaks.
         public let speaker: Handle
         /// The words.
@@ -4596,7 +5809,7 @@ public enum TableEvent: Equatable, Sendable, Codable {
     }
 
     /// What a character sets out to do out of a fight, as its player declared it.
-    public struct Intent: Equatable, Sendable, Codable {
+    public struct IntentBody: Equatable, Sendable, Codable {
         /// The character.
         public let speaker: Handle
         /// What it sets out to do.
@@ -4609,7 +5822,7 @@ public enum TableEvent: Equatable, Sendable, Codable {
     }
 
     /// An engine event's own text, rendered for the human's viewer, with its roll id if any.
-    public struct Engine: Equatable, Sendable, Codable {
+    public struct EngineBody: Equatable, Sendable, Codable {
         /// The engine event itself, projected for the human's viewer (a roll in its player view).
         public let event: Event?
         /// The seat's name for each creature the event names, by handle.
@@ -4635,7 +5848,7 @@ public enum TableEvent: Equatable, Sendable, Codable {
     }
 
     /// Numbered decisions the human can pick by number, or a follow-up pick inside one.
-    public struct Options: Equatable, Sendable, Codable {
+    public struct OptionsBody: Equatable, Sendable, Codable {
         /// What is left of the human's combat turn.
         public let budget: TurnBudget?
         /// A road card's list: the card as the human's world view has it (AGT-140).
@@ -4666,7 +5879,7 @@ public enum TableEvent: Equatable, Sendable, Codable {
     }
 
     /// A reaction the human may take: yes or no.
-    public struct Reaction: Equatable, Sendable, Codable {
+    public struct ReactionBody: Equatable, Sendable, Codable {
         /// The answers' lines.
         public let options: [String]
         /// What triggers it, in one line.
@@ -4679,7 +5892,7 @@ public enum TableEvent: Equatable, Sendable, Codable {
     }
 
     /// A question the Narrator asks the human (guarded).
-    public struct Question: Equatable, Sendable, Codable {
+    public struct QuestionBody: Equatable, Sendable, Codable {
         /// The question.
         public let text: String
 
@@ -4689,7 +5902,7 @@ public enum TableEvent: Equatable, Sendable, Codable {
     }
 
     /// The answer to a command (`/sheet`, `/where`, `/log`), already formatted.
-    public struct Info: Equatable, Sendable, Codable {
+    public struct InfoBody: Equatable, Sendable, Codable {
         /// A road card's words: the card as the human's world view has it (AGT-140).
         public let card: SeatCard?
         /// `/sheet`: the human's own sheet as data (AGT-140).
@@ -4743,7 +5956,7 @@ public enum TableEvent: Equatable, Sendable, Codable {
     }
 
     /// Whose turn it is, the round, the scene.
-    public struct Status: Equatable, Sendable, Codable {
+    public struct StatusBody: Equatable, Sendable, Codable {
         /// The line.
         public let text: String
 
@@ -4753,7 +5966,7 @@ public enum TableEvent: Equatable, Sendable, Codable {
     }
 
     /// The run ended or stopped.
-    public struct End: Equatable, Sendable, Codable {
+    public struct EndBody: Equatable, Sendable, Codable {
         /// Why, in a line.
         public let text: String
 
@@ -4763,7 +5976,7 @@ public enum TableEvent: Equatable, Sendable, Codable {
     }
 
     /// What the human sent, as the seat echoes it (AGT-140).
-    public struct Said: Equatable, Sendable, Codable {
+    public struct SaidBody: Equatable, Sendable, Codable {
         /// The intent sent.
         public let intent: PlayerIntent
         /// How it reads.
@@ -4782,18 +5995,18 @@ public enum TableEvent: Equatable, Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .kind)
         switch tag {
-        case "narration": self = .narration(try Narration(from: decoder))
-        case "speech": self = .speech(try Speech(from: decoder))
-        case "intent": self = .intent(try Intent(from: decoder))
-        case "engine": self = .engine(try Engine(from: decoder))
-        case "options": self = .options(try Options(from: decoder))
-        case "reaction": self = .reaction(try Reaction(from: decoder))
-        case "question": self = .question(try Question(from: decoder))
-        case "info": self = .info(try Info(from: decoder))
+        case "narration": self = .narration(try NarrationBody(from: decoder))
+        case "speech": self = .speech(try SpeechBody(from: decoder))
+        case "intent": self = .intent(try IntentBody(from: decoder))
+        case "engine": self = .engine(try EngineBody(from: decoder))
+        case "options": self = .options(try OptionsBody(from: decoder))
+        case "reaction": self = .reaction(try ReactionBody(from: decoder))
+        case "question": self = .question(try QuestionBody(from: decoder))
+        case "info": self = .info(try InfoBody(from: decoder))
         case "situation": self = .situation(try SituationBody(from: decoder))
-        case "status": self = .status(try Status(from: decoder))
-        case "end": self = .end(try End(from: decoder))
-        case "said": self = .said(try Said(from: decoder))
+        case "status": self = .status(try StatusBody(from: decoder))
+        case "end": self = .end(try EndBody(from: decoder))
+        case "said": self = .said(try SaidBody(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -4847,14 +6060,14 @@ public enum TableMessage: Equatable, Sendable, Codable {
     /// The `hello` was good: the device is the table's relay now.
     case welcome
     /// POST this body as it is to `/v1/responses`, adding only `Authorization`.
-    case call(Call)
+    case call(CallBody)
     /// Abort that call; nothing more is sent for it.
-    case cancel(Cancel)
+    case cancel(CancelBody)
     /// A `type` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
     /// POST this body as it is to `/v1/responses`, adding only `Authorization`.
-    public struct Call: Equatable, Sendable, Codable {
+    public struct CallBody: Equatable, Sendable, Codable {
         /// The request body.
         public let body: [String: JSONValue]
         /// The call's id.
@@ -4867,7 +6080,7 @@ public enum TableMessage: Equatable, Sendable, Codable {
     }
 
     /// Abort that call; nothing more is sent for it.
-    public struct Cancel: Equatable, Sendable, Codable {
+    public struct CancelBody: Equatable, Sendable, Codable {
         /// The call's id.
         public let id: String
 
@@ -4884,8 +6097,8 @@ public enum TableMessage: Equatable, Sendable, Codable {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .type)
         switch tag {
         case "welcome": self = .welcome
-        case "call": self = .call(try Call(from: decoder))
-        case "cancel": self = .cancel(try Cancel(from: decoder))
+        case "call": self = .call(try CallBody(from: decoder))
+        case "cancel": self = .cancel(try CancelBody(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -4907,7 +6120,7 @@ public enum TableMessage: Equatable, Sendable, Codable {
 
 /// The predominant terrain of a road (SRD 5.2.1, Travel Terrain). It sets the road's maximum
 /// pace.
-public enum Terrain: String, Equatable, Sendable, Codable, CaseIterable {
+public enum Terrain: Hashable, Sendable, Codable {
     /// Normal at most (Fast needs skis, which the world does not model).
     case arctic
     /// Normal at most.
@@ -4928,6 +6141,51 @@ public enum Terrain: String, Equatable, Sendable, Codable, CaseIterable {
     case underdark
     /// Normal at most.
     case urban
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .arctic: "arctic"
+        case .coastal: "coastal"
+        case .desert: "desert"
+        case .forest: "forest"
+        case .grassland: "grassland"
+        case .hill: "hill"
+        case .mountain: "mountain"
+        case .swamp: "swamp"
+        case .underdark: "underdark"
+        case .urban: "urban"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "arctic": self = .arctic
+        case "coastal": self = .coastal
+        case "desert": self = .desert
+        case "forest": self = .forest
+        case "grassland": self = .grassland
+        case "hill": self = .hill
+        case "mountain": self = .mountain
+        case "swamp": self = .swamp
+        case "underdark": self = .underdark
+        case "urban": self = .urban
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// One leg of the escort's trip (API-49).
@@ -5011,12 +6269,12 @@ public enum Visibility: Equatable, Sendable, Codable {
     /// The DM only.
     case dm
     /// The DM and the player of one creature.
-    case owner(Owner)
+    case owner(OwnerBody)
     /// A `scope` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
     /// The DM and the player of one creature.
-    public struct Owner: Equatable, Sendable, Codable {
+    public struct OwnerBody: Equatable, Sendable, Codable {
         /// The creature whose player may see it.
         public let handle: Handle
 
@@ -5034,7 +6292,7 @@ public enum Visibility: Equatable, Sendable, Codable {
         switch tag {
         case "public": self = .`public`
         case "dm": self = .dm
-        case "owner": self = .owner(try Owner(from: decoder))
+        case "owner": self = .owner(try OwnerBody(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -5053,9 +6311,9 @@ public enum Visibility: Equatable, Sendable, Codable {
 }
 
 /// A part of the day, four hours long; the night is two of them.
-public enum Watch: String, Equatable, Sendable, Codable, CaseIterable {
+public enum Watch: Hashable, Sendable, Codable {
     /// Midnight to 4:00.
-    case smallHours = "small_hours"
+    case smallHours
     /// 4:00 to 8:00.
     case dawn
     /// 8:00 to noon.
@@ -5066,19 +6324,56 @@ public enum Watch: String, Equatable, Sendable, Codable, CaseIterable {
     case evening
     /// 20:00 to midnight.
     case night
+    /// A value this build does not know: kept as sent, never made here.
+    case unknown(String)
+
+    /// The value as the wire spells it.
+    public var rawValue: String {
+        switch self {
+        case .smallHours: "small_hours"
+        case .dawn: "dawn"
+        case .morning: "morning"
+        case .afternoon: "afternoon"
+        case .evening: "evening"
+        case .night: "night"
+        case .unknown(let raw): raw
+        }
+    }
+
+    /// The value from its wire spelling.
+    public init(rawValue: String) {
+        switch rawValue {
+        case "small_hours": self = .smallHours
+        case "dawn": self = .dawn
+        case "morning": self = .morning
+        case "afternoon": self = .afternoon
+        case "evening": self = .evening
+        case "night": self = .night
+        default: self = .unknown(rawValue)
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }
 
 /// Where the caravan is, tagged by `kind`.
 public enum WorldPosition: Equatable, Sendable, Codable {
     /// In a place.
-    case at(At)
+    case at(AtBody)
     /// Part way along a road, stopped for the day or on the move.
-    case onRoad(OnRoad)
+    case onRoad(OnRoadBody)
     /// A `kind` this build does not know: skipped by a reader, never sent.
     case unknown(String)
 
     /// In a place.
-    public struct At: Equatable, Sendable, Codable {
+    public struct AtBody: Equatable, Sendable, Codable {
         /// The place id.
         public let place: String
 
@@ -5088,7 +6383,7 @@ public enum WorldPosition: Equatable, Sendable, Codable {
     }
 
     /// Part way along a road, stopped for the day or on the move.
-    public struct OnRoad: Equatable, Sendable, Codable {
+    public struct OnRoadBody: Equatable, Sendable, Codable {
         /// The place the caravan set out from on this road; always a discovered place.
         public let cameFrom: String
         /// Miles still to go to the road's other end.
@@ -5116,8 +6411,8 @@ public enum WorldPosition: Equatable, Sendable, Codable {
     public init(from decoder: Decoder) throws {
         let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .kind)
         switch tag {
-        case "at": self = .at(try At(from: decoder))
-        case "on_road": self = .onRoad(try OnRoad(from: decoder))
+        case "at": self = .at(try AtBody(from: decoder))
+        case "on_road": self = .onRoad(try OnRoadBody(from: decoder))
         default: self = .unknown(tag)
         }
     }

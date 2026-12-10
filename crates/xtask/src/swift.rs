@@ -4,13 +4,15 @@
 //! It knows only the shapes the crate's schema uses, and fails on any other, so a new shape is a
 //! change here, not a silently wrong type:
 //! - a string newtype (`Handle`) → `typealias`;
-//! - a unit enum (`oneOf` of string `const`s) → a `String` raw-value enum;
+//! - a unit enum (`oneOf` of string `const`s) → an `enum` with `rawValue` and `unknown(String)` for
+//!   a value this build does not know (CLAUDE.md Rule 2);
 //! - a struct → a `struct` with a public memberwise `init`; an optional or nullable field is `T?`,
 //!   left out when `nil`;
 //! - a tagged enum (`oneOf` of objects, each with one string `const` property, the tag) → an `enum`
 //!   with one case per tag carrying its fields as a nested struct, and `unknown(String)` for a tag
-//!   this build does not know (CLAUDE.md Rule 2); a variant with no fields has no payload. A nested
-//!   struct whose name is also a top-level type's gets `Body` after its name;
+//!   this build does not know (CLAUDE.md Rule 2); a variant with no fields has no payload. A
+//!   payload struct is named after its tag with `Body` (`PlayerIntent.TextBody`), so it never hides
+//!   a top-level type or a framework's (`Text`);
 //! - a struct that flattens a tagged enum (`Event`: `properties` and `oneOf` together) → a struct
 //!   with its own fields and `kind: <Name>Kind`, the enum read from the same object.
 //!
@@ -31,20 +33,27 @@ const ROOTS: [&str; 4] = [
 ];
 
 const KEYWORDS: &[&str] = &[
+    "Any",
+    "Self",
+    "Type",
+    "_",
     "as",
     "associatedtype",
     "break",
     "case",
+    "catch",
     "class",
     "continue",
     "default",
     "defer",
+    "deinit",
     "do",
     "else",
     "enum",
     "extension",
     "fallthrough",
     "false",
+    "fileprivate",
     "for",
     "func",
     "guard",
@@ -57,11 +66,14 @@ const KEYWORDS: &[&str] = &[
     "is",
     "let",
     "nil",
+    "open",
     "operator",
+    "precedencegroup",
     "private",
     "protocol",
     "public",
     "repeat",
+    "rethrows",
     "return",
     "self",
     "static",
@@ -70,6 +82,7 @@ const KEYWORDS: &[&str] = &[
     "super",
     "switch",
     "throw",
+    "throws",
     "true",
     "try",
     "typealias",
@@ -87,10 +100,7 @@ pub fn emit(bundle: &Value, header: &[&str]) -> Result<String, String> {
     for root in ROOTS {
         reach(defs, root, &mut reached)?;
     }
-    let emitter = Emitter {
-        defs,
-        top: reached.clone(),
-    };
+    let emitter = Emitter { defs };
     let mut out = String::new();
     for line in header {
         writeln!(out, "// {line}").unwrap();
@@ -134,8 +144,6 @@ fn collect_refs(value: &Value, out: &mut Vec<String>) {
 
 struct Emitter<'a> {
     defs: &'a Map<String, Value>,
-    /// Every top-level type emitted, so a nested struct never hides one.
-    top: BTreeSet<String>,
 }
 
 /// One field of a struct.
@@ -159,8 +167,18 @@ impl Emitter<'_> {
             (Some(Value::Array(variants)), Some(_), Some("object")) => {
                 self.flattened(out, name, def, variants)
             }
-            (None, _, Some("object")) => self.structure(out, name, def, None, ""),
-            (None, None, Some("string")) => {
+            (None, _, Some("object"))
+                if def
+                    .get("additionalProperties")
+                    .is_none_or(|a| a == &Value::Bool(false)) =>
+            {
+                self.structure(out, name, def, None, "")
+            }
+            (None, None, Some("string"))
+                if def
+                    .as_object()
+                    .is_some_and(|m| m.keys().all(|k| k == "type" || k == "description")) =>
+            {
                 writeln!(out, "public typealias {name} = String").unwrap();
                 Ok(())
             }
@@ -169,24 +187,46 @@ impl Emitter<'_> {
     }
 
     fn unit_enum(&self, out: &mut String, name: &str, variants: &[Value]) -> Result<(), String> {
-        writeln!(
-            out,
-            "public enum {name}: String, Equatable, Sendable, Codable, CaseIterable {{"
-        )
-        .unwrap();
+        let mut cases = Vec::new();
         for v in variants {
             let raw = v["const"]
                 .as_str()
                 .ok_or("a unit variant without a const")?;
-            doc(out, "    ", v);
-            let case = ident(&camel(raw));
-            if case.trim_matches('`') == raw {
-                writeln!(out, "    case {case}").unwrap();
-            } else {
-                writeln!(out, "    case {case} = \"{raw}\"").unwrap();
+            if raw == "unknown" {
+                return Err(format!(
+                    "{name}: a value named unknown collides with the fallback"
+                ));
             }
+            cases.push((raw, ident(&camel(raw)), v));
         }
-        out.push_str("}\n");
+        writeln!(out, "public enum {name}: Hashable, Sendable, Codable {{").unwrap();
+        for (_, case, v) in &cases {
+            doc(out, "    ", v);
+            writeln!(out, "    case {case}").unwrap();
+        }
+        out.push_str("    /// A value this build does not know: kept as sent, never made here.\n");
+        out.push_str("    case unknown(String)\n\n");
+        out.push_str("    /// The value as the wire spells it.\n");
+        out.push_str("    public var rawValue: String {\n        switch self {\n");
+        for (raw, case, _) in &cases {
+            writeln!(out, "        case .{}: \"{raw}\"", case.trim_matches('`')).unwrap();
+        }
+        out.push_str("        case .unknown(let raw): raw\n        }\n    }\n\n");
+        out.push_str("    /// The value from its wire spelling.\n");
+        out.push_str("    public init(rawValue: String) {\n        switch rawValue {\n");
+        for (raw, case, _) in &cases {
+            writeln!(
+                out,
+                "        case \"{raw}\": self = .{}",
+                case.trim_matches('`')
+            )
+            .unwrap();
+        }
+        out.push_str("        default: self = .unknown(rawValue)\n        }\n    }\n\n");
+        out.push_str("    public init(from decoder: Decoder) throws {\n");
+        out.push_str("        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))\n    }\n\n");
+        out.push_str("    public func encode(to encoder: Encoder) throws {\n");
+        out.push_str("        var container = encoder.singleValueContainer()\n        try container.encode(rawValue)\n    }\n}\n");
         Ok(())
     }
 
@@ -250,6 +290,9 @@ impl Emitter<'_> {
             }
             _ => return Err("no type".into()),
         };
+        if schema.get("enum").is_some() || schema.get("const").is_some() {
+            return Err("an inline enum or const".into());
+        }
         let ty = match base {
             "string" => "String".to_owned(),
             "boolean" => "Bool".to_owned(),
@@ -349,17 +392,20 @@ impl Emitter<'_> {
             let raw = v["properties"][&tag]["const"]
                 .as_str()
                 .ok_or_else(|| format!("{name}: a variant without its tag"))?;
-            if raw == "unknown" {
-                continue;
-            }
             let others = v
                 .get("properties")
                 .and_then(Value::as_object)
                 .is_some_and(|p| p.len() > 1);
-            let mut payload = pascal(raw);
-            if self.top.contains(&payload) || payload == name {
-                payload.push_str("Body");
+            if raw == "unknown" {
+                // The contract's own catch-all (`#[serde(other)]`): the fallback below is it.
+                if others {
+                    return Err(format!(
+                        "{name}: a variant named unknown collides with the fallback"
+                    ));
+                }
+                continue;
             }
+            let payload = format!("{}Body", pascal(raw));
             cases.push((
                 raw.to_owned(),
                 ident(&camel(raw)),
@@ -466,6 +512,12 @@ impl Emitter<'_> {
             return Err(format!("{kind_name} is already a type"));
         }
         let fields = self.fields(name, def, None)?;
+        let tag = tag_of(&kind_name, variants)?;
+        if fields.iter().any(|f| f.swift == "kind" || f.wire == tag) {
+            return Err(format!(
+                "{name}: a field named kind or {tag} clashes with the flattened enum"
+            ));
+        }
         writeln!(out, "public struct {name}: Equatable, Sendable, Codable {{").unwrap();
         for f in &fields {
             if let Some(d) = &f.doc {
@@ -666,12 +718,42 @@ mod tests {
             "TableMessage": {"type": "string"},
         }});
         let swift = emit(&bundle, &[]).unwrap();
-        assert!(swift.contains("case one(One)"), "{swift}");
+        assert!(swift.contains("case one(OneBody)"), "{swift}");
         assert!(swift.contains("case two\n"), "{swift}");
         assert!(swift.contains("case unknown(String)"), "{swift}");
         assert!(
-            swift.contains("case \"one\": self = .one(try One(from: decoder))"),
+            swift.contains("case \"one\": self = .one(try OneBody(from: decoder))"),
             "{swift}"
         );
+    }
+
+    #[test]
+    fn a_unit_enum_keeps_a_value_it_does_not_know() {
+        let unit = |c: &str| json!({"type": "string", "const": c});
+        let bundle = json!({"$defs": {
+            "HostMessage": {"oneOf": [unit("dex_save"), unit("where")]},
+            "PageMessage": {"type": "string"},
+            "DeviceMessage": {"type": "string"},
+            "TableMessage": {"type": "string"},
+        }});
+        let swift = emit(&bundle, &[]).unwrap();
+        assert!(swift.contains("case dexSave\n"), "{swift}");
+        assert!(swift.contains("case `where`\n"), "{swift}");
+        assert!(swift.contains("case \"where\": self = .where"), "{swift}");
+        assert!(
+            swift.contains("default: self = .unknown(rawValue)"),
+            "{swift}"
+        );
+    }
+
+    #[test]
+    fn a_string_enum_without_docs_is_refused_not_aliased() {
+        let bundle = json!({"$defs": {
+            "HostMessage": {"type": "string", "enum": ["a", "b"]},
+            "PageMessage": {"type": "string"},
+            "DeviceMessage": {"type": "string"},
+            "TableMessage": {"type": "string"},
+        }});
+        assert!(emit(&bundle, &[]).is_err());
     }
 }
