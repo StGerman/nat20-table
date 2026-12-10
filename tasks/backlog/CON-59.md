@@ -1,0 +1,16 @@
+---
+type: Task
+id: CON-59
+title: "The bag in the app: things that open, «Выпить», «Дать…», the search line"
+pri: P2
+dest: Ours
+size: M
+state: todo
+area: "8. Agents, game loop, interface (all new)"
+---
+
+Done, nat20-app, as `docs/inventory-design.md` §4.3 and §9 PR 4, drawn on the canvas page Carry: the sheet's things open in place to their line; out of a fight, «Выпить» only while the hero is hurt and «Дать…» only for carried things (worn and wielded gear never changes hands, `give` answers `not_carried`), with a party panel of faces, names and health words; every button sends the hero's own words for the Narrator; the search line in the dock; the found line in the story; in a fight the rows show their line only. Lowest layer: a test with no model (reducer goldens, screen snapshots light and dark against the canvas); then Stas plays the yard on the iPhone.
+
+## Status
+
+todo, after CON-58 (its goldens). Written 2026-12-10.
