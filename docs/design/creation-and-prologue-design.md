@@ -1,6 +1,6 @@
 # Your own hero, and the road to the Mill
 
-Status: Proposed, design only. No task rows and no code until Stas accepts it. Decision: 0119 (Proposed). Round 2 (2026-12-10 17:29Z): Stas answered round 1 and widened it (§1); this text replaces round 1's §4 to §9. Round 3 (18:03Z): he answered round 2's eleven questions (§1, §8). Round 6 (18:33Z, 18:37Z): the kobold, the hobgoblin and the satyr come in as peoples on his direction, and he asked about a forged people (§4.2). Round 7 (19:12Z): he answered six of round 6's eight questions and asked for the hero's portrait and description (§4.5); the last four questions went to him as decision cards and are answered (§8). Zoya's read of §4.5 the same evening left one clause of new lore open: the quay gate (§8 q5).
+Status: Proposed, design only. No task rows and no code until Stas accepts it. Decision: 0119 (Proposed). Round 2 (2026-12-10 17:29Z): Stas answered round 1 and widened it (§1); this text replaces round 1's §4 to §9. Round 3 (18:03Z): he answered round 2's eleven questions (§1, §8). Round 6 (18:33Z, 18:37Z): the kobold, the hobgoblin and the satyr come in as peoples on his direction, and he asked about a forged people (§4.2). Round 7 (19:12Z): he answered six of round 6's eight questions and asked for the hero's portrait and description (§4.5); the last four questions went to him as decision cards and are answered (§8). Zoya's read of §4.5 the same evening raised one more, the quay gate, and he took it (19:40Z). Nothing is open.
 
 ## 1. What Stas asked (thread, 2026-12-10)
 
@@ -245,7 +245,7 @@ A visa photograph is the right idea a few centuries early. Before photographs a 
 **The face.** Behind the clerk a boy sits on a salt sack with a board on his knees and a stick of charcoal; he has been looking at the hero the whole time. "Hold still for him. A description fits ten men. A face fits one. His sheet goes into the town on the same boat as you." / «Не вертись. Под приметы подойдут десятеро. А лицо одно. Его лист уйдёт в город на той же лодке, что и ты».
 - On the hero's page there is only an outline where the face will be (the silhouette per trade Stas chose in round 2).
 - At the prologue's second stop the lighter ties up at the old quay under the walls, and a watchman at the quay gate unrolls two sheets and holds them up to the hero's face, left and right: "The boy always does two. Which is you?" / «Мальчишка всегда рисует по два. Который ты?» Both drawings appear on the page; the player touches one, and that is the hero's face for the whole game. "Near enough." / «Сойдёт». He rolls up the other and keeps it.
-- Not "the town gate": that is *Fair in Wend*'s fair gate, where Brannock stands, and the prologue stays off it (§5.1). A gate between the old quay and the town is one clause of new lore, and it is also the gate that shuts on the night crews at dusk (§8, one card).
+- Not "the town gate": that is *Fair in Wend*'s fair gate, where Brannock stands, and the prologue stays off it (§5.1). A gate between the old quay and the town is one clause of new lore, and it is also the gate that shuts on the night crews at dusk (Stas, card, 19:40Z: yes).
 - The first draft had a choice here, "It's me." or "He's drawn me wrong.", and both led to the second sheet; Zoya cut it (no two choices may end the same). Picking between two sheets is the choice.
 - Why the town and not the island: a drawing takes a model some tens of seconds, and may fail. The fiction gives it the whole of stop 1 to be made; if it is not ready or was refused, the watchman has no sheets, nothing is said, and the outline stays.
 - The drawing is made from the species, he / she and the final description, own words included, in the style of the drawn-face set the people of the Wend already have (portraits-drawn-v1), with those faces as style references. It is saved as the hero's `face.jpg`.
@@ -382,7 +382,7 @@ Round 1 (the signing page, the two-quest outline) and round 2 (the arrivals book
 - **Zoya, round 6** (the three peoples on Stas's direction): no contradiction with the lore; the Free Host still has no outline on the compass, so H2 waits for it; "three fey or dragon peoples in one evening: is the world still the Wend? Yes, on three conditions: each arrives as one stranger (the hero), not as a crowd; only the kobolds have a place, and it is in the firth, not up the valley; the valley reacts to all three the same way: it stares."
 - **Vera, round 6** (fourteen species lines, four in Russian, the three rumours): §4.2. Never a passenger; fourteen is too many at once.
 - **Vera, round 7** (the description and the boy's drawing, English and Russian): §4.5. Never a passenger; "nothing knocked me out of the story". 
-- **Zoya, round 7** (§4.5 and the hooks taken that evening; verbatim in the PR): no contradiction with `paper_is_law`, the quarantine yard, the lighters or the salt runners ("a town that lives by paper sends its watch a picture. Keep it, and never say it aloud"); five fixes, all folded into §4.5 (the quay gate, "he reads them back", the species word fixed, whose book it is, the cut choice) and one new lore clause for Stas (§8).
+- **Zoya, round 7** (§4.5 and the hooks taken that evening; verbatim in the PR): no contradiction with `paper_is_law`, the quarantine yard, the lighters or the salt runners ("a town that lives by paper sends its watch a picture. Keep it, and never say it aloud"); five fixes, all folded into §4.5 (the quay gate, "he reads them back", the species word fixed, whose book it is, the cut choice) and one new lore clause, the quay gate, which Stas took on a card.
 - Not yet re-read by Vera: the redrafted origin lines, and the Russian of everything but the four new species lines.
 
 ## 8. Questions for Stas
@@ -394,6 +394,8 @@ Answered (rounds 2 and 3): story XP at a quest's end; silhouettes first; all nin
 3. ~~How many lines the clerk's book shows at "What are you?"~~ Answered on the card, 19:20Z: five and "Someone rarer" / «Кто-то пореже», which unfolds the other eight.
 4. ~~The face and the description.~~ Answered on the card, 19:21Z: «Приметы и рисунок». The bearer's description and the boy's drawing (§4.5).
 
-5. **The quay gate** (Zoya's read of §4.5, 19:3xZ). The watchman with the two sheets cannot stand at "the town gate", which is *Fair in Wend*'s. A gate between the old quay and the town («ворота на пристань») is one clause of new lore, and it is also the gate that shuts on the kobolds at dusk. On a card. Recommended: yes.
+5. ~~The quay gate.~~ Answered on the card, 19:40Z: «Да, ворота на пристань». Saltmouth has a gate between the old quay and the town; the watchman with the two sheets stands there, and it is the gate that shuts on the kobolds at dusk. One clause for the lore, with E14.
+
+Nothing is open.
 
 Owed before rows, none of it a question: a third pass on the species lines and the Russian of every line, with Vera; the scope doc; Yan's price.
