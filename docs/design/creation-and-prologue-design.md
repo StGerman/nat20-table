@@ -1,6 +1,6 @@
 # Your own hero, and the road to the Mill
 
-Status: Proposed, design only. No task rows and no code until Stas accepts it. Decision: 0119 (Proposed). Round 2 (2026-12-10 17:29Z): Stas answered round 1 and widened it (§1); this text replaces round 1's §4 to §9. Round 3 (18:03Z): he answered round 2's eleven questions (§1, §8). Round 6 (18:33Z, 18:37Z): the kobold, the hobgoblin and the satyr come in as peoples on his direction, and he asked about a forged people (§4.2). Round 7 (19:12Z): he answered six of round 6's eight questions and asked for the hero's portrait and description (§4.5); four questions in §8, put to him as decision cards.
+Status: Proposed, design only. No task rows and no code until Stas accepts it. Decision: 0119 (Proposed). Round 2 (2026-12-10 17:29Z): Stas answered round 1 and widened it (§1); this text replaces round 1's §4 to §9. Round 3 (18:03Z): he answered round 2's eleven questions (§1, §8). Round 6 (18:33Z, 18:37Z): the kobold, the hobgoblin and the satyr come in as peoples on his direction, and he asked about a forged people (§4.2). Round 7 (19:12Z): he answered six of round 6's eight questions and asked for the hero's portrait and description (§4.5); the last four questions went to him as decision cards and are answered (§8). Nothing is open.
 
 ## 1. What Stas asked (thread, 2026-12-10)
 
@@ -251,7 +251,7 @@ A visa photograph is the right idea a few centuries early. Before photographs a 
 
 | Way | Verdict |
 | --- | --- |
-| The bearer's description and the boy's drawing | **Recommended.** No anachronism, no empty box, and the wait for the picture is inside the story |
+| The bearer's description and the boy's drawing | **Chosen** (Stas, round 7 card). No anachronism, no empty box, and the wait for the picture is inside the story |
 | A mirror somewhere on the way | No. A hero studying their own face in a mirror is the most worn opening in fiction, a quarantine quay has no reason to own one, and the player has nothing to do in front of it |
 | The player's own photograph, redrawn in our style | Not now. A real face would leave the device for an outside image service; it needs its own consent page and its own decision |
 | Pick one of a set of ready drawn faces | The fallback if the image task fails its bench: thirteen species by he / she by two or three faces is some eighty drawings, each reviewed by Stas, and none of them is the hero the player described |
@@ -378,9 +378,11 @@ Round 1 (the signing page, the two-quest outline) and round 2 (the arrivals book
 
 ## 8. Questions for Stas
 
-Answered (rounds 2 and 3): story XP at a quest's end; silhouettes first; all nine SRD species in two core PRs; vision into scope; levels 1 to 2 with level 3 at the Mill's end; the one who shares the hero's trade left this autumn; the company writes its own paper, for every contract; the bare sleeve; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue, and choosing the ready-made hero skips it; the clerk never looks up; Darkness by the SRD as written; the goblin stays as our own species; the kobold, the hobgoblin and the satyr are in as peoples (round 6); the kobolds bow to every dragonborn; the satyrs' country is "Behind the Door"; the kobolds' caves under Dancers' Cape and the night crews; the two bible rules A1 and A2; the clerk looks up once, at "What are you?"; no made people and no risen one for now; the drawing of the face is a task of its own, on the image model of the OpenAI subscription (round 7). Open, each put to Stas as a decision card:
+Answered (rounds 2 and 3): story XP at a quest's end; silhouettes first; all nine SRD species in two core PRs; vision into scope; levels 1 to 2 with level 3 at the Mill's end; the one who shares the hero's trade left this autumn; the company writes its own paper, for every contract; the bare sleeve; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue, and choosing the ready-made hero skips it; the clerk never looks up; Darkness by the SRD as written; the goblin stays as our own species; the kobold, the hobgoblin and the satyr are in as peoples (round 6); the kobolds bow to every dragonborn; the satyrs' country is "Behind the Door"; the kobolds' caves under Dancers' Cape and the night crews; the two bible rules A1 and A2; the clerk looks up once, at "What are you?"; no made people and no risen one for now; the drawing of the face is a task of its own, on the image model of the OpenAI subscription (round 7). All four of round 7's open questions were put to Stas as decision cards and answered the same evening:
 
 1. ~~The other three hooks.~~ Answered on the card, 19:19Z: «Все три». H1, S2 and H2 are all in; H2 brings the Free Host's outline on the compass with it.
 2. ~~The hobgoblin's and the satyr's strength.~~ Answered on the card, 19:20Z: «Как в SRD». Pack Tactics and Magic Resistance stand as the SRD words them; Lev reads the Mill's numbers before any row.
 3. ~~How many lines the clerk's book shows at "What are you?"~~ Answered on the card, 19:20Z: five and "Someone rarer" / «Кто-то пореже», which unfolds the other eight.
-4. **The face and the description** (§4.5): the bearer's description and the boy's drawing shown at the town gate; or a mirror; or a set of ready faces. Recommended: the description and the boy.
+4. ~~The face and the description.~~ Answered on the card, 19:21Z: «Приметы и рисунок». The bearer's description and the boy's drawing (§4.5).
+
+Nothing is open. Owed before rows, none of it a question: Zoya's read of §4.5; a third pass on the species lines and the Russian of every line, with Vera; the scope doc; Yan's price.
