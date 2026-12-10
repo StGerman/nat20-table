@@ -510,21 +510,21 @@ What the two sets show side by side:
 - Two fences the thread keeps unless Stas takes them down: he adds and never erases (a thing already on the map or in the lore stays as it is), and he never brings a name out of Wizards' books (Rule 7 is a licence, not a taste).
 
 **What the clerk says about his own questions** (Stas, 22:01Z, on «Сама-то какая?» and «Приметы есть?»: «Мне лично не понятно что отвечать, можем дать Клерку чуть больше возмоностей объяснить что он от нас хочет это ведь онбординг»; and 22:06Z, on the thread's first answer to that):
-- **His questions say what he wants, yes.** When he asks he may take up to three sentences. The hero describes themself because only they know it, and the clerk adds "his own observations" («наблюдения»): that is the frame of every "but". The question is "what you're remembered for" / «за что тебя помнят», the hero's past and not a wish.
+- **His questions say what he wants, yes.** When he asks he may take up to three sentences. The hero describes themself because only they know it, and the clerk adds "his own observations" («наблюдения»): that is the frame of every "but", and it is the design's sentence, not his. He opens with "I ask, you answer." / «Я спрашиваю, ты отвечаешь» and nothing more (Stas, 22:11Z, on the thread's longer opening: «это можно тоже убрать»); the player first hears the word "observations" at the reading. The question is "what you're remembered for" / «за что тебя помнят», the hero's past and not a wish.
 - **He explains no rule of the game** (Stas: «НЕТ. Тут не надо как раз ничего объяснять»). Objecting, asking for the reading and striking a line are simply among the answers the screen offers; he never announces them. The limit of one strike is said after it is used: "Don't ask for a second. The ink's not mine to waste."
 - **No pencil** (Stas: «Убери про карандаш… короче не усложняй»). The offered answers are the screen's, and he does not speak of them.
 - **The reading splits the entry in two**: "By her own account" and "The clerk's observations". The player hears which words were theirs.
 - **The rubber finger-stall is out** (Stas: «дай ему что-то паучье трикстерское или даже слегка дьявольское из 90х»). **He wears fingerless black gloves** (Stas, card, 22:09Z; the other three on the card were a spider set in resin on a cord, a crimson jacket, a string vest). The long fingers do the hinting; there is still no spider, web or thread on him, which stays Arachas's sign.
 
-**One whole visit** (English; the Russian and the fourteen in both languages with their marks are in `/mnt/project-files/engine/creation-prologue/tower-scene-2026-12-10.md`). This is the form after Stas's 22:06Z; Vera read the two forms before it (rounds 11 and 12, below) and not this one. The lines in brackets are the answers the screen offers.
+**One whole visit** (English; the Russian and the fourteen in both languages with their marks are in `/mnt/project-files/engine/creation-prologue/tower-scene-2026-12-10.md`). This is the form after Stas's 22:06Z and 22:11Z (one opening sentence; **no goose**: «Убери Гуся пожалуйста, это тупо», so the mark here is "No distinguishing marks" and the objection is a mole). Vera read the 22:06Z form (round 13, below); the mole and its strike she has not read. Whether the scar and the goose also leave the fourteen is on a card with him. The lines in brackets are the answers the screen offers.
 
-> He does not look up. "I ask, you answer. Only you know about you, so I write it as you say it. My own observations go alongside."
+> He does not look up. "I ask, you answer."
 >
 > "We'll start with the name. It's what you'll be called."
 >
 > — Ann.
 >
-> "Good name. It already has a tab running in three taverns." He writes. "Ann the Second. The first Ann ran them up."
+> "Good name. It already has tabs running in three taverns." He writes. "Ann the Second. The first Ann ran them up."
 >
 > (offered: I've never even met the first Ann. · own words · say nothing)
 >
@@ -542,17 +542,17 @@ What the two sets show side by side:
 >
 > "Now a mark: what they'll know you by when they come looking. A face, a voice, a smell, a walk. One will do."
 >
-> (offered: A battle scar right across my face. · I smell of expensive scent. · No distinguishing marks. · own words)
+> (offered: No distinguishing marks. · I smell of expensive scent. · My low notes make the windows rattle. · own words)
 >
-> — A battle scar right across my face.
+> — No distinguishing marks.
 >
-> "A battle scar, just as you say. Your opponent lived, and remembers you." He writes one word. "A goose."
+> "Just as you say: none." He writes. "That's the description of the three they're looking for up the whole valley."
 >
-> There is a goose at the foot of the stair. It turns its head and fixes you with one eye.
+> (offered: I have a mole on my left cheek. · own words · say nothing)
 >
-> — It wasn't a goose. It was a swan.
+> — I have a mole on my left cheek.
 >
-> "Noted: a swan. The king's bird. They hang for that."
+> "Noted: a mole, left cheek. One of the three has one just there."
 >
 > He turns the book round to you and holds out the pen. "Sign."
 >
@@ -560,19 +560,19 @@ What the two sets show side by side:
 >
 > — Read it to me first.
 >
-> "Aloud, then. It's better aloud." Long fingers in black gloves with the tips cut off pick their way along the lines. He reads flatly: "Ann the Second. By her own account: talks little; a scar across the face, from battle. The clerk's observations: owes in three taverns; has not met the first Ann; agrees readily, has stood surety for a stranger and taken a goat till Thursday; the scar is from a swan, for which she is wanted." He lingers on the last, and holds out the pen again.
+> "Aloud, then. It's better aloud." Long fingers in black gloves with the tips cut off pick their way along the lines. He reads flatly: "Ann the Second. By her own account: talks little; no distinguishing marks, but for a mole on the left cheek. The clerk's observations: owes in three taverns; has not met the first Ann; agrees readily, has stood surety for a stranger and taken a goat till Thursday; answers the description of a wanted person, the one with the mole." He lingers on the last, and holds out the pen again.
 >
-> (offered: Strike the taverns. · Strike the stranger and the goat. · Strike the swan. · Sign as it stands.)
+> (offered: Strike the taverns. · Strike the stranger and the goat. · Strike the mole. · Sign as it stands.)
 >
-> — Strike the swan.
+> — Strike the mole.
 >
-> "Struck." One neat stroke. "A goose it is, and nobody hangs for a goose. He'll be pleased." He stops the inkwell. "Don't ask for a second. The ink's not mine to waste."
+> "Struck." One neat stroke. "No marks it is. You're any one of the three again, which is better odds." He caps the inkwell. "Don't ask for a second. The ink's not mine to waste."
 >
 > You sign. He blots your name without reading it.
 >
 > "Come back and tell me how it ends. I've left the column open."
->
-> At the foot of the stair the goose hisses at you, and then comes waddling after.
+
+**Vera on the visit with nothing explained** (round 13, the 22:06Z form with the gloves, both languages, read before 22:11Z, so with the longer opening and with the goose; verbatim in the PR): "Whatever I say, he writes down, and next to it his own 'observations', and those are much worse. Some of them seem to come true as he writes them." At all three questions she knew what kind of answer he wanted. Unexplained rules: the reading she learned from the offered answer ("I don't sign what I haven't read"), the strike from the strike menu, its limit from "Don't ask for a second"; **arguing she did not learn**, because the swan line had no offered answers above it and "someone spoke in my voice", her one passenger moment. Fixed above: every "but" is followed by offered answers with one objection among them. **After her read Stas took the goose out** (22:11Z: «Убери Гуся пожалуйста, это тупо»): the mark in the visit is now "No distinguishing marks", the objection is the mole, and the strike gives back "any one of the three"; that part she has not read. The split of the reading: "what I said, and what he says about me… like a police report". The gloves: "true and small, and it didn't stop me". "Yes. I want to know about the goat on Thursday." Taken from her: tabs in three taverns (plural), "caps the inkwell", «молчание — знак согласия». Left for Stas: «Записано» reads to her as a calque of "Noted" ("a Russian clerk would say «Так и запишем» or «Пишу»"); "Just as you say" twice within two lines; the goose that hisses and then follows "turns into a pet too quickly".
 
 **Vera on the explained visit** (round 12, the form before 22:06Z, in which the clerk still explained the rules and spoke of pencil; read "as if nobody had told you anything"; verbatim in the PR): "I took it as a kind of passport office that tells my character's story in the wrong way on purpose. It didn't feel like a form. I liked that." At every question she knew what kind of answer he wanted. Clerk or instructions: "a clerk, almost everywhere… 'If you're stuck, there are answers in pencil' is the one place where I heard the game explaining its buttons." What she caught, fixed in the form above: the two agreements were never named ("How can I strike something when I don't know what it is?"; now a surety for a stranger and a goat till Thursday); "word for word" was said twice; Wendford meant nothing to her yet (now "up the whole valley"); a goose that hisses does not let you by; «Графу» read for half a second as "to the Count" (now «Графу в книге»); "Object." alone sounded like an order. Kept against her then: the rubber finger-stall (since replaced by the gloves) and the player's «ты» to him (the project's rule).
 
