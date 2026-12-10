@@ -1,6 +1,6 @@
 # Your own hero, and the road to the Mill
 
-Status: Proposed, design only. No task rows and no code until Stas accepts it. Decision: 0119 (Proposed). Round 2 (2026-12-10 17:29Z): Stas answered round 1 and widened it (§1); this text replaces round 1's §4 to §9.
+Status: Proposed, design only. No task rows and no code until Stas accepts it. Decision: 0119 (Proposed). Round 2 (2026-12-10 17:29Z): Stas answered round 1 and widened it (§1); this text replaces round 1's §4 to §9. Round 3 (18:03Z): he answered round 2's eleven questions (§1, §8); three small ones remain.
 
 ## 1. What Stas asked (thread, 2026-12-10)
 
@@ -19,6 +19,18 @@ Round 2, Stas (17:29Z), in his words, one line each:
 - «Давай силуэты, картинка после»: silhouettes now, portraits later.
 - «Сейчас только дизайн.»
 
+Round 3, Stas (18:03Z), on round 2's questions:
+- Species: he asked which nine and whether the goblin isn't an SRD player species (answered in §4.2).
+- «Берём зрение в скоуп»: vision comes into scope (§4.4).
+- Levels (1 to 2, level 3 at the Mill's end): «Согласен».
+- The one who shares the hero's trade left this autumn: «Согласен».
+- «Отряд сам составляет бумагу - всегда новое правило лора»: the company writes its own paper; a new rule of the lore (§5.1).
+- The newcomer's sleeve: «Пустой».
+- The hot origins: «Точно оставить, чем горячее тем лучше».
+- Alert and Magic Initiate: «обязательно».
+- «Пролог проходят все новые игроки. Если выбираешь готового, можно пропустить.»
+- The clerk who never looks up: «Оставляем!»
+
 ## 2. What this changes in scope (said plainly)
 
 | Rule today | Where | After this design |
@@ -26,7 +38,8 @@ Round 2, Stas (17:29Z), in his words, one line each:
 | Character creation is out | `CLAUDE.md` Scope, demo scope §5, living-world scope §4 | **In**, for the human's hero |
 | Level-up is out | demo scope §5 | 2 → 3 is in since Milestone 9 (decision 0060). This adds **1 → 2** |
 | Long rests are out | demo scope §5 | In since Milestone 9. Nothing new |
-| Vision and darkvision, Hide and Stealth are out | demo scope §5, living-world scope §4 | **Still out.** A species' Darkvision or Naturally Stealthy is written on the sheet in words and does nothing, as today (§4.2) |
+| Vision and darkvision are out | demo scope §5, living-world scope §4 | **In** (Stas, round 3): light and Darkvision, the narrow cut of §4.4 |
+| Hide and Stealth are out | demo scope §5, living-world scope §4 | **Still out.** The halfling's Naturally Stealthy and the Hide half of the goblin's Nimble Escape are written on the sheet in words and do nothing |
 | "SRD is the world, no exceptions" (bible, Stas 2026-11-06) | storytelling bible, Why | The goblin is the one exception asked for: built only from SRD pieces (§4.2) |
 
 The demo scope is frozen and stays so. A new scope doc (`docs/scope/your-own-hero-scope.md`) needs Stas's agreement before rows; `CLAUDE.md`'s Scope gets one line pointing to it.
@@ -68,21 +81,22 @@ The four trades (round 1, Vera and Zoya fixes in):
 
 SRD 5.2.1 has nine species. Core has two. Each line below is what the clerk's book shows (one plain line, no rules word); the right-hand columns are for the fork (Rule 6).
 
-| Species | The line (EN) | In the Wend | Fork work | Inert while out of scope |
+| Species | The line (EN) | In the Wend | Fork work | Sees in the dark (§4.4) · inert while Stealth is out |
 | --- | --- | --- | --- | --- |
-| Human | "Like most people anywhere." | most of the valley | done | none |
+| Human | "Like most people anywhere." | most of the valley | done | no |
 | Dragonborn | "Scaled, with a dragon's breath in your chest." | Ilsa | done | Darkvision |
-| Halfling | "Small, light on your feet, and luck tends to like you." | the Corrins, the road folk | S: Brave, Luck, Nimbleness | Naturally Stealthy |
-| Dwarf | "Short, broad, and hard to put down." | from over the sea | S: Dwarven Toughness, poison resistance | Darkvision; Stonecunning |
+| Halfling | "Small, light on your feet, and luck tends to like you." | the Corrins, the road folk | S: Brave, Luck, Nimbleness | no · Naturally Stealthy inert |
+| Dwarf | "Short, broad, and hard to put down." | from over the sea | S to M: Dwarven Toughness, poison resistance, Stonecunning | Darkvision |
 | Orc | "Big, and you get back up when others stay down." | from over the sea | S: Adrenaline Rush, Relentless Endurance | Darkvision |
-| Goliath | "Head and shoulders above everyone, with a giant somewhere in the family." | from over the sea | S to M: one giant ancestry, Powerful Build | none |
+| Goliath | "Head and shoulders above everyone, with a giant somewhere in the family." | from over the sea | S to M: one giant ancestry, Powerful Build | no |
 | Elf | "You live long, sleep lightly and see in the dark." | from over the sea | M: lineage spells, Fey Ancestry, Keen Senses, Trance | Darkvision |
 | Gnome | "Small, and very hard to fool." | from over the sea | M: Gnomish Cunning, lineage spells | Darkvision |
 | Tiefling | "Horned, with something old and not quite human in your blood." | from over the sea | M: legacy spells, resistance | Darkvision |
-| **Goblin** (ours) | "Green-skinned, sharp-toothed, and people look at you twice." | the hills; a goblin hero comes by origins 4 to 6 only | S: our overlay species `nat20_demo::species.goblin` | Darkvision |
+| **Goblin** (ours) | "Green-skinned, sharp-toothed, and people look at you twice." | the hills; a goblin hero comes by origins 4 to 6 only | S: our overlay species `nat20_demo::species.goblin` | Darkvision · the Hide half of Nimble Escape inert |
 
-- **Recommended:** all ten, in two core PRs: the S tier first (Halfling, Dwarf, Orc, Goliath, Goblin), the spell lineages second (Elf, Gnome, Tiefling). Lineage spells need their cantrips in core; the second PR is the larger.
-- **The goblin is not an SRD 5.2.1 player species.** Built only from SRD pieces so the rules stay SRD: Small, Darkvision 60 ft, and **Nimble Escape** as the SRD 5.2.1 Goblin Warrior has it (Disengage or Hide as a Bonus Action; Hide does nothing while Stealth is out). Our own text, CC-BY-4.0, in our overlay, not core's registry (Rule 6: adventure-only content). It breaks "SRD is the world, no exceptions" for player species only: Stas's call (§8 q2).
+- **Which nine, and why nine** (Stas, round 3): SRD 5.2.1's "Character Species" chapter lists exactly these: Dragonborn, Dwarf, Elf, Gnome, Goliath, Halfling, Human, Orc, Tiefling. The 2024 Player's Handbook has a tenth, the Aasimar; it is not in the SRD, so Rule 7 keeps it out.
+- **All ten, in two core PRs:** the S tier first (Halfling, Dwarf, Orc, Goliath, Goblin), the spell lineages second (Elf, Gnome, Tiefling). Lineage spells need their cantrips in core; the second PR is the larger.
+- **The goblin is not an SRD 5.2.1 player species** (Stas asked in round 3). The SRD has goblins only as monsters: Goblin Minion, Goblin Warrior, Goblin Boss. A playable goblin exists in a Wizards book outside the SRD, and Rule 7 forbids its text. So ours is built only from SRD pieces, and the rules stay SRD: Small, Darkvision 60 ft, and **Nimble Escape** as the SRD 5.2.1 Goblin Warrior has it (Disengage or Hide as a Bonus Action; Hide does nothing while Stealth is out). Our own text, CC-BY-4.0, in our overlay, not core's registry (Rule 6: adventure-only content). It is an addition the SRD does not make ("ours only adds", the bible's guardrail 2), the one of its kind: kept in the design on Stas's round 2 word, confirmed or struck in §8 q1.
 - **What the world does with it:** a goblin in Wendford the week a band raids the mill is the hottest seat at the table. The Narrator plays it from the scene text and people's `remembers`, never as a meter (bible: no reputation meter).
 - Vera, round 2, could not tell three "small" lines apart, nor "big" from "huge", and asked "which valley?" on an island: the lines above are the redraft, not yet re-read by her. Her pick: "Small, and very hard to fool." Russian lines are written with her after Stas picks the set.
 
@@ -105,10 +119,22 @@ Each origin is one line in the clerk's book, a background in core, and the place
 | 11 | "Kept the harbourmaster's books, and know what every ship really carried." | Sage | the harbourmaster's tower |
 | 12 | "Read every paper aloud for a village that couldn't, until you read one it didn't like." | Sage | over from the caravanserai |
 
-- Criminal, Acolyte and Sage need Alert and Magic Initiate in core (one core PR, M). Until then the trade picks the background and the origin is words only.
+- Criminal, Acolyte and Sage need Alert and Magic Initiate in core (one core PR, M): Stas, round 3, «обязательно».
 - Zoya, round 2: 6, 8, 10, 11 and 12 were on the bible as first written (11 with one guard: the Narrator never names a cargo the hero "knows"); 1, 3, 4, 7 and 9 had the wrong shore or a setup nothing pays off and are fixed above; no origin makes the company refuse the hero, and for 2, 4 and 5 a companion objects aloud.
-- **Three origins are hot and each owes the board a row** (Zoya): 2, the hero's unsigned share in the lord's treasury, which the four signed away "for those who have not signed below", and Maren knows the face; 4, how the hero left the Larder (released or escaped) is a deed Saltmouth reads; 5, who holds the debt. Keep them, with the rows written alongside, or cool them: §8 q8.
+- **Three origins are hot and each owes the board a row** (Zoya): 2, the hero's unsigned share in the lord's treasury, which the four signed away "for those who have not signed below", and Maren knows the face; 4, how the hero left the Larder (released or escaped) is a deed Saltmouth reads; 5, who holds the debt. Stas, round 3: keep them, «чем горячее тем лучше»; Zoya writes the rows with the prologue.
 - Vera, round 2: "mostly a feast, because each line is a little story"; the wall was eight proper names in a row ("all said as if I live here"), not the count. The lines above carry the names in plain words; that redraft is not yet re-read by her. Her three: 12, 9, 10.
+
+### 4.4 Vision comes into scope: light and Darkvision
+
+Stas, round 3: «берём зрение в скоуп». Core has no vision today: Darkvision is a line of data on a few stat blocks and on the Dragonborn, nothing reads it, there are no light levels, and Blinded has no effect yet (`docs/PROGRESS.md`). The contract already expects it: a player sees "creatures the viewer perceives (all of them until vision exists)" (protocol §5).
+
+The narrow cut that makes six species' Darkvision true, by SRD 5.2.1 "Vision and Light":
+
+- **Light on a place:** Bright Light, Dim Light or Darkness, said by the scene (a text scene's header; the Narrator never sets it), and carried light: a Torch and a Lantern from the SRD's gear, each with its radius.
+- **What it does:** Dim Light is Lightly Obscured (Disadvantage on Wisdom (Perception) checks that rely on sight); Darkness is Heavily Obscured (Blinded while trying to see there, with Blinded's attack rules). Darkvision reads Dim Light as Bright and Darkness as Dim within its range.
+- **Not in this cut:** Hide, Stealth and who has noticed whom (still out, as §2 says), Blindsight, Tremorsense beyond the dwarf's Stonecunning, Truesight, magical darkness.
+- **The Mill does not change:** its scenes are daylight, a storeroom "dim and white with dust" and a cellar "lit by a single lantern"; each gets its light written down, and the goblins' Darkvision finally means something if the lantern goes out.
+- **Rule 3:** light is public; a creature's Darkvision is on its own sheet, and a foe's is the Narrator's to show, never a number.
 
 ## 5. The prologue: from Cork Island to Wendford green
 
@@ -123,14 +149,18 @@ Three stops, about 20 minutes each, one hour in all, written as text scenes (011
 | Stop | Who | Teaches | Ends | The Mill pays it off |
 | --- | --- | --- | --- | --- |
 | 1. Saltmouth Firth, the outer quay | the hero alone | own words; the first roll, told once in plain words; a small fight alone (Giant Rats in the island's stores: 25 XP each, all of it the hero's) | the hero gets off the island; story XP. A written loss end too: the harbourmaster's men carry the hero out, and stop 2 reads it | the scratching before the rats, heard again at Scene 5's grain chute |
-| 2. Saltmouth | the first companion, who stayed in town to find a fourth hand | talking down a fare (never the pay: that is Scene 1's haggle); a companion who heals or covers; a guard job's paper read aloud to the last line, and the hero's mark under theirs | the hero's mark stands with the Undersigned's; story XP | the company that signs nothing unread meets, in Scene 1, a reeve who trusts notches over paper |
+| 2. Saltmouth | the first companion, who stayed in town to find a fourth hand | talking down a fare (never the pay: that is Scene 1's haggle); a companion who heals or covers; the company's own paper, written for the newcomer, read aloud to the last line, and the hero's mark under theirs | the hero's mark stands with the Undersigned's; story XP | the company that signs nothing unread meets, in Scene 1, a reeve who trusts notches over paper |
 | 3. The Halfway inn, Midwend, and the road told | the other two, who went ahead | a choice with a price (send word up the valley with a carter, or don't: `word_sent_ahead`); a check that fails and still moves the story; a short rest | Wendford green, market morning; **level 2** and the level-up page; the Mill opens | Osric "waits for you", and now says why |
+
+**The company's paper is new lore** (Stas, round 3: «отряд сам составляет бумагу - всегда новое правило лора»). Read here as: whenever someone joins them, the Undersigned write the paper themselves, read it aloud to the last line by their own custom, and the newcomer's mark goes under theirs. A company named by a clause it signed unread now writes a paper of its own. Zoya writes the lore lines and the paper's text with the prologue (who holds the pen: Ilsa, or Maren, slowly, when Ilsa has gone ahead; never the hero). If Stas meant every contract's paper, not only a newcomer's, *Fair in Wend*'s opening changes too: §8 q3.
+
+**The sleeve stays bare** (Stas, round 3): the seven crosses are the sheet's; the newcomer gets none.
 
 Zoya's limits, both rounds: the party crosses the Millbeck bridge in one clause and finds it empty (Col and Dunn sit there only after the Mill); stop 2 meets no Brannock, Fenn or Rufus and stays off the fair gate (*Fair in Wend*'s); the Halfway is that quest's night stop and owes one line that remembers the hero; no goblin sign and nothing of the miller's debt before Scene 1; Osric hires on the green.
 
 ### 5.2 Companions by the role the hero leaves
 
-The company exists (lore: four of the seven, together since the war). Round 2's first draft sent the one who shares the hero's trade off "after that winter"; Zoya: that breaks the lore twice (the four "have travelled together since", and the seven have no spare place). Her fix, taken: **the one who shares the hero's trade left this autumn, days ago, at Saltmouth.** It gives the company a reason to sign a stranger and a reason to be split: one stayed in town to find a fourth hand, two went ahead to the Halfway. The lore owes one clause ("until this autumn") and who holds the sheet when Ilsa is away (Maren, slowly; never the hero): Stas's call, §8 q5. The others are met in order of what a lone hero lacks first:
+The company exists (lore: four of the seven, together since the war). Round 2's first draft sent the one who shares the hero's trade off "after that winter"; Zoya: that breaks the lore twice (the four "have travelled together since", and the seven have no spare place). Her fix, taken: **the one who shares the hero's trade left this autumn, days ago, at Saltmouth.** It gives the company a reason to sign a stranger and a reason to be split: one stayed in town to find a fourth hand, two went ahead to the Halfway. The lore owes one clause ("until this autumn") and who holds the sheet when Ilsa is away (Maren, slowly; never the hero). Stas agreed in round 3. The others are met in order of what a lone hero lacks first:
 
 | The hero's trade | Not in the party | Met at Saltmouth | Met at the Halfway |
 | --- | --- | --- | --- |
@@ -155,12 +185,13 @@ The Mill's state is level 2: four level 2 characters. So the prologue takes the 
 | E4 | core | Elf, Gnome, Tiefling with lineage spells | M to L |
 | E5 | core | Alert and Magic Initiate (Criminal, Acolyte, Sage work) | M |
 | E6 | overlay | The goblin species from SRD pieces | S |
+| E11 | core, then contract + engine (Rules 6 and 1) | Vision's narrow cut (§4.4): light levels on a place, Torch and Lantern, Lightly and Heavily Obscured, Blinded's effect, Darkvision read; a scene's light in its header and in the state | L (2 PRs) |
 | E7 | table (after cutover) | The answers write `characters/<id>/`; the party fills by role; the hero is seated at Scene 1 | M |
 | E8 | nat20-app | The arrivals book page, the level-up page, the skip line; a silhouette per trade until portraits | M |
 | E9 | content | Three prologue stops as text scenes; the lore clause and the cards' "company's call"; the carriers in Scenes 1 and 5; the rows the hot origins owe | L |
 | E10 | content | Only with the goblin: one line in five of the Mill's six scenes (Scene 6's "the goblin" becomes "the prisoner"; in Scene 3 the one who yields begs the hero in Goblin; Gritch opens with "The village hires goblins now") and a pass on the hills deck's 13 goblin mentions | M |
 
-About 10 PRs plus content. Yan prices it on Stas's yes.
+About 12 PRs plus content. Yan prices it on Stas's yes.
 
 ### 6.1 Exit rows, first cut (decision 0080: each names its lowest layer)
 
@@ -174,6 +205,7 @@ The scope doc owns these; drafted here so nothing is built without a way to chec
 | 4 | The three stops play from the outer quay to Wendford green and end at level 2, with no `travel` on the bridge road | a live run smaller than the exit run (`play:scene` on the three stops) |
 | 5 | A made hero plays the prologue and the Mill in one sitting; every roll cited; no narration contradicts the hero's species, trade or origin | a full run |
 | 6 | A first-timer makes a hero and reaches the green asking nobody anything | a person (Vera on the pages first, then a friend) |
+| 7 | In Darkness a creature without Darkvision attacks as Blinded and one with it does not; a lit Torch ends it within its radius | a test with no model (core, then a contract fixture) |
 
 ## 7. Checks
 
@@ -186,9 +218,10 @@ The scope doc owns these; drafted here so nothing is built without a way to chec
 | «Пусть её зовут Ната, она возила соль через отмели» | Yes: name, «она», origin 4 or own words |
 | «Что я теперь умею?» | Yes: the level-up page and the sheet in words |
 | «Давай сразу к мельнице» | Yes: the ready-made Bren |
+| «Я вижу в темноте?» (an elf in the cellar, the lantern out) | Yes, after E11 |
 | «Я хочу спрятаться за ящиками» (a halfling) | No: Hide is out of scope; Naturally Stealthy is inert |
 
-Five of six.
+Six of seven.
 
 ### Reference: the "Old Greg's Tavern" screenshots (patterns only)
 
@@ -213,16 +246,8 @@ Round 1 (the signing page, the two-quest outline) and round 2 (the arrivals book
 
 ## 8. Questions for Stas
 
-Answered in round 2: story XP at a quest's end (yes); silhouettes now, portraits later (yes); design only for now. Open:
+Answered (rounds 2 and 3): story XP at a quest's end; silhouettes first; all nine SRD species in two core PRs; vision into scope; levels 1 to 2 with level 3 at the Mill's end; the one who shares the hero's trade left this autumn; the company writes its own paper; the bare sleeve; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue, and choosing the ready-made hero skips it; the clerk never looks up. Open:
 
-1. **The species set.** All nine SRD species plus the goblin, in two core PRs (Halfling, Dwarf, Orc, Goliath first; Elf, Gnome, Tiefling with their lineage spells second), or a smaller set to start? Recommended: all, in that order.
-2. **The goblin.** It is not an SRD 5.2.1 player species. Allow it as the one exception to "SRD is the world", built only from SRD pieces (Small, Darkvision, the Goblin Warrior's Nimble Escape), at the price of one line in five Mill scenes and a pass on the hills deck? Recommended: yes, and it ships with the prologue's content, not before.
-3. **Darkvision and Naturally Stealthy.** Six species see in the dark and the halfling hides behind bigger folk; vision and Stealth are out of scope. Write them on the sheet in words with no effect (recommended), or bring vision into scope with this milestone?
-4. **Levels.** The Mill's state is level 2. The prologue takes the hero from 1 to 2, the companions are level 2 veterans from the start, and the Mill's own end brings everyone to level 3 by story XP. Agree? Recommended: yes; the Mill needs no rebalancing.
-5. **Who isn't there.** The companion who shares the hero's trade left the company this autumn at Saltmouth, so the party is always a balanced four. This adds "until this autumn" to the lore's "the four have travelled together since". Agree, or keep all four and seat a party of five (the Mill is budgeted for four)? Recommended: agree.
-6. **The paper the hero signs.** The lore gives the company a custom about other people's papers and no paper of its own. A Saltmouth guard job's paper, read aloud, with the hero's mark under theirs (Zoya, recommended), or new lore: the company writes its own paper for a stranger?
-7. **The newcomer's sleeve.** The seven crosses are the seven marks on the sheet. Does the newcomer's sleeve stay bare (recommended: the crosses are the sheet's, and a bare sleeve is a question strangers ask), or does the company stitch an eighth?
-8. **The hot origins.** Keep origin 2 (one of the thirty-three, with a share still in the lord's treasury), 4 (out of the Lord's Larder) and 5 (a debt behind you), each with the board row it owes, or cool them to plain pasts? Recommended: keep all three; Zoya writes the rows with the prologue.
-9. **Backgrounds in core.** The twelve origins need Criminal, Acolyte and Sage to work: Alert and Magic Initiate in core, one PR. Agree? Recommended: yes.
-10. **Every new player?** Is the prologue how every new player starts, with the ready-made Bren as the skip, or an option beside the Mill? Recommended: every new player.
-11. **The clerk's order.** Vera noticed the clerk asks "What are you?" without looking up and "What do people see?" last. Keep the clerk who never looks up (recommended: it is a character), or put the look first?
+1. **The goblin, knowing it is not in the SRD.** The SRD has goblins only as monsters, so a playable one is our own species built from SRD pieces (Small, Darkvision, the Goblin Warrior's Nimble Escape), with a line owed in five Mill scenes and a pass on the hills deck. It is in the design on your round 2 word. Keep it? Recommended: yes.
+2. **Vision's cut.** Light on a place, Torch and Lantern, Darkvision and Blinded in the dark (§4.4), with Hide, Stealth and "who has noticed whom" still out. Is that the vision you meant, or do Hide and Stealth come in with it? Recommended: the narrow cut; Stealth is a milestone of its own.
+3. **Whose paper, how often.** Read here as: the company writes its own paper whenever someone joins it. Or did you mean the company writes the paper for every contract it takes, merchants' included (then *Fair in Wend*'s opening, where the merchant's paper is read, changes)? Recommended: a newcomer's paper only.

@@ -128,7 +128,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0116](0116-a-character-is-written-once.md) | A character is written once and is anyone's (`characters/<id>/`); the world is the pack; the quest is the unit of story and holds each person's turn; one face folder by name | Proposed | 2026-12-05 | Stas (thread, 2026-12-05 10:05Z); on merge |
 | [0117](0117-road-card-pictures-dropped.md) | Road cards get no pictures of their own; the bridge and fire paintings become place pictures with MAP-44 | Proposed | 2026-12-05 | Stas (thread, 2026-12-05 19:35Z); on merge |
 | [0118](0118-the-table-without-node.md) | The table is rewritten in Rust as one binary with the engine in process (B, goal: one language), not compiled into a Mac app (A); the process that builds the table link prints its QR code | Proposed | 2026-12-06 | Stas (card, 2026-12-06 23:19Z); on merge |
-| [0119](0119-your-own-hero-and-a-prologue.md) | The human makes their own hero in a clerk's arrivals book (ten species, four trades, twelve origins) and plays a three-stop prologue to the Mill with story XP (C), not pregens only (A) or full SRD creation (B) | Proposed | 2026-12-10 | awaits Stas |
+| [0119](0119-your-own-hero-and-a-prologue.md) | The human makes their own hero in a clerk's arrivals book (ten species, four trades, twelve origins) and plays a three-stop prologue to the Mill with story XP (C), not pregens only (A) or full SRD creation (B) | Proposed | 2026-12-10 | Stas (thread, 2026-12-10); on merge |
 
 ## Open questions to watch
 
