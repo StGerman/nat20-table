@@ -24,7 +24,7 @@ Character creation is out of scope (demo scope §5, living-world scope §4). Lev
 
 ## Decision
 
-C, on Stas's answers in the thread on 2026-12-10 (17:29Z and 18:03Z): the nine SRD species and a batch of origins; the hero alone first and companions by the missing role, the one who shares the hero's trade having left this autumn; story XP at a quest's end; level 1 to 2 in the prologue and level 3 at the Mill's end; vision into scope; the company writes its own paper, for every contract (18:09Z); the newcomer's sleeve stays bare; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue unless they choose the ready-made hero; silhouettes before portraits. Accepted on merge. The design's §8 holds three questions still open (what Darkness does, the goblin now that he knows it is not in the SRD, more species of our own).
+C, on Stas's answers in the thread on 2026-12-10 (17:29Z and 18:03Z): the nine SRD species and a batch of origins; the hero alone first and companions by the missing role, the one who shares the hero's trade having left this autumn; story XP at a quest's end; level 1 to 2 in the prologue and level 3 at the Mill's end; vision into scope, with Darkness by the SRD as written (18:19Z); the goblin kept as our own species from SRD pieces; the company writes its own paper, for every contract (18:09Z); the newcomer's sleeve stays bare; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue unless they choose the ready-made hero; silhouettes before portraits. Accepted on merge. The design's §8 holds three questions still open, all on species of our own after Zoya's read (the kobold's people, the hobgoblin later, the satyr never).
 
 ## Consequences
 

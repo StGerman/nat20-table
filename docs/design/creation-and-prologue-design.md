@@ -36,6 +36,10 @@ Round 4, Stas (18:09Z):
 - On the goblin as our own species: «А давай подумаем, какие ещё расы нам могут быть полезны, и их стоит добавить?» (§4.2, "Others we could build").
 - The company's paper: «Да, каждого контракта» (§5.1).
 
+Round 5, Stas (18:19Z):
+- Darkness: «SRD как написано» (§4.4, option A).
+- «Гоблина как нашу расу оставляем, и отдаём Зое Кобольда, Сатира и Хобгоблина»: the goblin stays; Zoya read the three the same evening (§4.2).
+
 ## 2. What this changes in scope (said plainly)
 
 | Rule today | Where | After this design |
@@ -106,17 +110,23 @@ SRD 5.2.1 has nine species. Core has two. Each line below is what the clerk's bo
 
   | Candidate | SRD pieces | Verdict |
   | --- | --- | --- |
-  | **Kobold** | Small, Darkvision, Pack Tactics, Sunlight Sensitivity (Kobold Warrior) | **Worth adding, second after the goblin.** The one species that plays the light: daylight is against it, the dark and a friend at its shoulder are for it. Needs vision (§4.4) and a home on the board (none today: Zoya's) |
-  | **Hobgoblin** | Medium, Darkvision, Pack Tactics (Hobgoblin Warrior) | Possible, later. A hill band's soldier; shares the goblin's cost in the Mill. Pack Tactics with no drawback is stronger than any SRD species' trait, so it waits for a reason in the story |
+  | **Kobold** | Small, Darkvision, Pack Tactics, Sunlight Sensitivity (Kobold Warrior) | **Add with the goblin, if Stas takes Zoya's people for it** (below). The one species that plays the light: daylight is against it, the dark and a friend at its shoulder are for it |
+  | **Hobgoblin** | Medium, Darkvision, Pack Tactics (Hobgoblin Warrior) | **Later** (Zoya): it waits for the Free Host's place on the compass and a quest across the Dyke. Pack Tactics with no drawback is also stronger than any SRD species' trait |
   | Bugbear | Abduct, Grab | No: built on grappling, which is out |
   | Merfolk | Speed 10 ft. on land, Amphibious | No: can't walk the road |
   | Centaur, Minotaur | Large | No: Large heroes break the maps and the party |
-  | Satyr | Magic Resistance, Speed 40 | No for now: stronger than the nine, and no people on the board |
+  | Satyr | Magic Resistance, Speed 40 | **Never, in this world** (Zoya, below); also stronger than the nine |
   | Gnoll | a Fiend in the SRD; Rampage | No: the SRD makes it a fiend, not a people |
   | Grimlock | Blindsight | No: outside vision's cut |
   | Aasimar and other book species | not in the SRD | No: Rule 7 |
 
-  In the Wend a seat is made more by a people than by a species: customs are per people (the valley, the Corrins, the Free Host, the hill bands, Saltmouth, the far ports), and the twelve origins already seat a human among any of them. A new species earns its place only when a people stands behind it. Neither the kobold nor the hobgoblin has been read against the board by Zoya yet.
+  In the Wend a seat is made more by a people than by a species: customs are per people (the valley, the Corrins, the Free Host, the hill bands, Saltmouth, the far ports), and the twelve origins already seat a human among any of them. A new species earns its place only when a people stands behind it.
+
+  **Zoya's read of the three** (2026-12-10, on Stas's ask; quoted in full in the PR). Her order: kobold, then hobgoblin, the satyr never.
+  - **Kobold: now, with the goblin, on one line of new lore.** No people on the board today, but one empty place: the lighters that carry everyone up the firth have no crew anywhere. Her smallest true addition: "The lighters work the night tides too, crewed by small folk who sleep under the decking by day. Saltmouth pays them by the load and shuts its gate at dusk all the same." "The goblin is what the valley fears from the hills. The kobold is what the town uses and won't house." A new people is Stas's call (§8 q1). The Mill owes it only each scene's light; in the cellar, putting the lantern out is this hero's hard choice, because it blinds the company too. Clerk's line: "You squint by day, see by night, and fight best with a friend at your shoulder."
+  - **Hobgoblin: later.** Two places hold room for it: the hill bands "led by the strongest goblin that can keep it", and the Free Host, who "take in anyone who comes to them". Her line: "Now and then a hill-born grows too big for a band and goes down to the plains, where the Free Host asks nobody where he came from." Its story is the other side of the war: he fought the lord at the Snake, against the Undersigned's side, and now signs their paper. It waits for the Free Host's outline on the compass and its custom (an oath, not a paper) and for a quest across the Dyke.
+  - **Satyr: never.** The only empty place that would take it is Bald Hill's fires, "nobody says why any more", and filling it answers a why the board keeps empty on purpose; a creature with no trade has no custom, god or price, so no cell on the compass. "The Mill would never notice it."
+  - A flag for the Russian table: «кобольд» and «хобгоблин» are house spirits in European folklore, so a Russian reader may picture a sprite. Her three clerk's lines have not been read by Vera.
 - **What the world does with it:** a goblin in Wendford the week a band raids the mill is the hottest seat at the table. The Narrator plays it from the scene text and people's `remembers`, never as a meter (bible: no reputation meter).
 - Vera, round 2, could not tell three "small" lines apart, nor "big" from "huge", and asked "which valley?" on an island: the lines above are the redraft, not yet re-read by her. Her pick: "Small, and very hard to fool." Russian lines are written with her after Stas picks the set.
 
@@ -150,18 +160,15 @@ Stas, round 3: «берём зрение в скоуп». Core has no vision tod
 
 The SRD's words (5.2.1, "Vision and Light" and "Blinded"): Dim Light is Lightly Obscured, "you have Disadvantage on Wisdom (Perception) checks that rely on sight"; Darkness is Heavily Obscured, "You have the Blinded condition when trying to see something there"; Blinded: "Attack rolls against you have Advantage, and your attack rolls have Disadvantage"; Darkvision sees "in Dim Light within a specified range as if it were Bright Light and in Darkness within that range as if it were Dim Light". Two blind sides cancel (one's Disadvantage meets the other's Advantage against), so by the rule darkness only bites when one side sees and the other doesn't, and a single Torch ends it for everyone within its light.
 
-Common to every option: a place's light (Bright, Dim, Darkness) is said by the scene's header, never by the Narrator, and a Torch or a Lantern carries its radius. What Darkness then does is open: Stas did not like "fights as Blinded" (round 4). The options:
+**Decided: the SRD as written** (Stas, round 5; option A of five put to him: A the SRD as written; B the same with a content rule that the party is never left without a light it can keep; C darkness told, not rolled; D a softer rule of our own; E vision left out).
 
-| | Option | What the player meets | Cost and catch |
-| --- | --- | --- | --- |
-| A | The SRD as written | In the dark without light or Darkvision: your blows at Disadvantage, blows at you at Advantage, sight checks fail | Core: Blinded's effect, light levels, Darkvision. Honest to "SRD is the world" |
-| **B** | **The SRD as written, and the content never leaves the party without a light it can keep** (recommended) | The same rule, met only when the light is lost: the company carries a lantern (Maren's), every dark place has something to light, and "the lantern goes out" is an event the scene writes, with a way to relight it. The fight is over the lantern, not against a penalty | A's core work plus one content rule for scenes. Darkvision is an edge, not a requirement |
-| C | Darkness is what you are told, not what you roll | The Narrator tells a hero with light or Darkvision what the dark holds and tells the others less; no Blinded | No core work. A house rule by omission: the story says "pitch dark" while the dice fall as at noon |
-| D | A softer rule of our own | Darkness counts as Dim for everyone (Disadvantage on sight Perception only); Darkvision removes it | Small core work. Not the SRD: the first rule of ours that overrides one of its |
-| E | Leave vision out after all | Darkvision stays a word on the sheet | Nothing. Round 2's recommendation |
+- **Light on a place:** Bright Light, Dim Light or Darkness, said by the scene's header, never by the Narrator; a Torch, a Lamp and a Lantern carry their radius.
+- **What it does:** Dim Light is Lightly Obscured; Darkness is Heavily Obscured, and a creature trying to see there is Blinded, with Blinded's attack rules; Darkvision reads Dim as Bright and Darkness as Dim within its range.
+- **The Mill does change** (Zoya, round 5; an earlier draft of this section said it did not). Scene 4's stair "goes down into the dark" and its waiting fight is on that stair; nobody in the pack carries a light, and core has no Torch, Lamp or Lantern item at all. The wolves and the goblins have Darkvision. By the rule a human on that stair is Blinded.
+- **The SRD already answers it.** Each class's starting equipment holds a light: the Fighter's Dungeoneer's Pack and the Barbarian's Explorer's Pack have 10 Torches, the Cleric's Priest's Pack and the Wizard's Scholar's Pack have a Lamp. The pregens never listed their packs. With the packs in the builds the company owns light by the book, and who holds it is a choice at the table: a Torch takes a hand, and Bren's are full of sword and shield.
+- **Owed:** Torch, Lamp, Lantern and Oil in core; the packs' lights in the four builds and the class templates; a light in the header of every scene (Scene 4's stair and Scene 5's cellar first); a place a player can ask about for the cellar's "single lantern".
 
-- **Not in any of these:** Hide, Stealth and who has noticed whom (still out, as §2 says), Blindsight, Tremorsense beyond the dwarf's Stonecunning, Truesight, magical darkness.
-- **The Mill does not change:** its scenes are daylight, a storeroom "dim and white with dust" and a cellar "lit by a single lantern"; each gets its light written down, and the goblins' Darkvision finally means something if the lantern goes out.
+- **Not in this:** Hide, Stealth and who has noticed whom (still out, as §2 says), Blindsight, Tremorsense beyond the dwarf's Stonecunning, Truesight, magical darkness.
 - **Rule 3:** light is public; a creature's Darkvision is on its own sheet, and a foe's is the Narrator's to show, never a number.
 
 ## 5. The prologue: from Cork Island to Wendford green
@@ -213,13 +220,15 @@ The Mill's state is level 2: four level 2 characters. So the prologue takes the 
 | E4 | core | Elf, Gnome, Tiefling with lineage spells | M to L |
 | E5 | core | Alert and Magic Initiate (Criminal, Acolyte, Sage work) | M |
 | E6 | overlay | The goblin species from SRD pieces | S |
-| E11 | core, then contract + engine (Rules 6 and 1) | Vision, by the option Stas picks in §4.4. For A or B: light levels on a place, Torch and Lantern, Lightly and Heavily Obscured, Blinded's effect, Darkvision read; a scene's light in its header and in the state | L (2 PRs) for A or B |
+| E11 | core, then contract + engine (Rules 6 and 1) | Vision by the SRD as written (§4.4): light levels on a place; Torch, Lamp, Lantern and Oil; Lightly and Heavily Obscured; Blinded's effect; Darkvision read; a scene's light in its header and in the state; the class packs' lights in the builds | L (2 PRs) |
+| E12 | content | A light in every scene's header across the three packs; the Mill's stair and cellar; the cellar lantern's place | M |
+| E13 | overlay + content | Only on Stas's yes to §8 q1: the kobold species from SRD pieces and the lighter crews' line of lore | S |
 | E7 | table (after cutover) | The answers write `characters/<id>/`; the party fills by role; the hero is seated at Scene 1 | M |
 | E8 | nat20-app | The arrivals book page, the level-up page, the skip line; a silhouette per trade until portraits | M |
 | E9 | content | Three prologue stops as text scenes; the lore clause and the cards' "company's call"; the company's own paper through the lore, three packs' openings and cards; the carriers in Scenes 1 and 5; the rows the hot origins owe | L |
 | E10 | content | Only with the goblin: one line in five of the Mill's six scenes (Scene 6's "the goblin" becomes "the prisoner"; in Scene 3 the one who yields begs the hero in Goblin; Gritch opens with "The village hires goblins now") and a pass on the hills deck's 13 goblin mentions | M |
 
-About 12 PRs plus content. Yan prices it on Stas's yes.
+About 13 PRs plus content. Yan prices it on Stas's yes.
 
 ### 6.1 Exit rows, first cut (decision 0080: each names its lowest layer)
 
@@ -233,7 +242,7 @@ The scope doc owns these; drafted here so nothing is built without a way to chec
 | 4 | The three stops play from the outer quay to Wendford green and end at level 2, with no `travel` on the bridge road | a live run smaller than the exit run (`play:scene` on the three stops) |
 | 5 | A made hero plays the prologue and the Mill in one sitting; every roll cited; no narration contradicts the hero's species, trade or origin | a full run |
 | 6 | A first-timer makes a hero and reaches the green asking nobody anything | a person (Vera on the pages first, then a friend) |
-| 7 | (options A and B) In Darkness a creature without Darkvision attacks as Blinded and one with it does not; a lit Torch ends it within its radius | a test with no model (core, then a contract fixture) |
+| 7 | In Darkness a creature without Darkvision attacks as Blinded and one with it does not; a lit Torch ends it within its radius | a test with no model (core, then a contract fixture) |
 
 ## 7. Checks
 
@@ -274,8 +283,8 @@ Round 1 (the signing page, the two-quest outline) and round 2 (the arrivals book
 
 ## 8. Questions for Stas
 
-Answered (rounds 2 and 3): story XP at a quest's end; silhouettes first; all nine SRD species in two core PRs; vision into scope; levels 1 to 2 with level 3 at the Mill's end; the one who shares the hero's trade left this autumn; the company writes its own paper, for every contract; the bare sleeve; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue, and choosing the ready-made hero skips it; the clerk never looks up. Open:
+Answered (rounds 2 and 3): story XP at a quest's end; silhouettes first; all nine SRD species in two core PRs; vision into scope; levels 1 to 2 with level 3 at the Mill's end; the one who shares the hero's trade left this autumn; the company writes its own paper, for every contract; the bare sleeve; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue, and choosing the ready-made hero skips it; the clerk never looks up; Darkness by the SRD as written; the goblin stays as our own species. Open:
 
-1. **Darkness.** Which of §4.4's five: A, the SRD as written; B, the SRD as written with content that never leaves the party without a light it can keep (recommended); C, darkness as what you are told, with no rule; D, a softer rule of our own; E, vision stays out? And what was it in "fights as Blinded" that you disliked: the hero made helpless, or the rule itself?
-2. **The goblin, knowing it is not in the SRD.** A species of our own from SRD pieces, with a line owed in five Mill scenes and a pass on the hills deck. Keep it? Recommended: yes.
-3. **More species of our own.** Add the kobold as the second (it plays the light, and needs option A or B and a home on the board from Zoya), and hold the hobgoblin for a story that needs it? Recommended: yes to both; nothing else in the SRD passes the test of §4.2.
+1. **The kobold's people.** Zoya seats the kobold as the lighters' night crews in Saltmouth Firth ("small folk who sleep under the decking by day. Saltmouth pays them by the load and shuts its gate at dusk all the same") and would add it now, with the goblin. A new people is yours to allow. Take her line and add the kobold? Recommended: yes.
+2. **The hobgoblin, later.** Zoya holds it until the Free Host has its place on the compass and a quest crosses the Dyke. Agree to wait? Recommended: yes.
+3. **The satyr, never.** Zoya: the only place for it is Bald Hill's fires, and seating it there answers a why the board keeps empty on purpose. Agree to drop it? Recommended: yes.
