@@ -465,6 +465,36 @@ The same text names Anansi as the clerk's reference ("He helps you get exactly t
 10. "A wizard." There is no such column; there is "conjuror". The harbour due is half, though. Children will ask for a trick.
 11. "Good with animals." The goat from the quay is waiting at the door. He thinks so too.
 
+**Fifteen by the five principles** (Stas, 21:35Z: «Основаваясь на этих принципах выбери или перепиши 15 новых примеров»). Nine rewritten from the bag, six new; sent to him in Russian and read by Vera in both languages (packet `vera-packet-r10-2026-12-10.txt`, her page verbatim in the PR). In each the clerk gives exactly what was said, and the trouble comes bundled. The English, as she read it:
+
+| # | The player says | The clerk | Vera |
+| --- | --- | --- | --- |
+| 1 | No distinguishing marks. | "Granted. I'll put: no marks. Same as the three they're looking for in Saltmouth." | "a clean one" |
+| 2 | Tom. | "Good name. It already has a tab open in three taverns." He writes. "Tom the Second. The first one left the tabs." | smiled; "left the tabs" made her stop |
+| 3 | I'm honest. | "Granted, and to make sure of it. I'll put: honest. Hiccups when lying." | "a toy, a gag that will wear thin" |
+| 4 | I smell of expensive scent. | "Granted. Real scent, from over the sea. Whale oil." He writes. "The cats of Saltmouth know quality." | laughed |
+| 5 | A commander's voice. | "Granted. I'll put: heard from the far bank." He dips the pen. "A whisper didn't come with it." | smiled |
+| 6 | A battle scar right across my face. | "Granted: battle. Your opponent lived, and remembers you." He writes. "A goose." | one of her three: "the goose arrives a beat late, which is the comedy" |
+| 7 | Unmarried. | "Granted. Unmarried, unattached, good-looking. The last is from me." He blots it. "A widow on Quay Street reads this book on Thursdays. Today is Wednesday." | laughed |
+| 8 | Brave. | "Granted. I'll write it large, so it reads from a distance." He does. "The brave one goes through the door first. Every door." | flat: "the large letters and the doors don't meet" |
+| 9 | I don't talk much. | "Granted. In Saltmouth silence is taken for consent." He writes on. "You've agreed to two things while I was writing." | "smiled, a chill" |
+| 10 | I've got money. | "Granted. The book lies open; that's the rule." He turns a page. "The pickpockets of Saltmouth can read." | smiled |
+| 11 | I sing so that people cry. | "Granted: they cry." He writes. "At the drinking songs too. You won't be asked to weddings. You'll always be asked to funerals." | one of her three: "funny and sad at once, a whole life in two sentences" |
+| 12 | Clever. | "Granted. I'll put: can read." He writes. "People bring a reader their letters. You read out the bad news as well, and it isn't the letter they remember." | cut: "it lectures me and ends on a moral" |
+| 13 | Nobody notices me. | "Granted." The pen stops. "Remind me. Who?" | "laughed aloud… the purest one" |
+| 14 | No family. | "Granted: alone in the world. That mends itself." He writes. "Those who have no family, family finds. You've a cousin in Saltmouth. He's short of money." | smiled at the cousin; the middle reads as translated |
+| 15 | Good with animals. | "Granted. The goat from the quay thinks so too." He nods at the door without looking up. "He's waiting." | "I'd like the goat" |
+
+Objections, where the player's own words go into the biography (principle 4): "It wasn't a goose. It was a swan." / "Noted: a swan. The king's bird. They hang for that." (her best: "it raises the stakes from silly to a hanging"); "I've never even met the first Tom." / "Noted: never met him. He says the same of you."; "I'm not looking for a wife." / "Noted: not looking. The widow likes those better." A fourth, on the brave one, fell flat with 8.
+
+**Vera on the fifteen:** "I didn't need any instructions. That is how a friend at the table would play it." A passenger: "Nowhere. Every moment made me want to choose the next line myself." Her answer to the test line was yes on thirteen, half on 8. What she caught, owed before any of this is a row:
+- The Russian is all masculine («честный», «холост», «один как перст»): "My heroine is a woman. Will the book write her as a man, or did nobody think of her?" Every line needs both forms, taken from question 2.
+- "Granted" is "what a genie says, or a judge", and then he says "Noted" to an objection. The thread keeps "Granted" for now, since the doubt she voices is principle 3 at work, and flags it for Stas.
+- A goose does not sit on a tower's windowsill: it waits at the foot of the stair.
+- Read in a row, "Granted." and "He writes." drum; in play they are minutes apart, but the openings should vary.
+- Translated from Russian: "and to make sure of it", "That mends itself", "Those who have no family, family finds", "silence is taken for consent", "A whisper didn't come with it". Translated from English or out of this world: «Дурные вести читаешь тоже ты», «Лажу с животными», «Шёпот в комплект не входил».
+- The thread's proposal to Stas: cut 8 and 12, and put two from the reserve in their place.
+
 Stas also named "now written down as gay" as a consequence. Number 8 is the thread's version of it: the laugh is at the clerk's literalism ("everyone means everyone"), not at the hero. Told as a penalty, an English-speaking audience reads it as a joke at gay people; the thread said so and left the choice with Stas.
 
 **Open, for Stas, after his picks:**
