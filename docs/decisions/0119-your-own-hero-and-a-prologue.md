@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-10
-- **Decided by:** Stas, in the thread, 2026-12-10 17:29Z to 18:37Z; on merge. He asked in the thread "Design character creation and a prologue to level 3", 2026-12-10 17:01Z: «А давай подумаем над созданием персонажа и онбордингом-обучением, что-то типа кампейна до мельницы, где мы прокачаем героя до третьего уровня.»
+- **Decided by:** Stas, in the thread, 2026-12-10 17:29Z to 19:13Z; on merge. He asked in the thread "Design character creation and a prologue to level 3", 2026-12-10 17:01Z: «А давай подумаем над созданием персонажа и онбордингом-обучением, что-то типа кампейна до мельницы, где мы прокачаем героя до третьего уровня.»
 
 ## Context
 
@@ -24,7 +24,7 @@ Character creation is out of scope (demo scope §5, living-world scope §4). Lev
 
 ## Decision
 
-C, on Stas's answers in the thread on 2026-12-10 (17:29Z to 18:33Z): the nine SRD species and a batch of origins; the hero alone first and companions by the missing role, the one who shares the hero's trade having left this autumn; story XP at a quest's end; level 1 to 2 in the prologue and level 3 at the Mill's end; vision into scope, with Darkness by the SRD as written (18:19Z); the goblin kept as our own species from SRD pieces, and the kobold, the hobgoblin and the satyr added the same way as peoples whose "where from" is a hook like the Hollow King (18:33Z); the company writes its own paper, for every contract (18:09Z); the newcomer's sleeve stays bare; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue unless they choose the ready-made hero; silhouettes before portraits. Accepted on merge. The design's §8 holds eight questions still open: four hooks, the satyrs' country's name, the kobolds' caves, two bible rules, the three peoples' strength against the nine, how many lines the clerk's book shows at once, a made people (asked 18:37Z), and the clerk's one look up.
+C, on Stas's answers in the thread on 2026-12-10 (17:29Z to 18:33Z): the nine SRD species and a batch of origins; the hero alone first and companions by the missing role, the one who shares the hero's trade having left this autumn; story XP at a quest's end; level 1 to 2 in the prologue and level 3 at the Mill's end; vision into scope, with Darkness by the SRD as written (18:19Z); the goblin kept as our own species from SRD pieces, and the kobold, the hobgoblin and the satyr added the same way as peoples whose "where from" is a hook like the Hollow King (18:33Z); the company writes its own paper, for every contract (18:09Z); the newcomer's sleeve stays bare; the hot origins stay; Alert and Magic Initiate; every new player plays the prologue unless they choose the ready-made hero; silhouettes before portraits. Accepted on merge. Round 7 (19:12Z): the kobolds bow to every dragonborn; the satyrs' country is "Behind the Door"; the kobolds' caves and night crews; two bible rules on peoples' origins and creature kinds; the clerk looks up once; no made people and no risen one for now; the hero's description is written by the clerk and the face drawn by the tower's boy, the drawing itself being a task of its own on the image model of the OpenAI subscription. The design's §8 holds four questions still open, each put to Stas as a decision card: three hooks, the hobgoblin's and satyr's strength against the nine, how many lines the clerk's book shows at once, and the way the face and description are made.
 
 ## Consequences
 
