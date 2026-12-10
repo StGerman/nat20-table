@@ -17,7 +17,7 @@ updates:
       semver-minor-days: 7
       semver-patch-days: 3
     ignore:
-      # Pinned by rev to fork branch demo; bumped only in its own PR (Rule 5). core-drift watches it.
+      # Pinned by rev to fork branch master; bumped only in its own PR (Rule 5). core-drift watches it.
       - dependency-name: nat20_core
     groups:
       # Patch only: Dependabot reads a 0.x minor (a breaking bump under Cargo semver) as minor, so
