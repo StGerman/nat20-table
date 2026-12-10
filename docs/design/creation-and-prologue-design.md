@@ -1,6 +1,6 @@
 # Your own hero, and the road to the Mill
 
-Status: Proposed, design only. No task rows and no code until Stas accepts it. Decision: 0119 (Proposed). Round 2 (2026-12-10 17:29Z): Stas answered round 1 and widened it (§1); this text replaces round 1's §4 to §9. Round 3 (18:03Z): he answered round 2's eleven questions (§1, §8). Round 6 (18:33Z, 18:37Z): the kobold, the hobgoblin and the satyr come in as peoples on his direction, and he asked about a forged people (§4.2). Round 7 (19:12Z): he answered six of round 6's eight questions and asked for the hero's portrait and description (§4.5); the last four questions went to him as decision cards and are answered (§8). Zoya's read of §4.5 the same evening raised one more, the quay gate, and he took it (19:40Z). Round 8 (19:50Z): he rejected the fixed class template and asked for the clerk's "but" (§4.6); two questions on cards (§8), both answered. Round 9 (20:03Z, 20:04Z): the player may object and the clerk answers harsher, one line may be struck after the reading, the clerk gets a trickster's character, and Lev reads the mechanic after Vera (§4.7); Lev's five questions are on cards (§8).
+Status: Proposed, design only. No task rows and no code until Stas accepts it. Decision: 0119 (Proposed). Round 2 (2026-12-10 17:29Z): Stas answered round 1 and widened it (§1); this text replaces round 1's §4 to §9. Round 3 (18:03Z): he answered round 2's eleven questions (§1, §8). Round 6 (18:33Z, 18:37Z): the kobold, the hobgoblin and the satyr come in as peoples on his direction, and he asked about a forged people (§4.2). Round 7 (19:12Z): he answered six of round 6's eight questions and asked for the hero's portrait and description (§4.5); the last four questions went to him as decision cards and are answered (§8). Zoya's read of §4.5 the same evening raised one more, the quay gate, and he took it (19:40Z). Round 8 (19:50Z): he rejected the fixed class template and asked for the clerk's "but" (§4.6); two questions on cards (§8), both answered. Round 9 (20:03Z, 20:04Z): the player may object and the clerk answers harsher, one line may be struck after the reading, the clerk gets a trickster's character, and Lev reads the mechanic after Vera (§4.7); Lev's five questions went to cards (§8). Round 10 (20:48Z, 20:50Z): Stas threw out the levers, the ladder and the deeds: creation is a funny game of "Yes, but" about how the hero looks, smells, sounds and is written down, and it is not "boasting"; the five cards are withdrawn (§4.8). §4.6 and §4.7 are kept as the record of rounds 8 and 9 and are rewritten once he picks from the brainstorm.
 
 ## 1. What Stas asked (thread, 2026-12-10)
 
@@ -65,6 +65,8 @@ And at 19:54Z: «It should be like "deal with the devil" you get what you want b
 §4.6 is that game.
 
 Round 9, Stas (20:03Z): «Можно возразить Клерку без проблем, но он ответит и допишет от себя и может быть даже жестче чем было. Одно после прочтения можно таки вечеркнуть. Дай можалуйста Клерку прям хороший Devil/[…]/Трикстер personality» (one name out of a book is left out of the quote, by the standing rule in §4.7). And at 20:04Z: «После вычитки Веры отдай Льву пусть скажет что он думает о махенике». §4.7 is the clerk, Vera's read of him and Lev's read of the mechanic.
+
+Round 10, Stas (20:48Z), on that read: «Мы тут сидим… над тем как сделать персонажа уникальным а не [считаем] метки. Давай сделаем просто забавное создание персонажа». On Vera's "He's the best thing here": «Вот ради этого мы стараемся». «Отсавляем и хобгоблина и сатира!» And on what arguing costs: «Да не только возражения У НАС ТУТ ИГРА ДА НО! Ты привлекательная красивая блондинка колдун, но у тебя нет глаза и ты лысая. Включи вооброения и brainstorm последствия от того как персонаж выглядит пахнет скрипучий голос… Дай мне миллион вуариантов выбери самые смешные тут как раз должно цеплять игрока а не [считать] механики!» In the project chat (20:50Z): «Это не хвастовство! Это создание персонажа со смешной цепляющей механикой». Two words in square brackets stand for his ruder ones. §4.8 is that turn.
 
 ## 2. What this changes in scope (said plainly)
 
@@ -352,7 +354,7 @@ Zoya wrote him; her brief, Vera's read and Lev's read are verbatim on the PR. Wh
 - No name. Asked, he says "Clerk. It's done for the book so far." / «Писарь. Книге пока хватало».
 - His people are the Saltmouth houses; on the compass he sits at Ledger Rule, one cell from Paper Is Law. He is right that a written thing can be read and argued with and a spoken one cannot. He is ugly in that he writes people down smaller than they said and calls it accuracy.
 - He holds `paper_is_law`, and bends it once: he lets a reader strike a line he wrote.
-- His detail is the finger that runs under the small lines, in a leather finger-stall / «кожаный напальчник». (Zoya drew a rubber thimble; Vera: "an office from another century", and the world takes no technical anachronisms.)
+- His detail is the finger that runs under the small lines, in a rubber thimble / «резиновый напальчник», a cashier's thing. It is his one anachronism, by the project's rule of exactly one worn everyday item from the 1970s to 90s per character. (Vera stopped at it: "an office from another century". That is the rule working; the thread first swapped it for leather and put it back.)
 
 **His voice, as rules a model can follow** (Zoya):
 1. He says little and writes a little: at most two short spoken sentences a turn, then at most one line in the book after "I'll put:" / «Пишу:». Book lines are clipped and in the third person. The joke lives in the gap between what he says and what he writes.
@@ -394,7 +396,7 @@ Wit changes his words only: a sharp objection goes into the book in the player's
 - "After the village I felt the page was being written about me, not by me."
 - She stopped believing at the woodpile costing breath, and at the rubber thimble.
 - Russian: «Сила есть» answered by «Я сказала „сильная“» does not match; «Будет», «И что у тебя получается лучше всего?», «За книгой меньше лет, чем принято в её ремесле» and «Поставить крестик» read as translated; «Вслух оно даже лучше», «Чернила казённые», «Графу я оставил пустой» "are written in Russian".
-- Fixed above from her read: «Так и запишем», «Что умеешь?», the leather finger-stall, and the strike line that told her what to feel about her loss ("Pity: it was the best line on the page") is cut. The rest waits for the cards, because each is a consequence of the mechanic and not of a word.
+- Fixed above from her read: «Так и запишем», «Что умеешь?», and the strike line that told her what to feel about her loss ("Pity: it was the best line on the page") is cut. The rest waits for the cards, because each is a consequence of the mechanic and not of a word.
 
 **Lev on the mechanic** (round 9, on Stas's ask; verbatim in the PR). His line: "the tower scene is worth retelling as it stands, but of seven levers only the margin note has a reader the player will see before level 3, and a second-time player has a route to the trade's usual hero at no price." His counts are his own; the thread checked only the skill lists and the background rule against the SRD copy.
 
@@ -418,6 +420,47 @@ Wit changes his words only: a sharp objection goes into the book in the player's
 His five questions are §8's 8 to 12, on cards. Until they are answered the ladder above is a first draft, and the exchange is not rewritten.
 
 Scope litmus for arguing: «Я такого не говорил» yes (noted, and he adds); «Это нечестно» yes ("Fair is another book"); «Вычеркни поля» yes (the margin stays); «А что мне за это будет?» not yet, and this is Lev's point; «Ладно, пиши» yes. Four of five.
+
+### 4.8 The game is "Yes, but" (round 10)
+
+Stas's turn (20:48Z and 20:50Z, §1), in one line: the hero is made unique by being funny, not by counted prices. The player says what the hero is like; the clerk says "Granted." / «Так и запишем» and writes a "but" that hooks the player: how the hero looks, smells, sounds, and how the book has them down. It is a game of "Yes, but" played on every answer, not only on an objection, and the word "boast" is retired: nobody is boasting, the player is making a character.
+
+**Withdrawn by this round:**
+- the objection ladder and its steps, the skills picked "for the story", the bonus spread thin, and every price table;
+- the heavier hand: the hobgoblin and the satyr stay, as the SRD words them, with nothing held down (Stas: «Отсавляем и хобгоблина и сатира!»);
+- the deeds `disputed_the_book`, `read_the_book_first` and `marked_unread` as a mechanism (Stas: no counting of marks). The margin can still carry a funny line; it is words in the description, not a record a scene must read;
+- Lev's five questions (§8, 8 to 12); the cards were withdrawn the same minute.
+
+**Kept:**
+- the clerk as §4.7 has him: no name, the three answers of a pen, never "no", vain about his hand, "Come back and tell me how it ends". Vera's "He's the best thing here" is what Stas said the work is for;
+- the player may object, and the answer is another "but", funnier and harsher (round 9);
+- one line may be struck after the book is read aloud (round 9);
+- prices in the rules stay inside the SRD's open choices (card, 19:59Z), and now there is at most one: see the open point below.
+
+**Where the "buts" land: in the Description of the bearer (§4.5).** That description is already stored with the hero as `look`, already read by the Narrator and by the people the hero meets, and already what the tower's boy draws from. So a "but" costs no new machinery: it is a line of the description, and the world plays it because the Narrator reads the description anyway (the cats that follow the hero's smell, the watchman who looks twice, the bald one-eyed "blonde" on the boy's sheet).
+
+**The brainstorm.** Fifty-three "buts" went to Stas in the thread in Russian (verbatim in `/mnt/project-files/engine/creation-prologue/yes-but-brainstorm-2026-12-10.md`), in six groups: looks, smell, voice, the record in the book, what the hero can do, and the peoples. The thread's twelve picks, each with a tail the world can pull later:
+
+1. "No distinguishing marks." Granted. Three people answering that description are wanted in Saltmouth.
+2. The name. "Tom? There's a Tom in the book already. You'll be Tom the Second." The first owes half of Saltmouth, and people will take the hero for him.
+3. "I'm honest." Granted. You hiccup when you lie, so you have no choice.
+4. "A beautiful blonde." Granted: blonde. The hair stayed on the last ship, and so did the eye. Blonde on paper. (Stas's own example.)
+5. "I smell of expensive scent." The scent was fish oil in a pretty bottle. Cats follow you through every town.
+6. "A commander's voice." Granted: loud. You have no whisper; the street hears your secrets.
+7. "A battle scar right across the face." The battle was with a goose. The goose lived. You walk round geese.
+8. "Unmarried." Granted. A widow on the quay reads this book every week.
+9. "Everyone's mad about me." Granted: everyone. The bosun of the next boat in has already asked where you're staying.
+10. "Strong." Every village now has a cupboard that needs moving, and you.
+11. "A wizard." There is no such column; there is "conjuror". The harbour due is half, though. Children will ask for a trick.
+12. "Good with animals." The goat from the quay is waiting at the door. He thinks so too.
+
+Stas also named "now written down as gay" as a consequence. Number 9 is the thread's version of it: the laugh is at the clerk's literalism ("everyone means everyone"), not at the hero. Told as a penalty, an English-speaking audience reads it as a joke at gay people; the thread said so and left the choice with Stas.
+
+**Open, for Stas, after his picks:**
+- which of the fifty-three go into the book, and how dark it may get;
+- what, if anything, a "but" does to the numbers. The thread's reading: when the player's words touch an ability ("a strong wizard"), the hero's best score simply goes where the player said, and nothing else is priced. The other reading is that the numbers come from the trade and the "buts" are words only.
+
+Not read by Vera or Zoya yet: the tower scene is rewritten on Stas's picks first, and goes to Vera then.
 
 ## 5. The prologue: from Cork Island to Wendford green
 
@@ -473,7 +516,7 @@ The Mill's state is level 2: four level 2 characters. So the prologue takes the 
 | E13 | overlay | The kobold, hobgoblin and satyr species from SRD pieces (Pack Tactics, Sunlight Sensitivity, Magic Resistance as the SRD's stat blocks word them); a creature's kind never printed on the sheet | M |
 | E14 | content | The three peoples: a "Strangers in the firth" section of the lore, a people record for the kobolds, three customs, compass outlines (bible, by PR), the safe hooks (K1, K2, H3, S1) and the lines the Mill, the prologue, Ilsa's card and the hills deck owe (§4.2) | M |
 | E15 | table (after cutover) + app | The description step (§4.5): two lines from the Narrator's model, the third from the template; own words in place; the three lines saved as `look` | S |
-| E17 | data, then table (after cutover) + app | The clerk's "but" (§4.6): the arrangement table (trade by boast: where the six scores, the background's bonus and two skills go), a species limit line each, twelve origin loose ends, the heavier-hand list; the clerk's prompt returns only an ability, a cost and two sentences; the reading and the one strike; since round 9 the table is trade by boast by background, and the row also holds the clerk's voice rules and written lines, the objection and its margin note (deed `disputed_the_book`), and the rule that a struck boast returns the usual arrangement while the margin stays (§4.7) | M |
+| E17 | data, then table (after cutover) + app | The clerk's "but" (§4.6): the arrangement table (trade by boast: where the six scores, the background's bonus and two skills go), a species limit line each, twelve origin loose ends, the heavier-hand list; the clerk's prompt returns only an ability, a cost and two sentences; the reading and the one strike; round 10 replaces most of this with a written set of "buts" per answer that land in the description (§4.8), plus the clerk's voice rules and lines (§4.7); what is left of the arrangement table waits for Stas's answer on the numbers | M |
 | E16 | its own task (Stas, round 7) | The hero's drawn face from the image model of the player's OpenAI subscription: a spike on the sign-in and the relay, a bench of the drawn style on the thirteen species, two drawings by the quay gate of stop 2, the silent fallback to the outline | M, outside this design's count |
 | E7 | table (after cutover) | The answers write `characters/<id>/`; the party fills by role; the hero is seated at Scene 1 | M |
 | E8 | nat20-app | The arrivals book page, the level-up page, the skip line; a silhouette per trade until portraits | M |
@@ -494,8 +537,7 @@ The scope doc owns these; drafted here so nothing is built without a way to chec
 | 4 | The three stops play from the outer quay to Wendford green and end at level 2, with no `travel` on the bridge road | a live run smaller than the exit run (`play:scene` on the three stops) |
 | 5 | A made hero plays the prologue and the Mill in one sitting; every roll cited; no narration contradicts the hero's species, trade or origin | a full run |
 | 6 | A first-timer makes a hero and reaches the green asking nobody anything | a person (Vera on the pages first, then a friend) |
-| 8 | For every trade and every boast the arrangement builds in core, the boasted ability has the hero's best modifier or ties for it, and the trade's main ability is at most one step under its usual one for that background | a test with no model (table data against core) |
-| 9 | A struck boast line returns the trade's usual arrangement for that background, and the margin note stays | a test with no model |
+| 8 | For every trade and every boast the arrangement builds in core, the boasted ability has the hero's best modifier or ties for it, and the trade's main ability is at most one step under its usual one for that background | a test with no model (table data against core); stands only if round 10 keeps the best score moving with the player's words (§4.8) |
 | 7 | In Darkness a creature without Darkvision attacks as Blinded and one with it does not; a lit Torch ends it within its radius | a test with no model (core, then a contract fixture) |
 
 ## 7. Checks
@@ -555,7 +597,7 @@ Round 8's two, on cards:
 6. ~~What the clerk's "but" may touch.~~ Answered on the card, 19:59Z: «Только выбор внутри SRD». A price falls only on choices SRD 5.2.1 leaves open (where the scores and the background's bonus go, two skills) and on a loose end in the story; no flaw of our own with an effect in the rules.
 7. ~~Whether a "but" can be struck.~~ Answered in words, 20:03Z: «Одно после прочтения можно таки вечеркнуть». One, after the reading. The same message lets the player object freely and be answered harsher (§4.7).
 
-Round 9's five, Lev's, on cards (his reasons in §4.7 and verbatim in the PR):
+Round 9's five, Lev's. **All five withdrawn in round 10** (Stas, 20:48Z: no levers and no counted marks; the hobgoblin and the satyr stay as they are, so 11 is answered: nothing holds them down). Kept as the record; what is open now is at the end of §4.8:
 
 8. **One "but" per boast, or two?** A: as round 8 wrote it, an off-trade boast pays twice (the main ability's step and the 8 placed to hurt). B: one price per boast, from a written table where each price has a roll that reads it before level 3. Lev recommends B; it costs a slightly stronger off-trade hero, and the strong wizard keeps her Hit Points.
 9. **What does the one strike undo?** A: the whole boast line, boast and price together, said before the touch; this is how a player declines the deal and gets the trade's usual hero. B: only the loose end or what an objection added; the boast is final at "Granted". C: the price alone, the boast kept, which is a free lunch. Lev recommends A.
