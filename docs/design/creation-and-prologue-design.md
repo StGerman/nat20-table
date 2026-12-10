@@ -509,29 +509,67 @@ What the two sets show side by side:
 - For the written lines, what they add is added once, as content, with the line. For a player's own words, what the model's clerk adds lives in that hero's description, which the Narrator reads, so it is true at that table.
 - Two fences the thread keeps unless Stas takes them down: he adds and never erases (a thing already on the map or in the lore stays as it is), and he never brings a name out of Wizards' books (Rule 7 is a licence, not a taste).
 
-**One whole visit** (English; the Russian and the fourteen in both languages with their marks are in `/mnt/project-files/engine/creation-prologue/tower-scene-2026-12-10.md`). The form here is after Vera's round 11.
+**The clerk explains what he wants** (Stas, 22:01Z, on «Сама-то какая?» and «Приметы есть?»: «Мне лично не понятно что отвечать, можем дать Клерку чуть больше возмоностей объяснить что он от нас хочет это ведь онбординг»). The tower is the game's onboarding, and the clerk is the one who does it:
+- When he asks, he may take up to three sentences: what he wants and why the book needs it. When he answers, he stays short (§4.7's rule 1 now holds for his answers only).
+- He opens once with the order of things: he asks, the player answers, he writes it "word for word", and what is in the book is what is known of the hero up the whole valley.
+- Under each question the book offers three answers in pencil, and own words.
+- He says each rule of the game himself, once, at the moment it is needed: after the first "but", "Not so? Say so. I'll write that down too."; before the signature, "Sign. Or ask me to read it back. The careful ones do."; after the reading, "One line you may strike. One." There is no other tutorial.
 
-> He does not look up. "Name."
+**One whole visit** (English; the Russian and the fourteen in both languages with their marks are in `/mnt/project-files/engine/creation-prologue/tower-scene-2026-12-10.md`). The form here is after Vera's rounds 11 and 12.
+
+> He does not look up. "It's simple. I ask, you answer, I write it down word for word. What's in the book is what's known of you, from this quay up the whole valley. Stuck? There are answers in pencil. You're not the first to stand there chewing a lip."
+>
+> "We'll start with the name. It's what you'll be known by."
+>
 > — Ann.
-> "Good name. It already has a tab running in three taverns." He writes. "Ann the Second. The first Ann ran them up."
+>
+> "Good name. It already has a tab running in three taverns." He writes. "Ann the Second. The first Ann ran them up." He dips the pen. "Not so? Say so. I'll write that down too."
+>
 > — I've never even met the first Ann.
-> "Noted: never met her. She says the same of you." The pen moves on. "And what are you like?"
+>
+> "Noted: never met her. She says the same of you."
+>
+> The pen moves on. "Now tell me one thing about yourself. What you're good at, what you get by on, what you'll be remembered for."
+>
+>     in pencil:  I don't talk much.  ·  I sing so that people cry.  ·  Nobody notices me.
+>
 > — I don't talk much.
-> "Just as you say. In these parts silence gives consent." He writes for some time. "You've agreed to two things while I was writing."
-> He dips the pen. "Any marks on you?"
+>
+> "Just as you say. In these parts silence gives consent." He writes for some time. "While I was writing you stood surety for a stranger, and took a goat till Thursday."
+>
+> "Now a mark: what they'll know you by when they come looking. A face, a voice, a smell, a walk. One will do."
+>
+>     in pencil:  A battle scar right across my face.  ·  I smell of expensive scent.  ·  No distinguishing marks.
+>
 > — A battle scar right across my face.
-> "Just as you say: battle. Your opponent lived, and remembers you." He writes one word. "A goose."
+>
+> "A battle scar, just as you say. Your opponent lived, and remembers you." He writes one word. "A goose."
+>
 > There is a goose at the foot of the stair. It turns its head and fixes you with one eye.
+>
 > — It wasn't a goose. It was a swan.
+>
 > "Noted: a swan. The king's bird. They hang for that."
-> He turns the book round to you and holds out the pen. "Sign."
+>
+> He turns the book round to you and holds out the pen. "Sign. Or ask me to read it back. The careful ones do."
+>
 > — Read it to me first.
-> "Aloud, then. It's better aloud." A finger in a rubber finger-stall runs under the lines. He reads flatly: "Ann the Second. Owes in three taverns. Has not met the first Ann. Agrees readily, twice so far. A scar across the face, from a swan, for which she is wanted." He lingers on the last. "One line you may strike. One. The ink's not mine to waste."
-> — Strike the taverns. / — Strike the two agreements. / — Strike the swan.
+>
+> "Aloud, then. It's better aloud." A finger in a rubber finger-stall runs under the lines. He reads flatly: "Ann the Second. Owes in three taverns. Has not met the first Ann. Agrees readily: surety for a stranger, a goat till Thursday. A scar across the face, from a swan, for which she is wanted." He lingers on the last. "One line you may strike. One. The ink's not mine to waste."
+>
+>     in pencil:  Strike the taverns.  ·  Strike the surety and the goat.  ·  Strike the swan.
+>
+> — Strike the swan.
+>
 > "Struck." One neat stroke. "A goose it is, and nobody hangs for a goose. He'll be pleased."
+>
 > You sign. He blots your name without reading it.
+>
 > "Come back and tell me how it ends. I've left the column open."
-> At the foot of the stair the goose hisses, lets you by, and comes waddling after.
+>
+> At the foot of the stair the goose hisses at you, and then comes waddling after.
+
+**Vera on the explained visit** (round 12, read "as if nobody had told you anything"; verbatim in the PR): "I took it as a kind of passport office that tells my character's story in the wrong way on purpose. It didn't feel like a form. I liked that." At every question she knew what kind of answer he wanted. Clerk or instructions: "a clerk, almost everywhere… 'If you're stuck, there are answers in pencil' is the one place where I heard the game explaining its buttons." What she caught, fixed in the form above: the two agreements were never named ("How can I strike something when I don't know what it is?"; now a surety for a stranger and a goat till Thursday); "word for word" was said twice; Wendford meant nothing to her yet (now "up the whole valley"); a goose that hisses does not let you by; «Графу» read for half a second as "to the Count" (now «Графу в книге»); "Object." alone sounded like an order. Kept against her: the rubber finger-stall (his one anachronism) and the player's «ты» to him (the project's rule).
 
 **Vera on the visit** (round 11, first form, both languages; verbatim in the PR): "I understand that he is making my heroine. Whatever I tell him, he writes down something slightly worse, and that becomes true." "I did not need anyone to explain what to do, and that was a relief." Arguing: "I understood it… It was clear and it was funny." "Yes, I want to play her. I want to know what the two agreements were." A passenger "only at 'Strike the swan'… the choice was obvious", and the strike she "half understood" ("So am I still wanted or not?"): the reading now puts the swan and the hanging in one line, says what striking it leaves, and offers the taverns and the agreements beside it, so the strike is a choice between three troubles. Also from her: a goose does not look up and wait (it eyes you sideways, hisses, and waddles after); "thimble" is for sewing (now a finger-stall); "In this valley" confused her at a harbour (now "In these parts"); «два согласия», «Какая ты?» read as translated (now «ты уже на две вещи согласилась», «Сама-то какая?»). She flagged "Granted" as a genie's word for the third time, and the clerk's «ты» to a stranger; the second is the project's rule, and on the first Stas chose "Just as you say." (card, 21:58Z), which the visit above now uses. Her warning to keep: "You've agreed to two things… if it never does [come back], I'll feel cheated": a mark the Narrator never plays is a broken promise, so each of the fourteen is checked for one place before level 3 where it plays.
 
