@@ -38,28 +38,37 @@ The demo scope is frozen and stays so. A new scope doc (`docs/scope/your-own-her
 
 ## 4. The arrivals book: making the hero
 
-### 4.1 The visit, in order
+### 4.1 The visit: a form that must be filled, and a clerk with leave
 
 Every ship into Saltmouth Firth waits under the harbourmaster's tower on Cork Island, and every stranger the town's lighters carry up the firth is written into the arrivals book there. The hero's first page is that book, in the title-page layout picked for sign-in (T2). The clerk speaks to the hero on «ты».
 
 He opens with one sentence and nothing more: "I ask, you answer." / «Я спрашиваю, ты отвечаешь».
 
-| # | The clerk asks (EN / RU) | The screen offers | "Yes, but"? | Writes |
+**The form.** Seven things are in the book before he says "Sign.", whatever the road to them:
+
+| # | The field | How he usually asks (EN / RU) | The screen offers | Writes |
 | --- | --- | --- | --- | --- |
-| 1 | "We'll start with the name. It's what you'll be called." / «Начнём с имени. Так тебя и будут звать». | own words, or 3 short names | yes (line 7 of §4.4) | `names` |
-| 2 | "How should the story speak of you?" / «Как о тебе рассказывать?» | he / she / they · «он» / «она» | no | pronouns, and the gender of every Russian line after it |
-| 3 | "What are you?" / «Кто ты?» He looks up here, once, and nowhere else. | 5 lines (human, halfling, dwarf, elf, orc) and "Someone rarer" / «Кто-то пореже», which unfolds the other 8 (§4.7) | no | species |
-| 4 | "What's your trade?" / «Чем зарабатываешь?» | 4 lines, one per class (below) | no | the trade's template (§4.9) |
-| 5 | "And before you came here?" / «А до того, как попал(а) сюда?» | 12 origins (§4.8), or own words | no | background, the body of `character.md`, where the prologue finds the hero |
-| 6 | "Now tell me one thing about yourself. What you're good at, what you get by on, what you're remembered for." / «Теперь скажи о себе одну вещь. Чем ты хорош(а), чем берёшь, за что тебя помнят». | three written lines, or own words | yes | the entry (§4.6) |
-| 7 | "Now a mark: what they'll know you by when they come looking. A face, a voice, a smell, a walk. One will do." / «Теперь приметы: то, по чему тебя узнают, когда станут искать. Лицо, голос, запах, походка. Одной хватит». | three written lines, or own words | yes | the entry |
-| 8 | He turns the book round and holds out the pen. "Sign." / «Подпиши». | "Sign." · "Read it to me first." | the reading and the strike (§4.3) | the hero is made |
+| 1 | name | "We'll start with the name. It's what you'll be called." / «Начнём с имени. Так тебя и будут звать». | own words, or 3 short names | `names` |
+| 2 | he / she / they | "How should the story speak of you?" / «Как о тебе рассказывать?» When the name tells him, he does not ask: "I'll put 'she'. Say so if the book's wrong." / «Пишу „она“. Поправь, если книга ошиблась». | he / she / they · «он» / «она» | pronouns, and the gender of every Russian line after it |
+| 3 | species | "What are you?" / «Кто ты?» He looks up here, once, and nowhere else. | 5 lines (human, halfling, dwarf, elf, orc) and "Someone rarer" / «Кто-то пореже», which unfolds the other 8 (§4.7) | species |
+| 4 | trade | "What's your trade?" / «Чем зарабатываешь?» | 4 lines, one per class (below) | the trade's template (§4.9) |
+| 5 | origin | "And before you came here?" / «А до того, как попал(а) сюда?» He may answer it himself from what he has heard: "No, wait. I'll say it. … Am I right?" / «Погоди, сам скажу. … Так?» | 12 origins (§4.8), or own words; after his guess: "You're right." · "No. Write: …" | background, the body of `character.md`, where the prologue finds the hero |
+| 6 | one thing about the hero | "Now tell me one thing about yourself. What you're good at, what you get by on, what you're remembered for." / «Теперь скажи о себе одну вещь. Чем ты хорош(а), чем берёшь, за что тебя помнят». | three written lines, or own words | the entry (§4.6) |
+| 7 | the description | "The description I write myself. I've seen you." / «Приметы пишу сам. Я тебя видел». He writes three lines, reads them out and asks "That you?" / «Похоже?» | "That's me." / «Похоже». · "No. Write: …" / «Нет. Пиши: …» · "Look again." / «Посмотри ещё раз». | the entry |
+
+Then he turns the book round and holds out the pen: "Sign." / «Подпиши». The screen offers "Sign." and "Read it to me first." (§4.3).
+
+**The clerk's leave** (Stas, 22:33Z: «дай пожалуйста Клерку больше свободы»; «Но форма должна быть заполнена»):
+- **He may joke on any answer.** His "Yes, but" (§4.3) may land on what the hero is, on the trade and on the past as well as on the name, the one thing and the mark, whenever he has a line worth the ink. He need not have one every time.
+- **He may answer for the hero** when the answer is clear from what was already said: he/she from the name, the past from the trade and the manner. He says what he is writing, and the screen always offers the way to correct him.
+- **He may change the order**, join two questions, or skip one he has already filled.
+- **The form must be filled.** The table checks the seven fields, not the road: he cannot say "Sign." while one is empty, and every field is either the player's own answer or his offer that the player let stand.
 
 Rules of the page:
 - **A question says what he wants.** When he asks, he may take up to three sentences, so that a first-timer knows what kind of answer is wanted. The question at 6 is about the hero's past ("what you're remembered for" / «за что тебя помнят»), not a wish.
 - **No empty box.** Every question has written answers on the screen and room for own words.
-- **He explains no rule of the game.** Objecting, asking for the reading and striking a line are only ever answers the screen offers. He never announces them, and he never speaks of the offered answers.
-- **Only the hero knows the hero.** The hero describes themself; the clerk does not describe the hero. What he adds are his own observations (§4.3).
+- **He explains no rule of the game.** Objecting, correcting him, asking for the reading and striking a line are only ever answers the screen offers. He never announces them, and he never speaks of the offered answers.
+- **What cannot be seen, only the hero knows**: the name, the past, the one thing. **What can be seen, he writes himself**, having looked up once, and asks whether it is like.
 
 The four trades:
 - "I stand in front and hold the line." / «Я встаю впереди и держу удар.» → Fighter
@@ -86,7 +95,7 @@ The four trades:
 5. He is vain about his hand. He reads his own best line slower, which is why he cannot refuse to read aloud.
 6. One dry detail a turn, no comparisons. He does not speak or feel for the hero.
 7. Words he never uses: a number, a rules word, a god, a creature's kind, "soul", "devil", "deal", "bargain", "contract", "fine print", "small print". The title says "fine print"; he never does.
-8. Openings vary: not every answer begins with the pen word and "He writes."
+8. Openings vary: not every answer begins with the pen word and "He writes." In one visit "Just as you say." is heard twice or three times, not on every answer (Vera: "by the third time I could hear the machinery").
 
 **Written lines** (the model fills nothing in here):
 
@@ -113,17 +122,17 @@ Five principles, which every line is written and judged by:
 5. **Comic justice.** The player should think: "What a swine. And formally he's right." / «Вот же сволочь. А ведь формально прав». This is the test of every line, and the question Vera is asked about each.
 
 How it plays:
-- **The answer.** At questions 1, 6 and 7 the clerk writes the hero's words down exactly and adds one observation of his own: the "but". A written answer gets its written line (§4.4). Own words get a line from the model's clerk, by the five principles and his voice rules.
+- **The answer.** The clerk writes the hero's words down exactly and adds one observation of his own: the "but". The name, the one thing and a mark the player dictates always get one; what the hero is, the trade and the past get one when he has a line (§4.1). A written answer gets its written line (§4.4). Own words get a line from the model's clerk, by the five principles and his voice rules.
 - **What a "but" is about:** how the hero looks, smells, sounds, and how the book has them down. It is never a number and never a rule.
 - **Objecting.** After every "but" the screen offers one written objection, own words, and saying nothing. An objection takes nothing back. It adds a detail to the hero's own account, in the player's words ("Noted: a mole, left cheek."), and he answers it with another observation, which may be worse than the first.
 - **The reading.** At "Sign." the screen offers "Sign." and "Read it to me first." Asked, he reads the entry aloud in two parts: "By her own account" / «С её слов», which is everything the player said, objections included; and "The clerk's observations" / «Наблюдения писаря», which is every "but". This is the first time the word "observations" is heard.
-- **The strike.** After the reading the screen offers each of his observations to strike, and "Sign as it stands." One may be struck, any one. He says "Struck." and what is left without it. The limit is said only after it is used. Whoever signs unread keeps every line.
+- **The strike.** After the reading the screen offers each of his observations to strike, and "Sign as it stands." One may be struck, any one. He says "Struck." and what is left without it. Only his observation goes; the hero's own words under it stand. The limit is said only after it is used. Whoever signs unread keeps every line.
 - **Nothing is counted.** There is no price table, no ladder for arguing, no deed for objecting, reading or signing unread, and no margin note a scene must read.
 - **What the lines leave.** Each kept observation is a standing mark in the hero's entry (cats follow; the watch looks twice), which the Narrator plays wherever it fits. It is not a bespoke scene.
 
 ### 4.4 The thirteen lines
 
-Russian lines take the hero's gender from question 2; where a form differs, both are written.
+Russian lines take the hero's gender from question 2; where a form differs, both are written. "Asked at" names the field of §4.1: 1 the name, 6 the one thing, 7 a mark the player dictates at "No. Write: …".
 
 | # | Asked at | The player says | The clerk (EN) | Игрок | Писарь (RU) | The mark it leaves |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -143,27 +152,68 @@ Russian lines take the hero's gender from question 2; where a form differs, both
 
 Each line owes one written objection and the clerk's answer to it, for the screen to offer after the "but". Two exist: "I've never even met the first Tom." / "Noted: never met him. He says the same of you." («Я с первым Томом даже не знаком(а).» / «Записано: не знаком(а). Он про тебя говорит то же самое»), and the mole of §4.5.
 
+**His lines on what the hero is, the trade and the past** (first drafts by the thread after 22:33Z; three were read by Vera inside the visit; one line is owed for each of the thirteen species, the four trades and the twelve origins):
+
+| On | The clerk (EN) | Писарь (RU) |
+| --- | --- | --- |
+| a halfling | "A halfling. You pay the harbour due in full all the same." | «Полурослик. Пошлину беру как с целого / целой». |
+| an elf | "An elf. The column for age is narrow. I'll put: long ago." | «Эльф. Графа „возраст“ у меня узкая. Пишу: давно». |
+| a dragonborn | "Dragonborn. Just as you say. Don't breathe on the book." | «Драконорождённый. Так и запишем. На книгу не дыши». |
+| a goblin | "A goblin. Purses in town get counted twice now: before you, and after." | «Гоблин. Кошельки в городе теперь считают дважды: до тебя и после». |
+| a hobgoblin | "A hobgoblin. March in step, do you? There's no rank here. There's a queue." | «Хобгоблин. В ногу ходишь? Строя тут нет. Есть очередь». |
+| a satyr | "A satyr. Under 'from' I'll put: behind the door. Which door I don't ask; each of you names another." | «Сатир. В графе „откуда“ пишу: из-за двери. Какой двери, не спрашиваю: вы все называете разную». |
+| the Fighter's line | "In front, just as you say. Those behind asked me to thank you. In advance." | «Так и запишем: впереди. Те, кто сзади, просили передать спасибо. Заранее». |
+| the Cleric's line | "Just as you say. They'll wake you at night. Always at night." | «Так и запишем. Будить тебя будут ночью. Всегда ночью». |
+| the Wizard's line | "A little. Just as you say. When a barn burns down, nobody will call it a little." | «Чуть-чуть. Так и запишем. Когда сгорит сарай, никто не скажет „чуть-чуть“». |
+| the Barbarian's line | "Nobody holds you back, just as you say. So fights will be started by whoever needs you to come." | «Так и запишем: не удержать. Значит, драку начнёт тот, кому надо, чтобы ты пришёл / пришла». |
+| origin 12, the village reader | "A village remembers who read it the bad news." | «Деревня помнит, кто читал ей плохие новости». |
+| origin 5, the debt | "Just as you say: the debt stayed behind. Debts walk slower than people. They don't stop for the night." | «Так и запишем: долг остался позади. Долги ходят медленнее людей. Зато не останавливаются на ночь». |
+
 Struck from the list by Stas: the bald one-eyed blonde, the share in the ship, the scar and the goose (and the swan with it).
 
 ### 4.5 One whole visit
 
-A sample, shortened: it leaves out questions 2 to 5, which are asked plainly. The lines in brackets are the answers the screen offers. The mole is a sample of an objection; it is not one of the thirteen.
+A sample of the whole form, with the clerk using his leave: he writes "she" from the name, jokes about the halfling, the trade and the past, guesses the past himself, and writes the description. The lines in brackets are the answers the screen offers; at "What are you?" and "What's your trade?" the real screen shows the lines themselves. The mole is a sample of the player's own words; it is not one of the thirteen.
 
-> He does not look up. "I ask, you answer."
+> He does not look up. Black gloves with the tips cut off, long fingers, a pen. "I ask, you answer."
 >
 > "We'll start with the name. It's what you'll be called."
 >
 > — Ann.
 >
-> "Good name. It already has tabs running in three taverns." He writes. "Ann the Second. The first Ann ran them up."
+> "Good name. There are tabs in that name in three taverns already." He writes. "Ann the Second. The first Ann ran them up. I'll put 'she'. Say so if the book's wrong."
 >
-> (offered: I've never even met the first Ann. · own words · say nothing)
+> (offered: I've never even met the first Ann. · Put "he". · own words · say nothing)
 >
 > — I've never even met the first Ann.
 >
 > "Noted: never met her. She says the same of you."
 >
-> The pen moves on. "Now tell me one thing about yourself. What you're good at, what you get by on, what you're remembered for."
+> Now he looks up. Once. "What are you?"
+>
+> (offered: five lines, one for each kind of people · Someone rarer)
+>
+> — Small, light on my feet, and luck tends to like me.
+>
+> "A halfling. You pay the harbour due in full all the same." His eyes go back to the book.
+>
+> "What's your trade?"
+>
+> (offered: four lines, one for each trade)
+>
+> — I know words that bend the world a little.
+>
+> "A little. Just as you say. When a barn burns down, nobody will call it a little."
+>
+> "And before you came here? No, wait. I'll say it." The pen taps the line. "You read every paper aloud for a village that couldn't. Until you read one it didn't like. Am I right?"
+>
+> (offered: You're right. · No. Write: … · own words)
+>
+> — You're right.
+>
+> "A village remembers who read it the bad news."
+>
+> "Now tell me one thing about yourself. What you're good at, what you get by on, what you're remembered for."
 >
 > (offered: I don't talk much. · I sing so that people cry. · Nobody notices me. · own words)
 >
@@ -171,19 +221,13 @@ A sample, shortened: it leaves out questions 2 to 5, which are asked plainly. Th
 >
 > "Just as you say. In these parts silence gives consent." He writes for some time. "While I was writing you stood surety for a stranger, and took a goat till Thursday."
 >
-> "Now a mark: what they'll know you by when they come looking. A face, a voice, a smell, a walk. One will do."
+> "The description I write myself. I've seen you." He writes three lines and reads them out. "Halfling. Slight, dry, hair under a kerchief. Ink on the fingers, both hands. Carries: a staff, a book, two knives." The pen stops. "That you?"
 >
-> (offered: No distinguishing marks. · I smell of expensive scent. · My low notes make the windows rattle. · own words)
+> (offered: That's me. · No. Write: … · Look again.)
 >
-> — No distinguishing marks.
+> — No. Write: I have a mole on my left cheek.
 >
-> "Just as you say: none." He writes. "That's the description of the three they're looking for up the whole valley."
->
-> (offered: I have a mole on my left cheek. · own words · say nothing)
->
-> — I have a mole on my left cheek.
->
-> "Noted: a mole, left cheek. They're looking for one of those as well. The reward's higher."
+> "Noted: a mole, left cheek. They're looking for someone with just such a mole, up the whole valley. The reward is good."
 >
 > He turns the book round to you and holds out the pen. "Sign."
 >
@@ -191,13 +235,13 @@ A sample, shortened: it leaves out questions 2 to 5, which are asked plainly. Th
 >
 > — Read it to me first.
 >
-> "Aloud, then. It's better aloud." Long fingers in black gloves with the tips cut off pick their way along the lines. He reads flatly: "Ann the Second. By her own account: talks little; no distinguishing marks, but for a mole on the left cheek. The clerk's observations: owes in three taverns; has not met the first Ann; agrees readily, has stood surety for a stranger and taken a goat till Thursday; answers the description of a wanted person, the one with the mole." He lingers on the last, and holds out the pen again.
+> "Aloud, then. It's better aloud." One long finger goes down the lines. He reads flatly: "Ann the Second, she. Halfling. By her own account: knows words that bend the world a little; read papers to a village; talks little; a mole on the left cheek. The clerk's observations: owes in three taverns; has not met the first Ann; pays the harbour due whole; answers for the barn; a village remembers her; agrees readily, has stood surety for a stranger and taken a goat till Thursday; wanted, by the mole." He holds out the pen again.
 >
-> (offered: Strike the taverns. · Strike the stranger and the goat. · Strike the mole. · Sign as it stands.)
+> (offered: touch any one of his observations to strike it · Sign as it stands.)
 >
-> — Strike the mole.
+> — Strike the goat.
 >
-> "Struck." One neat stroke. "No marks it is. One of the three again. They fetch less." He caps the inkwell. "Don't ask for a second. The ink's not mine to waste."
+> "Struck." One neat stroke. "The surety and the goat are off the page. Nobody has told the goat." He caps the inkwell. "Don't ask for a second. The ink's not mine to waste."
 >
 > You sign. He blots your name without reading it.
 >
@@ -205,21 +249,45 @@ A sample, shortened: it leaves out questions 2 to 5, which are asked plainly. Th
 
 In Russian:
 
-> Он не поднимает глаз. «Я спрашиваю, ты отвечаешь».
+> Он не поднимает глаз. Чёрные перчатки без пальцев, перо. «Я спрашиваю, ты отвечаешь».
 >
 > «Начнём с имени. Так тебя и будут звать».
 >
 > — Анна.
 >
-> «Хорошее имя. На него в трёх трактирах уже записан долг». Пишет. «Анна Вторая. Долги остались от первой».
+> «Хорошее имя. На него в трёх трактирах уже записан долг». Пишет. «Анна Вторая. Долги остались от первой. Пишу „она“. Поправь, если книга ошиблась».
 >
-> (на выбор: Я с первой Анной даже не знакома. · своими словами · промолчать)
+> (на выбор: Я с первой Анной даже не знакома. · Пиши «он». · своими словами · промолчать)
 >
 > — Я с первой Анной даже не знакома.
 >
 > «Записано: не знакома. Она про тебя говорит то же самое».
 >
-> Перо идёт дальше. «Теперь скажи о себе одну вещь. Чем ты хороша, чем берёшь, за что тебя помнят».
+> Тут он поднимает глаза. Один раз. «Кто ты?»
+>
+> (на выбор: пять строк, по одной на каждый народ · Кто-то пореже)
+>
+> — Маленькая, быстрая, и удача меня любит.
+>
+> «Полурослик. Пошлину беру как с целой». Глаза возвращаются в книгу.
+>
+> «Чем зарабатываешь?»
+>
+> (на выбор: четыре строки, по одной на ремесло)
+>
+> — Я знаю слова, которые чуть-чуть гнут мир.
+>
+> «Чуть-чуть. Так и запишем. Когда сгорит сарай, никто не скажет „чуть-чуть“».
+>
+> «А до того, как попала сюда? Погоди, сам скажу». Перо стучит по строчке. «Читала бумаги вслух деревне, которая не умела. Пока не прочла ту, что ей не понравилась. Так?»
+>
+> (на выбор: Так. · Нет. Пиши: … · своими словами)
+>
+> — Так.
+>
+> «Деревня помнит, кто читал ей плохие новости».
+>
+> «Теперь скажи о себе одну вещь. Чем ты хороша, чем берёшь, за что тебя помнят».
 >
 > (на выбор: Я мало говорю. · Пою так, что плачут. · Меня никто не замечает. · своими словами)
 >
@@ -227,19 +295,13 @@ In Russian:
 >
 > «Так и запишем. В наших краях молчание — знак согласия». Пишет довольно долго. «Пока я писал, ты поручилась за незнакомца и взяла козла до четверга».
 >
-> «Теперь приметы: то, по чему тебя узнают, когда станут искать. Лицо, голос, запах, походка. Одной хватит».
+> «Приметы пишу сам. Я тебя видел». Пишет три строки и читает: «Полурослик. Мелкая, сухая, волосы под платком. Руки в чернилах, обе. При себе: посох, книга, два ножа». Перо останавливается. «Похоже?»
 >
-> (на выбор: Особых примет нет. · От меня пахнет дорогими духами. · Беру такую низкую ноту, что стёкла дрожат. · своими словами)
+> (на выбор: Похоже. · Нет. Пиши: … · Посмотри ещё раз.)
 >
-> — Особых примет нет.
+> — Нет. Пиши: у меня родинка на левой щеке.
 >
-> «Так и запишем: нет». Пишет. «По таким приметам по всей долине ищут троих».
->
-> (на выбор: У меня родинка на левой щеке. · своими словами · промолчать)
->
-> — У меня родинка на левой щеке.
->
-> «Записано: родинка, левая щека. С такой тоже ищут, одну. За неё дают больше».
+> «Записано: родинка, левая щека. С такой родинкой по всей долине ищут одну. Дают за неё хорошо».
 >
 > Он поворачивает книгу к тебе и протягивает перо. «Подпиши».
 >
@@ -247,13 +309,13 @@ In Russian:
 >
 > — Сначала прочти вслух.
 >
-> «Вслух так вслух. Вслух оно даже лучше». Длинные пальцы в чёрных перчатках без пальцев перебирают строчки. Читает он ровно: «Анна Вторая. С её слов: говорит мало; особых примет нет, кроме родинки на левой щеке. Наблюдения писаря: должна в трёх трактирах; с первой Анной не знакома; соглашается легко, поручилась за незнакомца, взяла козла до четверга; по приметам сходится с разыскиваемой, той, что с родинкой». На последнем он задерживается и снова протягивает перо.
+> «Вслух так вслух. Вслух оно даже лучше». Длинный палец идёт по строчкам. Читает он ровно: «Анна Вторая, она. Полурослик. С её слов: знает слова, которые чуть-чуть гнут мир; читала бумаги деревне; говорит мало; родинка на левой щеке. Наблюдения писаря: должна в трёх трактирах; с первой Анной не знакома; пошлину платит как целая; за сарай ответит; деревня её помнит; соглашается легко, поручилась за незнакомца, взяла козла до четверга; по родинке разыскивается». Он снова протягивает перо.
 >
-> (на выбор: Вычеркнуть трактиры. · Вычеркнуть незнакомца и козла. · Вычеркнуть родинку. · Подписать как есть.)
+> (на выбор: тронь любую строку его наблюдений, чтобы вычеркнуть · Подписать как есть.)
 >
-> — Вычеркнуть родинку.
+> — Вычеркнуть козла.
 >
-> «Вычеркнул». Ровная черта. «Значит, без примет. Снова одна из троих. За них дают меньше». Закрывает чернильницу. «Вторую не проси. Чернила казённые».
+> «Вычеркнул». Ровная черта. «Поручительства и козла на странице больше нет. Козлу пока не сказали». Закрывает чернильницу. «Вторую не проси. Чернила казённые».
 >
 > Ты подписываешь. Он промокает твоё имя, не читая.
 >
@@ -261,13 +323,19 @@ In Russian:
 
 ### 4.6 The entry, and the face
 
-**The entry** is what the book holds when it closes, and it is stored with the hero as `look` (0116's `character.md` header):
-- the name as the clerk wrote it, and the species word, which is the template's and cannot be argued into another;
-- the hero's own account: the answers at 6 and 7 and every detail an objection added;
-- the clerk's observations that were not struck;
-- a line of what the hero carries, taken from the trade's template by code and never invented, so no line contradicts the inventory (acceptance 3).
+**The description** is the form's seventh field, and the player never faces an empty box. The clerk writes three lines and reads them out:
 
-It is shown on the sheet and the people page, read by the Narrator and by the companions at first meeting, and it is what the face is drawn from. Two limits on the model that plays the clerk: no observation is a wound somebody gave the hero (the hot origins stay the player's to tell), and no line names a creature's kind (bible rule A2).
+> "Halfling. Slight, dry, hair under a kerchief." / «Полурослик. Мелкая, сухая, волосы под платком».
+> "Ink on the fingers, both hands." / «Руки в чернилах, обе».
+> "Carries: a staff, a book, two knives." / «При себе: посох, книга, два ножа».
+> "That you?" / «Похоже?»
+
+- Line 1 is the body and face, from the species and he / she. Line 2 is the mark the past left. Line 3 is what the hero carries, taken from the trade's template by code and never invented, so no line contradicts the inventory (acceptance 3). The model writes lines 1 and 2.
+- "No. Write: …" opens lines 1 and 2 for the player's own words. The species word and all of line 3 stay the template's, so own words cannot turn a goblin into a human or put a sword in an empty hand. What the player dictates here is the hero's own account, and it gets a "but" like any other (§4.3); the four marks of §4.4 are offered there.
+- "Look again": he does not look. He strikes the lines out and writes three others.
+- Two limits on the model: the mark is never a wound somebody gave the hero (the hot origins stay the player's to tell), and no line names a creature's kind (bible rule A2).
+
+**The entry** is what the book holds when it closes, and it is stored with the hero as `look` (0116's `character.md` header): the name as he wrote it and the species word; the three lines of the description as the player left them; the hero's own account (the one thing, and every detail the player dictated or added by objecting); and the clerk's observations that were not struck. It is shown on the sheet and the people page, read by the Narrator and by the companions at first meeting, and it is what the face is drawn from.
 
 **The face.** Behind the clerk a boy sits on a salt sack with a board on his knees and a stick of charcoal; he has been looking at the hero the whole time. "Hold still for him. A description fits ten men. A face fits one. His sheet goes into the town on the same boat as you." / «Не вертись. Под приметы подойдут десятеро. А лицо одно. Его лист уйдёт в город на той же лодке, что и ты».
 - On the hero's page there is only an outline where the face will be: a silhouette per trade.
@@ -421,9 +489,9 @@ The Mill is budgeted for four level 2 characters and stays as it is. The prologu
 | E12 | content | A light in every scene's header across the three packs; the Mill's stair and cellar; the cellar lantern's place | M |
 | E13 | overlay | The kobold, hobgoblin and satyr species from SRD pieces (Pack Tactics, Sunlight Sensitivity, Magic Resistance as the SRD's stat blocks word them); a creature's kind never printed on the sheet | M |
 | E14 | content | The three peoples: a "Strangers in the firth" section of the lore, a people record for the kobolds, three customs, compass outlines (bible, by PR), the safe hooks (K1, K2, H3, S1) and the lines the Mill, the prologue, Ilsa's card and the hills deck owe (§4.7) | M |
-| E15 | table (after cutover) + app | The entry (§4.6): the hero's own account, the observations not struck, the species word and the carried line from the template by code; saved as `look`; read by the Narrator, the companions and the drawing | S |
+| E15 | table (after cutover) + app | The description and the entry (§4.6): two lines from the model, the third from the template by code; own words in place; the entry saved as `look`; read by the Narrator, the companions and the drawing | S |
 | E16 | its own task | The hero's drawn face from the image model of the player's OpenAI subscription: a spike on the sign-in and the relay, a bench of the drawn style on the thirteen species, two drawings by the quay gate of stop 2, the silent fallback to the outline | M, outside this design's count |
-| E17 | data, then table (after cutover) + app | The visit (§4.1 to §4.4): the thirteen written lines with their objections, both languages and both genders; the clerk's prompt with his voice rules and written lines for own words; the offered answers after every "but"; the reading in two parts; the one strike | M |
+| E17 | data, then table (after cutover) + app | The visit (§4.1 to §4.4): the form of seven fields and the check that it is filled before "Sign."; the thirteen written lines and the lines on species, trades and origins, with their objections, both languages and both genders; the clerk's prompt with his leave, his voice rules and his written lines; the offered answers after every "but" and after every answer he gives for the hero; the reading in two parts; the one strike | M |
 
 About 15 PRs plus content, the face apart. Thirteen species where core has two is the largest single part; a first build can ship the nine and the goblin and add the three peoples next without changing the design. Table code lands after the Rust cutover (0118). Yan prices it on Stas's yes.
 
@@ -434,7 +502,7 @@ About 15 PRs plus content, the face apart. Thirteen species where core has two i
 | 1 | Every trade template builds at level 1 with every species and levels to 3 on `recommended` picks alone | a test with no model (engine) |
 | 2 | A quest end with story XP logs `xp_awarded` and opens the level-up when due; the Narrator has no way to set it | a test with no model (contract fixture) |
 | 3 | For each of the four trades the party at Scene 1 is four, with the other three trades in it | a test with no model (table) |
-| 4 | Every written answer in the visit has its written line in both languages and both genders; a struck observation is absent from `look`; the species word and the carried line cannot be changed by own words | a test with no model (table data) |
+| 4 | Every written answer in the visit has its written line in both languages and both genders; "Sign." is never offered while one of the seven fields is empty, whatever the order; a struck observation is absent from `look`; the species word and the carried line cannot be changed by own words | a test with no model (table data, and the form check) |
 | 5 | In Darkness a creature without Darkvision attacks as Blinded and one with it does not; a lit Torch ends it within its radius | a test with no model (core, then a contract fixture) |
 | 6 | The three stops play from the outer quay to Wendford green and end at level 2, with no `travel` on the bridge road | a live run smaller than the exit run (`play:scene` on the three stops) |
 | 7 | On own words the model's clerk keeps his voice rules: his pen words, no number, no rules word, nothing taken back | a live run smaller than the exit run (the visit alone, a fixed set of answers) |
@@ -464,7 +532,9 @@ Nine of ten.
 
 Verbatim pages are in the PR's comments.
 
-- **Vera on the visit in this form** (round 14): never a passenger; "I chose every time, and the choices answered back"; "This is the first game opening that gave me a person instead of a form." She learned that she may argue, ask for the reading and strike a line from the offered answers alone. Not read by her: the mole's second answer and the line after the strike, changed after her read to mend their logic; questions 2 to 5 inside the same visit.
+- **Vera on the visit in this form** (round 15, before five small fixes from her read): never fully a passenger; length "about right"; "she" from the name "took nothing from me"; his guess of her past "I liked it. It took away my own invention, but his was better"; the description "I liked it, especially the ink on both hands"; the strike "a real choice"; "Nobody has told the goat": "I laughed". Seven remarks in a page are "slightly too many, but only slightly", and "Just as you say" five times let her "hear the machinery" (fixed: he now says it twice). Not clear to her: whether striking "wanted, by the mole" removes the mole too.
+- **Vera comparing five versions of the visit side by side** (asked by Stas, 22:36Z; shuffled, unlabelled): she ranked this form **last** and the 22:06Z form with the goose and the swan first. Her reasons against this one: it is "the longest and the most like a form"; where he guesses her past and writes her description "I have already become a passenger"; "I'll put 'she'" "pulls me out of the harbour and into a form with tick-boxes". She also wants the animal back ("The goose is a living creature that looks at me, hisses and follows me. The mole is a line on a page") and "a little explanation, in the clerk's own voice". Her three best lines across all five: "She says the same of you", the swan ("They hang for that"), and this form's "Nobody has told the goat". One flaw of that packet counts for this form: the species and trade answers were shown to her as placeholders, and that is where she "almost" closed the laptop. Her read is a litmus, and it goes against three of Stas's decisions of the same evening (no goose, nothing explained, more leave for the clerk); it is recorded here for him, and nothing was changed on it.
+- **Vera on the form before the clerk's leave** (round 14): never a passenger; "I chose every time, and the choices answered back"; "This is the first game opening that gave me a person instead of a form."
 - **Vera on the lines** (rounds 10 and 10b): of the thirteen, her own favourites are "Remind me. Who?", the funerals, the coin and the blind man, the glazier, the grandfather's keys. Her warning, kept as a rule of content: a mark the Narrator never plays is a broken promise, so each line needs one place before level 3 where it plays.
 - **Vera on the face** (round 7): "Nothing here would make me quit."
 - **Zoya**: the route, the companions, the origins, the three peoples and the face hold against the lore and the bible, with the fixes folded in above. She has not read §4.3 to §4.6 in this form.
@@ -480,11 +550,9 @@ Kept: a name field with three suggestions; a backstory in own words or one sugge
 1. **Does anything said in the visit move a number?** A: no, numbers come from the trade's template and the "buts" are words only. B: when the player's own words name an ability ("a strong wizard"), the hero's best score goes where the player said, inside the SRD's open choices, and nothing else changes. §4.9 is written as A.
 
 **Drafted by the thread or its agents, standing until he says otherwise:**
-- The order of the eight steps in §4.1. His decisions were made on the six questions and on the "Yes, but" visit separately; this document joins them, with the two new questions after the origin.
-- The "Yes, but" is played at questions 1, 6 and 7 only. Species, trade and origin are asked plainly. An earlier draft gave each species a line in the clerk's voice (the SRD's own limit: "Fights well with a friend at the shoulder. But I see you came alone.") and each origin a loose end; neither is in this version.
-- §4.6's entry replaces the earlier step in which the clerk wrote three lines about the hero and asked "That you?". That step lost to the later decision that the hero describes themself and the clerk only adds.
 - Two fences on the clerk's leave to add to the world: he adds and never erases what the map or the lore already holds; he never brings a name out of Wizards' books (Rule 7).
 - The clerk's voice rules and written lines in §4.2, as Zoya wrote them and as the later decisions changed them.
 - The mole in the sample visit, and how the model's clerk handles own words.
+- How §4.1 spells out the clerk's leave (what he may fill in himself, and that the table checks the seven fields), and the twelve first lines on species, trades and origins in §4.4.
 
-**Owed before rows, none of it a question:** a written objection and its answer for each of the thirteen lines; one place before level 3 for each of the thirteen marks; the third pass on the species lines and the Russian of every line, with Vera; the rows the hot origins owe, with the prologue; Zoya's read of §4.3 to §4.6; the bible PR (A1, A2, and her two: a cost written on the human's character names what was paid, never a fault they did not claim; a people's sign belongs to that people); the scope doc `docs/scope/your-own-hero-scope.md`; Yan's price.
+**Owed before rows, none of it a question:** the clerk's line for each of the thirteen species, four trades and twelve origins (twelve are drafted); a written objection and its answer for each of the thirteen lines; one place before level 3 for each of the thirteen marks; the third pass on the species lines and the Russian of every line, with Vera; the rows the hot origins owe, with the prologue; Zoya's read of §4.3 to §4.6; the bible PR (A1, A2, and her two: a cost written on the human's character names what was paid, never a fault they did not claim; a people's sign belongs to that people); the scope doc `docs/scope/your-own-hero-scope.md`; Yan's price.
