@@ -425,6 +425,18 @@ Scope litmus for arguing: «Я такого не говорил» yes (noted, an
 
 Stas's turn (20:48Z and 20:50Z, §1), in one line: the hero is made unique by being funny, not by counted prices. The player says what the hero is like; the clerk says "Granted." / «Так и запишем» and writes a "but" that hooks the player: how the hero looks, smells, sounds, and how the book has them down. It is a game of "Yes, but" played on every answer, not only on an objection, and the word "boast" is retired: nobody is boasting, the player is making a character.
 
+**The scene in one line, and five principles.** Stas brought these at 21:30Z from a session of his own with another model ("Astra"); the thread folded them in as the head of this section, in English. They are his material, not yet his recorded decision.
+
+> The clerk wins the sentence; the player wins the story. / «Писарь выигрывает предложение, игрок выигрывает историю».
+
+1. **Literal generosity.** The clerk really gives what was asked for. Sometimes more.
+2. **The hidden price.** The trouble is never the thing received; it is what came bundled with it. (The scent is real. The cats came with it.)
+3. **An ambiguous reality.** It stays unclear whether the clerk has any power or simply knows people very well. The Narrator may show wet ink, the clerk's quick glance, a dog at the door; which of them was the cause is the player's to decide, and the scene has no author's answer even at the end of the game. The thread's one limit on this: the Narrator shows and never confirms (§4.7, "the other column", has the same rule).
+4. **No taking back.** What is said becomes biography. An objection only enriches it: objecting, the player adds a new detail to the biography in their own words, which answers Vera's "written about me, not by me". The promised right stays: when the entry is read aloud, one line may be struck before the book closes.
+5. **Comic justice.** The player should think: "What a swine. And formally he's right." / «Вот же сволочь. А ведь формально прав». This is the test of every "but", and the question Vera is asked about each.
+
+The same text names a trickster out of a book as the clerk's reference. Whether that name may stand in our design text is on a card with Stas (21:3xZ); it is in no prompt and no player line either way, because a model given the name brings a spider and a web, and the web is the Arachas cult's sign here.
+
 **Withdrawn by this round:**
 - the objection ladder and its steps, the skills picked "for the story", the bonus spread thin, and every price table;
 - the heavier hand: the hobgoblin and the satyr stay, as the SRD words them, with nothing held down (Stas: «Отсавляем и хобгоблина и сатира!»);
