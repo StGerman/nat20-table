@@ -301,11 +301,11 @@ Stas's example, as the page plays it (an orc who chose the wizard's trade and sa
 
 > "A strong wizard. Granted." He writes. "Strong as you asked. But those hours came out of your books, and the wind out of your lungs. I'll put: strong. Not the best-read in the room, and short of breath by the second stair."
 
-**What the "but" may touch: only choices the SRD already leaves open.** Every hero is built on SRD 5.2.1's Standard Array (15, 14, 13, 12, 10, 8) and the background's +2 and +1; the SRD's own table only "suggests" where a class puts them. So:
+**What the "but" may touch: only choices the SRD already leaves open** (Stas, card, 19:59Z). Every hero is built on SRD 5.2.1's Standard Array (15, 14, 13, 12, 10, 8) and the background's +2 and +1; the SRD's own table only "suggests" where a class puts them. So:
 - The boast takes the 15, always: granted to the letter. If that is not the trade's main ability, the main ability drops far enough to cost one step on its rolls and no more (the strong wizard's spells land one step in twenty less often than the bookish wizard's). And the 8 goes where this trade will feel it, never where it would be thrown away: the strong wizard's goes to Constitution (fewer Hit Points, a spell more easily broken), the clever wizard's to Dexterity ("Clever. Granted. But nobody ever taught you to duck.").
 - Two of the class's skills follow the boast (strong: Athletics; "I notice things": Perception).
 - The pregen format already carries every one of these (`ability_scores` with `plus_2` and `plus_1`, `skills`, `choices`), and core builds the hero, so an arrangement the rules don't allow cannot exist. No new rule, no number on the page.
-- Said plainly: in rules terms each price is one step on the rolls it touches, on two things the trade uses. That is as far as the SRD's open choices go, and it is enough to be felt in every fight; anything harder is a rule of our own (§8 q6). In the telling it is large, and it is the player's own: thirteen species by four trades by six boasts by the clerk's answer by twelve origins, before own words and the look.
+- Said plainly: in rules terms each price is one step on the rolls it touches, on two things the trade uses. That is as far as the SRD's open choices go, and it is enough to be felt in every fight; anything harder would be a rule of our own, and Stas chose against one (card, 19:59Z). In the telling it is large, and it is the player's own: thirteen species by four trades by six boasts by the clerk's answer by twelve origins, before own words and the look.
 
 **The species "but" is the SRD's own limit, in his mouth.** Every gift in the SRD already has one, and a first-timer has never heard it:
 - Orc: "Gets back up when others stay down. But once a day. After that you stay down like anyone." (Relentless Endurance, once per Long Rest.)
@@ -314,7 +314,7 @@ Stas's example, as the page plays it (an orc who chose the wizard's trade and sa
 - Dragonborn: "A dragon's breath in the chest. But a few breaths a day, and after that it's a cough."
 - One line per species, written with the third pass on the species lines.
 
-**A heavier hand on the picks we want to hold down** (Stas: "specifically if he picks the classes or races that we would like to nerf a little"). For those the clerk writes a second "but" on the boast: the background's bonus is spread thin, +1 to three abilities, which the SRD allows, in place of +2 and +1 ("But you learned a little of everything and no one thing well"). The list is data, not code: at first the hobgoblin and the satyr, the two that are stronger than the nine; Lev sets it against the Mill's numbers. Anything heavier than that, a flaw with an effect in the rules, would be a rule of our own (§8 q6).
+**A heavier hand on the picks we want to hold down** (Stas: "specifically if he picks the classes or races that we would like to nerf a little"). For those the clerk writes a second "but" on the boast: the background's bonus is spread thin, +1 to three abilities, which the SRD allows, in place of +2 and +1 ("But you learned a little of everything and no one thing well"). The list is data, not code: at first the hobgoblin and the satyr, the two that are stronger than the nine; Lev sets it against the Mill's numbers. Anything heavier than that, a flaw with an effect in the rules, would be a rule of our own; Stas chose against one (card, 19:59Z).
 
 **The origin "but" is a debt of the story**: "Reader to a village. But a village remembers who read it the bad news." For the hot origins (2, 4, 5) the loose end already exists and owes its row; for the other nine Zoya writes one each, and each is paid or parked like any other setup. A model never invents one: these twelve are written lines.
 
@@ -469,7 +469,7 @@ Answered (rounds 2 and 3): story XP at a quest's end; silhouettes first; all nin
 
 Round 8's two, on cards:
 
-6. **What the clerk's "but" may touch** (§4.6). Only choices the SRD leaves open (where the scores and the background's bonus go, two skills, a loose end in the story), or also flaws of our own with an effect in the rules for the picks we want to hold down? Recommended: the SRD's choices only; you chose "as the SRD words them" for the peoples' traits an hour earlier, and a spread-thin bonus already holds the strong picks down a little.
+6. ~~What the clerk's "but" may touch.~~ Answered on the card, 19:59Z: «Только выбор внутри SRD». A price falls only on choices SRD 5.2.1 leaves open (where the scores and the background's bonus go, two skills) and on a loose end in the story; no flaw of our own with an effect in the rules.
 7. **Whether a "but" can be struck.** One, by a player who asks to hear the book read before marking it; or none; or any, on the spot. Recommended: one, after the reading: it is the game's theme taught in its first five minutes.
 
 Owed before rows, none of it a question: a third pass on the species lines and the Russian of every line, with Vera; the scope doc; Yan's price.
