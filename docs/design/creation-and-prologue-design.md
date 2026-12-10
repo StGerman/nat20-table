@@ -62,6 +62,14 @@ Then he turns the book round and holds out the pen: "Sign." / «Подпиши»
 - **He may joke on any answer.** His "Yes, but" (§4.3) may land on what the hero is, on the trade and on the past as well as on the name, the one thing and the mark, whenever he has a line worth the ink. He need not have one every time.
 - **He hardly ever guesses** (Stas, 22:43Z: «угадывание убираем или делаем минимальным как прям очевидно и можно из этого сделать шутку»). He fills in an answer himself only when it is plain from what was said and he can make a joke of it, and the screen always offers the way to correct him. He never guesses the hero's past, and he never tells the hero who they are.
 - **He may change the order**, join two questions, or skip one he has already filled.
+- **He may ask a question or two of his own** (Stas, 23:08Z: «может даже задать пару уточняющих вопросов»). The hero's build is his to choose (§4.9), and when the entry does not tell him which way a pick should go, he asks: at most twice in a visit, before he writes the description, about the hero's life and never about a rule. The screen offers answers and own words, as everywhere, and every offered answer is one the rules can honour. These are not fields of the form, and a visit where he asks neither is whole. Two first drafts, on what core has today:
+
+  | To | He asks (EN / RU) | The screen offers (EN / RU) | It settles |
+  | --- | --- | --- | --- |
+  | the Wizard | "When it goes badly, what do your words do first: burn, shield you, or get you out?" / «Когда дело плохо, что твои слова делают сперва: жгут, берегут тебя или уносят тебя оттуда?» | "Burn." · "Shield me." · "Get me out." / «Жгут.» · «Берегут меня.» · «Уносят меня оттуда.» | which spells are in the book and ready |
+  | the Fighter | "What's in your hands when the fighting starts?" / «Что у тебя в руках, когда начинается драка?» | "One long blade, in both hands." · "A blade and a shield." · "A bow, from as far off as I can get." / «Один длинный клинок, в обеих руках.» · «Клинок и щит.» · «Лук, и чем дальше, тем лучше.» | the fighting style and the arms carried |
+
+  The Cleric and the Barbarian leave him almost nothing to choose in today's core (one Divine Order, five first spells of which four are ready, one set of arms), so he asks them nothing yet.
 - **The form must be filled.** The table checks the seven fields, not the road: he cannot say "Sign." while one is empty, and every field is the player's own answer or, in the rare case above, his line that the player let stand.
 
 Rules of the page:
@@ -212,7 +220,7 @@ Struck from the list by Stas: the bald one-eyed blonde, the share in the ship, t
 
 ### 4.5 One whole visit
 
-A sample of the whole form, with the clerk using his leave: he writes "she" from the name, jokes about the halfling, the trade and the past, and writes the description himself. The lines in brackets are the answers the screen offers. The species and origin lines are shown here in the hero's first person; §4.7 and §4.8 still hold them in the second, and the third pass turns them. Two of the three kinds of answer (§4.3) are in it. The trade and "I don't talk much" are in the hero's favour and get a "but". The mole is the player's own words and neither for nor against her, so he writes it down and adds nothing. The village line shows him well-disposed: its second sentence is on her side.
+A sample of the whole form, with the clerk using his leave: he writes "she" from the name, jokes about the halfling, the trade and the past, asks one question of his own (about her words, which settles her spells), and writes the description himself. The lines in brackets are the answers the screen offers. The species and origin lines are shown here in the hero's first person; §4.7 and §4.8 still hold them in the second, and the third pass turns them. Two of the three kinds of answer (§4.3) are in it. The trade and "I don't talk much" are in the hero's favour and get a "but". The mole is the player's own words and neither for nor against her, so he writes it down and adds nothing. The village line shows him well-disposed: its second sentence is on her side.
 
 > He does not look up. Long spidery fingers in black gloves with the tips cut off, and a pen. "I ask, you answer."
 >
@@ -234,7 +242,7 @@ A sample of the whole form, with the clerk using his leave: he writes "she" from
 >
 > — Small, light on my feet, and luck tends to like me.
 >
-> "A halfling. The harbour due is not halved." His eyes go back to the book.
+> "A halfling. The harbour due is not halved." He looks down at the book again.
 >
 > "What's your trade?"
 >
@@ -250,7 +258,15 @@ A sample of the whole form, with the clerk using his leave: he writes "she" from
 >
 > — I read every paper aloud for a village that couldn't, until I read one it didn't like.
 >
-> "A village remembers who read it the bad news. Nobody has read it the good news as well since."
+> "A village remembers who read it the bad news. Nobody has read it the good news half so well since."
+>
+> "When it goes badly, what do your words do first: burn, shield you, or get you out?"
+>
+> (offered: Burn. · Shield me. · Get me out. · own words)
+>
+> — Burn.
+>
+> "Burn. Then the barn stays in the book."
 >
 > "Now tell me one thing about yourself. What you're good at, what you get by on, what you're remembered for."
 >
@@ -274,7 +290,7 @@ A sample of the whole form, with the clerk using his leave: he writes "she" from
 >
 > — Read it to me first.
 >
-> "Aloud, then. It's better aloud." He turns the book back to himself. One long finger goes down the lines. He reads flatly: "Ann the Second, a halfling. By her own account: knows words that bend the world a little; read papers to a village; talks little; a mole on the left cheek. The clerk's observations: owes in three taverns; has not met the first Ann; pays the harbour due unhalved; answers for the barn; a village misses her reading; agrees readily, has stood surety for a stranger and taken a goat till Thursday." He holds out the pen again.
+> "Aloud, then. It's better aloud." He turns the book back to himself. One long finger goes down the lines. He reads flatly: "Ann the Second, a halfling. By her own account: knows words that bend the world a little, and they burn first; read papers to a village; talks little; a mole on the left cheek. The clerk's observations: owes in three taverns; has not met the first Ann; pays the harbour due unhalved; answers for the barn; a village misses her reading; agrees readily, has stood surety for a stranger and taken a goat till Thursday." He holds out the pen again.
 >
 > (offered: touch any one of his observations to strike it · Sign as it stands.)
 >
@@ -288,7 +304,7 @@ A sample of the whole form, with the clerk using his leave: he writes "she" from
 
 In Russian:
 
-> Он не поднимает глаз. Из чёрных перчаток торчат длинные паучьи пальцы. В них перо. «Я спрашиваю, ты отвечаешь».
+> Он не поднимает глаз. Из обрезанных чёрных перчаток торчат длинные паучьи пальцы. В них перо. «Я спрашиваю, ты отвечаешь».
 >
 > «Начнём с имени. Так тебя и будут звать».
 >
@@ -308,7 +324,7 @@ In Russian:
 >
 > — Маленькая, быстрая, и удача меня любит.
 >
-> «Полурослик. Пошлину беру как с целой». Глаза возвращаются в книгу.
+> «Полурослик. Пошлину беру как с целой». Он снова опускает глаза в книгу.
 >
 > «Чем зарабатываешь?»
 >
@@ -325,6 +341,14 @@ In Russian:
 > — Читала бумаги вслух деревне, которая не умела, пока не прочла ту, что ей не понравилась.
 >
 > «Деревня помнит, кто читал ей плохие новости. Хорошие ей с тех пор читают хуже».
+>
+> «Когда дело плохо, что твои слова делают сперва: жгут, берегут тебя или уносят тебя оттуда?»
+>
+> (на выбор: Жгут. · Берегут меня. · Уносят меня оттуда. · своими словами)
+>
+> — Жгут.
+>
+> «Жгут. Значит, сарай из книги не убираю».
 >
 > «Теперь скажи о себе одну вещь. Чем ты хороша, чем берёшь, за что тебя помнят».
 >
@@ -348,7 +372,7 @@ In Russian:
 >
 > — Сначала прочти вслух.
 >
-> «Вслух так вслух. Вслух оно даже лучше». Он разворачивает книгу обратно к себе. Длинный палец идёт по строчкам. Читает он ровно: «Анна Вторая, полурослик. С её слов: знает слова, которые чуть-чуть гнут мир; читала бумаги деревне; говорит мало; родинка на левой щеке. Наблюдения писаря: должна в трёх трактирах; с первой Анной не знакома; пошлину платит как целая; за сарай ответит; деревне без неё читают хуже; соглашается легко, поручилась за незнакомца, взяла козла до четверга». Он снова протягивает перо.
+> «Вслух так вслух. Вслух оно даже лучше». Он разворачивает книгу обратно к себе. Длинный палец идёт по строчкам. Читает он ровно: «Анна Вторая, полурослик. С её слов: знает слова, которые чуть-чуть гнут мир, и первым делом они жгут; читала бумаги деревне; говорит мало; родинка на левой щеке. Наблюдения писаря: должна в трёх трактирах; с первой Анной не знакома; пошлину платит как целая; за сарай ответит; деревне без неё читают хуже; соглашается легко, поручилась за незнакомца, взяла козла до четверга». Он снова протягивает перо.
 >
 > (на выбор: тронь любую строку его наблюдений, чтобы вычеркнуть · Подписать как есть.)
 >
@@ -369,8 +393,8 @@ In Russian:
 > "Carries: a staff, a book, two knives." / «При себе: посох, книга, два ножа».
 > "That you?" / «Похоже?»
 
-- Line 1 is the body and face, from the species and he / she. Line 2 is the mark the past left. Line 3 is what the hero carries, taken from the trade's template by code and never invented, so no line contradicts the inventory (acceptance 3). The model writes lines 1 and 2.
-- "No. Write: …" opens lines 1 and 2 for the player's own words. The species word and all of line 3 stay the template's, so own words cannot turn a goblin into a human or put a sword in an empty hand. What the player dictates here is the hero's own account, and he takes it by the three kinds of §4.3: a mole is written down and nothing is added; the four marks of §4.4 are offered there, and they are claims with their own lines.
+- Line 1 is the body and face, from the species and he / she. Line 2 is the mark the past left. Line 3 is what the hero carries, taken by code from the arms he chose for the hero (§4.9) and never invented, so no line contradicts the inventory (acceptance 3). The model writes lines 1 and 2.
+- "No. Write: …" opens lines 1 and 2 for the player's own words. The species word and all of line 3 are written by code, so own words cannot turn a goblin into a human or put a sword in an empty hand. What the player dictates here is the hero's own account, and he takes it by the three kinds of §4.3: a mole is written down and nothing is added; the four marks of §4.4 are offered there, and they are claims with their own lines.
 - "Look again": he does not look. He strikes the lines out and writes three others.
 - Two limits on the model: the mark is never a wound somebody gave the hero (the hot origins stay the player's to tell), and no line names a creature's kind (bible rule A2).
 
@@ -460,11 +484,14 @@ Each origin is one line in the book, a background in core, and the place where t
 ### 4.9 Numbers, gear, and the ready-made hero
 
 - **The numbers follow the book, and they are chosen last** (Stas, 23:04Z: «Да меняет! Но не так как ты ожидаешь: мы наоборот смотрим на то что получилось и выбираем максимально полезные для отыгрыша персонажа числа»). Nothing said in the visit moves a number while the visit lasts. When the book closes, the table reads the whole entry (species, trade, origin, the one thing, the description, the observations that were kept) and makes the picks SRD 5.2.1 leaves open so that the sheet is the hero the book describes. The aim is a hero who is good to play as written, not a price and not a reward.
-- **What is picked** (the open choices, and nothing of our own with an effect in the rules, as on the card of 19:59Z): where each score of the Standard Array goes; how the background's bonus is spread over its three abilities; which of the trade's skills the hero has. "A strong wizard" gets Intelligence first and Strength next to it; "I sing so that people cry" gets Charisma; a hero who reads faces gets Wisdom, and Insight where the trade's list has it; a hero who talks little may carry the low score there. A skill no trade or past of ours offers (Performance is one) stays words.
-- **Who picks.** One call to the model after "Sign.", which proposes the picks and the line of the entry each one rests on. Code checks every pick against the SRD's legal choices and takes the template's for any that is illegal or missing. Nobody rolls and nothing is ruled, so Rule 4 is untouched.
+- **The build is the clerk's** (Stas, 23:08Z: «Давай их тоже отдадим Клерку на прокачку. Пусть выберет лучший из возможных вариант под описание персонажа и может даже задать пару уточняющих вопросов»). He chooses everything SRD 5.2.1 leaves open at level 1 that is in scope and that core has: where each score of the Standard Array goes; how the background's bonus is spread over its three abilities; the trade's skills; the cantrips and spells, in the book and ready; the fighting style; the arms and armour. Nothing of our own with an effect in the rules, as on the card of 19:59Z.
+- **How it reads.** "A strong wizard" gets Intelligence first and Strength next to it; "I sing so that people cry" gets Charisma; a hero who reads faces gets Wisdom, and Insight where the trade's list has it; a hero who talks little may carry the low score there; a wizard whose words burn first has the fire in her book. A skill no trade or past of ours offers (Performance is one) stays words.
+- **Arms come from a short list.** Each trade's template lists the sets of arms and armour it can start with, every item from the SRD and in core, and he picks one. His leave to add to the world (§4.2) does not reach the pack: he never invents a thing the hero carries. The set is chosen before he writes the description, so its "Carries" line is the inventory.
+- **He may ask** up to two questions of his own before the description, when the entry leaves a pick open (§4.1).
+- **Who checks.** The clerk is the model that played the visit; the build is its last act, each pick with the line of the entry it rests on. Code checks every pick against the SRD's legal choices and what core has, and takes the template's for any that is illegal or missing. Nobody rolls and nothing is ruled, so Rule 4 is untouched.
 - **Two limits**, so that a fitted hero can still be played: the trade's own ability never gets less than the second-best score, and Constitution never gets the lowest (Lev's finding: a wizard with 8 there stands alone at the first stop with 5 hit points).
 - **The player sees no number in the tower.** The clerk never says one (§4.2), and the screen shows none. The sheet shows the result afterwards, in words.
-- **The trade's template gives the rest and every default**: spells, gear, the fighting style and the like, and the recommended picks for levels 1 to 3. The description's "Carries" line is the template's and is written before the numbers are chosen, so the two never disagree.
+- **The trade's template is the default and the fallback** for every pick, and holds the recommended picks for levels 2 and 3. Whether those are the clerk's too is not said (§9).
 - **Skip it all:** "Play a ready-made hero instead: Bren, a sergeant of hired blades" / «Играть готовым героем: Брен, сержант наёмников» seats today's pregen at the Mill and skips the prologue. Every other new player plays the prologue.
 
 ## 5. Vision comes into scope: the SRD as written
@@ -520,7 +547,7 @@ The Mill is budgeted for four level 2 characters and stays as it is. The prologu
 | # | Where | What | Size |
 | --- | --- | --- | --- |
 | E1 | contract + engine (Rule 1) | A quest's or scene's `on_end` awards story XP, written by the engine with the deed (`xp_awarded`, reason `story`) | S |
-| E2 | data | Four class templates at level 1: default ability scores and skills, spells, gear, and `recommended` picks for levels 1 to 3 | S |
+| E2 | data | Four class templates at level 1: the default for every pick, the sets of arms each trade can start with, and `recommended` picks for levels 2 and 3 | S |
 | E3 | core (Rule 6) | Halfling, Dwarf, Orc, Goliath | M |
 | E4 | core | Elf, Gnome, Tiefling with lineage spells | M to L |
 | E5 | core | Alert and Magic Initiate (Criminal, Acolyte, Sage work) | M |
@@ -533,10 +560,10 @@ The Mill is budgeted for four level 2 characters and stays as it is. The prologu
 | E12 | content | A light in every scene's header across the three packs; the Mill's stair and cellar; the cellar lantern's place | M |
 | E13 | overlay | The kobold, hobgoblin and satyr species from SRD pieces (Pack Tactics, Sunlight Sensitivity, Magic Resistance as the SRD's stat blocks word them); a creature's kind never printed on the sheet | M |
 | E14 | content | The three peoples: a "Strangers in the firth" section of the lore, a people record for the kobolds, three customs, compass outlines (bible, by PR), the safe hooks (K1, K2, H3, S1) and the lines the Mill, the prologue, Ilsa's card and the hills deck owe (§4.7) | M |
-| E15 | table (after cutover) + app | The description and the entry (§4.6): two lines from the model, the third from the template by code; own words in place; the entry saved as `look`; read by the Narrator, the companions and the drawing | S |
+| E15 | table (after cutover) + app | The description and the entry (§4.6): two lines from the model, the third from the chosen arms by code; own words in place; the entry saved as `look`; read by the Narrator, the companions and the drawing | S |
 | E16 | its own task | The hero's drawn face from the image model of the player's OpenAI subscription: a spike on the sign-in and the relay, a bench of the drawn style on the thirteen species, two drawings by the quay gate of stop 2, the silent fallback to the outline | M, outside this design's count |
 | E17 | data, then table (after cutover) + app | The visit (§4.1 to §4.4): the form of seven fields and the check that it is filled before "Sign."; the thirteen written lines and the lines on species, trades and origins, with their objections, both languages and both genders; the clerk's prompt with his leave, his voice rules and his written lines; the offered answers after every "but" and after every answer he gives for the hero; the reading in two parts; the one strike | M |
-| E18 | table (after cutover) | The fit (§4.9): after "Sign.", one model call proposes where the Standard Array goes, how the background's bonus is spread and which trade skills the hero has, each with the line of the entry it rests on; code checks the picks against the SRD's legal choices and the two limits, and takes the template's for any that fails | S to M |
+| E18 | table (after cutover) | The build (§4.9): the clerk chooses the scores, the background's bonus, the skills, the spells, the fighting style and one of the template's sets of arms, each with the line of the entry it rests on, and may ask up to two questions of his own (§4.1); code checks the picks against the SRD's legal choices, what core has and the two limits, and takes the template's for any that fails | M |
 
 About 16 PRs plus content, the face apart. Thirteen species where core has two is the largest single part; a first build can ship the nine and the goblin and add the three peoples next without changing the design. Table code lands after the Rust cutover (0118). Yan prices it on Stas's yes.
 
@@ -553,8 +580,8 @@ About 16 PRs plus content, the face apart. Thirteen species where core has two i
 | 7 | On own words the model's clerk keeps his voice rules: his pen words, no number, no rules word, nothing taken back | a live run smaller than the exit run (the visit alone, a fixed set of answers) |
 | 8 | A made hero plays the prologue and the Mill in one sitting; every roll cited; no narration contradicts the hero's species, trade, origin or entry | a full run |
 | 9 | A first-timer makes a hero and reaches the green asking nobody anything | a person (Vera on the pages first, then a friend) |
-| 10 | Every legal fit builds at level 1 for every species, trade and origin; an illegal or missing pick falls back to the template's; the trade's own ability is never below the second-best score and Constitution never holds the lowest | a test with no model (table, over generated picks) |
-| 11 | On a fixed set of entries the fit follows the book: "a strong wizard" has Strength next to Intelligence, the singer has Charisma high, the one who talks little has it low | a live run smaller than the exit run (the fit alone) |
+| 10 | Every legal build stands at level 1 for every species, trade and origin; an illegal or missing pick falls back to the template's; every spell, style and item picked is one core has; the trade's own ability is never below the second-best score and Constitution never holds the lowest; the description's "Carries" line equals the inventory | a test with no model (table, over generated picks) |
+| 11 | On a fixed set of entries the build follows the book: "a strong wizard" has Strength next to Intelligence, the one who talks little has Charisma low, "Burn." puts the fire in the book, "a bow" puts a bow in the hands; he asks no more than two questions of his own, and none with a rules word | a live run smaller than the exit run (the visit and the build alone) |
 
 ## 8. Checks
 
@@ -579,7 +606,8 @@ Nine of ten.
 
 Verbatim pages are in the PR's comments.
 
-- **Vera on the visit in this form** (round 16, asked by Stas before the merge; read before six small fixes from it): "A book", not a form: "It tipped at 'Good name…'. From then on it was a person writing me." A passenger "nowhere. Every choice was mine." Length "about right. I wouldn't cut anything." She learned arguing "at once" from the first offered answer, correcting from "No. Write: …", the reading and the strike from the offered answers. "Yes, gladly, with my tea. There was no moment where I'd have closed the laptop." Her one warning: correcting the description got her hunted for the mole, "one more punishment for speaking up, and I'd stop speaking up." Stas's rule of 22:52Z answers it: a neutral thing gets no "but", and the mole is now only a mole. She has not read that change, the village's second sentence, or any line of the third kind. Also left: she would like to know the strike is only one before she chooses; "Someone rarer" / «Кто-то пореже» she cannot picture; the Russian trade lines are stiff (owed with the third pass). Fixed from her read: the tavern debts in English, the harbour due, the book turned back to him before he reads, the strike named for the whole line it removes.
+- **Vera on the clerk's own questions** (round 17; the whole visit with the Wizard's question in it, and the Fighter's beside it): a passenger "nowhere"; the words question "wasn't one question too many, because it follows straight from the barn", and "Burn. Then the barn stays in the book." "landed in both languages. It brought back his barn line, and I felt he'd caught me." The mole with no "but": "It felt good, short and dry: he took my word." The village's second sentence: "He's on my side, quietly: the village lost something." Fixed from her read: "keep you whole" and "carry you off" made her pause (now "shield you", "get you out"); "when it starts" was bare (now "when the fighting starts"); "as well since" first read as "also" (now "half so well since"); the Russian gloves had lost their cut fingertips; "His eyes go back to the book" (the eyes "walk off on their own"). Left: "Now it's you" is flat in English beside «Теперь похоже»; «держу удар» means taking a blow, not standing in front; «Кто-то пореже» again.
+- **Vera on the visit before that** (round 16, asked by Stas before the merge; read before six small fixes from it): "A book", not a form: "It tipped at 'Good name…'. From then on it was a person writing me." A passenger "nowhere. Every choice was mine." Length "about right. I wouldn't cut anything." She learned arguing "at once" from the first offered answer, correcting from "No. Write: …", the reading and the strike from the offered answers. "Yes, gladly, with my tea. There was no moment where I'd have closed the laptop." Her one warning: correcting the description got her hunted for the mole, "one more punishment for speaking up, and I'd stop speaking up." Stas's rule of 22:52Z answers it: a neutral thing gets no "but", and the mole is now only a mole. She has not read that change, the village's second sentence, or any line of the third kind. Also left: she would like to know the strike is only one before she chooses; "Someone rarer" / «Кто-то пореже» she cannot picture; the Russian trade lines are stiff (owed with the third pass). Fixed from her read: the tavern debts in English, the harbour due, the book turned back to him before he reads, the strike named for the whole line it removes.
 - **Vera on the form with the guess of the past** (round 15, before five small fixes from her read): never fully a passenger; length "about right"; "she" from the name "took nothing from me"; his guess of her past "I liked it. It took away my own invention, but his was better"; the description "I liked it, especially the ink on both hands"; the strike "a real choice"; "Nobody has told the goat": "I laughed". Seven remarks in a page are "slightly too many, but only slightly", and "Just as you say" five times let her "hear the machinery" (fixed: he now says it twice). Not clear to her: whether striking "wanted, by the mole" removes the mole too.
 - **Vera comparing five versions of the visit side by side** (asked by Stas, 22:36Z; shuffled, unlabelled): she ranked this form **last** and the 22:06Z form with the goose and the swan first. Her reasons against this one: it is "the longest and the most like a form"; where he guesses her past and writes her description "I have already become a passenger"; "I'll put 'she'" "pulls me out of the harbour and into a form with tick-boxes". She also wants the animal back ("The goose is a living creature that looks at me, hisses and follows me. The mole is a line on a page") and "a little explanation, in the clerk's own voice". Her three best lines across all five: "She says the same of you", the swan ("They hang for that"), and this form's "Nobody has told the goat". One flaw of that packet counts for this form: the species and trade answers were shown to her as placeholders, and that is where she "almost" closed the laptop. Her read is a litmus, and it goes against three of Stas's decisions of the same evening (no goose, nothing explained, more leave for the clerk); it was put to him as it stands. His answer (22:43Z): the leave and "That you?" stay, the guessing goes, and the visit above is changed on that. She read the result in round 16, above.
 - **Vera on the form before the clerk's leave** (round 14): never a passenger; "I chose every time, and the choices answered back"; "This is the first game opening that gave me a person instead of a form."
@@ -603,7 +631,9 @@ Nothing is on a card with Stas. The question that was ("does anything said in th
 - The reading of «плюсы в карму» as words: a kindness is a line in the entry that the Narrator plays in the hero's favour, and nothing is counted for it by itself. Like every line of the entry, it is read when the numbers are chosen (§4.9).
 - That the clerk's favour shows only in what he writes: his manner stays dry and he is never warm (the never-list of §4.2 was "is friendly", and now says "is warm in manner").
 - That no spider, web or thread appears on the clerk as a thing (Zoya's fence for Arachas). The spidery fingers are Stas's.
-- In §4.9, everything but the rule itself: which picks are fitted (the scores, the background's bonus and the trade's skills, and not spells, the fighting style or gear); that a model proposes and code checks; the two limits; that the low score may follow the entry; that the player sees no number in the tower.
+- In §4.9, everything but the two rules themselves (the numbers follow the book and are chosen last; the build, spells, style and arms included, is the clerk's, and he may ask a question or two): that code checks him and the template is the fallback; that arms come from a short list in the template and he never invents a carried thing; the two limits; that the low score may follow the entry; that the player sees no number in the tower.
+- That his own questions come before the description, are at most two, and are never fields of the form; the two drafted questions of §4.1.
+- **Not said by anyone yet:** whether the picks at levels 2 and 3 are the clerk's too (written once, when the book closes) or stay the template's `recommended`. Written here as the template's.
 - That the table checks the seven fields rather than the order, and the twelve first lines on species, trades and origins in §4.4.
 
 **Owed before rows, none of it a question:** the clerk's line for each of the thirteen species, four trades and twelve origins (twelve are drafted); a written objection and its answer for each of the thirteen lines; one place before level 3 for each of the thirteen marks; the third pass on the species lines and the Russian of every line, with Vera; the rows the hot origins owe, with the prologue; Zoya's read of §4.3 to §4.6; the bible PR (A1, A2, and her two: a cost written on the human's character names what was paid, never a fault they did not claim; a people's sign belongs to that people); the scope doc `docs/scope/your-own-hero-scope.md`; Yan's price.

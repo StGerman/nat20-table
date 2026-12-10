@@ -130,7 +130,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0118](0118-the-table-without-node.md) | The table is rewritten in Rust as one binary with the engine in process (B, goal: one language), not compiled into a Mac app (A); the process that builds the table link prints its QR code | Proposed | 2026-12-06 | Stas (card, 2026-12-06 23:19Z); on merge |
 | [0119](0119-your-own-hero-and-a-prologue.md) | The human makes their own hero in a clerk's arrivals book (thirteen species, four trades, twelve origins) and plays a three-stop prologue to the Mill with story XP (C), not pregens only (A) or full SRD creation (B) | Proposed | 2026-12-10 | Stas (thread, 2026-12-10); on merge |
 | [0120](0120-fork-branches-upstream-and-master.md) | The fork's branches are `upstream` (mirror of his `main`) and `master` (ours, default), renamed from `main` and `demo` | Proposed | 2026-12-10 | Stas (card, 2026-12-10 21:43Z); on merge |
-| [0121](0121-the-heros-numbers-follow-the-book.md) | The made hero's numbers are chosen once, after the clerk's book closes, to fit the whole entry inside the SRD's open choices (C), not from the template alone (A) or answer by answer (B) | Proposed | 2026-12-10 | Stas (project chat, 2026-12-10 23:04Z); on merge |
+| [0121](0121-the-heros-numbers-follow-the-book.md) | The clerk builds the made hero once, after his book closes: scores, skills, spells, style and arms fitted to the whole entry inside the SRD's open choices (C), not from the template alone (A) or answer by answer (B) | Proposed | 2026-12-10 | Stas (project chat, 2026-12-10 23:04Z); on merge |
 
 ## Open questions to watch
 

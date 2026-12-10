@@ -1,8 +1,8 @@
-# 0121. The hero's numbers are chosen after the visit, to fit the book
+# 0121. The clerk builds the hero after the visit, to fit the book
 
 - **Status:** Proposed
 - **Date:** 2026-12-10
-- **Decided by:** Stas, in the project chat, 2026-12-10 23:04Z; on merge. «Да меняет! Но не так как ты ожидаешь: мы наоборот смотрим на то что получилось и выбираем максимально полезные для отыгрыша персонажа числа».
+- **Decided by:** Stas, in the project chat, 2026-12-10 23:04Z, and in the thread, 23:08Z; on merge. «Да меняет! Но не так как ты ожидаешь: мы наоборот смотрим на то что получилось и выбираем максимально полезные для отыгрыша персонажа числа». Then: «Давай их тоже отдадим Клерку на прокачку. Пусть выберет лучший из возможных вариант под описание персонажа и может даже задать пару уточняющих вопросов».
 
 ## Context
 
@@ -18,13 +18,13 @@ Decision 0119 left one question open: whether anything the player says in the cl
 - Pro: the player's word has an effect at once.
 - Con: only the players who name an ability get it; it turns the visit back into pulling levers, which round 10 threw out.
 
-### C. Chosen once, after the visit, from the whole entry (chosen)
+### C. The clerk builds the hero once, after the visit, from the whole entry (chosen)
 - Pro: every hero gets a sheet that fits what was said, own words included; nothing in the visit is a lever; the player still sees no number in the tower.
-- Con: one more model call and a check in code; the fit is a judgement and needs its own test rows.
+- Con: a check in code behind the model's picks; the build is a judgement and needs its own test rows; today's core leaves the Cleric and the Barbarian almost nothing to choose.
 
 ## Decision
 
-C. When the book closes, the table reads the whole entry and makes the picks the SRD leaves open so that the hero is good to play as written. Which picks are fitted, who proposes and who checks, and the two limits are in design §4.9; they are the thread's draft and are listed in its §9 as not yet his word.
+C. When the book closes, the clerk reads the whole entry and makes the picks the SRD leaves open (scores, the background's bonus, skills, spells, the fighting style, arms) so that the hero is good to play as written, and he may ask a question or two of his own on the way. That code checks him, that arms come from a short list, and the two limits are in design §4.9; they are the thread's draft and are listed in its §9 as not yet his word.
 
 ## Consequences
 
