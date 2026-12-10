@@ -358,7 +358,7 @@ Zoya wrote him; her brief, Vera's read and Lev's read are verbatim on the PR. Wh
 
 **His voice, as rules a model can follow** (Zoya):
 1. He says little and writes a little: at most two short spoken sentences a turn, then at most one line in the book after "I'll put:" / «Пишу:». Book lines are clipped and in the third person. The joke lives in the gap between what he says and what he writes.
-2. Three answers, all things a pen does: to a claim "Granted." / «Так и запишем»; to an objection "Noted." / «Записано»; to the strike "Struck." / «Вычеркнул». Never "no", never "you mean", never "wrong".
+2. Three answers, all things a pen does: to a claim "Just as you say." / «Так и запишем» (Stas, card, 21:58Z; until then "Granted.", which is how the older samples in this document still read); to an objection "Noted." / «Записано»; to the strike "Struck." / «Вычеркнул». Never "no", never "you mean", never "wrong".
 3. Exactness is the joke. He grants the words, not the wish, and the price is a plain consequence taken literally, never a fault the player did not claim.
 4. He never raises his voice; he raises the price. No objection makes a price lighter.
 5. He is vain about his hand. A big boast pleases him; a modest one gets a drier answer ("Notices things. Granted. Somebody has to." / «Всё замечает. Так и запишем. Кому-то же надо»). He reads his own best line slower, which is why he cannot refuse to read aloud.
@@ -517,10 +517,10 @@ What the two sets show side by side:
 > — I've never even met the first Ann.
 > "Noted: never met her. She says the same of you." The pen moves on. "And what are you like?"
 > — I don't talk much.
-> "Granted. In these parts silence gives consent." He writes for some time. "You've agreed to two things while I was writing."
+> "Just as you say. In these parts silence gives consent." He writes for some time. "You've agreed to two things while I was writing."
 > He dips the pen. "Any marks on you?"
 > — A battle scar right across my face.
-> "Granted: battle. Your opponent lived, and remembers you." He writes one word. "A goose."
+> "Just as you say: battle. Your opponent lived, and remembers you." He writes one word. "A goose."
 > There is a goose at the foot of the stair. It turns its head and fixes you with one eye.
 > — It wasn't a goose. It was a swan.
 > "Noted: a swan. The king's bird. They hang for that."
@@ -533,13 +533,13 @@ What the two sets show side by side:
 > "Come back and tell me how it ends. I've left the column open."
 > At the foot of the stair the goose hisses, lets you by, and comes waddling after.
 
-**Vera on the visit** (round 11, first form, both languages; verbatim in the PR): "I understand that he is making my heroine. Whatever I tell him, he writes down something slightly worse, and that becomes true." "I did not need anyone to explain what to do, and that was a relief." Arguing: "I understood it… It was clear and it was funny." "Yes, I want to play her. I want to know what the two agreements were." A passenger "only at 'Strike the swan'… the choice was obvious", and the strike she "half understood" ("So am I still wanted or not?"): the reading now puts the swan and the hanging in one line, says what striking it leaves, and offers the taverns and the agreements beside it, so the strike is a choice between three troubles. Also from her: a goose does not look up and wait (it eyes you sideways, hisses, and waddles after); "thimble" is for sewing (now a finger-stall); "In this valley" confused her at a harbour (now "In these parts"); «два согласия», «Какая ты?» read as translated (now «ты уже на две вещи согласилась», «Сама-то какая?»). She flagged "Granted" as a genie's word for the third time, and the clerk's «ты» to a stranger; the second is the project's rule, the first is open with Stas. Her warning to keep: "You've agreed to two things… if it never does [come back], I'll feel cheated": a mark the Narrator never plays is a broken promise, so each of the fourteen is checked for one place before level 3 where it plays.
+**Vera on the visit** (round 11, first form, both languages; verbatim in the PR): "I understand that he is making my heroine. Whatever I tell him, he writes down something slightly worse, and that becomes true." "I did not need anyone to explain what to do, and that was a relief." Arguing: "I understood it… It was clear and it was funny." "Yes, I want to play her. I want to know what the two agreements were." A passenger "only at 'Strike the swan'… the choice was obvious", and the strike she "half understood" ("So am I still wanted or not?"): the reading now puts the swan and the hanging in one line, says what striking it leaves, and offers the taverns and the agreements beside it, so the strike is a choice between three troubles. Also from her: a goose does not look up and wait (it eyes you sideways, hisses, and waddles after); "thimble" is for sewing (now a finger-stall); "In this valley" confused her at a harbour (now "In these parts"); «два согласия», «Какая ты?» read as translated (now «ты уже на две вещи согласилась», «Сама-то какая?»). She flagged "Granted" as a genie's word for the third time, and the clerk's «ты» to a stranger; the second is the project's rule, and on the first Stas chose "Just as you say." (card, 21:58Z), which the visit above now uses. Her warning to keep: "You've agreed to two things… if it never does [come back], I'll feel cheated": a mark the Narrator never plays is a broken promise, so each of the fourteen is checked for one place before level 3 where it plays.
 
 Stas also named "now written down as gay" as a consequence. Number 8 is the thread's version of it: the laugh is at the clerk's literalism ("everyone means everyone"), not at the hero. Told as a penalty, an English-speaking audience reads it as a joke at gay people; the thread said so and left the choice with Stas.
 
 **Open, for Stas, after his picks:**
 - ~~which of the fifty-three go into the book~~: fourteen, decided 21:50Z; hiccups when lying is out with the rest of the bag unless he calls it back;
-- "Granted" in English: Vera hears a genie three times running. Keep it for the ambiguity, or take a clerk's phrase ("Just as you say.");
+- ~~"Granted" in English~~: "Just as you say." (card, 21:58Z). It is the nearest to «Так и запишем» and carries the joke: he is formally right because the player said it;
 - what, if anything, a "but" does to the numbers. The thread's reading: when the player's words touch an ability ("a strong wizard"), the hero's best score simply goes where the player said, and nothing else is priced. The other reading is that the numbers come from the trade and the "buts" are words only.
 
 Not read by Vera or Zoya yet: the tower scene is rewritten on Stas's picks first, and goes to Vera then.
