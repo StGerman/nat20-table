@@ -437,24 +437,23 @@ Stas's turn (20:48Z and 20:50Z, §1), in one line: the hero is made unique by be
 - one line may be struck after the book is read aloud (round 9);
 - prices in the rules stay inside the SRD's open choices (card, 19:59Z), and now there is at most one: see the open point below.
 
-**Where the "buts" land: in the Description of the bearer (§4.5).** That description is already stored with the hero as `look`, already read by the Narrator and by the people the hero meets, and already what the tower's boy draws from. So a "but" costs no new machinery: it is a line of the description, and the world plays it because the Narrator reads the description anyway (the cats that follow the hero's smell, the watchman who looks twice, the bald one-eyed "blonde" on the boy's sheet).
+**Where the "buts" land: in the Description of the bearer (§4.5).** That description is already stored with the hero as `look`, already read by the Narrator and by the people the hero meets, and already what the tower's boy draws from. So a "but" costs no new machinery: it is a line of the description, and the world plays it because the Narrator reads the description anyway (the cats that follow the hero's smell, the watchman who looks twice, the goose-given scar on the boy's sheet).
 
-**The brainstorm.** Fifty-three "buts" went to Stas in the thread in Russian (verbatim in `/mnt/project-files/engine/creation-prologue/yes-but-brainstorm-2026-12-10.md`), in six groups: looks, smell, voice, the record in the book, what the hero can do, and the peoples. The thread's twelve picks, each with a tail the world can pull later:
+**The brainstorm.** Fifty-three "buts" went to Stas in the thread in Russian (verbatim in `/mnt/project-files/engine/creation-prologue/yes-but-brainstorm-2026-12-10.md`), in six groups: looks, smell, voice, the record in the book, what the hero can do, and the peoples. The thread's picks, each with a tail the world can pull later (eleven: Stas struck his own example of the bald one-eyed blonde at 21:00Z, «твои лучше»):
 
 1. "No distinguishing marks." Granted. Three people answering that description are wanted in Saltmouth.
 2. The name. "Tom? There's a Tom in the book already. You'll be Tom the Second." The first owes half of Saltmouth, and people will take the hero for him.
 3. "I'm honest." Granted. You hiccup when you lie, so you have no choice.
-4. "A beautiful blonde." Granted: blonde. The hair stayed on the last ship, and so did the eye. Blonde on paper. (Stas's own example.)
-5. "I smell of expensive scent." The scent was fish oil in a pretty bottle. Cats follow you through every town.
-6. "A commander's voice." Granted: loud. You have no whisper; the street hears your secrets.
-7. "A battle scar right across the face." The battle was with a goose. The goose lived. You walk round geese.
-8. "Unmarried." Granted. A widow on the quay reads this book every week.
-9. "Everyone's mad about me." Granted: everyone. The bosun of the next boat in has already asked where you're staying.
-10. "Strong." Every village now has a cupboard that needs moving, and you.
-11. "A wizard." There is no such column; there is "conjuror". The harbour due is half, though. Children will ask for a trick.
-12. "Good with animals." The goat from the quay is waiting at the door. He thinks so too.
+4. "I smell of expensive scent." The scent was fish oil in a pretty bottle. Cats follow you through every town.
+5. "A commander's voice." Granted: loud. You have no whisper; the street hears your secrets.
+6. "A battle scar right across the face." The battle was with a goose. The goose lived. You walk round geese.
+7. "Unmarried." Granted. A widow on the quay reads this book every week.
+8. "Everyone's mad about me." Granted: everyone. The bosun of the next boat in has already asked where you're staying.
+9. "Strong." Every village now has a cupboard that needs moving, and you.
+10. "A wizard." There is no such column; there is "conjuror". The harbour due is half, though. Children will ask for a trick.
+11. "Good with animals." The goat from the quay is waiting at the door. He thinks so too.
 
-Stas also named "now written down as gay" as a consequence. Number 9 is the thread's version of it: the laugh is at the clerk's literalism ("everyone means everyone"), not at the hero. Told as a penalty, an English-speaking audience reads it as a joke at gay people; the thread said so and left the choice with Stas.
+Stas also named "now written down as gay" as a consequence. Number 8 is the thread's version of it: the laugh is at the clerk's literalism ("everyone means everyone"), not at the hero. Told as a penalty, an English-speaking audience reads it as a joke at gay people; the thread said so and left the choice with Stas.
 
 **Open, for Stas, after his picks:**
 - which of the fifty-three go into the book, and how dark it may get;
