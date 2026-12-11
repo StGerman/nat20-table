@@ -111,7 +111,7 @@ Stas asked (2026-12-06 23:25Z and 23:27Z) whether the port should start with run
 **The shape, as the Rust community usually builds it** (tokio's own guidance, Alice Ryhl's "Actors with Tokio"):
 
 - One `axum` server on `tokio` for HTTP and both WebSockets, routing by table id (`/table/{id}/seat`, `/table/{id}/relay`); `axum`'s WebSocket is `tokio-tungstenite` underneath.
-- Each game is an actor: one task that owns the loop's state and takes messages on an `mpsc` channel; nothing else touches that state, so there are no locks around it. §7.4 (proposed) refines the inside: the loop, its agent sessions and tools are tasks on the server's runtime that share the state behind a lock held only between `await`s.
+- Each game is an actor: one task that owns the loop's state and takes messages on an `mpsc` channel; nothing else touches that state, so there are no locks around it. §7.4 refines the inside: the loop, its agent sessions and tools are tasks on the server's runtime that share the state behind a lock held only between `await`s.
 - A registry `HashMap<TableId, mpsc::Sender<…>>` hands each connection to its game's actor.
 - The engine session runs on its own `std::thread` per game (above), with a request channel and a reply `oneshot`.
 - Shutdown by `JoinSet` and a `CancellationToken` (`tokio-util`).
@@ -227,7 +227,7 @@ All our keys are ASCII, where JS's sort, Rust's and Foundation's agree. What it 
 
 ### 7.4 CON-54: the loop, the agents and the parity harness
 
-Proposed, 2026-12-11, for Stas's OK before code (Stas 2026-12-11 00:02Z). The source: `game/src/table/loop.ts` (2,970 lines, some 270 `await`s), `state.ts` and `transcript.ts` (CON-53's last two PRs, which wait on this page because they need its threading), `scripted.ts`, and `game/src/agents/` (`dm.ts`, `player.ts`, `describe.ts`, `suggest.ts`, `preview.ts`, `language.ts`). Nothing changes behaviour: same wakes, same order, same retries and stops, same run folder.
+Accepted by Stas, 2026-12-11 07:11Z, with his change of 07:05Z (no thread of its own per game). The source: `game/src/table/loop.ts` (2,970 lines, some 270 `await`s), `state.ts` and `transcript.ts` (CON-53's last two PRs, which wait on this page because they need its threading), `scripted.ts`, and `game/src/agents/` (`dm.ts`, `player.ts`, `describe.ts`, `suggest.ts`, `preview.ts`, `language.ts`). Nothing changes behaviour: same wakes, same order, same retries and stops, same run folder.
 
 **Shape: each game is a task on the server's runtime, with its state behind a lock.** Stas, 2026-12-11: no thread of its own per game.
 
@@ -273,9 +273,7 @@ The 7 seat tapes are part of exit row 1 through `nat20 new --replay`, which play
 
 **What I'd revisit.** If the harness shows an order race inside a game that a seat-order commit does not settle, that stretch runs its tasks one at a time (a semaphore of one per game), never the whole server.
 
-**Questions for Stas.**
-1. The stand-in model recording made on each CI run and never committed (layer 2): OK?
-2. For row 1's "CON-46's recordings": one fresh all-AI Mill recorded on TS main when CON-54 PR 5 is ready (one run on the plan, a guessed 15 to 25% of a five-hour window) and replayed on Rust from the same commit, or leave the real recording to the exit run of CON-55?
+**Decided by Stas, 2026-12-11 07:11Z («все да»).** The stand-in model recording is made on each CI run and never committed (layer 2). Row 1's "CON-46's recordings" becomes one fresh all-AI Mill recorded on TS main when CON-54 PR 5 is ready (one run on the plan, a guessed 15 to 25% of a five-hour window) and replayed on Rust from the same commit.
 
 ## 8. Price (Yan, cloud fallback, calibrated on 565 merged PRs)
 
