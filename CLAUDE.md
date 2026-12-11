@@ -199,7 +199,7 @@ Upstream declines AI-authored contributions, so nothing goes upstream and the fo
 - The fork's `upstream` branch mirrors upstream `main` exactly. Change it only by fast-forwarding it to upstream `main`.
 - `master` is our engine branch and the fork's default: upstream `main` plus our core changes. Sync it by merging the fork's `upstream` into `master` in a `core: Sync upstream` PR (branch `core/sync-upstream`). Never rebase or force-push `master`, because nat20-table pins its commits by rev.
 - PRs into `master` merge with a merge commit, never squash or rebase-merge. That keeps a pinned branch head reachable from `master`, and keeps upstream as a merge parent so the next sync doesn't re-conflict. A table pin may name an open core PR's head (stacked work); once that PR merges, the merge commit keeps the head reachable from `master`.
-- `master` holds core and fork upkeep only: core code, registry JSON, core tests, plus the fork's CI workflows, `dependabot.yml`, `deny.toml` and `rust-toolchain.toml`. Never the server, the contract, game code, CLAUDE.md, scenario data or lore.
+- `master` holds core and fork upkeep only: core code, registry JSON, core tests, plus the fork's CI workflows, `dependabot.yml`, `deny.toml`, `rust-toolchain.toml` and its own notes (`FORK.md`, `CONTRIBUTING.md`, `KNOWN-UPSTREAM-BUGS.md`, the README's fork note). Never the server, the contract, game code, CLAUDE.md, scenario data or lore.
 - Generic SRD content (classes, species, spells, items) goes into core's own registry tree on `master`, with core's ids, as the Milestone 4 spec does. If upstream later adds the same id, the sync PR keeps one copy and says which. Content that exists only for our adventure goes into this repo's `content/registries/` overlay under `nat20_demo::`.
 - Core never contains API vocabulary: session, viewer, projection, roll id, prompt id, request id, JSON wire, AI. Core stays a rules engine; anything about the API lives in this repo's adapter.
 - Each core change gets its own branch off `master` (named by Rule 8) and a PR into `master`. Keep it close to the maintainer's patterns so syncs stay cheap:
@@ -208,6 +208,7 @@ Upstream declines AI-authored contributions, so nothing goes upstream and the fo
   - regenerated `assets/registries/.schemas` (his freshness test must pass);
   - when the PR adds or changes a rules feature, its row in `docs/PROGRESS.md` in his format (padded tables, implementation and test links, notes on what is missing); adventure-only content in our overlay gets no row;
   - `cargo test --locked` green.
+- A bug found in upstream's own code, fixed or not, gets a row in the fork's `KNOWN-UPSTREAM-BUGS.md`, kept as its "Keeping it current" section says: in the core PR that found it, or for a bug found in a table PR, in a core PR linked from it. Nothing goes upstream.
 - Keep his MIT `LICENSE` and commit history intact. Core commits take the normal attribution; the upstream-bound authorship convention is retired.
 
 ## Rule 7: content and licences
