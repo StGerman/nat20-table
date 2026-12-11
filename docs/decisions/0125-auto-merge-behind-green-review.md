@@ -1,6 +1,6 @@
 # 0125. Code PRs merge themselves behind a 🟢 review; design PRs wait for Stas's label
 
-- **Status:** Accepted; supersedes [0083](0083-own-move-any-outcome.md) in part (the single review round)
+- **Status:** Accepted; supersedes [0083](0083-own-move-any-outcome.md) in part (the single review round) and [0022](0022-ci-shape.md) in part (`ci-ok` as the one required check)
 - **Date:** 2026-12-11
 - **Decided by:** Stas. Thread "Auto-approve code PRs without Stas": his ask to set up auto-approve (roadmap thread, 2026-12-11 20:17Z, item 3), his card pick «B: автомерж + гейт stas-gate» (20:29Z), his ask to define what 🟢 is and how a PR gets it (20:30Z), his card pick `high` for the review level (20:31Z), and his limit of five review cycles (20:32Z). Claude recommended B and `high`.
 
@@ -35,8 +35,9 @@ B. It is the only option where a design PR cannot merge without Stas and a code 
 
 ## Consequences
 
-- The workflow runs on `pull_request_target`, so the base branch's copy judges a PR; it checks nothing out. Review events run the PR's copy, which is why `.github/` is a design path. A thread could still add a fake job of the same name in its own PR; the rule forbids it and such a PR touches `.github/`, so Stas sees it.
-- Only reviews from accounts with write access count as verdicts, and the label must postdate the head commit.
+- The workflow runs only on `pull_request_target`, so the base branch's copy judges a PR; it checks nothing out and runs no code from the PR. A review has no `_target` event, so whoever posts a verdict re-runs the failed jobs of the PR's latest `merge-gate` run. A thread could still add a fake job of the same name in a workflow of its own PR; the rule forbids it, and such a PR touches `.github/`, so the real gate holds it for Stas.
+- Only reviews from accounts with write access count as verdicts. Every push takes `stas-ok` off, so a label on the PR always postdates its head. Dependabot's PRs need no verdict and no label for `.github/`, so Rule 9 merges go on.
+- Branch protection now requires three checks, not 0022's one (`ci-ok`): design §5.3 says so.
 
 - `.github/workflows/merge-gate.yml` in nat20-table and nat20-app holds the two jobs; the fork gets the same file with `.github/` as its only design path. Stas adds `green-review` and `stas-gate` as required checks in each ruleset after the workflow is on the default branch; open PRs pick the workflow up when they merge the default branch in.
 - Design paths: in nat20-table `docs/design/`, `docs/decisions/`, `docs/scope/`, `CLAUDE.md`, `.claude/` and `.github/`; in nat20-app `docs/`, `CLAUDE.md`, `.claude/` and `.github/`; in the fork `.github/`. Dependabot's own PRs are exempt from `.github/`, so Rule 9 merges stay with Claude. Task files and `docs/roadmap.md` merge without him.

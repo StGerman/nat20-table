@@ -178,7 +178,7 @@ Pin exact versions of every generator. Generated files are committed, so a Rust-
 | `deny` | `cargo deny check bans licenses sources` (`deny.toml`) | A dependency under a licence outside the permissive allow-list (Rule 7: no copyleft), a wildcard version, or a crate from an unlisted registry or git source |
 | `advisories` (not gating) | `cargo deny check advisories`, also daily on `main` | A RustSec advisory without a recorded ignore |
 | `core-drift` (weekly, non-blocking) | Weekly: clippy and tests against the fork's `demo` HEAD instead of the pinned rev | Upstream moved in a way that breaks `adapter/`; opens a bump task early |
-| `ci-ok` (the required check) | Waits for every gating job | Any gating job failed or was cancelled. A skip passes: build jobs skip on a PR that touches only Markdown and `docs/` (job `changes`), `contract-compat` skips on push |
+| `ci-ok` (required, with `green-review` and `stas-gate` from `merge-gate.yml`, decision 0125) | Waits for every gating job | Any gating job failed or was cancelled. A skip passes: build jobs skip on a PR that touches only Markdown and `docs/` (job `changes`), `contract-compat` skips on push |
 
 The breaking-change check is our own ~60-line script over the schema bundle rather than a third-party diff tool: the four rules above are all it needs, and it can read our `CHANGELOG.md`.
 
