@@ -43,7 +43,11 @@ pub struct Header {
     /// Its title.
     pub title: String,
     /// The title a Russian run's seat shows.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub title_ru: Option<String>,
     /// Its beat; `narrative` when left out.
     #[serde(default)]
@@ -56,10 +60,18 @@ pub struct Header {
     )]
     pub target_minutes: Option<i64>,
     /// The Narrator offers a Short Rest here.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub rest: Option<Rest>,
     /// The place anchor the party comes in by.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub enter: Option<String>,
     /// People who stand in the scene at its opening.
     #[serde(default)]
@@ -74,10 +86,18 @@ pub struct Header {
     #[serde(default)]
     pub checks: Vec<IndexMap<String, Json>>,
     /// A drawn scene's draw, in the card's own type.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub draw: Option<IndexMap<String, Json>>,
     /// A drawn scene's choices and their effects.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub decision: Option<IndexMap<String, Json>>,
 }
 
@@ -433,6 +453,13 @@ mod tests {
         let odd = "---\nplace: yard\ntitle: T\nodd: 1\n---\n";
         assert!(
             parse("s1", odd).unwrap_err()[0].starts_with("scenes/s1.md odd: unknown field `odd`")
+        );
+        // An empty YAML value is null, which zod's `.optional()` refuses: it is not a key left out.
+        let empty = "---\nplace: yard\ntitle: T\nrest:\n---\n";
+        assert!(
+            parse("s1", empty).unwrap_err()[0].starts_with("scenes/s1.md rest: "),
+            "{:?}",
+            parse("s1", empty)
         );
     }
 

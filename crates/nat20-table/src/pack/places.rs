@@ -569,9 +569,14 @@ pub fn write_pack_places(
         } else {
             let mut scene: Json = read_json(&file)?;
             let anchors = scene_anchors(place, &s.anchors_used, &s.spots)?;
-            if let Json::Object(map) = &mut scene {
-                map.insert("anchors".into(), Json::Array(anchors));
-            }
+            // TS sets `anchors` on what it read and fails on a root that is not an object.
+            let Json::Object(map) = &mut scene else {
+                return Err(format!(
+                    "{}: the scene file is not a JSON object",
+                    file.display()
+                ));
+            };
+            map.insert("anchors".into(), Json::Array(anchors));
             scene_json(&scene)
         };
         if std::fs::read_to_string(&file).ok().as_deref() != Some(after.as_str()) {
@@ -589,6 +594,30 @@ pub fn write_pack_places(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_null_where_a_key_may_be_left_out_is_refused() {
+        let world = std::env::temp_dir().join(format!("nat20-places-null-{}", std::process::id()));
+        std::fs::create_dir_all(world.join("places")).unwrap();
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../worlds/wend/places");
+        let text = std::fs::read_to_string(repo.join("mill_cellar.json")).unwrap();
+        let mut record: serde_json::Value = serde_json::from_str(&text).unwrap();
+        record["pictures"][0]["when"] = serde_json::Value::Null;
+        let file = world.join("places/mill_cellar.json");
+        std::fs::write(&file, record.to_string()).unwrap();
+        let (places, problems) = read_place_records(&world);
+        assert!(places.is_empty());
+        assert!(
+            problems[0].starts_with("places/mill_cellar.json pictures[0].when: invalid type: null"),
+            "{problems:?}"
+        );
+        std::fs::write(&file, &text).unwrap();
+        assert!(
+            read_place_records(&world).1.is_empty(),
+            "the record as written reads"
+        );
+        std::fs::remove_dir_all(&world).unwrap();
+    }
 
     #[test]
     fn a_float_is_written_as_javascript_writes_it() {
