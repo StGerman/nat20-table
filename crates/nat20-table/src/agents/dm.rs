@@ -1479,6 +1479,29 @@ mod tests {
         dm.close().await;
     }
 
+    /// Arguments the schema passes but the wire can't carry are a refusal that spends the
+    /// decision, never an engine failure that stops the game.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_command_the_wire_cannot_carry_is_refused() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &data, Some(1))
+            .await
+            .expect("the engine");
+        let options = TableOptions::new(
+            Arc::new(engine),
+            None,
+            vec![nat20_api_contract::Handle("maren".into())],
+        );
+        let (game, _emits) = GameState::new(options);
+        let cmd = json!({"cmd": "react", "actor": "maren", "prompt_id": "p1", "choice": -1});
+        let out = crate::tools::send(&game, "maren", cmd, |_| "taken".into(), None, None)
+            .await
+            .expect("a refusal, not an error");
+        assert!(!out.ok);
+        assert_eq!(out.retryable, Some(false));
+        assert!(out.text.starts_with("bad_request: "), "{}", out.text);
+    }
+
     fn text(t: &str) -> ScriptedAnswer {
         let item = json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": t}]});
         ScriptedAnswer {
