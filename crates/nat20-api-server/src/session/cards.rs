@@ -547,9 +547,10 @@ impl Session {
         let (roll, success) = match self.roll_own_move(&run.mv) {
             Ok(rolled) => rolled,
             Err(err) => {
-                eprintln!(
+                crate::log::log_line!(
                     "own move on {}: the roll failed, taken as a fall: {}",
-                    resolution.card, err.message
+                    resolution.card,
+                    err.message
                 );
                 (None, false)
             }
@@ -1132,7 +1133,9 @@ impl Session {
                 Ok(()) => {
                     allies.insert(handle, of);
                 }
-                Err(e) => eprintln!("wagon fight: {handle} is not placed: {}", e.message),
+                Err(e) => {
+                    crate::log::log_line!("wagon fight: {handle} is not placed: {}", e.message)
+                }
             }
         }
         self.push_entries();
