@@ -712,7 +712,7 @@ mod tests {
         )
         .await
         .expect("the run ends");
-        let failed = played.err().expect("the run fails");
+        let failed = played.expect_err("the run fails");
         assert!(failed.contains("could not write the report"), "{failed}");
         let record: Value =
             serde_json::from_str(&std::fs::read_to_string(dir.join("run.json")).expect("run.json"))
