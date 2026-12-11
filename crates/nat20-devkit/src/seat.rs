@@ -14,6 +14,11 @@ use nat20_seat_contract::{
 use tokio::io::{AsyncBufRead, AsyncBufReadExt};
 use tokio_tungstenite::tungstenite::Message;
 
+use nat20_table::seat::MAX_TEXT;
+
+/// How long the table has to say hello once the socket is open.
+const HELLO_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// The seat's address at a table of the server on this machine: the token comes from the link the
 /// server gives `nat20 qr`. A table a window sits at is refused unless `take`.
 pub async fn seat_url(id: &str, take: bool) -> Result<String, String> {
@@ -73,8 +78,8 @@ fn query<'a>(link: &'a str, key: &str) -> Option<&'a str> {
         .map(|(_, v)| v)
 }
 
-/// A frame to send, and whether it answers the open ask (a seat command such as `/sheet` leaves
-/// it open).
+/// A frame to send, and whether it answers the open ask: every move and seat command does, since
+/// the table closes the ask on any intent and asks again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame {
     /// The JSON text.
@@ -118,6 +123,13 @@ pub fn frame_of(line: &str, open: Option<&str>) -> Result<Frame, String> {
                     name: serde_json::from_value::<SeatCommand>(name.into())
                         .map_err(|_| format!("no seat command /{name}"))?,
                 },
+                // The table takes 1 to 2000 characters (UTF-16 units, as the wire counts).
+                None if line.encode_utf16().count() > MAX_TEXT => {
+                    return Err(format!(
+                        "that is {} characters: the table takes {MAX_TEXT} at most",
+                        line.encode_utf16().count()
+                    ));
+                }
                 None => PlayerIntent::Text {
                     text: line.to_owned(),
                     suggestion: None,
@@ -125,7 +137,6 @@ pub fn frame_of(line: &str, open: Option<&str>) -> Result<Frame, String> {
             },
         }
     };
-    let answers = !matches!(intent, PlayerIntent::Command { .. });
     let id = open.ok_or("the table isn't asking you anything now")?;
     let answer = PageMessage::Intent {
         id: id.to_owned(),
@@ -133,7 +144,7 @@ pub fn frame_of(line: &str, open: Option<&str>) -> Result<Frame, String> {
     };
     Ok(Frame {
         text: to_text(&answer)?,
-        answers,
+        answers: true,
     })
 }
 
@@ -156,6 +167,35 @@ pub async fn sit(
             url.split('?').next().unwrap_or(url)
         )
     })?;
+    // The table says hello first; a table on another seat wire is left before anything is sent.
+    let hello = tokio::time::timeout(HELLO_WAIT, async {
+        loop {
+            match socket.next().await {
+                Some(Ok(Message::Text(text))) => return Ok(text),
+                Some(Ok(_)) => {}
+                Some(Err(e)) => return Err(e.to_string()),
+                None => return Err("the table closed the seat before its hello".to_owned()),
+            }
+        }
+    })
+    .await
+    .map_err(|_| format!("the table sent no hello in {} s", HELLO_WAIT.as_secs()))??;
+    print(&hello);
+    let ours = nat20_table::wire::seat();
+    match serde_json::from_str(&hello) {
+        Ok(HostMessage::Hello { wire, hash, .. }) if wire == ours.version && hash == ours.hash => {}
+        Ok(HostMessage::Hello { wire, hash, .. }) => {
+            let _ = socket.close(None).await;
+            return Err(format!(
+                "the table speaks seat wire {wire} ({hash}), this build {} ({}): rebuild one of them",
+                ours.version, ours.hash
+            ));
+        }
+        _ => {
+            let _ = socket.close(None).await;
+            return Err("the table's first message was not its hello".into());
+        }
+    }
     let resume = to_text(&PageMessage::Resume { seq: from })?;
     socket
         .send(Message::text(resume))
@@ -165,20 +205,12 @@ pub async fn sit(
     let mut buf = Vec::new();
     // The open ask, and the one last answered: a refused answer leaves that ask open.
     let (mut open, mut answered): (Option<String>, Option<String>) = (None, None);
-    let mut hello = true;
     loop {
         tokio::select! {
             frame = socket.next() => match frame {
                 Some(Ok(Message::Text(text))) => {
                     print(&text);
                     match serde_json::from_str(&text) {
-                        Ok(HostMessage::Hello { wire, hash, .. }) if hello => {
-                            hello = false;
-                            let ours = nat20_table::wire::seat();
-                            if wire != ours.version || hash != ours.hash {
-                                print("# the table speaks another seat wire than this build: rebuild one of them");
-                            }
-                        }
                         Ok(HostMessage::Ask { id, .. }) => (open, answered) = (Some(id), None),
                         Ok(HostMessage::Refused { .. }) => {
                             if let Some(id) = answered.take() {
@@ -256,7 +288,18 @@ mod tests {
             );
         }
         assert!(frame_of("2", ask).expect("an option").answers);
-        assert!(!frame_of("/sheet", ask).expect("a command").answers);
+        // The table closes the ask on a seat command too, and asks again.
+        assert!(frame_of("/sheet", ask).expect("a command").answers);
+        assert!(
+            !frame_of(r#"{"type":"resume","seq":4}"#, ask)
+                .expect("raw")
+                .answers
+        );
+        let long = "a".repeat(2001);
+        assert!(frame_of(&long, ask).unwrap_err().contains("2000"));
+        assert!(frame_of(&"a".repeat(2000), ask).is_ok());
+        // Counted in UTF-16 units: 1001 characters outside the BMP are 2002.
+        assert!(frame_of(&"\u{1F3B2}".repeat(1001), ask).is_err());
         assert!(frame_of("0", ask).unwrap_err().contains("start at 1"));
         assert!(frame_of("99999999999", ask).is_err());
         assert_eq!(
@@ -266,6 +309,49 @@ mod tests {
         assert!(frame_of("2", None).is_err());
         assert!(frame_of("/fly", ask).unwrap_err().contains("/fly"));
         assert!(frame_of("  ", ask).is_err());
+    }
+
+    /// A table on another seat wire is left after its hello, before the resume is sent.
+    #[tokio::test]
+    async fn a_table_on_another_wire_is_left() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("a port");
+        let port = listener.local_addr().expect("the port").port();
+        let table = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.expect("the seat");
+            let mut socket = tokio_tungstenite::accept_async(stream)
+                .await
+                .expect("the socket");
+            let hello = json!({"type": "hello", "wire": nat20_table::wire::seat().version,
+                "hash": "not-this-build", "seq": 0, "run": "r", "language": "en",
+                "handle": "bren", "title": ""});
+            socket
+                .send(Message::text(hello.to_string()))
+                .await
+                .expect("the hello");
+            // Whatever the seat sends next: a close, never a resume.
+            socket.next().await.and_then(Result::ok)
+        });
+        let mut printed = Vec::new();
+        let left = sit(
+            &format!("ws://127.0.0.1:{port}/table/t1/seat"),
+            0,
+            tokio::io::BufReader::new(tokio::io::empty()),
+            |line| printed.push(line.to_owned()),
+        )
+        .await
+        .expect_err("another wire");
+        assert!(
+            left.contains("not-this-build") && left.contains("rebuild"),
+            "{left}"
+        );
+        let next = table.await.expect("the table");
+        assert!(
+            next.as_ref().is_none_or(Message::is_close),
+            "the seat sent {next:?}"
+        );
+        assert!(printed[0].contains("\"hello\""));
     }
 
     #[test]
