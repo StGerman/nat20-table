@@ -175,6 +175,8 @@ pub struct ConcentrationBatch {
 }
 
 impl LogWriter<'_> {
+    // UPSTREAM(CON-57): upstream 90ab64f drops the name from EntityIdentifier;
+    // read it from EngineState::entity_name.
     fn who(&self, id: &EntityIdentifier) -> String {
         self.handles
             .get(&id.id())
