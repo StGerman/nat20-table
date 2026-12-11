@@ -208,6 +208,7 @@ Upstream declines AI-authored contributions, so nothing goes upstream and the fo
   - regenerated `assets/registries/.schemas` (his freshness test must pass);
   - when the PR adds or changes a rules feature, its row in `docs/PROGRESS.md` in his format (padded tables, implementation and test links, notes on what is missing); adventure-only content in our overlay gets no row;
   - `cargo test --locked` green.
+- A bug found in upstream's own code, fixed or not, gets a row in the fork's `KNOWN-UPSTREAM-BUGS.md` in the same PR, marked seen, read or claimed; every `core/sync-upstream` PR re-checks the rows and drops what upstream fixed. Nothing goes upstream.
 - Keep his MIT `LICENSE` and commit history intact. Core commits take the normal attribution; the upstream-bound authorship convention is retired.
 
 ## Rule 7: content and licences
