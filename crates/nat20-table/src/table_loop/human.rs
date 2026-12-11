@@ -1,0 +1,991 @@
+//! The human's half of the loop (TS `loop.ts`): their combat turn, reaction and surrender
+//! answer, the numbered lists, the slash commands and the situation panel. Every number picked
+//! becomes a complete command with no model call (D5).
+
+use std::sync::Arc;
+
+use nat20_api_contract::{
+    ActionOption, Awaiting, CommandResult, Event, EventKind, Handle, Sheet, State, TurnBudget,
+};
+use nat20_seat_contract::{
+    Choice, ChoiceAbout, ChoiceAct, HumanPrompt, Language, PlayerIntent, SeatCommand, TableEvent,
+};
+use serde_json::{Value, json};
+
+use super::{ListData, TableLoop};
+use crate::agents::WakeError;
+use crate::choices::{Listing, SeatTalk, build_choices, choice_lines, road_choices};
+use crate::seat_data::{positions_of, road_data, sheet_data, unavailable_of, uses_of};
+use crate::seat_views::{map_lines_ru, sheet_ru, state_ru};
+use crate::situation::situation_of;
+use crate::state::{About, HoldFn, ToolOutcome};
+use crate::tools::{moved_text, send};
+use crate::transcript::{DmWake, RecordKind};
+use crate::view::{MapForm, format_options, format_sheet, format_state, map_lines, reacting_to};
+use crate::words::{Ui, refused_ru};
+
+/// The human's last `legal_actions`, as the lists read it.
+#[derive(Clone)]
+pub(super) struct Listed {
+    options: Vec<ActionOption>,
+    unavailable: Vec<nat20_api_contract::UnavailableOption>,
+    can_end_turn: bool,
+    budget: Option<TurnBudget>,
+}
+
+impl Listed {
+    fn of(result: Option<CommandResult>) -> Option<Listed> {
+        match result {
+            Some(CommandResult::LegalActions {
+                options,
+                unavailable,
+                can_end_turn,
+                budget,
+                ..
+            }) => Some(Listed {
+                options,
+                unavailable,
+                can_end_turn,
+                budget,
+            }),
+            _ => None,
+        }
+    }
+
+    fn listing(&self) -> Listing<'_> {
+        Listing {
+            options: &self.options,
+            can_end_turn: self.can_end_turn,
+            budget: self.budget.as_ref(),
+        }
+    }
+}
+
+impl TableLoop {
+    /// The human's combat turn: numbers act directly, words go to the DM to map (D5).
+    pub(super) async fn human_turn(self: &Arc<Self>) -> Result<(), WakeError> {
+        let human = self.human()?;
+        self.narrate_new(None).await?;
+        if !self.is_turn_of(&human) {
+            return Ok(());
+        }
+        self.show(TableEvent::Status {
+            text: self.words().your_turn().into(),
+        });
+        let since = self.log_head();
+        self.offer_choices(true).await?;
+        while !self.ended() && self.same_turn(&human, since).await? {
+            let prompt = if self.st(|st| st.on_top) {
+                HumanPrompt::CombatTurn {}
+            } else {
+                HumanPrompt::Pick {}
+            };
+            let Some(intent) = self.ask(prompt).await? else {
+                break;
+            };
+            match intent {
+                PlayerIntent::Back {} => self.back_to_top(true),
+                PlayerIntent::Option { number } => {
+                    let Some((act, _)) = self.pick_choice(number) else {
+                        continue;
+                    };
+                    let outcome = self.human_act(&act).await?;
+                    if !outcome.ok {
+                        self.human_rejected(&outcome);
+                    }
+                    if self.same_turn(&human, since).await? {
+                        self.offer_choices(true).await?;
+                    }
+                }
+                PlayerIntent::Text { text, .. } => self.map_human_words(&text, since).await?,
+                _ => {
+                    let w = self.words();
+                    self.info(w.nothing_to_react(), w.pick_or_say());
+                }
+            }
+        }
+        self.narrate_new(Some(&human)).await
+    }
+
+    /// Resolves a number on the list on screen. A line that opens a follow-up pick shows it and
+    /// gives none; a number not on the list says so.
+    pub(super) fn pick_choice(&self, number: u32) -> Option<(ChoiceAct, String)> {
+        let choice = self.st(|st| st.shown.iter().find(|c| c.number == number).cloned());
+        let Some(choice) = choice else {
+            let w = self.words();
+            self.info(w.no_such_number(), &w.no_such_on_list(i64::from(number)));
+            return None;
+        };
+        if let Some(next) = choice.next {
+            self.st(|st| {
+                st.shown = next.clone();
+                st.on_top = false;
+            });
+            self.show(TableEvent::Options {
+                title: Some(choice.label),
+                lines: choice_lines(&next),
+                choices: next,
+                budget: None,
+                preset: None,
+                unavailable: None,
+                uses: None,
+                card: None,
+            });
+            return None;
+        }
+        self.st(|st| {
+            st.shown = st.top.clone();
+            st.on_top = true;
+        });
+        choice.act.map(|act| (act, choice.label))
+    }
+
+    /// The turn's own list as an options event.
+    fn top_options(&self, budget: Option<TurnBudget>) -> TableEvent {
+        let (top, data) = self.st(|st| (st.top.clone(), st.list_data.clone()));
+        TableEvent::Options {
+            title: None,
+            lines: choice_lines(&top),
+            choices: top,
+            budget: budget.map(Box::new),
+            preset: None,
+            unavailable: data.unavailable,
+            uses: data.uses,
+            card: None,
+        }
+    }
+
+    /// Leaves a follow-up pick for the options it came from (AGT-48 Q5).
+    pub(super) fn back_to_top(&self, combat: bool) {
+        if self.st(|st| st.on_top) {
+            return;
+        }
+        let budget = self.st(|st| {
+            st.shown = st.top.clone();
+            st.on_top = true;
+            st.last_options.as_ref().and_then(|o| o.budget.clone())
+        });
+        self.show(self.top_options(budget.filter(|_| combat)));
+    }
+
+    /// Sends what a number stands for, as the human's own viewer.
+    pub(super) async fn human_act(&self, act: &ChoiceAct) -> Result<ToolOutcome, WakeError> {
+        let human = self.human()?;
+        let prompt_id = match self.awaiting() {
+            Awaiting::Action { actor, prompt_id } if actor == human => {
+                Some(crate::tools::value(&prompt_id))
+            }
+            _ => None,
+        };
+        let with_prompt = |mut v: Value| {
+            if let Some(p) = &prompt_id {
+                v["prompt_id"] = p.clone();
+            }
+            v
+        };
+        // The human's own decisions have no retry budget (spec §6): only their count is kept.
+        self.table(|s| s.reset_retries(&human.0));
+        let h = human.0.as_str();
+        let game = &self.game;
+        let outcome = match act {
+            ChoiceAct::Submit { decision } => {
+                let mut v = with_prompt(json!({"cmd": "submit", "actor": h}));
+                if let (Value::Object(map), Value::Object(d)) =
+                    (&mut v, crate::tools::value(decision))
+                {
+                    map.extend(d);
+                }
+                send(game, h, v, |_| "accepted".into(), None, None).await?
+            }
+            ChoiceAct::Move { to } => {
+                let v = with_prompt(json!({"cmd": "move", "actor": h, "to": to, "partial": true}));
+                send(game, h, v, moved_text, None, None).await?
+            }
+            ChoiceAct::DashMove { to } => {
+                // Two decisions on one number: the Dash takes this prompt, the walk the next.
+                let v = with_prompt(json!({"cmd": "submit", "actor": h, "option_id": "dash"}));
+                let dashed = send(game, h, v, |_| "dashed".into(), None, None).await?;
+                match self.awaiting() {
+                    Awaiting::Action { actor, prompt_id } if dashed.ok && actor == human => {
+                        let v = json!({"cmd": "move", "actor": h, "prompt_id": prompt_id, "to": to, "partial": true});
+                        let walk = send(game, h, v, moved_text, None, None).await?;
+                        if walk.ok {
+                            ToolOutcome {
+                                text: format!("dashed, {}", walk.text),
+                                ..walk
+                            }
+                        } else {
+                            walk
+                        }
+                    }
+                    _ => dashed,
+                }
+            }
+            ChoiceAct::EndTurn {} => {
+                let Some(prompt_id) = &prompt_id else {
+                    return Ok(ToolOutcome {
+                        ok: false,
+                        retryable: None,
+                        text: "There is no turn to end.".into(),
+                        data: None,
+                    });
+                };
+                let v = json!({"cmd": "end_turn", "actor": h, "prompt_id": prompt_id});
+                send(game, h, v, |_| "turn ended".into(), None, None).await?
+            }
+            ChoiceAct::Travel { pace, to } => {
+                let mut v = json!({"cmd": "travel", "actor": h, "pace": pace});
+                if let Some(to) = to {
+                    v["to"] = json!(to);
+                }
+                send(game, h, v, |_| "the caravan moves on".into(), None, None).await?
+            }
+            ChoiceAct::RestNight { at } => {
+                let v = json!({"cmd": "rest_night", "actor": h, "where": at});
+                send(game, h, v, |_| "the night passes".into(), None, None).await?
+            }
+            ChoiceAct::Scout {} => {
+                let v = json!({"cmd": "scout", "actor": h});
+                let text = "you walk ahead of the caravan as the scout";
+                send(game, h, v, |_| text.into(), None, None).await?
+            }
+            ChoiceAct::LevelUp {} => {
+                let v = json!({"cmd": "level_up", "actor": h});
+                send(game, h, v, |_| "the new level starts".into(), None, None).await?
+            }
+            ChoiceAct::AcceptSurrender { handles } => {
+                let names: Vec<&str> = handles.iter().map(|h| h.0.as_str()).collect();
+                self.table(|s| {
+                    s.surrender = None;
+                    let line = format!("{h} accepts the surrender of {}", names.join(", "));
+                    s.log(RecordKind::System, &line, h, About::default());
+                    // The human's own decision: a Narrator wake that spent its retries must not stop it.
+                    s.reset_retries("dm");
+                });
+                let v = json!({"cmd": "end_combat", "reason": "surrender"});
+                let text = "the fight ended (surrender)";
+                send(game, "dm", v, |_| text.into(), None, None).await?
+            }
+        };
+        // The human sees their own action's lines at once. What follows their turn waits for the
+        // DM to narrate the turn first.
+        self.game.flush_holding(Some(turn_over(&human))).await?;
+        // The engine's line says only that the character moved: a walk that stopped short says so.
+        let moved = outcome.data.as_ref().filter(|_| outcome.ok);
+        if let Some(moved) = moved.filter(|m| m["cmd"] == "move" && m["reached"] == false) {
+            let text = if self.language() == Language::En {
+                format!("You {}.", outcome.text)
+            } else {
+                let feet = crate::js::round(moved["moved_ft"].as_f64().unwrap_or(0.0));
+                let provoked: Vec<Handle> =
+                    serde_json::from_value(moved["provoked"].clone()).unwrap_or_default();
+                let list = self.table(|s| s.names.list(&provoked));
+                #[allow(clippy::cast_possible_truncation)]
+                let feet = feet as i64;
+                self.words()
+                    .moved_short(feet, &list, moved["taken"] == true)
+            };
+            self.info(self.words().stopped_short(), &text);
+        }
+        Ok(outcome)
+    }
+
+    /// The human's choice was refused: counted, logged and shown.
+    pub(super) fn human_rejected(&self, outcome: &ToolOutcome) {
+        let human = self
+            .table(|s| s.human.clone().map(|h| h.0))
+            .unwrap_or_default();
+        let error = outcome.data.as_ref();
+        let message = error
+            .and_then(|e| e["message"].as_str())
+            .unwrap_or(&outcome.text)
+            .to_string();
+        let decision = self.human_decision();
+        let w = self.words();
+        let text = if self.language() == Language::En {
+            message.clone()
+        } else if let Some(error) = error {
+            let code = serde_json::from_value(error["code"].clone()).ok();
+            let reason = serde_json::from_value(error["reason"].clone()).ok();
+            refused_ru(code, reason).to_string()
+        } else {
+            w.not_now().to_string()
+        };
+        self.table(|s| {
+            s.human_rejections += 1;
+            let about = About {
+                decision: Some(decision),
+                ..About::default()
+            };
+            let line = format!("{human}'s choice was not accepted: {message}");
+            s.log(RecordKind::Retry, &line, &human, about);
+        });
+        self.info(w.not_accepted(), &text);
+    }
+
+    /// The decision the human is making now (M7 design §3.3).
+    pub(super) fn human_decision(&self) -> String {
+        match self.awaiting() {
+            Awaiting::Action { prompt_id, .. } | Awaiting::Reaction { prompt_id, .. } => {
+                crate::tools::value(&prompt_id)
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string()
+            }
+            _ => format!("explore:{}", self.st(|st| st.explore_rounds)),
+        }
+    }
+
+    /// The human typed words on their combat turn: the DM maps them to the human's decisions (D5).
+    async fn map_human_words(self: &Arc<Self>, text: &str, since: u64) -> Result<(), WakeError> {
+        let human = self.human()?;
+        self.game.declare(&human.0, text).await?;
+        let (acted, answered, narrated) = self.table(|s| (s.acted, s.dm_to_human, s.narrated_to));
+        let h = &human.0;
+        let options = self.st(|st| st.last_options.clone()).map_or_else(
+            || "(call legal_actions)".to_string(),
+            |o| format_options(&o.options, o.budget.as_ref(), o.can_end_turn, None),
+        );
+        let lines = [
+            format!("It is {h}'s turn, and the human playing {h} said what {h} does (above)."),
+            format!(
+                "Map it to {h}'s options with legal_actions, submit, move and end_turn, then narrate only what the engine did. If it can't be done, or a move is refused, say so in narration."
+            ),
+            format!("{h}'s options:"),
+            options,
+        ];
+        // The DM's narration in this wake is about this turn: what follows waits for its own.
+        self.table(|s| s.hold = Some(turn_over(&human)));
+        let woke = self.wake_dm(DmWake::MapCombat, None, &lines).await;
+        self.table(|s| s.hold = None);
+        woke?;
+        self.game.flush_holding(Some(turn_over(&human))).await?;
+        if self.table(|s| s.narrated_to) != narrated {
+            // What the DM's narration came after is told; the rest is narrated with the turn's end.
+            let new = self.new_events("dm", "brief").await?;
+            let told = self.table(|s| s.narrated_to);
+            let later: Vec<Event> = self
+                .tellable(&new)
+                .into_iter()
+                .filter(|e| super::seq(e) > told)
+                .collect();
+            self.st(|st| st.dm_backlog.extend(later));
+        }
+        let still = self.same_turn(&human, since).await?;
+        let unchanged = self.table(|s| s.acted == acted && s.dm_to_human == answered);
+        if unchanged && still && !self.st(|st| st.dm_wake_failed) {
+            let decision = self.human_decision();
+            self.table(|s| {
+                s.fallbacks += 1;
+                let about = About {
+                    cause: Some(crate::transcript::FallbackCause::Unmapped),
+                    decision: Some(decision),
+                    ..About::default()
+                };
+                let line = format!("the DM didn't map {h}'s words; back to the human");
+                s.log(RecordKind::Fallback, &line, "dm", about);
+            });
+            let w = self.words();
+            self.info(w.not_understood(), w.not_understood_text());
+        }
+        if still {
+            self.offer_choices(true).await?;
+        }
+        Ok(())
+    }
+
+    /// The human's reaction: a numbered choice. A reaction to a party member is declined without
+    /// asking (ENG-22, D2).
+    pub(super) async fn human_reaction(self: &Arc<Self>) -> Result<(), WakeError> {
+        let human = self.human()?;
+        self.game.flush().await?;
+        let Awaiting::Reaction {
+            actor,
+            prompt_id,
+            trigger,
+            options,
+        } = self.awaiting()
+        else {
+            return Ok(());
+        };
+        if actor != human || self.decline_reaction_to_ally(&human, false).await? {
+            return Ok(());
+        }
+        let ru = self.language() == Language::Ru;
+        let to = reacting_to(&trigger.summary);
+        let (summary, names) = self.table(|s| {
+            let summary = if ru {
+                match &to {
+                    Some(to) => format!("можно ответить: {}.", s.names.who(&to.0)),
+                    None => "можно ответить.".to_string(),
+                }
+            } else {
+                trigger.summary.clone()
+            };
+            let names: Vec<String> = options
+                .iter()
+                .map(|o| {
+                    if ru {
+                        s.names.option(&o.option_id.0, &o.name)
+                    } else {
+                        o.name.clone()
+                    }
+                })
+                .collect();
+            (summary, names)
+        });
+        self.show(TableEvent::Reaction {
+            summary,
+            options: names,
+        });
+        let mut intent = self.ask(HumanPrompt::Reaction {}).await?;
+        // A number that isn't one of the reactions shown asks again.
+        while let Some(PlayerIntent::Option { number }) = &intent {
+            let n = usize::try_from(*number).unwrap_or(0);
+            if n >= 1 && n <= options.len() {
+                break;
+            }
+            let w = self.words();
+            let count = i64::try_from(options.len()).unwrap_or(0);
+            self.info(
+                w.no_such_reaction(),
+                &w.no_such_reaction_text(i64::from(*number), count),
+            );
+            intent = self.ask(HumanPrompt::Reaction {}).await?;
+        }
+        let Some(intent) = intent else {
+            return Ok(());
+        };
+        let take = match &intent {
+            PlayerIntent::Reaction { take } => *take,
+            PlayerIntent::Option { .. } => true,
+            PlayerIntent::Text { text, .. } => text.trim_start().starts_with(['y', 'Y']),
+            _ => false,
+        };
+        let option = match &intent {
+            PlayerIntent::Option { number } => options.get(*number as usize - 1),
+            _ => options.first(),
+        };
+        let choice = option.filter(|_| take).map(|o| json!(o.choice));
+        self.table(|s| s.reset_retries(&human.0));
+        let v = json!({"cmd": "react", "actor": human, "prompt_id": prompt_id, "choice": choice});
+        let outcome = send(&self.game, &human.0, v, |_| "done".into(), None, None).await?;
+        if !outcome.ok {
+            self.human_rejected(&outcome);
+        }
+        Ok(())
+    }
+
+    /// The human answers the DM's surrender offer (AGT-30).
+    pub(super) async fn answer_surrender(self: &Arc<Self>) -> Result<(), WakeError> {
+        let human = self.human()?;
+        loop {
+            let Some(handles) = self.table(|s| {
+                s.surrender
+                    .as_ref()
+                    .filter(|_| s.ended.is_none())
+                    .map(|o| o.handles.clone())
+            }) else {
+                return Ok(());
+            };
+            if !self.in_combat() {
+                self.table(|s| s.surrender = None);
+                return Ok(());
+            }
+            self.game.flush().await?;
+            // An AI's blow may have left one foe of a kind: name it as it stands now.
+            let state = self.human_state().await?;
+            self.see_standing(state.as_ref());
+            let w = self.words();
+            let list = self.table(|s| s.names.list(&handles));
+            let choices = vec![
+                choice(1, w.accept_surrender(&list)),
+                choice(2, w.fight_on().into()),
+            ];
+            self.show(TableEvent::Options {
+                title: Some(w.surrender().into()),
+                lines: choice_lines(&choices),
+                choices,
+                budget: None,
+                preset: None,
+                unavailable: None,
+                uses: None,
+                card: None,
+            });
+            let Some(intent) = self.ask(HumanPrompt::Surrender {}).await? else {
+                return Ok(());
+            };
+            let named: Vec<&str> = handles.iter().map(|h| h.0.as_str()).collect();
+            let named = named.join(", ");
+            let h = &human.0;
+            match intent {
+                PlayerIntent::Option {
+                    number: number @ (1 | 2),
+                } => {
+                    self.table(|s| s.surrender = None);
+                    if number == 2 {
+                        self.table(|s| {
+                            s.log(RecordKind::System, &format!("{h} fights on"), h, About::default());
+                            s.tell_dm(&format!("{h} refused the surrender of {named}: the fight goes on. Narrate the refusal with what happens next."));
+                        });
+                        return Ok(());
+                    }
+                    self.table(|s| {
+                        let line = format!("{h} accepts the surrender of {named}");
+                        s.log(RecordKind::System, &line, h, About::default());
+                        s.reset_retries("dm");
+                    });
+                    let v = json!({"cmd": "end_combat", "reason": "surrender"});
+                    let text = "the fight ended (surrender)";
+                    let outcome = send(&self.game, "dm", v, |_| text.into(), None, None).await?;
+                    if !outcome.ok {
+                        self.human_rejected(&outcome);
+                    }
+                    return Ok(());
+                }
+                PlayerIntent::Text { text, .. } => {
+                    self.game.declare(h, &text).await?;
+                    self.table(|s| {
+                        if let Some(o) = s.surrender.as_mut() {
+                            o.words = true;
+                        }
+                    });
+                    let lines = [
+                        format!(
+                            "You offered {h} the surrender of {named}, and the human playing {h} answered in words (above)."
+                        ),
+                        format!(
+                            "If they accept it, call end_combat with surrender. Otherwise answer in fiction with narrate: the offer stays open until {h} accepts it or fights on."
+                        ),
+                    ];
+                    let woke = self
+                        .wake_dm_once(DmWake::SurrenderWords, None, &lines)
+                        .await;
+                    self.table(|s| {
+                        if let Some(o) = s.surrender.as_mut() {
+                            o.words = false;
+                        }
+                    });
+                    woke?;
+                }
+                _ => {
+                    let w = self.words();
+                    self.info(w.surrender(), w.surrender_hint());
+                }
+            }
+        }
+    }
+
+    /// Asks the human, answering slash commands until something else comes back. None when the
+    /// run ended meanwhile.
+    pub(super) async fn ask(
+        self: &Arc<Self>,
+        prompt: HumanPrompt,
+    ) -> Result<Option<PlayerIntent>, WakeError> {
+        let human = self.human()?;
+        let Some(seat) = self.seat.clone() else {
+            return Err(WakeError::Failed("this table has no human seat".into()));
+        };
+        loop {
+            if self.ended() {
+                return Ok(None);
+            }
+            // The seat has seen everything shown before it is asked.
+            self.game.delivered().await;
+            let intent = seat.ask(prompt.clone()).await;
+            self.table(|s| {
+                let ui = Ui(if s.names.language == Language::En {
+                    Language::En
+                } else {
+                    Language::Ru
+                });
+                let text = s.echo(&intent, ui);
+                s.show(
+                    TableEvent::Said {
+                        intent: intent.clone(),
+                        text,
+                    },
+                    false,
+                );
+                if matches!(
+                    intent,
+                    PlayerIntent::Text { .. } | PlayerIntent::Option { .. }
+                ) {
+                    let line = serde_json::to_string(&intent).unwrap_or_default();
+                    s.record_input(&human.0, &line, true);
+                }
+            });
+            let PlayerIntent::Command { name } = intent else {
+                return Ok(Some(intent));
+            };
+            if name == SeatCommand::Options && matches!(prompt, HumanPrompt::LevelUp {}) {
+                return Ok(Some(PlayerIntent::Command { name }));
+            }
+            self.game.delivered().await;
+            seat.answering(true).await;
+            let answered = self.command(name).await;
+            self.game.delivered().await;
+            seat.answering(false).await;
+            answered?;
+        }
+    }
+
+    /// A slash command the human typed.
+    async fn command(self: &Arc<Self>, name: SeatCommand) -> Result<(), WakeError> {
+        let human = self.human()?;
+        let w = self.words();
+        let en = self.language() == Language::En;
+        match name {
+            SeatCommand::Sheet => {
+                let r = self
+                    .observed(&human.0, json!({"cmd": "get_sheet", "actor": human}))
+                    .await?;
+                let sheet = match r.result {
+                    Some(CommandResult::GetSheet { sheet }) => Some(sheet),
+                    _ => None,
+                };
+                let (text, data) = self.table(|s| match &sheet {
+                    Some(sheet) => {
+                        let text = if en {
+                            format_sheet(sheet)
+                        } else {
+                            sheet_ru(sheet, &s.names)
+                        };
+                        (text, Some(Box::new(sheet_data(sheet, &s.names))))
+                    }
+                    None => {
+                        let text = match &r.error {
+                            Some(e) if !en => refused_ru(Some(e.code), None).to_string(),
+                            Some(e) => e.message.clone(),
+                            None => String::new(),
+                        };
+                        (text, None)
+                    }
+                });
+                self.show(TableEvent::Info {
+                    title: w.sheet().into(),
+                    text,
+                    sheet: data,
+                    card: None,
+                });
+            }
+            SeatCommand::Where => {
+                let state = self.human_state().await?;
+                let text = match &state {
+                    Some(state) if en => format_state(state),
+                    Some(state) => self.table(|s| state_ru(state, &s.names)),
+                    None => String::new(),
+                };
+                self.info(w.where_(), &text);
+            }
+            SeatCommand::Map => {
+                let state = self.human_state().await?;
+                let text = match &state {
+                    Some(State::Player {
+                        world: Some(world), ..
+                    }) => {
+                        let lines = if en {
+                            map_lines(world, MapForm::Wide)
+                        } else {
+                            self.table(|s| map_lines_ru(world, &s.names, MapForm::Wide))
+                        };
+                        lines.join("\n")
+                    }
+                    _ => w.no_map().into(),
+                };
+                self.info(w.map(), &text);
+            }
+            SeatCommand::Options => {
+                if self.is_turn_of(&human) {
+                    self.st(|st| {
+                        st.shown = st.top.clone();
+                        st.on_top = true;
+                    });
+                    self.show(self.top_options(None));
+                } else if self.in_combat() {
+                    self.info(w.options(), w.not_your_turn());
+                } else {
+                    self.offer_choices(false).await?;
+                    self.info(w.options(), w.options_hint());
+                }
+            }
+            SeatCommand::Log => {
+                let text = self.table(|s| s.recent.join("\n"));
+                self.info(w.log(), &text);
+            }
+            SeatCommand::Usage => self.info(w.usage(), ""),
+            SeatCommand::Suggest => {
+                let on = self.st(|st| {
+                    st.suggest_off = !st.suggest_off;
+                    !st.suggest_off
+                });
+                let line = if on {
+                    "suggestions on"
+                } else {
+                    "suggestions off"
+                };
+                self.log(RecordKind::System, line, &human.0, About::default());
+                let text = if on { w.suggest_on() } else { w.suggest_off() };
+                self.show(TableEvent::Status { text: text.into() });
+            }
+            SeatCommand::Quit => self.end("the human quit", Some(crate::state::StopKind::Operator)),
+        }
+        Ok(())
+    }
+
+    /// The human's situation panel, from the human's own state (and, on their turn, their own
+    /// options for who is in reach).
+    pub(super) async fn show_situation(
+        &self,
+        state: Option<State>,
+        options: Option<&[ActionOption]>,
+    ) -> Result<(), WakeError> {
+        let Some(human) = self.table(|s| s.human.clone()) else {
+            return Ok(());
+        };
+        if !self.situation || self.ended() {
+            return Ok(());
+        }
+        let seen = match state {
+            Some(state) => Some(state),
+            None => self.human_state().await?,
+        };
+        let turn = match self.awaiting() {
+            Awaiting::Action { actor, .. } => Some(actor),
+            _ => None,
+        };
+        let options = options.filter(|_| turn.as_ref() == Some(&human));
+        let down = match &seen {
+            Some(State::Player { me, .. })
+                if me.life_state != nat20_api_contract::LifeState::Conscious =>
+            {
+                self.human_sheet().await?
+            }
+            _ => None,
+        };
+        let event = self.table(|s| {
+            let seen = seen.as_ref();
+            let situation = seen.and_then(|st| situation_of(st, turn.as_ref(), options, &s.names));
+            let player = seen.filter(|st| matches!(st, State::Player { .. }));
+            let road = match player {
+                Some(State::Player {
+                    world: Some(world), ..
+                }) => Some(Box::new(road_data(world, &s.names))),
+                _ => None,
+            };
+            TableEvent::Situation {
+                situation: situation.map(Box::new),
+                positions: player.and_then(|p| positions_of(p, &s.names)).map(Box::new),
+                road,
+                death_saves: down
+                    .map(|d| crate::tools::value(&d.death_saves))
+                    .and_then(|v| serde_json::from_value(v).ok()),
+                place: None,
+                map: None,
+            }
+        });
+        self.show(event);
+        Ok(())
+    }
+
+    /// A foe alone of its kind is named without its number from here on (Stas, 2026-12-05).
+    fn see_standing(&self, state: Option<&State>) {
+        if let Some(State::Player { others, .. }) = state {
+            let up: Vec<Handle> = others
+                .iter()
+                .filter(|c| c.health != nat20_api_contract::HealthBand::Down)
+                .map(|c| c.handle.clone())
+                .collect();
+            self.table(|s| s.names.seeing(&up));
+        }
+    }
+
+    /// The human's own view of the state.
+    pub(super) async fn human_state(&self) -> Result<Option<State>, WakeError> {
+        let human = self.human()?;
+        let r = self.observed(&human.0, json!({"cmd": "get_state"})).await?;
+        Ok(match r.result {
+            Some(CommandResult::GetState { state }) => Some(state),
+            _ => None,
+        })
+    }
+
+    /// The human's own sheet (owner view).
+    async fn human_sheet(&self) -> Result<Option<Sheet>, WakeError> {
+        let human = self.human()?;
+        let r = self
+            .request(&human.0, json!({"cmd": "get_sheet", "actor": human}))
+            .await?;
+        Ok(match r.result {
+            Some(CommandResult::GetSheet { sheet }) => Some(sheet),
+            _ => None,
+        })
+    }
+
+    /// Shows the human's numbered options: their own `legal_actions` and state, projected for them.
+    pub(super) async fn offer_choices(&self, combat: bool) -> Result<(), WakeError> {
+        let human = self.human()?;
+        let listed = self
+            .observed(&human.0, json!({"cmd": "legal_actions", "actor": human}))
+            .await?;
+        let state = if combat || self.situation {
+            self.human_state().await?
+        } else {
+            None
+        };
+        let error = listed.error.clone();
+        let Some(listing) = Listed::of(listed.result).filter(|_| listed.ok) else {
+            self.st(|st| {
+                st.top.clear();
+                st.shown.clear();
+                st.on_top = true;
+                st.list_data = ListData::default();
+            });
+            let w = self.words();
+            let text = match error {
+                Some(e) if self.language() == Language::En => e.message,
+                _ => w.no_options().into(),
+            };
+            self.info(w.options(), &text);
+            return Ok(());
+        };
+        self.see_standing(state.as_ref());
+        // At full Hit Points on the road (their own sheet) healing has no use (AGT-114).
+        let rested =
+            !combat && matches!(&state, Some(State::Player { me, .. }) if me.hp >= me.hp_max);
+        let w = self.words();
+        let mut top = self.table(|s| {
+            let talk = SeatTalk {
+                words: w,
+                names: &s.names,
+            };
+            let shown_state = state.as_ref().filter(|_| combat);
+            let mut top = build_choices(&listing.listing(), shown_state, combat, talk, rested);
+            // Out of a fight, whoever may drive the caravan can move it on or end the day (AGT-80).
+            if let (
+                false,
+                Some(State::Player {
+                    world: Some(world), ..
+                }),
+            ) = (combat, &state)
+            {
+                let first = u32::try_from(top.len() + 1).unwrap_or(u32::MAX);
+                let road = road_choices(world, first, Some(&human), talk);
+                if !road.is_empty() {
+                    s.scout_offered = true;
+                }
+                top.extend(road);
+            }
+            top
+        });
+        let read = self
+            .observed(&human.0, json!({"cmd": "get_sheet", "actor": human}))
+            .await?;
+        let sheet = match read.result {
+            Some(CommandResult::GetSheet { sheet }) => Some(sheet),
+            _ => None,
+        };
+        // Foes ready to give up are the human's to spare, as a move of the turn (AGT-30).
+        if combat {
+            let handles = self.surrendering().await?;
+            if !handles.is_empty() {
+                let list = self.table(|s| s.names.list(&handles));
+                let spare = Choice {
+                    act: Some(ChoiceAct::AcceptSurrender { handles }),
+                    about: Some(about("accept_surrender")),
+                    ..choice(0, w.accept_surrender(&list))
+                };
+                top.insert(0, spare);
+                for (i, c) in top.iter_mut().enumerate() {
+                    c.number = u32::try_from(i + 1).unwrap_or(u32::MAX);
+                }
+            }
+        }
+        if let Some(xp) = sheet.as_ref().and_then(|s| s.xp.as_ref())
+            && !combat
+            && xp.can_level_up
+        {
+            let level = i64::from(sheet.as_ref().and_then(|s| s.level).unwrap_or(0)) + 1;
+            let line = Choice {
+                act: Some(ChoiceAct::LevelUp {}),
+                about: Some(about("level_up")),
+                ..choice(
+                    u32::try_from(top.len() + 1).unwrap_or(u32::MAX),
+                    w.level_up_line(level),
+                )
+            };
+            top.push(line);
+        }
+        let data = self.table(|s| {
+            let unavailable = unavailable_of(
+                &listing.unavailable,
+                listing.budget.as_ref(),
+                &s.names,
+                sheet.as_ref(),
+            );
+            ListData {
+                unavailable: (!unavailable.is_empty()).then_some(unavailable),
+                uses: sheet.as_ref().map(|sheet| uses_of(sheet, &s.names)),
+            }
+        });
+        let budget = listing.budget.clone();
+        self.st(|st| {
+            st.top = top.clone();
+            st.shown = top;
+            st.on_top = true;
+            st.list_data = data;
+            st.last_options = Some(listing.clone());
+        });
+        if let Some(state) = state {
+            self.show_situation(Some(state), Some(&listing.options))
+                .await?;
+        }
+        self.show(self.top_options(budget));
+        Ok(())
+    }
+
+    /// The creatures the running fight's surrender would spare now, from the DM view.
+    async fn surrendering(&self) -> Result<Vec<Handle>, WakeError> {
+        let Some(State::Dm { encounters, .. }) = self.dm_state().await? else {
+            return Ok(Vec::new());
+        };
+        Ok(encounters
+            .into_iter()
+            .find(|e| e.running && e.surrender_available)
+            .map(|e| e.surrendering)
+            .unwrap_or_default())
+    }
+}
+
+/// A numbered line with only its label.
+fn choice(number: u32, label: String) -> Choice {
+    Choice {
+        number,
+        label,
+        act: None,
+        next: None,
+        name: None,
+        target: None,
+        about: None,
+    }
+}
+
+/// A list line's `about` with only its id.
+fn about(id: &str) -> ChoiceAbout {
+    ChoiceAbout {
+        id: id.into(),
+        cost: None,
+        summary: None,
+        heals: None,
+    }
+}
+
+/// Holds the lines from the end of `human`'s turn, or the fight's end, for the DM's narration.
+fn turn_over(human: &Handle) -> HoldFn {
+    let human = human.clone();
+    Arc::new(move |e: &Event| match &e.kind {
+        EventKind::CombatOver { .. } => true,
+        EventKind::TurnEnd { actor, .. } => actor == &human,
+        _ => false,
+    })
+}

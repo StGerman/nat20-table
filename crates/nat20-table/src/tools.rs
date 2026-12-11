@@ -1317,6 +1317,12 @@ impl DmTools {
         self.with(|d| d.last_line.clone())
     }
 
+    /// Forgets the DM's last line: a scene loaded with no line on the way must not carry an older
+    /// scene's words.
+    pub fn clear_last_line(&self) {
+        self.with(|d| d.last_line = None);
+    }
+
     /// Sets the player's words a `card_words` wake answers (AGT-99). Each wake sets its own, so a
     /// dropped move is logged once per wake (TS compares the words object itself).
     pub fn set_card_words(&self, words: Option<CardWords>) {

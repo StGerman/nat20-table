@@ -57,11 +57,11 @@ pub enum TableEvent {
     Engine {
         /// The event's sentence.
         text: String,
+        /// The engine log's `seq` of the event.
+        seq: u64,
         /// Its roll's id, when it rolled.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         roll: Option<String>,
-        /// The engine log's `seq` of the event.
-        seq: u64,
         /// `true` when it happened on the human's own turn: shown at once, not held for the
         /// narration (AGT-37). Absent otherwise; never sent as `false`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -203,19 +203,21 @@ pub enum HumanPrompt {
 /// One numbered line of the human's options.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Choice {
+    // Field order is the TS key order (number, label, name, act, next, target, about), so a
+    // choice written by the Rust table reads byte for byte as the TS one.
     /// Its number, from 1.
     pub number: u32,
     /// How it reads.
     pub label: String,
+    /// The move's own name when `label` also names its target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// The command it sends; absent when it opens a follow-up pick.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub act: Option<ChoiceAct>,
     /// The follow-up pick it opens: the option's targets, variants or aims.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<Vec<Choice>>,
-    /// The move's own name when `label` also names its target.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
     /// The creature it is aimed at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<ChoiceTarget>,

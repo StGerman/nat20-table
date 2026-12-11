@@ -200,3 +200,60 @@ mod tests {
         );
     }
 }
+
+/// A value as JavaScript's `JSON.stringify` writes it once read from the engine's JSON: an `f32`
+/// in its short form, and a whole number without `.0` (`43`, not `43.0`; `-0.0` is `0`). Keys keep
+/// their order.
+pub fn stringify<T: serde::Serialize>(t: &T) -> String {
+    let text = serde_json::to_string(t).unwrap_or_default();
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let (mut in_string, mut escaped) = (false, false);
+    while let Some(c) = chars.next() {
+        if in_string {
+            out.push(c);
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        if c == '"' {
+            in_string = true;
+            out.push(c);
+            continue;
+        }
+        if c == '-' || c.is_ascii_digit() {
+            let mut number = String::from(c);
+            while let Some(&n) = chars.peek() {
+                if n.is_ascii_digit() || matches!(n, '.' | 'e' | 'E' | '+' | '-') {
+                    number.push(n);
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            match number.strip_suffix(".0") {
+                Some("-0") => out.push('0'),
+                Some(whole) if !whole.contains(['e', 'E', '.']) => out.push_str(whole),
+                _ => out.push_str(&number),
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+#[cfg(test)]
+mod stringify_tests {
+    use super::stringify;
+
+    #[test]
+    fn whole_numbers_lose_their_point_and_strings_stay() {
+        let v = serde_json::json!({"b": 43.0_f64, "a": [7.3, -0.0, 2], "s": "1.0 \"2.0\""});
+        assert_eq!(stringify(&v), r#"{"a":[7.3,0,2],"b":43,"s":"1.0 \"2.0\""}"#);
+    }
+}

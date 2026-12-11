@@ -23,12 +23,12 @@ use nat20_api_contract::{Awaiting, Command, Event, EventKind, Handle, Response};
 use nat20_seat_contract::{Language, PlayerIntent, TableEvent};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
+use crate::agents::Seat;
 use crate::floor::Address;
 use crate::mentions::{RosterNames, named_in};
 use crate::pack::campaign::CardRu;
-use crate::seat::SeatHandle;
 use crate::seat_data::{event_names, text_only};
 use crate::seat_lines::{
     CardOnSeat, SeatContext, SeatNames, SeatSite, event_line, roll_of, seat_line, your_line,
@@ -185,6 +185,40 @@ pub enum Emit {
     Show(TableEvent),
     /// The DM's narration of the lines the seat was shown failed: show them as they are.
     Unnarrated,
+    /// Everything sent before it was written out: the loop waits for it before it asks the seat,
+    /// so the seat has seen what it is asked about.
+    Barrier(Barrier),
+}
+
+/// The writer's word that it reached an [`Emit::Barrier`].
+#[derive(Clone)]
+pub struct Barrier(Arc<Mutex<Option<oneshot::Sender<()>>>>);
+
+impl Barrier {
+    fn new() -> (Barrier, oneshot::Receiver<()>) {
+        let (sent, reached) = oneshot::channel();
+        (Barrier(Arc::new(Mutex::new(Some(sent)))), reached)
+    }
+
+    /// Tells the waiting loop the writer got here.
+    pub fn reached(&self) {
+        let sent = self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(sent) = sent {
+            let _ = sent.send(());
+        }
+    }
+}
+
+impl std::fmt::Debug for Barrier {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Barrier")
+    }
+}
+
+impl PartialEq for Barrier {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 /// The game's outbox.
@@ -196,7 +230,7 @@ pub async fn write_out(
     mut emits: mpsc::UnboundedReceiver<Emit>,
     transcript: Option<PathBuf>,
     inputs: Option<PathBuf>,
-    seat: Option<SeatHandle>,
+    seat: Option<Arc<dyn Seat>>,
 ) {
     fn append(file: Option<&PathBuf>, line: &str) {
         use std::io::Write;
@@ -224,6 +258,7 @@ pub async fn write_out(
                     seat.unnarrated().await;
                 }
             }
+            Emit::Barrier(barrier) => barrier.reached(),
         }
     }
 }
@@ -494,6 +529,15 @@ impl GameState {
             changing: Mutex::new(HashMap::new()),
         };
         (Arc::new(game), emits)
+    }
+
+    /// Waits until the writer has written out everything sent so far (seat events included); at
+    /// once when no writer runs.
+    pub async fn delivered(&self) {
+        let (barrier, reached) = Barrier::new();
+        if self.with(|s| s.out.send(Emit::Barrier(barrier)).is_ok()) {
+            let _ = reached.await;
+        }
     }
 
     /// Runs `f` on the state under the lock. `f` is synchronous: nothing can wait while it holds
@@ -940,7 +984,7 @@ impl TableState {
             _ => {}
         }
         if !matches!(event, TableEvent::Said { .. }) {
-            let text = serde_json::to_string(&text_only(&event)).unwrap_or_default();
+            let text = crate::js::stringify(&text_only(&event));
             self.record_input(&human.0, &text, typed_by_human);
         }
         if let Some(line) = heard_line(&event, &human) {
