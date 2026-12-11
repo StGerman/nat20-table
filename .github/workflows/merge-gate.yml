@@ -9,7 +9,7 @@
 # passes only while it carries the label `stas-ok`, and the last time that label was added,
 # the repository's owner added it in GitHub rather than the Claude app (every call the
 # app makes carries `performed_via_github_app`), after the head was pushed and after the
-# base last changed. An older label no longer counts; Stas adds it again.
+# base last changed. A stale label is taken off.
 #
 # A PR whose commits are all Dependabot's needs no verdict and no label for .github/
 # (Rule 9); Rule 9 still keeps breaking bumps for Stas, who merges those himself.
@@ -55,8 +55,9 @@ env:
         --jq '.[] | select(.event == "base_ref_changed" or .event == "head_ref_force_pushed")
               | .created_at' | sort | tail -n 1
     }
-    # The PR's verdicts in the order they were posted (review ids only grow, so two reviews
-    # in the same second keep their order), one per line: "<id> <submitted_at> <commit> <🟢|🟠>". Only
+    # The PR's verdicts in the order they were posted, one per line:
+    # "<submitted_at> <id> <commit> <🟢|🟠>". Reviews posted in the same second keep their
+    # order by id (a review's id is fixed when it is started, so it only breaks ties). Only
     # reviewers with write access count, dismissed reviews never, and leading spaces or
     # Markdown marks before the mark are skipped.
     verdicts() {
@@ -66,7 +67,7 @@ env:
                       or .author_association == "COLLABORATOR"))
         | ((.body // "") | sub("^[\\s*#>_]+"; "")) as $b
         | (if ($b | startswith("🟢")) then "🟢" elif ($b | startswith("🟠")) then "🟠" else empty end) as $v
-        | "\(.id) \(.submitted_at) \(.commit_id) \($v)"' | sort -n
+        | "\(.submitted_at) \(.id) \(.commit_id) \($v)"' | sort -k1,1 -k2,2n
     }
 
 jobs:
@@ -95,7 +96,7 @@ jobs:
           head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
           since=$(base_changed_at)
           all_verdicts=$(verdicts)
-          verdict=$(awk -v h="$head" -v s="$since" '$3 == h && $2 > s { v = $4 } END { print v }' <<<"$all_verdicts")
+          verdict=$(awk -v h="$head" -v s="$since" '$3 == h && $1 > s { v = $4 } END { print v }' <<<"$all_verdicts")
           case "$verdict" in
             🟢) echo "Latest verdict on $head is 🟢." ;;
             🟠) echo "::error::Latest verdict on $head is 🟠: open findings."; exit 1 ;;
@@ -109,7 +110,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      issues: read
+      issues: write
       checks: read
     steps:
       - name: Design paths and five 🟠 need Stas's label
@@ -143,17 +144,27 @@ jobs:
           fresh_after=$(printf '%s\n%s\n%s\n' "$pushed" "$changed" "$this_push" | sort | tail -n 1)
           # With no time to compare against, no label can be shown fresh.
           [ -n "$fresh_after" ] || fresh_after="9999"
-          last=$(gh api "repos/$REPO/issues/$PR/events?per_page=100" --paginate \
-            --jq ".[] | select(.event == \"labeled\" and .label.name == \"$LABEL\")
-                  | \"\(.created_at) \(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // \"-\")\"" \
-            | sort | tail -n 1)
+          last_label() {
+            gh api "repos/$REPO/issues/$PR/events?per_page=100" --paginate \
+              --jq ".[] | select(.event == \"labeled\" and .label.name == \"$LABEL\")
+                    | \"\(.created_at) \(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // \"-\")\"" \
+              | sort | tail -n 1
+          }
+          last=$(last_label)
           at="" type="" login="" app=""
           if [ -n "$last" ]; then read -r at type login app <<<"$last"; fi
           has_label=$(gh api "repos/$REPO/issues/$PR/labels?per_page=100" \
             --jq "any(.[]; .name == \"$LABEL\")")
           if [ "$has_label" = "true" ] && [[ ! "$at" > "$fresh_after" ]]; then
-            # Never taken off here: this run's view may be older than a label Stas just added.
-            echo "'$LABEL' predates the head or the base ($fresh_after): it no longer counts."
+            # Read again just before taking it off, so a label Stas added while this run
+            # was working is left alone. A parallel run may have taken it off already.
+            again=$(last_label)
+            if [ "$again" = "$last" ]; then
+              gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null 2>&1 || true
+              echo "'$LABEL' predates the head or the base ($fresh_after): taken off."
+            else
+              echo "'$LABEL' was added again while this run worked; the next run judges it."
+            fi
             has_label=false
           fi
 
