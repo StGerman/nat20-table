@@ -93,7 +93,8 @@ jobs:
           fi
           head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
           since=$(base_changed_at)
-          verdict=$(verdicts | awk -v h="$head" -v s="$since" '$2 == h && $1 > s { v = $3 } END { print v }')
+          all_verdicts=$(verdicts)
+          verdict=$(awk -v h="$head" -v s="$since" '$2 == h && $1 > s { v = $3 } END { print v }' <<<"$all_verdicts")
           case "$verdict" in
             🟢) echo "Latest verdict on $head is 🟢." ;;
             🟠) echo "::error::Latest verdict on $head is 🟠: open findings."; exit 1 ;;
@@ -117,6 +118,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           OWNER: ${{ github.repository_owner }}
+          ACTION: ${{ github.event.action }}
+          EVENT_AT: ${{ github.event.pull_request.updated_at }}
         run: |
           set -euo pipefail
           eval "$HELPERS"
@@ -126,11 +129,19 @@ jobs:
           }
 
           # The label counts only if added after the head reached GitHub (its first check
-          # suite) and after the base last changed. Otherwise take it off, whatever else holds.
+          # suite), after the last base change or force-push, and, in the run a push starts,
+          # after that push (which also covers a fast-forward to a commit checked elsewhere).
+          # Otherwise take it off, whatever else holds. Each lookup is its own assignment, so a
+          # failed call fails the job.
           head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
           pushed=$(gh api "repos/$REPO/commits/$head/check-suites?per_page=100" \
             --jq '[.check_suites[].created_at] | min // ""')
-          fresh_after=$(printf '%s\n%s\n' "$pushed" "$(base_changed_at)" | sort | tail -n 1)
+          changed=$(base_changed_at)
+          this_push=""
+          if [ "$ACTION" = "synchronize" ]; then this_push="$EVENT_AT"; fi
+          fresh_after=$(printf '%s\n%s\n%s\n' "$pushed" "$changed" "$this_push" | sort | tail -n 1)
+          # With no time to compare against, no label can be shown fresh.
+          [ -n "$fresh_after" ] || fresh_after="9999"
           last=$(gh api "repos/$REPO/issues/$PR/events?per_page=100" --paginate \
             --jq ".[] | select(.event == \"labeled\" and .label.name == \"$LABEL\")
                   | \"\(.created_at) \(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // \"-\")\"" \
