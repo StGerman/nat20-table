@@ -127,7 +127,7 @@ async fn play(setup: Setup, run_dir: &Path, root: &Path) -> String {
         setup.seat.policy,
         &handles,
     ));
-    tokio::spawn(write_out(
+    let writer = tokio::spawn(write_out(
         emits,
         Some(run_dir.join("transcript.jsonl")),
         Some(run_dir.join("inputs.jsonl")),
@@ -172,6 +172,18 @@ async fn play(setup: Setup, run_dir: &Path, root: &Path) -> String {
     options.run_dir = Some(run_dir.to_path_buf());
     let table = TableLoop::new(options);
     let report = table.run(&setup.scene, setup.party.as_deref()).await;
+    // The run is over and its tasks are gone: the writer ends once the table lets go of the
+    // game, with the first line it could not write, if any.
+    drop(table);
+    let written = tokio::time::timeout(std::time::Duration::from_secs(10), writer)
+        .await
+        .map_err(|_| "the writer did not end after the run".to_string())
+        .and_then(|joined| joined.map_err(|e| e.to_string()))
+        .and_then(|written| written);
+    if let Err(e) = written {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
     let heard = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));
     std::fs::write(
         run_dir.join("briefings.json"),

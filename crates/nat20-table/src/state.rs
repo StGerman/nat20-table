@@ -225,29 +225,29 @@ impl PartialEq for Barrier {
 pub type Outbox = mpsc::UnboundedSender<Emit>;
 
 /// Writes the outbox out in order: transcript lines and input records appended to their files, seat
-/// events to the seat. Ends when every sender is gone.
+/// events to the seat. Ends when every sender is gone, or at the first line it could not write:
+/// that error is returned and nothing after it is taken, so whoever runs the game fails the run
+/// rather than keep one whose audit trail has a hole.
 pub async fn write_out(
     mut emits: mpsc::UnboundedReceiver<Emit>,
     transcript: Option<PathBuf>,
     inputs: Option<PathBuf>,
     seat: Option<Arc<dyn Seat>>,
-) {
-    fn append(file: Option<&PathBuf>, line: &str) {
+) -> Result<(), String> {
+    fn append(file: Option<&PathBuf>, line: &str) -> Result<(), String> {
         use std::io::Write;
-        let Some(file) = file else { return };
-        let written = std::fs::OpenOptions::new()
+        let Some(file) = file else { return Ok(()) };
+        std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(file)
-            .and_then(|mut f| f.write_all(format!("{line}\n").as_bytes()));
-        if let Err(e) = written {
-            eprintln!("could not write {}: {e}", file.display());
-        }
+            .and_then(|mut f| f.write_all(format!("{line}\n").as_bytes()))
+            .map_err(|e| format!("could not write {}: {e}", file.display()))
     }
     while let Some(emit) = emits.recv().await {
         match emit {
-            Emit::Transcript(line) => append(transcript.as_ref(), &line),
-            Emit::Input(line) => append(inputs.as_ref(), &line),
+            Emit::Transcript(line) => append(transcript.as_ref(), &line)?,
+            Emit::Input(line) => append(inputs.as_ref(), &line)?,
             Emit::Show(event) => {
                 if let Some(seat) = &seat {
                     seat.show(event).await;
@@ -261,6 +261,7 @@ pub async fn write_out(
             Emit::Barrier(barrier) => barrier.reached(),
         }
     }
+    Ok(())
 }
 
 /// What a table is made with (TS `TableOptions`).
@@ -350,6 +351,9 @@ pub struct TableState {
     seat_card: Option<CardOnSeat>,
     /// The engine's last `awaiting`.
     pub awaiting: Awaiting,
+    /// The log head of the response `awaiting` came from: an answer the engine gave earlier,
+    /// observed late, never moves it back.
+    awaiting_head: u64,
     /// AI players the DM granted one explore action, not yet used (spec §3.3 step 4).
     pub grants: HashSet<Handle>,
     inboxes: HashMap<Handle, Vec<String>>,
@@ -470,6 +474,7 @@ impl GameState {
             cards_shown: Vec::new(),
             seat_card: None,
             awaiting: Awaiting::Idle,
+            awaiting_head: 0,
             grants: HashSet::new(),
             dm_inbox: Vec::new(),
             human_lines: HashSet::new(),
@@ -872,8 +877,15 @@ impl TableState {
         self.retries(seat) > self.max_retries
     }
 
-    /// Takes in a response: its `awaiting` is now the truth.
+    /// Takes in a response: its `awaiting` is now the truth, unless a response from later in the
+    /// engine's log was already taken in. A game's tasks call the engine side by side (a bark's
+    /// read beside a player's `end_turn`), so the older answer can arrive last; its `awaiting`
+    /// would bring back a turn that is over.
     pub fn observe(&mut self, response: &Response) {
+        if response.log_head < self.awaiting_head {
+            return;
+        }
+        self.awaiting_head = response.log_head;
         self.awaiting = response.awaiting.clone();
     }
 
@@ -1537,6 +1549,45 @@ mod tests {
         fn log_head(&self) -> u64 {
             0
         }
+    }
+
+    #[test]
+    fn an_older_answer_observed_late_does_not_bring_back_its_turn() {
+        let (game, _emits) = table();
+        let answer = |head: u64, actor: &str| -> Response {
+            serde_json::from_value(serde_json::json!({
+                "v": 1, "id": null, "ok": true, "events": [], "log_head": head,
+                "awaiting": {"kind": "action", "prompt_id": "p1", "actor": actor},
+            }))
+            .expect("a response")
+        };
+        // A bark's read answered at head 4, then a player's end_turn at head 9; the read's
+        // continuation runs last.
+        game.with(|s| s.observe(&answer(9, "goblin")));
+        game.with(|s| s.observe(&answer(4, "torva")));
+        assert_eq!(
+            game.with(|s| s.awaiting.clone()),
+            answer(9, "goblin").awaiting
+        );
+        // A read at the same head as the change it follows is current.
+        game.with(|s| s.observe(&answer(9, "ilsa")));
+        assert_eq!(
+            game.with(|s| s.awaiting.clone()),
+            answer(9, "ilsa").awaiting
+        );
+    }
+
+    #[tokio::test]
+    async fn a_line_it_cannot_write_stops_the_writer_with_the_error() {
+        let (out, emits) = mpsc::unbounded_channel();
+        let nowhere = std::env::temp_dir()
+            .join("nat20-no-such-folder")
+            .join("transcript.jsonl");
+        out.send(Emit::Transcript("one".into())).expect("open");
+        let written = write_out(emits, Some(nowhere), None, None).await;
+        assert!(written.is_err_and(|e| e.starts_with("could not write")));
+        // The writer took nothing after the line it could not write: the outbox is closed.
+        assert!(out.send(Emit::Transcript("two".into())).is_err());
     }
 
     fn table() -> (Arc<GameState>, mpsc::UnboundedReceiver<Emit>) {

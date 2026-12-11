@@ -24,6 +24,9 @@ pub struct GameEngine {
     /// Where a reader that hasn't read yet starts: 0, or the log head when `skip_all` was called.
     origin: AtomicU64,
     next_id: AtomicU64,
+    /// Held across a call: the engine answers one request at a time, so holding it costs nothing,
+    /// and each answer's bookkeeping (the log, `head`, the rolls) is done in the engine's order.
+    calling: tokio::sync::Mutex<()>,
     /// The seed the session runs on, as the engine logged it.
     pub seed: u32,
     /// Every roll id the engine has reported, so a citation of one it hasn't can be refused.
@@ -53,6 +56,7 @@ impl GameEngine {
             head: AtomicU64::new(0),
             origin: AtomicU64::new(0),
             next_id: AtomicU64::new(1),
+            calling: tokio::sync::Mutex::new(()),
             seed: 0,
             rolls: Mutex::new(HashSet::new()),
         };
@@ -71,6 +75,7 @@ impl GameEngine {
     }
 
     async fn call(&self, viewer: &str, command: Command) -> Result<Response, String> {
+        let _turn = self.calling.lock().await;
         let viewer = Viewer(viewer.into());
         let request = Request {
             v: V1::CURRENT,
