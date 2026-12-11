@@ -363,7 +363,9 @@ fn check(
                 ));
                 return None;
             }
-            Some(v.clone())
+            // JS has one number type, so zod takes `1.0` as an int; the tools read an integer.
+            #[allow(clippy::cast_possible_truncation)]
+            Some(Value::from(n as i64))
         }
         Kind::Enum(values) => {
             if v.as_str().is_some_and(|s| values.iter().any(|e| e == s)) {
@@ -497,5 +499,10 @@ mod tests {
             shape.parse(&json!({"text": "x", "c": null, "extra": 1})),
             Ok(json!({"text": "x", "c": null}))
         );
+        // An integral float passes as zod's int does, and reaches the tools as an integer.
+        let parsed = shape
+            .parse(&json!({"text": "x", "n": 15.0}))
+            .expect("parsed");
+        assert_eq!(parsed["n"].as_i64(), Some(15));
     }
 }
