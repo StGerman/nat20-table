@@ -8,14 +8,19 @@
 # cycles without 🟢), until Stas has read it. Any other PR passes at once. A held PR passes
 # only while it carries the label `stas-ok`, the last time that label was added a person
 # added it in GitHub rather than the Claude app (every call the app makes carries
-# `performed_via_github_app`). Every push takes the label off, so it always postdates the head.
-# Dependabot's PRs need no verdict and their .github/ changes no label (Rule 9).
+# `performed_via_github_app`). Every push takes off a label added before it, so a label on the
+# PR postdates its head. A PR whose commits are all Dependabot's needs no verdict and no label
+# for .github/ (Rule 9).
 #
 # Only pull_request_target runs this, so the base branch's copy of this file judges the PR,
 # never the PR's own edited copy. That is safe because the jobs check nothing out and run no
 # code from the PR: they read it through the REST API with the job's own token. A review has
-# no _target event, so whoever posts a verdict re-runs the failed jobs of the PR's latest
-# merge-gate run (the Re-run button, or REST `actions/runs/{id}/rerun-failed-jobs`).
+# no _target event, so whoever posts a verdict re-runs all jobs of the PR's latest
+# merge-gate run (the "Re-run all jobs" button, or REST `actions/runs/{id}/rerun`).
+#
+# The gate guards against mistakes, not against a writer who means harm: a PR could add a
+# workflow of its own with jobs of the same names. Rule 8 forbids it, and such a PR changes
+# .github/, so the real stas-gate holds it.
 name: merge-gate
 
 on:
@@ -28,7 +33,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: merge-gate-${{ github.event.pull_request.number }}-${{ github.event.action }}
+  group: merge-gate-${{ github.event.pull_request.number }}
   cancel-in-progress: false
 
 env:
@@ -39,6 +44,13 @@ env:
   MAX_ORANGE: 5
   # The verdict of a review: 🟢, 🟠 or empty. Only reviewers with write access count,
   # dismissed reviews never, and leading spaces or Markdown marks before the mark are skipped.
+  # Prints true when Dependabot opened the PR and wrote every commit on it.
+  ONLY_DEPENDABOT: |
+    only_dependabot() {
+      [ "$AUTHOR" = "dependabot[bot]" ] || { echo false; return; }
+      gh api "repos/$REPO/pulls/$PR/commits?per_page=100" \
+        --jq 'all(.[]; .author.login == "dependabot[bot]")'
+    }
   VERDICT_JQ: >-
     select(.state != "DISMISSED"
            and (.author_association == "OWNER" or .author_association == "MEMBER"
@@ -61,8 +73,9 @@ jobs:
           AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           set -euo pipefail
-          if [ "$AUTHOR" = "dependabot[bot]" ]; then
-            echo "Dependabot's PR: merges on green CI by Rule 9, no verdict needed."
+          eval "$ONLY_DEPENDABOT"
+          if [ "$(only_dependabot)" = "true" ]; then
+            echo "Every commit is Dependabot's: merges on green CI by Rule 9, no verdict needed."
             exit 0
           fi
           head="$HEAD_SHA"
@@ -93,12 +106,37 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           ACTION: ${{ github.event.action }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
+          PUSHED_AT: ${{ github.event.pull_request.updated_at }}
         run: |
           set -euo pipefail
+          eval "$ONLY_DEPENDABOT"
           wait_for_stas() {
             echo "::error::Waiting for Stas: $1 Add the label '$LABEL' after reading this PR."
             exit 1
           }
+
+          # The last time the label was added, and whether it is on the PR now.
+          last=""
+          page=1
+          while :; do
+            json=$(gh api "repos/$REPO/issues/$PR/events?per_page=100&page=$page")
+            batch=$(jq -r --arg l "$LABEL" '.[] | select(.event == "labeled" and .label.name == $l)
+                  | "\(.created_at) \(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // "-")"' <<<"$json")
+            [ -n "$batch" ] && last=$(tail -n 1 <<<"$batch")
+            [ "$(jq length <<<"$json")" -lt 100 ] && break
+            page=$((page + 1))
+          done
+          at="" type="" login="" app=""
+          [ -n "$last" ] && read -r at type login app <<<"$last"
+          has_label=$(gh api "repos/$REPO/issues/$PR/labels?per_page=100" \
+            --jq "any(.[]; .name == \"$LABEL\")")
+
+          # A push takes off a label added before it, first, whatever else this run finds.
+          if [ "$ACTION" = "synchronize" ] && [ "$has_label" = "true" ] && [[ "$at" < "$PUSHED_AT" ]]; then
+            gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null
+            echo "A new push took '$LABEL' off: Stas reads the new head."
+            has_label=false
+          fi
 
           files=""
           page=1
@@ -111,7 +149,7 @@ jobs:
           done
           design=$(printf '%s' "$files" | grep -E "$DESIGN_PATHS" | sort -u || true)
           # Dependabot's Action bumps touch .github/ and merge by Rule 9 without Stas.
-          if [ "$AUTHOR" = "dependabot[bot]" ]; then
+          if [ "$(only_dependabot)" = "true" ]; then
             design=$(printf '%s' "$design" | grep -v '^\.github/' || true)
           fi
 
@@ -124,15 +162,6 @@ jobs:
             [ "$(jq length <<<"$json")" -lt 100 ] && break
             page=$((page + 1))
           done
-
-          labels=$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')
-          has_label=false
-          grep -qx "$LABEL" <<<"$labels" && has_label=true
-          if [ "$ACTION" = "synchronize" ] && $has_label; then
-            gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null
-            echo "A new push took '$LABEL' off: Stas reads the new head."
-            has_label=false
-          fi
 
           if [ -z "$design" ] && [ "$orange" -lt "$MAX_ORANGE" ]; then
             echo "No design path changed and $orange 🟠 verdicts: nothing for Stas to read."
@@ -149,20 +178,7 @@ jobs:
             why+="${why:+ }It has $orange 🟠 verdicts."
           fi
 
-          $has_label || wait_for_stas "$why"
-
-          last=""
-          page=1
-          while :; do
-            json=$(gh api "repos/$REPO/issues/$PR/events?per_page=100&page=$page")
-            batch=$(jq -r --arg l "$LABEL" '.[] | select(.event == "labeled" and .label.name == $l)
-                  | "\(.created_at) \(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // "-")"' <<<"$json")
-            [ -n "$batch" ] && last=$(tail -n 1 <<<"$batch")
-            [ "$(jq length <<<"$json")" -lt 100 ] && break
-            page=$((page + 1))
-          done
-          [ -n "$last" ] || wait_for_stas "$why"
-          read -r at type login app <<<"$last"
+          [ "$has_label" = "true" ] && [ -n "$last" ] || wait_for_stas "$why"
           if [ "$type" != "User" ] || [ "$app" != "-" ]; then
             wait_for_stas "'$LABEL' was last added by $login through app '$app'; only a person's label counts."
           fi

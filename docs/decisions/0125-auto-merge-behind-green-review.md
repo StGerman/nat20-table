@@ -35,8 +35,8 @@ B. It is the only option where a design PR cannot merge without Stas and a code 
 
 ## Consequences
 
-- The workflow runs only on `pull_request_target`, so the base branch's copy judges a PR; it checks nothing out and runs no code from the PR. A review has no `_target` event, so whoever posts a verdict re-runs the failed jobs of the PR's latest `merge-gate` run. A thread could still add a fake job of the same name in a workflow of its own PR; the rule forbids it, and such a PR touches `.github/`, so the real gate holds it for Stas.
-- Only reviews from accounts with write access count as verdicts. Every push takes `stas-ok` off, so a label on the PR always postdates its head. Dependabot's PRs need no verdict and no label for `.github/`, so Rule 9 merges go on.
+- The workflow runs only on `pull_request_target`, so the base branch's copy judges a PR; it checks nothing out and runs no code from the PR. A review has no `_target` event, so whoever posts a verdict re-runs all jobs of the PR's latest `merge-gate` run. The gate guards against mistakes, not against a writer who means harm: a PR could add a workflow of its own with jobs of the same names. Rule 8 forbids it, and such a PR changes `.github/`, so the real `stas-gate` holds it for Stas.
+- Only reviews from accounts with write access count as verdicts. Every push takes off a `stas-ok` added before it, so a label on the PR postdates its head. A PR whose commits are all Dependabot's needs no verdict and no label for `.github/`, so Rule 9 merges go on; one with our fixes on it is reviewed like any other.
 - Branch protection now requires three checks, not 0022's one (`ci-ok`): design §5.3 says so.
 
 - `.github/workflows/merge-gate.yml` in nat20-table and nat20-app holds the two jobs; the fork gets the same file with `.github/` as its only design path. Stas adds `green-review` and `stas-gate` as required checks in each ruleset after the workflow is on the default branch; open PRs pick the workflow up when they merge the default branch in.
