@@ -1,0 +1,247 @@
+//! The picture and plan of a scene's place (TS `game/src/pack/place-pick.ts`; AGT-159, registries
+//! design §5.1, CON-30): the first of its record's pictures whose time fits, whose flag the party
+//! holds and whose people all stand in the scene; none, and the window draws a title page. A pure
+//! function of the record and the party's facts, so a test with no model holds it.
+
+use std::{collections::BTreeSet, path::Path};
+
+use indexmap::IndexMap;
+use nat20_api_contract::Watch;
+use serde::Serialize;
+
+use super::{
+    adventure::Adventure,
+    json::Json,
+    place::{Focus, Frame, PlaceRecord, Theme, Time},
+    places::read_place_records,
+    read::pack_world,
+    read_json,
+};
+
+/// Day or night.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Daylight {
+    /// Dawn to evening.
+    Day,
+    /// The small hours and the night.
+    Night,
+}
+
+/// One picture of a place, as the table picks it; `art` is the path the seat fetches it by.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PlacePicture {
+    /// Its art path.
+    pub art: String,
+    /// When it holds.
+    pub time: Time,
+    /// The flag the party must hold.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+    /// The people it draws.
+    pub people: Vec<String>,
+    /// What it shows, in the run's language.
+    pub shows: String,
+    /// Where the eye goes.
+    pub focus: Focus,
+}
+
+/// One painted plan of a place; `art` is the path the seat fetches it by.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PlacePlan {
+    /// Its art path.
+    pub art: String,
+    /// Day or night.
+    pub time: Time,
+    /// Light or dark sheet.
+    pub theme: Theme,
+    /// The ground it covers.
+    pub frame_ft: Frame,
+}
+
+/// A scene's place with its pictures in pick order, and which creature is which person.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ScenePictures {
+    /// The place's id.
+    pub id: String,
+    /// The map place it lies in; none for a stretch of road.
+    #[serde(rename = "in", skip_serializing_if = "Option::is_none")]
+    pub inside: Option<String>,
+    /// The world's folder name.
+    pub world: String,
+    /// Its name in the run's language.
+    pub name: String,
+    /// Its look in the run's language.
+    pub look: String,
+    /// Its pictures, in pick order.
+    pub pictures: Vec<PlacePicture>,
+    /// Its plans.
+    pub plans: Vec<PlacePlan>,
+    /// Creature handle to person id, from the scene file and its spawns.
+    pub people: IndexMap<String, String>,
+}
+
+/// What the party's state says, for a pick.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickFacts {
+    /// Day or night.
+    pub daylight: Daylight,
+    /// The flags and deeds the party holds.
+    pub flags: Vec<String>,
+    /// The handles of the creatures in the loaded scene.
+    pub present: Vec<String>,
+    /// The world's people the run has there, alive, by person id.
+    pub people: Vec<String>,
+}
+
+/// Day or night from the living world's watch; a run with no world clock plays by day.
+pub fn daylight_of(watch: Option<Watch>) -> Daylight {
+    match watch {
+        Some(Watch::Night | Watch::SmallHours) => Daylight::Night,
+        _ => Daylight::Day,
+    }
+}
+
+/// The art of a plan: the light sheet, and the dark one where drawn.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PlanArt {
+    /// The light sheet.
+    pub light: String,
+    /// The dark sheet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dark: Option<String>,
+}
+
+/// The painted plans for this time of day, with the ground they cover; none when the place has
+/// no light plan for it (there are no night-dark plans: the app dims the light one).
+pub fn plans_for(scene: &ScenePictures, daylight: Daylight) -> Option<(PlanArt, Frame)> {
+    let time = match daylight {
+        Daylight::Day => Time::Day,
+        Daylight::Night => Time::Night,
+    };
+    let of = |theme| {
+        scene
+            .plans
+            .iter()
+            .find(|p| p.time == time && p.theme == theme)
+    };
+    let light = of(Theme::Light)?;
+    let art = PlanArt {
+        light: light.art.clone(),
+        dark: of(Theme::Dark).map(|p| p.art.clone()),
+    };
+    Some((art, light.frame_ft))
+}
+
+/// The first picture that fits, or none. A world person placed in the scene stands under their
+/// own id as handle; a pack's person by the scene file's `npc`.
+pub fn pick_picture<'a>(scene: &'a ScenePictures, facts: &PickFacts) -> Option<&'a PlacePicture> {
+    let here: BTreeSet<&str> = facts
+        .present
+        .iter()
+        .map(|h| scene.people.get(h).unwrap_or(h).as_str())
+        .chain(facts.people.iter().map(String::as_str))
+        .collect();
+    scene.pictures.iter().find(|p| {
+        let time = matches!(
+            (p.time, facts.daylight),
+            (Time::Any, _) | (Time::Day, Daylight::Day) | (Time::Night, Daylight::Night)
+        );
+        time && p.when.as_ref().is_none_or(|w| facts.flags.contains(w))
+            && p.people.iter().all(|who| here.contains(who.as_str()))
+    })
+}
+
+/// Each scene's place pictures, by scene id in play order, in Russian or English: for every scene
+/// that names a place of the pack's world. None for a pack in no world; an error for a scene
+/// file that is there but not JSON, as the TS `JSON.parse` throws.
+pub fn read_scene_pictures(
+    dir: &Path,
+    adventure: &Adventure,
+    russian: bool,
+) -> Result<IndexMap<String, ScenePictures>, String> {
+    let Some(world) = pack_world(dir, adventure) else {
+        return Ok(IndexMap::new());
+    };
+    let (places, _) = read_place_records(&world);
+    let name = world
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    adventure
+        .scenes
+        .iter()
+        .filter_map(|scene| {
+            let place = places.get(scene.place.as_ref()?)?;
+            let shown = people_of(dir, &scene.id)
+                .map(|people| (scene.id.clone(), shown_of(place, &name, russian, people)));
+            Some(shown)
+        })
+        .collect()
+}
+
+fn shown_of(
+    place: &PlaceRecord,
+    world: &str,
+    russian: bool,
+    people: IndexMap<String, String>,
+) -> ScenePictures {
+    let pick = |en: &String, ru: &String| if russian { ru.clone() } else { en.clone() };
+    ScenePictures {
+        id: place.id.clone(),
+        inside: place.inside.clone(),
+        world: world.into(),
+        name: pick(&place.name, &place.name_ru),
+        look: pick(&place.look, &place.look_ru),
+        pictures: place
+            .pictures
+            .iter()
+            .map(|p| PlacePicture {
+                art: format!("places/{world}/{}", p.file),
+                time: p.time,
+                when: p.when.clone(),
+                people: p.people.clone(),
+                shows: pick(&p.shows, &p.shows_ru),
+                focus: p.focus,
+            })
+            .collect(),
+        plans: place
+            .plans
+            .iter()
+            .map(|p| PlacePlan {
+                art: format!("plans/{world}/{}", p.file),
+                time: p.time,
+                theme: p.theme,
+                frame_ft: p.frame_ft,
+            })
+            .collect(),
+        people,
+    }
+}
+
+/// The scene file's creatures and spawned creatures that are people, handle to person id; none
+/// when the scene has no file.
+fn people_of(dir: &Path, scene: &str) -> Result<IndexMap<String, String>, String> {
+    let path = dir.join("scenes").join(format!("{scene}.json"));
+    if !path.exists() {
+        return Ok(IndexMap::new());
+    }
+    let file: Json = read_json(&path)?;
+    let list = |value: Option<&Json>| match value {
+        Some(Json::Array(items)) => items.clone(),
+        _ => vec![],
+    };
+    let spawned = list(file.get("spawns"))
+        .iter()
+        .flat_map(|s| list(s.get("creatures")))
+        .collect::<Vec<_>>();
+    Ok(list(file.get("creatures"))
+        .iter()
+        .chain(&spawned)
+        .filter_map(|c| {
+            let handle = c.get("handle")?.as_str()?;
+            let npc = c.get("npc")?.as_str()?;
+            Some((handle.to_string(), npc.to_string()))
+        })
+        .collect())
+}

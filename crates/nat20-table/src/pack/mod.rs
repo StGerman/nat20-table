@@ -3,15 +3,21 @@
 //!
 //! - [`adventure`]: the skeleton's types and the rules its schema adds.
 //! - [`text_scene`]: a scene that is a text file with a YAML header (MAP-45).
-//! - [`place`]: what a skeleton scene says of its place (MAP-39).
+//! - [`place`]: what a skeleton scene says of its place, and a world's place records (MAP-39).
+//! - [`places`]: the place records checked against a pack, and the scene files written from them.
+//! - [`pick`]: which picture and plan of a scene's place the window shows (AGT-159, CON-30).
+//! - [`chapter`]: the drawing a new place opens its chapter page with (MAP-52).
 //! - [`campaign`]: a living-world pack's campaign and its world's names (M9, MAP-19, MAP-24).
 //! - [`read`]: the pack read whole.
 //! - [`json`]: a JSON value that keeps its key order, for the parts copied as written.
 
 pub mod adventure;
 pub mod campaign;
+pub mod chapter;
 pub mod json;
+pub mod pick;
 pub mod place;
+pub mod places;
 pub mod read;
 pub mod text_scene;
 

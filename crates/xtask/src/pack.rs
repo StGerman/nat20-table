@@ -1,3 +1,6 @@
+//! `cargo run -p xtask -- pack places [pack ...]` writes each scene file's anchors from its place,
+//! as `npm run pack:places` does.
+//!
 //! `cargo run -p xtask -- pack dump [pack ...]`: what the Rust table reads of each pack, as JSON,
 //! for the TS test `game/test/pack-parity.test.ts` to hold against what the TS table reads
 //! (CON-52). Every pack in `scenarios/` when none is named.
@@ -6,7 +9,13 @@ use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
 
-use nat20_table::pack::{adventure, campaign, read, text_scene};
+use nat20_api_contract::WorldPosition;
+use nat20_table::pack::{
+    adventure, campaign,
+    chapter::{self, ChapterFacts},
+    pick::{self, Daylight, PickFacts},
+    places, read, text_scene,
+};
 use serde::Serialize;
 
 /// Every pack in the repository: each folder of `scenarios/`, by name.
@@ -73,6 +82,157 @@ struct Dump<'a> {
     seat_cards: Either<Vec<SeatCard>>,
     goods_without_ru: Either<Vec<String>>,
     roster_problems: Either<Vec<String>>,
+    places: Either<Places>,
+}
+
+/// The pack's places: their problems, the pictures each scene shows, what a pick gives under
+/// each of a fixed set of facts, and the chapter drawings. The facts are made from the data the
+/// same way in `game/test/pack-parity.test.ts`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Places {
+    problems: Vec<String>,
+    pictures_en: Vec<(String, pick::ScenePictures)>,
+    pictures_ru: Vec<(String, pick::ScenePictures)>,
+    picks: Vec<(String, Option<String>)>,
+    plans: Vec<(
+        String,
+        Option<(pick::PlanArt, nat20_table::pack::place::Frame)>,
+    )>,
+    chapter_places: Vec<(String, Option<String>)>,
+    drawings: Vec<(String, Option<chapter::ChapterDrawing>)>,
+}
+
+/// Every set of facts a pick is tried under: day or night, no flag or every flag a picture
+/// wants, nobody or everyone a picture or the scene file names.
+fn picks(scene: &pick::ScenePictures) -> Vec<(String, Option<String>)> {
+    let flags: Vec<String> = scene
+        .pictures
+        .iter()
+        .filter_map(|p| p.when.clone())
+        .collect();
+    let present: Vec<String> = scene.people.keys().cloned().collect();
+    let people: Vec<String> = scene
+        .pictures
+        .iter()
+        .flat_map(|p| p.people.clone())
+        .collect();
+    let mut out = Vec::new();
+    for daylight in [Daylight::Day, Daylight::Night] {
+        for all_flags in [false, true] {
+            for everyone in [false, true] {
+                let facts = PickFacts {
+                    daylight,
+                    flags: if all_flags { flags.clone() } else { vec![] },
+                    present: if everyone { present.clone() } else { vec![] },
+                    people: if everyone { people.clone() } else { vec![] },
+                };
+                let key = format!(
+                    "{} {daylight:?} flags={all_flags} everyone={everyone}",
+                    scene.id
+                );
+                out.push((
+                    key,
+                    pick::pick_picture(scene, &facts).map(|p| p.art.clone()),
+                ));
+            }
+        }
+    }
+    out
+}
+
+fn places_of(pack: &Path, p: &read::PackText) -> Result<Places, String> {
+    let world = read::pack_world(pack, &p.adventure);
+    let people: std::collections::BTreeSet<String> = read::world_people(pack, &p.adventure)?
+        .into_keys()
+        .collect();
+    let scenes = places::scene_places(&p.adventure, &p.text_scenes);
+    let problems = places::pack_place_problems(pack, world.as_deref(), &scenes, &people);
+    let en = pick::read_scene_pictures(pack, &p.adventure, false)?;
+    let ru = pick::read_scene_pictures(pack, &p.adventure, true)?;
+    let picks = en.values().flat_map(picks).collect();
+    let plans = en
+        .values()
+        .flat_map(|s| {
+            [Daylight::Day, Daylight::Night]
+                .map(|d| (format!("{} {d:?}", s.id), pick::plans_for(s, d)))
+        })
+        .collect();
+    let mut chapter_places = Vec::new();
+    let mut drawings = Vec::new();
+    if let Some(book) = chapter::pack_chapter(pack, &p.adventure)? {
+        let map: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(world.clone().unwrap_or_default().join("map.json"))
+                .map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        let ids: Vec<String> = map["places"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| p["id"].as_str().map(String::from))
+            .collect();
+        for inside in book.places.keys().cloned().chain(["nowhere".to_string()]) {
+            let found = chapter::chapter_place(&book, Some(&inside), None);
+            chapter_places.push((format!("in {inside}"), found));
+        }
+        for place in &ids {
+            let at = WorldPosition::At {
+                place: place.clone(),
+            };
+            chapter_places.push((
+                format!("at {place}"),
+                chapter::chapter_place(&book, None, Some(&at)),
+            ));
+        }
+        for road in &book.roads {
+            for came_from in [&road.from, &road.to] {
+                let at = WorldPosition::OnRoad {
+                    road: road.id.clone(),
+                    came_from: came_from.clone(),
+                    miles_left: 1,
+                };
+                let key = format!("road {} from {came_from}", road.id);
+                chapter_places.push((key, chapter::chapter_place(&book, None, Some(&at))));
+            }
+        }
+        let entries = book.places.values().flatten();
+        let met: Vec<String> = entries
+            .clone()
+            .flat_map(|e| e.met.clone().unwrap_or_default())
+            .collect();
+        let deeds: Vec<String> = entries
+            .flat_map(|e| e.deeds.clone().unwrap_or_default())
+            .collect();
+        for place in book.places.keys() {
+            for (m, d, o) in (0..8).map(|i| (i & 1 == 1, i & 2 == 2, i & 4 == 4)) {
+                let facts = ChapterFacts {
+                    met: if m {
+                        met.iter().cloned().collect()
+                    } else {
+                        Default::default()
+                    },
+                    deeds: if d { deeds.clone() } else { vec![] },
+                    opened: if o {
+                        [place.clone()].into()
+                    } else {
+                        Default::default()
+                    },
+                };
+                let key = format!("{place} met={m} deeds={d} opened={o}");
+                drawings.push((key, chapter::chapter_drawing(&book, place, &facts)));
+            }
+        }
+    }
+    Ok(Places {
+        problems,
+        pictures_en: en.into_iter().collect(),
+        pictures_ru: ru.into_iter().collect(),
+        picks,
+        plans,
+        chapter_places,
+        drawings,
+    })
 }
 
 /// What the Rust table reads of one pack, as JSON.
@@ -116,8 +276,29 @@ fn dump(pack: &Path) -> String {
             .into(),
         goods_without_ru: campaign::goods_without_ru(pack).into(),
         roster_problems: campaign::roster_problems(pack).into(),
+        places: read
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|p| places_of(pack, p))
+            .into(),
     };
     serde_json::to_string(&dump).unwrap_or_default()
+}
+
+/// Writes each scene file's anchors from its place, and each text scene's whole file (TS
+/// `npm run pack:places`): nothing for a pack in no world.
+fn write_places(pack: &Path, root: &Path) -> Result<(), String> {
+    let adventure = read::read_skeleton(pack)?;
+    let Some(world) = read::pack_world(pack, &adventure) else {
+        return Ok(());
+    };
+    let text = read::read_text_scenes(pack)?;
+    let scenes = places::scene_places(&adventure, &text);
+    for file in places::write_pack_places(pack, &world, &scenes)? {
+        let shown = file.strip_prefix(root).unwrap_or(&file);
+        println!("wrote {}", shown.display());
+    }
+    Ok(())
 }
 
 /// Runs `pack <command> [pack ...]`.
@@ -132,8 +313,21 @@ pub fn run(root: &Path, args: &[&str]) {
             let all: Vec<String> = packs.iter().map(|p| dump(p)).collect();
             println!("[{}]", all.join(","));
         }
+        ["places", packs @ ..] => {
+            let packs: Vec<PathBuf> = if packs.is_empty() {
+                repo_packs(root)
+            } else {
+                packs.iter().map(PathBuf::from).collect()
+            };
+            for pack in packs {
+                if let Err(error) = write_places(&pack, root) {
+                    eprintln!("{}: {error}", pack.display());
+                    std::process::exit(1);
+                }
+            }
+        }
         _ => {
-            eprintln!("usage: cargo run -p xtask -- pack dump [pack ...]");
+            eprintln!("usage: cargo run -p xtask -- pack dump|places [pack ...]");
             std::process::exit(2);
         }
     }
