@@ -220,7 +220,7 @@
           "const": "bad_tape"
         },
         {
-          "description": "No such adventure, or a game the server cannot play: its pack does not read, or an\nall-AI seat with no ChatGPT sign-in, or a living-world pack, not played yet (HTTP 422).",
+          "description": "No such adventure, or a game the server cannot play: its pack does not read, or an\nall-AI seat with no ChatGPT sign-in (HTTP 422).",
           "type": "string",
           "const": "bad_adventure"
         }

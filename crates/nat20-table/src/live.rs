@@ -20,6 +20,7 @@ use crate::agents::{DmAgent, PlayerAgent, Seat};
 use crate::engine::GameEngine;
 use crate::guards;
 use crate::pack::adventure::{Adventure, SeatKind};
+use crate::pack::campaign::{CampaignPack, read_campaign};
 use crate::pack::read::{PackText, read_pack};
 use crate::pack::text_scene;
 use crate::prompts::Prompts;
@@ -27,7 +28,7 @@ use crate::responses::{SessionHandle, SharedTransport};
 use crate::seat::SeatHandle;
 use crate::seat_lines::{PeopleBook, SeatNames};
 use crate::state::{GameState, StopKind, TableOptions, write_out};
-use crate::table_loop::{LoopOptions, RunReport, TableLoop};
+use crate::table_loop::{CampaignLoop, LoopOptions, RunReport, TableLoop};
 use crate::tools::TextSceneTerms;
 
 /// The model and effort each seat plays on (TS `settings.ts` defaults).
@@ -77,6 +78,9 @@ pub struct Cast {
     pub names: HashMap<Handle, Vec<String>>,
     /// The prompts.
     pub prompts: Prompts,
+    /// The living world's campaign (AGT-80), when the pack has a `campaign.json`: the run goes
+    /// wherever the road takes it, from its start place, and ends on the campaign's terms.
+    pub campaign: Option<CampaignPack>,
 }
 
 impl Cast {
@@ -113,13 +117,8 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
             "No adventure {adventure} in the server's checkout (`scenarios/`)."
         ));
     }
-    // A living-world pack (its campaign, road and journey) is not played on the Rust table yet.
-    if crate::pack::read::skeleton_file(&dir).ends_with("campaign.json") {
-        return Err(format!(
-            "{adventure} is a living-world campaign, which the Rust table does not play yet."
-        ));
-    }
     let pack = read_pack(&dir)?;
+    let campaign = read_campaign(&dir)?;
     let adv = &pack.adventure;
     let card_of = |card: &Option<String>| -> Result<String, String> {
         card.as_ref().map_or(Ok(String::new()), |c| {
@@ -172,6 +171,7 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
         ai,
         names,
         prompts,
+        campaign,
     })
 }
 
@@ -270,6 +270,7 @@ pub async fn play(
     let open: OpenSession =
         Arc::new(move |config, tools| SessionHandle::open(config, transport.clone(), tools));
     let human_name = cast.human.clone();
+    let living_world = cast.campaign.is_some();
     let mut players: Vec<Arc<dyn PlayerAgent>> = Vec::new();
     for (handle, card, class) in &cast.ai {
         let mut config = ModelPlayerConfig::new(
@@ -281,6 +282,8 @@ pub async fn play(
         );
         config.human = human_name.clone().map_or(Human::None, Human::Named);
         config.open = Some(open.clone());
+        // On a campaign the AI players get the road tools (AGT-80).
+        config.living_world = living_world;
         players.push(Arc::new(ModelPlayer::new(config, &cast.prompts)?));
     }
     let ai_names: Vec<String> = ai.iter().map(|h| h.0.clone()).collect();
@@ -291,10 +294,15 @@ pub async fn play(
         &options.dm.1,
     );
     config.open = Some(open);
+    config.living_world = living_world;
     let dm: Arc<dyn DmAgent> = Arc::new(ModelDm::new(config, &cast.pack, &cast.prompts)?);
     let mut lo = LoopOptions::new(game, dm, players, seat);
     let scenes = &adventure.scenes;
-    lo.finale = scenes.last().map(|s| s.id.clone());
+    // A campaign goes wherever the road takes it, and ends on its own terms (AGT-80); a pack of
+    // scenes ends once its last scene has loaded.
+    if cast.campaign.is_none() {
+        lo.finale = scenes.last().map(|s| s.id.clone());
+    }
     lo.rests = scenes
         .iter()
         .filter(|s| s.rest.is_some())
@@ -322,11 +330,28 @@ pub async fn play(
     lo.max_steps = options.max_steps;
     lo.stall_rounds = options.stall_rounds;
     lo.run_dir = Some(run_dir.to_path_buf());
+    lo.campaign = cast.campaign.as_ref().map(|c| CampaignLoop {
+        // The whole party joins the caravan: the human first, then the AI players (TS `everyone`).
+        party: cast
+            .human
+            .iter()
+            .cloned()
+            .chain(ai.iter().cloned())
+            .collect(),
+        day_limit: c.day_limit,
+        on_night: None,
+        keeps_party: false,
+        start_day: Some(c.start_day),
+    });
     let table = TableLoop::new(lo);
-    let first = scenes
-        .first()
-        .map(|s| s.id.clone())
-        .ok_or("the adventure has no scene")?;
+    // A campaign starts at its start place, with the party fresh in it.
+    let first = match &cast.campaign {
+        Some(c) => c.start_scene.clone(),
+        None => scenes
+            .first()
+            .map(|s| s.id.clone())
+            .ok_or("the adventure has no scene")?,
+    };
     // The time limit and an operator stop end the run at its next decision; a wake in flight
     // finishes or times out first.
     let watcher = tokio::spawn({
@@ -405,10 +430,23 @@ mod tests {
                 .map(|(_, _, c)| c.as_str()),
             Some("fighter")
         );
-        let campaign = cast(&repo(), "fair_in_wend", true)
-            .err()
-            .unwrap_or_default();
-        assert!(campaign.contains("living-world"), "{campaign}");
+        // A living-world pack casts with its campaign: it starts at its start place's scene.
+        let wend = cast(&repo(), "fair_in_wend", true).expect("the cast");
+        let campaign = wend.campaign.as_ref().expect("a campaign");
+        assert!(
+            wend.pack
+                .adventure
+                .scenes
+                .iter()
+                .any(|s| s.id == campaign.start_scene)
+        );
+        assert!(wend.human.is_some() && !wend.ai.is_empty());
+        assert!(
+            cast(&repo(), "the_silent_mill", true)
+                .expect("the cast")
+                .campaign
+                .is_none()
+        );
         for bad in ["", "../worlds", "The_Mill", "a/b"] {
             assert!(cast(&repo(), bad, true).is_err(), "{bad:?}");
         }
@@ -467,6 +505,81 @@ mod tests {
             "the Narrator's prompt closes with the pack"
         );
         assert!(bodies.iter().all(|b| b["model"] == MODEL));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An all-AI Fair in Wend on the same quiet model: the run starts the campaign at its start
+    /// place, the Narrator and the players get the road tools, and the folder is written.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_all_ai_campaign_starts_on_the_road() {
+        let dir = std::env::temp_dir().join(format!("nat20-live-wend-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let item = json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "The fair is loud."}]});
+        let fake = Arc::new(FakeTransport::new(move |_, _| ScriptedAnswer {
+            events: vec![CallItem::Data(
+                json!({"type": "response.completed", "response": {"output": [item.clone()]}})
+                    .to_string(),
+            )],
+            end: None,
+        }));
+        let cast = cast(&repo(), "fair_in_wend", false).expect("the cast");
+        let start = cast
+            .campaign
+            .as_ref()
+            .expect("a campaign")
+            .start_scene
+            .clone();
+        let options = LiveOptions {
+            max_steps: 3,
+            time_limit: Duration::ZERO,
+            seed: Some(1),
+            ..LiveOptions::default()
+        };
+        let report = tokio::time::timeout(
+            Duration::from_secs(120),
+            play(
+                cast,
+                options,
+                &dir,
+                fake.clone(),
+                None,
+                CancellationToken::new(),
+            ),
+        )
+        .await
+        .expect("the run ends")
+        .expect("the run");
+        assert_eq!(report.stop, Some(StopKind::Stalled), "{}", report.ended);
+        let transcript =
+            std::fs::read_to_string(dir.join("transcript.jsonl")).expect("the transcript");
+        assert!(
+            transcript.contains("campaign started: "),
+            "the campaign started"
+        );
+        let log = std::fs::read_to_string(dir.join("session-log.jsonl")).expect("the session log");
+        assert!(
+            log.contains(&format!("\"scene_id\":\"{start}\"")),
+            "at its start place's scene"
+        );
+        let tools = |b: &Value| -> Vec<String> {
+            b["tools"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|t| t["name"].as_str().map(String::from))
+                .collect()
+        };
+        let bodies = fake.bodies();
+        assert!(
+            bodies
+                .iter()
+                .any(|b| tools(b).contains(&"propose_road".into())),
+            "the Narrator's road tools"
+        );
+        assert!(
+            bodies.iter().any(|b| tools(b).contains(&"travel".into())),
+            "the players' road tools"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
