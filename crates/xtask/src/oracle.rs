@@ -10,7 +10,8 @@
 //! What the recording does not hold is read from its shape: a turn that ended after tool calls
 //! with no further call ended on a stop, so those tools stop it here; a call to a stopping tool
 //! earlier in the same turn did not stop it, so it was refused; a turn whose only call was never
-//! written (the recording's gap) was cut, so the oracle cancels it once it has posted.
+//! written (the recording's gap) was cut, so the oracle cancels it once it has posted, as it does
+//! a turn once it reaches a call the recording marks as cut.
 
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
@@ -52,6 +53,8 @@ struct Plan {
     turns: Vec<PlanTurn>,
     /// Outputs by tool name and arguments (as sorted JSON), in the order they were given.
     outputs: HashMap<(String, String), VecDeque<Output>>,
+    /// The chain's last calls, whose outputs no recorded call carries.
+    terminal: Vec<(String, String)>,
 }
 
 pub fn run(args: &[&str]) {
@@ -131,8 +134,9 @@ fn args_key(arguments: &str) -> String {
     serde_json::from_str::<Value>(arguments).map_or_else(|_| arguments.into(), |v| v.to_string())
 }
 
-/// The function calls a recorded response asked for, by name, read as the stream reader reads it.
-fn called(call: &RecordedCall) -> Vec<String> {
+/// The function calls a recorded response asked for, by name and arguments, read as the stream
+/// reader reads it.
+fn called(call: &RecordedCall) -> Vec<(String, String)> {
     let mut done = Vec::new();
     let mut completed = Vec::new();
     for event in &call.events {
@@ -158,7 +162,13 @@ fn called(call: &RecordedCall) -> Vec<String> {
     output
         .iter()
         .filter(|item| item["type"] == "function_call")
-        .filter_map(|item| item["name"].as_str().map(str::to_string))
+        .filter_map(|item| {
+            let name = item["name"].as_str()?.to_string();
+            Some((
+                name,
+                args_key(item["arguments"].as_str().unwrap_or_default()),
+            ))
+        })
         .collect()
 }
 
@@ -235,10 +245,11 @@ fn plan(chain: &[&RecordedCall]) -> Result<Plan, String> {
         start_turns(rest, &mut turns);
     }
     // The chain's last response: calls in it ended the turn too, with no output written.
+    // Its calls ran, but no later call carries their outputs: they are answered with nothing.
     let last = called(chain[chain.len() - 1]);
     if !last.is_empty() {
         let turn = turns.len() - 1;
-        turns[turn].stop.clone_from(&last);
+        turns[turn].stop = last.iter().map(|(name, _)| name.clone()).collect();
     }
     let mut outputs: HashMap<(String, String), VecDeque<Output>> = HashMap::new();
     for (at, (turn, calls)) in asked.iter().enumerate() {
@@ -269,6 +280,7 @@ fn plan(chain: &[&RecordedCall]) -> Result<Plan, String> {
         tools,
         turns,
         outputs,
+        terminal: last,
     })
 }
 
@@ -276,6 +288,7 @@ fn plan(chain: &[&RecordedCall]) -> Result<Plan, String> {
 struct Recorded {
     tools: Vec<FunctionTool>,
     outputs: Mutex<HashMap<(String, String), VecDeque<Output>>>,
+    terminal: Mutex<Vec<(String, String)>>,
     missing: Mutex<Vec<String>>,
 }
 
@@ -293,10 +306,17 @@ impl ToolSet for Recorded {
             .get_mut(&key)
             .and_then(VecDeque::pop_front);
         if output.is_none() {
-            self.missing
-                .lock()
-                .expect("missing")
-                .push(format!("{name} {args}"));
+            let mut terminal = self.terminal.lock().expect("terminal");
+            match terminal.iter().position(|t| *t == key) {
+                Some(at) => {
+                    terminal.remove(at);
+                }
+                None => self
+                    .missing
+                    .lock()
+                    .expect("missing")
+                    .push(format!("{name} {args}")),
+            }
         }
         Box::pin(async move {
             let output = output.unwrap_or(Output {
@@ -331,14 +351,16 @@ async fn play(calls: Vec<RecordedCall>, plans: Vec<Plan>) -> Value {
         let tools = Arc::new(Recorded {
             tools: plan.tools,
             outputs: Mutex::new(plan.outputs),
+            terminal: Mutex::new(plan.terminal),
             missing: Mutex::new(Vec::new()),
         });
         let session = SessionHandle::open(config, replay.clone(), tools.clone());
         let mut errors = Vec::new();
         for (i, turn) in plan.turns.iter().enumerate() {
             let pending = tokio::spawn(session.turn(&turn.message, &format!("t{i}")));
-            let held = replay.report().unrecorded;
+            let (held, aborted) = (replay.report().unrecorded, replay.report().cut);
             let mut missed = false;
+            let mut cut_here = false;
             if turn.cut {
                 // Cut once its first call is out, as the recorded run cut it.
                 let seen = |r: ReplayReport| r.answered + r.cut + r.unrecorded;
@@ -350,6 +372,12 @@ async fn play(calls: Vec<RecordedCall>, plans: Vec<Plan>) -> Value {
             } else {
                 // A body the recording doesn't hold is held as a gap would be: cut the turn then.
                 while !pending.is_finished() {
+                    // A call the recorded run cut is held until it is cut again: cut it.
+                    if replay.report().cut > aborted {
+                        cut_here = true;
+                        session.cancel();
+                        break;
+                    }
                     if replay.report().unrecorded > held {
                         errors.push(format!("turn {i}: a body the recording does not hold"));
                         missed = true;
@@ -361,7 +389,7 @@ async fn play(calls: Vec<RecordedCall>, plans: Vec<Plan>) -> Value {
             }
             match pending.await.expect("the turn's task") {
                 Ok(_) => {}
-                Err(TurnError::Cancelled(_)) if turn.cut || missed => {}
+                Err(TurnError::Cancelled(_)) if turn.cut || cut_here || missed => {}
                 Err(error) => errors.push(format!("turn {i}: {error}")),
             }
             // A replay that stopped answers nothing more: the first miss is the report.
@@ -399,4 +427,141 @@ async fn play(calls: Vec<RecordedCall>, plans: Vec<Plan>) -> Value {
 fn fail(message: &str) -> ! {
     eprintln!("{message}");
     std::process::exit(2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nat20_table::relay::CallItem;
+    use nat20_table::responses::{
+        CallEnd, FakeTransport, RecordingTransport, ResponsesCall, ScriptedAnswer, Transport,
+    };
+    use tokio::sync::{mpsc, oneshot};
+    use tokio_util::sync::CancellationToken;
+
+    /// `say` and `end`, both answering `ok`.
+    struct Two;
+
+    impl ToolSet for Two {
+        fn tools(&self) -> Vec<FunctionTool> {
+            ["say", "end"]
+                .map(|name| FunctionTool {
+                    name: name.into(),
+                    description: "Do it.".into(),
+                    parameters: json!({"type": "object", "properties": {}}),
+                })
+                .into()
+        }
+
+        fn run<'a>(&'a self, _name: &'a str, _args: Value) -> ToolsFuture<'a> {
+            Box::pin(async {
+                ToolResult {
+                    text: "ok".into(),
+                    is_error: false,
+                    settles_as: None,
+                }
+            })
+        }
+    }
+
+    fn answer(item: Value) -> ScriptedAnswer {
+        ScriptedAnswer {
+            events: vec![CallItem::Data(
+                json!({"type": "response.completed", "response": {"output": [item]}}).to_string(),
+            )],
+            end: None,
+        }
+    }
+
+    /// Answers from a script, but holds a call whose last message is `wait` until it is cut.
+    struct Model(FakeTransport, Arc<tokio::sync::Notify>);
+
+    impl Transport for Model {
+        fn post(&self, body: &Value, cancel: CancellationToken) -> ResponsesCall {
+            if input_of(body)
+                .last()
+                .is_some_and(|i| i["content"] == "wait")
+            {
+                let (items_tx, items) = mpsc::unbounded_channel();
+                let (done_tx, done) = oneshot::channel();
+                self.1.notify_one();
+                tokio::spawn(async move {
+                    cancel.cancelled().await;
+                    drop(items_tx);
+                    let _ = done_tx.send(CallEnd::of(0, None));
+                });
+                return ResponsesCall { items, done };
+            }
+            self.0.post(body, cancel)
+        }
+    }
+
+    /// Records two chains as a run would: one that ends on a call to a stopping tool, and one whose
+    /// first turn the table cut while its call was out, then a turn answered by text.
+    async fn record(file: &Path) {
+        let out = Arc::new(tokio::sync::Notify::new());
+        let model = Arc::new(Model(
+            FakeTransport::new(|body, _| {
+                if body["instructions"] == "A" {
+                    answer(
+                        json!({"type": "function_call", "call_id": "c1", "name": "end", "arguments": "{}"}),
+                    )
+                } else {
+                    answer(
+                        json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "fine"}]}),
+                    )
+                }
+            }),
+            out.clone(),
+        ));
+        let recording = Arc::new(RecordingTransport::new(model, file));
+        let mut config = SessionConfig::new("a", "m", "low", "A");
+        config.stop_on.insert("t0".into(), vec!["end".into()]);
+        let a = SessionHandle::open(config, recording.clone(), Arc::new(Two));
+        a.turn("go", "t0").await.expect("a's turn");
+        a.close().await;
+        let b = SessionHandle::open(
+            SessionConfig::new("b", "m", "low", "B"),
+            recording.clone(),
+            Arc::new(Two),
+        );
+        let cut = tokio::spawn(b.turn("wait", "t0"));
+        out.notified().await;
+        b.cancel();
+        assert!(matches!(cut.await, Ok(Err(TurnError::Cancelled(_)))));
+        b.turn("next", "t1").await.expect("b's next turn");
+        b.close().await;
+        recording.written().await;
+    }
+
+    #[tokio::test]
+    async fn a_chain_ending_on_a_stop_and_a_cut_call_with_no_gap_replay_clean() {
+        let dir = std::env::temp_dir().join(format!("oracle-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("responses.jsonl");
+        record(&file).await;
+        let calls = read_recording(&file).unwrap();
+        assert_eq!(
+            calls.iter().map(|c| c.aborted).collect::<Vec<_>>(),
+            [false, true, false]
+        );
+        let plans = chains(&calls)
+            .iter()
+            .map(|chain| plan(chain))
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        let report = tokio::time::timeout(Duration::from_secs(10), play(calls, plans))
+            .await
+            .expect("the replay ends");
+        assert_eq!(report["report"]["answered"], 2, "{report}");
+        assert_eq!(report["report"]["cut"], 1, "{report}");
+        assert_eq!(report["report"]["unused"], 0, "{report}");
+        assert_eq!(report["stops"], json!([]), "{report}");
+        for chain in report["chains"].as_array().unwrap() {
+            assert_eq!(chain["errors"], json!([]), "{report}");
+            assert_eq!(chain["missing_outputs"], json!([]), "{report}");
+            assert_eq!(chain["outputs_left"], 0, "{report}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
