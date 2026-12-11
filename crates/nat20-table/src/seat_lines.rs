@@ -1,0 +1,1598 @@
+//! An engine event as the human's seat reads it, in the run's language (TS
+//! `game/src/table/seat-lines.ts` and the lines of `view.ts` it uses; Milestone 12, AGT-98;
+//! CON-53). The wire stays English: the transcript, the logs and every prompt keep the engine's own
+//! `text`. English returns the engine's line but for the lines AGT-98 changed; Russian writes every
+//! event kind from its fields, and the match is whole, so a new kind fails the build and no English
+//! line reaches a Russian seat unnoticed. `game/test/seat-lines-parity.test.ts` holds every line
+//! against the TS seat.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
+
+use indexmap::IndexMap;
+
+use nat20_api_contract::state::CombatOverReason;
+use nat20_api_contract::{
+    Ability, ArrivalPurse, CardTarget, ConcentrationEndReason, Condition, DamageType, DiceRolled,
+    Event, EventKind, Handle, LedgerGoods, LedgerReason, LifeState, Lodging, RestKind, RollKind,
+    RollOutcome, RollView, Side, Skill, Watch, WorldPosition,
+};
+use nat20_seat_contract::Language;
+use serde::Deserialize;
+
+use crate::words::{plural, skill_ru, titled};
+
+/// The table's Russian words for engine ids (`game/src/table/ru/options.json`).
+#[derive(Debug, Default, Deserialize)]
+pub struct RuDictionary {
+    /// Option ids (`melee_attack/longsword`) to the option's name.
+    pub options: HashMap<String, String>,
+    /// Variant ids (`divine_spark/heal`) to the variant's name, beyond the skills.
+    pub variants: HashMap<String, String>,
+    /// Option ids to the rule's summary on the action card.
+    pub summaries: HashMap<String, String>,
+    /// Level-up choice ids (a spell, a feat, a skill) to the line under the choice (AGT-146).
+    pub level_up: HashMap<String, String>,
+    /// Spells, items, features, resources and effects by id.
+    pub things: HashMap<String, String>,
+    /// Creature kinds by the handle's stem (`wolf` for `wolf_2`) or the stat block's id.
+    pub creatures: HashMap<String, String>,
+}
+
+/// The table's Russian words, read once. The file is built in, as TS reads it beside its code.
+pub fn ru_dictionary() -> &'static RuDictionary {
+    static DICTIONARY: OnceLock<RuDictionary> = OnceLock::new();
+    DICTIONARY.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../game/src/table/ru/options.json"))
+            .expect("game/src/table/ru/options.json is the dictionary's shape")
+    })
+}
+
+/// A road card as the seat reads it: the card an event belongs to (the card named by the latest
+/// `card_shown` at or before the event), with its choices' words in the run's language and the
+/// own move's words, so advice names a choice, not its id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardOnSeat {
+    /// The card's id, from the Narrator's `card_shown`, when the seat saw it.
+    pub id: Option<String>,
+    /// Who decides it.
+    pub target: CardTarget,
+    /// The card's words in the run's language.
+    pub text: String,
+    /// Each choice's words by id, in the run's language.
+    pub choices: HashMap<String, String>,
+    /// The own move's words, when a player made one (`card_own_move`).
+    pub own_move: Option<String>,
+}
+
+/// One of the party in the people book: their names and looks from `campaign.json`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct PartyPerson {
+    /// Their handle.
+    pub handle: String,
+    /// Every form of their name, the first as the seat names them.
+    pub names: Vec<String>,
+    /// How they look, in English.
+    #[serde(default)]
+    pub look: Option<String>,
+    /// How they look, in Russian.
+    #[serde(default)]
+    pub look_ru: Option<String>,
+}
+
+/// One of the pack's own people a scene places as a creature (`npc` on a scene creature).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct PackPerson {
+    /// Their id, which is the creature's handle.
+    pub id: String,
+    /// Every form of their name.
+    pub names: Vec<String>,
+}
+
+/// What the seat knows of people beyond the engine's view (AGT-107): the run-language lines the
+/// engine sends in English, and the party's own forms and looks. A table with no campaign has
+/// none.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PeopleBook {
+    /// Each person's run-language lines, keyed by [`line_key`].
+    pub lines: HashMap<String, String>,
+    /// The party.
+    pub party: Vec<PartyPerson>,
+    /// The pack's own people.
+    pub npcs: Vec<PackPerson>,
+}
+
+/// The key of a person's line in the people book: the person and the engine's English line.
+pub fn line_key(id: &str, en: &str) -> String {
+    format!("{id}\u{0}{en}")
+}
+
+/// How the seat names things in one run: Russian names by id from the pack and the world.
+#[derive(Debug, Clone)]
+pub struct SeatNames {
+    /// The run's language.
+    pub language: Language,
+    /// Russian names by id: party handles, `npc:<id>`, places, goods and anchors (`anchor:<id>`),
+    /// in the order they came, as a JS `Map` keeps them.
+    ru: IndexMap<String, String>,
+    /// The people book.
+    pub people: PeopleBook,
+    /// The creatures standing in the seat's sight now, set each time its options are listed.
+    standing: HashSet<String>,
+}
+
+/// `id` without its trailing `_<number>` groups: the kind of `draft_horse_1_2` is `draft_horse`.
+fn kind_of(id: &str) -> &str {
+    let mut end = id.len();
+    loop {
+        let head = &id[..end];
+        let digits = head.bytes().rev().take_while(u8::is_ascii_digit).count();
+        if digits == 0 || head.len() == digits || head.as_bytes()[head.len() - digits - 1] != b'_' {
+            return head;
+        }
+        end = head.len() - digits - 1;
+    }
+}
+
+/// `/^(.*?)(?:_(\d+))?$/`: the stem and the last `_<number>`, when there is one.
+fn stem_of(id: &str) -> (&str, Option<&str>) {
+    let digits = id.bytes().rev().take_while(u8::is_ascii_digit).count();
+    if digits > 0 && id.len() > digits && id.as_bytes()[id.len() - digits - 1] == b'_' {
+        let at = id.len() - digits;
+        (&id[..at - 1], Some(&id[at..]))
+    } else {
+        (id, None)
+    }
+}
+
+/// The first letter raised, as JS's `charAt(0).toUpperCase()` does.
+fn raised(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
+/// The first letter lowered.
+fn lower(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_lowercase().chain(chars).collect())
+}
+
+impl SeatNames {
+    /// The names of a run in `language`, with the pack's Russian names and the people book.
+    pub fn new(
+        language: Language,
+        ru: impl IntoIterator<Item = (String, String)>,
+        people: PeopleBook,
+    ) -> Self {
+        Self {
+            language,
+            ru: ru.into_iter().collect(),
+            people,
+            standing: HashSet::new(),
+        }
+    }
+
+    fn ru(&self) -> bool {
+        self.language == Language::Ru
+    }
+
+    /// The creatures the seat sees standing now. A numbered one that stands alone of its kind
+    /// loses its number («гоблин», not «гоблин 1»): numbers only tell foes apart (Stas,
+    /// 2026-12-05).
+    pub fn seeing(&mut self, handles: &[Handle]) {
+        self.standing = handles.iter().map(|h| h.0.clone()).collect();
+    }
+
+    /// Whether `id` is the only standing creature of its kind.
+    fn alone(&self, id: &str) -> bool {
+        self.standing.contains(id)
+            && self
+                .standing
+                .iter()
+                .filter(|h| kind_of(h) == kind_of(id))
+                .count()
+                == 1
+    }
+
+    /// A creature the Narrator brought in with a name in the run's language: a Russian seat calls
+    /// it so from now on.
+    pub fn learn(&mut self, handle: &str, name: &str) {
+        if self.ru() {
+            self.ru.insert(handle.into(), name.into());
+        }
+    }
+
+    /// Every name the seat holds in the run's language, in the order they came (the describer's
+    /// check, AGT-127).
+    pub fn all(&self) -> Vec<String> {
+        self.ru.values().cloned().collect()
+    }
+
+    /// A creature or a ledger holder: the party's names, an NPC's, a monster's kind and number
+    /// («волк 2»). English names the party and the pack's people by their first name, a kind in
+    /// words with its number («goblin 3», «goblin» once alone), and leaves ledger holders as they are.
+    pub fn who(&self, id: &str) -> String {
+        let (stem, own) = stem_of(id);
+        let lone = own.is_some() && self.alone(id);
+        let number = own.map(|own| self.number_of(id, own));
+        if !self.ru() {
+            return self.english(id, number.as_deref(), lone);
+        }
+        if let Some(named) = self.ru.get(id).filter(|n| !n.is_empty()) {
+            return named.clone();
+        }
+        if id == "world" {
+            return "мир".into();
+        }
+        if id.starts_with("wagon:") {
+            return "обоз".into();
+        }
+        if let Some(place) = id.strip_prefix("market:") {
+            return format!("рынок, {}", self.place(place, None));
+        }
+        if let Some(npc) = id.strip_prefix("npc:") {
+            return titled(npc);
+        }
+        // A team animal's handle carries its wagon's number and its own (`draft_horse_1_2`): the
+        // kind is the stem without them, and the seat names it by its own number.
+        let creatures = &ru_dictionary().creatures;
+        match creatures.get(stem).or_else(|| creatures.get(kind_of(stem))) {
+            Some(kind) if !kind.is_empty() => match number {
+                Some(number) if !lone => format!("{kind} {number}"),
+                _ => kind.clone(),
+            },
+            _ => id.into(),
+        }
+    }
+
+    /// The number a creature goes by: its own (`draft_horse_1_2` → «2»), or its wagon's and its
+    /// own («1-2») while another standing creature of its kind has the same own number.
+    fn number_of(&self, id: &str, own: &str) -> String {
+        let kind = kind_of(id);
+        let suffix = &id[kind.len()..];
+        let same = self.standing.iter().any(|h| {
+            h != id
+                && h.strip_prefix(kind)
+                    .is_some_and(|rest| rest.starts_with('_') && kind_of(rest).is_empty())
+                && h.ends_with(&format!("_{own}"))
+        });
+        if same {
+            suffix[1..].replace('_', "-")
+        } else {
+            own.into()
+        }
+    }
+
+    /// A creature as an English seat names it (Stas, 2026-12-05: names, never handles).
+    fn english(&self, id: &str, number: Option<&str>, lone: bool) -> String {
+        if let Some(npc) = id.strip_prefix("npc:") {
+            return titled(npc);
+        }
+        if id.contains(':') || id == "world" {
+            return id.into();
+        }
+        let named = self
+            .people
+            .party
+            .iter()
+            .find(|p| p.handle == id)
+            .and_then(|p| p.names.first())
+            .or_else(|| {
+                self.people
+                    .npcs
+                    .iter()
+                    .find(|n| n.id == id)
+                    .and_then(|n| n.names.first())
+            })
+            // TS's `if (named)`: an empty first name falls through to the kind.
+            .filter(|n| !n.is_empty());
+        if let Some(named) = named {
+            return named.clone();
+        }
+        let kind = kind_of(id);
+        if let Some(number) = number {
+            let words = kind.replace('_', " ");
+            return if lone {
+                words
+            } else {
+                format!("{words} {number}")
+            };
+        }
+        if ru_dictionary()
+            .creatures
+            .get(kind)
+            .is_some_and(|k| !k.is_empty())
+        {
+            kind.replace('_', " ")
+        } else {
+            titled(id)
+        }
+    }
+
+    /// Whether a word in an engine line is a creature's handle the seat should name.
+    fn is_handle(&self, word: &str) -> bool {
+        if self.standing.contains(word)
+            || self.people.party.iter().any(|p| p.handle == word)
+            || self.people.npcs.iter().any(|n| n.id == word)
+        {
+            return true;
+        }
+        // `/^([a-z][a-z_]*?)(?:_\d+)+$/`
+        let kind = kind_of(word);
+        kind.len() < word.len()
+            && kind.starts_with(|c: char| c.is_ascii_lowercase())
+            && kind.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+            && ru_dictionary().creatures.contains_key(kind)
+    }
+
+    /// An engine line with every creature handle in it named as the seat names it, its first
+    /// letter raised. A handle is a whole ASCII word (JS's `\b[a-z][a-z0-9_]*\b`).
+    pub fn named(&self, text: &str) -> String {
+        let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text;
+        while let Some(start) = rest.find(is_word) {
+            out.push_str(&rest[..start]);
+            let run = &rest[start..];
+            let end = run.find(|c: char| !is_word(c)).unwrap_or(run.len());
+            let word = &run[..end];
+            let candidate = word.starts_with(|c: char| c.is_ascii_lowercase())
+                && word
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+            if candidate && self.is_handle(word) {
+                out.push_str(&self.who(word));
+            } else {
+                out.push_str(word);
+            }
+            rest = &run[end..];
+        }
+        out.push_str(rest);
+        raised(&out)
+    }
+
+    /// A party member as the seat's sentences start with it: "Bren", «Брен».
+    pub fn person(&self, id: &str) -> String {
+        raised(&self.who(id))
+    }
+
+    /// A list of creatures.
+    pub fn list(&self, ids: &[Handle]) -> String {
+        ids.iter()
+            .map(|id| self.who(&id.0))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// A place on the map; `name` is the world's English name, when the caller has it.
+    pub fn place(&self, id: &str, name: Option<&str>) -> String {
+        self.ru()
+            .then(|| self.ru.get(id).cloned())
+            .flatten()
+            .or_else(|| name.map(String::from))
+            .unwrap_or_else(|| id.replace('_', " "))
+    }
+
+    /// A good the caravan carries.
+    pub fn good(&self, id: &str) -> String {
+        self.ru()
+            .then(|| self.ru.get(&format!("good:{id}")).cloned())
+            .flatten()
+            .unwrap_or_else(|| id.replace('_', " "))
+    }
+
+    /// A scene anchor by id, or by its English name when there is no Russian one.
+    pub fn anchor(&self, id: &str, name: &str) -> String {
+        self.ru()
+            .then(|| self.ru.get(&format!("anchor:{id}")).cloned())
+            .flatten()
+            .unwrap_or_else(|| name.into())
+    }
+
+    /// A spell, item, feature, resource or effect by id; `name` is the engine's English name.
+    pub fn thing(&self, id: &str, name: &str) -> String {
+        if self.ru() {
+            ru_dictionary()
+                .things
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| name.into())
+        } else {
+            name.into()
+        }
+    }
+
+    /// An option by id; `name` is the engine's English name.
+    pub fn option(&self, id: &str, name: &str) -> String {
+        if self.ru() {
+            ru_dictionary()
+                .options
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| name.into())
+        } else {
+            name.into()
+        }
+    }
+
+    /// A variant of an option: a skill (`help/athletics`), or the dictionary's word.
+    pub fn variant(&self, id: &str, name: &str) -> String {
+        if !self.ru() {
+            return name.into();
+        }
+        if let Some(word) = ru_dictionary().variants.get(id) {
+            return word.clone();
+        }
+        let last = id.rsplit('/').next().unwrap_or(id);
+        serde_json::from_value::<Skill>(serde_json::Value::String(last.into()))
+            .map_or_else(|_| name.into(), |skill| skill_ru(skill).into())
+    }
+
+    /// The line under a level-up choice (AGT-146): the dictionary's at a Russian seat, which
+    /// shows no English line.
+    pub fn level_up_line(&self, id: &str, summary: Option<&str>) -> Option<String> {
+        if self.ru() {
+            ru_dictionary().level_up.get(id).cloned()
+        } else {
+            summary.map(String::from)
+        }
+    }
+
+    /// An option's rule summary for the action card.
+    pub fn summary(&self, id: &str, summary: Option<&str>) -> Option<String> {
+        if self.ru() {
+            ru_dictionary()
+                .summaries
+                .get(id)
+                .cloned()
+                .or_else(|| summary.map(String::from))
+        } else {
+            summary.map(String::from)
+        }
+    }
+}
+
+/// Where a line goes: the seat's story, or `/log`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SeatSite {
+    /// The story.
+    Seat,
+    /// `/log`.
+    Log,
+}
+
+/// What a line is written with.
+#[derive(Debug, Clone, Copy)]
+pub struct SeatContext<'a> {
+    /// The run's names.
+    pub names: &'a SeatNames,
+    /// The human's character, for their own coin and experience lines (B4).
+    pub human: Option<&'a str>,
+    /// Where the line goes.
+    pub site: SeatSite,
+    /// The whole party, so a rest everyone took names the party, not each of them.
+    pub party: Option<&'a [Handle]>,
+    /// The card the event belongs to, for advice, votes and outcomes.
+    pub card: Option<&'a CardOnSeat>,
+}
+
+/// The line the seat shows for `event`, or none to show nothing.
+pub fn seat_line(event: &Event, ctx: &SeatContext) -> Option<String> {
+    match ctx.names.language {
+        Language::En => en_line(event, ctx),
+        Language::Ru => ru_line(event, ctx),
+    }
+}
+
+/// The roll id a line carries, which the seat writes last and dim (Rule 4).
+pub fn roll_of(event: &Event) -> Option<&str> {
+    match &event.kind {
+        EventKind::Roll { roll } => Some(Roll::of(roll).id),
+        _ => None,
+    }
+}
+
+/// The engine's line, with a roll's id first (TS `eventLine`).
+pub fn event_line(event: &Event) -> String {
+    match roll_of(event) {
+        Some(id) => format!("[{id}] {}", event.text),
+        None => event.text.clone(),
+    }
+}
+
+/// What a roll shows the seat, from either view.
+struct Roll<'a> {
+    id: &'a str,
+    kind: RollKind,
+    label: &'a str,
+    roller: &'a str,
+    target: Option<&'a str>,
+    dice: &'a [DiceRolled],
+    total: i32,
+    outcome: RollOutcome,
+}
+
+impl<'a> Roll<'a> {
+    fn of(roll: &'a RollView) -> Self {
+        match roll {
+            RollView::Full {
+                id,
+                kind,
+                label,
+                roller,
+                target,
+                dice,
+                total,
+                outcome,
+                ..
+            }
+            | RollView::Player {
+                id,
+                kind,
+                label,
+                roller,
+                target,
+                dice,
+                total,
+                outcome,
+                ..
+            } => Roll {
+                id: id.0.as_str(),
+                kind: *kind,
+                label,
+                roller: &roller.0,
+                target: target.as_ref().map(|t| t.0.as_str()),
+                dice,
+                total: *total,
+                outcome: *outcome,
+            },
+        }
+    }
+}
+
+/// Copper as coins in words (TS `coinPhrase`): 200 is "2 gold pieces", 120 "1 gold piece and 2
+/// silver pieces".
+pub fn coin_phrase(copper: u32) -> String {
+    let parts: Vec<String> = [
+        (copper / 100, "gold"),
+        (copper % 100 / 10, "silver"),
+        (copper % 10, "copper"),
+    ]
+    .into_iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, metal)| format!("{n} {metal} piece{}", if n == 1 { "" } else { "s" }))
+    .collect();
+    match parts.as_slice() {
+        [] => "nothing".into(),
+        [one] => one.clone(),
+        [head @ .., last] => format!("{} and {last}", head.join(", ")),
+    }
+}
+
+/// What an engine event did for the human's own character, as one plain line the human sees at
+/// once (TS `yourLine`; B4, decision 0058): coin paid to them or by them, and experience gained.
+pub fn your_line(event: &Event, human: &str) -> Option<String> {
+    let named =
+        |holder: &str| (!holder.is_empty() && !holder.contains(':')).then(|| raised(holder));
+    match &event.kind {
+        EventKind::XpAwarded {
+            actor,
+            xp,
+            total,
+            can_level_up,
+        } if actor.0 == human => Some(format!(
+            "You gain {xp} experience, {total} in all{}.",
+            if *can_level_up {
+                ": enough for your next level"
+            } else {
+                ""
+            }
+        )),
+        EventKind::Ledger {
+            from,
+            to,
+            what: LedgerGoods::Coins { copper },
+            reason,
+            ..
+        } => {
+            let coins = coin_phrase(*copper);
+            if to == human {
+                return Some(match reason {
+                    LedgerReason::Wage => format!("You are paid your wages: {coins}."),
+                    LedgerReason::Loot | LedgerReason::Theft => format!("You take {coins}."),
+                    LedgerReason::Reward => format!("You are given {coins} as a reward."),
+                    _ => named(from).map_or_else(
+                        || format!("You receive {coins}."),
+                        |f| format!("{f} gives you {coins}."),
+                    ),
+                });
+            }
+            if from == human {
+                return Some(match reason {
+                    LedgerReason::Inn => format!("You pay {coins} for the inn."),
+                    LedgerReason::Toll => format!("You pay {coins}."),
+                    LedgerReason::Loot | LedgerReason::Theft => named(to).map_or_else(
+                        || format!("You lose {coins}."),
+                        |t| format!("{t} takes {coins} of yours."),
+                    ),
+                    _ => named(to).map_or_else(
+                        || format!("You pay {coins}."),
+                        |t| format!("You give {t} {coins}."),
+                    ),
+                });
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn everyone(participants: &[Handle], ctx: &SeatContext) -> bool {
+    ctx.party
+        .is_some_and(|party| party.len() > 1 && party.iter().all(|h| participants.contains(h)))
+}
+
+/// Card words in the seat's quotes, unless the own move is already quoted.
+fn quoted(text: &str) -> String {
+    if text.starts_with('«') {
+        text.into()
+    } else {
+        format!("«{text}»")
+    }
+}
+
+/// A choice's words on the card it belongs to; an own move reads as the player's words.
+fn choice_words(choice: &str, card: Option<&CardOnSeat>, ru: bool) -> String {
+    if choice == "own_move"
+        && let Some(own) = card
+            .and_then(|c| c.own_move.as_deref())
+            .filter(|o| !o.is_empty())
+    {
+        return if ru {
+            format!("«{own}»")
+        } else {
+            format!("\"{own}\"")
+        };
+    }
+    // The line ends the sentence itself: "Pay him and cross." reads "advises: Pay him and cross."
+    let words = card
+        .and_then(|c| c.choices.get(choice))
+        .map_or(choice, String::as_str);
+    words.strip_suffix(['.', '!']).unwrap_or(words).into()
+}
+
+/// The d20 a check or an attack kept, and the other one under Advantage or Disadvantage.
+fn d20(roll: &Roll) -> Option<(i64, Option<i64>)> {
+    let die = roll.dice.iter().find(|d| d.dice.ends_with("d20"))?;
+    let kept = i64::from(die.kept);
+    let results: Vec<i64> = die.results.iter().map(|r| i64::from(*r)).collect();
+    let first_kept = results.iter().position(|r| *r == kept);
+    let other = if results.len() > 1 {
+        results
+            .iter()
+            .enumerate()
+            .find(|(i, r)| **r != kept || first_kept != Some(*i))
+            .map(|(_, r)| *r)
+    } else {
+        None
+    };
+    Some((kept, other))
+}
+
+const ABILITIES: [Ability; 6] = [
+    Ability::Strength,
+    Ability::Dexterity,
+    Ability::Constitution,
+    Ability::Intelligence,
+    Ability::Wisdom,
+    Ability::Charisma,
+];
+
+fn id_of<T: serde::Serialize>(value: T) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(id)) => id,
+        _ => String::new(),
+    }
+}
+
+/// The skill and the ability a roll's label names: "a Strength (Athletics) check".
+fn labelled(label: &str) -> (Option<Skill>, Option<Ability>) {
+    // `/\(([^)]+)\)/`: the first `(` with something before its `)`.
+    let inner = label.match_indices('(').find_map(|(open, _)| {
+        let rest = &label[open + 1..];
+        let close = rest.find(')')?;
+        (close > 0).then(|| &rest[..close])
+    });
+    let skill = inner.and_then(|title| {
+        let id = title
+            .split(' ')
+            .map(str::to_lowercase)
+            .collect::<Vec<_>>()
+            .join("_");
+        serde_json::from_value::<Skill>(serde_json::Value::String(id))
+            .ok()
+            .filter(|s| titled(&id_of(*s)) == title)
+    });
+    let ability = ABILITIES
+        .into_iter()
+        .find(|a| label.contains(&titled(&id_of(*a))));
+    (skill, ability)
+}
+
+/// A check, outcome first (design §4): "Bren, Athletics: it worked. The die shows 10, 13 with
+/// the skill." No target number; the seat adds the roll id last.
+fn check_en(roll: &Roll, n: &SeatNames) -> String {
+    let (skill, ability) = labelled(roll.label);
+    let what = skill
+        .map(|s| titled(&id_of(s)))
+        .or_else(|| ability.map(|a| titled(&id_of(a))))
+        .unwrap_or_else(|| roll.label.into());
+    let outcome = if roll.outcome == RollOutcome::Success {
+        "it worked"
+    } else {
+        "it didn't work"
+    };
+    let dice = match d20(roll) {
+        Some((kept, other)) => format!(
+            " The die shows {kept}{}, {} with the {}.",
+            other.map_or_else(String::new, |o| format!(" (of two: {kept} and {o})")),
+            roll.total,
+            if skill.is_some() { "skill" } else { "ability" }
+        ),
+        None => format!(" {} in all.", roll.total),
+    };
+    format!("{}, {what}: {outcome}.{dice}", n.person(roll.roller))
+}
+
+fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
+    if let Some(mine) = ctx
+        .human
+        .filter(|h| !h.is_empty())
+        .and_then(|human| your_line(event, human))
+    {
+        return Some(mine);
+    }
+    let n = ctx.names;
+    let seat = ctx.site == SeatSite::Seat;
+    match &event.kind {
+        // The Narrator's opening says where (design §4); `/log` keeps the line.
+        EventKind::SceneLoaded { .. } => return (!seat).then(|| event_line(event)),
+        // The payer is left unsaid: a dead merchant's purse pays too (ENG-49, rule M4).
+        EventKind::Ledger {
+            to,
+            what: LedgerGoods::Coins { copper },
+            reason: LedgerReason::Wage,
+            ..
+        } => {
+            return Some(format!(
+                "{} is paid {} in wages.",
+                n.person(to),
+                coin_phrase(*copper)
+            ));
+        }
+        // Every card payment reaches the wire as a toll: the seat does not name it (AGT-114).
+        EventKind::Ledger {
+            from,
+            what,
+            reason: LedgerReason::Toll,
+            ..
+        } => {
+            return Some(match what {
+                LedgerGoods::Coins { copper } => {
+                    format!("{} pays {}.", n.person(from), coin_phrase(*copper))
+                }
+                LedgerGoods::Item { .. } => match event.text.strip_suffix(" in toll.") {
+                    Some(head) => format!("{head}."),
+                    None => event.text.clone(),
+                },
+            });
+        }
+        EventKind::Rest {
+            participants,
+            rest: RestKind::Long,
+        } => {
+            let all = everyone(participants, ctx);
+            let who = if all {
+                "The party".to_string()
+            } else {
+                participants
+                    .iter()
+                    .map(|h| n.person(&h.0))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let s = if all || participants.len() > 1 {
+                ""
+            } else {
+                "s"
+            };
+            return Some(format!("{who} rest{s} through the night until morning."));
+        }
+        // The loop's card panel shows the card's words; `/log` keeps this line (AGT-114).
+        EventKind::CardDrawn { .. } => return (!seat).then(|| event_line(event)),
+        EventKind::CardAdvice { actor, choice } => {
+            if let Some(card) = ctx.card {
+                let verb = if card.target == CardTarget::Blades {
+                    "votes"
+                } else {
+                    "advises"
+                };
+                return Some(format!(
+                    "{} {verb}: {}.",
+                    n.person(&actor.0),
+                    choice_words(choice, Some(card), false)
+                ));
+            }
+        }
+        EventKind::CardResolved { choice, .. } => {
+            if let Some(card) = ctx.card {
+                return Some(format!(
+                    "The card is decided: {}.",
+                    choice_words(choice, Some(card), false)
+                ));
+            }
+        }
+        EventKind::TimeLost { minutes } => {
+            return Some(format!("The party loses {}.", duration_en(*minutes)));
+        }
+        EventKind::Roll { roll } => {
+            let roll = Roll::of(roll);
+            if seat && matches!(roll.kind, RollKind::SkillCheck | RollKind::AbilityCheck) {
+                return Some(check_en(&roll, n));
+            }
+        }
+        _ => {}
+    }
+    // `/log` keeps the roll id first, as it read before AGT-98; the seat writes it last.
+    Some(if seat {
+        n.named(&event.text)
+    } else {
+        event_line(event)
+    })
+}
+
+fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
+    let n = ctx.names;
+    let who = |h: &Handle| n.person(&h.0);
+    let you = |h: &Handle| ctx.human == Some(h.0.as_str());
+    let line = match &event.kind {
+        EventKind::SessionStarted { .. } => return None,
+        // The Narrator's opening says where (design §4); `/log` keeps that a scene began.
+        EventKind::SceneLoaded { .. } => {
+            return (ctx.site == SeatSite::Log).then(|| "Новая сцена.".into());
+        }
+        // The Narrator's own lines never reach a seat; a view that sends one shows nothing.
+        EventKind::CheckResolved { .. }
+        | EventKind::FlagSet { .. }
+        | EventKind::HazardTriggered { .. }
+        | EventKind::Spawned { .. }
+        | EventKind::CreaturePlaced { .. }
+        | EventKind::CardsOffered { .. }
+        | EventKind::CardPicked { .. }
+        | EventKind::CardShown { .. }
+        | EventKind::DeedRemembered { .. }
+        | EventKind::OwnMoveSet { .. }
+        | EventKind::NpcNamed { .. } => return None,
+        EventKind::CombatStarted { participants } => {
+            format!("Бой! Порядок ходов: {}.", n.list(participants))
+        }
+        EventKind::Surrendered { handles } => format!("Сдаются: {}.", n.list(handles)),
+        EventKind::TurnedHostile { handles } => format!("Теперь враги: {}.", n.list(handles)),
+        EventKind::Fled { handles } => format!("Бегут с поля боя: {}.", n.list(handles)),
+        EventKind::CombatOver { winner, reason } => match (reason, winner) {
+            (CombatOverReason::Surrender, _) => "Бой окончен: враг сдался.".into(),
+            (CombatOverReason::Fled, _) => "Бой окончен: враг бежал.".into(),
+            (CombatOverReason::SideDown, Some(Side::Party)) => "Бой окончен: отряд победил.".into(),
+            (CombatOverReason::SideDown, Some(Side::Hostile)) => {
+                "Бой окончен: победа за врагом.".into()
+            }
+            _ => "Бой окончен.".into(),
+        },
+        EventKind::Round { number } => format!("Раунд {number}."),
+        EventKind::TurnStart { actor } => {
+            if you(actor) {
+                "Твой ход.".into()
+            } else {
+                format!("Ходит {}.", n.who(&actor.0))
+            }
+        }
+        EventKind::TurnEnd { actor } => {
+            if you(actor) {
+                "Твой ход окончен.".into()
+            } else {
+                format!("{} заканчивает ход.", who(actor))
+            }
+        }
+        EventKind::Action {
+            actor,
+            option_id,
+            name,
+            targets,
+        } => {
+            let at_self = targets.len() == 1 && targets[0] == *actor;
+            let target = if !targets.is_empty() && !at_self {
+                format!(", цель: {}", n.list(targets))
+            } else {
+                String::new()
+            };
+            format!(
+                "{}: {}{target}.",
+                who(actor),
+                lower(&n.option(&option_id.0, name))
+            )
+        }
+        EventKind::ActionDropped {
+            actor,
+            option_id,
+            name,
+            ..
+        } => {
+            format!(
+                "{} идёт, но не успевает: {}.",
+                who(actor),
+                lower(&n.option(&option_id.0, name))
+            )
+        }
+        EventKind::Roll { roll } => roll_ru(&Roll::of(roll), n, ctx.human),
+        EventKind::DamageTaken {
+            target,
+            amount,
+            damage_type,
+            ..
+        } => {
+            format!(
+                "{} получает урон: {amount} ({}).",
+                who(target),
+                damage_ru(*damage_type)
+            )
+        }
+        EventKind::Healed { target, amount, .. } => format!("{}: здоровье +{amount}.", who(target)),
+        EventKind::HitPoints {
+            target,
+            hp,
+            hp_max,
+            temp_hp,
+        } => {
+            let whose = if you(target) {
+                "Твоё здоровье".to_string()
+            } else {
+                format!("{}, здоровье", who(target))
+            };
+            let temp = if *temp_hp > 0 {
+                format!(", и ещё {temp_hp} сверху")
+            } else {
+                String::new()
+            };
+            format!("{whose}: {hp} из {hp_max}{temp}.")
+        }
+        EventKind::ConditionAdded {
+            target, condition, ..
+        } => format!("{} {}.", who(target), condition_lines(*condition).0),
+        EventKind::ConditionRemoved {
+            target, condition, ..
+        } => format!("{} {}.", who(target), condition_lines(*condition).1),
+        EventKind::ConcentrationStarted { actor, spell } => {
+            format!(
+                "{} удерживает заклинание: {}.",
+                who(actor),
+                n.thing(spell, &titled(spell))
+            )
+        }
+        EventKind::ConcentrationEnded {
+            actor,
+            spell,
+            reason,
+        } => format!(
+            "{} больше не удерживает заклинание {}{}.",
+            who(actor),
+            n.thing(spell, &titled(spell)),
+            concentration_ru(*reason)
+        ),
+        EventKind::EffectStarted {
+            target,
+            effect,
+            name,
+            ..
+        } => {
+            format!(
+                "{}: действует {}.",
+                who(target),
+                lower(&n.thing(effect, name))
+            )
+        }
+        EventKind::EffectEnded {
+            target,
+            effect,
+            name,
+        } => {
+            format!(
+                "{}: больше не действует {}.",
+                who(target),
+                lower(&n.thing(effect, name))
+            )
+        }
+        EventKind::ItemUsed {
+            actor,
+            item,
+            target,
+        } => {
+            let thing = n.thing(item, &titled(item));
+            if target == actor {
+                format!("{} выпивает: {thing}.", who(actor))
+            } else {
+                format!("{} даёт {thing}; берёт {}.", who(actor), n.who(&target.0))
+            }
+        }
+        EventKind::Ledger {
+            from,
+            to,
+            what,
+            reason,
+            ..
+        } => ledger_ru(from, to, what, *reason, n, ctx.human),
+        EventKind::TheftNoticed { thief, target } => {
+            format!("{} замечает кражу: это {}.", who(target), n.who(&thief.0))
+        }
+        EventKind::LifeState { target, state } => match state {
+            LifeState::Conscious => format!("{} приходит в себя.", who(target)),
+            LifeState::Unconscious => format!("{} падает без сознания.", who(target)),
+            LifeState::Stable => format!("{}: кровь остановлена, смерть отступила.", who(target)),
+            LifeState::Dead => format!("{} гибнет.", who(target)),
+        },
+        EventKind::Moved { actor, anchor, .. } => match anchor.as_deref().filter(|a| !a.is_empty())
+        {
+            Some(anchor) => format!(
+                "{} теперь здесь: {}.",
+                who(actor),
+                n.anchor(anchor, &anchor.replace('_', " "))
+            ),
+            None => format!("{} перемещается.", who(actor)),
+        },
+        EventKind::Rest { participants, rest } => {
+            let all = if everyone(participants, ctx) {
+                "Отряд".to_string()
+            } else {
+                n.list(participants)
+            };
+            match rest {
+                RestKind::Long => format!("{all}: отдых всю ночь, до утра."),
+                RestKind::Short => format!("{all}: короткий привал."),
+            }
+        }
+        EventKind::Traveled { leg } => {
+            if leg.arrived {
+                let at = match &leg.at {
+                    WorldPosition::At { place } => format!(": {}", n.place(place, None)),
+                    _ => String::new(),
+                };
+                format!("Обоз проходит {} и прибывает{at}.", miles_ru(leg.miles))
+            } else {
+                format!(
+                    "Обоз проходит {}; на сегодня дорога кончена, ночь застанет в пути.",
+                    miles_ru(leg.miles)
+                )
+            }
+        }
+        EventKind::PlaceDiscovered { place, .. } => {
+            format!("Отряд находит новое место: {}.", n.place(place, None))
+        }
+        EventKind::Night { night } => {
+            let rested = if night.rested.is_empty() {
+                " Никто не отдохнул.".to_string()
+            } else {
+                format!(" Отдохнули: {}.", n.list(&night.rested))
+            };
+            let not_rested = if !night.not_rested.is_empty() && !night.rested.is_empty() {
+                format!(" Не отдохнули: {}.", n.list(&night.not_rested))
+            } else {
+                String::new()
+            };
+            let hungry = if night.hungry.is_empty() {
+                String::new()
+            } else {
+                format!(" Голодны: {}.", n.list(&night.hungry))
+            };
+            let lodging = if night.lodging == Lodging::Inn {
+                "на постоялом дворе"
+            } else {
+                "в лагере"
+            };
+            format!("Ночь {lodging}.{rested}{not_rested}{hungry}")
+        }
+        // The loop's card panel shows the card's words; `/log` keeps this line (AGT-114).
+        EventKind::CardDrawn { card_text, .. } => {
+            if ctx.site == SeatSite::Seat {
+                return None;
+            }
+            format!(
+                "На дороге: {}",
+                ctx.card.map_or(card_text.as_str(), |c| c.text.as_str())
+            )
+        }
+        EventKind::CardAdvice { actor, choice } => {
+            let verb = if ctx.card.is_some_and(|c| c.target == CardTarget::Blades) {
+                "голосует"
+            } else {
+                "советует"
+            };
+            format!(
+                "{} {verb}: {}.",
+                who(actor),
+                quoted(&choice_words(choice, ctx.card, true))
+            )
+        }
+        EventKind::CardResolved { choice, .. } => {
+            format!("Решено: {}.", quoted(&choice_words(choice, ctx.card, true)))
+        }
+        EventKind::CardOwnMove {
+            actor,
+            words,
+            skill,
+        } => {
+            format!(
+                "{} предлагает своё: «{words}» ({}).",
+                who(actor),
+                skill_ru(*skill)
+            )
+        }
+        // A fall runs no choice: its line is the table's (AGT-112).
+        EventKind::OwnMoveRan { choice, roll, .. } => {
+            let choice = choice.as_deref()?;
+            let words = choice_words(choice, ctx.card, false);
+            if roll.as_ref().is_some_and(|r| !r.0.is_empty()) {
+                format!("Своё дело ведёт к выбору: {words}.")
+            } else {
+                format!("Предложивший без сознания, и без броска выходит: {words}.")
+            }
+        }
+        EventKind::CargoChanged { good, change } => {
+            if *change >= 0 {
+                format!("Обоз получает: {}, {change}.", n.good(good))
+            } else {
+                format!("Обоз теряет: {}, {}.", n.good(good), -i64::from(*change))
+            }
+        }
+        EventKind::XpAwarded {
+            actor,
+            xp,
+            total,
+            can_level_up,
+        } => {
+            if you(actor) {
+                let enough = if *can_level_up {
+                    ": хватает на следующий уровень"
+                } else {
+                    ""
+                };
+                format!("Ты получаешь {xp} опыта, всего {total}{enough}.")
+            } else {
+                format!("{} получает {xp} опыта.", who(actor))
+            }
+        }
+        EventKind::LeveledUp { actor, level } => {
+            format!("{} достигает {level}-го уровня.", who(actor))
+        }
+        EventKind::TimeLost { minutes } => format!("Отряд теряет {}.", duration_ru(*minutes, true)),
+        EventKind::TimePassed { minutes, clock } => format!(
+            "Проходит {}. День {}, {}.",
+            duration_ru(*minutes, false),
+            clock.day,
+            watch_ru(clock.watch)
+        ),
+        EventKind::TripToStart { from, days } => {
+            if *days == 0 {
+                format!(
+                    "Новый подряд начинается там, где кончился прошлый: {}.",
+                    n.place(from, None)
+                )
+            } else {
+                format!(
+                    "Отряд идёт {} от места «{}» к началу нового подряда.",
+                    plural(i64::from(*days), "день", "дня", "дней"),
+                    n.place(from, None)
+                )
+            }
+        }
+        EventKind::ScoutAhead { actor } => {
+            format!("{} идёт впереди обоза разведчиком.", who(actor))
+        }
+        EventKind::ScoutLooked { actor, saw, .. } => {
+            if *saw {
+                format!("{} замечает, что ждёт впереди.", who(actor))
+            } else {
+                format!("{} смотрит вперёд, но ничего не замечает.", who(actor))
+            }
+        }
+        // A dead merchant pays nobody (ENG-49, rule M4).
+        EventKind::EscortSettled { destination, purse } => {
+            let place = n.place(destination, None);
+            match purse {
+                ArrivalPurse::Carried => {
+                    format!(
+                        "Обоз прибыл: {place}. Наёмникам отсчитали плату из кошеля, который отряд довёз."
+                    )
+                }
+                ArrivalPurse::Shared => {
+                    format!(
+                        "Обоз прибыл: {place}. Кошель торговца отряд уже поделил; платить больше нечем."
+                    )
+                }
+                ArrivalPurse::Owner => {
+                    format!("Обоз прибыл: {place}. Наёмникам заплачено, что положено.")
+                }
+            }
+        }
+    };
+    Some(line)
+}
+
+fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {
+    let who = n.person(roll.roller);
+    let die = d20(roll).map(|(kept, other)| {
+        format!(
+            "На кости {kept}{}",
+            other.map_or_else(String::new, |o| format!(" (из двух: {kept} и {o})"))
+        )
+    });
+    let total = roll.total;
+    let worked = if roll.outcome == RollOutcome::Success {
+        "вышло"
+    } else {
+        "не вышло"
+    };
+    let all = |with: &str| match &die {
+        Some(die) => format!("{die}, {with} {total}."),
+        None => format!("Всего {total}."),
+    };
+    match roll.kind {
+        RollKind::SkillCheck | RollKind::AbilityCheck => {
+            let (skill, ability) = labelled(roll.label);
+            let what = match (skill, ability) {
+                (Some(skill), _) => skill_ru(skill).to_string(),
+                (None, Some(ability)) => format!("проверка: {}", ability_ru(ability)),
+                (None, None) => "проверка".into(),
+            };
+            format!(
+                "{who}, {what}: {worked}. {}",
+                all(if skill.is_some() {
+                    "с навыком"
+                } else {
+                    "всего"
+                })
+            )
+        }
+        RollKind::SavingThrow => {
+            let (_, ability) = labelled(roll.label);
+            let tries = ability.map_or_else(
+                || "пытается устоять".into(),
+                |a| format!("пытается устоять ({})", ability_ru(a)),
+            );
+            format!("{who} {tries}: {worked}. {}", all("всего"))
+        }
+        RollKind::Attack => {
+            let target = roll
+                .target
+                .filter(|t| !t.is_empty())
+                .map_or_else(String::new, |t| format!(" ({})", n.who(t)));
+            let outcome = match roll.outcome {
+                RollOutcome::CriticalHit => "точное попадание!",
+                RollOutcome::Hit => "попал",
+                _ => "мимо",
+            };
+            format!("{who} бьёт{target}: {outcome}. {}", all("всего"))
+        }
+        RollKind::Initiative => format!("{who}, порядок в бою: {total}."),
+        RollKind::Damage => format!("{who}, урон: {total}."),
+        RollKind::Healing => format!("{who}, лечение: {total}."),
+        RollKind::DeathSave => {
+            let fights = if human == Some(roll.roller) {
+                "Ты борешься".to_string()
+            } else {
+                format!("{who} борется")
+            };
+            let holds = if roll.outcome == RollOutcome::Success {
+                "держится"
+            } else {
+                "слабеет"
+            };
+            format!(
+                "{fights} со смертью: {holds}. {}.",
+                die.unwrap_or_else(|| format!("Всего {total}"))
+            )
+        }
+        RollKind::Table => format!("{who}, жребий: {total}."),
+    }
+}
+
+fn ledger_ru(
+    from: &str,
+    to: &str,
+    what: &LedgerGoods,
+    reason: LedgerReason,
+    n: &SeatNames,
+    human: Option<&str>,
+) -> String {
+    let goods = match what {
+        LedgerGoods::Coins { copper } => coins_ru(*copper),
+        LedgerGoods::Item { item, quantity } => {
+            let more = if *quantity > 1 {
+                format!(", {quantity}")
+            } else {
+                String::new()
+            };
+            format!("{}{more}", n.thing(item, &titled(item)))
+        }
+    };
+    let payer = n.person(from);
+    let taker = n.person(to);
+    // A holder that is no one: a wagon, a market, the world.
+    let thing = |id: &str| id.contains(':') || id == "world";
+    use LedgerReason as R;
+    if Some(to) == human {
+        return match reason {
+            R::Wage => format!("Тебе платят жалованье: {goods}."),
+            R::Loot | R::Theft => format!("Ты забираешь: {goods}."),
+            R::Reward => format!("Тебе дают награду: {goods}."),
+            _ if thing(from) => format!("Ты получаешь: {goods}."),
+            _ => format!("{payer} даёт тебе: {goods}."),
+        };
+    }
+    if Some(from) == human {
+        return match reason {
+            R::Inn => format!("Ты платишь за постой: {goods}."),
+            R::Toll => format!("Ты платишь: {goods}."),
+            R::Loot | R::Theft if thing(to) => format!("Ты теряешь: {goods}."),
+            R::Loot | R::Theft => format!("{taker} забирает твоё: {goods}."),
+            _ if thing(to) => format!("Ты платишь: {goods}."),
+            _ => format!("Ты отдаёшь: {goods}; берёт {}.", n.who(to)),
+        };
+    }
+    match reason {
+        R::Wage => format!("{taker} получает жалованье: {goods}."),
+        R::Toll => format!("{payer} платит: {goods}."),
+        R::Inn => format!("{payer} платит за постой: {goods}."),
+        R::Loot => format!("{taker} забирает добычу: {goods}."),
+        R::Theft => format!(
+            "{taker} тайком забирает: {goods}. Обокраден: {}.",
+            n.who(from)
+        ),
+        R::Reward => format!("{taker} получает награду: {goods}."),
+        R::Trade => format!("{payer} отдаёт: {goods}; берёт {}.", n.who(to)),
+    }
+}
+
+fn counted(parts: &[(u32, &str, &str)]) -> Vec<String> {
+    parts
+        .iter()
+        .filter(|(count, ..)| *count > 0)
+        .map(|(count, one, many)| plural(i64::from(*count), one, many, many))
+        .collect()
+}
+
+/// Coins in Russian: «2 золотых, 5 серебряных».
+pub fn coins_ru(copper: u32) -> String {
+    let parts = counted(&[
+        (copper / 100, "золотой", "золотых"),
+        (copper % 100 / 10, "серебряный", "серебряных"),
+        (copper % 10, "медный", "медных"),
+    ]);
+    if parts.is_empty() {
+        "ничего".into()
+    } else {
+        parts.join(", ")
+    }
+}
+
+/// A purse's own coins in Russian, platinum and electrum kept as they are (B4): «1 платиновый,
+/// 3 золотых».
+pub fn purse_ru(pp: u32, gp: u32, ep: u32, sp: u32, cp: u32) -> String {
+    counted(&[
+        (pp, "платиновый", "платиновых"),
+        (gp, "золотой", "золотых"),
+        (ep, "электрумовый", "электрумовых"),
+        (sp, "серебряный", "серебряных"),
+        (cp, "медный", "медных"),
+    ])
+    .join(", ")
+}
+
+fn miles_ru(count: u32) -> String {
+    plural(i64::from(count), "милю", "мили", "миль")
+}
+
+const NUMBERS_EN: [&str; 13] = [
+    "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+    "twelve",
+];
+
+/// Time in English words (decision 0038's number words): "twenty minutes", "four hours", "an
+/// hour and a half".
+fn duration_en(minutes: u32) -> String {
+    if minutes < 60 {
+        if minutes == 30 {
+            return "half an hour".into();
+        }
+        const TENS: [&str; 6] = ["", "ten", "twenty", "thirty", "forty", "fifty"];
+        if minutes > 0 && minutes.is_multiple_of(10) {
+            return format!("{} minutes", TENS[(minutes / 10) as usize]);
+        }
+        return format!("{minutes} minute{}", if minutes == 1 { "" } else { "s" });
+    }
+    let (hours, rest) = (minutes / 60, minutes % 60);
+    let h = if hours == 1 {
+        "an hour".to_string()
+    } else {
+        format!(
+            "{} hours",
+            NUMBERS_EN
+                .get(hours as usize)
+                .map_or_else(|| hours.to_string(), |w| (*w).into())
+        )
+    };
+    match rest {
+        0 => h,
+        30 if hours == 1 => "an hour and a half".into(),
+        30 => format!("{h} and a half"),
+        _ => format!("{h} and {}", duration_en(rest)),
+    }
+}
+
+const HOURS_RU: [&str; 13] = [
+    "",
+    "час",
+    "два часа",
+    "три часа",
+    "четыре часа",
+    "пять часов",
+    "шесть часов",
+    "семь часов",
+    "восемь часов",
+    "девять часов",
+    "десять часов",
+    "одиннадцать часов",
+    "двенадцать часов",
+];
+
+/// Time in Russian words: «двадцать минут», «четыре часа», «полтора часа»; `accusative` for
+/// «теряет минуту».
+fn duration_ru(minutes: u32, accusative: bool) -> String {
+    if minutes < 60 {
+        let words = match minutes {
+            10 => "десять минут",
+            15 => "четверть часа",
+            20 => "двадцать минут",
+            30 => "полчаса",
+            40 => "сорок минут",
+            45 => "три четверти часа",
+            50 => "пятьдесят минут",
+            _ => {
+                let said = plural(i64::from(minutes), "минута", "минуты", "минут");
+                return match said.strip_suffix("минута") {
+                    Some(head) if accusative => format!("{head}минуту"),
+                    _ => said,
+                };
+            }
+        };
+        return words.into();
+    }
+    let (hours, rest) = (minutes / 60, minutes % 60);
+    if hours == 1 && rest == 30 {
+        return "полтора часа".into();
+    }
+    let h = HOURS_RU.get(hours as usize).map_or_else(
+        || plural(i64::from(hours), "час", "часа", "часов"),
+        |w| (*w).into(),
+    );
+    match rest {
+        0 => h,
+        30 => format!("{h} с половиной"),
+        _ => format!("{h} и {}", duration_ru(rest, accusative)),
+    }
+}
+
+/// Each watch of the day, as the seat says it (TS `WATCH_RU`).
+pub fn watch_ru(watch: Watch) -> &'static str {
+    match watch {
+        Watch::SmallHours => "глухая ночь",
+        Watch::Dawn => "рассвет",
+        Watch::Morning => "утро",
+        Watch::Afternoon => "день",
+        Watch::Evening => "вечер",
+        Watch::Night => "ночь",
+    }
+}
+
+/// Each ability in Russian (TS `ABILITY_RU`).
+pub fn ability_ru(ability: Ability) -> &'static str {
+    match ability {
+        Ability::Strength => "Сила",
+        Ability::Dexterity => "Ловкость",
+        Ability::Constitution => "Выносливость",
+        Ability::Intelligence => "Интеллект",
+        Ability::Wisdom => "Мудрость",
+        Ability::Charisma => "Обаяние",
+    }
+}
+
+fn damage_ru(damage: DamageType) -> &'static str {
+    match damage {
+        DamageType::Acid => "кислота",
+        DamageType::Bludgeoning => "дробящий удар",
+        DamageType::Cold => "холод",
+        DamageType::Fire => "огонь",
+        DamageType::Force => "чистая сила",
+        DamageType::Lightning => "молния",
+        DamageType::Necrotic => "тьма",
+        DamageType::Piercing => "колющий удар",
+        DamageType::Poison => "яд",
+        DamageType::Psychic => "удар по разуму",
+        DamageType::Radiant => "свет",
+        DamageType::Slashing => "рубящий удар",
+        DamageType::Thunder => "гром",
+    }
+}
+
+/// Each condition's line when it starts and ends; its name is [`crate::words::condition_ru`].
+fn condition_lines(condition: Condition) -> (&'static str, &'static str) {
+    match condition {
+        Condition::Blinded => ("ничего не видит", "снова видит"),
+        Condition::Charmed => ("под чарами", "больше не под чарами"),
+        Condition::Deafened => ("ничего не слышит", "снова слышит"),
+        Condition::Frightened => ("в страхе", "больше не в страхе"),
+        Condition::Grappled => ("в захвате", "вырывается из захвата"),
+        Condition::Incapacitated => ("не может действовать", "снова может действовать"),
+        Condition::Invisible => ("исчезает из виду", "снова на виду"),
+        Condition::Paralyzed => ("не может пошевелиться", "снова может двигаться"),
+        Condition::Petrified => ("обращается в камень", "снова из плоти"),
+        Condition::Poisoned => ("страдает от яда", "больше не страдает от яда"),
+        Condition::Prone => ("падает на землю", "поднимается на ноги"),
+        Condition::Restrained => ("в путах", "освобождается от пут"),
+        Condition::Stunned => ("в оглушении, не может действовать", "приходит в себя"),
+        Condition::Unconscious => ("без сознания", "приходит в себя"),
+    }
+}
+
+fn concentration_ru(reason: ConcentrationEndReason) -> &'static str {
+    match reason {
+        ConcentrationEndReason::Replaced => ": берётся за другое",
+        ConcentrationEndReason::FailedSave => ": сбит удар",
+        ConcentrationEndReason::Incapacitated => ": без сил",
+        ConcentrationEndReason::Expired => ": время вышло",
+        ConcentrationEndReason::Ended => "",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_handle_splits_as_the_ts_patterns_split_it() {
+        assert_eq!(kind_of("draft_horse_1_2"), "draft_horse");
+        assert_eq!(kind_of("goblin"), "goblin");
+        assert_eq!(kind_of("a__1"), "a_");
+        assert_eq!(kind_of("_5"), "");
+        assert_eq!(stem_of("draft_horse_1_2"), ("draft_horse_1", Some("2")));
+        assert_eq!(stem_of("wolf"), ("wolf", None));
+        assert_eq!(stem_of("_5"), ("", Some("5")));
+    }
+
+    #[test]
+    fn the_dictionary_reads() {
+        assert!(!ru_dictionary().creatures.is_empty());
+    }
+
+    #[test]
+    fn durations_are_said_in_words() {
+        assert_eq!(duration_en(90), "an hour and a half");
+        assert_eq!(duration_en(130), "two hours and ten minutes");
+        assert_eq!(duration_ru(21, true), "21 минуту");
+        assert_eq!(duration_ru(90, false), "полтора часа");
+        assert_eq!(duration_ru(800, false), "13 часов и двадцать минут");
+    }
+}
