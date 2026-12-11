@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use nat20_api_contract::{Request, Response};
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::engine::EngineLog;
 use crate::state::StopKind;
@@ -64,9 +64,10 @@ pub struct RunRecord {
 /// What ran.
 #[derive(Debug, Clone, Serialize)]
 pub struct Build {
-    /// The table's commit.
+    /// The commit the table was built from.
     pub table_commit: String,
-    /// Whether tracked files had changes: such a run isn't eligible for acceptance.
+    /// Whether the build's Rust code had changes, or the pack's checkout has changes or another
+    /// commit: such a run isn't eligible for acceptance.
     pub dirty: bool,
     /// The engine's core revision.
     pub engine_rev: String,
@@ -134,12 +135,18 @@ pub fn checkout(repo: &Path) -> (String, bool) {
     (commit, dirty)
 }
 
-/// What ran, for `run.json`.
+/// The commit this binary was built from (`build.rs`).
+pub const BUILD_COMMIT: &str = env!("NAT20_TABLE_BUILD_COMMIT");
+
+/// What ran, for `run.json`: the commit the table was built from. The run is dirty when the
+/// build's Rust code had changes, or the checkout the pack is read from has changes or sits on
+/// another commit (a binary built at A playing a checkout pulled to B).
 pub fn build(repo: &Path) -> Build {
-    let (table_commit, dirty) = checkout(repo);
+    let (content_commit, content_dirty) = checkout(repo);
+    let built_dirty = env!("NAT20_TABLE_BUILD_DIRTY") == "true";
     Build {
-        table_commit,
-        dirty,
+        table_commit: BUILD_COMMIT.into(),
+        dirty: built_dirty || content_dirty || content_commit != BUILD_COMMIT,
         engine_rev: nat20_api_server::adapter::engine_rev().into(),
         contract: nat20_api_contract::CONTRACT_VERSION.into(),
         schema_sha256: nat20_api_server::server::SCHEMA_SHA256.trim().into(),
@@ -177,11 +184,21 @@ impl EngineLogFile {
             if this.failed().is_some() {
                 return;
             }
-            let line = json!({"request": request, "response": response}).to_string();
-            let written = writeln!(
-                this.file.lock().unwrap_or_else(PoisonError::into_inner),
-                "{line}"
-            );
+            #[derive(Serialize)]
+            struct Line<'a> {
+                request: &'a Request,
+                response: &'a Response,
+            }
+            // A line that won't serialize breaks the log as a failed write does, never the run.
+            let written = serde_json::to_string(&Line { request, response })
+                .map_err(|e| e.to_string())
+                .and_then(|line| {
+                    writeln!(
+                        this.file.lock().unwrap_or_else(PoisonError::into_inner),
+                        "{line}"
+                    )
+                    .map_err(|e| e.to_string())
+                });
             if let Err(e) = written {
                 this.failed
                     .lock()
