@@ -37,23 +37,37 @@ type RequiredKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? never : K
  */
 type Fits<H, G, Seen extends unknown[] = []> = [H] extends [never]
   ? true
-  : H extends readonly (infer E)[]
-    ? NonNullable<G> extends readonly (infer F)[]
-      ? Fits<E, F, Seen>
-      : ["array where the contract has", G]
+  : H extends readonly unknown[]
+    ? FitsArray<H, Extract<G, readonly unknown[]>, Seen>
     : H extends object
       ? Has<Seen, H> extends true
         ? true
         : FitsObject<H, Peer<H, NonNullable<G>>, [...Seen, H]>
-      : [H] extends [NonNullable<G>]
+      : [H] extends [G]
         ? true
         : ["value", H, "not in", G];
+
+/** A fixed-length tuple in the contract (`[number, number]`) takes only a tuple of that length, position by position; a list takes any array of its elements. */
+type FitsArray<H extends readonly unknown[], G, Seen extends unknown[]> = [G] extends [never]
+  ? ["array where the contract has none"]
+  : G extends readonly unknown[]
+    ? number extends G["length"]
+      ? Fits<H[number], G[number], Seen>
+      : number extends H["length"]
+        ? ["a list where the contract has a tuple of", G["length"]]
+        : Same<H["length"], G["length"]> extends true
+          ? AllTrue<{ [I in keyof H & `${number}`]: I extends keyof G ? Fits<H[I], G[I], Seen> : never }>
+          : ["a tuple of", H["length"], "where the contract has", G["length"]]
+    : never;
+
+/** `T[K]` as it is sent: an optional key's `undefined` is a key left out, not a value; a required key's `undefined` and `null` stay values. */
+type Sent<T, K extends keyof T> = K extends RequiredKeys<T> ? T[K] : Exclude<T[K], undefined>;
 
 type FitsObject<H, G, Seen extends unknown[]> = [G] extends [never]
   ? ["no contract variant for", H]
   : [Exclude<keyof H, keyof G>] extends [never]
     ? [Exclude<RequiredKeys<G>, RequiredKeys<H>>] extends [never]
-      ? AllTrue<{ [K in keyof H]-?: K extends keyof G ? Fits<NonNullable<H[K]>, G[K], Seen> : never }>
+      ? AllTrue<{ [K in keyof H]-?: K extends keyof G ? Fits<Sent<H, K>, G[K], Seen> : never }>
       : ["keys the contract requires and the table may leave out", Exclude<RequiredKeys<G>, RequiredKeys<H>>]
     : ["keys the contract lacks", Exclude<keyof H, keyof G>];
 
@@ -82,3 +96,15 @@ export const host: [Ok<Fits<Host, Contract.HostMessage>>, Covers<Host, Contract.
 export const page: [Ok<Fits<PageMessage, Contract.PageMessage>>, Covers<PageMessage, Contract.PageMessage, "type">] = [true, true];
 export const device: [Ok<Fits<DeviceMessage, Contract.DeviceMessage>>, Covers<DeviceMessage, Contract.DeviceMessage, "type">] = [true, true];
 export const table: [Ok<Fits<TableMessage, Contract.TableMessage>>, Covers<TableMessage, Contract.TableMessage, "type">] = [true, true];
+
+// The guard itself, held by cases that must fail: a list or a longer tuple for the contract's pair,
+// and a `null` or `undefined` value in a key the contract requires as a string.
+type Fails<T> = [T] extends [true] ? false : true;
+export const guarded: [
+  Fails<Fits<number[], [number, number]>>,
+  Fails<Fits<[number, number, number], [number, number]>>,
+  Fails<Fits<{ text: string | null }, { text: string }>>,
+  Fails<Fits<{ text: string | undefined }, { text: string }>>,
+  Fits<[number, number], [number, number]>,
+  Fits<{ text?: string }, { text?: string | null }>,
+] = [true, true, true, true, true, true];

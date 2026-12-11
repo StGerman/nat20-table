@@ -151,6 +151,13 @@ async fn the_seat_fetches_only_what_it_was_shown_and_only_with_its_token() {
         .await
         .unwrap();
     assert_eq!(in_url.status(), StatusCode::BAD_REQUEST);
+    // In the path too, with no header at all: refused before anything is looked up or logged.
+    let in_path = client()
+        .get(art(&format!("portraits/{token}.jpg")))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(in_path.status(), StatusCode::BAD_REQUEST);
 
     running.stop.cancel();
     running.done.await.unwrap().unwrap();
