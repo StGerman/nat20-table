@@ -16,6 +16,7 @@
 //!   the keys, [`http`] makes the HTTPS client (CON-51).
 //! - [`tracing`]: each agent turn as a Langfuse trace over OTLP; [`usage`]: each turn's record in
 //!   `usage.jsonl` and its API-equivalent price (CON-51).
+//! - [`words`]: the seat's own words in the run's language (CON-53).
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
 //! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
@@ -38,3 +39,4 @@ pub mod token;
 pub mod tracing;
 pub mod usage;
 pub mod wire;
+pub mod words;

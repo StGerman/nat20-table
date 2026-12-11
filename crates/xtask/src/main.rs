@@ -13,12 +13,14 @@
 //!
 //! `cargo run -p xtask -- prompts pull|push` syncs `game/prompts/` with Langfuse ([`prompts`],
 //! CON-51); `cargo run -p xtask -- trace send` sends turns as the Rust table's tracer does
-//! ([`trace`], for the parity test).
+//! ([`trace`], for the parity test); `cargo run -p xtask -- words` writes the seat's words
+//! ([`words`], for the parity test).
 
 mod pack;
 mod prompts;
 mod swift;
 mod trace;
+mod words;
 
 use std::path::{Path, PathBuf};
 
@@ -57,9 +59,10 @@ fn main() {
         ["pack", rest @ ..] => pack::run(&root(), rest),
         ["prompts", rest @ ..] => prompts::run(rest),
         ["trace", rest @ ..] => trace::run(rest),
+        ["words"] => words::run(),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send"
+                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send | words"
             );
             std::process::exit(2);
         }

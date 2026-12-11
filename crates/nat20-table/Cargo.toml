@@ -13,6 +13,8 @@ form_urlencoded = "1.2.3"
 futures-util = { workspace = true }
 getrandom = { workspace = true }
 indexmap = { version = "2.14.2", features = ["serde"] }
+# The seat says a limit's reset time in this computer's time zone, as the TS table's `toLocaleTimeString` does.
+jiff = "1.1.1"
 nat20-api-contract = { workspace = true }
 nat20-api-server = { workspace = true }
 nat20-seat-contract = { workspace = true }
