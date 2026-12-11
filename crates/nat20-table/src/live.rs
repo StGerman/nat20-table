@@ -66,17 +66,19 @@ impl Default for LiveOptions {
 }
 
 impl LiveOptions {
-    /// The efforts of TS's run profile for this seat: a phone at the table plays on `phone.json`
-    /// (Narrator medium, players low, the defaults); an all-AI table plays on `unattended.json`
-    /// (Narrator low, players medium; decision 0046), the profile every TS all-AI Mill run used.
+    /// The efforts of TS's run profile for this seat, on the default models: a phone at the table
+    /// plays on `phone.json` (Narrator medium, players low, the defaults); an all-AI table on
+    /// `unattended.json` (Narrator low, decision 0046; players medium, decision 0047). TS's
+    /// all-AI runs played on `unattended` or `cheap` (players high); the live table has no
+    /// profile flag, so an all-AI table takes `unattended`'s.
     pub fn for_seat(phone: bool) -> Self {
         let options = LiveOptions::default();
         if phone {
             return options;
         }
         LiveOptions {
-            dm: (MODEL.into(), "low".into()),
-            players: (MODEL.into(), "medium".into()),
+            dm: (options.dm.0.clone(), "low".into()),
+            players: (options.players.0.clone(), "medium".into()),
             ..options
         }
     }
@@ -496,7 +498,7 @@ mod tests {
             max_steps: 3,
             time_limit: Duration::ZERO,
             seed: Some(1),
-            ..LiveOptions::default()
+            ..LiveOptions::for_seat(false)
         };
         let report = tokio::time::timeout(
             Duration::from_secs(120),
@@ -529,6 +531,18 @@ mod tests {
             "the Narrator's prompt closes with the pack"
         );
         assert!(bodies.iter().all(|b| b["model"] == MODEL));
+        let effort = |b: &Value| b["reasoning"]["effort"].as_str().map(str::to_owned);
+        let (narrator, players): (Vec<_>, Vec<_>) = bodies.iter().partition(|b| {
+            b["instructions"]
+                .as_str()
+                .is_some_and(|i| i.ends_with(pack_text.as_str()))
+        });
+        assert!(narrator.iter().all(|b| effort(b).as_deref() == Some("low")));
+        assert!(
+            players
+                .iter()
+                .all(|b| effort(b).as_deref() == Some("medium"))
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -557,7 +571,7 @@ mod tests {
             max_steps: 3,
             time_limit: Duration::ZERO,
             seed: Some(1),
-            ..LiveOptions::default()
+            ..LiveOptions::for_seat(false)
         };
         let report = tokio::time::timeout(
             Duration::from_secs(120),
