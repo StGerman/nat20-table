@@ -264,6 +264,15 @@ pub async fn play(
         .map_err(|e| e.to_string())?;
     let started_at = crate::transcript::now_iso();
     let engine_log = EngineLogFile::create(run_dir)?;
+    // Both tapes exist from the start, empty until their first line: a folder without one is
+    // incomplete, and the audit refuses it rather than read nothing as nothing said.
+    for tape in ["transcript.jsonl", "inputs.jsonl"] {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(run_dir.join(tape))
+            .map_err(|e| format!("could not write {tape}: {e}"))?;
+    }
     let engine = Arc::new(
         GameEngine::start_at_site(
             "table",
@@ -449,14 +458,6 @@ pub async fn play(
             record.stop = Some(StopKind::Crash);
         }
     }
-    // A broken engine log, or a transcript writer that failed, crashes the run once it ends: Dina's
-    // digest can't replay it, and TS stops at the first failed log write.
-    let failed = engine_log.failed();
-    for broke in failed.iter().chain(written.as_ref().err()) {
-        let ended = record.ended.take().unwrap_or_default();
-        record.ended = Some(format!("{ended}; {broke}"));
-        record.stop = Some(StopKind::Crash);
-    }
     // The report first, then run.json whatever came of it: a write that fails loses nothing the
     // run played, and run.json always says how it ended.
     let reported = match &report {
@@ -468,6 +469,19 @@ pub async fn play(
             }),
         Err(_) => Ok(()),
     };
+    // A broken engine log, a transcript writer that failed, or a report that could not be
+    // written crashes the run once it ends: Dina's digest can't replay it, TS stops at the first
+    // failed log write, and a reader of run.json must not count it as played through.
+    let failed = engine_log.failed();
+    for broke in failed
+        .iter()
+        .chain(written.as_ref().err())
+        .chain(reported.as_ref().err())
+    {
+        let ended = record.ended.take().unwrap_or_default();
+        record.ended = Some(format!("{ended}; {broke}"));
+        record.stop = Some(StopKind::Crash);
+    }
     let recorded = record.write(run_dir);
     let report = report?;
     written?;
@@ -675,6 +689,51 @@ mod tests {
             "the Narrator's prompt closes with the pack"
         );
         assert!(bodies.iter().all(|b| b["model"] == MODEL));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A report that can't be written fails the run, and its run.json says it crashed, so no
+    /// reader counts it as played through.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_report_that_cannot_be_written_ends_the_run_as_a_crash() {
+        let dir =
+            std::env::temp_dir().join(format!("nat20-live-unreported-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("report.json")).expect("the blocker");
+        let item = json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "The green is quiet."}]});
+        let fake = Arc::new(FakeTransport::new(move |_, _| ScriptedAnswer {
+            events: vec![CallItem::Data(
+                json!({"type": "response.completed", "response": {"output": [item.clone()]}})
+                    .to_string(),
+            )],
+            end: None,
+        }));
+        let cast = cast(&repo(), "the_silent_mill", false).expect("the cast");
+        let options = LiveOptions {
+            max_steps: 3,
+            time_limit: Duration::ZERO,
+            seed: Some(1),
+            ..LiveOptions::default()
+        };
+        let played = tokio::time::timeout(
+            Duration::from_secs(120),
+            play(cast, options, &dir, fake, None, CancellationToken::new()),
+        )
+        .await
+        .expect("the run ends");
+        let failed = played.expect_err("the run fails");
+        assert!(failed.contains("could not write the report"), "{failed}");
+        let record: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("run.json")).expect("run.json"))
+                .expect("run.json is JSON");
+        assert_eq!(record["stop"], "crash");
+        assert!(
+            record["ended"]
+                .as_str()
+                .is_some_and(|e| e.contains("could not write the report")),
+            "{}",
+            record["ended"]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
