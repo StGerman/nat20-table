@@ -105,7 +105,7 @@ struct Table {
     /// Whether the phone makes the model calls, so the link carries the relay's token.
     calls: bool,
     stop: CancellationToken,
-    game: JoinHandle<()>,
+    game: tokio::task::AbortHandle,
 }
 
 /// The registry and what every route needs.
@@ -116,7 +116,15 @@ struct Shared {
     tables: Mutex<Registry>,
     connections: AtomicU64,
     etags: Etags,
+    /// The one transport every all-AI table calls with, so the tables share its token refresh.
+    direct: Option<SharedTransport>,
+    /// Every game's task, a stopped table's too: the server waits for them as it stops, so each
+    /// live game writes its run folder.
+    games: Mutex<Vec<JoinHandle<()>>>,
 }
+
+/// How long a stopping server waits for its games to write their run folders.
+const GAMES_GRACE: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 struct Registry {
@@ -141,6 +149,12 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
     let listener = TcpListener::bind((config.bind, config.port)).await?;
     let addr = listener.local_addr()?;
     let stop = CancellationToken::new();
+    let direct = match &config.token_file {
+        Some(file) => {
+            Some(Arc::new(DirectTransport::new(file).map_err(io::Error::other)?) as SharedTransport)
+        }
+        None => None,
+    };
     let shared = Arc::new(Shared {
         config,
         port: addr.port(),
@@ -148,7 +162,10 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
         tables: Mutex::new(Registry::default()),
         connections: AtomicU64::new(0),
         etags: Etags::default(),
+        direct,
+        games: Mutex::new(Vec::new()),
     });
+    let waiting = shared.clone();
     let app = Router::new()
         .route("/table/{id}/seat", get(seat_socket))
         .route("/table/{id}/relay", get(relay_socket))
@@ -165,7 +182,13 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
             app.into_make_service_with_connect_info::<SocketAddr>(),
         )
         .with_graceful_shutdown(shutdown.cancelled_owned())
-        .await
+        .await?;
+        // Every table's token is a child of the server's, so each game is ending now.
+        let games = std::mem::take(&mut *waiting.games.lock().expect("games lock"));
+        for game in games {
+            let _ = tokio::time::timeout(GAMES_GRACE, game).await;
+        }
+        Ok(())
     });
     Ok(Running { addr, stop, done })
 }
@@ -609,10 +632,13 @@ async fn new_table(
             phone: game.phone,
             calls: game.calls,
             stop,
-            game: game.task,
+            game: game.task.abort_handle(),
         };
         let out = (info(&table), opened(&shared, &table));
         registry.tables.insert(n, table);
+        let mut games = shared.games.lock().expect("games lock");
+        games.retain(|g| !g.is_finished());
+        games.push(game.task);
         out
     };
     Ok((
@@ -698,12 +724,12 @@ fn live_game(
     let transport: SharedTransport = if phone {
         Arc::new(RelayTransport::new(relay.clone()))
     } else {
-        let file = shared.config.token_file.as_ref().ok_or_else(|| {
-            bad("An all-AI table makes its model calls with this server's ChatGPT sign-in: start `nat20 serve` with NAT20_CHATGPT_TOKEN_FILE set, or sit at the table with a phone.".into())
-        })?;
+        let (Some(file), Some(direct)) = (&shared.config.token_file, &shared.direct) else {
+            return Err(bad("An all-AI table makes its model calls with this server's ChatGPT sign-in: start `nat20 serve` with NAT20_CHATGPT_TOKEN_FILE set, or sit at the table with a phone.".into()));
+        };
         // Read now, so a bad sign-in is refused before anything starts; the file is never quoted.
         read_token_file(file).map_err(|why| bad(format!("NAT20_CHATGPT_TOKEN_FILE: {why}")))?;
-        Arc::new(DirectTransport::new(file).map_err(bad)?)
+        direct.clone()
     };
     let run = format!("{adventure}-{}", run_time());
     let run_dir = shared.config.runs.join(&run);

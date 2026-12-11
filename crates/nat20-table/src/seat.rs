@@ -110,6 +110,7 @@ enum SeatMsg {
     },
     Status(oneshot::Sender<SeatStatus>),
     WhenSeated(oneshot::Sender<()>),
+    StopAsking(Option<String>),
 }
 
 /// The handle to a table's seat actor: the `Seat` a game shows to and asks, and the door the
@@ -162,6 +163,12 @@ impl SeatHandle {
         let (reply, answer) = oneshot::channel();
         self.send(SeatMsg::Ask { prompt, reply }).await;
         Asked(answer)
+    }
+
+    /// The table stops asking (TS `stopAsking`): the open ask and every later one answer `quit`,
+    /// and the window is told why, if a reason is given.
+    pub async fn stop_asking(&self, why: Option<String>) {
+        self.send(SeatMsg::StopAsking(why)).await;
     }
 
     /// Who the table waits on, or nothing named.
@@ -352,6 +359,16 @@ impl Seat {
                 self.emit(HostMessage::Ask { id, prompt });
             }
             SeatMsg::Busy(on) => self.emit(HostMessage::Busy { on }),
+            SeatMsg::StopAsking(why) => {
+                self.quitting = true;
+                if let Some(open) = self.open.take() {
+                    self.log.closed();
+                    let _ = open.reply.send(quit());
+                }
+                if why.is_some() {
+                    self.emit(HostMessage::Busy { on: why });
+                }
+            }
             SeatMsg::Preview(text) => self.emit(HostMessage::Preview { text }),
             SeatMsg::Unnarrated => self.emit(HostMessage::Unnarrated {}),
             SeatMsg::Answering(on) => self.emit(HostMessage::Answering { on }),
@@ -641,6 +658,26 @@ mod tests {
             id: id.into(),
             prompt: HumanPrompt::Explore {},
         }
+    }
+
+    /// `stop_asking` answers the open ask and every later one with `quit`.
+    #[tokio::test]
+    async fn stopping_the_asks_answers_quit() {
+        let seat = SeatHandle::spawn(
+            SeatConfig {
+                run: "r".into(),
+                language: Language::En,
+                handle: "bren".into(),
+                title: String::new(),
+                names: None,
+                tape: None,
+            },
+            CancellationToken::new(),
+        );
+        let open = seat.ask_open(HumanPrompt::Explore {}).await;
+        seat.stop_asking(Some("The time is up.".into())).await;
+        assert_eq!(open.wait().await, quit());
+        assert_eq!(seat.ask(HumanPrompt::Explore {}).await, quit());
     }
 
     #[tokio::test]

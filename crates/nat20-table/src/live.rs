@@ -120,6 +120,12 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
             "No adventure {adventure} in the server's checkout (`scenarios/`)."
         ));
     }
+    // A living-world pack (its campaign, road and journey) is not played on the Rust table yet.
+    if crate::pack::read::skeleton_file(&dir).ends_with("campaign.json") {
+        return Err(format!(
+            "{adventure} is a living-world campaign, which the Rust table does not play yet."
+        ));
+    }
     let pack = read_pack(&dir)?;
     let adv = &pack.adventure;
     let card_of = |card: &Option<String>| -> Result<String, String> {
@@ -137,7 +143,7 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
     } else {
         None
     };
-    let classes = classes(repo, &dir, adv)?;
+    let classes = classes(&dir, adv)?;
     let mut ai = Vec::new();
     let mut names = HashMap::new();
     for p in &adv.party {
@@ -178,7 +184,7 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
 
 /// Each party member's class from its pregen in the pack's first scene (`nat20_core::class.fighter`
 /// is `fighter`).
-fn classes(repo: &Path, dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, String> {
+fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, String> {
     let Some(first) = adv.scenes.first() else {
         return Err("the adventure has no scene".into());
     };
@@ -186,8 +192,8 @@ fn classes(repo: &Path, dir: &Path, adv: &Adventure) -> Result<HashMap<String, S
     let scene: Value = std::fs::read_to_string(&file)
         .map_err(|e| format!("{}: {e}", file.display()))
         .and_then(|t| serde_json::from_str(&t).map_err(|e| format!("{}: {e}", file.display())))?;
-    let pregens =
-        std::env::var_os("NAT20_PREGENS_DIR").map_or_else(|| repo.join("pregens"), PathBuf::from);
+    // Where the engine reads them, so the cast and the sheets agree.
+    let pregens = nat20_api_server::paths::pregens_dir();
     let mut out = HashMap::new();
     for p in &adv.party {
         let pregen = scene["creatures"]
@@ -228,7 +234,14 @@ pub async fn play(
     let language = options.language;
     let russian = language == Language::Ru;
     let adventure = &cast.pack.adventure;
-    let engine = Arc::new(GameEngine::start("table", &cast.dir, options.seed).await?);
+    // The pack's site keeps its deeds (ENG-44): a person killed in one scene stays dead later.
+    let site = adventure
+        .site
+        .as_ref()
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    let engine = Arc::new(GameEngine::start_at_site("table", &cast.dir, options.seed, site).await?);
     let ai: Vec<Handle> = cast.ai.iter().map(|(h, _, _)| h.clone()).collect();
     let mut table = TableOptions::new(engine.clone(), cast.human.clone(), ai.clone());
     table.seated = seat.is_some();
@@ -253,6 +266,7 @@ pub async fn play(
         russian,
     ));
     let (game, emits) = GameState::new(table);
+    let asking = seat.clone();
     let seat: Option<Arc<dyn Seat>> = seat.map(|s| Arc::new(s) as Arc<dyn Seat>);
     let writer = tokio::spawn(write_out(
         emits,
@@ -265,9 +279,10 @@ pub async fn play(
     let human_name = cast.human.clone();
     let mut players: Vec<Arc<dyn PlayerAgent>> = Vec::new();
     let russian_names = if russian {
+        // The players know only the places the party knows; the whole list is the Narrator's.
         russian_names(adventure, false)
             .into_iter()
-            .chain(cast.pack.place_names.clone())
+            .chain(crate::pack::campaign::known_place_names(&cast.dir)?)
             .collect()
     } else {
         Vec::new()
@@ -360,6 +375,12 @@ pub async fn play(
                 () = time_up => {
                     let minutes = limit.as_secs() / 60;
                     table.end(&format!("the {minutes}-minute time limit"), Some(StopKind::TimeLimit));
+                    // An open ask ends now, as TS's `stopAsking` ends it: nobody need answer it
+                    // for the run to stop.
+                    if let Some(seat) = asking {
+                        let why = crate::words::Ui(language).time_limit(i64::try_from(minutes).unwrap_or(i64::MAX));
+                        seat.stop_asking(Some(why)).await;
+                    }
                 }
             }
         }
@@ -415,6 +436,10 @@ mod tests {
                 .map(|(_, _, c)| c.as_str()),
             Some("fighter")
         );
+        let campaign = cast(&repo(), "fair_in_wend", true)
+            .err()
+            .unwrap_or_default();
+        assert!(campaign.contains("living-world"), "{campaign}");
         for bad in ["", "../worlds", "The_Mill", "a/b"] {
             assert!(cast(&repo(), bad, true).is_err(), "{bad:?}");
         }

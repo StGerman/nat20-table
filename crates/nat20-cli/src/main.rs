@@ -40,9 +40,11 @@ enum Command {
         /// The host a table's link names; this machine's address on the home network by default.
         #[arg(long)]
         host: Option<String>,
-        /// The nat20-table checkout: its adventures, prompts and pregens, the pictures `/art/`
-        /// serves, and `runs/` where each live game writes its run folder; the one this binary
-        /// was built from by default. An all-AI table calls the model with the ChatGPT sign-in in
+        /// The nat20-table checkout: its adventures and prompts, the pictures `/art/` serves, and
+        /// `runs/` where each live game writes its run folder; the one this binary was built
+        /// from by default. The engine reads pregens, maps and shared worlds from the build
+        /// checkout unless `NAT20_PREGENS_DIR`, `NAT20_MAPS_DIR` or `NAT20_WORLDS_DIR` say
+        /// otherwise. An all-AI table calls the model with the ChatGPT sign-in in
         /// `NAT20_CHATGPT_TOKEN_FILE`.
         #[arg(long)]
         repo: Option<PathBuf>,
