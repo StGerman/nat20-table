@@ -18,7 +18,7 @@ nat20-api-server = { workspace = true }
 nat20-seat-contract = { workspace = true }
 qrcode = { workspace = true }
 # HTTPS to Langfuse (CON-51) and, from CON-50, to the model: rustls with the ring provider and the
-# system's roots (design rust-table-design.md §7.3), installed by `http::client`.
+# system's roots (design rust-table-design.md §7.3), installed by `http::builder`, which every client starts from.
 reqwest = { workspace = true, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { workspace = true }

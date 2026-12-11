@@ -53,10 +53,10 @@ fn main() {
     {
         ["gen"] => gen_all(&root()),
         ["pack", rest @ ..] => pack::run(&root(), rest),
-        ["prompts", rest @ ..] => prompts::run(&root(), rest),
+        ["prompts", rest @ ..] => prompts::run(rest),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>]"
+                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts"
             );
             std::process::exit(2);
         }

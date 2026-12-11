@@ -136,7 +136,8 @@ pub fn read_prompt_file(name: PromptName, dir: &Path) -> Result<Prompt, String> 
     Ok(parse_prompt_file(name, &raw))
 }
 
-/// A heading line `# <part>`: the part's name.
+/// A heading line `# <part>`: the part's name. A line may end in `\r`, as the TS pattern's `$`
+/// matches before one.
 fn heading(line: &str) -> Option<&str> {
     let line = line.strip_suffix('\r').unwrap_or(line);
     let rest = line.strip_prefix("# ")?;
@@ -256,14 +257,16 @@ impl Prompts {
         Ok(Self { prompts })
     }
 
-    /// These prompts, each checked against its shape.
+    /// These prompts, one of each name, each checked against its shape.
     pub fn checked(list: Vec<Prompt>) -> Result<Self, String> {
         for prompt in &list {
             check_prompt(prompt)?;
         }
-        Ok(Self {
-            prompts: list.into_iter().map(|p| (p.name, p)).collect(),
-        })
+        let prompts: HashMap<PromptName, Prompt> = list.into_iter().map(|p| (p.name, p)).collect();
+        if let Some(missing) = PromptName::ALL.iter().find(|n| !prompts.contains_key(n)) {
+            return Err(format!("no prompt {}", missing.as_str()));
+        }
+        Ok(Self { prompts })
     }
 
     /// The prompts a run reads from `source`, before any agent is made. A Langfuse label that

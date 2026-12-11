@@ -7,8 +7,6 @@
 //! Stas's Mac only: it needs the `LANGFUSE_*` keys (shell or `.env`). `prompts parts` prints the
 //! files as read, for the parity test.
 
-use std::path::Path;
-
 use nat20_table::langfuse::{LangfuseKeys, langfuse_env, process_env};
 use nat20_table::prompts::{
     PromptName, fetch_prompt, prompt_file, prompt_parts, prompts_dir, push_prompt, read_prompt_file,
@@ -17,7 +15,7 @@ use nat20_table::prompts::{
 const USAGE: &str = "usage: cargo run -p xtask -- prompts pull [--label production] | prompts push [--label staging]";
 
 /// Runs `prompts <pull|push> [--label <labels>]`.
-pub fn run(root: &Path, args: &[&str]) {
+pub fn run(args: &[&str]) {
     if args == ["parts"] {
         return parts();
     }
@@ -29,10 +27,18 @@ pub fn run(root: &Path, args: &[&str]) {
     let labels = match rest {
         [] => if pull { "production" } else { "staging" }.to_string(),
         ["--label", value] => value.to_string(),
+        [flag] if flag.starts_with("--label=") => flag["--label=".len()..].to_string(),
         _ => fail(USAGE, 2),
     };
     let labels: Vec<String> = labels.split(',').map(String::from).collect();
-    let Some(keys) = langfuse_env(&process_env(), &root.join(".env")) else {
+    if pull && labels.len() > 1 {
+        fail(
+            "prompts pull: one label at a time; a file holds one version",
+            2,
+        );
+    }
+    // The keys and the files come from one checkout: `$NAT20_REPO`, else the build's.
+    let Some(keys) = langfuse_env(&process_env(), &nat20_table::pack::repo().join(".env")) else {
         fail(
             "prompts: the LANGFUSE_* keys are not set (shell or .env)",
             2,
