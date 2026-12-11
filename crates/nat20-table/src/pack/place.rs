@@ -23,10 +23,18 @@ pub struct AnchorUsed {
     /// The place anchor's id.
     pub anchor: String,
     /// The id this scene knows it by, when that differs.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub id: Option<String>,
     /// The scene's own name for it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub name: Option<String>,
 }
 
