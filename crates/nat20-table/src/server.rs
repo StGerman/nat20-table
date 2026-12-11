@@ -328,6 +328,8 @@ async fn pump(socket: WebSocket, door: Door, conn: u64, stop: CancellationToken)
 // --- /art ------------------------------------------------------------------------------------
 
 /// Answers one `/art/` request: one stderr line per request (path, status, why), never the token.
+/// The path is written escaped, so a decoded newline cannot start a second line, and not at all
+/// when it carried the token.
 async fn art_file(
     State(shared): State<Arc<Shared>>,
     UrlPath((id, art)): UrlPath<(String, String)>,
@@ -335,9 +337,21 @@ async fn art_file(
     headers: HeaderMap,
 ) -> Response {
     let (status, why, response) = art_answer(&shared, &id, &art, &uri, &headers).await;
-    eprintln!("art {} {id}/{art} {why}", status.as_u16());
+    if why == TOKEN_IN_URL {
+        eprintln!("art {} (path withheld) {why}", status.as_u16());
+    } else {
+        eprintln!(
+            "art {} {}/{} {why}",
+            status.as_u16(),
+            id.escape_debug(),
+            art.escape_debug()
+        );
+    }
     response.unwrap_or_else(|| status.into_response())
 }
+
+/// Why an `/art/` request that put the seat token in its address was refused.
+const TOKEN_IN_URL: &str = "token-in-url";
 
 async fn art_answer(
     shared: &Shared,
@@ -352,8 +366,8 @@ async fn art_answer(
             .get(id)
             .map(|t| (t.seat_token.clone(), t.seat.gate().clone()))
     };
-    // The token goes in a header only: a URL that carries one is refused, so no address holds it.
-    // Names and values are read decoded, as TS `searchParams` reads them.
+    // The token goes in a header only: a URL that carries one, in its query or its path, is refused,
+    // so no address holds it. Names and values are read decoded, as TS `searchParams` reads them.
     let query = uri.query().unwrap_or("");
     let carries = |text: &str| {
         table
@@ -361,10 +375,12 @@ async fn art_answer(
             .is_some_and(|(token, _)| text.contains(token.as_str()))
     };
     let in_url = carries(query)
+        || carries(uri.path())
+        || carries(art)
         || form_urlencoded::parse(query.as_bytes())
             .any(|(name, value)| name == "token" || carries(&name) || carries(&value));
     if in_url {
-        return (StatusCode::BAD_REQUEST, "token-in-url", None);
+        return (StatusCode::BAD_REQUEST, TOKEN_IN_URL, None);
     }
     let given = headers
         .get(header::AUTHORIZATION)

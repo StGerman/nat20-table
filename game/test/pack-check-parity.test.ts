@@ -30,8 +30,11 @@ function rustCheck(packs: string[]): Report[] {
   const run = binary
     ? spawnSync(binary, args, { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
     : spawnSync("cargo", ["run", "--quiet", "-p", "xtask", "--", ...args], { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  assert.equal(run.status, 0, `xtask pack check failed: ${run.error?.message ?? run.stderr}`);
-  return JSON.parse(run.stdout) as Report[];
+  assert.ok(run.status === 0 || run.status === 1, `xtask pack check failed: ${run.error?.message ?? run.stderr}`);
+  const reports = JSON.parse(run.stdout) as Report[];
+  // Exit 1 exactly when a pack has problems, as without --json.
+  assert.equal(run.status, reports.some((r) => r.problems.length > 0) ? 1 : 0, "xtask pack check --json exit status");
+  return reports;
 }
 
 /** The report without its pack path, which each side writes in its own form. */
