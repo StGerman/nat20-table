@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::{HumanPrompt, TableEvent};
+
 /// The seat wire's version: bumped on any change to a message, with the hash.
 pub const WIRE_VERSION: u32 = 1;
 
@@ -55,15 +57,15 @@ pub enum HostMessage {
     Event {
         /// The event's number.
         seq: u64,
-        /// The event as the table made it for the human's viewer (`TableEvent`, typed by CON-48).
-        event: serde_json::Value,
+        /// The event as the table made it for the human's viewer.
+        event: TableEvent,
     },
     /// The table waits on the human: one prompt, answered by an `intent` with this id.
     Ask {
         /// The ask's id: `a1`, `a2`, … per table.
         id: String,
-        /// What is asked (`HumanPrompt`, typed by CON-48).
-        prompt: serde_json::Value,
+        /// What is asked.
+        prompt: HumanPrompt,
     },
     /// Who the table waits on, or nothing named.
     Busy {

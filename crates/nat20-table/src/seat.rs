@@ -10,8 +10,8 @@
 use std::collections::BTreeMap;
 
 use nat20_seat_contract::{
-    CLOSE_REPLACED, HostMessage, Language, PageCommand, PageMessage, PlayerIntent, SeatCommand,
-    SuggestState,
+    CLOSE_REPLACED, HostMessage, HumanPrompt, Language, PageCommand, PageMessage, PlayerIntent,
+    SeatCommand, SuggestState, TableEvent,
 };
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
@@ -80,9 +80,9 @@ enum SeatMsg {
     Gone {
         conn: u64,
     },
-    Show(Value),
+    Show(TableEvent),
     Ask {
-        prompt: Value,
+        prompt: HumanPrompt,
         reply: oneshot::Sender<PlayerIntent>,
     },
     Busy(Option<String>),
@@ -125,18 +125,18 @@ impl SeatHandle {
     }
 
     /// Shows the human one table event.
-    pub async fn show(&self, event: Value) {
+    pub async fn show(&self, event: TableEvent) {
         self.send(SeatMsg::Show(event)).await;
     }
 
     /// Asks the human and waits for the answer; `quit` once the window quit or the table stopped.
-    pub async fn ask(&self, prompt: Value) -> PlayerIntent {
+    pub async fn ask(&self, prompt: HumanPrompt) -> PlayerIntent {
         self.ask_open(prompt).await.wait().await
     }
 
     /// Asks the human without waiting, so the table can still send what goes with the ask
     /// (suggestions, who it waits on); [`Asked::wait`] takes the answer.
-    pub async fn ask_open(&self, prompt: Value) -> Asked {
+    pub async fn ask_open(&self, prompt: HumanPrompt) -> Asked {
         let (reply, answer) = oneshot::channel();
         self.send(SeatMsg::Ask { prompt, reply }).await;
         Asked(answer)
@@ -432,7 +432,7 @@ fn well_formed(message: &PageMessage) -> bool {
 /// events.
 #[derive(Debug, Clone)]
 enum Entry {
-    Event { seq: u64, event: Value },
+    Event { seq: u64, event: TableEvent },
     Placed { at: u64, message: HostMessage },
 }
 
@@ -456,7 +456,7 @@ impl SeatLog {
     }
 
     /// Numbers the event and keeps it; gives its `seq`.
-    pub fn event(&mut self, event: Value) -> u64 {
+    pub fn event(&mut self, event: TableEvent) -> u64 {
         self.events += 1;
         self.entries.push(Entry::Event {
             seq: self.events,
@@ -538,12 +538,20 @@ impl SeatLog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+
+    fn line(text: impl Into<String>) -> TableEvent {
+        TableEvent::Narration {
+            speaker: "dm".into(),
+            text: text.into(),
+            to: None,
+            rolls: None,
+        }
+    }
 
     fn ask(id: &str) -> HostMessage {
         HostMessage::Ask {
             id: id.into(),
-            prompt: json!({"kind": "free"}),
+            prompt: HumanPrompt::Explore {},
         }
     }
 
@@ -561,14 +569,12 @@ mod tests {
             stop.clone(),
         );
         for n in 0..OUTBOX + 500 {
-            seat.show(json!({"kind": "narration", "text": n.to_string()}))
-                .await;
+            seat.show(line(n.to_string())).await;
         }
         let (out, mut rx) = mpsc::channel(OUTBOX);
         seat.connect(1, out).await;
         seat.frame(1, r#"{"type":"resume","seq":0}"#.into()).await;
-        seat.show(json!({"kind": "narration", "text": "after"}))
-            .await;
+        seat.show(line("after")).await;
         assert!(matches!(rx.recv().await, Some(Outgoing::Text(_))), "hello");
         let Some(Outgoing::Batch(texts)) = rx.recv().await else {
             panic!("the resume comes as one batch");
@@ -590,11 +596,11 @@ mod tests {
     #[test]
     fn a_resume_sends_what_came_after_and_what_stands() {
         let mut log = SeatLog::default();
-        log.event(json!({"kind": "narration", "text": "one"}));
+        log.event(line("one"));
         log.message(&HostMessage::Busy {
             on: Some("the DM".into()),
         });
-        log.event(json!({"kind": "narration", "text": "two"}));
+        log.event(line("two"));
         log.message(&ask("a1"));
         let again = log.resume(1);
         assert_eq!(
@@ -602,7 +608,7 @@ mod tests {
             vec![
                 HostMessage::Event {
                     seq: 2,
-                    event: json!({"kind": "narration", "text": "two"})
+                    event: line("two")
                 },
                 ask("a1"),
                 HostMessage::Busy {

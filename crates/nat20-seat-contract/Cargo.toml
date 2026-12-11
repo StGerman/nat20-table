@@ -7,9 +7,10 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-# Only serde, serde_json and schemars are allowed here (CI job contract-pure); the design also allows
-# nat20-api-contract, which CON-48 needs for the engine types inside a seat event.
+# Only serde, serde_json, schemars and the engine contract are allowed here (CI job contract-pure):
+# a seat event carries engine types (design rust-table §5.1).
 [dependencies]
+nat20-api-contract = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

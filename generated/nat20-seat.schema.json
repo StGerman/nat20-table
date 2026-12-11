@@ -52,6 +52,132 @@
     "seat": 1
   },
   "$defs": {
+    "Ability": {
+      "description": "The six abilities.",
+      "oneOf": [
+        {
+          "description": "Strength.",
+          "type": "string",
+          "const": "strength"
+        },
+        {
+          "description": "Dexterity.",
+          "type": "string",
+          "const": "dexterity"
+        },
+        {
+          "description": "Constitution.",
+          "type": "string",
+          "const": "constitution"
+        },
+        {
+          "description": "Intelligence.",
+          "type": "string",
+          "const": "intelligence"
+        },
+        {
+          "description": "Wisdom.",
+          "type": "string",
+          "const": "wisdom"
+        },
+        {
+          "description": "Charisma.",
+          "type": "string",
+          "const": "charisma"
+        }
+      ]
+    },
+    "AbilityLine": {
+      "description": "One ability on a sheet.",
+      "type": "object",
+      "properties": {
+        "ability": {
+          "description": "The ability.",
+          "$ref": "#/$defs/Ability"
+        },
+        "modifier": {
+          "description": "Modifier.",
+          "type": "integer",
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128
+        },
+        "save_bonus": {
+          "description": "Saving throw bonus: what the engine adds to the d20, without dice bonuses such as Bless.",
+          "type": "integer",
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128
+        },
+        "save_proficient": {
+          "description": "Whether the creature is proficient in this saving throw.",
+          "type": "boolean"
+        },
+        "score": {
+          "description": "Score, 1 to 30.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "ability",
+        "score",
+        "modifier",
+        "save_bonus",
+        "save_proficient"
+      ]
+    },
+    "ActionCost": {
+      "description": "What an option costs.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "description": "Actions spent.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "bonus_action": {
+          "description": "Bonus Actions spent.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "movement_ft": {
+          "description": "Movement spent, in feet.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "reaction": {
+          "description": "Reactions spent.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "spell_slot": {
+          "description": "Spell slot level spent, for spells.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "action",
+        "bonus_action",
+        "reaction",
+        "movement_ft"
+      ]
+    },
     "AdminError": {
       "description": "Why the server refused an admin request.",
       "type": "object",
@@ -93,6 +219,1013 @@
           "type": "string",
           "const": "bad_tape"
         }
+      ]
+    },
+    "AdvantageState": {
+      "description": "Advantage state of a d20 roll.",
+      "oneOf": [
+        {
+          "description": "One d20.",
+          "type": "string",
+          "const": "normal"
+        },
+        {
+          "description": "Two d20s, keep the higher.",
+          "type": "string",
+          "const": "advantage"
+        },
+        {
+          "description": "Two d20s, keep the lower.",
+          "type": "string",
+          "const": "disadvantage"
+        }
+      ]
+    },
+    "Against": {
+      "description": "The number a roll was compared with.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "Armor Class or Difficulty Class.",
+          "$ref": "#/$defs/AgainstKind"
+        },
+        "value": {
+          "description": "The number.",
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ]
+    },
+    "AgainstKind": {
+      "description": "Armor Class or Difficulty Class.",
+      "oneOf": [
+        {
+          "description": "Armor Class.",
+          "type": "string",
+          "const": "AC"
+        },
+        {
+          "description": "Difficulty Class.",
+          "type": "string",
+          "const": "DC"
+        }
+      ]
+    },
+    "Aim": {
+      "description": "Where an area is aimed: its centre, or for an area that starts at the actor, the direction it\npoints.",
+      "oneOf": [
+        {
+          "description": "At a creature, where it stands.",
+          "type": "object",
+          "properties": {
+            "handle": {
+              "description": "The creature.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "creature"
+            }
+          },
+          "required": [
+            "kind",
+            "handle"
+          ]
+        },
+        {
+          "description": "At a named landmark the scene defines.",
+          "type": "object",
+          "properties": {
+            "anchor": {
+              "description": "Anchor id from the scene.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "anchor"
+            }
+          },
+          "required": [
+            "kind",
+            "anchor"
+          ]
+        },
+        {
+          "description": "At an exact point.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "point"
+            },
+            "point": {
+              "description": "The point, in feet.",
+              "$ref": "#/$defs/PointFt"
+            }
+          },
+          "required": [
+            "kind",
+            "point"
+          ]
+        }
+      ]
+    },
+    "ArrivalPurse": {
+      "description": "Whose purse paid the Blades at the destination (ENG-49, protocol §4.17).",
+      "oneOf": [
+        {
+          "description": "The caravan's owner paid them, alive.",
+          "type": "string",
+          "const": "owner"
+        },
+        {
+          "description": "The owner is dead, and the Blades carried the purse in: they were paid from it.",
+          "type": "string",
+          "const": "carried"
+        },
+        {
+          "description": "The owner is dead, and the Blades shared the purse out on the road: nothing was paid.",
+          "type": "string",
+          "const": "shared"
+        }
+      ]
+    },
+    "CardCame": {
+      "description": "How a road card came to the table (API-53).",
+      "oneOf": [
+        {
+          "description": "The DM picked it among the offered (`pick_card`).",
+          "type": "string",
+          "const": "dm_pick"
+        },
+        {
+          "description": "The game loop picked the first card rolled because the DM did not answer.",
+          "type": "string",
+          "const": "engine_pick"
+        },
+        {
+          "description": "An earlier choice queued it (`add_card` with `soon`): no roll, no pick.",
+          "type": "string",
+          "const": "soon"
+        }
+      ]
+    },
+    "CardChoiceDm": {
+      "description": "One choice on a road card, as the DM sees it (API-55): the players' words and the\ncustoms taking it keeps or breaks. DM only; players see [`CardChoiceView`].",
+      "type": "object",
+      "properties": {
+        "breaks": {
+          "description": "The customs taking it breaks, by id from the world's customs (ENG-39). Empty when it\ntouches none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "description": "The choice id; `choose_card` takes it.",
+          "type": "string"
+        },
+        "keeps": {
+          "description": "The customs taking it keeps, by id from the world's customs (ENG-39): the DM narrates\nwho reacts, never a verdict. Empty when it touches none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "text": {
+          "description": "What the players read.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ]
+    },
+    "CardChoiceView": {
+      "description": "One choice on a road card.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The choice id; `choose_card` takes it.",
+          "type": "string"
+        },
+        "text": {
+          "description": "What the players read.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ]
+    },
+    "CardDecided": {
+      "description": "How a road card was decided.",
+      "oneOf": [
+        {
+          "description": "The player owner chose, after the Blades' advice.",
+          "type": "string",
+          "const": "owner"
+        },
+        {
+          "description": "The Blades' majority.",
+          "type": "string",
+          "const": "majority"
+        },
+        {
+          "description": "A tie, broken by the human seat (Blade cards) or the card's own pick.",
+          "type": "string",
+          "const": "tie"
+        },
+        {
+          "description": "The NPC owner insisted on a choice; the DM narrates why.",
+          "type": "string",
+          "const": "owner_insists"
+        },
+        {
+          "description": "Nobody could speak; the card's default.",
+          "type": "string",
+          "const": "default"
+        }
+      ]
+    },
+    "CardTarget": {
+      "description": "Who decides a road card.",
+      "oneOf": [
+        {
+          "description": "The road, the wagons, the cargo: the caravan owner decides after every Hired Blade\nadvises; an NPC owner takes the Blades' majority.",
+          "type": "string",
+          "const": "caravan"
+        },
+        {
+          "description": "The escort themselves: the Hired Blades vote.",
+          "type": "string",
+          "const": "blades"
+        }
+      ]
+    },
+    "CardWhen": {
+      "description": "When a road card is drawn (AGT-91), as the deck file's `when` says.",
+      "oneOf": [
+        {
+          "description": "After a journey leg.",
+          "type": "string",
+          "const": "road"
+        },
+        {
+          "description": "After a night.",
+          "type": "string",
+          "const": "night"
+        },
+        {
+          "description": "When a leg ends in the card's place: the place's pay-offs (ENG-35).",
+          "type": "string",
+          "const": "arrival"
+        }
+      ]
+    },
+    "Choice": {
+      "description": "One numbered line of the human's options.",
+      "type": "object",
+      "properties": {
+        "about": {
+          "description": "The option it plays, for the seat's action card (AGT-70).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChoiceAbout"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "act": {
+          "description": "The command it sends; absent when it opens a follow-up pick.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChoiceAct"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "description": "How it reads.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The move's own name when `label` also names its target.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "description": "The follow-up pick it opens: the option's targets, variants or aims.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Choice"
+          }
+        },
+        "number": {
+          "description": "Its number, from 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "target": {
+          "description": "The creature it is aimed at.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChoiceTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "number",
+        "label"
+      ]
+    },
+    "ChoiceAbout": {
+      "description": "The option a choice plays, for the seat's action card.",
+      "type": "object",
+      "properties": {
+        "cost": {
+          "description": "What it costs.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActionCost"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "heals": {
+          "description": "`true` when it heals. Absent otherwise; never sent as `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "The option's id, or `move` and `end_turn`.",
+          "type": "string"
+        },
+        "summary": {
+          "description": "The rule's own summary from the engine.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "ChoiceAct": {
+      "description": "What picking a numbered line does, tagged by `kind`.",
+      "oneOf": [
+        {
+          "description": "Submit a decision to the engine.",
+          "type": "object",
+          "properties": {
+            "decision": {
+              "description": "The decision.",
+              "$ref": "#/$defs/DecisionInput"
+            },
+            "kind": {
+              "type": "string",
+              "const": "submit"
+            }
+          },
+          "required": [
+            "kind",
+            "decision"
+          ]
+        },
+        {
+          "description": "Move.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "move"
+            },
+            "to": {
+              "description": "Where to.",
+              "$ref": "#/$defs/MoveTarget"
+            }
+          },
+          "required": [
+            "kind",
+            "to"
+          ]
+        },
+        {
+          "description": "Dash, then walk to `to` on the doubled movement, as far as it goes.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "dash_move"
+            },
+            "to": {
+              "description": "Where to.",
+              "$ref": "#/$defs/MoveTarget"
+            }
+          },
+          "required": [
+            "kind",
+            "to"
+          ]
+        },
+        {
+          "description": "End the turn.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "end_turn"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Move the caravan on one stretch (AGT-80).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "travel"
+            },
+            "pace": {
+              "description": "The pace.",
+              "$ref": "#/$defs/Pace"
+            },
+            "to": {
+              "description": "The place it heads for, when named.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "pace"
+          ]
+        },
+        {
+          "description": "End the day at the inn or in camp (AGT-80).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "rest_night"
+            },
+            "where": {
+              "description": "Where.",
+              "$ref": "#/$defs/Lodging"
+            }
+          },
+          "required": [
+            "kind",
+            "where"
+          ]
+        },
+        {
+          "description": "Walk ahead of the caravan as the scout (AGT-90).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "scout"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Start the next level (AGT-80).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "level_up"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Accept the surrender the foes offer (AGT-30).",
+          "type": "object",
+          "properties": {
+            "handles": {
+              "description": "Who surrenders.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "accept_surrender"
+            }
+          },
+          "required": [
+            "kind",
+            "handles"
+          ]
+        }
+      ]
+    },
+    "ChoiceTarget": {
+      "description": "The creature a choice is aimed at.",
+      "type": "object",
+      "properties": {
+        "handle": {
+          "description": "The creature.",
+          "$ref": "#/$defs/Handle"
+        },
+        "in_range": {
+          "description": "Whether it is in range now.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "How the seat calls it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "side": {
+          "description": "Its side.",
+          "$ref": "#/$defs/Side"
+        }
+      },
+      "required": [
+        "handle",
+        "side",
+        "in_range"
+      ]
+    },
+    "ClockView": {
+      "description": "The world's time. The one calendar: core keeps time inside a fight by turns.",
+      "type": "object",
+      "properties": {
+        "day": {
+          "description": "The day of the campaign, from 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "hour": {
+          "description": "The hour, 0 to 23.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "minute": {
+          "description": "The minute of the hour, 0 to 59.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "watch": {
+          "description": "The part of the day.",
+          "$ref": "#/$defs/Watch"
+        }
+      },
+      "required": [
+        "day",
+        "hour",
+        "minute",
+        "watch"
+      ]
+    },
+    "Coins": {
+      "description": "Coins by denomination (SRD 5.2.1: 1 PP = 10 GP, 1 GP = 10 SP = 100 CP, 1 EP = 50 CP). In a\nrequest a denomination left out is 0.",
+      "type": "object",
+      "properties": {
+        "cp": {
+          "description": "Copper pieces.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "ep": {
+          "description": "Electrum pieces.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "gp": {
+          "description": "Gold pieces.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "pp": {
+          "description": "Platinum pieces.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
+        "sp": {
+          "description": "Silver pieces.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        }
+      }
+    },
+    "CombatOverReason": {
+      "description": "Why combat ended.",
+      "oneOf": [
+        {
+          "description": "Every creature on one side is down.",
+          "type": "string",
+          "const": "side_down"
+        },
+        {
+          "description": "The DM ended it: the other side surrendered.",
+          "type": "string",
+          "const": "surrender"
+        },
+        {
+          "description": "The DM ended it: the other side fled.",
+          "type": "string",
+          "const": "fled"
+        },
+        {
+          "description": "A scenario trigger ended it.",
+          "type": "string",
+          "const": "scenario"
+        }
+      ]
+    },
+    "ConcentrationEndReason": {
+      "description": "Why concentration ended (SRD 5.2.1, Concentration).",
+      "oneOf": [
+        {
+          "description": "The caster started concentrating on another spell.",
+          "type": "string",
+          "const": "replaced"
+        },
+        {
+          "description": "The caster failed the Constitution save after taking damage.",
+          "type": "string",
+          "const": "failed_save"
+        },
+        {
+          "description": "The caster was incapacitated or died.",
+          "type": "string",
+          "const": "incapacitated"
+        },
+        {
+          "description": "The spell's duration ran out.",
+          "type": "string",
+          "const": "expired"
+        },
+        {
+          "description": "Anything else, such as the caster ending it.",
+          "type": "string",
+          "const": "ended"
+        }
+      ]
+    },
+    "Condition": {
+      "description": "The SRD 5.2.1 conditions (Exhaustion is a level on the sheet, not listed here).",
+      "oneOf": [
+        {
+          "description": "Blinded.",
+          "type": "string",
+          "const": "blinded"
+        },
+        {
+          "description": "Charmed.",
+          "type": "string",
+          "const": "charmed"
+        },
+        {
+          "description": "Deafened.",
+          "type": "string",
+          "const": "deafened"
+        },
+        {
+          "description": "Frightened.",
+          "type": "string",
+          "const": "frightened"
+        },
+        {
+          "description": "Grappled.",
+          "type": "string",
+          "const": "grappled"
+        },
+        {
+          "description": "Incapacitated.",
+          "type": "string",
+          "const": "incapacitated"
+        },
+        {
+          "description": "Invisible.",
+          "type": "string",
+          "const": "invisible"
+        },
+        {
+          "description": "Paralyzed.",
+          "type": "string",
+          "const": "paralyzed"
+        },
+        {
+          "description": "Petrified.",
+          "type": "string",
+          "const": "petrified"
+        },
+        {
+          "description": "Poisoned.",
+          "type": "string",
+          "const": "poisoned"
+        },
+        {
+          "description": "Prone.",
+          "type": "string",
+          "const": "prone"
+        },
+        {
+          "description": "Restrained.",
+          "type": "string",
+          "const": "restrained"
+        },
+        {
+          "description": "Stunned.",
+          "type": "string",
+          "const": "stunned"
+        },
+        {
+          "description": "Unconscious.",
+          "type": "string",
+          "const": "unconscious"
+        }
+      ]
+    },
+    "DamageType": {
+      "description": "SRD damage types.",
+      "oneOf": [
+        {
+          "description": "Acid.",
+          "type": "string",
+          "const": "acid"
+        },
+        {
+          "description": "Bludgeoning.",
+          "type": "string",
+          "const": "bludgeoning"
+        },
+        {
+          "description": "Cold.",
+          "type": "string",
+          "const": "cold"
+        },
+        {
+          "description": "Fire.",
+          "type": "string",
+          "const": "fire"
+        },
+        {
+          "description": "Force.",
+          "type": "string",
+          "const": "force"
+        },
+        {
+          "description": "Lightning.",
+          "type": "string",
+          "const": "lightning"
+        },
+        {
+          "description": "Necrotic.",
+          "type": "string",
+          "const": "necrotic"
+        },
+        {
+          "description": "Piercing.",
+          "type": "string",
+          "const": "piercing"
+        },
+        {
+          "description": "Poison.",
+          "type": "string",
+          "const": "poison"
+        },
+        {
+          "description": "Psychic.",
+          "type": "string",
+          "const": "psychic"
+        },
+        {
+          "description": "Radiant.",
+          "type": "string",
+          "const": "radiant"
+        },
+        {
+          "description": "Slashing.",
+          "type": "string",
+          "const": "slashing"
+        },
+        {
+          "description": "Thunder.",
+          "type": "string",
+          "const": "thunder"
+        }
+      ]
+    },
+    "DcSource": {
+      "description": "Where a DC came from.",
+      "oneOf": [
+        {
+          "description": "The scenario file.",
+          "type": "string",
+          "const": "scenario"
+        },
+        {
+          "description": "The SRD DC ladder, picked by the DM.",
+          "type": "string",
+          "const": "ladder"
+        },
+        {
+          "description": "A stat block.",
+          "type": "string",
+          "const": "stat_block"
+        },
+        {
+          "description": "A rule of the game: the DC 10 of a death save, or of the Medicine check of a Help that\nstabilizes; a Concentration save's DC (10 or half the damage taken).",
+          "type": "string",
+          "const": "rule"
+        },
+        {
+          "description": "The caster's spell save DC (8 + spellcasting ability modifier + Proficiency Bonus): a\nspell's save, or a class feature that uses it, such as Divine Spark.",
+          "type": "string",
+          "const": "spell_save_dc"
+        },
+        {
+          "description": "The target's passive score, as core computes it: passive Perception against a theft.",
+          "type": "string",
+          "const": "passive"
+        }
+      ]
+    },
+    "DeathSaves": {
+      "description": "Death saving throws so far.",
+      "type": "object",
+      "properties": {
+        "failures": {
+          "description": "Failures, 0 to 3.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "successes": {
+          "description": "Successes, 0 to 3.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "successes",
+        "failures"
+      ]
+    },
+    "DeathSaves2": {
+      "description": "The human's death saves while they are down.",
+      "type": "object",
+      "properties": {
+        "failures": {
+          "description": "Failures so far.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "successes": {
+          "description": "Successes so far.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "successes",
+        "failures"
+      ]
+    },
+    "DecisionInput": {
+      "description": "An option to submit, with its targets, variant or aim.",
+      "type": "object",
+      "properties": {
+        "aim": {
+          "description": "Where it is aimed.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Aim"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "option_id": {
+          "description": "The option's id.",
+          "type": "string"
+        },
+        "targets": {
+          "description": "Its targets, by handle.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "variant": {
+          "description": "Its variant.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "option_id"
+      ]
+    },
+    "DeedDm": {
+      "description": "A deed the world remembers, as the DM sees it (API-52).",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Who did it; empty when nobody spoke.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Handle"
+          }
+        },
+        "contract": {
+          "description": "The contract it was done in: 1 for a party's first.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "day": {
+          "description": "The day it was done.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "deed": {
+          "description": "The deed id.",
+          "type": "string"
+        },
+        "saw": {
+          "description": "The roster people who saw it, or were on a card that read it later (API-59): a person\nremembers a deed only when they are here. Empty, and left out, when nobody.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "deed",
+        "by",
+        "day",
+        "contract"
       ]
     },
     "DeviceMessage": {
@@ -198,6 +1331,1781 @@
         }
       ]
     },
+    "DiceRolled": {
+      "description": "One group of dice in a roll.",
+      "type": "object",
+      "properties": {
+        "dice": {
+          "description": "Dice notation, e.g. `1d20` or `2d6`.",
+          "type": "string"
+        },
+        "kept": {
+          "description": "The sum the roll kept, after Advantage or Disadvantage.",
+          "type": "integer",
+          "format": "int32"
+        },
+        "results": {
+          "description": "Every die's face, including dropped ones.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "source": {
+          "description": "What the dice are for, e.g. `d20` or `longsword`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "dice",
+        "results",
+        "kept"
+      ]
+    },
+    "EffectLine": {
+      "description": "A lasting effect on a creature.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Effect id from the registry with `/` for dots, e.g. `spell/bless`, `help/attack_roll`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name, e.g. \"Bless\".",
+          "type": "string"
+        },
+        "source": {
+          "description": "The creature whose action put it there: the creature itself for its own Dash or Rage.",
+          "$ref": "#/$defs/Handle"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "source"
+      ]
+    },
+    "EscortBlade": {
+      "description": "One Hired Blade's service and pay.",
+      "type": "object",
+      "properties": {
+        "handle": {
+          "description": "The Blade.",
+          "$ref": "#/$defs/Handle"
+        },
+        "paid_cp": {
+          "description": "Copper paid so far.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "served": {
+          "description": "Days served: one for each night they lived through, and the day of arrival.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "handle",
+        "served",
+        "paid_cp"
+      ]
+    },
+    "Event": {
+      "description": "One log entry.",
+      "type": "object",
+      "properties": {
+        "round": {
+          "description": "The combat round, in combat mode.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "scene": {
+          "description": "The scene the event happened in; absent before the first scene loads.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seq": {
+          "description": "Position in the session log, from 1. Unique and monotonic for the whole session.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "text": {
+          "description": "One plain sentence rendered for the viewer. Never carries a number the viewer may not see.",
+          "type": "string"
+        },
+        "visibility": {
+          "description": "Who may see the event.",
+          "$ref": "#/$defs/Visibility"
+        }
+      },
+      "oneOf": [
+        {
+          "description": "The session started.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "session_started"
+            },
+            "protocol_version": {
+              "description": "Contract version the engine speaks.",
+              "type": "string"
+            },
+            "seed": {
+              "description": "The dice seed in use.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "seed",
+            "protocol_version"
+          ]
+        },
+        {
+          "description": "A scene loaded.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "scene_loaded"
+            },
+            "mode": {
+              "description": "The mode the scene starts in.",
+              "$ref": "#/$defs/Mode"
+            },
+            "scene_id": {
+              "description": "Scene id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "scene_id",
+            "mode"
+          ]
+        },
+        {
+          "description": "Initiative was rolled; combat started.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "combat_started"
+            },
+            "participants": {
+              "description": "Every creature in the fight, in initiative order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "participants"
+          ]
+        },
+        {
+          "description": "Creatures surrendered: the DM called the surrender while their encounter allowed it. They\nare now `neutral` and stay in the scene.",
+          "type": "object",
+          "properties": {
+            "handles": {
+              "description": "The creatures that surrendered, in the encounter's order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "surrendered"
+            }
+          },
+          "required": [
+            "kind",
+            "handles"
+          ]
+        },
+        {
+          "description": "Neutral creatures turned hostile: the DM named them in a `start_fight`, so the party has\nattacked them or they the party. They are now `hostile`, and stay so after the fight.",
+          "type": "object",
+          "properties": {
+            "handles": {
+              "description": "The creatures that turned, in the order `start_fight` listed them.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "turned_hostile"
+            }
+          },
+          "required": [
+            "kind",
+            "handles"
+          ]
+        },
+        {
+          "description": "Creatures fled: the DM ended the fight with `end_combat{fled}` while their encounter\nallowed it. They have left the scene; creatures of their side at 0 Hit Points stay where\nthey fell.",
+          "type": "object",
+          "properties": {
+            "handles": {
+              "description": "The creatures that fled, in scene order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "fled"
+            }
+          },
+          "required": [
+            "kind",
+            "handles"
+          ]
+        },
+        {
+          "description": "Combat ended.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "combat_over"
+            },
+            "reason": {
+              "description": "Why.",
+              "$ref": "#/$defs/CombatOverReason"
+            },
+            "winner": {
+              "description": "The side left standing, if any.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Side"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ]
+        },
+        {
+          "description": "A new combat round started.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "round"
+            },
+            "number": {
+              "description": "The round number, from 1.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "number"
+          ]
+        },
+        {
+          "description": "A creature's turn started.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose turn.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "turn_start"
+            }
+          },
+          "required": [
+            "kind",
+            "actor"
+          ]
+        },
+        {
+          "description": "A creature's turn ended.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose turn.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "turn_end"
+            }
+          },
+          "required": [
+            "kind",
+            "actor"
+          ]
+        },
+        {
+          "description": "A creature took an option.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who acted.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "action"
+            },
+            "name": {
+              "description": "Its display name.",
+              "type": "string"
+            },
+            "option_id": {
+              "description": "The option taken.",
+              "$ref": "#/$defs/OptionId"
+            },
+            "targets": {
+              "description": "Its targets.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "option_id",
+            "name",
+            "targets"
+          ]
+        },
+        {
+          "description": "A creature walked to reach the target of the option it submitted (one whose target was out\nof reach or sight, protocol §4.4) and did not get to take it: an Opportunity Attack the walk\nprovoked dropped it or left it unable to move (§4.1), or the option could not be taken\nwhere it ended.\nNothing the option costs is spent; the movement is. In a fight the creature's action prompt\nstays open. Logged in place of the `action` it did not take.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who walked.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "action_dropped"
+            },
+            "name": {
+              "description": "Its display name.",
+              "type": "string"
+            },
+            "option_id": {
+              "description": "The option it did not take.",
+              "$ref": "#/$defs/OptionId"
+            },
+            "targets": {
+              "description": "The targets it named.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "option_id",
+            "name",
+            "targets"
+          ]
+        },
+        {
+          "description": "The engine rolled dice.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "roll"
+            },
+            "roll": {
+              "description": "The roll, in the view the viewer may see.",
+              "$ref": "#/$defs/RollView"
+            }
+          },
+          "required": [
+            "kind",
+            "roll"
+          ]
+        },
+        {
+          "description": "A creature took damage. The amount is said at the table; the Hit Points left are not.",
+          "type": "object",
+          "properties": {
+            "amount": {
+              "description": "Damage after resistances and vulnerabilities.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "damage_type": {
+              "description": "Its type.",
+              "$ref": "#/$defs/DamageType"
+            },
+            "kind": {
+              "type": "string",
+              "const": "damage_taken"
+            },
+            "source_roll": {
+              "description": "The damage roll, when one was made.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RollId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "target": {
+              "description": "Who took it.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "amount",
+            "damage_type"
+          ]
+        },
+        {
+          "description": "A creature regained Hit Points.",
+          "type": "object",
+          "properties": {
+            "amount": {
+              "description": "Hit Points regained.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "healed"
+            },
+            "source_roll": {
+              "description": "The healing roll, when one was made.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RollId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "target": {
+              "description": "Who.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "amount"
+          ]
+        },
+        {
+          "description": "A creature's Hit Points changed. DM and owner only.",
+          "type": "object",
+          "properties": {
+            "hp": {
+              "description": "Current Hit Points.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "hp_max": {
+              "description": "Hit Point maximum.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "hit_points"
+            },
+            "target": {
+              "description": "Whose.",
+              "$ref": "#/$defs/Handle"
+            },
+            "temp_hp": {
+              "description": "Temporary Hit Points.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "hp",
+            "hp_max",
+            "temp_hp"
+          ]
+        },
+        {
+          "description": "A condition started.",
+          "type": "object",
+          "properties": {
+            "condition": {
+              "description": "Which.",
+              "$ref": "#/$defs/Condition"
+            },
+            "kind": {
+              "type": "string",
+              "const": "condition_added"
+            },
+            "source": {
+              "description": "What caused it, e.g. a spell or feature id.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "target": {
+              "description": "On whom.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "condition"
+          ]
+        },
+        {
+          "description": "A condition ended.",
+          "type": "object",
+          "properties": {
+            "condition": {
+              "description": "Which.",
+              "$ref": "#/$defs/Condition"
+            },
+            "kind": {
+              "type": "string",
+              "const": "condition_removed"
+            },
+            "source": {
+              "description": "What ended it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "target": {
+              "description": "On whom.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "condition"
+          ]
+        },
+        {
+          "description": "A caster started concentrating on a spell. Public: a caster visibly maintains a spell.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The caster.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "concentration_started"
+            },
+            "spell": {
+              "description": "The spell's id, as in the caster's `spells` (`bless`).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "spell"
+          ]
+        },
+        {
+          "description": "A caster's concentration ended, and with it the spell's effects. Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The caster.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "concentration_ended"
+            },
+            "reason": {
+              "description": "Why it ended.",
+              "$ref": "#/$defs/ConcentrationEndReason"
+            },
+            "spell": {
+              "description": "The spell's id, as in the caster's `spells` (`bless`).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "spell",
+            "reason"
+          ]
+        },
+        {
+          "description": "A lasting effect began on a creature (Bless, a Help's Advantage, Rage). Owner and DM\nonly: the table hears the spell or action, not its numbers.",
+          "type": "object",
+          "properties": {
+            "effect": {
+              "description": "The effect's id, as in `effects` on the sheet (`spell/bless`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "effect_started"
+            },
+            "name": {
+              "description": "Its display name.",
+              "type": "string"
+            },
+            "source": {
+              "description": "The creature whose action put it there.",
+              "$ref": "#/$defs/Handle"
+            },
+            "target": {
+              "description": "On whom.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "effect",
+            "name",
+            "source"
+          ]
+        },
+        {
+          "description": "A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.\nOwner and DM only.",
+          "type": "object",
+          "properties": {
+            "effect": {
+              "description": "The effect's id, as in `effects` on the sheet (`spell/bless`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "effect_ended"
+            },
+            "name": {
+              "description": "Its display name.",
+              "type": "string"
+            },
+            "target": {
+              "description": "On whom.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "effect",
+            "name"
+          ]
+        },
+        {
+          "description": "A creature used up a carried item, e.g. drank a Potion of Healing or gave it to someone.\nPublic: it is seen at the table. Logged right after the `action` that used it.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who used it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`potion_of_healing`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_used"
+            },
+            "target": {
+              "description": "Who it was used on: the actor itself when drunk.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item",
+            "target"
+          ]
+        },
+        {
+          "description": "Coin or items changed hands: one entry of the ledger (`nat20-ledger`). Public, except a\ntheft, which only the thief and the DM see.",
+          "type": "object",
+          "properties": {
+            "from": {
+              "description": "Who gave: a creature handle, or `npc:<id>`, `wagon:<n>`, `market:<place>`, `world`.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "ledger"
+            },
+            "reason": {
+              "description": "Why it moved.",
+              "$ref": "#/$defs/LedgerReason"
+            },
+            "roll_id": {
+              "description": "The roll that decided it, for a theft.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RollId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "to": {
+              "description": "Who received, in the same form.",
+              "type": "string"
+            },
+            "what": {
+              "description": "What moved.",
+              "$ref": "#/$defs/LedgerGoods"
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "to",
+            "what",
+            "reason"
+          ]
+        },
+        {
+          "description": "A theft failed: the target caught the thief, and nothing moved. Public.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "theft_noticed"
+            },
+            "target": {
+              "description": "Who caught them.",
+              "$ref": "#/$defs/Handle"
+            },
+            "thief": {
+              "description": "The thief.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "thief",
+            "target"
+          ]
+        },
+        {
+          "description": "A creature's life state changed.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "life_state"
+            },
+            "state": {
+              "description": "The new state.",
+              "$ref": "#/$defs/LifeState"
+            },
+            "target": {
+              "description": "Whose.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "state"
+          ]
+        },
+        {
+          "description": "A creature moved: by a `move`, or on its own on the way to an option's target (a\n`submit` on a target out of reach, a scripted monster's approach), logged once it stopped\nand before the `action` it walked for (protocol §4.1).",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who.",
+              "$ref": "#/$defs/Handle"
+            },
+            "anchor": {
+              "description": "The anchor it moved to, when it moved to one and got there.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "from": {
+              "description": "From, in feet.",
+              "$ref": "#/$defs/PointFt"
+            },
+            "kind": {
+              "type": "string",
+              "const": "moved"
+            },
+            "to": {
+              "description": "To, in feet.",
+              "$ref": "#/$defs/PointFt"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "from",
+            "to"
+          ]
+        },
+        {
+          "description": "A check resolved. DM only: `check_id` is scenario data.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who made it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "check_id": {
+              "description": "The scenario check id, for scenario checks.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "check_resolved"
+            },
+            "roll_id": {
+              "description": "The roll.",
+              "$ref": "#/$defs/RollId"
+            },
+            "success": {
+              "description": "Whether it succeeded.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "roll_id",
+            "success"
+          ]
+        },
+        {
+          "description": "A scene flag was set for the first time this session. DM only.",
+          "type": "object",
+          "properties": {
+            "flag": {
+              "description": "The flag.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "flag_set"
+            }
+          },
+          "required": [
+            "kind",
+            "flag"
+          ]
+        },
+        {
+          "description": "A scenario hazard was set off; its saving throw follows. DM only: players see the save\nand any damage.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The creature that set it off and makes the save.",
+              "$ref": "#/$defs/Handle"
+            },
+            "hazard_id": {
+              "description": "Hazard id from the scene.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "hazard_triggered"
+            }
+          },
+          "required": [
+            "kind",
+            "hazard_id",
+            "actor"
+          ]
+        },
+        {
+          "description": "A rest finished, after any Hit Point Dice it spent; resources have recharged. Public.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "rest"
+            },
+            "participants": {
+              "description": "Who rested.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            },
+            "rest": {
+              "description": "Which rest.",
+              "$ref": "#/$defs/RestKind"
+            }
+          },
+          "required": [
+            "kind",
+            "participants",
+            "rest"
+          ]
+        },
+        {
+          "description": "Creatures were placed by a spawn: on `spawn`, or by the engine when a flag spawn's fight\nstarts or a round spawn's round comes. In a running fight their `initiative` rolls follow.\nDM only, because the spawn id is scenario data; players see the creatures in\ntheir state.",
+          "type": "object",
+          "properties": {
+            "handles": {
+              "description": "The creatures placed.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "spawned"
+            },
+            "spawn_id": {
+              "description": "Spawn id from the scene.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "spawn_id",
+            "handles"
+          ]
+        },
+        {
+          "description": "The DM placed a creature the scene file doesn't list (`place_creature`). DM only, like\n`spawned`; players see the creature in their state. In a running fight its `initiative`\nroll follows.",
+          "type": "object",
+          "properties": {
+            "handle": {
+              "description": "The new creature.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "creature_placed"
+            },
+            "monster": {
+              "description": "Its stat block id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "handle",
+            "monster"
+          ]
+        },
+        {
+          "description": "The caravan travelled one leg (`travel`). Public. On arrival `place_discovered` may\nfollow, then `scene_loaded` for the scene the leg ended in.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "traveled"
+            },
+            "leg": {
+              "description": "The leg.",
+              "$ref": "#/$defs/LegView"
+            }
+          },
+          "required": [
+            "kind",
+            "leg"
+          ]
+        },
+        {
+          "description": "A road card was drawn after a leg or a night in camp (protocol §4.13). Public: the text\nand choices only; the card id and the draw roll are DM-only. The card's own words are\n`card_text`: a field named `text` here would clash with the event's own `text`, which the\nvariant is flattened into.",
+          "type": "object",
+          "properties": {
+            "card_text": {
+              "description": "What the players read: the card's own words.",
+              "type": "string"
+            },
+            "choices": {
+              "description": "The choices.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CardChoiceView"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "card_drawn"
+            },
+            "target": {
+              "description": "Who decides it.",
+              "$ref": "#/$defs/CardTarget"
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "card_text",
+            "choices"
+          ]
+        },
+        {
+          "description": "A Hired Blade's advice on a caravan card or vote on a Blade card. Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who spoke.",
+              "$ref": "#/$defs/Handle"
+            },
+            "choice": {
+              "description": "The choice id.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "card_advice"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "choice"
+          ]
+        },
+        {
+          "description": "The card on the table was decided; its effects follow in the log. Public.",
+          "type": "object",
+          "properties": {
+            "choice": {
+              "description": "The choice id.",
+              "type": "string"
+            },
+            "decided": {
+              "description": "How it was decided.",
+              "$ref": "#/$defs/CardDecided"
+            },
+            "kind": {
+              "type": "string",
+              "const": "card_resolved"
+            }
+          },
+          "required": [
+            "kind",
+            "choice",
+            "decided"
+          ]
+        },
+        {
+          "description": "A road card added or took goods from the caravan. Public.",
+          "type": "object",
+          "properties": {
+            "change": {
+              "description": "Units gained (positive) or lost (negative).",
+              "type": "integer",
+              "format": "int32"
+            },
+            "good": {
+              "description": "The good id.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "cargo_changed"
+            }
+          },
+          "required": [
+            "kind",
+            "good",
+            "change"
+          ]
+        },
+        {
+          "description": "A character gained Experience Points for a fight its side won (SRD 5.2.1: the XP of the\ndefeated foes, split evenly). Owner and DM only.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The character.",
+              "$ref": "#/$defs/Handle"
+            },
+            "can_level_up": {
+              "description": "It has the points for its next level.",
+              "type": "boolean"
+            },
+            "kind": {
+              "type": "string",
+              "const": "xp_awarded"
+            },
+            "total": {
+              "description": "Experience Points now.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "xp": {
+              "description": "Experience Points gained.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "xp",
+            "total",
+            "can_level_up"
+          ]
+        },
+        {
+          "description": "A character reached a new level (`level_up`). Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The character.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "leveled_up"
+            },
+            "level": {
+              "description": "The level it reached.",
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "level"
+          ]
+        },
+        {
+          "description": "A road card cost the party time: the clock moved on and the day's travel shrank.\nPublic.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "time_lost"
+            },
+            "minutes": {
+              "description": "Minutes lost.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "minutes"
+          ]
+        },
+        {
+          "description": "Time passed out of combat at the DM's call (`pass_time`, API-50): the clock moved on and\nthe day's travel shrank, as a road card's lost time does. Public.",
+          "type": "object",
+          "properties": {
+            "clock": {
+              "description": "The world's time after it.",
+              "$ref": "#/$defs/ClockView"
+            },
+            "kind": {
+              "type": "string",
+              "const": "time_passed"
+            },
+            "minutes": {
+              "description": "Minutes passed.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "minutes",
+            "clock"
+          ]
+        },
+        {
+          "description": "The world remembered a deed (Milestone 11, API-52): a road card's choice wrote it, or a\ncard fight's named NPC died. DM only: deeds never reach a player view, prompt or line\n(Rule 3); the players remember what they did through the story.",
+          "type": "object",
+          "properties": {
+            "by": {
+              "description": "Who did it: the seats whose word made the choice, the handles that rolled the check it\nsits under, or the creature that dealt the last blow; empty when nobody spoke.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            },
+            "contract": {
+              "description": "The contract it was done in: 1 for a party's first.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "day": {
+              "description": "The day it was done.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "deed": {
+              "description": "The deed id, in snake_case, as the deck names it (`killed_<npc>` for a death).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "deed_remembered"
+            }
+          },
+          "required": [
+            "kind",
+            "deed",
+            "by",
+            "day",
+            "contract"
+          ]
+        },
+        {
+          "description": "A draw offered two or three road cards for the DM's pick (API-53), after their draw\nrolls. DM only: the players never learn which cards were passed over.",
+          "type": "object",
+          "properties": {
+            "cards": {
+              "description": "The cards, in roll order: the first is the one the engine takes when the DM does\nnot pick.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/OfferedCard"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "cards_offered"
+            },
+            "rolls": {
+              "description": "The draw roll behind each card, in the same order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RollId"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "cards",
+            "rolls"
+          ]
+        },
+        {
+          "description": "A new contract took up the world the last one left (API-51, ENG-37), right after\n`start_campaign`'s own lines: the party traveled from where the last contract ended to\nthis one's start. The DM tells the trip in one line. Public.",
+          "type": "object",
+          "properties": {
+            "days": {
+              "description": "The days the trip took at a normal pace: 0 when the party was already there.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "from": {
+              "description": "Where the party set out from: the place it was in when the last contract ended,\nor, when it ended out on a road, the end of that road nearer this contract's start.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "trip_to_start"
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "days"
+          ]
+        },
+        {
+          "description": "A Hired Blade walks ahead of the caravan as the scout (API-54), from now until another\ntakes the role. Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The scout.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "scout_ahead"
+            }
+          },
+          "required": [
+            "kind",
+            "actor"
+          ]
+        },
+        {
+          "description": "The scout looked ahead before a road card was shown (API-54): after the scout's check\nroll, right before `card_drawn`. On a success the card offers its forewarned choice.\nPublic, like the roll.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The scout.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "scout_looked"
+            },
+            "roll": {
+              "description": "The check roll.",
+              "$ref": "#/$defs/RollId"
+            },
+            "saw": {
+              "description": "The check succeeded: the party meets the card forewarned.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "roll",
+            "saw"
+          ]
+        },
+        {
+          "description": "The DM's narration named people of the roster (API-58; `mention`). DM only. `placed`\nlists those it put in the scene, each at their anchor or the scene's first.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "npc_named"
+            },
+            "npcs": {
+              "description": "The roster ids named, as sent.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "placed": {
+              "description": "The creatures placed in the scene by this mention; empty, and left out, when none.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Handle"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "npcs"
+          ]
+        },
+        {
+          "description": "How the next card came to the table (API-53), right before its `card_drawn`. DM only.\nNot logged for a zone's only card, whose draw roll alone shows it.",
+          "type": "object",
+          "properties": {
+            "came": {
+              "description": "How it came.",
+              "$ref": "#/$defs/CardCame"
+            },
+            "card": {
+              "description": "The card id.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "card_picked"
+            },
+            "reason": {
+              "description": "The pick's one-line reason; absent for a soon card.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "card",
+            "came"
+          ]
+        },
+        {
+          "description": "A seat's own move went on the card on the table (API-56; protocol §4.13): the DM turned\nthe seat's words into a check. Public: the words were said aloud, and the skill says\nwhat the seats vote for. `own_move_set` comes with it, DM only.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "The seat whose words they are.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "card_own_move"
+            },
+            "skill": {
+              "description": "The check's skill.",
+              "$ref": "#/$defs/Skill"
+            },
+            "words": {
+              "description": "The words, as said: `words`, since the event's own `text` is its line.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "words",
+            "skill"
+          ]
+        },
+        {
+          "description": "The own move's mapping (API-56), right after `card_own_move`: the run record's copy of\nwhat the DM view loses once the card is decided. DM only.",
+          "type": "object",
+          "properties": {
+            "ability": {
+              "description": "The check's ability.",
+              "$ref": "#/$defs/Ability"
+            },
+            "actor": {
+              "description": "The seat whose words they are.",
+              "$ref": "#/$defs/Handle"
+            },
+            "card": {
+              "description": "The card id.",
+              "type": "string"
+            },
+            "dc": {
+              "description": "The check's DC, from the ladder.",
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "failure": {
+              "description": "The choice id a failure brings; absent when none was named (decision 0079).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "own_move_set"
+            },
+            "skill": {
+              "description": "The check's skill.",
+              "$ref": "#/$defs/Skill"
+            },
+            "success": {
+              "description": "The choice id a success brings.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "card",
+            "actor",
+            "ability",
+            "skill",
+            "dc",
+            "success"
+          ]
+        },
+        {
+          "description": "The card was decided on its own move and the proposer's check is rolled (API-56):\nafter `card_resolved` and the roll, before the named choice's effects. For a move\nwith no failure (decision 0079) the roll comes first: on a success `card_resolved`\nand then this event; on a fall this event with `choice: null`, the deed, and the card\nback on the table. DM only: which choice the roll brought is the DM's; players see\nits effects and the narration.",
+          "type": "object",
+          "properties": {
+            "card": {
+              "description": "The card id.",
+              "type": "string"
+            },
+            "choice": {
+              "description": "The choice id whose effects run; null when the move named no failure and fell,\nand no choice runs.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "own_move_ran"
+            },
+            "roll": {
+              "description": "The proposer's check roll; null when the proposer was down, or, for a move with\nno failure, when the engine could not make the roll.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RollId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "card"
+          ]
+        },
+        {
+          "description": "The card that goes on the table, as the DM sees it (AGT-91), right before its\n`card_drawn`, after any `card_picked` and `scout_looked`: logged for every card, so a\nrun's record names each card, when it came and what it paid off. DM only.",
+          "type": "object",
+          "properties": {
+            "card": {
+              "description": "The card id.",
+              "type": "string"
+            },
+            "forewarned": {
+              "description": "The forewarned choice the scout's look opened (API-54), by choice id; absent when\nthe scout did not see it, or the card has none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "card_shown"
+            },
+            "reads": {
+              "description": "The deeds it reads, as in `OfferedCard.reads`: a card that reads one pays off\nwhat the party did. Empty, and left out, when it reads none.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DeedDm"
+              }
+            },
+            "when": {
+              "description": "When it was drawn: after a leg, after a night, or on arrival.",
+              "$ref": "#/$defs/CardWhen"
+            },
+            "zone": {
+              "description": "The deck zone it came from: a road zone or a place id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "card",
+            "zone",
+            "when"
+          ]
+        },
+        {
+          "description": "The caravan reached the escort contract's destination and the Blades' pay was settled\n(API-47), after its `wage` ledger entries. Public.",
+          "type": "object",
+          "properties": {
+            "destination": {
+              "description": "The destination, a place id.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "escort_settled"
+            },
+            "purse": {
+              "description": "Whose purse the pay came out of (ENG-49): the owner's, or the purse the Blades\ncarried in for a dead owner, or none, the Blades having shared it out. Absent in a\nlog written before 1.0.0-dev.79, where it is the owner's.",
+              "$ref": "#/$defs/ArrivalPurse",
+              "default": "owner"
+            }
+          },
+          "required": [
+            "kind",
+            "destination"
+          ]
+        },
+        {
+          "description": "A night passed (`rest_night`), after its `ledger`, saving throw and `rest` entries.\nPublic.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "night"
+            },
+            "night": {
+              "description": "The night.",
+              "$ref": "#/$defs/NightView"
+            }
+          },
+          "required": [
+            "kind",
+            "night"
+          ]
+        },
+        {
+          "description": "The party found a place it did not know: it is in every player's `world.places` from\nnow on. Public.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "place_discovered"
+            },
+            "name": {
+              "description": "Its name.",
+              "type": "string"
+            },
+            "place": {
+              "description": "The place id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "place",
+            "name"
+          ]
+        }
+      ],
+      "required": [
+        "seq",
+        "visibility",
+        "text"
+      ]
+    },
+    "Experience": {
+      "description": "A character's Experience Points (SRD 5.2.1, Character Advancement).",
+      "type": "object",
+      "properties": {
+        "can_level_up": {
+          "description": "The character has the points for its next level: its player may call `level_up` out of\ncombat.",
+          "type": "boolean"
+        },
+        "next_level": {
+          "description": "The Experience Points the next level needs. Absent at level 20.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "points": {
+          "description": "Experience Points so far.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "points",
+        "can_level_up"
+      ]
+    },
+    "FeatureLine": {
+      "description": "A feature on a sheet.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Feature id, e.g. `fighting_style.defense`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "Handle": {
+      "description": "A creature's handle in the session, e.g. `bren` or `goblin_1`. Stable for the creature's life.",
+      "type": "string"
+    },
+    "HealthBand": {
+      "description": "Coarse health that every viewer may see. SRD 5.2.1: Bloodied means half Hit Points or fewer.",
+      "oneOf": [
+        {
+          "description": "More than half Hit Points.",
+          "type": "string",
+          "const": "unhurt"
+        },
+        {
+          "description": "Half Hit Points or fewer, above 0.",
+          "type": "string",
+          "const": "bloodied"
+        },
+        {
+          "description": "At 0 Hit Points or dead.",
+          "type": "string",
+          "const": "down"
+        }
+      ]
+    },
+    "HitDicePool": {
+      "description": "Hit Point Dice of one size.",
+      "type": "object",
+      "properties": {
+        "die": {
+          "description": "Die size, e.g. `10` for d10.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "max": {
+          "description": "Dice when fully rested.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "remaining": {
+          "description": "Dice left to spend.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "die",
+        "remaining",
+        "max"
+      ]
+    },
     "HostMessage": {
       "description": "Messages from the table to the window.",
       "oneOf": [
@@ -270,7 +3178,8 @@
           "type": "object",
           "properties": {
             "event": {
-              "description": "The event as the table made it for the human's viewer (`TableEvent`, typed by CON-48)."
+              "description": "The event as the table made it for the human's viewer.",
+              "$ref": "#/$defs/TableEvent"
             },
             "seq": {
               "description": "The event's number.",
@@ -298,7 +3207,8 @@
               "type": "string"
             },
             "prompt": {
-              "description": "What is asked (`HumanPrompt`, typed by CON-48)."
+              "description": "What is asked.",
+              "$ref": "#/$defs/HumanPrompt"
             },
             "type": {
               "type": "string",
@@ -430,6 +3340,178 @@
         }
       ]
     },
+    "HumanPrompt": {
+      "description": "Why the table waits on the human, tagged by `kind`.",
+      "oneOf": [
+        {
+          "description": "A combat turn: a number, free text or a command.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "combat_turn"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "A reaction: yes or no, or a command.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "reaction"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Out of a fight: what the human's character does or says.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "explore"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "A question from the Narrator.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "answer"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "A follow-up pick inside a numbered option: its targets, variants or aims.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pick"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "The foes offered a surrender: accept it (1), fight on (2), or say what you do (AGT-30).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "surrender"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "A road card waits for the human's word (AGT-87).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "card"
+            },
+            "line": {
+              "description": "The prompt line in the run's language; it names Enter only when a choice is marked.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "A choice for the human's new level (AGT-80).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "level_up"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "The Narrator says the party moves on or settles for the night, and the human drives the\ncaravan (AGT-80).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "road"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "A kind this reader does not know: a reader answers it as an open question in words\n(Rule 2). Never sent.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unknown"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "ItemLine": {
+      "description": "An item on a sheet.",
+      "type": "object",
+      "properties": {
+        "equipped": {
+          "description": "Whether it is equipped or wielded.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "Item id from the registry, e.g. `longsword`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "quantity": {
+          "description": "How many.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "quantity",
+        "equipped"
+      ]
+    },
     "Language": {
       "description": "The run's language.",
       "oneOf": [
@@ -445,6 +3527,276 @@
         }
       ]
     },
+    "LedgerGoods": {
+      "description": "What one ledger entry moves.",
+      "oneOf": [
+        {
+          "description": "Coins, as their worth in copper pieces.",
+          "type": "object",
+          "properties": {
+            "copper": {
+              "description": "Worth in copper pieces.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "coins"
+            }
+          },
+          "required": [
+            "kind",
+            "copper"
+          ]
+        },
+        {
+          "description": "Some of one item.",
+          "type": "object",
+          "properties": {
+            "item": {
+              "description": "The item's id, as on the sheet.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item"
+            },
+            "quantity": {
+              "description": "How many.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "item",
+            "quantity"
+          ]
+        }
+      ]
+    },
+    "LedgerReason": {
+      "description": "Why something moved in the ledger. A closed set.",
+      "oneOf": [
+        {
+          "description": "Handed over, bought or sold.",
+          "type": "string",
+          "const": "trade"
+        },
+        {
+          "description": "A Hired Blade's pay.",
+          "type": "string",
+          "const": "wage"
+        },
+        {
+          "description": "Taken from a fallen or surrendered creature.",
+          "type": "string",
+          "const": "loot"
+        },
+        {
+          "description": "A toll.",
+          "type": "string",
+          "const": "toll"
+        },
+        {
+          "description": "An inn's fee.",
+          "type": "string",
+          "const": "inn"
+        },
+        {
+          "description": "A theft that worked.",
+          "type": "string",
+          "const": "theft"
+        },
+        {
+          "description": "A reward.",
+          "type": "string",
+          "const": "reward"
+        }
+      ]
+    },
+    "LegView": {
+      "description": "One journey leg, in `travel`'s result and the `traveled` event.",
+      "type": "object",
+      "properties": {
+        "actor": {
+          "description": "Who called `travel`.",
+          "$ref": "#/$defs/Handle"
+        },
+        "arrived": {
+          "description": "Whether the caravan reached the road's end; if not, it stopped on the road because the\nday's distance is spent.",
+          "type": "boolean"
+        },
+        "at": {
+          "description": "Where the caravan is now.",
+          "$ref": "#/$defs/WorldPosition"
+        },
+        "miles": {
+          "description": "Miles covered.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "minutes": {
+          "description": "Minutes the leg took.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "pace": {
+          "description": "The pace.",
+          "$ref": "#/$defs/Pace"
+        },
+        "road": {
+          "description": "The road.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "actor",
+        "road",
+        "pace",
+        "miles",
+        "minutes",
+        "arrived",
+        "at"
+      ]
+    },
+    "LifeState": {
+      "description": "Life state of a creature.",
+      "oneOf": [
+        {
+          "description": "Above 0 Hit Points.",
+          "type": "string",
+          "const": "conscious"
+        },
+        {
+          "description": "At 0 Hit Points, making death saving throws.",
+          "type": "string",
+          "const": "unconscious"
+        },
+        {
+          "description": "At 0 Hit Points and stable.",
+          "type": "string",
+          "const": "stable"
+        },
+        {
+          "description": "Dead.",
+          "type": "string",
+          "const": "dead"
+        }
+      ]
+    },
+    "Lodging": {
+      "description": "Where the party spends a night.",
+      "oneOf": [
+        {
+          "description": "The inn of the place the caravan is in: each party member pays the place's `inn_cp`\nfor room and board.",
+          "type": "string",
+          "const": "inn"
+        },
+        {
+          "description": "A camp, in a place or on the road: each party member eats one day's rations from the\ncaravan while they last.",
+          "type": "string",
+          "const": "camp"
+        }
+      ]
+    },
+    "Mode": {
+      "description": "Whether the session is out of combat or in initiative order.",
+      "oneOf": [
+        {
+          "description": "Exploration and social play: no initiative, checks on request.",
+          "type": "string",
+          "const": "explore"
+        },
+        {
+          "description": "Initiative order: one actor at a time, reactions interrupt.",
+          "type": "string",
+          "const": "combat"
+        }
+      ]
+    },
+    "Modifier": {
+      "description": "One modifier added to a roll.",
+      "type": "object",
+      "properties": {
+        "source": {
+          "description": "What it comes from, e.g. \"Strength\" or \"Proficiency\".",
+          "type": "string"
+        },
+        "value": {
+          "description": "Its value.",
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "source",
+        "value"
+      ]
+    },
+    "MoveTarget": {
+      "description": "Where a `move` goes.",
+      "oneOf": [
+        {
+          "description": "A named landmark the scene defines, e.g. `millwheel`.",
+          "type": "object",
+          "properties": {
+            "anchor": {
+              "description": "Anchor id from the scene.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "anchor"
+            }
+          },
+          "required": [
+            "kind",
+            "anchor"
+          ]
+        },
+        {
+          "description": "Within 5 feet of a creature.",
+          "type": "object",
+          "properties": {
+            "handle": {
+              "description": "The creature to move next to.",
+              "$ref": "#/$defs/Handle"
+            },
+            "kind": {
+              "type": "string",
+              "const": "creature"
+            }
+          },
+          "required": [
+            "kind",
+            "handle"
+          ]
+        },
+        {
+          "description": "An exact point.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "point"
+            },
+            "point": {
+              "description": "The point, in feet.",
+              "$ref": "#/$defs/PointFt"
+            }
+          },
+          "required": [
+            "kind",
+            "point"
+          ]
+        }
+      ]
+    },
     "NewTable": {
       "description": "Asks the server for a new table.",
       "type": "object",
@@ -457,6 +3809,154 @@
       "additionalProperties": false,
       "required": [
         "source"
+      ]
+    },
+    "NightView": {
+      "description": "One night, in `rest_night`'s result and the `night` event.",
+      "type": "object",
+      "properties": {
+        "actor": {
+          "description": "Who called `rest_night`.",
+          "$ref": "#/$defs/Handle"
+        },
+        "hungry": {
+          "description": "The party members who ate less than a full day's food (no rations left).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Handle"
+          }
+        },
+        "lodging": {
+          "description": "Inn or camp.",
+          "$ref": "#/$defs/Lodging"
+        },
+        "minutes": {
+          "description": "How long the night lasted, in minutes: until dawn, and at least 8 hours.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "not_rested": {
+          "description": "The party members who could not take a Long Rest: at 0 Hit Points, or less than 16\nhours after their last one.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Handle"
+          }
+        },
+        "rested": {
+          "description": "The party members who finished a Long Rest.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Handle"
+          }
+        }
+      },
+      "required": [
+        "actor",
+        "lodging",
+        "minutes",
+        "rested",
+        "not_rested",
+        "hungry"
+      ]
+    },
+    "OfferedCard": {
+      "description": "A road card a draw offered for the DM's pick (API-53). DM only.",
+      "type": "object",
+      "properties": {
+        "cast": {
+          "description": "Who is there (API-58): roster ids, or `owner` for the caravan's NPC owner. DM only.\nEmpty, and left out, when the card names nobody.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "choices": {
+          "description": "The choices it would offer, with the customs each keeps or breaks (API-55).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CardChoiceDm"
+          }
+        },
+        "id": {
+          "description": "The card id: what `pick_card` names.",
+          "type": "string"
+        },
+        "note": {
+          "description": "What only the DM reads: the card's one oddity.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reads": {
+          "description": "The deeds it reads (AGT-91): the remembered deeds its `if`, or an offered choice's\n`if`, names, with their records. A card that reads one continues what the party did.\nEmpty, and left out, when it reads none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeedDm"
+          }
+        },
+        "scout": {
+          "description": "The skill the scout would check with (API-54); absent for a card with nothing to find.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Skill"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target": {
+          "description": "Who would decide it.",
+          "$ref": "#/$defs/CardTarget"
+        },
+        "tells": {
+          "description": "Who is only named or spoken of (API-58): roster ids, or `owner`. DM only. Empty, and\nleft out, when nobody.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "text": {
+          "description": "What the players would read.",
+          "type": "string"
+        },
+        "zone": {
+          "description": "The deck zone it came from: a road zone or a place id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "zone",
+        "target",
+        "text",
+        "choices"
+      ]
+    },
+    "OptionId": {
+      "description": "An action option's id, derived from the action and its context (weapon, spell and level),\nnever from a list index, e.g. `melee_attack/longsword`. Stable for the life of a prompt.",
+      "type": "string"
+    },
+    "Pace": {
+      "description": "How fast the party travels (SRD 5.2.1, Travel Pace).",
+      "oneOf": [
+        {
+          "description": "2 miles an hour, 18 a day.",
+          "type": "string",
+          "const": "slow"
+        },
+        {
+          "description": "3 miles an hour, 24 a day.",
+          "type": "string",
+          "const": "normal"
+        },
+        {
+          "description": "4 miles an hour, 30 a day.",
+          "type": "string",
+          "const": "fast"
+        }
       ]
     },
     "PageCommand": {
@@ -535,6 +4035,119 @@
             "type",
             "name"
           ]
+        }
+      ]
+    },
+    "Person": {
+      "description": "One person the viewer knows, in the run's language (AGT-107).",
+      "type": "object",
+      "properties": {
+        "forms": {
+          "description": "Every listed form of the name: the only words the story underlines.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "health": {
+          "description": "Their health band, for someone in the scene.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HealthBand"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "heard": {
+          "description": "What is said of someone only heard of.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Their id.",
+          "type": "string"
+        },
+        "inScene": {
+          "description": "Whether they stand in the scene now.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "lastSeen": {
+          "description": "Where the viewer last saw them, as the seat names the place.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "look": {
+          "description": "How they look.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "How the seat names them.",
+          "type": "string"
+        },
+        "remembers": {
+          "description": "What they remember of the viewer's doings, newest first.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "state": {
+          "description": "Where they stand for the viewer.",
+          "$ref": "#/$defs/PersonState"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "forms",
+        "state",
+        "remembers"
+      ]
+    },
+    "PersonState": {
+      "description": "Where a person stands for the viewer.",
+      "oneOf": [
+        {
+          "description": "In the scene.",
+          "type": "string",
+          "const": "here"
+        },
+        {
+          "description": "Met, and elsewhere.",
+          "type": "string",
+          "const": "elsewhere"
+        },
+        {
+          "description": "One of the party.",
+          "type": "string",
+          "const": "companion"
+        },
+        {
+          "description": "Only heard of.",
+          "type": "string",
+          "const": "heard"
+        },
+        {
+          "description": "Down in the scene.",
+          "type": "string",
+          "const": "unconscious"
+        },
+        {
+          "description": "Dead.",
+          "type": "string",
+          "const": "dead"
         }
       ]
     },
@@ -646,6 +4259,690 @@
         }
       ]
     },
+    "PointFt": {
+      "description": "A point in feet. The engine works in metres internally and converts at the boundary.",
+      "type": "object",
+      "properties": {
+        "x_ft": {
+          "description": "East-west, feet.",
+          "type": "number",
+          "format": "float"
+        },
+        "y_ft": {
+          "description": "North-south, feet.",
+          "type": "number",
+          "format": "float"
+        },
+        "z_ft": {
+          "description": "Height, feet.",
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "required": [
+        "x_ft",
+        "y_ft",
+        "z_ft"
+      ]
+    },
+    "ProficiencyLevel": {
+      "description": "Proficiency in a skill.",
+      "oneOf": [
+        {
+          "description": "Not proficient.",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "Proficient: adds the Proficiency Bonus.",
+          "type": "string",
+          "const": "proficient"
+        },
+        {
+          "description": "Expertise: adds twice the Proficiency Bonus.",
+          "type": "string",
+          "const": "expertise"
+        }
+      ]
+    },
+    "Purse": {
+      "description": "What a creature's purse holds.",
+      "type": "object",
+      "properties": {
+        "coins": {
+          "description": "The coins, by denomination.",
+          "$ref": "#/$defs/Coins"
+        },
+        "total_cp": {
+          "description": "Their worth in copper pieces, computed by the engine, so nobody at the table does sums.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "coins",
+        "total_cp"
+      ]
+    },
+    "ReachView": {
+      "description": "How long one road out of the caravan's place takes (API-49), worked out by the world with the\ntravel rule: at a Normal pace, or the road's slower maximum, and when the day's distance runs\nout on the way, a night on the road and on the next morning. Players read it as prose and a\nwatch; the minutes are for wording, never shown.",
+      "type": "object",
+      "properties": {
+        "arrives": {
+          "description": "When the caravan gets to the road's other end.",
+          "$ref": "#/$defs/ClockView"
+        },
+        "minutes": {
+          "description": "Minutes on the move, nights left out.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "nights": {
+          "description": "Nights spent before arriving: 0 when the caravan gets there today.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "pace": {
+          "description": "The pace the plan goes at.",
+          "$ref": "#/$defs/Pace"
+        }
+      },
+      "required": [
+        "pace",
+        "minutes",
+        "nights",
+        "arrives"
+      ]
+    },
+    "Recharge": {
+      "description": "When a resource recharges.",
+      "oneOf": [
+        {
+          "description": "At the start of each turn.",
+          "type": "string",
+          "const": "turn"
+        },
+        {
+          "description": "On a Short or Long Rest.",
+          "type": "string",
+          "const": "short_rest"
+        },
+        {
+          "description": "On a Long Rest.",
+          "type": "string",
+          "const": "long_rest"
+        },
+        {
+          "description": "Never on its own.",
+          "type": "string",
+          "const": "never"
+        }
+      ]
+    },
+    "ResourcePool": {
+      "description": "A limited-use feature.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Resource id, e.g. `fighter.second_wind`.",
+          "type": "string"
+        },
+        "max": {
+          "description": "Uses when recharged.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "recharge": {
+          "description": "When every expended use comes back.",
+          "$ref": "#/$defs/Recharge"
+        },
+        "remaining": {
+          "description": "Uses left.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "short_rest_regain": {
+          "description": "Expended uses a Short Rest gives back when `recharge` is `long_rest`, e.g. 1 for Second\nWind. Absent when a Short Rest gives none back.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "remaining",
+        "max",
+        "recharge"
+      ]
+    },
+    "RestKind": {
+      "description": "Which rest.",
+      "oneOf": [
+        {
+          "description": "A Short Rest.",
+          "type": "string",
+          "const": "short"
+        },
+        {
+          "description": "A Long Rest.",
+          "type": "string",
+          "const": "long"
+        }
+      ]
+    },
+    "RoadKnown": {
+      "description": "A road between two discovered places, as a player sees it.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "description": "One end, a place id.",
+          "type": "string"
+        },
+        "good_road": {
+          "description": "Whether it is a good road.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The road id; `travel` takes it as `to`.",
+          "type": "string"
+        },
+        "max_pace": {
+          "description": "The fastest pace the road allows.",
+          "$ref": "#/$defs/Pace"
+        },
+        "miles": {
+          "description": "The length in miles.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "reach": {
+          "description": "How long the road takes from where the caravan stands (API-49): set on each road out of\nthe caravan's place, absent elsewhere and on the road.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReachView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "terrain": {
+          "description": "The predominant terrain.",
+          "$ref": "#/$defs/Terrain"
+        },
+        "to": {
+          "description": "The other end, a place id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "to",
+        "miles",
+        "terrain",
+        "good_road",
+        "max_pace"
+      ]
+    },
+    "RollId": {
+      "description": "A roll's id, `r` plus a number, e.g. `r412`. Unique for the whole session, never reused.",
+      "type": "string"
+    },
+    "RollKind": {
+      "description": "What kind of roll.",
+      "oneOf": [
+        {
+          "description": "An attack roll.",
+          "type": "string",
+          "const": "attack"
+        },
+        {
+          "description": "A saving throw.",
+          "type": "string",
+          "const": "saving_throw"
+        },
+        {
+          "description": "An ability check without a skill.",
+          "type": "string",
+          "const": "ability_check"
+        },
+        {
+          "description": "An ability check with a skill.",
+          "type": "string",
+          "const": "skill_check"
+        },
+        {
+          "description": "Initiative.",
+          "type": "string",
+          "const": "initiative"
+        },
+        {
+          "description": "Damage.",
+          "type": "string",
+          "const": "damage"
+        },
+        {
+          "description": "Healing.",
+          "type": "string",
+          "const": "healing"
+        },
+        {
+          "description": "A death saving throw.",
+          "type": "string",
+          "const": "death_save"
+        },
+        {
+          "description": "A roll on a world table, such as a road card draw. Its roller is `world`.",
+          "type": "string",
+          "const": "table"
+        }
+      ]
+    },
+    "RollOutcome": {
+      "description": "A roll's result.",
+      "oneOf": [
+        {
+          "description": "An attack hit.",
+          "type": "string",
+          "const": "hit"
+        },
+        {
+          "description": "An attack hit with a natural 20.",
+          "type": "string",
+          "const": "critical_hit"
+        },
+        {
+          "description": "An attack missed.",
+          "type": "string",
+          "const": "miss"
+        },
+        {
+          "description": "A check or save succeeded.",
+          "type": "string",
+          "const": "success"
+        },
+        {
+          "description": "A check or save failed.",
+          "type": "string",
+          "const": "failure"
+        },
+        {
+          "description": "A roll with nothing to compare, such as damage or initiative.",
+          "type": "string",
+          "const": "value"
+        }
+      ]
+    },
+    "RollView": {
+      "description": "A roll, in one of two views, tagged by `view`. `full` goes to the DM only. Every player, the\nroller's own included, gets `player`, which has no modifiers, target number or DC source;\na player reads their own modifiers from their sheet.",
+      "oneOf": [
+        {
+          "description": "Everything the engine knows about the roll. The audit runs on this view.",
+          "type": "object",
+          "properties": {
+            "advantage": {
+              "description": "Advantage state of the d20.",
+              "$ref": "#/$defs/AdvantageState"
+            },
+            "advantage_sources": {
+              "description": "The rules reasons behind `advantage`, as the engine tracked them, e.g. a condition or\na feature. Empty when the roll is normal.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "against": {
+              "description": "The number the total was compared with: always present for `attack` (AC),\n`saving_throw`, `death_save`, `ability_check` and `skill_check` (DC); absent for\n`initiative`, `damage` and `healing`.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Against"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dc_source": {
+              "description": "Where the DC came from: present on every check and save.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DcSource"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dice": {
+              "description": "The dice.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DiceRolled"
+              }
+            },
+            "id": {
+              "description": "Session-unique roll id.",
+              "$ref": "#/$defs/RollId"
+            },
+            "kind": {
+              "description": "What kind of roll.",
+              "$ref": "#/$defs/RollKind"
+            },
+            "label": {
+              "description": "Short label, e.g. \"Longsword attack vs goblin_1\".",
+              "type": "string"
+            },
+            "modifiers": {
+              "description": "Modifiers added to the dice.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Modifier"
+              }
+            },
+            "outcome": {
+              "description": "The result.",
+              "$ref": "#/$defs/RollOutcome"
+            },
+            "roller": {
+              "description": "Who rolled.",
+              "$ref": "#/$defs/Handle"
+            },
+            "target": {
+              "description": "The roll's target, if any.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Handle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "total": {
+              "description": "Dice plus modifiers.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "view": {
+              "type": "string",
+              "const": "full"
+            }
+          },
+          "required": [
+            "view",
+            "id",
+            "kind",
+            "label",
+            "roller",
+            "dice",
+            "modifiers",
+            "total",
+            "outcome",
+            "advantage"
+          ]
+        },
+        {
+          "description": "What another player sees: the dice, the total and the result.",
+          "type": "object",
+          "properties": {
+            "advantage": {
+              "description": "Advantage state of the d20.",
+              "$ref": "#/$defs/AdvantageState"
+            },
+            "dice": {
+              "description": "The dice.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DiceRolled"
+              }
+            },
+            "id": {
+              "description": "Session-unique roll id.",
+              "$ref": "#/$defs/RollId"
+            },
+            "kind": {
+              "description": "What kind of roll.",
+              "$ref": "#/$defs/RollKind"
+            },
+            "label": {
+              "description": "Short label, e.g. \"Longsword attack vs goblin_1\".",
+              "type": "string"
+            },
+            "outcome": {
+              "description": "The result.",
+              "$ref": "#/$defs/RollOutcome"
+            },
+            "roller": {
+              "description": "Who rolled.",
+              "$ref": "#/$defs/Handle"
+            },
+            "target": {
+              "description": "The roll's target, if any.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Handle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "total": {
+              "description": "Dice plus modifiers.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "view": {
+              "type": "string",
+              "const": "player"
+            }
+          },
+          "required": [
+            "view",
+            "id",
+            "kind",
+            "label",
+            "roller",
+            "dice",
+            "total",
+            "outcome",
+            "advantage"
+          ]
+        }
+      ]
+    },
+    "SeatAnchor": {
+      "description": "A named landmark of the scene.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Its id.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name, as the seat calls it.",
+          "type": "string"
+        },
+        "position_ft": {
+          "description": "Where it is.",
+          "$ref": "#/$defs/PointFt"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "position_ft"
+      ]
+    },
+    "SeatCard": {
+      "description": "A road card as the human's world view has it.",
+      "type": "object",
+      "properties": {
+        "choices": {
+          "description": "The choices.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeatCardChoice"
+          }
+        },
+        "decides": {
+          "description": "The line that says who decides, as the seat shows it.",
+          "type": "string"
+        },
+        "fell": {
+          "description": "The line a move that fell left, when one did.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "own_move": {
+          "description": "The own move on the card, when one was made.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeatCardOwnMove"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "said": {
+          "description": "Who said what, in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeatCardSaid"
+          }
+        },
+        "target": {
+          "description": "Who decides: the merchant, or the Blades together.",
+          "$ref": "#/$defs/CardTarget"
+        },
+        "text": {
+          "description": "What the players read.",
+          "type": "string"
+        },
+        "waiting_for": {
+          "description": "Whose word the card still waits for.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeatCardWho"
+          }
+        }
+      },
+      "required": [
+        "text",
+        "target",
+        "decides",
+        "choices",
+        "said",
+        "waiting_for"
+      ]
+    },
+    "SeatCardChoice": {
+      "description": "One choice of a road card.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Its id.",
+          "type": "string"
+        },
+        "text": {
+          "description": "How it reads.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ]
+    },
+    "SeatCardOwnMove": {
+      "description": "The own move made on a road card.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "How the seat names them.",
+          "type": "string"
+        },
+        "who": {
+          "description": "Whose.",
+          "$ref": "#/$defs/Handle"
+        },
+        "words": {
+          "description": "Its words, when it had any.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "who",
+        "name"
+      ]
+    },
+    "SeatCardSaid": {
+      "description": "One word said on a road card.",
+      "type": "object",
+      "properties": {
+        "choice": {
+          "description": "The choice's id.",
+          "type": "string"
+        },
+        "name": {
+          "description": "How the seat names them.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The choice's words.",
+          "type": "string"
+        },
+        "who": {
+          "description": "Who said it.",
+          "$ref": "#/$defs/Handle"
+        }
+      },
+      "required": [
+        "who",
+        "name",
+        "choice",
+        "text"
+      ]
+    },
+    "SeatCardWho": {
+      "description": "Someone a road card waits for.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "How the seat names them.",
+          "type": "string"
+        },
+        "who": {
+          "description": "The character.",
+          "$ref": "#/$defs/Handle"
+        }
+      },
+      "required": [
+        "who",
+        "name"
+      ]
+    },
     "SeatCommand": {
       "description": "The commands a human may give at an ask.",
       "oneOf": [
@@ -691,6 +4988,676 @@
         }
       ]
     },
+    "SeatContract": {
+      "description": "The escort contract's terms with the names the seat shows.",
+      "type": "object",
+      "properties": {
+        "advance_days": {
+          "description": "Days of wages paid ahead when the contract started.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "blade_names": {
+          "description": "Each Blade's name, by handle.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "blades": {
+          "description": "Each Blade, in party order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EscortBlade"
+          }
+        },
+        "destination": {
+          "description": "Where the caravan is escorted to; the rest of the pay is due on arrival.",
+          "type": "string"
+        },
+        "destination_name": {
+          "description": "The destination's name.",
+          "type": "string"
+        },
+        "done": {
+          "description": "Whether the caravan reached the destination and the pay was settled.",
+          "type": "boolean"
+        },
+        "merchant": {
+          "description": "Who pays: the caravan's owner, `npc:<id>`.",
+          "type": "string"
+        },
+        "merchant_name": {
+          "description": "The merchant's name.",
+          "type": "string"
+        },
+        "wage_cp": {
+          "description": "The wage per Blade per day, in copper pieces.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "merchant",
+        "destination",
+        "wage_cp",
+        "advance_days",
+        "blades",
+        "done",
+        "merchant_name",
+        "destination_name",
+        "blade_names"
+      ]
+    },
+    "SeatFocus": {
+      "description": "Where the eye goes in a picture.",
+      "type": "object",
+      "properties": {
+        "x": {
+          "description": "Across, from the left.",
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "description": "Down, from the top.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "SeatMap": {
+      "description": "The party's map as this seat may draw it (MAP-40).",
+      "type": "object",
+      "properties": {
+        "fresh": {
+          "description": "The company's pieces this seat sees for the first time this session.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "open": {
+          "description": "The sheet with the party's mark; the area sheet when the mark is on both or on neither.",
+          "$ref": "#/$defs/SeatMapSheetId"
+        },
+        "pieces_art": {
+          "description": "Where the pieces lie, before `/<theme>/<id>.webp`: `map/<world>/pieces/<lang>`.",
+          "type": "string"
+        },
+        "sheets": {
+          "description": "The sheets.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeatMapSheet"
+          }
+        }
+      },
+      "required": [
+        "open",
+        "pieces_art",
+        "sheets",
+        "fresh"
+      ]
+    },
+    "SeatMapHand": {
+      "description": "Whose hand wrote a map piece.",
+      "oneOf": [
+        {
+          "description": "The Dead Man's pencil.",
+          "type": "string",
+          "const": "stranger"
+        },
+        {
+          "description": "The company's ink.",
+          "type": "string",
+          "const": "company"
+        }
+      ]
+    },
+    "SeatMapPiece": {
+      "description": "One piece of the party's map.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Top-left, in sheet px.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "box": {
+          "description": "Width and height, in sheet px.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "hand": {
+          "description": "Whose hand wrote it; a strike is in the striker's hand.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeatMapHand"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "description": "Its file's name under `pieces_art`, unique on the map.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "What it is.",
+          "$ref": "#/$defs/SeatMapPieceKind"
+        },
+        "label": {
+          "description": "Its words, for VoiceOver.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "description": "The margin note it belongs to.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "at",
+        "box"
+      ]
+    },
+    "SeatMapPieceKind": {
+      "description": "What a map piece is.",
+      "oneOf": [
+        {
+          "description": "A road.",
+          "type": "string",
+          "const": "road"
+        },
+        {
+          "description": "A sign.",
+          "type": "string",
+          "const": "sign"
+        },
+        {
+          "description": "A place's name.",
+          "type": "string",
+          "const": "name"
+        },
+        {
+          "description": "A leader line.",
+          "type": "string",
+          "const": "leader"
+        },
+        {
+          "description": "A drawing.",
+          "type": "string",
+          "const": "drawing"
+        },
+        {
+          "description": "A line.",
+          "type": "string",
+          "const": "line"
+        },
+        {
+          "description": "A caption.",
+          "type": "string",
+          "const": "caption"
+        },
+        {
+          "description": "A strike through a note.",
+          "type": "string",
+          "const": "strike"
+        }
+      ]
+    },
+    "SeatMapSheet": {
+      "description": "One sheet of the party's map.",
+      "type": "object",
+      "properties": {
+        "base": {
+          "description": "The bare base pictures, as `map/<world>/<file>` art paths.",
+          "$ref": "#/$defs/SeatThemed"
+        },
+        "id": {
+          "description": "Which sheet.",
+          "$ref": "#/$defs/SeatMapSheetId"
+        },
+        "mark": {
+          "description": "Where the party is, in sheet px: absent when its place is not on this sheet.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "name": {
+          "description": "The switch's word, in the seat's language.",
+          "type": "string"
+        },
+        "pieces": {
+          "description": "The pieces on it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeatMapPiece"
+          }
+        },
+        "size": {
+          "description": "The sheet's size in sheet px.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "base",
+        "size",
+        "pieces"
+      ]
+    },
+    "SeatMapSheetId": {
+      "description": "Which sheet of the party's map.",
+      "oneOf": [
+        {
+          "description": "The area around the party.",
+          "type": "string",
+          "const": "area"
+        },
+        {
+          "description": "The whole region.",
+          "type": "string",
+          "const": "region"
+        }
+      ]
+    },
+    "SeatPicture": {
+      "description": "A place's picture.",
+      "type": "object",
+      "properties": {
+        "art": {
+          "description": "Its art path, `places/<world>/<file>`, fetched at `GET /art/…`.",
+          "type": "string"
+        },
+        "focus": {
+          "description": "Where the eye goes, for a crop, from 0 to 1 on each axis.",
+          "$ref": "#/$defs/SeatFocus"
+        },
+        "shows": {
+          "description": "What it shows, as the Narrator was told.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "art",
+        "focus",
+        "shows"
+      ]
+    },
+    "SeatPlace": {
+      "description": "The scene's place, for a window's picture of it.",
+      "type": "object",
+      "properties": {
+        "drawing": {
+          "description": "The drawing the place's chapter page opens with (MAP-52), as art paths.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeatThemed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "description": "The place record's id (MAP-39), when the scene names one: never the scene id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "look": {
+          "description": "What the party sees on arrival, in the run's language.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Its name, as the seat calls it.",
+          "type": "string"
+        },
+        "picture": {
+          "description": "The picture the table picked when the scene opened (AGT-159); absent when none fits.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeatPicture"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plan": {
+          "description": "Its plan's key.",
+          "type": "string"
+        },
+        "plan_art": {
+          "description": "The place's painted plan for this time of day (MAP-39, CON-30), as art paths.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeatPlanArt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plan_frame_ft": {
+          "description": "The ground the painted plan covers, in feet, north up: only with `plan_art`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeatPlanFrame"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plate": {
+          "description": "Its plate's key.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "plate",
+        "plan"
+      ]
+    },
+    "SeatPlanArt": {
+      "description": "A painted plan's art paths.",
+      "type": "object",
+      "properties": {
+        "dark": {
+          "description": "The dark one, where drawn.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "light": {
+          "description": "The light one.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "light"
+      ]
+    },
+    "SeatPlanFrame": {
+      "description": "The ground a painted plan covers, in feet.",
+      "type": "object",
+      "properties": {
+        "east_ft": {
+          "description": "The east edge.",
+          "type": "number",
+          "format": "double"
+        },
+        "north_ft": {
+          "description": "The north edge.",
+          "type": "number",
+          "format": "double"
+        },
+        "south_ft": {
+          "description": "The south edge.",
+          "type": "number",
+          "format": "double"
+        },
+        "west_ft": {
+          "description": "The west edge.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "west_ft",
+        "east_ft",
+        "south_ft",
+        "north_ft"
+      ]
+    },
+    "SeatPositions": {
+      "description": "Where everyone stands and the scene's anchors, in feet.",
+      "type": "object",
+      "properties": {
+        "anchors": {
+          "description": "The scene's named landmarks.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeatAnchor"
+          }
+        },
+        "creatures": {
+          "description": "Every other creature the human perceives, by handle.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/PointFt"
+          }
+        },
+        "me": {
+          "description": "The human's own character.",
+          "$ref": "#/$defs/PointFt"
+        }
+      },
+      "required": [
+        "me",
+        "creatures",
+        "anchors"
+      ]
+    },
+    "SeatRoad": {
+      "description": "The road as data: the trip, the roads and places discovered, the contract's terms.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Where the party is.",
+          "$ref": "#/$defs/WorldPosition"
+        },
+        "contract": {
+          "description": "The escort contract's terms, when the party is hired on one.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeatContract"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "places": {
+          "description": "The places the party knows.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeatRoadPlace"
+          }
+        },
+        "roads": {
+          "description": "The roads the party knows.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RoadKnown"
+          }
+        },
+        "trip": {
+          "description": "The route to the escort's destination, while under way.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TripView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "roads",
+        "places"
+      ]
+    },
+    "SeatRoadPlace": {
+      "description": "A place the party knows, as the road shows it.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Its id.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "What kind of place.",
+          "type": "string"
+        },
+        "market": {
+          "description": "Whether it has a market.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Its name, as the seat calls it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "market"
+      ]
+    },
+    "SeatSheet": {
+      "description": "The human's own sheet, with the seat's names.",
+      "type": "object",
+      "properties": {
+        "sheet": {
+          "description": "The engine's owner-view sheet.",
+          "$ref": "#/$defs/Sheet"
+        },
+        "shown": {
+          "description": "The seat's name for each id on the sheet.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "sheet",
+        "shown"
+      ]
+    },
+    "SeatThemed": {
+      "description": "A picture in the light and the dark theme, as art paths.",
+      "type": "object",
+      "properties": {
+        "dark": {
+          "description": "The dark one.",
+          "type": "string"
+        },
+        "light": {
+          "description": "The light one.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "light",
+        "dark"
+      ]
+    },
+    "SeatUnavailable": {
+      "description": "An engine option that is not open now, and why.",
+      "type": "object",
+      "properties": {
+        "message": {
+          "description": "Why it is not open.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name, as the seat calls it.",
+          "type": "string"
+        },
+        "option": {
+          "description": "The option's id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "option",
+        "name",
+        "message"
+      ]
+    },
+    "SeatUse": {
+      "description": "A limited use or a spell slot of the human's character.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Its id.",
+          "type": "string"
+        },
+        "max": {
+          "description": "How many there are when full.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "name": {
+          "description": "Its name, as the seat calls it.",
+          "type": "string"
+        },
+        "remaining": {
+          "description": "How many are left.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "remaining",
+        "max"
+      ]
+    },
     "ServerFile": {
       "description": "The file `nat20 serve` writes at `~/.nat20/server.json`, readable only by the user (mode\n0600), and removes when it stops; the other commands find the server by it.",
       "type": "object",
@@ -717,6 +5684,786 @@
         "port",
         "token",
         "pid"
+      ]
+    },
+    "Sheet": {
+      "description": "A creature's full sheet. Only its owner and the DM receive it.",
+      "type": "object",
+      "properties": {
+        "abilities": {
+          "description": "The six abilities with their saving throws, Strength to Charisma.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AbilityLine"
+          }
+        },
+        "ac": {
+          "description": "Armor Class.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "class": {
+          "description": "Class id, e.g. `fighter`. Absent for monsters.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "concentration": {
+          "description": "The spell it is concentrating on, if any.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SheetConcentration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "conditions": {
+          "description": "Active conditions, by name. A creature at 0 Hit Points that is not dead is\n`unconscious`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          }
+        },
+        "death_saves": {
+          "description": "Death saving throws so far, while unconscious.",
+          "$ref": "#/$defs/DeathSaves"
+        },
+        "effects": {
+          "description": "Lasting effects on it that run out or end, such as Bless or a Help's Advantage, in the\norder they began. Features that last for good are in `features` instead.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EffectLine"
+          }
+        },
+        "equipment": {
+          "description": "Equipped items in slot order (armor, then weapons), then carried items in the order they\nwere picked up.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ItemLine"
+          }
+        },
+        "exhaustion": {
+          "description": "Exhaustion level, 0 to 6.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "features": {
+          "description": "Feats, then features granted by class, subclass, species and background (as actions,\ne.g. Second Wind, or as lasting effects), each once.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FeatureLine"
+          }
+        },
+        "handle": {
+          "description": "Session handle.",
+          "$ref": "#/$defs/Handle"
+        },
+        "hit_dice": {
+          "description": "Hit Point Dice by die size, smallest first: one die per class level, spent on a short\nrest. Empty for a creature without Hit Point Dice, such as a monster.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HitDicePool"
+          }
+        },
+        "hp": {
+          "description": "Current Hit Points.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "hp_max": {
+          "description": "Hit Point maximum.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "initiative_bonus": {
+          "description": "Initiative bonus.",
+          "type": "integer",
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128
+        },
+        "level": {
+          "description": "Character level. Absent for monsters.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "life_state": {
+          "description": "Conscious, unconscious, stable or dead.",
+          "$ref": "#/$defs/LifeState"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "passive_perception": {
+          "description": "Passive Perception, as core computes it (SRD 5.2.1): 10 plus the Perception bonus, plus 5\nwith Advantage on Perception checks or minus 5 with Disadvantage.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "proficiency_bonus": {
+          "description": "Proficiency Bonus.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "purse": {
+          "description": "The coins it carries.",
+          "$ref": "#/$defs/Purse"
+        },
+        "resources": {
+          "description": "Limited-use features, e.g. Second Wind, by id. Per-turn action economy (action, bonus\naction, reaction) is not listed; `legal_actions` reports it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ResourcePool"
+          }
+        },
+        "side": {
+          "description": "Which side it is on.",
+          "$ref": "#/$defs/Side"
+        },
+        "skills": {
+          "description": "The eighteen skills, in alphabetical order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkillLine"
+          }
+        },
+        "species": {
+          "description": "Species id for characters, creature type for monsters.",
+          "type": "string"
+        },
+        "speed_ft": {
+          "description": "Speed, in feet.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "spell_slots": {
+          "description": "Spell slots by level; empty for non-casters.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SpellSlots"
+          }
+        },
+        "spellcasting": {
+          "description": "One line per class with the Spellcasting feature; empty for non-casters.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SpellcastingLine"
+          }
+        },
+        "spells": {
+          "description": "Spells it can cast or prepare: cantrips, then levelled spells by level, each by name.\nA class that prepares from its entire list (the Cleric) lists only what is prepared.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SpellLine"
+          }
+        },
+        "subclass": {
+          "description": "Subclass id, once chosen.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "temp_hp": {
+          "description": "Temporary Hit Points.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "xp": {
+          "description": "Experience Points and whether the next level is due. Absent for monsters.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Experience"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "handle",
+        "name",
+        "side",
+        "species",
+        "proficiency_bonus",
+        "abilities",
+        "skills",
+        "ac",
+        "speed_ft",
+        "initiative_bonus",
+        "passive_perception",
+        "hp",
+        "hp_max",
+        "temp_hp",
+        "hit_dice",
+        "spell_slots",
+        "spellcasting",
+        "spells",
+        "resources",
+        "conditions",
+        "effects",
+        "exhaustion",
+        "life_state",
+        "death_saves",
+        "equipment",
+        "features",
+        "purse"
+      ]
+    },
+    "SheetConcentration": {
+      "description": "The spell a creature is concentrating on.",
+      "type": "object",
+      "properties": {
+        "spell": {
+          "description": "The spell's id, as in `spells` (`bless`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "spell"
+      ]
+    },
+    "Side": {
+      "description": "Which side of a fight a creature is on, as seen by the party.",
+      "oneOf": [
+        {
+          "description": "The player characters and their allies.",
+          "type": "string",
+          "const": "party"
+        },
+        {
+          "description": "Enemies of the party.",
+          "type": "string",
+          "const": "hostile"
+        },
+        {
+          "description": "Neither.",
+          "type": "string",
+          "const": "neutral"
+        }
+      ]
+    },
+    "Situation": {
+      "description": "What the human's character perceives now (AGT-36), for the situation panel.",
+      "type": "object",
+      "properties": {
+        "concentrationName": {
+          "description": "At a Russian seat: the concentration spell's name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "creatures": {
+          "description": "Every other creature the human perceives that still stands, or is a fallen ally.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SituationCreature"
+          }
+        },
+        "down": {
+          "description": "Foes and others who are down, by handle.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Handle"
+          }
+        },
+        "me": {
+          "description": "The human's own creature (owner view).",
+          "$ref": "#/$defs/SituationMe"
+        },
+        "mode": {
+          "description": "Explore or a fight.",
+          "$ref": "#/$defs/SituationMode"
+        },
+        "next": {
+          "description": "The creatures after `turn` in initiative order, without the fallen.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Handle"
+          }
+        },
+        "people": {
+          "description": "Everyone the character knows by name (AGT-107).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Person"
+          }
+        },
+        "road": {
+          "description": "In the living world (AGT-79): the day and where the caravan is.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SituationRoad"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "round": {
+          "description": "The fight's round.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "shown": {
+          "description": "At a Russian seat (AGT-98): each creature's name as the panel shows it, by handle.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "turn": {
+          "description": "Whose turn it is in a fight.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Handle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "up_in": {
+          "description": "How many turns until the human's, in a fight while someone else acts.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "mode",
+        "next",
+        "me",
+        "creatures",
+        "down"
+      ]
+    },
+    "SituationCreature": {
+      "description": "Another creature as the situation panel lists it.",
+      "type": "object",
+      "properties": {
+        "conditions": {
+          "description": "Its conditions.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          }
+        },
+        "distance_ft": {
+          "description": "How far it is, in feet.",
+          "type": "number",
+          "format": "double"
+        },
+        "handle": {
+          "description": "Its handle.",
+          "$ref": "#/$defs/Handle"
+        },
+        "health": {
+          "description": "Its health band.",
+          "$ref": "#/$defs/HealthBand"
+        },
+        "in_reach": {
+          "description": "One of the human's options reaches it without walking first (the human's turn only).",
+          "type": "boolean"
+        },
+        "kind": {
+          "description": "The engine's English name, kept for the turn-order glyphs (AGT-98).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "How the seat names it.",
+          "type": "string"
+        },
+        "side": {
+          "description": "Its side.",
+          "$ref": "#/$defs/Side"
+        }
+      },
+      "required": [
+        "handle",
+        "name",
+        "side",
+        "health",
+        "conditions",
+        "distance_ft",
+        "in_reach"
+      ]
+    },
+    "SituationMe": {
+      "description": "The human's own creature in the situation panel.",
+      "type": "object",
+      "properties": {
+        "concentration": {
+          "description": "The spell it concentrates on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "conditions": {
+          "description": "Its conditions.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          }
+        },
+        "effects": {
+          "description": "The effects on it, by name.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "handle": {
+          "description": "Its handle.",
+          "$ref": "#/$defs/Handle"
+        },
+        "hp": {
+          "description": "Hit Points now.",
+          "type": "integer",
+          "format": "int32"
+        },
+        "hp_max": {
+          "description": "Hit Points at full.",
+          "type": "integer",
+          "format": "int32"
+        },
+        "kind": {
+          "description": "The engine's name, kept for the glyphs when `name` is the seat's (AGT-98).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "life_state": {
+          "description": "Alive, down or dead.",
+          "$ref": "#/$defs/LifeState"
+        },
+        "name": {
+          "description": "How the seat names it.",
+          "type": "string"
+        },
+        "temp_hp": {
+          "description": "Temporary Hit Points.",
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "handle",
+        "name",
+        "hp",
+        "hp_max",
+        "temp_hp",
+        "conditions",
+        "life_state",
+        "effects"
+      ]
+    },
+    "SituationMode": {
+      "description": "Explore or a fight.",
+      "oneOf": [
+        {
+          "description": "Out of a fight.",
+          "type": "string",
+          "const": "explore"
+        },
+        {
+          "description": "In a fight.",
+          "type": "string",
+          "const": "combat"
+        }
+      ]
+    },
+    "SituationRoad": {
+      "description": "The day and where the caravan is, for the situation panel.",
+      "type": "object",
+      "properties": {
+        "day": {
+          "description": "The day, as a line.",
+          "type": "string"
+        },
+        "map": {
+          "description": "The `/map` sketch, line by line.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scout": {
+          "description": "Who scouts ahead, when someone does.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "where": {
+          "description": "Where the caravan is.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "where",
+        "day",
+        "map"
+      ]
+    },
+    "Skill": {
+      "description": "The eighteen skills.",
+      "oneOf": [
+        {
+          "description": "Dexterity.",
+          "type": "string",
+          "const": "acrobatics"
+        },
+        {
+          "description": "Wisdom.",
+          "type": "string",
+          "const": "animal_handling"
+        },
+        {
+          "description": "Intelligence.",
+          "type": "string",
+          "const": "arcana"
+        },
+        {
+          "description": "Strength.",
+          "type": "string",
+          "const": "athletics"
+        },
+        {
+          "description": "Charisma.",
+          "type": "string",
+          "const": "deception"
+        },
+        {
+          "description": "Intelligence.",
+          "type": "string",
+          "const": "history"
+        },
+        {
+          "description": "Wisdom.",
+          "type": "string",
+          "const": "insight"
+        },
+        {
+          "description": "Charisma.",
+          "type": "string",
+          "const": "intimidation"
+        },
+        {
+          "description": "Intelligence.",
+          "type": "string",
+          "const": "investigation"
+        },
+        {
+          "description": "Wisdom.",
+          "type": "string",
+          "const": "medicine"
+        },
+        {
+          "description": "Intelligence.",
+          "type": "string",
+          "const": "nature"
+        },
+        {
+          "description": "Wisdom.",
+          "type": "string",
+          "const": "perception"
+        },
+        {
+          "description": "Charisma.",
+          "type": "string",
+          "const": "performance"
+        },
+        {
+          "description": "Charisma.",
+          "type": "string",
+          "const": "persuasion"
+        },
+        {
+          "description": "Intelligence.",
+          "type": "string",
+          "const": "religion"
+        },
+        {
+          "description": "Dexterity.",
+          "type": "string",
+          "const": "sleight_of_hand"
+        },
+        {
+          "description": "Dexterity.",
+          "type": "string",
+          "const": "stealth"
+        },
+        {
+          "description": "Wisdom.",
+          "type": "string",
+          "const": "survival"
+        }
+      ]
+    },
+    "SkillLine": {
+      "description": "One skill on a sheet.",
+      "type": "object",
+      "properties": {
+        "bonus": {
+          "description": "Total bonus: what the engine adds to the d20, without dice bonuses such as Bless.",
+          "type": "integer",
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128
+        },
+        "proficiency": {
+          "description": "Proficiency in it.",
+          "$ref": "#/$defs/ProficiencyLevel"
+        },
+        "skill": {
+          "description": "The skill.",
+          "$ref": "#/$defs/Skill"
+        }
+      },
+      "required": [
+        "skill",
+        "bonus",
+        "proficiency"
+      ]
+    },
+    "SpellLine": {
+      "description": "A spell on a sheet.",
+      "type": "object",
+      "properties": {
+        "concentration": {
+          "description": "Whether casting it starts Concentration.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "Spell id from the registry, e.g. `cure_wounds`.",
+          "type": "string"
+        },
+        "level": {
+          "description": "Spell level; 0 for a cantrip.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "prepared": {
+          "description": "Whether it can be cast now: a cantrip, or a prepared spell. A known spell that is not\nprepared (a Wizard's spellbook) is `false`.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "level",
+        "prepared",
+        "concentration"
+      ]
+    },
+    "SpellSlots": {
+      "description": "Spell slots of one level.",
+      "type": "object",
+      "properties": {
+        "level": {
+          "description": "Spell slot level, 1 to 9.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "max": {
+          "description": "Slots when fully rested.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "remaining": {
+          "description": "Slots left.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "level",
+        "remaining",
+        "max"
+      ]
+    },
+    "SpellcastingLine": {
+      "description": "One class's Spellcasting feature.",
+      "type": "object",
+      "properties": {
+        "ability": {
+          "description": "The spellcasting ability, e.g. Wisdom.",
+          "$ref": "#/$defs/Ability"
+        },
+        "attack_bonus": {
+          "description": "Spell attack bonus: the ability modifier plus the Proficiency Bonus, without dice\nbonuses such as Bless.",
+          "type": "integer",
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128
+        },
+        "class": {
+          "description": "Class id, e.g. `cleric`.",
+          "type": "string"
+        },
+        "save_dc": {
+          "description": "Spell save DC: 8 plus the ability modifier plus the Proficiency Bonus.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "class",
+        "ability",
+        "save_dc",
+        "attack_bonus"
       ]
     },
     "SuggestState": {
@@ -758,6 +6505,499 @@
       "required": [
         "n",
         "edited"
+      ]
+    },
+    "TableEvent": {
+      "description": "One thing the table shows the human's seat, tagged by `kind`.",
+      "oneOf": [
+        {
+          "description": "A line of the Narrator's narration (guarded) or a character's spoken line.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "narration"
+            },
+            "rolls": {
+              "description": "The roll ids the line tells (AGT-140).",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "speaker": {
+              "description": "Who speaks: `dm` for the Narrator, else a character's handle.",
+              "type": "string"
+            },
+            "text": {
+              "description": "The line.",
+              "type": "string"
+            },
+            "to": {
+              "description": "The character it is spoken to, when it is.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Handle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "speaker",
+            "text"
+          ]
+        },
+        {
+          "description": "What a character says aloud.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "speech"
+            },
+            "speaker": {
+              "description": "The character who speaks.",
+              "$ref": "#/$defs/Handle"
+            },
+            "text": {
+              "description": "The words.",
+              "type": "string"
+            },
+            "to": {
+              "description": "The character it is spoken to, the human's own included.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Handle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "speaker",
+            "text"
+          ]
+        },
+        {
+          "description": "What a character sets out to do out of a fight, as its player declared it.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "intent"
+            },
+            "speaker": {
+              "description": "The character.",
+              "$ref": "#/$defs/Handle"
+            },
+            "text": {
+              "description": "What it sets out to do.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "speaker",
+            "text"
+          ]
+        },
+        {
+          "description": "An engine event's own text, rendered for the human's viewer, with its roll id if any.",
+          "type": "object",
+          "properties": {
+            "event": {
+              "description": "The engine event itself, projected for the human's viewer (a roll in its player view).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Event"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "engine"
+            },
+            "names": {
+              "description": "The seat's name for each creature the event names, by handle.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "own": {
+              "description": "`true` when it happened on the human's own turn: shown at once, not held for the\nnarration (AGT-37). Absent otherwise; never sent as `false`.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "roll": {
+              "description": "Its roll's id, when it rolled.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "seq": {
+              "description": "The engine log's `seq` of the event.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "text": {
+              "description": "The event's sentence.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text",
+            "seq"
+          ]
+        },
+        {
+          "description": "Numbered decisions the human can pick by number, or a follow-up pick inside one.",
+          "type": "object",
+          "properties": {
+            "budget": {
+              "description": "What is left of the human's combat turn.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TurnBudget"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "card": {
+              "description": "A road card's list: the card as the human's world view has it (AGT-140).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SeatCard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "choices": {
+              "description": "The same list as data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Choice"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "options"
+            },
+            "lines": {
+              "description": "The lines as text, in order.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "preset": {
+              "description": "The number an empty answer takes, when one is marked (AGT-80, AGT-87).",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            },
+            "title": {
+              "description": "The follow-up pick's name; absent on the turn's own list.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "unavailable": {
+              "description": "The engine's options that are not open now, with why (AGT-140).",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/$defs/SeatUnavailable"
+              }
+            },
+            "uses": {
+              "description": "What is left of the human's limited uses and spell slots (AGT-140).",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/$defs/SeatUse"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "lines",
+            "choices"
+          ]
+        },
+        {
+          "description": "A reaction the human may take: yes or no.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "reaction"
+            },
+            "options": {
+              "description": "The answers' lines.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "summary": {
+              "description": "What triggers it, in one line.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "summary",
+            "options"
+          ]
+        },
+        {
+          "description": "A question the Narrator asks the human (guarded).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "question"
+            },
+            "text": {
+              "description": "The question.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "description": "The answer to a command (`/sheet`, `/where`, `/log`), already formatted.",
+          "type": "object",
+          "properties": {
+            "card": {
+              "description": "A road card's words: the card as the human's world view has it (AGT-140).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SeatCard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "info"
+            },
+            "sheet": {
+              "description": "`/sheet`: the human's own sheet as data (AGT-140).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SeatSheet"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "text": {
+              "description": "Its text.",
+              "type": "string"
+            },
+            "title": {
+              "description": "Its heading.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "text"
+          ]
+        },
+        {
+          "description": "What the human's character perceives now, made from the human's own state.",
+          "type": "object",
+          "properties": {
+            "death_saves": {
+              "description": "The human's death saves while they are down.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DeathSaves2"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "situation"
+            },
+            "map": {
+              "description": "The party's map as this seat may draw it (MAP-40): sent when a narration changed it,\nand with the first situation; absent when it is as last sent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SeatMap"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "place": {
+              "description": "The scene's place, for a window's picture of it (CON-26).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SeatPlace"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "positions": {
+              "description": "Where everyone stands and the scene's anchors, in feet (AGT-140).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SeatPositions"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "road": {
+              "description": "The road as data (AGT-140).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SeatRoad"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "situation": {
+              "description": "The panel's data; absent when the refresh failed (the panel keeps its last frame).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Situation"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Whose turn it is, the round, the scene.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "status"
+            },
+            "text": {
+              "description": "The line.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "description": "The run ended or stopped.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "end"
+            },
+            "text": {
+              "description": "Why, in a line.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "description": "What the human sent, as the seat echoes it (AGT-140).",
+          "type": "object",
+          "properties": {
+            "intent": {
+              "description": "The intent sent.",
+              "$ref": "#/$defs/PlayerIntent"
+            },
+            "kind": {
+              "type": "string",
+              "const": "said"
+            },
+            "text": {
+              "description": "How it reads.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "intent",
+            "text"
+          ]
+        },
+        {
+          "description": "A kind this reader does not know: a reader skips it (Rule 2). Never sent.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unknown"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
       ]
     },
     "TableInfo": {
@@ -972,6 +7212,314 @@
       },
       "required": [
         "id"
+      ]
+    },
+    "Terrain": {
+      "description": "The predominant terrain of a road (SRD 5.2.1, Travel Terrain). It sets the road's maximum\npace.",
+      "oneOf": [
+        {
+          "description": "Normal at most (Fast needs skis, which the world does not model).",
+          "type": "string",
+          "const": "arctic"
+        },
+        {
+          "description": "Normal at most.",
+          "type": "string",
+          "const": "coastal"
+        },
+        {
+          "description": "Normal at most.",
+          "type": "string",
+          "const": "desert"
+        },
+        {
+          "description": "Normal at most.",
+          "type": "string",
+          "const": "forest"
+        },
+        {
+          "description": "Fast at most.",
+          "type": "string",
+          "const": "grassland"
+        },
+        {
+          "description": "Normal at most.",
+          "type": "string",
+          "const": "hill"
+        },
+        {
+          "description": "Slow at most.",
+          "type": "string",
+          "const": "mountain"
+        },
+        {
+          "description": "Slow at most.",
+          "type": "string",
+          "const": "swamp"
+        },
+        {
+          "description": "Normal at most.",
+          "type": "string",
+          "const": "underdark"
+        },
+        {
+          "description": "Normal at most.",
+          "type": "string",
+          "const": "urban"
+        }
+      ]
+    },
+    "TripLegView": {
+      "description": "One leg of the escort's trip (API-49).",
+      "type": "object",
+      "properties": {
+        "arrives": {
+          "description": "When the caravan gets to `to`.",
+          "$ref": "#/$defs/ClockView"
+        },
+        "miles": {
+          "description": "Miles still to go on this road.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "minutes": {
+          "description": "Minutes on the move, nights left out.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "nights": {
+          "description": "Nights spent before arriving, counted from the leg before.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "pace": {
+          "description": "The pace the plan goes at.",
+          "$ref": "#/$defs/Pace"
+        },
+        "road": {
+          "description": "The road id.",
+          "type": "string"
+        },
+        "to": {
+          "description": "The place the leg ends at; always one the party has discovered.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "road",
+        "to",
+        "pace",
+        "miles",
+        "minutes",
+        "nights",
+        "arrives"
+      ]
+    },
+    "TripView": {
+      "description": "The route the merchant's caravan travels from where it is to the escort's destination (API-49),\nleg by leg and with the day's distance shared across legs, as `ReachView` works it out.",
+      "type": "object",
+      "properties": {
+        "complete": {
+          "description": "Whether the legs reach the destination; false when they stop before an undiscovered place.",
+          "type": "boolean"
+        },
+        "legs": {
+          "description": "The legs in travel order. They stop before the first place the party hasn't discovered,\nso a trip never names one.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TripLegView"
+          }
+        }
+      },
+      "required": [
+        "legs",
+        "complete"
+      ]
+    },
+    "TurnBudget": {
+      "description": "What a creature has left of its turn in a fight: its action economy and movement. Owner and DM\nonly, like the options it comes with.",
+      "type": "object",
+      "properties": {
+        "action": {
+          "description": "Actions left this turn: 1 at the start of a turn, one more after Action Surge, 0 once spent.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "bonus_action": {
+          "description": "Bonus Actions left this turn.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "movement_ft": {
+          "description": "Movement left this turn, in whole feet, rounded down.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "reaction": {
+          "description": "Reactions left until the start of its next turn.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "speed_ft": {
+          "description": "This turn's movement in feet, Dash included: what `movement_ft` counts down from.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "action",
+        "bonus_action",
+        "reaction",
+        "movement_ft",
+        "speed_ft"
+      ]
+    },
+    "Visibility": {
+      "description": "Who may see an event, tagged by `scope`.",
+      "oneOf": [
+        {
+          "description": "Everyone at the table.",
+          "type": "object",
+          "properties": {
+            "scope": {
+              "type": "string",
+              "const": "public"
+            }
+          },
+          "required": [
+            "scope"
+          ]
+        },
+        {
+          "description": "The DM only.",
+          "type": "object",
+          "properties": {
+            "scope": {
+              "type": "string",
+              "const": "dm"
+            }
+          },
+          "required": [
+            "scope"
+          ]
+        },
+        {
+          "description": "The DM and the player of one creature.",
+          "type": "object",
+          "properties": {
+            "handle": {
+              "description": "The creature whose player may see it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "scope": {
+              "type": "string",
+              "const": "owner"
+            }
+          },
+          "required": [
+            "scope",
+            "handle"
+          ]
+        }
+      ]
+    },
+    "Watch": {
+      "description": "A part of the day, four hours long; the night is two of them.",
+      "oneOf": [
+        {
+          "description": "Midnight to 4:00.",
+          "type": "string",
+          "const": "small_hours"
+        },
+        {
+          "description": "4:00 to 8:00.",
+          "type": "string",
+          "const": "dawn"
+        },
+        {
+          "description": "8:00 to noon.",
+          "type": "string",
+          "const": "morning"
+        },
+        {
+          "description": "Noon to 16:00.",
+          "type": "string",
+          "const": "afternoon"
+        },
+        {
+          "description": "16:00 to 20:00.",
+          "type": "string",
+          "const": "evening"
+        },
+        {
+          "description": "20:00 to midnight.",
+          "type": "string",
+          "const": "night"
+        }
+      ]
+    },
+    "WorldPosition": {
+      "description": "Where the caravan is, tagged by `kind`.",
+      "oneOf": [
+        {
+          "description": "In a place.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "at"
+            },
+            "place": {
+              "description": "The place id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "place"
+          ]
+        },
+        {
+          "description": "Part way along a road, stopped for the day or on the move.",
+          "type": "object",
+          "properties": {
+            "came_from": {
+              "description": "The place the caravan set out from on this road; always a discovered place.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "on_road"
+            },
+            "miles_left": {
+              "description": "Miles still to go to the road's other end.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "road": {
+              "description": "The road id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "road",
+            "came_from",
+            "miles_left"
+          ]
+        }
       ]
     }
   }

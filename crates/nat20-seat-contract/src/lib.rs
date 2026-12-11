@@ -8,8 +8,10 @@
 //!
 //! Modules:
 //! - [`seat`]: the seat wire, one WebSocket per table at `/table/{id}/seat`: the table's events and
-//!   asks out, the human's intents in. A seat event's and a prompt's body stay untyped JSON here
-//!   until CON-48 types them; the TS table (`game/src/seat-wire/`) still owns the wire's hash.
+//!   asks out, the human's intents in. The TS table (`game/src/seat-wire/`) still owns the wire's
+//!   hash until the generated types replace its own.
+//! - [`table`]: what a seat event and a prompt carry (CON-48): the table's events for the human's
+//!   viewer and the data a window draws from them.
 //! - [`relay`]: the relay wire at `/table/{id}/relay`: the table hands each model call to the
 //!   player's device, which posts it with its own ChatGPT sign-in and streams the answer back.
 //! - [`admin`]: the `/admin` routes the `nat20` command line calls on `127.0.0.1` (design §5.4),
@@ -23,10 +25,12 @@ use schemars::JsonSchema;
 pub mod admin;
 pub mod relay;
 pub mod seat;
+pub mod table;
 
 pub use admin::*;
 pub use relay::*;
 pub use seat::*;
+pub use table::*;
 
 /// Schema root: every message of the three wires. Exported by `export-seat-schema`; not itself sent.
 #[derive(JsonSchema)]

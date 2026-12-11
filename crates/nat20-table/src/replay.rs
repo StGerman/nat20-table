@@ -6,7 +6,7 @@
 
 use std::{path::Path, time::Duration};
 
-use nat20_seat_contract::{HostMessage, Language, PlayerIntent, SeatCommand};
+use nat20_seat_contract::{HostMessage, Language, PlayerIntent, SeatCommand, TableEvent};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -30,7 +30,7 @@ struct Line {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Step {
     /// Show this event.
-    Event(Value),
+    Event(TableEvent),
     /// Send this message (an ask is asked, the rest forwarded).
     Message(HostMessage),
 }
@@ -86,7 +86,12 @@ impl Tape {
                 config.handle.clone_from(seat);
             }
             if let Some(event) = line.event {
-                steps.push(Step::Event(event));
+                // An event this table cannot type (an older run's, or a kind it does not know) is
+                // skipped, as a window skips it; the rest of the tape still plays.
+                match serde_json::from_value::<TableEvent>(event) {
+                    Ok(TableEvent::Unknown) | Err(_) => {}
+                    Ok(event) => steps.push(Step::Event(event)),
+                }
             } else if let Some(message) = line.message {
                 let message: HostMessage = serde_json::from_value(message).map_err(|error| {
                     format!("line {}: not a seat-wire message: {error}", index + 1)
@@ -202,7 +207,7 @@ mod tests {
     #[test]
     fn a_run_wire_without_hello_takes_its_seat_and_name() {
         let tape = Tape::parse(
-            r#"{"seq":1,"seat":"bren","event":{"kind":"narration","text":"x"}}"#,
+            r#"{"seq":1,"seat":"bren","event":{"kind":"narration","speaker":"dm","text":"x"}}"#,
             "seat-wire",
         )
         .unwrap();
@@ -230,13 +235,13 @@ mod tests {
     async fn what_follows_an_ask_goes_out_before_its_answer_and_the_next_event_after() {
         let tape = Tape::parse(
             concat!(
-                r#"{"seq":1,"seat":"bren","event":{"kind":"narration","text":"one"}}"#,
+                r#"{"seq":1,"seat":"bren","event":{"kind":"narration","speaker":"dm","text":"one"}}"#,
                 "\n",
-                r#"{"seat":"bren","message":{"type":"ask","id":"a1","prompt":{"kind":"free"}}}"#,
+                r#"{"seat":"bren","message":{"type":"ask","id":"a1","prompt":{"kind":"explore"}}}"#,
                 "\n",
                 r#"{"seat":"bren","message":{"type":"suggest","state":"rows","rows":["Go"]}}"#,
                 "\n",
-                r#"{"seq":2,"seat":"bren","event":{"kind":"narration","text":"two"}}"#,
+                r#"{"seq":2,"seat":"bren","event":{"kind":"narration","speaker":"dm","text":"two"}}"#,
             ),
             "t",
         )
@@ -267,12 +272,31 @@ mod tests {
         let path = dir.join("seat-wire.jsonl");
         std::fs::write(
             &path,
-            r#"{"seq":1,"seat":"bren","event":{"kind":"narration","text":"x"}}"#,
+            r#"{"seq":1,"seat":"bren","event":{"kind":"narration","speaker":"dm","text":"x"}}"#,
         )
         .unwrap();
         let tape = Tape::read(&path).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(tape.config.run, dir.file_name().unwrap().to_str().unwrap());
+    }
+
+    #[test]
+    fn an_event_it_cannot_type_is_skipped() {
+        let tape = Tape::parse(
+            concat!(
+                r#"{"seq":1,"seat":"bren","event":{"kind":"said","text":"/pause"}}"#,
+                "\n",
+                r#"{"seq":2,"seat":"bren","event":{"kind":"later","text":"x"}}"#,
+                "\n",
+                r#"{"seq":3,"seat":"bren","event":{"kind":"status","text":"ok"}}"#,
+            ),
+            "x",
+        )
+        .unwrap();
+        assert_eq!(
+            tape.steps,
+            vec![Step::Event(TableEvent::Status { text: "ok".into() })]
+        );
     }
 
     #[test]
