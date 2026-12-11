@@ -144,7 +144,7 @@ pub enum AdminErrorCode {
     /// The tape cannot be read, or holds no seat-wire line (HTTP 422).
     BadTape,
     /// No such adventure, or a game the server cannot play: its pack does not read, or an
-    /// all-AI seat with no ChatGPT sign-in, or a living-world pack, not played yet (HTTP 422).
+    /// all-AI seat with no ChatGPT sign-in (HTTP 422).
     BadAdventure,
 }
 
