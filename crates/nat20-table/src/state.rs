@@ -316,6 +316,9 @@ pub struct TableState {
     seat_card: Option<CardOnSeat>,
     /// The engine's last `awaiting`.
     pub awaiting: Awaiting,
+    /// The log head of the response `awaiting` came from: an answer the engine gave earlier,
+    /// observed late, never moves it back.
+    awaiting_head: u64,
     /// AI players the DM granted one explore action, not yet used (spec §3.3 step 4).
     pub grants: HashSet<Handle>,
     inboxes: HashMap<Handle, Vec<String>>,
@@ -436,6 +439,7 @@ impl GameState {
             cards_shown: Vec::new(),
             seat_card: None,
             awaiting: Awaiting::Idle,
+            awaiting_head: 0,
             grants: HashSet::new(),
             dm_inbox: Vec::new(),
             human_lines: HashSet::new(),
@@ -829,8 +833,15 @@ impl TableState {
         self.retries(seat) > self.max_retries
     }
 
-    /// Takes in a response: its `awaiting` is now the truth.
+    /// Takes in a response: its `awaiting` is now the truth, unless a response from later in the
+    /// engine's log was already taken in. A game's tasks call the engine side by side (a bark's
+    /// read beside a player's `end_turn`), so the older answer can arrive last; its `awaiting`
+    /// would bring back a turn that is over.
     pub fn observe(&mut self, response: &Response) {
+        if response.log_head < self.awaiting_head {
+            return;
+        }
+        self.awaiting_head = response.log_head;
         self.awaiting = response.awaiting.clone();
     }
 
@@ -1494,6 +1505,32 @@ mod tests {
         fn log_head(&self) -> u64 {
             0
         }
+    }
+
+    #[test]
+    fn an_older_answer_observed_late_does_not_bring_back_its_turn() {
+        let (game, _emits) = table();
+        let answer = |head: u64, actor: &str| -> Response {
+            serde_json::from_value(serde_json::json!({
+                "v": 1, "id": null, "ok": true, "events": [], "log_head": head,
+                "awaiting": {"kind": "action", "prompt_id": "p1", "actor": actor},
+            }))
+            .expect("a response")
+        };
+        // A bark's read answered at head 4, then a player's end_turn at head 9; the read's
+        // continuation runs last.
+        game.with(|s| s.observe(&answer(9, "goblin")));
+        game.with(|s| s.observe(&answer(4, "torva")));
+        assert_eq!(
+            game.with(|s| s.awaiting.clone()),
+            answer(9, "goblin").awaiting
+        );
+        // A read at the same head as the change it follows is current.
+        game.with(|s| s.observe(&answer(9, "ilsa")));
+        assert_eq!(
+            game.with(|s| s.awaiting.clone()),
+            answer(9, "ilsa").awaiting
+        );
     }
 
     #[tokio::test]

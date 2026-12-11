@@ -1,0 +1,2895 @@
+//! The tools each seat acts through (TS `tools.ts`; M6 spec §3.1, §3.2; AGT-18). The table binds
+//! every call: `viewer` is the seat's own handle (a player) or `dm`; a player's `actor` is always its
+//! own character; the DM's decision tools act only for the human's character; the prompt id comes
+//! from the engine's current `awaiting`. No tool input has a viewer, actor or prompt id field, and
+//! the commands are built from named fields only, so extra input fields go nowhere (Rule 3).
+//!
+//! A tool's input comes in already shaped (the tool definitions check it against their schema,
+//! CON-53 PR 8b); the contract's own input types (a move's goal, a check, goods) arrive as JSON
+//! values and go to the engine field by field, as TS builds them.
+
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use nat20_api_contract::{Awaiting, Command, CommandResult, Handle, Response};
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+
+use crate::choices::takes_move;
+use crate::pack::adventure::StatBlock;
+use crate::state::{About, GameState, RoadStep, Surrender, ToolOutcome, spent};
+use crate::transcript::{DmWake, RecordKind};
+use crate::view::{format_dm_state, format_options, format_state};
+
+type Outcome = Result<ToolOutcome, String>;
+/// A check run in the seat's turn just before its command: an outcome it gives is answered instead.
+pub type SendGuard<'a> =
+    Pin<Box<dyn Future<Output = Result<Option<ToolOutcome>, String>> + Send + 'a>>;
+
+/// How many own moves may fall on a card before an AI seat is asked for a written choice only
+/// (decision 0081, rule 5).
+pub const AI_FALLS_MAX: u32 = 2;
+
+/// The own-move rule (decision 0079, design §1.8): in the road section and in the `card_words` wake.
+pub const OWN_MOVE_RULE: &str = "Answer with own_move_or_answer. First, when the words simply are one of the card's choices, say so in the scene and let the card wait for that choice, with no move: you never decide a card for a player. Otherwise, if one of the card's choices is what the words bring when they work, make them a move: the check they call for, that choice as success, and your narration. Name a failure only when another choice is plainly what happens when the attempt fails, never one that breaks a custom and never a deliberate act the words did not ask for; with no failure named, a failed roll runs no choice and the move is spent. If no choice is what the words would bring, give only the narration, one or two sentences, and the card waits. A success brings a fight only when the words asked for one. Your narration answers the attempt only, never how it turns out: nobody in the scene agrees to it, refuses it or gives way, and nothing is won or lost by it; the engine's roll and the card's choices decide that. The scene still answers: a person on the card, if there is one, says what the plan would cost them or asks something back, and a companion may speak. When you answer a player's words with own_move_or_answer, never call remember for how the attempt turned out.";
+
+/// Commands that change the session. The rest only read it.
+const CHANGES: [&str; 24] = [
+    "submit",
+    "move",
+    "end_turn",
+    "react",
+    "request_check",
+    "help",
+    "short_rest",
+    "start_combat",
+    "end_combat",
+    "spawn",
+    "load_scene",
+    "place_creature",
+    "start_fight",
+    "give",
+    "steal",
+    "loot",
+    "travel",
+    "rest_night",
+    "pass_time",
+    "choose_card",
+    "own_move",
+    "level_up",
+    "answer_level_up",
+    "scout",
+];
+
+/// A value as JSON text writes it, read back: an `f32` keeps its short form.
+pub fn value<T: Serialize>(t: &T) -> Value {
+    serde_json::to_string(t)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn command(v: Value) -> Result<Command, String> {
+    serde_json::from_value(v).map_err(|e| format!("a command the contract doesn't take: {e}"))
+}
+
+fn str_of(v: &Value) -> &str {
+    v.as_str().unwrap_or_default()
+}
+
+/// The engine's refusal as one line for the caller, with the DM's hint when it has one.
+fn refusal(response: &Response) -> String {
+    let Some(error) = &response.error else {
+        return "refused".into();
+    };
+    let code = value(&error.code);
+    let reason = error
+        .reason
+        .as_ref()
+        .map(|r| format!(" ({})", str_of(&value(r))))
+        .unwrap_or_default();
+    let known = error
+        .hint
+        .as_ref()
+        .filter(|h| !h.known_ids.is_empty())
+        .map(|h| format!(" Known ids: {}.", h.known_ids.join(", ")))
+        .unwrap_or_default();
+    format!("{}{reason}: {}{known}", str_of(&code), error.message)
+}
+
+/// The response's result as JSON, `null` when it has none.
+fn result(r: &Response) -> Value {
+    value(&r.result)
+}
+
+/// A move ends on the last free spot it can reach (API-35, ENG-21); the answer says when it
+/// stopped short.
+pub fn moved_text(r: &Response) -> String {
+    let res = result(r);
+    if res["cmd"] != "move" {
+        return "moved".into();
+    }
+    let short = if res["reached"].as_bool() == Some(true) {
+        ""
+    } else if res["taken"].as_bool() == Some(true) {
+        "; stopped short: someone already stands there"
+    } else {
+        "; stopped short, as far as movement goes: not there yet"
+    };
+    let provoked: Vec<&str> = res["provoked"]
+        .as_array()
+        .map(|p| p.iter().map(str_of).collect())
+        .unwrap_or_default();
+    let provoked = if provoked.is_empty() {
+        String::new()
+    } else {
+        format!("; provoked {}", provoked.join(", "))
+    };
+    let moved = crate::js::round(res["moved_ft"].as_f64().unwrap_or(0.0));
+    format!("moved {moved} ft{short}{provoked}")
+}
+
+fn not_now(what: &str) -> ToolOutcome {
+    ToolOutcome::refused(false, &format!("not now: {what}"))
+}
+
+/// What the DM's tools for the human's character answer at a table with no human (AGT-40).
+fn no_human() -> ToolOutcome {
+    not_now("no human sits at this table; every character takes its own options")
+}
+
+/// Takes in a response: its `awaiting` is now the truth.
+fn observe(game: &GameState, r: Response) -> Response {
+    game.with(|s| s.observe(&r));
+    r
+}
+
+/// Sends one bound command and turns the response into a tool outcome (TS `send`). A
+/// `stale_prompt` is the table's problem (spec §6): it refreshes the prompt and resends once,
+/// which is not a retry. A retryable refusal counts as one of the decision's retries; a refusal
+/// that isn't retryable ends the decision. Once a decision is spent, no further change reaches
+/// the engine. A seat's changes go one at a time, so each sees what the ones before it spent.
+/// `asked` is a refusal the tool itself asks the engine for: it costs the seat no retry.
+pub async fn send(
+    game: &GameState,
+    viewer: &str,
+    command: Value,
+    ok_text: impl FnOnce(&Response) -> String + Send,
+    guard: Option<SendGuard<'_>>,
+    asked: Option<&str>,
+) -> Outcome {
+    let cmd = str_of(&command["cmd"]).to_string();
+    if !CHANGES.contains(&cmd.as_str()) {
+        return send_now(game, viewer, command, ok_text, asked).await;
+    }
+    // An open surrender offer holds every change until the human answers it (AGT-30). The DM's
+    // `end_combat` is the one way through, and `DmTools::end_combat` says when it may take it.
+    let waiting = game.with(|s| {
+        s.surrender.is_some().then(|| {
+            s.human
+                .as_ref()
+                .map_or_else(|| "undefined".to_string(), |h| h.0.clone())
+        })
+    });
+    if let Some(human) = waiting
+        && !(viewer == "dm" && cmd == "end_combat")
+    {
+        return Ok(not_now(&format!(
+            "the surrender offer waits on {human}'s answer; nothing happens before it"
+        )));
+    }
+    game.one_at_a_time(viewer, || async move {
+        if game.with(|s| s.exhausted(viewer)) {
+            return Ok(spent());
+        }
+        if let Some(guard) = guard
+            && let Some(outcome) = guard.await?
+        {
+            return Ok(outcome);
+        }
+        send_now(game, viewer, command, ok_text, asked).await
+    })
+    .await
+}
+
+async fn send_now(
+    game: &GameState,
+    viewer: &str,
+    command: Value,
+    ok_text: impl FnOnce(&Response) -> String,
+    asked: Option<&str>,
+) -> Outcome {
+    let cmd = str_of(&command["cmd"]).to_string();
+    let changes = CHANGES.contains(&cmd.as_str());
+    let mut response = observe(
+        game,
+        game.engine
+            .request(viewer, self::command(command.clone())?)
+            .await?,
+    );
+    let stale = response
+        .error
+        .as_ref()
+        .is_some_and(|e| str_of(&value(&e.code)) == "stale_prompt");
+    if !response.ok && stale && command["prompt_id"].is_string() {
+        let fresh = observe(
+            game,
+            game.engine.request(viewer, Command::GetState {}).await?,
+        );
+        let (prompt, actor) = match &fresh.awaiting {
+            Awaiting::Action { prompt_id, actor } => (value(prompt_id), actor.0.clone()),
+            Awaiting::Reaction {
+                prompt_id, actor, ..
+            } => (value(prompt_id), actor.0.clone()),
+            _ => (Value::Null, String::new()),
+        };
+        if !prompt.is_null() && command["actor"] == actor.as_str() {
+            let mut again = command.clone();
+            again["prompt_id"] = prompt;
+            response = observe(
+                game,
+                game.engine.request(viewer, self::command(again)?).await?,
+            );
+        }
+    }
+    if response.ok {
+        if changes {
+            game.with(|s| s.acted += 1);
+        }
+        let data = response.result.as_ref().map(value);
+        let mut outcome = ToolOutcome::ok(&ok_text(&response));
+        outcome.data = data;
+        return Ok(outcome);
+    }
+    let error = response.error.as_ref();
+    let code = error.map(|e| value(&e.code)).unwrap_or_default();
+    let refused = refusal(&response);
+    if code == "not_your_turn" || code == "stale_prompt" {
+        return Ok(ToolOutcome::refused(false, &refused));
+    }
+    let retryable = error.is_some_and(|e| e.retryable);
+    let data = error.map(value);
+    let answer = |data| ToolOutcome {
+        ok: false,
+        retryable: Some(retryable),
+        text: refused.clone(),
+        data,
+    };
+    // The answer the tool asked for is no slip of the seat's: no retry is counted.
+    let reason = error.and_then(|e| e.reason.as_ref()).map(value);
+    if asked.is_some() && reason.as_ref().and_then(Value::as_str) == asked {
+        return Ok(answer(data));
+    }
+    game.with(|s| {
+        // Not retryable: logged as a loop bug, and the decision falls back (spec §6).
+        if !retryable {
+            let line = format!("{viewer}: {cmd} answered {refused}");
+            s.log(RecordKind::Error, &line, "table", About::default());
+        }
+        // The human's own decisions have no budget: the loop counts their rejections (spec §6).
+        if s.human.as_ref().map(|h| h.0.as_str()) != Some(viewer) {
+            if retryable {
+                s.retry(viewer, &format!("{viewer}: {cmd} refused: {refused}"));
+            } else {
+                s.spend(viewer);
+            }
+        }
+    });
+    Ok(answer(data))
+}
+
+/// What an agent may give `submit`: an option, and its targets, variant or aim, field by field.
+fn decision(input: &Value) -> Map<String, Value> {
+    let mut out = Map::new();
+    out.insert("option_id".into(), input["option_id"].clone());
+    for key in ["targets", "variant", "aim"] {
+        let v = &input[key];
+        let given = match v {
+            Value::Null => false,
+            Value::String(s) => !s.is_empty(),
+            _ => true,
+        };
+        if given {
+            out.insert(key.into(), v.clone());
+        }
+    }
+    out
+}
+
+fn with_decision(mut base: Value, input: &Value) -> Value {
+    if let Value::Object(map) = &mut base {
+        map.extend(decision(input));
+    }
+    base
+}
+
+/// Only the three shapes of a move goal, field by field.
+fn move_target(to: &Value) -> Value {
+    match str_of(&to["kind"]) {
+        "anchor" => json!({"kind": "anchor", "anchor": to["anchor"]}),
+        "creature" => json!({"kind": "creature", "handle": to["handle"]}),
+        _ => {
+            let p = &to["point"];
+            json!({"kind": "point", "point": {"x_ft": p["x_ft"], "y_ft": p["y_ft"], "z_ft": p["z_ft"]}})
+        }
+    }
+}
+
+/// A stretch of time in words: "40 minutes", "1 hour", "3 hours 20 minutes".
+pub fn duration(minutes: f64) -> String {
+    let h = (minutes / 60.0).floor();
+    let m = crate::js::round(minutes % 60.0);
+    let hours = if h > 0.0 {
+        format!("{h} hour{}", if h == 1.0 { "" } else { "s" })
+    } else {
+        String::new()
+    };
+    let mins = if m > 0.0 || h == 0.0 {
+        format!("{m} minute{}", if m == 1.0 { "" } else { "s" })
+    } else {
+        String::new()
+    };
+    [hours, mins]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A level-up choice in plain lines: what to pick, how many, each option with its summary, the
+/// recommended ones marked.
+pub fn format_level_up_choice(choice: &Value) -> String {
+    let recommended: Vec<&str> = choice["recommended"]
+        .as_array()
+        .map(|r| r.iter().map(str_of).collect())
+        .unwrap_or_default();
+    let mut lines = vec![format!(
+        "Level {}: {} (pick {}).",
+        choice["level"],
+        str_of(&choice["label"]),
+        choice["picks"]
+    )];
+    for o in choice["options"].as_array().into_iter().flatten() {
+        let id = str_of(&o["id"]);
+        let summary = str_of(&o["summary"]);
+        let summary = if summary.is_empty() {
+            String::new()
+        } else {
+            format!(". {summary}")
+        };
+        let marked = if recommended.contains(&id) {
+            " (recommended)"
+        } else {
+            ""
+        };
+        lines.push(format!("- {id}: {}{summary}{marked}", str_of(&o["name"])));
+    }
+    lines.join("\n")
+}
+
+/// A road card as the DM drew it, for a tool's result: its words and its choices (AGT-100).
+pub fn card_drawn_line(card: &Value) -> String {
+    let list = |v: &Value| -> Vec<String> {
+        v.as_array()
+            .map(|a| a.iter().map(|x| str_of(x).to_string()).collect())
+            .unwrap_or_default()
+    };
+    let choices: Vec<String> = card["choices"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|c| {
+            let keeps = list(&c["keeps"]);
+            let breaks = list(&c["breaks"]);
+            let keeps = if keeps.is_empty() {
+                String::new()
+            } else {
+                format!(" (keeps {})", keeps.join(", "))
+            };
+            let breaks = if breaks.is_empty() {
+                String::new()
+            } else {
+                format!(" (breaks {})", breaks.join(", "))
+            };
+            format!(
+                "{}: {}{keeps}{breaks}",
+                str_of(&c["id"]),
+                str_of(&c["text"])
+            )
+        })
+        .collect();
+    format!(
+        "The card: \"{}\"\nIts choices: {}",
+        str_of(&card["text"]),
+        choices.join(" | ")
+    )
+}
+
+/// One trigger's reactions in a fight (party talk R1, AGT-34): every AI player who may react is
+/// woken at once, the first line is heard, and nobody's after it.
+pub struct ReactionFloor {
+    inner: Mutex<FloorState>,
+    on_heard: Box<dyn Fn(&Handle) + Send + Sync>,
+    /// The lines being tried, one at a time, so a refused line never beats one said just after it.
+    trying: tokio::sync::Mutex<()>,
+}
+
+#[derive(Default)]
+struct FloorState {
+    speaker: Option<Handle>,
+    late: Vec<Handle>,
+    closed: bool,
+}
+
+impl ReactionFloor {
+    /// A floor that calls `on_heard` once, when the first line is heard.
+    pub fn new(on_heard: impl Fn(&Handle) + Send + Sync + 'static) -> Self {
+        ReactionFloor {
+            inner: Mutex::new(FloorState::default()),
+            on_heard: Box::new(on_heard),
+            trying: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, FloorState> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Who was heard, once someone was.
+    pub fn speaker(&self) -> Option<Handle> {
+        self.lock().speaker.clone()
+    }
+
+    /// Who spoke after the floor was taken or closed: their line reached nobody.
+    pub fn late(&self) -> Vec<Handle> {
+        self.lock().late.clone()
+    }
+
+    /// No line is heard any more: one was, or the wakes are over.
+    pub fn closed(&self) -> bool {
+        self.lock().closed
+    }
+
+    /// Closes the floor with nobody heard: the wakes are over.
+    pub fn close(&self) {
+        self.lock().closed = true;
+    }
+
+    /// Takes the floor for `speaker`, unless it is taken or closed.
+    pub fn take(&self, speaker: &Handle) -> bool {
+        let mut f = self.lock();
+        if f.speaker.is_some() || f.closed {
+            if !f.late.contains(speaker) {
+                f.late.push(speaker.clone());
+            }
+            return false;
+        }
+        f.speaker = Some(speaker.clone());
+        true
+    }
+
+    /// The line of the one who took the floor was refused: the floor is free again.
+    pub fn release(&self) {
+        self.lock().speaker = None;
+    }
+
+    /// The line was heard: the floor closes.
+    pub fn heard(&self) {
+        let speaker = {
+            let mut f = self.lock();
+            f.closed = true;
+            f.speaker.clone()
+        };
+        if let Some(speaker) = speaker {
+            (self.on_heard)(&speaker);
+        }
+    }
+}
+
+/// Which wake a player's tools are for.
+enum Mode {
+    /// Its own wake: every tool.
+    Play,
+    /// A hand wake (party talk §4.3): it may look and keep notes, and answers in text only.
+    Hand,
+    /// A bark wake (party talk R1, AGT-34): one line, heard only if it is the first.
+    Bark {
+        floor: Arc<ReactionFloor>,
+        over: AtomicBool,
+    },
+}
+
+/// An AI player's tools, bound to its own character (TS `PlayerTools`, `HandTools`, `BarkTools`).
+pub struct PlayerTools {
+    /// Its character.
+    pub me: Handle,
+    game: Arc<GameState>,
+    mode: Mode,
+    chose: AtomicBool,
+    own_words: Mutex<Option<String>>,
+    /// How many own moves fell on the card on the table; the loop sets it before a card wake
+    /// (decision 0081).
+    pub own_moves_fell: AtomicU32,
+}
+
+/// What `take_own_move` gives back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnWords {
+    /// The words.
+    pub words: String,
+    /// Whether the seat also called `choose_card`.
+    pub chose: bool,
+}
+
+/// Where a player's fight turn stands (M10 S3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TurnState {
+    /// Still its own to end.
+    Open,
+    /// Held by a reaction window.
+    Reaction,
+    /// Over: the engine moved on, or no fight.
+    Over,
+}
+
+impl PlayerTools {
+    /// Its tools for its own wake.
+    pub fn new(me: &str, game: Arc<GameState>) -> Self {
+        Self::with_mode(me, game, Mode::Play)
+    }
+
+    /// Its tools for a hand wake.
+    pub fn hand(me: &str, game: Arc<GameState>) -> Self {
+        Self::with_mode(me, game, Mode::Hand)
+    }
+
+    /// Its tools for a bark wake on `floor`.
+    pub fn bark(me: &str, game: Arc<GameState>, floor: Arc<ReactionFloor>) -> Self {
+        let over = AtomicBool::new(false);
+        Self::with_mode(me, game, Mode::Bark { floor, over })
+    }
+
+    fn with_mode(me: &str, game: Arc<GameState>, mode: Mode) -> Self {
+        PlayerTools {
+            me: Handle(me.into()),
+            game,
+            mode,
+            chose: AtomicBool::new(false),
+            own_words: Mutex::new(None),
+            own_moves_fell: AtomicU32::new(0),
+        }
+    }
+
+    fn me(&self) -> &str {
+        &self.me.0
+    }
+
+    /// The bark wake is over (answered, cancelled or timed out): a line now reaches nobody.
+    pub fn end(&self) {
+        if let Mode::Bark { over, .. } = &self.mode {
+            over.store(true, Ordering::SeqCst);
+        }
+    }
+
+    fn answer(&self, outcome: ToolOutcome) -> ToolOutcome {
+        self.game
+            .with(|s| s.record_input(&self.me.0, &outcome.text, false));
+        outcome
+    }
+
+    /// Answered instead of the tool in a hand or bark wake, when it is one the wake holds back.
+    fn held(&self, in_hand: bool, in_bark: bool) -> Option<ToolOutcome> {
+        match &self.mode {
+            Mode::Hand if in_hand => Some(self.answer(not_now(
+                "wait for the floor: answer SPEAK, BOTH, ACT: <what you do> or PASS",
+            ))),
+            Mode::Bark { .. } if in_bark => Some(self.answer(not_now(
+                "it isn't your turn: react in one line with say, or answer PASS",
+            ))),
+            _ => None,
+        }
+    }
+
+    /// Records a model input this seat got that no tool call made, such as its system prompt
+    /// (spec §3.5).
+    pub fn record(&self, text: &str) {
+        self.game.with(|s| s.record_input(&self.me.0, text, false));
+    }
+
+    /// The prompt id while the engine waits on this character's action.
+    fn my_action(&self) -> Option<Value> {
+        self.game.with(|s| match &s.awaiting {
+            Awaiting::Action { prompt_id, actor } if *actor == self.me => Some(value(prompt_id)),
+            _ => None,
+        })
+    }
+
+    /// The `my_sheet` tool.
+    pub async fn my_sheet(&self) -> Outcome {
+        if let Some(held) = self.held(false, true) {
+            return Ok(held);
+        }
+        self.sheet().await
+    }
+
+    /// Its own sheet, whatever the wake allows the model: a new session is seeded from it.
+    pub async fn sheet(&self) -> Outcome {
+        let out = send(
+            &self.game,
+            self.me(),
+            json!({"cmd": "get_sheet", "actor": self.me}),
+            |r| match &r.result {
+                Some(CommandResult::GetSheet { sheet }) => {
+                    serde_json::to_string(sheet).unwrap_or_default()
+                }
+                _ => String::new(),
+            },
+            None,
+            None,
+        )
+        .await?;
+        Ok(self.answer(out))
+    }
+
+    /// What it sees now.
+    pub async fn look(&self) -> Outcome {
+        if let Some(held) = self.held(false, true) {
+            return Ok(held);
+        }
+        let mut out = send(
+            &self.game,
+            self.me(),
+            json!({"cmd": "get_state"}),
+            |r| match &r.result {
+                Some(CommandResult::GetState { state }) => format_state(state),
+                _ => String::new(),
+            },
+            None,
+            None,
+        )
+        .await?;
+        out.data = out
+            .data
+            .take()
+            .map(|d| d["state"].clone())
+            .filter(|d| !d.is_null());
+        Ok(self.answer(out))
+    }
+
+    /// In a fight on its own turn, or out of combat once the DM granted it an action.
+    pub async fn legal_actions(&self, described: Option<&Mutex<HashSet<String>>>) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        let granted = self
+            .game
+            .with(|s| s.grants.contains(&self.me) && !s.in_combat());
+        if self.my_action().is_none() && !granted {
+            return Ok(self.answer(not_now("it is not your turn")));
+        }
+        let out = send(
+            &self.game,
+            self.me(),
+            json!({"cmd": "legal_actions", "actor": self.me}),
+            |r| options_text(r, described),
+            None,
+            None,
+        )
+        .await?;
+        Ok(self.answer(out))
+    }
+
+    /// Where its fight turn stands (M10 S3).
+    pub fn turn_state(&self) -> TurnState {
+        if self.my_action().is_some() {
+            return TurnState::Open;
+        }
+        self.game.with(|s| match s.awaiting {
+            Awaiting::Reaction { .. } => TurnState::Reaction,
+            _ => TurnState::Over,
+        })
+    }
+
+    /// Its decision: in a fight on its own turn, or out of combat on a grant.
+    pub async fn submit_decision(&self, input: &Value) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        if let Some(prompt) = self.my_action() {
+            let cmd = with_decision(
+                json!({"cmd": "submit", "actor": self.me, "prompt_id": prompt}),
+                input,
+            );
+            let out = send(
+                &self.game,
+                self.me(),
+                cmd,
+                |_| "accepted".into(),
+                None,
+                None,
+            )
+            .await?;
+            return Ok(self.answer(out));
+        }
+        // One explore action per grant (spec §3.3 step 4). The grant is taken before the engine is
+        // asked, so a second call made meanwhile finds none; a refusal gives it back for a retry.
+        let taken = self.game.with(|s| {
+            if s.in_combat() || !s.grants.contains(&self.me) {
+                return false;
+            }
+            s.grants.remove(&self.me);
+            true
+        });
+        if !taken {
+            return Ok(self.answer(not_now("it is not your turn")));
+        }
+        let cmd = with_decision(json!({"cmd": "submit", "actor": self.me}), input);
+        let out = send(
+            &self.game,
+            self.me(),
+            cmd,
+            |_| "accepted".into(),
+            None,
+            None,
+        )
+        .await?;
+        if !out.ok {
+            self.game.with(|s| s.grants.insert(self.me.clone()));
+        }
+        Ok(self.answer(out))
+    }
+
+    /// A move on its own fight turn.
+    pub async fn move_to(&self, to: &Value) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        let Some(prompt) = self.my_action() else {
+            return Ok(self.answer(not_now(
+                "you move on your own turn in a fight; out of combat, say where you go",
+            )));
+        };
+        let cmd = json!({"cmd": "move", "actor": self.me, "prompt_id": prompt, "to": move_target(to), "partial": true});
+        let out = send(&self.game, self.me(), cmd, moved_text, None, None).await?;
+        Ok(self.answer(out))
+    }
+
+    /// Ends its fight turn.
+    pub async fn end_turn(&self) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        let Some(prompt) = self.my_action() else {
+            return Ok(self.answer(not_now("it is not your turn")));
+        };
+        let cmd = json!({"cmd": "end_turn", "actor": self.me, "prompt_id": prompt});
+        let out = send(
+            &self.game,
+            self.me(),
+            cmd,
+            |_| "turn ended".into(),
+            None,
+            None,
+        )
+        .await?;
+        Ok(self.answer(out))
+    }
+
+    /// Takes the numbered reaction, or declines with none.
+    pub async fn react(&self, choice: Option<u32>) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        let prompt = self.game.with(|s| match &s.awaiting {
+            Awaiting::Reaction {
+                prompt_id, actor, ..
+            } if *actor == self.me => Some(value(prompt_id)),
+            _ => None,
+        });
+        let Some(prompt) = prompt else {
+            return Ok(self.answer(not_now("you have no reaction to make")));
+        };
+        let cmd = json!({"cmd": "react", "actor": self.me, "prompt_id": prompt, "choice": choice});
+        let text = if choice.is_none() {
+            "declined"
+        } else {
+            "taken"
+        };
+        let out = send(&self.game, self.me(), cmd, |_| text.into(), None, None).await?;
+        Ok(self.answer(out))
+    }
+
+    /// A line aloud; `to` is the companion it is spoken to (party talk §4.4). In a bark wake, the
+    /// line is heard only if nobody spoke first and its speaker can still speak.
+    pub async fn say(&self, text: &str, to: Option<&str>) -> Outcome {
+        if let Some(held) = self.held(true, false) {
+            return Ok(held);
+        }
+        if let Mode::Bark { floor, over } = &self.mode {
+            let _turn = floor.trying.lock().await;
+            let passed = || self.answer(not_now("the moment has passed"));
+            if over.load(Ordering::SeqCst) {
+                return Ok(passed());
+            }
+            // The fight went on while it thought. Unconscious includes Incapacitated, and an
+            // Incapacitated creature can't speak (SRD 5.2.1, Rules Glossary).
+            if !self.conscious().await? {
+                self.end();
+                return Ok(self.answer(not_now("you can't speak: you are not conscious")));
+            }
+            // Cancelled while its sheet came: a line not yet said reaches nobody.
+            if over.load(Ordering::SeqCst) {
+                return Ok(passed());
+            }
+            if !floor.take(&self.me) {
+                return Ok(self.answer(not_now(&match floor.speaker() {
+                    Some(first) => format!("{} spoke first; the fight has moved on", first.0),
+                    None => "the moment has passed".into(),
+                })));
+            }
+            let out = self.game.speak(self.me(), text, to, true).await?;
+            if out.ok {
+                floor.heard();
+            } else {
+                floor.release();
+            }
+            return Ok(self.answer(out));
+        }
+        let out = self.game.speak(self.me(), text, to, false).await?;
+        Ok(self.answer(out))
+    }
+
+    /// Whether its own character is conscious now, from its own sheet.
+    async fn conscious(&self) -> Result<bool, String> {
+        let cmd = command(json!({"cmd": "get_sheet", "actor": self.me}))?;
+        let r = observe(&self.game, self.game.engine.request(self.me(), cmd).await?);
+        Ok(match &r.result {
+            Some(CommandResult::GetSheet { sheet }) => value(sheet)["life_state"] == "conscious",
+            _ => false,
+        })
+    }
+
+    /// A private note.
+    pub fn note(&self, kind: &str, text: &str) -> ToolOutcome {
+        let out = self.game.with(|s| s.note(self.me(), kind, text));
+        self.answer(out)
+    }
+
+    /// The level-up open, if any, in words: the road waits for it.
+    fn levelling(&self) -> Option<String> {
+        self.game.with(|s| match &s.awaiting {
+            Awaiting::LevelUp { actor, .. } if *actor == self.me => Some("your level-up".into()),
+            Awaiting::LevelUp { actor, .. } => Some(format!("{}'s level-up", actor.0)),
+            _ => None,
+        })
+    }
+
+    fn in_combat(&self) -> bool {
+        self.game.with(|s| s.in_combat())
+    }
+
+    /// Moves the caravan on one leg (M9, AGT-80). The engine decides who may.
+    pub async fn travel(&self, pace: &Value, to: Option<&str>) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        if self.in_combat() {
+            return Ok(self.answer(not_now("the caravan moves on once the fight is over")));
+        }
+        if let Some(levelling) = self.levelling() {
+            return Ok(self.answer(not_now(&format!(
+                "the caravan moves on once {levelling} is done"
+            ))));
+        }
+        let mut cmd = json!({"cmd": "travel", "actor": self.me, "pace": pace});
+        if let Some(to) = to.filter(|t| !t.is_empty()) {
+            cmd["to"] = json!(to);
+        }
+        let out = send(
+            &self.game,
+            self.me(),
+            cmd,
+            |r| {
+                let res = result(r);
+                if res["cmd"] != "travel" {
+                    return String::new();
+                }
+                let leg = &res["leg"];
+                let how = if leg["arrived"].as_bool() == Some(true) {
+                    "arrived"
+                } else {
+                    "stopped on the road for the day"
+                };
+                format!(
+                    "{how}: {} miles in {}",
+                    number(&leg["miles"]),
+                    duration(leg["minutes"].as_f64().unwrap_or(0.0))
+                )
+            },
+            None,
+            None,
+        )
+        .await?;
+        Ok(self.answer(out))
+    }
+
+    /// Ends the day at the inn or in camp (M9, AGT-80).
+    pub async fn rest_night(&self, place: &Value) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        if self.in_combat() {
+            return Ok(self.answer(not_now("the night waits until the fight is over")));
+        }
+        if let Some(levelling) = self.levelling() {
+            return Ok(self.answer(not_now(&format!(
+                "the night waits until {levelling} is done"
+            ))));
+        }
+        let cmd = json!({"cmd": "rest_night", "actor": self.me, "where": place});
+        let out = send(
+            &self.game,
+            self.me(),
+            cmd,
+            |r| {
+                let res = result(r);
+                if res["cmd"] != "rest_night" {
+                    return String::new();
+                }
+                let names = |v: &Value| -> Vec<String> {
+                    v.as_array()
+                        .map(|a| a.iter().map(|x| str_of(x).to_string()).collect())
+                        .unwrap_or_default()
+                };
+                let rested = names(&res["night"]["rested"]);
+                let hungry = names(&res["night"]["hungry"]);
+                let rested = if rested.is_empty() {
+                    "nobody".into()
+                } else {
+                    rested.join(", ")
+                };
+                let hungry = if hungry.is_empty() {
+                    String::new()
+                } else {
+                    format!("; hungry: {}", hungry.join(", "))
+                };
+                format!("the night passes; rested: {rested}{hungry}")
+            },
+            None,
+            None,
+        )
+        .await?;
+        Ok(self.answer(out))
+    }
+
+    /// Walks ahead of the caravan as the scout (AGT-90, API-54). Waits until the human was
+    /// offered it first.
+    pub async fn scout(&self) -> Outcome {
+        if let Some(held) = self.held(true, false) {
+            return Ok(held);
+        }
+        if self.in_combat() {
+            return Ok(self.answer(not_now("the scout walks ahead once the fight is over")));
+        }
+        let first = self
+            .game
+            .with(|s| s.human.clone().filter(|_| !s.scout_offered));
+        if let Some(human) = first {
+            return Ok(self.answer(not_now(&format!(
+                "{} is asked first who walks ahead; ask again on the road",
+                human.0
+            ))));
+        }
+        let out = send(
+            &self.game,
+            self.me(),
+            json!({"cmd": "scout", "actor": self.me}),
+            |_| "you walk ahead of the caravan as the scout; when a card comes on the road, you look first".into(),
+            None,
+            None,
+        )
+        .await?;
+        Ok(self.answer(out))
+    }
+
+    /// Gives this character's word on the road card waiting: advice, a vote or the owner's call.
+    pub async fn choose_card(&self, choice: &str) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        let cmd = json!({"cmd": "choose_card", "actor": self.me, "choice": choice});
+        let said = format!("you said: {choice}");
+        let given = send(&self.game, self.me(), cmd, |_| said, None, None).await?;
+        // Only a word the engine took is a word given.
+        if given.ok {
+            self.chose.store(true, Ordering::SeqCst);
+        }
+        Ok(self.answer(given))
+    }
+
+    /// Says what this character does on the road card instead of a listed choice (AGT-99): the
+    /// words are only kept here, for the loop to take to the DM once the wake returns.
+    pub async fn own_move(&self, words: &str) -> Outcome {
+        if let Some(held) = self.held(true, false) {
+            return Ok(held);
+        }
+        let r = observe(
+            &self.game,
+            self.game
+                .engine
+                .request(self.me(), Command::GetState {})
+                .await?,
+        );
+        let card = match &r.result {
+            Some(CommandResult::GetState { state }) => {
+                let state = value(state);
+                if state["view"] == "player" {
+                    state["world"]["card"].clone()
+                } else {
+                    Value::Null
+                }
+            }
+            _ => Value::Null,
+        };
+        if card.is_null() {
+            return Ok(self.answer(not_now("no road card waits for your word")));
+        }
+        let ids = card["choices"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|c| str_of(&c["id"]));
+        if !takes_move(ids) {
+            return Ok(self.answer(not_now(
+                "the card already has an own move: give your word on it with choose_card",
+            )));
+        }
+        let fell = self.own_moves_fell.load(Ordering::SeqCst);
+        if fell >= AI_FALLS_MAX {
+            return Ok(self.answer(not_now(&format!("{fell} own moves came to nothing on this card: give your word on a written choice with choose_card"))));
+        }
+        let said = card["said"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|s| s["actor"] == self.me());
+        if said {
+            return Ok(self.answer(not_now("you have already given your word on this card")));
+        }
+        let words = crate::js::trim(words);
+        if words.is_empty() {
+            return Ok(self.answer(not_now("say in one sentence what your character does")));
+        }
+        *self
+            .own_words
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(words.into());
+        Ok(self.answer(ToolOutcome::ok(
+            "your words are said; the table answers them next",
+        )))
+    }
+
+    /// The words this seat gave with `own_move` since the loop last asked, and whether it also
+    /// called `choose_card`, and forgets both.
+    pub fn take_own_move(&self) -> Option<OwnWords> {
+        let words = self
+            .own_words
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let chose = self.chose.swap(false, Ordering::SeqCst);
+        words.map(|words| OwnWords { words, chose })
+    }
+
+    /// Opens a level-up when the sheet says it can (M9, AGT-80).
+    pub async fn level_up(&self) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        if self.in_combat() {
+            return Ok(self.answer(not_now("you level up once the fight is over")));
+        }
+        let cmd = json!({"cmd": "level_up", "actor": self.me});
+        let out = send(
+            &self.game,
+            self.me(),
+            cmd,
+            |r| level_up_text(r, "level_up"),
+            None,
+            None,
+        )
+        .await?;
+        Ok(self.answer(out))
+    }
+
+    /// Answers the open level-up choice with the ids picked.
+    pub async fn answer_level_up(&self, picks: &[String]) -> Outcome {
+        if let Some(held) = self.held(true, true) {
+            return Ok(held);
+        }
+        let prompt = self.game.with(|s| match &s.awaiting {
+            Awaiting::LevelUp {
+                prompt_id, actor, ..
+            } if *actor == self.me => Some(value(prompt_id)),
+            _ => None,
+        });
+        let Some(prompt) = prompt else {
+            return Ok(self.answer(not_now("you have no level-up choice open; call level_up")));
+        };
+        let cmd = json!({"cmd": "answer_level_up", "actor": self.me, "prompt_id": prompt, "picks": picks});
+        let out = send(
+            &self.game,
+            self.me(),
+            cmd,
+            |r| level_up_text(r, "answer_level_up"),
+            None,
+            None,
+        )
+        .await?;
+        Ok(self.answer(out))
+    }
+}
+
+/// A JSON number as JavaScript writes it.
+fn number(v: &Value) -> String {
+    match v.as_f64() {
+        Some(f) if f.fract() == 0.0 && f.abs() < 1e21 => format!("{}", f as i64),
+        Some(_) => v.to_string(),
+        None => "undefined".into(),
+    }
+}
+
+fn level_up_text(r: &Response, cmd: &str) -> String {
+    let res = result(r);
+    if res["cmd"] != cmd {
+        return String::new();
+    }
+    if res["choice"].is_object() {
+        format_level_up_choice(&res["choice"])
+    } else {
+        "level up done".into()
+    }
+}
+
+fn options_text(r: &Response, described: Option<&Mutex<HashSet<String>>>) -> String {
+    match &r.result {
+        Some(CommandResult::LegalActions {
+            options,
+            budget,
+            can_end_turn,
+            ..
+        }) => match described {
+            Some(seen) => {
+                let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
+                format_options(options, budget.as_ref(), *can_end_turn, Some(&mut seen))
+            }
+            None => format_options(options, budget.as_ref(), *can_end_turn, None),
+        },
+        _ => String::new(),
+    }
+}
+
+/// What the table reads of a text scene's header (MAP-45, decision 0115).
+#[derive(Debug, Clone, Default)]
+pub struct TextSceneTerms {
+    /// People who stand at the opening.
+    pub here: Vec<String>,
+    /// People a creature may come to be (`becomes`).
+    pub later: Vec<String>,
+    /// The scene's `on_end`, sent with every fight the DM starts in it.
+    pub on_end: Vec<Value>,
+    /// What the table calls each of those people, by id, in the run's language.
+    pub names: HashMap<String, String>,
+}
+
+/// Told the scene passed over and the scene loaded instead.
+pub type PassedOver = Box<dyn Fn(&str, &str) + Send + Sync>;
+
+/// Scenes the run passes over, and what the DM's tools read of the pack (TS `ScenePasses`).
+#[derive(Default)]
+pub struct ScenePasses {
+    /// The scene to load instead of a scene the run passes over.
+    pub instead: HashMap<String, String>,
+    /// Called once the scene loaded instead of another is in.
+    pub passed_over: Option<PassedOver>,
+    /// The run's last scene.
+    pub finale: Option<String>,
+    /// The scene loaded last, as the loop knows it.
+    pub current: Option<Box<dyn Fn() -> Option<String> + Send + Sync>>,
+    /// Scenes that offer a Short Rest.
+    pub rests: HashSet<String>,
+    /// The pack's `stat_blocks` list (API-33, AGT-24): the only creatures the DM may place.
+    pub stat_blocks: Vec<StatBlock>,
+    /// The pack's text scenes (MAP-45), by id.
+    pub text_scenes: HashMap<String, TextSceneTerms>,
+}
+
+/// A player's words on the road card a `card_words` wake answers (AGT-99).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardWords {
+    /// Who said them.
+    pub actor: Handle,
+    /// The words.
+    pub words: String,
+    /// Why the words are only answered, when they are.
+    pub answer_only: Option<String>,
+}
+
+/// An own move the DM makes of a player's words.
+#[derive(Debug, Clone)]
+pub struct OwnMoveSpec {
+    /// The ability.
+    pub ability: Value,
+    /// The skill.
+    pub skill: Value,
+    /// The DC.
+    pub dc: Value,
+    /// The choice a success brings.
+    pub success: String,
+    /// The choice a failure brings, if any.
+    pub failure: Option<String>,
+}
+
+/// A fight's terms as the DM names them (MAP-45).
+#[derive(Debug, Clone, Default)]
+pub struct FightTerms {
+    /// `party` or `foes`.
+    pub surprised: Option<String>,
+    /// Who may give up, and when.
+    pub surrender: Option<SurrenderTerms>,
+    /// Whether the foes may flee.
+    pub flee: bool,
+}
+
+/// A fight's surrender terms.
+#[derive(Debug, Clone, Default)]
+pub struct SurrenderTerms {
+    /// Who may give up.
+    pub creatures: Vec<String>,
+    /// When this many or fewer stand.
+    pub standing_at_most: Option<Value>,
+    /// When their Hit Points fall to this share or below.
+    pub hp_fraction_at_most: Option<f64>,
+    /// When this leader is down.
+    pub leader_down: Option<String>,
+}
+
+#[derive(Default)]
+struct DmInner {
+    loaded: Option<String>,
+    rested_in: HashSet<String>,
+    reminded: HashSet<String>,
+    loaded_this_wake: bool,
+    picked: bool,
+    last_line: Option<String>,
+    card_words: Option<CardWords>,
+    dropped_for: Option<CardWords>,
+    own_move_made: bool,
+    card_answer: Option<String>,
+    person_of: Vec<(String, String)>,
+    dead: HashSet<String>,
+    opened: bool,
+    own_load: bool,
+}
+
+/// The DM's tools (spec §3.2; TS `DmTools`). Viewer `dm` for everything. Subjects it names must be
+/// creatures in the scene. Its decision tools act only for the human's character; it has no tool
+/// that acts for an AI player or a monster, or sets a result.
+pub struct DmTools {
+    game: Arc<GameState>,
+    passes: Option<ScenePasses>,
+    inner: Mutex<DmInner>,
+}
+
+impl DmTools {
+    /// The DM's tools on `game`, with the run's scene passes.
+    pub fn new(game: Arc<GameState>, passes: Option<ScenePasses>) -> Self {
+        DmTools {
+            game,
+            passes,
+            inner: Mutex::new(DmInner::default()),
+        }
+    }
+
+    fn with<R>(&self, f: impl FnOnce(&mut DmInner) -> R) -> R {
+        f(&mut self.inner.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The human's character, or none at a table with no human (AGT-40).
+    pub fn human(&self) -> Option<Handle> {
+        self.game.with(|s| s.human.clone())
+    }
+
+    fn human_name(&self) -> String {
+        self.human().map_or_else(|| "undefined".into(), |h| h.0)
+    }
+
+    /// Whether this wake's `pick_card` was taken (AGT-100).
+    pub fn picked(&self) -> bool {
+        self.with(|d| d.picked)
+    }
+
+    /// The DM's last line to the whole table (M10 P1).
+    pub fn last_line(&self) -> Option<String> {
+        self.with(|d| d.last_line.clone())
+    }
+
+    /// Sets the player's words a `card_words` wake answers (AGT-99). Each wake sets its own, so a
+    /// dropped move is logged once per wake (TS compares the words object itself).
+    pub fn set_card_words(&self, words: Option<CardWords>) {
+        self.with(|d| {
+            d.card_words = words;
+            d.dropped_for = None;
+        });
+    }
+
+    /// Whether the wake put an own move on the card.
+    pub fn own_move_made(&self) -> bool {
+        self.with(|d| d.own_move_made)
+    }
+
+    /// Sets whether the wake put an own move on the card.
+    pub fn set_own_move_made(&self, made: bool) {
+        self.with(|d| d.own_move_made = made);
+    }
+
+    /// The narration that answered the words, once one showed.
+    pub fn card_answer(&self) -> Option<String> {
+        self.with(|d| d.card_answer.clone())
+    }
+
+    /// Sets the narration that answered the words.
+    pub fn set_card_answer(&self, answer: Option<String>) {
+        self.with(|d| d.card_answer = answer);
+    }
+
+    /// The loop heard a scene load, whoever loaded it: the scene being played is that one.
+    pub fn scene_heard(&self, scene_id: &str) {
+        self.with(|d| {
+            // The DM's own load already began the scene: what it placed since stands.
+            if !d.own_load {
+                scene_begins(d, &[]);
+            }
+            d.own_load = false;
+            d.loaded = Some(scene_id.into());
+        });
+    }
+
+    /// A DM wake begins: what the wake before it loaded no longer holds its narration back.
+    pub fn start_wake(&self) {
+        self.with(|d| {
+            d.loaded_this_wake = false;
+            d.picked = false;
+        });
+    }
+
+    /// The scene being played, as `load_scene` or the loop last loaded it.
+    fn current(&self) -> Option<String> {
+        self.with(|d| d.loaded.clone()).or_else(|| {
+            self.passes
+                .as_ref()
+                .and_then(|p| p.current.as_ref())
+                .and_then(|c| c())
+        })
+    }
+
+    /// The text scene being played (MAP-45), if the scene loaded last is one.
+    fn text_scene(&self) -> Option<TextSceneTerms> {
+        let scene = self.current()?;
+        self.passes.as_ref()?.text_scenes.get(&scene).cloned()
+    }
+
+    fn stat_blocks(&self) -> &[StatBlock] {
+        self.passes
+            .as_ref()
+            .map_or(&[][..], |p| p.stat_blocks.as_slice())
+    }
+
+    /// The people of a text scene's `here` who neither stand in it nor are dead.
+    async fn unstood(&self) -> Result<Vec<String>, String> {
+        let Some(text) = self.text_scene() else {
+            return Ok(Vec::new());
+        };
+        if self.with(|d| d.opened) || text.here.is_empty() {
+            return Ok(Vec::new());
+        }
+        let handles = self.scene_handles().await?;
+        let (became, dead) = self.with(|d| {
+            let became: HashSet<String> = d
+                .person_of
+                .iter()
+                .filter(|(h, _)| handles.contains(h))
+                .map(|(_, p)| p.clone())
+                .collect();
+            (became, d.dead.clone())
+        });
+        Ok(text
+            .here
+            .into_iter()
+            .filter(|p| !handles.contains(p) && !became.contains(p) && !dead.contains(p))
+            .collect())
+    }
+
+    async fn dm_state_value(&self) -> Result<Option<Value>, String> {
+        let r = observe(
+            &self.game,
+            self.game.engine.request("dm", Command::GetState {}).await?,
+        );
+        Ok(match &r.result {
+            Some(CommandResult::GetState { state }) if r.ok => {
+                let state = value(state);
+                (state["view"] == "dm").then_some(state)
+            }
+            _ => None,
+        })
+    }
+
+    async fn scene_handles(&self) -> Result<Vec<String>, String> {
+        Ok(self
+            .dm_state_value()
+            .await?
+            .map(|s| {
+                s["creatures"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|c| str_of(&c["handle"]).to_string())
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    async fn in_scene(&self, actor: &str) -> Result<Option<ToolOutcome>, String> {
+        if self.game.with(|s| s.exhausted("dm")) {
+            return Ok(Some(spent()));
+        }
+        let handles = self.scene_handles().await?;
+        if handles.iter().any(|h| h == actor) {
+            return Ok(None);
+        }
+        self.game
+            .with(|s| s.retry("dm", &format!("dm: {actor} is not in the scene")));
+        Ok(Some(ToolOutcome::refused(
+            true,
+            &format!(
+                "unknown_creature: {actor} is not in the scene. Creatures: {}.",
+                handles.join(", ")
+            ),
+        )))
+    }
+
+    /// The scene as the DM sees it.
+    pub async fn get_state(&self) -> Outcome {
+        send(
+            &self.game,
+            "dm",
+            json!({"cmd": "get_state"}),
+            dm_state_text,
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// A creature's sheet or stat block.
+    pub async fn get_sheet(&self, actor: &str) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        send(
+            &self.game,
+            "dm",
+            json!({"cmd": "get_sheet", "actor": actor}),
+            |r| match &r.result {
+                Some(CommandResult::GetSheet { sheet }) => {
+                    serde_json::to_string(sheet).unwrap_or_default()
+                }
+                _ => String::new(),
+            },
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// Loads a scene, the party carried along. A scene the run passes over never loads: the next
+    /// one the run plays loads in its place with the same party, and the DM is told so.
+    pub async fn load_scene(&self, scene_id: &str, party: Option<&[String]>) -> Outcome {
+        let instead = self
+            .passes
+            .as_ref()
+            .and_then(|p| p.instead.get(scene_id).cloned());
+        let target = instead.clone().unwrap_or_else(|| scene_id.into());
+        let mut cmd = json!({"cmd": "load_scene", "scene_id": target});
+        if let Some(party) = party {
+            cmd["party"] = json!(party);
+        }
+        // The reminder is read in the DM's turn, so a start_combat sent in parallel still follows the load.
+        // The load is written down inside that turn too (`ok_text` runs before the DM's permit is
+        // given back), so a narrate queued behind it sees the new scene.
+        let loaded = send(
+            &self.game,
+            "dm",
+            cmd,
+            |r| {
+                self.with(|d| {
+                    d.loaded = Some(target.clone());
+                    d.loaded_this_wake = true;
+                    scene_begins(d, party.unwrap_or_default());
+                    d.own_load = true;
+                });
+                match &r.result {
+                    Some(CommandResult::LoadScene { state }) => format_dm_state(state),
+                    _ => "loaded".into(),
+                }
+            },
+            Some(Box::pin(self.rest_reminder())),
+            None,
+        )
+        .await?;
+        let Some(instead) = instead.filter(|_| loaded.ok) else {
+            return Ok(loaded);
+        };
+        if let Some(passed) = self.passes.as_ref().and_then(|p| p.passed_over.as_ref()) {
+            passed(scene_id, &instead);
+        }
+        Ok(ToolOutcome {
+            text: format!(
+                "This run passes over {scene_id}, so {instead} is loaded instead, with the same party. Nothing in {scene_id} happens at the table.\n{}",
+                loaded.text
+            ),
+            ..loaded
+        })
+    }
+
+    /// The party is leaving a scene that offers a Short Rest, nobody rested in it, and someone is
+    /// hurt: the DM hears so once and decides. A reminder costs no retry.
+    async fn rest_reminder(&self) -> Result<Option<ToolOutcome>, String> {
+        let Some(scene) = self.current() else {
+            return Ok(None);
+        };
+        let offers = self
+            .passes
+            .as_ref()
+            .is_some_and(|p| p.rests.contains(&scene));
+        let skip = self.with(|d| d.rested_in.contains(&scene) || d.reminded.contains(&scene));
+        if !offers || skip || self.game.with(|s| s.in_combat()) {
+            return Ok(None);
+        }
+        let state = self.dm_state_value().await?;
+        // Only a creature with Hit Points left benefits from a Short Rest (SRD 5.2.1).
+        let hurt: Vec<String> = state
+            .as_ref()
+            .and_then(|s| s["creatures"].as_array())
+            .into_iter()
+            .flatten()
+            .filter(|c| {
+                let (hp, max) = (
+                    c["hp"].as_f64().unwrap_or(0.0),
+                    c["hp_max"].as_f64().unwrap_or(0.0),
+                );
+                c["side"] == "party" && hp > 0.0 && hp < max
+            })
+            .map(|c| {
+                format!(
+                    "{} {}/{}",
+                    str_of(&c["handle"]),
+                    number(&c["hp"]),
+                    number(&c["hp_max"])
+                )
+            })
+            .collect();
+        if hurt.is_empty() {
+            return Ok(None);
+        }
+        self.with(|d| d.reminded.insert(scene.clone()));
+        Ok(Some(not_now(&format!(
+            "{scene} offers a Short Rest, and nobody has rested here; hurt: {}. Offer it (short_rest, if the party takes it), or call load_scene again to go on without it",
+            hurt.join(", ")
+        ))))
+    }
+
+    /// Starts one of the scene's encounters.
+    pub async fn start_combat(&self, encounter_id: &str) -> Outcome {
+        let cmd = json!({"cmd": "start_combat", "encounter_id": encounter_id});
+        send(
+            &self.game,
+            "dm",
+            cmd,
+            |_| "the fight is on; initiative rolled".into(),
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// Ends the fight. A surrender is the human's to accept (AGT-30): the DM takes it only while
+    /// it maps the human's words answering its offer, or when the human's character is down (D3).
+    pub async fn end_combat(&self, reason: &str) -> Outcome {
+        let offer = self.game.with(|s| s.surrender.clone());
+        if let Some(offer) = &offer
+            && !(offer.words && reason == "surrender")
+        {
+            return Ok(not_now(&format!(
+                "the surrender offer waits on {}'s answer",
+                self.human_name()
+            )));
+        }
+        if reason == "surrender" && offer.is_none() {
+            if self.game.with(|s| s.exhausted("dm")) {
+                return Ok(spent());
+            }
+            // With no human at the table, a surrender is the DM's call (M7 spec §4.2, AGT-40).
+            if let Some(human) = self.human() {
+                let state = self.dm_state_value().await?;
+                if !state.is_some_and(|s| human_down(&s, &human.0)) {
+                    self.game.with(|s| {
+                        s.retry(
+                            "dm",
+                            "dm: end_combat with surrender before the human accepted it",
+                        )
+                    });
+                    return Ok(ToolOutcome::refused(
+                        true,
+                        &format!(
+                            "{} decides on a surrender: offer it with offer_surrender",
+                            human.0
+                        ),
+                    ));
+                }
+            }
+        }
+        let said = format!("the fight ended ({reason})");
+        let cmd = json!({"cmd": "end_combat", "reason": reason});
+        let ended = send(&self.game, "dm", cmd, |_| said, None, None).await?;
+        if ended.ok {
+            self.game.with(|s| s.surrender = None);
+        }
+        Ok(ended)
+    }
+
+    /// Offers the human the surrender of `handles` (AGT-30); the table holds every other change
+    /// until they answer.
+    pub async fn offer_surrender(&self, handles: &[String]) -> Outcome {
+        let checked = self.game.with(|s| {
+            if s.exhausted("dm") {
+                return Err(spent());
+            }
+            if s.human.is_none() {
+                return Err(not_now("no human sits at this table, so you decide: end_combat with surrender to accept it, or fight on"));
+            }
+            if s.surrender.is_some() {
+                return Err(not_now("a surrender offer is already open"));
+            }
+            if !s.in_combat() {
+                return Err(not_now("there is no fight"));
+            }
+            s.surrender = Some(Surrender {
+                handles: Vec::new(),
+                words: false,
+            });
+            Ok(())
+        });
+        if let Err(refused) = checked {
+            return Ok(refused);
+        }
+        let outcome = self.open_offer(handles).await?;
+        if !outcome.ok {
+            self.game.with(|s| {
+                if s.surrender
+                    .as_ref()
+                    .is_some_and(|o| o.handles.is_empty() && !o.words)
+                {
+                    s.surrender = None;
+                }
+            });
+        }
+        Ok(outcome)
+    }
+
+    async fn open_offer(&self, handles: &[String]) -> Outcome {
+        let Some(state) = self.dm_state_value().await? else {
+            return Ok(not_now("the scene can't be read"));
+        };
+        let refuse = |why: &str, text: &str| {
+            self.game
+                .with(|s| s.retry("dm", &format!("dm: offer_surrender refused: {why}")));
+            ToolOutcome::refused(true, text)
+        };
+        let surrendering: Vec<String> = state["encounters"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|e| e["running"] == true && e["surrender_available"] == true)
+            .and_then(|e| e["surrendering"].as_array())
+            .map(|a| a.iter().map(|h| str_of(h).to_string()).collect())
+            .unwrap_or_default();
+        if surrendering.is_empty() {
+            return Ok(refuse(
+                "no surrender is available",
+                "surrender_not_available: no surrender is available now",
+            ));
+        }
+        let human = self.human_name();
+        if human_down(&state, &human) {
+            return Ok(not_now(&format!(
+                "{human} is down, so you decide: end_combat with surrender to accept it, or fight on"
+            )));
+        }
+        let mut named: Vec<&String> = Vec::new();
+        for h in handles {
+            if !named.contains(&h) {
+                named.push(h);
+            }
+        }
+        if named.len() != surrendering.len() || named.iter().any(|h| !surrendering.contains(h)) {
+            let list: Vec<&str> = named.iter().map(|h| h.as_str()).collect();
+            let list = if list.is_empty() {
+                "none".into()
+            } else {
+                list.join(", ")
+            };
+            return Ok(refuse(
+                &format!("handles {list} are not the surrendering creatures"),
+                &format!(
+                    "name exactly the creatures that would surrender: {}",
+                    surrendering.join(", ")
+                ),
+            ));
+        }
+        self.game.with(|s| {
+            if let Some(offer) = &mut s.surrender {
+                offer.handles = surrendering.iter().map(|h| Handle(h.clone())).collect();
+            }
+            let line = format!(
+                "the DM offers {human} the surrender of {}",
+                surrendering.join(", ")
+            );
+            s.log(RecordKind::System, &line, "dm", About::default());
+        });
+        Ok(ToolOutcome::ok(&format!(
+            "offered; {human} answers before anything else happens"
+        )))
+    }
+
+    /// Brings in one creature from the pack's `stat_blocks` list (AGT-24): the DM names only the
+    /// entry, a new handle and where it stands (a place, or beside a creature).
+    pub async fn place_creature(
+        &self,
+        entry: &str,
+        given_handle: &str,
+        place: Option<&str>,
+        near: Option<&str>,
+        name: Option<&str>,
+        person: Option<&str>,
+    ) -> Outcome {
+        let person = person.filter(|p| !p.is_empty());
+        // A person stands under their own id, whatever handle the DM gave.
+        let handle = person.unwrap_or(given_handle).to_string();
+        let text = self.text_scene();
+        if let Some(person) = person
+            && !text
+                .as_ref()
+                .is_some_and(|t| t.here.iter().any(|h| h == person))
+        {
+            self.game.with(|s| {
+                s.retry(
+                    "dm",
+                    &format!("dm: place_creature person refused: {person}"),
+                )
+            });
+            let here = text.as_ref().map(|t| t.here.join(", ")).unwrap_or_default();
+            let here = if here.is_empty() {
+                String::new()
+            } else {
+                format!(" ({here})")
+            };
+            return Ok(ToolOutcome::refused(
+                true,
+                &format!(
+                    "Not placed: {person} is not a person this scene's header lists under here{here}. Place the creature without a person; when a creature comes to be someone the header lists under later, say so with becomes."
+                ),
+            ));
+        }
+        // One who stands there already is not placed twice.
+        if let Some(person) = person
+            && self.scene_handles().await?.iter().any(|h| h == person)
+        {
+            return Ok(ToolOutcome::ok(&format!(
+                "{person} stands in the scene already, under that handle: nothing to place."
+            )));
+        }
+        let list = self.stat_blocks();
+        let Some(found) = list.iter().find(|s| s.id == entry) else {
+            if list.is_empty() {
+                return Ok(not_now(
+                    "this adventure lists no creatures to bring in; only the scene's own spawns",
+                ));
+            }
+            let ids: Vec<&str> = list.iter().map(|s| s.id.as_str()).collect();
+            return Ok(ToolOutcome {
+                ok: false,
+                retryable: None,
+                text: format!(
+                    "no creature {entry} in the adventure's list: {}",
+                    ids.join(", ")
+                ),
+                data: None,
+            });
+        };
+        let place = place.filter(|p| !p.is_empty());
+        let near = near.filter(|n| !n.is_empty());
+        let at = if let Some(place) = place {
+            json!({"kind": "anchor", "anchor": place})
+        } else if let Some(near) = near {
+            let state = self.dm_state_value().await?;
+            let beside = state.as_ref().and_then(|s| {
+                s["creatures"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|c| c["handle"] == near)
+                    .cloned()
+            });
+            let Some(beside) = beside else {
+                return Ok(plain_refusal(&format!("no creature {near} in this scene")));
+            };
+            json!({"kind": "point", "point": beside["position_ft"]})
+        } else {
+            return Ok(plain_refusal("give a place or a creature to stand beside"));
+        };
+        let given = name.map(crate::js::trim).filter(|g| !g.is_empty());
+        // A person is called by their own name unless the DM gives another.
+        let block = value(found);
+        let called = given
+            .map(str::to_string)
+            .or_else(|| {
+                person
+                    .and_then(|p| text.as_ref().and_then(|t| t.names.get(p).cloned()))
+                    .filter(|n| !n.is_empty())
+            })
+            .or_else(|| {
+                block["name"]
+                    .as_str()
+                    .map(str::to_string)
+                    .filter(|n| !n.is_empty())
+            });
+        let mut cmd = json!({
+            "cmd": "place_creature",
+            "handle": handle,
+            "monster": block["monster"],
+            "side": block["side"],
+            "at": at,
+        });
+        if let Some(called) = &called {
+            cmd["name"] = json!(called);
+        }
+        if !block["carries"].is_null() {
+            cmd["carries"] = block["carries"].clone();
+        }
+        if let Some(person) = person {
+            cmd["npc"] = json!(person);
+        }
+        let in_combat = self.game.with(|s| s.in_combat());
+        let moved = match person {
+            Some(person) if given_handle != person => format!(
+                ". A person stands under their own id: the handle is {person}, not {given_handle}"
+            ),
+            _ => String::new(),
+        };
+        let ok = if in_combat {
+            format!("{handle} is here and joins the fight; initiative rolled{moved}")
+        } else {
+            format!("{handle} is here{moved}")
+        };
+        // A name reaches every view, so it passes the narration guard: no game statistic in it.
+        let game = self.game.clone();
+        let guard_name = given.map(str::to_string);
+        let guard: SendGuard<'_> = Box::pin(async move {
+            let Some(given) = guard_name else {
+                return Ok(None);
+            };
+            Ok(game.with(|s| {
+                let refused = s.narration_refused(&given)?;
+                s.retry("dm", &format!("dm: place_creature name refused: {refused}"));
+                Some(ToolOutcome::refused(
+                    true,
+                    &format!("Not placed: the name {refused}. A name is what the table calls it, nothing more."),
+                ))
+            }))
+        });
+        // Placing a person is how the DM learns the world remembers them dead: that answer is no slip.
+        let asked = person.map(|_| "person_dead");
+        let placed = send(&self.game, "dm", cmd, |_| ok, Some(guard), asked).await?;
+        // The seat calls the creature by the DM's name, never by its handle.
+        if placed.ok
+            && let Some(given) = given
+        {
+            self.game.with(|s| s.names.learn(&handle, given));
+        }
+        let Some(person) = person else {
+            return Ok(placed);
+        };
+        if placed.ok {
+            if given.is_none()
+                && let Some(called) = &called
+            {
+                self.game.with(|s| s.names.learn(&handle, called));
+            }
+            return Ok(placed);
+        }
+        // The world remembers them dead (API-65): the scene opens without them.
+        let dead = placed
+            .data
+            .as_ref()
+            .is_some_and(|d| d["reason"] == "person_dead");
+        if !dead {
+            return Ok(placed);
+        }
+        self.with(|d| d.dead.insert(person.into()));
+        self.game.with(|s| {
+            let line = format!("{person} is dead in this world and is not placed");
+            s.log(RecordKind::System, &line, "table", About::default());
+        });
+        Ok(ToolOutcome {
+            text: format!(
+                "{person} is dead in this world and is not placed: the scene opens without them. Tell it so."
+            ),
+            ..placed
+        })
+    }
+
+    /// Out of combat in the living world: time passes where the party is (API-50).
+    pub async fn pass_time(&self, span: &Value) -> Outcome {
+        let cmd = json!({"cmd": "pass_time", "span": span});
+        send(
+            &self.game,
+            "dm",
+            cmd,
+            |r| {
+                let res = result(r);
+                let clock = &res["state"]["world"]["clock"];
+                if res["cmd"] == "pass_time" && res["state"]["view"] == "dm" && clock.is_object() {
+                    format!(
+                        "time passed; it is now day {}, {}",
+                        number(&clock["day"]),
+                        str_of(&clock["watch"]).replace('_', " ")
+                    )
+                } else {
+                    "time passed".into()
+                }
+            },
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// Puts one of the offered road cards on the table (AGT-88, API-53), with one line of why.
+    pub async fn pick_card(&self, card: &str, reason: &str) -> Outcome {
+        if self.game.with(|s| s.exhausted("dm")) {
+            return Ok(spent());
+        }
+        let world = self
+            .dm_state_value()
+            .await?
+            .map(|s| s["world"].clone())
+            .unwrap_or_default();
+        let offered: Vec<String> = world["offered"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|c| str_of(&c["id"]).to_string())
+            .collect();
+        if offered.is_empty() {
+            return Ok(not_now("no road cards wait for your pick"));
+        }
+        if !offered.iter().any(|c| c == card) {
+            return Ok(not_now(&format!(
+                "{card} is not one of the offered cards: {}",
+                offered.join(", ")
+            )));
+        }
+        let reason = crate::js::trim(reason);
+        if reason.is_empty() {
+            return Ok(not_now("say why in one line"));
+        }
+        let cmd = json!({"cmd": "pick_card", "card": card, "reason": reason});
+        let picked = send(
+            &self.game,
+            "dm",
+            cmd,
+            |r| {
+                let look = r
+                    .events
+                    .iter()
+                    .map(value)
+                    .find(|e| e["kind"] == "scout_looked");
+                let scout = match look {
+                    Some(l) if l["saw"] == true => {
+                        format!(" {} scouted ahead and saw it first.", str_of(&l["actor"]))
+                    }
+                    Some(l) => format!(" {} scouted ahead and missed it.", str_of(&l["actor"])),
+                    None => String::new(),
+                };
+                let res = result(r);
+                let drawn = &res["state"]["world"]["card"];
+                if res["cmd"] == "pick_card" && res["state"]["view"] == "dm" && drawn.is_object() {
+                    format!(
+                        "{card} is on the table. {}{scout} Now open it with narrate.",
+                        card_drawn_line(drawn)
+                    )
+                } else {
+                    format!("{card} is on the table")
+                }
+            },
+            None,
+            None,
+        )
+        .await?;
+        if picked.ok {
+            self.with(|d| d.picked = true);
+        }
+        Ok(picked)
+    }
+
+    /// Out of combat: one creature hands another, within 5 feet, coin or one carried item (ITM-6).
+    pub async fn give(&self, actor: &str, to: &str, what: &Value) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "give", "actor": actor, "to": to, "what": what});
+        send(
+            &self.game,
+            "dm",
+            cmd,
+            |_| "handed over; the ledger entry is in the events".into(),
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// Out of combat: the engine rolls the thief's Sleight of Hand against the target's passive
+    /// Perception (ITM-6).
+    pub async fn steal(&self, actor: &str, target: &str, what: &Value) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "steal", "actor": actor, "target": target, "what": what});
+        send(
+            &self.game,
+            "dm",
+            cmd,
+            |r| {
+                let res = result(r);
+                if res["cmd"] != "steal" {
+                    return "rolled".into();
+                }
+                let id = str_of(&res["roll_id"]);
+                if res["success"] == true {
+                    format!("[{id}] unseen: tell {actor} alone (narrate to {actor}); {target} and the others never hear of it")
+                } else {
+                    format!("[{id}] noticed: {target} catches {actor} at it, and the whole table sees")
+                }
+            },
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// Out of combat: takes everything a fallen or surrendered creature within 5 feet carries.
+    pub async fn loot(&self, actor: &str, from: &str) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "loot", "actor": actor, "from": from});
+        send(
+            &self.game,
+            "dm",
+            cmd,
+            |_| "taken; what moved is in the events".into(),
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// A fight among creatures present that no scene encounter fits (API-34).
+    pub async fn start_fight(&self, participants: &[String], terms: &FightTerms) -> Outcome {
+        if self.stat_blocks().is_empty() {
+            return Ok(not_now(
+                "this adventure holds no fights beyond its scenes' encounters",
+            ));
+        }
+        let on_end = self.text_scene().map(|t| t.on_end).unwrap_or_default();
+        let refuse = |why: &str| {
+            self.game
+                .with(|s| s.retry("dm", &format!("dm: start_fight refused: {why}")));
+            ToolOutcome::refused(true, &format!("No fight: {why}."))
+        };
+        if terms.flee && !on_end.is_empty() {
+            return Ok(refuse(
+                "the world remembers how this scene's fight ends, so nobody flees from it; start it without flee",
+            ));
+        }
+        let mut triggers = Vec::new();
+        if let Some(s) = &terms.surrender {
+            if let Some(count) = &s.standing_at_most {
+                triggers.push(json!({"kind": "standing_at_most", "count": count}));
+            }
+            if let Some(fraction) = s.hp_fraction_at_most {
+                triggers.push(json!({"kind": "hp_fraction_at_most", "fraction": fraction}));
+            }
+            if let Some(leader) = &s.leader_down {
+                triggers.push(json!({"kind": "leader_down", "handle": leader}));
+            }
+            if triggers.is_empty() {
+                return Ok(refuse(
+                    "a surrender needs its condition: standing_at_most, hp_fraction_at_most or leader_down",
+                ));
+            }
+            let outside: Vec<&str> = s
+                .creatures
+                .iter()
+                .filter(|c| !participants.contains(c))
+                .map(String::as_str)
+                .collect();
+            if s.creatures.is_empty() {
+                return Ok(refuse("a surrender names who may give up"));
+            }
+            if !outside.is_empty() {
+                let verb = if outside.len() == 1 { "is" } else { "are" };
+                return Ok(refuse(&format!(
+                    "{} may give up but {verb} not in the fight",
+                    outside.join(", ")
+                )));
+            }
+            if let Some(leader) = &s.leader_down
+                && !s.creatures.contains(leader)
+            {
+                return Ok(refuse(&format!(
+                    "the leader {leader} is not one of those who may give up"
+                )));
+            }
+            if let Some(share) = s.hp_fraction_at_most
+                && !(share > 0.0 && share < 1.0)
+            {
+                return Ok(refuse(&format!(
+                    "hp_fraction_at_most is a share above 0 and below 1, not {}",
+                    number(&json!(share))
+                )));
+            }
+        }
+        let mut cmd = json!({"cmd": "start_fight", "participants": participants});
+        if let Some(surprised) = terms.surprised.as_deref().filter(|s| !s.is_empty()) {
+            cmd["surprised"] = json!(if surprised == "party" {
+                "party"
+            } else {
+                "hostile"
+            });
+        }
+        if let Some(s) = &terms.surrender {
+            cmd["surrender"] = json!({"creatures": s.creatures, "any_of": triggers});
+        }
+        if terms.flee {
+            cmd["end_reasons"] = json!(["fled"]);
+        }
+        if !on_end.is_empty() {
+            cmd["on_end"] = json!(on_end);
+        }
+        // A neutral named in the fight turns hostile (API-60). The engine's other refusals of a
+        // fight's sides are answered here, as a retry, before the engine sees them.
+        let guard: SendGuard<'_> = Box::pin(async move {
+            let Some(state) = self.dm_state_value().await? else {
+                return Ok(None);
+            };
+            let sides: HashMap<String, String> = state["creatures"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|c| {
+                    (
+                        str_of(&c["handle"]).to_string(),
+                        str_of(&c["side"]).to_string(),
+                    )
+                })
+                .collect();
+            let twice = participants
+                .iter()
+                .enumerate()
+                .find(|(i, h)| participants.iter().position(|p| p == *h) != Some(*i))
+                .map(|(_, h)| h.clone());
+            if twice.is_none() && participants.iter().any(|h| !sides.contains_key(h)) {
+                return Ok(None);
+            }
+            let fighting: Vec<Option<&String>> =
+                participants.iter().map(|h| sides.get(h)).collect();
+            let why = if let Some(twice) = twice {
+                Some(format!("{twice} is listed twice"))
+            } else if !fighting.iter().any(|s| s.is_some_and(|s| s == "party"))
+                || !fighting
+                    .iter()
+                    .any(|s| s.is_some_and(|s| s == "hostile" || s == "neutral"))
+            {
+                Some("a fight needs someone of the party and someone against them".into())
+            } else {
+                None
+            };
+            let Some(why) = why else {
+                return Ok(None);
+            };
+            self.game
+                .with(|s| s.retry("dm", &format!("dm: start_fight refused: {why}")));
+            Ok(Some(ToolOutcome::refused(
+                true,
+                &format!(
+                    "No fight: {why}. Name everyone in it again, or answer in the story without a fight, then narrate."
+                ),
+            )))
+        });
+        send(
+            &self.game,
+            "dm",
+            cmd,
+            |_| "the fight is on; initiative rolled".into(),
+            Some(guard),
+            None,
+        )
+        .await
+    }
+
+    /// A creature comes to be one of the scene's `later` people (MAP-45): from then on the seat
+    /// calls it by that person's name. The engine learns nothing.
+    pub async fn becomes(&self, handle: &str, person: &str) -> Outcome {
+        let text = self.text_scene();
+        let Some(text) = text.filter(|t| t.later.iter().any(|l| l == person)) else {
+            self.game
+                .with(|s| s.retry("dm", &format!("dm: becomes refused: {person}")));
+            let later = self
+                .text_scene()
+                .map(|t| t.later.join(", "))
+                .unwrap_or_default();
+            let listed = if later.is_empty() {
+                "nobody under later".into()
+            } else {
+                format!("under later only {later}")
+            };
+            return Ok(ToolOutcome::refused(
+                true,
+                &format!("Nobody becomes {person} here: this scene's header lists {listed}."),
+            ));
+        };
+        let taken = self.with(|d| {
+            d.person_of
+                .iter()
+                .find(|(_, who)| who == person)
+                .map(|(h, _)| h.clone())
+        });
+        if let Some(taken) = taken.filter(|t| t != handle) {
+            self.game
+                .with(|s| s.retry("dm", &format!("dm: becomes refused: {person} is {taken}")));
+            return Ok(ToolOutcome::refused(
+                true,
+                &format!("{person} is {taken} already: a person is one creature."),
+            ));
+        }
+        if let Some(missing) = self.in_scene(handle).await? {
+            return Ok(missing);
+        }
+        self.with(
+            |d| match d.person_of.iter_mut().find(|(h, _)| h == handle) {
+                Some(entry) => entry.1 = person.into(),
+                None => d.person_of.push((handle.into(), person.into())),
+            },
+        );
+        let name = text.names.get(person).filter(|n| !n.is_empty()).cloned();
+        self.game.with(|s| {
+            if let Some(name) = &name {
+                s.names.learn(handle, name);
+            }
+            let line = format!("{handle} is {person} from now on");
+            s.log(RecordKind::System, &line, "table", About::default());
+        });
+        Ok(ToolOutcome::ok(&format!(
+            "{handle} is {} from now on",
+            name.as_deref().unwrap_or(person)
+        )))
+    }
+
+    /// Brings in one of the scene's spawns.
+    pub async fn spawn(&self, spawn_id: &str) -> Outcome {
+        let cmd = json!({"cmd": "spawn", "spawn_id": spawn_id});
+        send(
+            &self.game,
+            "dm",
+            cmd,
+            |r| {
+                let res = result(r);
+                if res["cmd"] != "spawn" {
+                    return "placed".into();
+                }
+                let handles: Vec<&str> = res["handles"]
+                    .as_array()
+                    .map(|a| a.iter().map(str_of).collect())
+                    .unwrap_or_default();
+                format!("placed {}", handles.join(", "))
+            },
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// A check from the scene or the SRD ladder; the engine rolls and decides (Rule 4).
+    pub async fn request_check(&self, actor: &str, check: &Value) -> Outcome {
+        let spec = if check["kind"] == "scenario" {
+            json!({"kind": "scenario", "check_id": check["check_id"]})
+        } else {
+            let mut spec =
+                json!({"kind": "ladder", "ability": check["ability"], "dc": check["dc"]});
+            let skill = &check["skill"];
+            if !(skill.is_null() || skill == "") {
+                spec["skill"] = skill.clone();
+            }
+            spec
+        };
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "request_check", "actor": actor, "check": spec});
+        send(
+            &self.game,
+            "dm",
+            cmd,
+            |r| {
+                let res = result(r);
+                if res["cmd"] != "request_check" {
+                    return "rolled".into();
+                }
+                let how = if res["success"] == true {
+                    "success"
+                } else {
+                    "failure"
+                };
+                format!(
+                    "[{}] {how} (total {})",
+                    str_of(&res["roll_id"]),
+                    number(&res["total"])
+                )
+            },
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// Help: one creature helps another's check or attack.
+    pub async fn help(&self, actor: &str, help: &Value) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "help", "actor": actor, "help": help});
+        send(&self.game, "dm", cmd, |_| "helped".into(), None, None).await
+    }
+
+    /// A Short Rest for those who take it.
+    pub async fn short_rest(&self, participants: &[String], hit_dice: Option<&Value>) -> Outcome {
+        let scene = self.current();
+        let mut cmd = json!({"cmd": "short_rest", "participants": participants});
+        if let Some(dice) = hit_dice.filter(|d| !d.is_null()) {
+            cmd["hit_dice"] = dice.clone();
+        }
+        // The rest is written down inside the DM's turn (`ok_text` runs before the permit is given
+        // back), so a load_scene queued behind it sees that the party rested.
+        let rested = send(
+            &self.game,
+            "dm",
+            cmd,
+            |r| {
+                if let Some(scene) = scene {
+                    self.with(|d| d.rested_in.insert(scene));
+                }
+                let res = result(r);
+                if res["cmd"] != "short_rest" {
+                    return "rested".into();
+                }
+                res["healed"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|h| format!("{} +{}", str_of(&h["handle"]), number(&h["amount"])))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            },
+            None,
+            None,
+        )
+        .await?;
+        Ok(rested)
+    }
+
+    /// Out of combat: moves any creature in the scene. In a fight: the human's character only.
+    pub async fn move_to(&self, actor: &str, to: &Value) -> Outcome {
+        let (in_combat, human, awaiting) = self
+            .game
+            .with(|s| (s.in_combat(), s.human.clone(), s.awaiting.clone()));
+        if in_combat {
+            let Some(human) = human else {
+                return Ok(not_now("in a fight each character moves on its own turn"));
+            };
+            let prompt = match &awaiting {
+                Awaiting::Action {
+                    prompt_id,
+                    actor: a,
+                } if *a == human => Some(value(prompt_id)),
+                _ => None,
+            };
+            let Some(prompt) = prompt.filter(|_| actor == human.0) else {
+                return Ok(not_now(&format!(
+                    "in a fight you move only {0}, on {0}'s turn",
+                    human.0
+                )));
+            };
+            let cmd = json!({"cmd": "move", "actor": actor, "prompt_id": prompt, "to": move_target(to), "partial": true});
+            return send(&self.game, "dm", cmd, moved_text, None, None).await;
+        }
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "move", "actor": actor, "to": move_target(to)});
+        send(&self.game, "dm", cmd, |_| "moved".into(), None, None).await
+    }
+
+    /// The human's character's options (any time out of combat; on its turn in a fight).
+    pub async fn legal_actions(&self, described: Option<&Mutex<HashSet<String>>>) -> Outcome {
+        let Some(human) = self.human() else {
+            return Ok(no_human());
+        };
+        if let Some(refused) = self.not_humans_turn(&human, true) {
+            return Ok(refused);
+        }
+        let cmd = json!({"cmd": "legal_actions", "actor": human});
+        send(
+            &self.game,
+            "dm",
+            cmd,
+            |r| options_text(r, described),
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// The prompt while the engine waits on the human's action.
+    fn humans_prompt(&self, human: &Handle) -> Option<Value> {
+        self.game.with(|s| match &s.awaiting {
+            Awaiting::Action { prompt_id, actor } if actor == human => Some(value(prompt_id)),
+            _ => None,
+        })
+    }
+
+    fn not_humans_turn(&self, human: &Handle, in_combat_only: bool) -> Option<ToolOutcome> {
+        let in_combat = self.game.with(|s| s.in_combat());
+        let mine = self.humans_prompt(human).is_some();
+        ((!in_combat_only || in_combat) && !mine)
+            .then(|| not_now(&format!("it is not {}'s turn", human.0)))
+    }
+
+    /// A decision for the human's character, mapped from the human's words (D5).
+    pub async fn submit(&self, input: &Value) -> Outcome {
+        let Some(human) = self.human() else {
+            return Ok(no_human());
+        };
+        if self.game.with(|s| s.in_combat()) {
+            let Some(prompt) = self.humans_prompt(&human) else {
+                return Ok(not_now(&format!("it is not {}'s turn", human.0)));
+            };
+            let cmd = with_decision(
+                json!({"cmd": "submit", "actor": human, "prompt_id": prompt}),
+                input,
+            );
+            return send(&self.game, "dm", cmd, |_| "accepted".into(), None, None).await;
+        }
+        let cmd = with_decision(json!({"cmd": "submit", "actor": human}), input);
+        send(&self.game, "dm", cmd, |_| "accepted".into(), None, None).await
+    }
+
+    /// Ends the human's character's fight turn.
+    pub async fn end_turn(&self) -> Outcome {
+        let Some(human) = self.human() else {
+            return Ok(no_human());
+        };
+        let Some(prompt) = self.humans_prompt(&human) else {
+            return Ok(not_now(&format!("it is not {}'s turn", human.0)));
+        };
+        let cmd = json!({"cmd": "end_turn", "actor": human, "prompt_id": prompt});
+        send(&self.game, "dm", cmd, |_| "turn ended".into(), None, None).await
+    }
+
+    /// The party said in the story that they move on, or settled down for the night (AGT-80):
+    /// the table asks whoever drives the caravan once this wake is over.
+    pub async fn propose_road(&self, step: RoadStep) -> Outcome {
+        let checked = self.game.with(|s| {
+            if s.exhausted("dm") {
+                return Some(spent());
+            }
+            if s.in_combat() {
+                return Some(not_now("the road waits until the fight is over"));
+            }
+            if s.road.is_some() {
+                return Some(not_now(
+                    "the table is already asking whoever drives the caravan",
+                ));
+            }
+            if let Awaiting::LevelUp { actor, .. } = &s.awaiting {
+                return Some(not_now(&format!(
+                    "the road waits until {}'s level-up is done",
+                    actor.0
+                )));
+            }
+            None
+        });
+        if let Some(refused) = checked {
+            return Ok(refused);
+        }
+        let world = self
+            .dm_state_value()
+            .await?
+            .map(|s| s["world"].clone())
+            .filter(|w| w.is_object());
+        let Some(world) = world else {
+            return Ok(not_now("there is no road in this adventure"));
+        };
+        if !world["card"].is_null() {
+            return Ok(not_now("a road card waits for its word first"));
+        }
+        if step == RoadStep::MoveOn && world["today"]["normal"].as_f64() == Some(0.0) {
+            return Ok(not_now(
+                "the day's travel is spent: propose camp, and the caravan moves on in the morning",
+            ));
+        }
+        if step == RoadStep::Inn {
+            let here = (world["at"]["kind"] == "at")
+                .then(|| {
+                    world["places"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .find(|p| p["id"] == world["at"]["place"])
+                })
+                .flatten();
+            if !here.is_some_and(|p| p["inn_cp"].is_number()) {
+                return Ok(not_now("there is no inn here: propose camp instead"));
+            }
+        }
+        self.game.with(|s| s.road = Some(step));
+        let what = if step == RoadStep::MoveOn {
+            "move on"
+        } else {
+            "end the day"
+        };
+        Ok(ToolOutcome::ok(&format!(
+            "the table asks whoever drives the caravan whether to {what}; narrate the party getting ready, never the journey or the night itself"
+        )))
+    }
+
+    /// Lets an AI player take one of its own options out of combat (spec §3.3 step 4).
+    pub fn grant_action(&self, actor: &str) -> ToolOutcome {
+        self.game.with(|s| {
+            if s.exhausted("dm") {
+                return spent();
+            }
+            if s.in_combat() {
+                return not_now("in a fight each player acts on its own turn");
+            }
+            let handle = Handle(actor.into());
+            if !s.players.contains(&handle) {
+                s.retry(
+                    "dm",
+                    &format!("dm: grant refused: {actor} is not an AI player"),
+                );
+                let players: Vec<&str> = s.players.iter().map(|p| p.0.as_str()).collect();
+                return ToolOutcome::refused(
+                    true,
+                    &format!(
+                        "{actor} is not an AI player; AI players: {}",
+                        players.join(", ")
+                    ),
+                );
+            }
+            s.grants.insert(handle);
+            ToolOutcome::ok(&format!("{actor} may take one action now"))
+        })
+    }
+
+    /// The `card_words` wake's one answer (AGT-99, design §1.8): with `move`, the words of the
+    /// seat that woke it become an own move on the card; without, only the narration.
+    pub async fn own_move_or_answer(
+        &self,
+        narration: &str,
+        mut spec: Option<OwnMoveSpec>,
+    ) -> Outcome {
+        let Some(words) = self.with(|d| d.card_words.clone()) else {
+            return Ok(not_now(
+                "no player's words on a road card wait for your answer",
+            ));
+        };
+        let dropped = spec.is_some() && words.answer_only.is_some();
+        if dropped {
+            // Logged once per wake: a retry drops the same move again.
+            let logged = self.with(|d| {
+                let first = d.dropped_for.as_ref() != Some(&words);
+                d.dropped_for = Some(words.clone());
+                first
+            });
+            if logged {
+                let line = format!(
+                    "{}: {}'s words are only answered",
+                    words.answer_only.as_deref().unwrap_or_default(),
+                    words.actor.0
+                );
+                self.game
+                    .with(|s| s.log(RecordKind::System, &line, "table", About::default()));
+            }
+            spec = None;
+        }
+        // One move per wake: once it is on the card, a retry only rewrites the narration.
+        let made = self.with(|d| d.own_move_made);
+        let already = spec.is_some() && made;
+        if let Some(m) = spec.filter(|_| !made) {
+            let mut cmd = json!({"cmd": "own_move", "actor": words.actor, "text": words.words, "ability": m.ability, "skill": m.skill, "dc": m.dc, "success": m.success});
+            if let Some(failure) = m.failure.filter(|f| !f.is_empty()) {
+                cmd["failure"] = json!(failure);
+            }
+            let said = format!("{}'s own move is on the card", words.actor.0);
+            let out = send(&self.game, "dm", cmd, |_| said, None, None).await?;
+            if !out.ok {
+                return Ok(out);
+            }
+            self.with(|d| d.own_move_made = true);
+        }
+        let said = self.narrate(narration, None).await?;
+        if !said.ok {
+            return Ok(said);
+        }
+        self.with(|d| d.card_answer = Some(narration.into()));
+        if dropped {
+            let text = format!(
+                "{}; {}, so this move is not sent: the words are only answered",
+                said.text,
+                words.answer_only.as_deref().unwrap_or_default()
+            );
+            return Ok(ToolOutcome { text, ..said });
+        }
+        if already {
+            let text = format!(
+                "{}; the own move you made first stays on the card, this move is not sent",
+                said.text
+            );
+            return Ok(ToolOutcome { text, ..said });
+        }
+        Ok(said)
+    }
+
+    /// DM text to the table or one seat, in the DM's turn after every change it started.
+    pub async fn narrate(&self, text: &str, to: Option<&str>) -> Outcome {
+        self.game
+            .one_at_a_time("dm", || async move {
+                if self.with(|d| d.loaded_this_wake) {
+                    return Ok(not_now(
+                        "the next scene is loaded; its opening comes with your next wake",
+                    ));
+                }
+                // A pick wake opens the card it picked (AGT-100).
+                let pick = self.game.with(|s| s.dm_wake == Some(DmWake::Pick));
+                if pick && !self.with(|d| d.picked) {
+                    return Ok(not_now(
+                        "pick the card first with pick_card, then narrate its opening",
+                    ));
+                }
+                // A text scene opens only once the people its header says are here stand in it.
+                let to = to.filter(|t| !t.is_empty());
+                let unstood = if to.is_some() {
+                    Vec::new()
+                } else {
+                    self.unstood().await?
+                };
+                if !unstood.is_empty() {
+                    let list = unstood.join(", ");
+                    self.game
+                        .with(|s| s.retry("dm", &format!("dm: opening refused: {list} not placed")));
+                    let (stands, is) = if unstood.len() == 1 {
+                        ("stands", "is")
+                    } else {
+                        ("stand", "are")
+                    };
+                    return Ok(ToolOutcome::refused(true, &format!("Not told yet: this scene's header says {list} {stands} here, and {is} not placed. Place each with place_creature and its person, and everyone else the text says is here, then narrate the opening.")));
+                }
+                let said = self.game.narrate(text, to).await?;
+                if said.ok && to.is_none() {
+                    self.with(|d| {
+                        d.last_line = Some(text.into());
+                        d.opened = true;
+                    });
+                }
+                Ok(said)
+            })
+            .await
+    }
+
+    /// A DM question to the human.
+    pub async fn ask_human(&self, question: &str) -> Outcome {
+        self.game.ask_human(question).await
+    }
+
+    /// A fact the DM established in fiction.
+    pub fn remember(&self, fact: &str) -> ToolOutcome {
+        self.game.with(|s| s.remember(fact))
+    }
+
+    /// Whether every party member is at 0 Hit Points: the adventure may end early then.
+    async fn party_down(&self) -> Result<bool, String> {
+        let r = self.game.engine.request("dm", Command::GetState {}).await?;
+        let state = match &r.result {
+            Some(CommandResult::GetState { state }) => value(state),
+            _ => return Ok(false),
+        };
+        if state["view"] != "dm" {
+            return Ok(false);
+        }
+        let party = self.game.with(|s| s.party());
+        let ours: Vec<&Value> = state["creatures"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|c| c["side"] == "party" && party.iter().any(|p| c["handle"] == p.0.as_str()))
+            .collect();
+        Ok(!ours.is_empty() && ours.iter().all(|c| c["hp"].as_f64() == Some(0.0)))
+    }
+
+    /// The adventure's last exit has fired: the closing narration, then the run ends.
+    pub async fn end_adventure(&self, text: &str) -> Outcome {
+        if self.game.with(|s| s.in_combat()) {
+            return Ok(not_now("finish the fight first"));
+        }
+        let finale = self.passes.as_ref().and_then(|p| p.finale.clone());
+        if let Some(finale) = finale
+            && self.current().as_deref() != Some(finale.as_str())
+            && !self.party_down().await?
+        {
+            return Ok(not_now(&format!(
+                "the adventure ends only after its last scene, {finale}: follow the scene's exit with load_scene first"
+            )));
+        }
+        let said = self.game.narrate(text, None).await?;
+        if said.ok {
+            self.game.with(|s| s.end("the adventure is over", None));
+            return Ok(ToolOutcome::ok("the adventure is over"));
+        }
+        Ok(said)
+    }
+}
+
+/// A scene has just loaded: its opening is not told, and nobody is anyone but those carried in.
+fn scene_begins(d: &mut DmInner, carried: &[String]) {
+    d.person_of.retain(|(h, _)| carried.contains(h));
+    d.dead.clear();
+    d.opened = false;
+}
+
+/// A refusal with no word on retrying, as TS writes `{ ok: false, text }`.
+fn plain_refusal(text: &str) -> ToolOutcome {
+    ToolOutcome {
+        ok: false,
+        retryable: None,
+        text: text.into(),
+        data: None,
+    }
+}
+
+fn dm_state_text(r: &Response) -> String {
+    match &r.result {
+        Some(CommandResult::GetState { state }) => format_dm_state(state),
+        _ => String::new(),
+    }
+}
+
+/// Whether the human's character is at 0 Hit Points or dead: then the DM decides on a surrender.
+fn human_down(state: &Value, human: &str) -> bool {
+    let me = state["creatures"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|c| c["handle"] == human);
+    me.is_none_or(|c| c["life_state"] != "conscious")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use nat20_api_contract::Event;
+    use tokio::sync::Notify;
+
+    use super::*;
+    use crate::engine::GameEngine;
+    use crate::state::{EngineFuture, TableEngine, TableOptions};
+
+    /// The real engine, with each `load_scene` held until the test lets it through.
+    struct Gated {
+        engine: GameEngine,
+        arrived: Notify,
+        open: Notify,
+    }
+
+    impl TableEngine for Gated {
+        fn new_events<'a>(
+            &'a self,
+            viewer: &'a str,
+            reader: &'a str,
+        ) -> EngineFuture<'a, Result<Vec<Event>, String>> {
+            self.engine.new_events(viewer, reader)
+        }
+
+        fn request<'a>(
+            &'a self,
+            viewer: &'a str,
+            command: Command,
+        ) -> EngineFuture<'a, Result<Response, String>> {
+            Box::pin(async move {
+                if matches!(command, Command::LoadScene { .. }) {
+                    self.arrived.notify_one();
+                    self.open.notified().await;
+                }
+                self.engine.request(viewer, command).await
+            })
+        }
+
+        fn log_head(&self) -> u64 {
+            self.engine.log_head()
+        }
+    }
+
+    /// A narrate queued behind a load in the same DM wake waits for the next wake: the load is
+    /// written down before the DM's permit is given back, so no worker thread can narrate in
+    /// between (Copilot on table #685). The test holds the load in the engine until the narrate
+    /// is queued; it guards that answer, not the moment itself, which no test can force.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_narrate_queued_behind_a_load_sees_the_load() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("gated", &pack, Some(1))
+            .await
+            .expect("the engine");
+        let gated = Arc::new(Gated {
+            engine,
+            arrived: Notify::new(),
+            open: Notify::new(),
+        });
+        let options = TableOptions::new(gated.clone(), Some(Handle("bren".into())), Vec::new());
+        let (game, _emits) = GameState::new(options);
+        let dm = Arc::new(DmTools::new(game, None));
+        for _ in 0..5 {
+            dm.start_wake();
+            let loading = tokio::spawn({
+                let dm = dm.clone();
+                async move { dm.load_scene("m3_s1_green", None).await }
+            });
+            gated.arrived.notified().await;
+            let narrating = tokio::spawn({
+                let dm = dm.clone();
+                async move { dm.narrate("The green opens.", None).await }
+            });
+            tokio::task::yield_now().await;
+            gated.open.notify_one();
+            assert!(loading.await.expect("joined").expect("loaded").ok);
+            let said = narrating.await.expect("joined").expect("answered");
+            assert!(!said.ok, "narrated over a fresh load: {}", said.text);
+            assert!(said.text.contains("next wake"), "{}", said.text);
+        }
+    }
+}
