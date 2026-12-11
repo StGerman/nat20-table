@@ -5,7 +5,7 @@
 //! chain's user messages, tools that answer with the recorded outputs, and the recording itself
 //! through `ReplayTransport`. Every body Rust posts must find its recorded match by key: one that
 //! finds none is a request that differs. Prints a JSON report; exits 1 when any body missed, a
-//! turn failed or a tool had no recorded output.
+//! turn failed, a tool had no recorded output, or a recorded call or output was never asked for.
 //!
 //! What the recording does not hold is read from its shape: a turn that ended after tool calls
 //! with no further call ended on a stop, so those tools stop it here; a call to a stopping tool
@@ -80,9 +80,15 @@ pub fn run(args: &[&str]) {
                 .any(|c| c[key].as_array().is_some_and(|e| !e.is_empty()))
         })
     };
+    // Rust asking for fewer calls than the run made is a difference too.
+    let short = report["report"]["unused"].as_u64() != Some(0)
+        || report["chains"]
+            .as_array()
+            .is_some_and(|c| c.iter().any(|c| c["outputs_left"].as_u64() != Some(0)));
     let missed = report["stops"].as_array().is_some_and(|s| !s.is_empty())
         || failed("errors")
-        || failed("missing_outputs");
+        || failed("missing_outputs")
+        || short;
     std::process::exit(i32::from(missed));
 }
 
@@ -172,6 +178,12 @@ fn plan(chain: &[&RecordedCall]) -> Result<Plan, String> {
         }
     };
     start_turns(input_of(first), &mut turns);
+    if turns.is_empty() {
+        return Err(format!(
+            "call {}: a chain that starts with no user message",
+            chain[0].n
+        ));
+    }
     // Per response: the calls it asked for, each with its output, by turn.
     let mut asked: Vec<(usize, Vec<Asked>)> = Vec::new();
     for pair in chain.windows(2) {
@@ -187,9 +199,18 @@ fn plan(chain: &[&RecordedCall]) -> Result<Plan, String> {
             .filter(|i| i["type"] == "function_call_output")
             .filter_map(|i| Some((i["call_id"].as_str()?, i["output"].as_str()?)))
             .collect();
+        // The session answers an unknown tool and arguments that are not JSON itself; the tools
+        // are asked only for the rest.
+        let asks_tools = |i: &&Value| {
+            let name = i["name"].as_str().unwrap_or_default();
+            let arguments = i["arguments"].as_str().unwrap_or_default();
+            tools.iter().any(|t| t.name == name)
+                && (arguments.trim().is_empty() || serde_json::from_str::<Value>(arguments).is_ok())
+        };
         let calls: Vec<Asked> = answered
             .iter()
             .filter(|i| i["type"] == "function_call")
+            .filter(asks_tools)
             .map(|i| {
                 let output = outputs
                     .get(i["call_id"].as_str().unwrap_or_default())

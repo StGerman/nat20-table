@@ -86,11 +86,17 @@ pub(crate) fn number_of(s: &str) -> f64 {
     if t.is_empty() {
         return 0.0;
     }
-    let radix = |prefix: [&str; 2], radix| {
-        prefix
-            .iter()
-            .find_map(|p| t.strip_prefix(p))
-            .map(|digits| u64::from_str_radix(digits, radix).map_or(f64::NAN, |n| n as f64))
+    let radix = |prefix: [&str; 2], radix: u32| {
+        prefix.iter().find_map(|p| t.strip_prefix(p)).map(|digits| {
+            // Digits only, no sign; past u64 the value stays a (large) finite number, as in JS.
+            let values: Option<Vec<u32>> = digits.chars().map(|c| c.to_digit(radix)).collect();
+            match values {
+                Some(values) if !values.is_empty() => values
+                    .iter()
+                    .fold(0.0, |n, d| n * f64::from(radix) + f64::from(*d)),
+                _ => f64::NAN,
+            }
+        })
     };
     if let Some(n) = radix(["0x", "0X"], 16)
         .or_else(|| radix(["0o", "0O"], 8))
@@ -163,7 +169,11 @@ mod tests {
             assert_eq!(number_of(text), n, "{text:?}");
         }
         assert_eq!(number_of("Infinity"), f64::INFINITY);
-        for nan in ["inf", "nan", "soon", "1_0", "-0x10", "1e"] {
+        assert_eq!(
+            number_of("0x10000000000000000"),
+            18_446_744_073_709_551_616.0
+        );
+        for nan in ["inf", "nan", "soon", "1_0", "-0x10", "1e", "0x+10", "0x"] {
             assert!(number_of(nan).is_nan(), "{nan:?}");
         }
     }

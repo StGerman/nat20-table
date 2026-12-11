@@ -4,6 +4,7 @@
 //! token comes from a file the run names by path; the path, never the token, is all a run records.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -34,8 +35,12 @@ struct Inner {
     url: String,
     token_url: String,
     client: reqwest::Client,
-    /// Held while a refresh runs: a call that waits on it finds the new token once it is free.
+    /// Held while a refresh runs.
     refreshing: tokio::sync::Mutex<()>,
+    /// How many refreshes ran, and whether the last one worked: a call that waited behind a
+    /// refresh takes its outcome, as TS's callers share one refresh promise.
+    refreshes: AtomicU64,
+    worked: AtomicBool,
     /// The access token the last refresh of this transport wrote.
     issued: Mutex<Option<String>>,
 }
@@ -61,6 +66,8 @@ impl DirectTransport {
                 token_url: token_url.into(),
                 client,
                 refreshing: tokio::sync::Mutex::new(()),
+                refreshes: AtomicU64::new(0),
+                worked: AtomicBool::new(false),
                 issued: Mutex::new(None),
             }),
         }
@@ -187,10 +194,21 @@ impl Inner {
     /// when it cannot. A call that comes while another refreshes waits for it, then finds the new
     /// token in the file and is done.
     async fn refresh(&self, rejected: &str) -> bool {
+        let before = self.refreshes.load(Ordering::SeqCst);
         let _running = self.refreshing.lock().await;
+        // A refresh ran while this call waited: its outcome is this call's, so a failed one is
+        // never tried again with the same refresh token.
+        if self.refreshes.load(Ordering::SeqCst) != before {
+            return self.worked.load(Ordering::SeqCst);
+        }
         match self.token() {
             Ok(now) if now != rejected => true,
-            Ok(_) => self.refresh_file().await.unwrap_or(false),
+            Ok(_) => {
+                let worked = self.refresh_file().await.unwrap_or(false);
+                self.worked.store(worked, Ordering::SeqCst);
+                self.refreshes.fetch_add(1, Ordering::SeqCst);
+                worked
+            }
             // An unreadable token file is a sign-in that can't be refreshed, never a hang.
             Err(_) => false,
         }
@@ -200,7 +218,12 @@ impl Inner {
         let text = std::fs::read_to_string(&self.file).map_err(|e| e.to_string())?;
         let mut kept: Map<String, Value> =
             serde_json::from_str(&text).map_err(|e| e.to_string())?;
-        let field = |key: &str| kept.get(key).and_then(Value::as_str).map(str::to_string);
+        let field = |key: &str| {
+            kept.get(key)
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        };
         let (Some(refresh_token), Some(client_id)) = (field("refresh_token"), field("client_id"))
         else {
             return Ok(false);
@@ -246,13 +269,21 @@ impl Inner {
     }
 }
 
-/// Writes the token file readable by its owner only, as TS writes it (`mode: 0o600`).
+/// Writes the token file readable by its owner only, as TS writes it (`mode: 0o600`): whole into
+/// a file beside it, then renamed over it, so a call reading it at the same time on another thread
+/// sees the old token or the new one, never half a file.
 fn write_private(file: &Path, text: &str) -> std::io::Result<()> {
+    let name = file
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let next = file.with_file_name(format!(".{name}.{}.new", std::process::id()));
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    std::io::Write::write_all(&mut options.open(file)?, text.as_bytes())
+    std::io::Write::write_all(&mut options.open(&next)?, text.as_bytes())?;
+    std::fs::rename(&next, file)
 }
 
 fn now_ms() -> f64 {
@@ -301,7 +332,12 @@ pub fn expired(token: &str, now: f64) -> bool {
     let claims = token
         .split('.')
         .nth(1)
-        .and_then(|part| lenient.decode(part).ok())
+        // Node's `base64url` reads the standard alphabet's `+` and `/` too.
+        .and_then(|part| {
+            lenient
+                .decode(part.replace('+', "-").replace('/', "_"))
+                .ok()
+        })
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
     match claims
         .as_ref()
@@ -393,7 +429,8 @@ pub fn reset_of(error: Option<&Value>, headers: &HeaderMap, now: f64) -> Option<
     {
         return Some(at(seconds));
     }
-    // `Date.parse` of an HTTP date, the only date form `retry-after` takes.
+    // An HTTP date in its IMF form, the one servers send; `Date.parse` also reads the obsolete
+    // RFC 850 and asctime forms, which this leaves as no reset time.
     jiff::fmt::rfc2822::parse(crate::js::trim(retry))
         .ok()
         .map(|time| (time.timestamp().as_millisecond() as f64 / 1000.0).ceil())
@@ -633,9 +670,32 @@ mod tests {
         assert_eq!(fake.refreshes.load(Ordering::SeqCst), 1);
         let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         assert_eq!(kept["refresh_token"], "R2");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "the rotated token is its owner's only");
+        }
         assert_eq!(
             kept["client_id"], "oaiapp_1",
             "the rest of the file is kept"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refresh_that_fails_is_tried_once_for_401s_that_come_together() {
+        let answer: Answer = Arc::new(|_| (401, vec![], "{}".into()));
+        let fake = fake(answer, (400, "{}".into())).await;
+        let file = token_file(
+            json!({"access_token": "old", "refresh_token": "R1", "client_id": "oaiapp_1"}),
+        );
+        let direct = transport(&file, &fake);
+        let ends = futures_util::future::join_all((0..3).map(|_| read(&direct))).await;
+        assert!(ends.iter().all(|(_, end)| end.status == 401), "{ends:?}");
+        assert_eq!(
+            fake.refreshes.load(Ordering::SeqCst),
+            1,
+            "the refresh token is spent once"
         );
     }
 
