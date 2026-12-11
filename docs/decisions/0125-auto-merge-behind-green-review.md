@@ -1,0 +1,45 @@
+# 0125. Code PRs merge themselves behind a 🟢 review; design PRs wait for Stas's label
+
+- **Status:** Accepted
+- **Date:** 2026-12-11
+- **Decided by:** Stas. Thread "Auto-approve code PRs without Stas": his ask to set up auto-approve (roadmap thread, 2026-12-11 20:17Z, item 3), his card pick «B: автомерж + гейт stas-gate» (20:29Z), his ask to define what 🟢 is and how a PR gets it (20:30Z), and his card pick `high` for the review level (20:31Z). Claude recommended B and `high`.
+
+## Context
+
+Stas does not read code; only designs and decisions need him (OKR draft, 2026-12-11). Until now every PR waited for him to press merge. Facts checked with the REST API on 2026-12-11:
+
+- The rulesets on the default branch of nat20-table, nat20-app and the fork require one status check, `ci-ok`, and no review. Nothing needs to be approved for a PR to merge.
+- Every PR a Claude thread opens is authored by StGerman, because the Claude GitHub App acts for him. Stas cannot approve his own PR, so a required review on design paths would block him too.
+- Every call the Claude app makes is marked `performed_via_github_app: claude` (seen on table #706). A label Stas adds in GitHub carries no app.
+- The Claude app has no administration permission (branch protection reads return 403), so a thread cannot loosen a ruleset.
+
+## Options
+
+### A. Auto-merge by rule only
+- Pro: no setting changes; threads enable auto-merge on code PRs and leave design PRs alone.
+- Con: nothing but the rule text holds a design PR back or makes the review happen.
+
+### B. Auto-merge behind two required checks, `green-review` and `stas-gate`
+- Pro: GitHub itself holds a PR until the latest verdict on its head is 🟢, and holds a design PR until a person has labelled it `stas-ok`; a push needs a new verdict and a new label.
+- Con: one more workflow per repo, two checks Stas adds to each ruleset, and a design PR now takes a label as well as a merge click.
+
+### C. Claude Approvals (`.claude/approvals.yml`) or an approve workflow
+- Pro: a product feature with path rules.
+- Con: Claude Approvals needs a Team or Enterprise Claude organization and bills a Code Review on every push; the PR author fills a seat by himself, and the author is Stas, so a rule cannot ask for him. An approval by `github-actions[bot]` does not count toward required reviews, and no review is required anyway.
+
+## Decision
+
+B. It is the only option where a design PR cannot merge without Stas and a code PR cannot merge without a 🟢 on the head it merges.
+
+🟢 means, all on the PR's current head: `ci-ok` green; the `/code-review high` skill run on the PR's own diff against its base; every finding, Claude's or Copilot's, fixed or answered; the verdict posted as a PR review whose body starts with 🟢. A push after 🟢 needs `/code-review high` on the new commits and a new verdict. Then the thread that opened the PR turns on auto-merge, once its base is the default branch and it is not a draft.
+
+## Consequences
+
+- `.github/workflows/merge-gate.yml` in nat20-table and nat20-app holds the two jobs; the fork gets `green-review` only, as it has no design paths. Stas adds `green-review` and `stas-gate` as required checks in each ruleset after the workflow is on the default branch; open PRs pick the workflow up when they merge the default branch in.
+- Design paths: in nat20-table `docs/design/`, `docs/decisions/`, `docs/scope/`, `CLAUDE.md`, `.claude/` and the gate's own workflow; in nat20-app `docs/`, `CLAUDE.md`, `.claude/` and the gate. Task files and `docs/roadmap.md` merge without him.
+- CLAUDE.md Rule 8 names the review level and the merge rule. The re-review on a new head replaces 0083's single review round for merging; 0083's other half stands: a finding that is not a correctness bug may become a task.
+- nat20-runs stays out: it has no CI, and verdicts on runs are Stas's.
+
+## Revisit when
+
+A bad merge reaches the default branch through a 🟢, a second person joins who can approve PRs, or Claude Approvals becomes available on Stas's plan.

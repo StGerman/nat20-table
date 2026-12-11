@@ -1,0 +1,131 @@
+# What auto-merge waits for besides ci-ok (decision 0125). Two required checks:
+#
+# green-review: the latest Claude code review verdict on the PR's current head starts with
+# 🟢. A push moves the head, so a new head needs a new verdict (CLAUDE.md Rule 8).
+#
+# stas-gate: holds a PR that touches a design path until Stas has read it. A PR that
+# changes no design path passes at once. One that does passes only while it carries the label
+# `stas-ok` and the last time that label was added, a person added it in GitHub, not the
+# Claude app (every call the app makes carries `performed_via_github_app`). A push to the
+# PR takes the label off, so Stas reads the new head before it merges.
+#
+# The workflow uses no third-party action and checks nothing out: it reads the PR through
+# the REST API with the job's own token.
+name: merge-gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: merge-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  # Paths that need Stas: designs, decisions, scope, the rules, the agents, this gate.
+  DESIGN_PATHS: '^(docs/(design|decisions|scope)/|CLAUDE\.md$|\.claude/|\.github/workflows/merge-gate\.yml$)'
+  LABEL: stas-ok
+
+jobs:
+  green-review:
+    name: green-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The latest verdict on the head is 🟢
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
+          verdict=""
+          page=1
+          while :; do
+            batch=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page" \
+              --jq ".[] | select(.commit_id == \"$head\" and .state != \"DISMISSED\")
+                    | .body | ltrimstr(\" \") | select(startswith(\"🟢\") or startswith(\"🟠\"))
+                    | .[0:1]")
+            [ -n "$batch" ] && verdict=$(printf '%s\n' "$batch" | tail -n 1)
+            count=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page" --jq 'length')
+            [ "$count" -lt 100 ] && break
+            page=$((page + 1))
+          done
+          case "$verdict" in
+            🟢) echo "Latest verdict on $head is 🟢."; exit 0 ;;
+            🟠) echo "::error::Latest verdict on $head is 🟠: open findings."; exit 1 ;;
+            *) echo "::error::No 🟢/🟠 code review verdict on the head $head yet."; exit 1 ;;
+          esac
+
+  stas-gate:
+    name: stas-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Design paths need Stas's label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          set -euo pipefail
+
+          files=""
+          page=1
+          while :; do
+            batch=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100&page=$page" \
+              --jq '.[] | .filename, (.previous_filename // empty)')
+            [ -z "$batch" ] && break
+            files+="$batch"$'\n'
+            page=$((page + 1))
+          done
+
+          design=$(printf '%s' "$files" | grep -E "$DESIGN_PATHS" | sort -u || true)
+          if [ -z "$design" ]; then
+            echo "No design path changed: nothing for Stas to read."
+            exit 0
+          fi
+          echo "Design paths in this PR:"
+          printf '  %s\n' $design
+
+          if [ "$ACTION" = "synchronize" ]; then
+            gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null 2>&1 \
+              && echo "A new push took '$LABEL' off: Stas reads the new head." || true
+            echo "::error::Waiting for Stas: add the label '$LABEL' after reading this PR."
+            exit 1
+          fi
+
+          has_label=$(gh api "repos/$REPO/issues/$PR/labels" --jq "[.[].name] | index(\"$LABEL\") != null")
+          if [ "$has_label" != "true" ]; then
+            echo "::error::Waiting for Stas: add the label '$LABEL' after reading this PR."
+            exit 1
+          fi
+
+          last=""
+          page=1
+          while :; do
+            batch=$(gh api "repos/$REPO/issues/$PR/events?per_page=100&page=$page" \
+              --jq ".[] | select(.event == \"labeled\" and .label.name == \"$LABEL\")
+                    | \"\(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // \"-\")\"")
+            [ -n "$batch" ] && last=$(printf '%s\n' "$batch" | tail -n 1)
+            count=$(gh api "repos/$REPO/issues/$PR/events?per_page=100&page=$page" --jq 'length')
+            [ "$count" -lt 100 ] && break
+            page=$((page + 1))
+          done
+
+          read -r type login app <<<"$last"
+          if [ "$type" = "User" ] && [ "$app" = "-" ]; then
+            echo "'$LABEL' added by $login in GitHub: passes."
+            exit 0
+          fi
+          echo "::error::'$LABEL' was last added by $login through app '$app'; only a person's label counts."
+          exit 1

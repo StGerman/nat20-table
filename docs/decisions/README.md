@@ -134,6 +134,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0122](0122-a-rust-game-is-tasks-sharing-one-state.md) | A game on the Rust table is tasks on the server's runtime sharing one state behind a lock, not a thread of its own; refines 0118's runtime clause, the engine keeps its thread | Proposed | 2026-12-11 | Stas (thread, 2026-12-11 07:05Z); on merge |
 | [0123](0123-agent-turns-on-rig.md) | After the cutover, agent turns run on rig's sans-I/O `AgentRun`, driven by our session task over our relay `Transport` (A), not on AutoAgents (B) or our own loop (C); side agents ride the same path | Proposed | 2026-12-11 | Stas (card, 2026-12-11 14:41Z); on merge |
 | [0124](0124-drawn-scenes-without-a-deck.md) | A drawn scene plays like any text scene (0115); only the Narrator's draw by zone and moment and the decision's typed effects stay; nothing is generated from scenes, so the deck files and own move on a card go, and the vote stays at the decision; folded into the cards-become-scenes design; supersedes 0109 in part | Proposed | 2026-12-11 | Stas (cards, 2026-12-11 14:51Z and 15:14Z); on merge |
+| [0125](0125-auto-merge-behind-green-review.md) | Code PRs auto-merge once the latest `/code-review high` verdict on their head is 🟢 and `ci-ok` is green; PRs touching design paths also wait for Stas's `stas-ok` label; checks `green-review` and `stas-gate` | Accepted | 2026-12-11 | Stas (cards, 2026-12-11 20:29Z and 20:31Z) |
 
 ## Open questions to watch
 
