@@ -191,29 +191,29 @@ pub enum Emit {
 pub type Outbox = mpsc::UnboundedSender<Emit>;
 
 /// Writes the outbox out in order: transcript lines and input records appended to their files, seat
-/// events to the seat. Ends when every sender is gone.
+/// events to the seat. Ends when every sender is gone, or at the first line it could not write:
+/// that error is returned and nothing after it is taken, so whoever runs the game fails the run
+/// rather than keep one whose audit trail has a hole.
 pub async fn write_out(
     mut emits: mpsc::UnboundedReceiver<Emit>,
     transcript: Option<PathBuf>,
     inputs: Option<PathBuf>,
     seat: Option<SeatHandle>,
-) {
-    fn append(file: Option<&PathBuf>, line: &str) {
+) -> Result<(), String> {
+    fn append(file: Option<&PathBuf>, line: &str) -> Result<(), String> {
         use std::io::Write;
-        let Some(file) = file else { return };
-        let written = std::fs::OpenOptions::new()
+        let Some(file) = file else { return Ok(()) };
+        std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(file)
-            .and_then(|mut f| f.write_all(format!("{line}\n").as_bytes()));
-        if let Err(e) = written {
-            eprintln!("could not write {}: {e}", file.display());
-        }
+            .and_then(|mut f| f.write_all(format!("{line}\n").as_bytes()))
+            .map_err(|e| format!("could not write {}: {e}", file.display()))
     }
     while let Some(emit) = emits.recv().await {
         match emit {
-            Emit::Transcript(line) => append(transcript.as_ref(), &line),
-            Emit::Input(line) => append(inputs.as_ref(), &line),
+            Emit::Transcript(line) => append(transcript.as_ref(), &line)?,
+            Emit::Input(line) => append(inputs.as_ref(), &line)?,
             Emit::Show(event) => {
                 if let Some(seat) = &seat {
                     seat.show(event).await;
@@ -226,6 +226,7 @@ pub async fn write_out(
             }
         }
     }
+    Ok(())
 }
 
 /// What a table is made with (TS `TableOptions`).
@@ -1493,6 +1494,19 @@ mod tests {
         fn log_head(&self) -> u64 {
             0
         }
+    }
+
+    #[tokio::test]
+    async fn a_line_it_cannot_write_stops_the_writer_with_the_error() {
+        let (out, emits) = mpsc::unbounded_channel();
+        let nowhere = std::env::temp_dir()
+            .join("nat20-no-such-folder")
+            .join("transcript.jsonl");
+        out.send(Emit::Transcript("one".into())).expect("open");
+        let written = write_out(emits, Some(nowhere), None, None).await;
+        assert!(written.is_err_and(|e| e.starts_with("could not write")));
+        // The writer took nothing after the line it could not write: the outbox is closed.
+        assert!(out.send(Emit::Transcript("two".into())).is_err());
     }
 
     fn table() -> (Arc<GameState>, mpsc::UnboundedReceiver<Emit>) {
