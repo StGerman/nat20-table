@@ -26,6 +26,9 @@
 //!   these rules relied on it.
 //! - [`view`]: the text an agent reads of the options, the state, a sheet and the world, and
 //!   `/sheet`, `/where`, `/map` in English; [`seat_views`] the last three in Russian (CON-53).
+//! - [`choices`]: the human's numbered decisions: options, the road, a card, a level-up;
+//!   [`guards`]: the checks on what the DM and the AI players write, before anyone reads it
+//!   (CON-53).
 //! - The seat's data (CON-53): [`situation`], the stage the seat draws and the people it has
 //!   met; [`seat_data`], the names, sheet, card, road and positions events carry; [`seat_map`],
 //!   the party's map sheets.
@@ -36,9 +39,11 @@
 //! Wire types come from `nat20_seat_contract` (Rule 1); this crate defines none.
 
 pub mod art;
+pub mod choices;
 pub mod fallen;
 pub mod fight_words;
 pub mod floor;
+pub mod guards;
 pub mod guide;
 pub mod home;
 pub mod http;
