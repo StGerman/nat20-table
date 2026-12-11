@@ -8,20 +8,17 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use nat20_seat_contract::Language;
 use regex::{NoExpand, Regex};
 use serde_json::{Map, Value, json};
 
-use super::language::dm_language;
 use super::player::{OpenSession, wake_error};
-use super::preview::preview_for;
 use super::schema::{
     Prop, Shape, ToolDef, array, boolean, int, nonnegative_int, number, object, one_of,
     positive_int, string, tool,
 };
 use super::{BoxFuture, DmAgent, WakeError, WakeResult, dm_wake_name};
 use crate::js;
-use crate::pack::adventure::{GOODS_SINCE, russian_names};
+use crate::pack::adventure::GOODS_SINCE;
 use crate::pack::read::PackText;
 use crate::prompts::{PromptName, Prompts};
 use crate::responses::{
@@ -131,7 +128,6 @@ pub fn dm_prompt(
     pack: &PackText,
     human: Option<&str>,
     players: &[String],
-    language: Language,
     voice: Voice,
 ) -> Result<String, String> {
     let adventure = &pack.adventure;
@@ -231,14 +227,6 @@ pub fn dm_prompt(
     } else {
         "- Coin and items: when a character hands something over, tries to steal, or takes from the fallen, call give, steal or loot with that character as actor; the engine moves the goods and rolls a theft. Name amounts only as the engine's events show them. A theft that goes unseen you tell to the thief alone (narrate to their handle): the victim and the others never learn of it. One that is noticed, the whole table sees.\n"
     };
-    let mut names = russian_names(adventure, true);
-    names.extend(pack.place_names.iter().cloned());
-    guidance.extend(dm_language(
-        language,
-        human.is_some(),
-        &names,
-        &adventure.glossary_ru,
-    ));
     let guidance = guidance.join("\n");
     let title = &adventure.title;
     let party = party.join(", ");
@@ -748,13 +736,9 @@ fn goods(args: &Value) -> Option<Value> {
     Some(json!({"kind": "coins", "coins": out}))
 }
 
-/// Shows the human's seat the narration as it is written; none clears it.
-pub type Preview = Arc<dyn Fn(Option<String>) + Send + Sync>;
-
 /// The DM's tools as the session runs them: each acts through the tools of the wake running.
 struct DmSeat {
     defs: Vec<ToolDef>,
-    human: Option<String>,
     current: Mutex<Option<Arc<DmTools>>>,
     /// The tools of the last wake, while that wake ended with its turn answered: `remember` writes
     /// through them after a settling tool ended the turn.
@@ -764,40 +748,9 @@ struct DmSeat {
     /// What it established in fiction (spec §3.6), in order.
     memory: Mutex<Vec<String>>,
     engine: Mutex<Option<String>>,
-    preview: Option<Preview>,
-    /// What the preview shows now.
-    previewed: Mutex<Option<String>>,
 }
 
 impl DmSeat {
-    /// A growing `narrate` call: its readable part to the human's seat, when that changed.
-    fn partial(&self, tool: &str, json: &str) {
-        let Some(preview) = &self.preview else {
-            return;
-        };
-        if tool != "narrate" {
-            return;
-        }
-        let text = preview_for(json, self.human.as_deref());
-        let mut shown = lock(&self.previewed);
-        if *shown == text {
-            return;
-        }
-        shown.clone_from(&text);
-        drop(shown);
-        preview(text);
-    }
-
-    /// Takes the preview off the seat, if one is showing.
-    fn clear_preview(&self) {
-        let was = lock(&self.previewed).take();
-        if was.is_some()
-            && let Some(preview) = &self.preview
-        {
-            preview(None);
-        }
-    }
-
     async fn bound(&self, name: &str, args: Value) -> ToolResult {
         if name == "remember" {
             let tools = lock(&self.current)
@@ -994,15 +947,8 @@ impl DmSeat {
             "grant_action" => t.grant_action(str_of("actor")),
             "narrate" => {
                 let to = str_of("to");
-                let said = t
-                    .narrate(str_of("text"), (to != "table").then_some(to))
-                    .await?;
-                // A refused line never reaches the seat as narration, so nothing else would clear
-                // its preview.
-                if !said.ok {
-                    self.clear_preview();
-                }
-                said
+                t.narrate(str_of("text"), (to != "table").then_some(to))
+                    .await?
             }
             "ask_human" => t.ask_human(str_of("question")).await?,
             "end_adventure" => t.end_adventure(str_of("text")).await?,
@@ -1040,34 +986,27 @@ pub struct ModelDmConfig {
     pub model: String,
     /// The table's effort name.
     pub effort: String,
-    /// What the table hears from the DM is written in (decision 0038).
-    pub language: Language,
     /// The narration voice (AGT-102).
     pub voice: Voice,
     /// Every wake's limit: default [`DM_TURN_TIMEOUT_MS`], and the long one for the long wakes.
     pub turn_timeout_ms: Option<u64>,
     /// Opens the seat's session; with none, a wake is a bug.
     pub open: Option<OpenSession>,
-    /// Shows the human's seat the narration as it is written (M10 S4); off when none.
-    pub preview: Option<Preview>,
     /// Whether the pack runs the living world (M9, AGT-80).
     pub living_world: bool,
 }
 
 impl ModelDmConfig {
-    /// A config with TS's defaults: English, Plain, no limits set, no session, no preview, not the
-    /// living world.
+    /// A config with TS's defaults: Plain, no limits set, no session, not the living world.
     pub fn new(human: Option<&str>, players: &[String], model: &str, effort: &str) -> Self {
         ModelDmConfig {
             human: human.map(str::to_string),
             players: players.to_vec(),
             model: model.into(),
             effort: effort.into(),
-            language: Language::En,
             voice: Voice::Plain,
             turn_timeout_ms: None,
             open: None,
-            preview: None,
             living_world: false,
         }
     }
@@ -1086,14 +1025,7 @@ impl ModelDm {
     /// The DM of `pack`, its prompt read from `prompts`.
     pub fn new(config: ModelDmConfig, pack: &PackText, prompts: &Prompts) -> Result<Self, String> {
         let human = config.human.as_deref();
-        let prompt = dm_prompt(
-            prompts,
-            pack,
-            human,
-            &config.players,
-            config.language,
-            config.voice,
-        )?;
+        let prompt = dm_prompt(prompts, pack, human, &config.players, config.voice)?;
         let system_prompt = if config.living_world {
             format!(
                 "{}\n\n{}\n\n{}",
@@ -1115,15 +1047,12 @@ impl ModelDm {
             system_prompt,
             seat: Arc::new(DmSeat {
                 defs,
-                human: config.human.clone(),
                 current: Mutex::new(None),
                 last_tools: Mutex::new(None),
                 session: Mutex::new(None),
                 described: Mutex::new(HashSet::new()),
                 memory: Mutex::new(Vec::new()),
                 engine: Mutex::new(None),
-                preview: config.preview.clone(),
-                previewed: Mutex::new(None),
             }),
             config,
             summaries: Mutex::new(Vec::new()),
@@ -1158,14 +1087,6 @@ impl ModelDm {
         };
         config.settle_on = map(&DM_SETTLE_ON);
         config.stop_on = map(&DM_STOP_ON);
-        if self.config.preview.is_some() {
-            let seat = Arc::downgrade(&self.seat);
-            config.on_partial = Some(Arc::new(move |tool: &str, json: &str| {
-                if let Some(seat) = seat.upgrade() {
-                    seat.partial(tool, json);
-                }
-            }));
-        }
         config.turn_timeout_ms = Some(c.turn_timeout_ms.unwrap_or(DM_TURN_TIMEOUT_MS));
         if c.turn_timeout_ms.is_none() {
             config.turn_timeouts_ms = DM_LONG_WAKES
@@ -1257,7 +1178,6 @@ impl DmAgent for ModelDm {
             *lock(&self.seat.current) = Some(tools.clone());
             // Only the wake that just ended well keeps its tools for a late `remember`.
             *lock(&self.seat.last_tools) = None;
-            *lock(&self.seat.previewed) = None;
             let result = self.run_wake(wake, briefing, tools).await;
             if let Err(e) = &result
                 && !matches!(e, WakeError::Timeout(_) | WakeError::UsageLimit(_))
@@ -1265,8 +1185,6 @@ impl DmAgent for ModelDm {
                 self.close_session().await;
             }
             *lock(&self.seat.current) = None;
-            // A preview never outlives its wake: the finished line, if any, is on screen by now.
-            self.seat.clear_preview();
             result
         })
     }
@@ -1306,7 +1224,7 @@ mod tests {
         Prompts::from_files(&repo().join("game/prompts")).expect("the prompt files")
     }
 
-    /// Every pack, with and without a human, in both languages: the prompts fill every variable,
+    /// Every pack, with and without a human: the prompts fill every variable,
     /// name no missing human, and the tool lists fit the table.
     #[test]
     fn prompts_and_tools_for_every_pack() {
@@ -1321,7 +1239,7 @@ mod tests {
                 .iter()
                 .map(|p| p.handle.clone())
                 .collect();
-            for language in [Language::En, Language::Ru] {
+            {
                 for human in [Some(handles[0].as_str()), None] {
                     let players: Vec<String> = handles
                         .iter()
@@ -1329,7 +1247,6 @@ mod tests {
                         .cloned()
                         .collect();
                     let mut config = ModelDmConfig::new(human, &players, "m", "medium");
-                    config.language = language;
                     config.living_world = living;
                     let dm = ModelDm::new(config, &pack, &prompts).expect("the DM");
                     let prompt = dm.system_prompt();
@@ -1361,7 +1278,6 @@ mod tests {
                         let card = std::fs::read_to_string(dir.join(card)).expect("the card");
                         let mut config =
                             ModelPlayerConfig::new(&member.handle, &card, "fighter", "m", "low");
-                        config.language = language;
                         config.living_world = living;
                         config.human = human.map_or(Human::None, |h| {
                             Human::Named(nat20_api_contract::Handle(h.into()))
