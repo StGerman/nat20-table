@@ -74,10 +74,12 @@ impl Json {
             Yaml::Null | Yaml::BadValue | Yaml::Alias(_) => Json::Null,
             Yaml::Boolean(value) => Json::Bool(*value),
             Yaml::Integer(value) => Json::Number((*value).into()),
-            Yaml::Real(text) => yaml
-                .as_f64()
-                .and_then(serde_json::Number::from_f64)
-                .map_or_else(|| Json::String(text.clone()), Json::Number),
+            Yaml::Real(text) => match yaml.as_f64() {
+                Some(number) => {
+                    serde_json::Number::from_f64(number).map_or(Json::Null, Json::Number)
+                }
+                None => Json::String(text.clone()),
+            },
             Yaml::String(text) => Json::String(text.clone()),
             Yaml::Array(items) => Json::Array(items.iter().map(Json::from_yaml).collect()),
             Yaml::Hash(map) => Json::Object(

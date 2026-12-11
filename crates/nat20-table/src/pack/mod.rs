@@ -17,10 +17,16 @@ pub mod text_scene;
 
 use std::path::{Path, PathBuf};
 
-/// The repository the shared worlds live in (`worlds/`), as the TS `REPO` is: two folders above
-/// this crate.
+/// The repository the shared worlds live in (`worlds/`): `$NAT20_REPO` when it is set, so a
+/// binary built elsewhere finds them, else the checkout this crate was built in, as the TS `REPO`
+/// is the checkout its source lies in.
 pub fn repo() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    std::env::var_os("NAT20_REPO")
+        .filter(|dir| !dir.is_empty())
+        .map_or_else(
+            || Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+            PathBuf::from,
+        )
 }
 
 /// A JSON file, read as `T`; its path and the reason when it can't be.

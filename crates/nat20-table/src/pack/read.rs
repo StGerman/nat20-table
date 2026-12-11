@@ -2,10 +2,7 @@
 //! skeleton and every prose file in one text for its system prompt. Nothing here reaches a player:
 //! the pack is DM-only.
 
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -27,8 +24,8 @@ pub struct PackText {
     pub adventure: Adventure,
     /// The whole pack in play order: skeleton, adventure prose, lore, scenes, NPCs.
     pub text: String,
-    /// The pack's scenes that are text (MAP-45), by id.
-    pub text_scenes: BTreeMap<String, TextScene>,
+    /// The pack's scenes that are text (MAP-45), by id, in play order.
+    pub text_scenes: IndexMap<String, TextScene>,
     /// The world's people's and places' Russian names, `id: name`; empty outside a campaign.
     pub place_names: Vec<String>,
 }
@@ -89,8 +86,10 @@ pub fn world_people(
     else {
         return Ok(IndexMap::new());
     };
+    // A missing or null list is no people, as `?? []` reads it.
     let people = read_json::<serde_json::Value>(&file)?
         .get("npcs")
+        .filter(|n| !n.is_null())
         .cloned()
         .unwrap_or_else(|| serde_json::json!([]));
     let records: Vec<PersonRecord> = serde_json::from_value(people).map_err(|_| {
@@ -140,7 +139,7 @@ pub fn with_people(dir: &Path, mut adventure: Adventure) -> Result<Adventure, St
 fn parse_skeleton(
     dir: &Path,
     raw: &Json,
-) -> Result<(Adventure, BTreeMap<String, TextScene>), String> {
+) -> Result<(Adventure, IndexMap<String, TextScene>), String> {
     let expanded = text_scene::expand(dir, raw);
     if !expanded.problems.is_empty() {
         return Err(expanded.problems.join("\n"));
@@ -155,10 +154,10 @@ pub fn read_skeleton(dir: &Path) -> Result<Adventure, String> {
 }
 
 /// The pack's scenes that are text (MAP-45), by id; empty when the pack has no skeleton.
-pub fn read_text_scenes(dir: &Path) -> Result<BTreeMap<String, TextScene>, String> {
+pub fn read_text_scenes(dir: &Path) -> Result<IndexMap<String, TextScene>, String> {
     let file = skeleton_file(dir);
     if !file.exists() {
-        return Ok(BTreeMap::new());
+        return Ok(IndexMap::new());
     }
     Ok(text_scene::expand(dir, &read_json::<Json>(&file)?).scenes)
 }

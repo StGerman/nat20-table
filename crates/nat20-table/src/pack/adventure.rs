@@ -42,6 +42,7 @@ pub struct Adventure {
     #[serde(rename = "_comment", default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
     /// The skeleton format, one of [`FORMAT_VERSIONS`].
+    #[serde(deserialize_with = "whole")]
     pub format_version: i64,
     /// The pack's id.
     pub id: String,
@@ -82,7 +83,11 @@ pub struct Adventure {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub world: Option<IndexMap<String, Json>>,
     /// A living-world pack only: the last game day a run plays.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "whole_or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub day_limit: Option<i64>,
     /// `adventure.json` only (ENG-44): the world map and place a pack with no campaign plays at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -350,7 +355,11 @@ pub struct Scene {
     /// Its beat.
     pub beat: Beat,
     /// The scene's share of the run.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "whole_or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub target_minutes: Option<i64>,
     /// Its prose file.
     pub prose: String,
@@ -400,158 +409,202 @@ pub fn plain_id(text: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// The rules the TS schema adds to the fields' shape.
-pub fn problems(a: &Adventure) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut id = |at: String, text: &str| {
+/// The faults found so far, each `path: message`.
+#[derive(Default)]
+struct Faults(Vec<String>);
+
+impl Faults {
+    fn fault(&mut self, at: impl std::fmt::Display, message: &str) {
+        self.0.push(format!("{at}: {message}"));
+    }
+
+    /// An id that must be a plain name.
+    fn id(&mut self, at: impl std::fmt::Display, text: &str) {
         if !plain_id(text) {
-            out.push(format!("{at}: a plain name: letters, digits, _ and -"));
+            self.fault(at, "a plain name: letters, digits, _ and -");
         }
-    };
-    id("id".into(), &a.id);
+    }
+
+    /// A string that may not be empty (zod's `.min(1)`).
+    fn some(&mut self, at: impl std::fmt::Display, text: &str) {
+        if text.is_empty() {
+            self.fault(at, "empty");
+        }
+    }
+
+    /// An optional string that, when there, may not be empty.
+    fn maybe(&mut self, at: impl std::fmt::Display, text: &Option<String>) {
+        if let Some(text) = text {
+            self.some(at, text);
+        }
+    }
+
+    /// A list of strings none of which may be empty.
+    fn each(&mut self, at: &str, texts: &[String]) {
+        for (i, text) in texts.iter().enumerate() {
+            self.some(format!("{at}.{i}"), text);
+        }
+    }
+
+    /// A map whose keys and values may not be empty.
+    fn map(&mut self, at: &str, map: &IndexMap<String, String>) {
+        for (key, value) in map {
+            self.some(format!("{at}.{key}"), key);
+            self.some(format!("{at}.{key}"), value);
+        }
+    }
+}
+
+/// The rules the TS schema adds to the fields' shape: plain ids, strings that may not be empty,
+/// numbers in range, and the NPC rules.
+pub fn problems(a: &Adventure) -> Vec<String> {
+    let mut f = Faults::default();
+    f.id("id", &a.id);
+    f.some("title", &a.title);
+    f.maybe("title_ru", &a.title_ru);
+    f.some("licence", &a.licence);
+    f.some("credit", &a.credit);
+    f.each("prose", &a.prose);
+    f.each("lore", &a.lore);
+    f.map("glossary_ru", &a.glossary_ru);
+    f.map("anchors_ru", &a.anchors_ru);
+    f.map("glyphs", &a.glyphs);
+    if a.party.is_empty() {
+        f.fault("party", "at least one member");
+    }
     for (i, p) in a.party.iter().enumerate() {
-        id(format!("party.{i}.handle"), &p.handle);
+        let at = format!("party.{i}");
+        f.id(format!("{at}.handle"), &p.handle);
+        f.maybe(format!("{at}.card"), &p.card);
+        f.each(
+            &format!("{at}.names"),
+            p.names.as_deref().unwrap_or_default(),
+        );
+        f.maybe(format!("{at}.pronouns"), &p.pronouns);
+        f.maybe(format!("{at}.name_ru"), &p.name_ru);
+        f.maybe(format!("{at}.look"), &p.look);
+        f.maybe(format!("{at}.look_ru"), &p.look_ru);
     }
     for (i, n) in a.npcs.iter().enumerate() {
-        id(format!("npcs.{i}.id"), &n.id);
+        let at = format!("npcs.{i}");
+        f.id(format!("{at}.id"), &n.id);
         if let Some(person) = &n.person {
-            id(format!("npcs.{i}.person"), person);
+            f.id(format!("{at}.person"), person);
         }
+        f.maybe(format!("{at}.name"), &n.name);
+        f.maybe(format!("{at}.name_ru"), &n.name_ru);
+        f.each(
+            &format!("{at}.names"),
+            n.names.as_deref().unwrap_or_default(),
+        );
+        f.some(format!("{at}.prose"), &n.prose);
         if let Some(block) = &n.stat_block {
-            id(format!("npcs.{i}.stat_block"), block);
+            f.id(format!("{at}.stat_block"), block);
         }
         for (j, c) in n.creatures.iter().flatten().enumerate() {
-            id(format!("npcs.{i}.creatures.{j}.scene"), &c.scene);
-            id(format!("npcs.{i}.creatures.{j}.handle"), &c.handle);
+            f.id(format!("{at}.creatures.{j}.scene"), &c.scene);
+            f.id(format!("{at}.creatures.{j}.handle"), &c.handle);
         }
-    }
-    for (i, s) in a.stat_blocks.iter().enumerate() {
-        id(format!("stat_blocks.{i}.id"), &s.id);
-        for (j, c) in s
-            .carries
-            .iter()
-            .flat_map(|c| c.items.iter().flatten())
-            .enumerate()
-        {
-            id(format!("stat_blocks.{i}.carries.items.{j}.item"), &c.item);
-        }
-    }
-    for (i, s) in a.scenes.iter().enumerate() {
-        id(format!("scenes.{i}.id"), &s.id);
-        for (j, n) in s.npcs.iter().enumerate() {
-            id(format!("scenes.{i}.npcs.{j}"), n);
-        }
-        if let Some(place) = &s.place {
-            id(format!("scenes.{i}.place"), place);
-        }
-        for (j, c) in s.checks.iter().enumerate() {
-            id(format!("scenes.{i}.checks.{j}.check"), &c.check);
-        }
-        for (j, e) in s.encounters.iter().enumerate() {
-            id(format!("scenes.{i}.encounters.{j}.encounter"), &e.encounter);
-        }
-        for (j, e) in s.exits.iter().enumerate() {
-            id(format!("scenes.{i}.exits.{j}.to"), &e.to);
-        }
-    }
-    if let Some(site) = &a.site {
-        id("site.map".into(), &site.map);
-        id("site.place".into(), &site.place);
-    }
-    let mut fault = |at: String, message: &str| out.push(format!("{at}: {message}"));
-    let mut some = |at: String, text: &str| {
-        if text.is_empty() {
-            fault(at, "empty");
-        }
-    };
-    some("title".into(), &a.title);
-    some("licence".into(), &a.licence);
-    some("credit".into(), &a.credit);
-    if let Some(t) = &a.title_ru {
-        some("title_ru".into(), t);
-    }
-    for (i, p) in a.prose.iter().chain(&a.lore).enumerate() {
-        some(format!("prose.{i}"), p);
-    }
-    for (i, s) in a.scenes.iter().enumerate() {
-        some(format!("scenes.{i}.title"), &s.title);
-        some(format!("scenes.{i}.prose"), &s.prose);
-    }
-    for (i, n) in a.npcs.iter().enumerate() {
-        some(format!("npcs.{i}.prose"), &n.prose);
-    }
-    for (key, value) in a.glossary_ru.iter().chain(&a.anchors_ru).chain(&a.glyphs) {
-        some(key.clone(), key);
-        some(key.clone(), value);
-    }
-    let mut fault = |at: String, message: &str| out.push(format!("{at}: {message}"));
-    if a.party.is_empty() {
-        fault("party".into(), "at least one member");
-    }
-    if a.scenes.is_empty() {
-        fault("scenes".into(), "at least one scene");
-    }
-    for (i, s) in a.scenes.iter().enumerate() {
-        if s.target_minutes.is_some_and(|m| m < 1) {
-            fault(
-                format!("scenes.{i}.target_minutes"),
-                "a whole number from 1",
-            );
-        }
-    }
-    if a.day_limit.is_some_and(|d| d < 1) {
-        fault("day_limit".into(), "a whole number from 1");
-    }
-    for (i, s) in a.stat_blocks.iter().enumerate() {
-        if s.monster.is_empty() {
-            fault(format!("stat_blocks.{i}.monster"), "empty");
-        }
-        if s.name
-            .as_ref()
-            .is_some_and(|n| n.is_empty() || n.chars().count() > 40)
-        {
-            fault(format!("stat_blocks.{i}.name"), "1 to 40 characters");
-        }
-        for (j, c) in s
-            .carries
-            .iter()
-            .flat_map(|c| c.items.iter().flatten())
-            .enumerate()
-        {
-            if c.quantity == 0 {
-                fault(
-                    format!("stat_blocks.{i}.carries.items.{j}.quantity"),
-                    "at least 1",
-                );
-            }
-        }
-    }
-    for (i, n) in a.npcs.iter().enumerate() {
         if n.person.is_none() && n.name.is_none() {
-            fault(
-                format!("npcs.{i}.name"),
-                "an NPC with no person needs a name",
-            );
+            f.fault(format!("{at}.name"), "an NPC with no person needs a name");
         }
         if n.person.is_some() && (n.name.is_some() || n.name_ru.is_some()) {
-            fault(
-                format!("npcs.{i}.person"),
+            f.fault(
+                format!("{at}.person"),
                 "an NPC with a person takes its name and name_ru from the record",
             );
         }
         if n.person.as_ref().is_some_and(|p| *p != n.id) {
-            fault(format!("npcs.{i}.person"), "person must equal the NPC's id");
+            f.fault(format!("{at}.person"), "person must equal the NPC's id");
         }
+    }
+    for (i, s) in a.stat_blocks.iter().enumerate() {
+        let at = format!("stat_blocks.{i}");
+        f.id(format!("{at}.id"), &s.id);
+        f.some(format!("{at}.monster"), &s.monster);
+        if s.name
+            .as_ref()
+            .is_some_and(|n| n.is_empty() || n.chars().count() > 40)
+        {
+            f.fault(format!("{at}.name"), "1 to 40 characters");
+        }
+        for (j, c) in s
+            .carries
+            .iter()
+            .flat_map(|c| c.items.iter().flatten())
+            .enumerate()
+        {
+            f.id(format!("{at}.carries.items.{j}.item"), &c.item);
+            if c.quantity == 0 {
+                f.fault(format!("{at}.carries.items.{j}.quantity"), "at least 1");
+            }
+        }
+    }
+    if a.scenes.is_empty() {
+        f.fault("scenes", "at least one scene");
     }
     for (i, s) in a.scenes.iter().enumerate() {
+        let at = format!("scenes.{i}");
+        f.id(format!("{at}.id"), &s.id);
+        f.some(format!("{at}.title"), &s.title);
+        f.maybe(format!("{at}.title_ru"), &s.title_ru);
+        if s.target_minutes.is_some_and(|m| m < 1) {
+            f.fault(format!("{at}.target_minutes"), "a whole number from 1");
+        }
+        f.some(format!("{at}.prose"), &s.prose);
+        for (j, n) in s.npcs.iter().enumerate() {
+            f.id(format!("{at}.npcs.{j}"), n);
+        }
+        if let Some(place) = &s.place {
+            f.id(format!("{at}.place"), place);
+        }
         for (j, u) in s.anchors_used.iter().enumerate() {
-            out.extend(u.problems(&format!("scenes.{i}.anchors_used.{j}")));
+            f.0.extend(u.problems(&format!("{at}.anchors_used.{j}")));
         }
         for (j, spot) in s.spots.iter().enumerate() {
-            out.extend(spot.problems(&format!("scenes.{i}.spots.{j}")));
+            f.0.extend(spot.problems(&format!("{at}.spots.{j}")));
+        }
+        for (j, c) in s.checks.iter().enumerate() {
+            f.id(format!("{at}.checks.{j}.check"), &c.check);
+            f.some(format!("{at}.checks.{j}.intent"), &c.intent);
+        }
+        for (j, e) in s.encounters.iter().enumerate() {
+            f.id(format!("{at}.encounters.{j}.encounter"), &e.encounter);
+            f.some(format!("{at}.encounters.{j}.when"), &e.when);
+        }
+        for (j, e) in s.exits.iter().enumerate() {
+            f.id(format!("{at}.exits.{j}.to"), &e.to);
+            f.some(format!("{at}.exits.{j}.when"), &e.when);
         }
     }
-    out
+    if a.day_limit.is_some_and(|d| d < 1) {
+        f.fault("day_limit", "a whole number from 1");
+    }
+    if let Some(site) = &a.site {
+        f.id("site.map", &site.map);
+        f.id("site.place", &site.place);
+    }
+    f.0
+}
+
+/// A whole number, written as an integer or as a float with nothing after the point
+/// (`Number.isInteger` counts `2.0` as whole, and so does zod's `.int()`).
+pub(crate) fn whole<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<i64, D::Error> {
+    let number = f64::deserialize(reader)?;
+    if number.fract() == 0.0 && number.abs() < 9_007_199_254_740_992.0 {
+        Ok(number as i64)
+    } else {
+        Err(serde::de::Error::custom(format!(
+            "{number} is not a whole number"
+        )))
+    }
+}
+
+/// [`whole`], for a field that may be left out.
+pub(crate) fn whole_or_none<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<Option<i64>, D::Error> {
+    whole(reader).map(Some)
 }
 
 /// The declined forms of a Russian name among `names` (AGT-85), as ` (Брена, Брену, Бреном)`:
@@ -635,6 +688,22 @@ mod tests {
             )
         );
         assert!(faults.contains(&"npcs.0.person: person must equal the NPC's id".into()));
+        let floats: Json = serde_json::from_value(serde_json::json!({
+            "format_version": 2.0, "id": "p", "title": "P", "licence": "CC-BY-4.0", "credit": "us",
+            "prose": ["a.md"], "lore": [""], "party": [{"handle": "bren", "seat": "human", "name_ru": ""}],
+            "scenes": [{"id": "s1", "title": "S", "beat": "social", "prose": "s.md", "target_minutes": 10.0,
+                        "checks": [{"check": "c", "intent": ""}], "exits": []}]
+        }))
+        .unwrap();
+        assert_eq!(
+            parse(&floats).unwrap_err(),
+            [
+                "lore.0: empty",
+                "party.0.name_ru: empty",
+                "scenes.0.checks.0.intent: empty"
+            ],
+            "2.0 and 10.0 are whole numbers, as zod's .int() reads them"
+        );
         let unknown: Json = serde_json::from_str(r#"{"format_version": 1, "odd": 1}"#).unwrap();
         let faults = parse(&unknown).unwrap_err();
         assert!(

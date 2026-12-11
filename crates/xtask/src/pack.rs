@@ -2,10 +2,9 @@
 //! for the TS test `game/test/pack-parity.test.ts` to hold against what the TS table reads
 //! (CON-52). Every pack in `scenarios/` when none is named.
 
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
+
+use indexmap::IndexMap;
 
 use nat20_table::pack::{adventure, campaign, read, text_scene};
 use serde::Serialize;
@@ -44,12 +43,12 @@ impl<T> From<Result<T, String>> for Either<T> {
 struct Whole<'a> {
     adventure: &'a adventure::Adventure,
     text: &'a str,
-    text_scenes: &'a BTreeMap<String, text_scene::TextScene>,
+    text_scenes: &'a IndexMap<String, text_scene::TextScene>,
     place_names: &'a [String],
     russian_names: Vec<String>,
     russian_names_for_players: Vec<String>,
-    terms_en: BTreeMap<String, text_scene::SceneTerms>,
-    terms_ru: BTreeMap<String, text_scene::SceneTerms>,
+    terms_en: IndexMap<String, text_scene::SceneTerms>,
+    terms_ru: IndexMap<String, text_scene::SceneTerms>,
 }
 
 #[derive(Serialize)]

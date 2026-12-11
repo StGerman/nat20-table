@@ -21,25 +21,58 @@ pub struct CampaignPack {
     pub start_day: i64,
 }
 
+/// What the run reads of `campaign.json` (TS `readCampaign`): each reader below takes only the
+/// fields its TS twin reads, so a field it never reads can't fail it.
 #[derive(Deserialize)]
 struct CampaignFile {
+    /// Kept as written: `null` is there, and refused, as TS refuses it.
+    #[serde(default, deserialize_with = "present")]
     day_limit: Option<Value>,
     world: WorldBlock,
-    #[serde(default)]
-    party: Vec<PartyNames>,
-    #[serde(default)]
-    glossary_ru: IndexMap<String, String>,
 }
 
 #[derive(Deserialize)]
 struct WorldBlock {
     map: String,
     start: String,
-    road_scene: String,
+    road_scene: Option<String>,
+    #[serde(default, deserialize_with = "super::adventure::whole_or_none")]
     day: Option<i64>,
     #[serde(default)]
-    scenes: IndexMap<String, String>,
+    scenes: IndexMap<String, Value>,
+}
+
+/// Where a campaign plays: its map and start place.
+#[derive(Deserialize)]
+struct WorldRef {
+    world: WorldAt,
+}
+
+#[derive(Deserialize)]
+struct WorldAt {
+    map: String,
+    start: String,
+}
+
+/// What rule N2 reads of `campaign.json`.
+#[derive(Deserialize)]
+struct RosterFile {
+    world: RosterWorld,
+    #[serde(default)]
+    party: Vec<PartyNames>,
+    #[serde(default)]
+    glossary_ru: IndexMap<String, Value>,
+}
+
+#[derive(Deserialize)]
+struct RosterWorld {
+    map: String,
     caravan: Option<Caravan>,
+}
+
+/// A field that is there, `null` included: missing is `None`, `null` is `Some(Null)`.
+fn present<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(reader).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -118,7 +151,7 @@ fn campaign_world(pack: &Path) -> Result<Option<(PathBuf, String)>, String> {
     let Some(file) = campaign_file(pack) else {
         return Ok(None);
     };
-    let campaign: CampaignFile = read(&file)?;
+    let campaign: WorldRef = read(&file)?;
     Ok(Some((
         world_dir(pack, &campaign.world.map),
         campaign.world.start,
@@ -215,12 +248,17 @@ pub fn read_campaign(pack: &Path) -> Result<Option<CampaignPack>, String> {
             "{at}: day_limit {limit} is before the start day {start_day}; it is the last day the run plays"
         ));
     }
-    let start_scene = world
-        .scenes
-        .get(&world.start)
-        .cloned()
+    let own = world.scenes.get(&world.start).and_then(Value::as_str);
+    let Some(start_scene) = own
+        .map(String::from)
         .or_else(|| place.scene.clone())
-        .unwrap_or_else(|| world.road_scene.clone());
+        .or_else(|| world.road_scene.clone())
+    else {
+        return Err(format!(
+            "{at}: the start place {} has no scene and the world no road_scene",
+            world.start
+        ));
+    };
     Ok(Some(CampaignPack {
         start_scene,
         day_limit,
@@ -411,8 +449,11 @@ fn whole_word(text: &str, form: &str) -> bool {
         return false;
     }
     let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
-    text.match_indices(form).any(|(at, _)| {
-        !word(text[..at].chars().next_back()) && !word(text[at + form.len()..].chars().next())
+    // Every start, as the regex tries them: a form may overlap itself (`x-x` in `ax-x-x`).
+    text.char_indices().any(|(at, _)| {
+        text[at..].starts_with(form)
+            && !word(text[..at].chars().next_back())
+            && !word(text[at + form.len()..].chars().next())
     })
 }
 
@@ -423,7 +464,7 @@ pub fn roster_problems(pack: &Path) -> Result<Vec<String>, String> {
     let Some(file) = campaign_file(pack) else {
         return Ok(vec![]);
     };
-    let campaign: CampaignFile = read(&file)?;
+    let campaign: RosterFile = read(&file)?;
     let dir = world_dir(pack, &campaign.world.map);
     let npcs_file = dir.join("npcs.json");
     let people: Vec<WorldNpc> = if npcs_file.exists() {
@@ -508,6 +549,10 @@ pub fn roster_problems(pack: &Path) -> Result<Vec<String>, String> {
         })
         .collect();
     for (key, value) in &campaign.glossary_ru {
+        // A template literal writes a string as it is and anything else as JSON-ish text.
+        let value = value
+            .as_str()
+            .map_or_else(|| value.to_string(), String::from);
         for id in named_in(&format!("{key}\n{value}"), &with_names) {
             problems.push(format!(
                 "glossary_ru {key} is {id}, a person of the roster: the roster holds their names"
@@ -534,6 +579,8 @@ mod tests {
         assert!(named_in("Осрикович", &roster).is_empty());
         assert_eq!(named_in("Ilse, and Осрик", &roster), ["osric", "ilse"]);
         assert!(named_in("ilse", &roster).is_empty(), "in its own case");
+        let overlapping = vec![("x".to_string(), vec!["x-x".to_string()])];
+        assert_eq!(named_in("ax-x-x", &overlapping), ["x"]);
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //! such a scene by its id alone; [`expand`] fills the rest of its entry in from the header, so the
 //! game reads one shape.
 
-use std::{collections::BTreeMap, path::Path};
+use std::path::Path;
 
 use indexmap::IndexMap;
 use nat20_api_contract::{EndRule, EndWhen};
@@ -49,7 +49,11 @@ pub struct Header {
     #[serde(default)]
     pub beat: Beat,
     /// The scene's share of the run, for the run report.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::adventure::whole_or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub target_minutes: Option<i64>,
     /// The Narrator offers a Short Rest here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -247,14 +251,14 @@ pub struct Expanded {
     /// The skeleton, its text scenes' entries filled in.
     pub raw: Json,
     /// The text scenes read, by id.
-    pub scenes: BTreeMap<String, TextScene>,
+    pub scenes: IndexMap<String, TextScene>,
     /// What did not read; an entry whose file is missing or bad stays as it is.
     pub problems: Vec<String>,
 }
 
 /// Fills in the skeleton's id-only scene entries from `scenes/<id>.md` in `dir`.
 pub fn expand(dir: &Path, raw: &Json) -> Expanded {
-    let mut scenes = BTreeMap::new();
+    let mut scenes = IndexMap::new();
     let mut problems = Vec::new();
     let Some(Json::Array(list)) = raw.get("scenes") else {
         return Expanded {
@@ -349,16 +353,16 @@ pub struct SceneTerms {
     #[serde(rename = "onEnd")]
     pub on_end: Vec<EndRule>,
     /// Each person's name, by id.
-    pub names: BTreeMap<String, String>,
+    pub names: IndexMap<String, String>,
 }
 
 /// What the table reads of each text scene's header, with each person's name in `russian` or
 /// English: the NPC's `name_ru` or `name`, else the id.
 pub fn terms(
-    scenes: &BTreeMap<String, TextScene>,
+    scenes: &IndexMap<String, TextScene>,
     npcs: &[super::adventure::Npc],
     russian: bool,
-) -> BTreeMap<String, SceneTerms> {
+) -> IndexMap<String, SceneTerms> {
     let called = |id: &str| -> String {
         npcs.iter()
             .find(|n| n.id == id)

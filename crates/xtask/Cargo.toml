@@ -8,6 +8,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+indexmap = "2.14.2"
 nat20-seat-contract = { workspace = true }
 nat20-table = { workspace = true }
 schemars = { workspace = true }
