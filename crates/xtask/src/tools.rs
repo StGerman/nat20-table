@@ -424,6 +424,7 @@ async fn play(g: Game) -> Value {
             Emit::Input(line) => inputs.push(serde_json::from_str::<Value>(&line).expect("input")),
             Emit::Show(event) => seat.push(nat20_table::tools::value(&event)),
             Emit::Unnarrated => seat.push(json!("unnarrated")),
+            Emit::Barrier(barrier) => barrier.reached(),
         }
     }
     let requests = requests.lock().expect("requests").clone();

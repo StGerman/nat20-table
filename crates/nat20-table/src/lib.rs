@@ -37,12 +37,17 @@
 //!   lock, and the only way text moves between seats; [`transcript`]: the run's transcript
 //!   (CON-53, design §7.4); [`tools`]: what the agents may do at the table, each tool a
 //!   command to the engine or a line between seats (CON-53).
+//! - [`table_loop`]: the game loop, one task per game on the server's runtime that drives the
+//!   engine and wakes the agents, with the fight, the human's turn and the talk round in its
+//!   own modules (CON-54, design §7.4); [`agents`]: what the loop asks of an agent and of the
+//!   seat; [`scripted`]: the scripted players, Narrators and seat the parity harness plays.
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
 //! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
 //!
 //! Wire types come from `nat20_seat_contract` (Rule 1); this crate defines none.
 
+pub mod agents;
 pub mod art;
 pub mod choices;
 pub mod engine;
@@ -64,6 +69,7 @@ pub mod reactions;
 pub mod relay;
 pub mod replay;
 pub mod responses;
+pub mod scripted;
 pub mod seat;
 pub mod seat_data;
 pub mod seat_lines;
@@ -72,6 +78,7 @@ pub mod seat_views;
 pub mod server;
 pub mod situation;
 pub mod state;
+pub mod table_loop;
 pub mod token;
 pub mod tools;
 pub mod tracing;

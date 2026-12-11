@@ -385,6 +385,7 @@ async fn play(script: Script) -> Value {
                     .expect("event"),
             ),
             Emit::Unnarrated => seat.push(json!("unnarrated")),
+            Emit::Barrier(barrier) => barrier.reached(),
         }
     }
     assert_eq!(

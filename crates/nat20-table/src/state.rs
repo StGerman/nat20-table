@@ -23,12 +23,12 @@ use nat20_api_contract::{Awaiting, Command, Event, EventKind, Handle, Response};
 use nat20_seat_contract::{Language, PlayerIntent, TableEvent};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
+use crate::agents::Seat;
 use crate::floor::Address;
 use crate::mentions::{RosterNames, named_in};
 use crate::pack::campaign::CardRu;
-use crate::seat::SeatHandle;
 use crate::seat_data::{event_names, text_only};
 use crate::seat_lines::{
     CardOnSeat, SeatContext, SeatNames, SeatSite, event_line, roll_of, seat_line, your_line,
@@ -185,6 +185,40 @@ pub enum Emit {
     Show(TableEvent),
     /// The DM's narration of the lines the seat was shown failed: show them as they are.
     Unnarrated,
+    /// Everything sent before it was written out: the loop waits for it before it asks the seat,
+    /// so the seat has seen what it is asked about.
+    Barrier(Barrier),
+}
+
+/// The writer's word that it reached an [`Emit::Barrier`].
+#[derive(Clone)]
+pub struct Barrier(Arc<Mutex<Option<oneshot::Sender<()>>>>);
+
+impl Barrier {
+    fn new() -> (Barrier, oneshot::Receiver<()>) {
+        let (sent, reached) = oneshot::channel();
+        (Barrier(Arc::new(Mutex::new(Some(sent)))), reached)
+    }
+
+    /// Tells the waiting loop the writer got here.
+    pub fn reached(&self) {
+        let sent = self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(sent) = sent {
+            let _ = sent.send(());
+        }
+    }
+}
+
+impl std::fmt::Debug for Barrier {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Barrier")
+    }
+}
+
+impl PartialEq for Barrier {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 /// The game's outbox.
@@ -198,7 +232,7 @@ pub async fn write_out(
     mut emits: mpsc::UnboundedReceiver<Emit>,
     transcript: Option<PathBuf>,
     inputs: Option<PathBuf>,
-    seat: Option<SeatHandle>,
+    seat: Option<Arc<dyn Seat>>,
 ) -> Result<(), String> {
     fn append(file: Option<&PathBuf>, line: &str) -> Result<(), String> {
         use std::io::Write;
@@ -224,6 +258,7 @@ pub async fn write_out(
                     seat.unnarrated().await;
                 }
             }
+            Emit::Barrier(barrier) => barrier.reached(),
         }
     }
     Ok(())
@@ -499,6 +534,21 @@ impl GameState {
             changing: Mutex::new(HashMap::new()),
         };
         (Arc::new(game), emits)
+    }
+
+    /// Waits until the writer has written out everything sent so far (seat events included).
+    /// Fails when the writer has stopped, as [`write_out`] does at a line it cannot write: what
+    /// was shown since then never reached the record or the seat. Whoever holds the outbox's
+    /// receiver must run [`write_out`] on it: a receiver kept but never read makes this wait for
+    /// good.
+    pub async fn delivered(&self) -> Result<(), String> {
+        let (barrier, reached) = Barrier::new();
+        let sent = self.with(|s| s.out.send(Emit::Barrier(barrier)).is_ok());
+        if sent && reached.await.is_ok() {
+            Ok(())
+        } else {
+            Err("the table's writer has stopped: what it shows no longer reaches the record".into())
+        }
     }
 
     /// Runs `f` on the state under the lock. `f` is synchronous: nothing can wait while it holds
@@ -952,7 +1002,7 @@ impl TableState {
             _ => {}
         }
         if !matches!(event, TableEvent::Said { .. }) {
-            let text = serde_json::to_string(&text_only(&event)).unwrap_or_default();
+            let text = crate::js::stringify(&text_only(&event));
             self.record_input(&human.0, &text, typed_by_human);
         }
         if let Some(line) = heard_line(&event, &human) {
@@ -1544,6 +1594,20 @@ mod tests {
         assert!(written.is_err_and(|e| e.starts_with("could not write")));
         // The writer took nothing after the line it could not write: the outbox is closed.
         assert!(out.send(Emit::Transcript("two".into())).is_err());
+    }
+
+    /// Copilot on table #686: a table whose writer stopped must not wait on the seat as if
+    /// everything was out; `delivered` says the writer is gone.
+    #[tokio::test]
+    async fn delivered_fails_once_the_writer_has_stopped() {
+        let (game, emits) = table();
+        let nowhere = std::env::temp_dir()
+            .join("nat20-no-such-folder")
+            .join("transcript.jsonl");
+        game.narrate("one", None).await.expect("narrated");
+        let writer = tokio::spawn(write_out(emits, Some(nowhere), None, None));
+        assert!(game.delivered().await.is_err());
+        assert!(writer.await.expect("the writer").is_err());
     }
 
     fn table() -> (Arc<GameState>, mpsc::UnboundedReceiver<Emit>) {

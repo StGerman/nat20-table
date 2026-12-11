@@ -19,8 +19,8 @@
 //! parity test), `views` writes the text views ([`views`], for the parity test), `seat-data`
 //! makes the seat's data ([`seat_data`]), `choices` the human's numbered decisions
 //! ([`choices`]), `guards` runs the text guards ([`guards`]) and `state` plays scripts on the
-//! table's state ([`table_state`]) and `tools` the agents' tool calls on a real engine ([`tools`]),
-//! each for its parity test.
+//! table's state ([`table_state`]), `tools` the agents' tool calls on a real engine ([`tools`]) and
+//! `table` one whole table with scripted agents ([`table`]), each for its parity test.
 
 mod choices;
 mod guards;
@@ -33,6 +33,7 @@ mod rules;
 mod seat_data;
 mod seat_lines;
 mod swift;
+mod table;
 mod table_state;
 mod tools;
 mod trace;
@@ -87,9 +88,10 @@ fn main() {
         ["guards"] => guards::run(&root()),
         ["state"] => table_state::run(),
         ["tools"] => tools::run(),
+        ["table", setup, run_dir] => table::run(Path::new(setup), Path::new(run_dir), &root()),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send | responses replay <case.json> <responses.jsonl> | responses-oracle <responses.jsonl[.gz]> | words | seat-lines | rules | views | seat-data | choices | guards | state | tools"
+                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send | responses replay <case.json> <responses.jsonl> | responses-oracle <responses.jsonl[.gz]> | words | seat-lines | rules | views | seat-data | choices | guards | state | tools | table <setup.json> <run-dir>"
             );
             std::process::exit(2);
         }
