@@ -253,7 +253,7 @@ const TALKERS: Setup["players"] = [
 
 const GAMES: Setup[] = [
   // m5_yard and m3_trail, as the committed fixtures play them.
-  { seed: 23, scene: "m5_s3_yard", players: party(), seat: { policy: "fight" }, dm: { kind: "yard" }, situation: true },
+  { seed: 5, scene: "m5_s3_yard", players: party(), seat: { policy: "fight" }, dm: { kind: "yard" }, situation: true },
   { seed: 5, scene: "m3_s1_green", players: [], seat: { policy: "fight" }, dm: { kind: "trail" } },
   ...[1, 2, 3, 7].map((seed): Setup => ({ seed, scene: "m5_s3_yard", players: party(), seat: { policy: "fight" }, dm: { kind: "yard" }, situation: seed % 2 === 1 })),
   ...[4, 9].map((seed): Setup => ({ seed, scene: "m5_s3_yard", players: party("rescue_then_attack"), seat: { policy: "fight" }, dm: { kind: "yard" }, situation: true })),
@@ -264,7 +264,7 @@ const GAMES: Setup[] = [
   ...[5, 9].map((seed): Setup => ({ seed, scene: "party", players: TALKERS, seat: { policy: "fight" }, dm: { kind: "walk_on", order: ["party", "m3_s2_road", "m3_s3_yard"], fights: { m3_s3_yard: "yard_fight" }, party: WALKERS } })),
   // The Silent Mill from Scene 1 to 6 with the chain DM, as the m7 fixtures play it: with the human, and with every character an AI player.
   ...[350, 26].map((seed): Setup => ({ seed, pack: MILL, scene: "s1_village_green", players: party("rescue_then_attack"), seat: { policy: "fight" }, dm: { kind: "chain", party: WALKERS, checker: "bren" }, max_steps: 3000 })),
-  ...[190, 11].map((seed): Setup => ({ seed, pack: MILL, no_human: true, scene: "s1_village_green", players: WALKERS.map((handle) => ({ handle, combat: "rescue_then_attack" as const })), seat: { policy: "fight" }, dm: { kind: "chain", party: WALKERS, checker: "bren" }, max_steps: 3000 })),
+  ...[195, 11].map((seed): Setup => ({ seed, pack: MILL, no_human: true, scene: "s1_village_green", players: WALKERS.map((handle) => ({ handle, combat: "rescue_then_attack" as const })), seat: { policy: "fight" }, dm: { kind: "chain", party: WALKERS, checker: "bren" }, max_steps: 3000 })),
   // The living world: the test pack's road with a silent DM and with the road DM, then Fair in Wend's whole contract.
   ...[1, 2].map((seed): Setup => ({ seed, scene: "vale_town", players: [{ handle: "maren" }], seat: { policy: "caravan" }, dm: { kind: "silent" }, campaign: { party: ["bren", "maren"], dayLimit: 1 }, max_steps: 200 })),
   ...[1, 3, 5].map((seed): Setup => ({ seed, scene: "vale_town", players: [{ handle: "maren" }], seat: { policy: "caravan" }, dm: { kind: "road" }, campaign: { party: ["bren", "maren"], dayLimit: 2 }, max_steps: 400 })),
