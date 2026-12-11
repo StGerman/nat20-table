@@ -105,11 +105,9 @@ pub fn audit(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, String>
 /// The leak scan's lines; whether nothing leaked.
 fn leak_scan(pack: &Path, run: &Path, lines: &mut Vec<String>) -> Result<bool, String> {
     let secrets = Secrets::of_pack(pack)?;
-    // The table writes inputs.jsonl at the first input: a run that ended before any has none.
-    let inputs = match fs::read_to_string(run.join("inputs.jsonl")) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        _ => read(run, "inputs.jsonl")?,
-    };
+    // The table makes inputs.jsonl as the run starts: a folder without it is incomplete, and
+    // passing it would pass a scan of nothing.
+    let inputs = read(run, "inputs.jsonl")?;
     let scan = scan_inputs(&inputs, &secrets)?;
     lines.push(format!(
         "Leak scan: {} inputs to {}, {} typed by the human and skipped, {} DM-only ids, {} leaks.",
@@ -235,8 +233,9 @@ mod tests {
         let _ = fs::remove_dir_all(&run);
     }
 
-    /// The roll audit runs without a pack and without inputs: a run that ended before any input
-    /// still shows its rolls, and a pack that can't be found fails the check with a line.
+    /// The roll audit runs without a pack: a pack that can't be found fails the check with a
+    /// line. A folder without its input tape fails the leak scan; an empty tape (a run that ended
+    /// before any input) passes it.
     #[test]
     fn the_roll_audit_needs_no_pack() {
         let run = std::env::temp_dir().join(format!("nat20-devkit-audit-{}", std::process::id()));
@@ -249,6 +248,18 @@ mod tests {
         )
         .expect("run.json");
         let pack = repo().join("scenarios/the_silent_mill");
+        let untaped = audit(Ok(&pack), &run).expect("the audit");
+        assert!(!untaped.passed);
+        assert!(
+            untaped
+                .lines
+                .last()
+                .is_some_and(|l| l.starts_with("Leak scan not run: cannot read")
+                    && l.contains("inputs.jsonl")),
+            "{:?}",
+            untaped.lines
+        );
+        fs::write(run.join("inputs.jsonl"), "").expect("inputs");
         let scanned = audit(Ok(&pack), &run).expect("the audit");
         assert!(scanned.passed, "{:?}", scanned.lines);
         assert!(scanned.lines[0].starts_with("Audit: 0 transcript lines"));

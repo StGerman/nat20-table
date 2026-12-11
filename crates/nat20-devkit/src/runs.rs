@@ -7,9 +7,11 @@
 //! a failed push, sends older runs, and does nothing for a run already up to date.
 
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 
 use regex::Regex;
 use serde_json::Value;
@@ -119,10 +121,15 @@ pub fn find_secret(dir: &Path) -> Result<Option<(PathBuf, &'static str)>, String
     Ok(secret_in(&read_all(dir)?))
 }
 
-/// Runs git with no prompt to wait on and a stalled transfer given up after a minute, as TS's
-/// two-minute timeout did.
+/// How long one git command may take: TS's uploader gave each two minutes.
+const GIT_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Runs git with no prompt to wait on (an ssh key needs an agent), a stalled HTTP transfer given
+/// up after a minute, and every git command stopped after two minutes, as TS's uploader did. Git
+/// runs in its own process group, so a stopped command takes its ssh with it.
 fn git(cwd: &Path, args: &[&str]) -> Result<Output, String> {
-    Command::new("git")
+    let mut command = Command::new("git");
+    command
         .args([
             "-c",
             "http.lowSpeedLimit=1000",
@@ -132,8 +139,72 @@ fn git(cwd: &Path, args: &[&str]) -> Result<Output, String> {
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .current_dir(cwd)
-        .output()
-        .map_err(|e| format!("git didn't run: {e}"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut child = command
+        .spawn()
+        .map_err(|e| format!("git didn't run: {e}"))?;
+    // Both pipes are read as they fill, so a chatty git never blocks on a full pipe.
+    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut bytes);
+            }
+            bytes
+        })
+    };
+    let out = drain(
+        child
+            .stdout
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let err = drain(
+        child
+            .stderr
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|e| format!("git didn't run: {e}"))?
+        {
+            break status;
+        }
+        if started.elapsed() > GIT_TIMEOUT {
+            stop(&mut child);
+            // The pipes are left to their threads: a child of git may still hold them.
+            return Err(format!(
+                "git {} took over {} s and was stopped",
+                args.first().copied().unwrap_or_default(),
+                GIT_TIMEOUT.as_secs()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    Ok(Output {
+        status,
+        stdout: out.join().unwrap_or_default(),
+        stderr: err.join().unwrap_or_default(),
+    })
+}
+
+/// Stops git and everything it started (its process group on Unix).
+fn stop(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        let _ = Command::new("kill")
+            .args(["-KILL", "--", &format!("-{}", child.id())])
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 fn ok(out: &Output) -> bool {
@@ -176,10 +247,15 @@ fn ensure_clone(remote: &str, clone: &Path) -> Result<(), String> {
             return Err(format!("git clone {remote} failed: {}", stderr(&cloned)));
         }
     }
-    let fetch = stdout(&git(clone, &["config", "--get", "remote.origin.url"])?);
-    let push = stdout(&git(clone, &["config", "--get", "remote.origin.pushurl"])?);
-    let push = if push.is_empty() { fetch.clone() } else { push };
-    for url in [&fetch, &push] {
+    // Every URL origin fetches from and pushes to, as git rewrites them: a push goes to all.
+    let fetch = stdout(&git(clone, &["remote", "get-url", "--all", "origin"])?);
+    let push = stdout(&git(
+        clone,
+        &["remote", "get-url", "--push", "--all", "origin"],
+    )?);
+    let urls: Vec<&str> = fetch.lines().chain(push.lines()).collect();
+    let urls = if urls.is_empty() { vec![""] } else { urls };
+    for url in urls {
         if url != remote {
             let url = if url.is_empty() { "no remote" } else { url };
             return Err(format!(
@@ -197,7 +273,7 @@ fn ensure_clone(remote: &str, clone: &Path) -> Result<(), String> {
     if !ok(&git(clone, &["rev-parse", "--abbrev-ref", "@{u}"])?) {
         return Ok(());
     }
-    let pulled = git(clone, &["pull", "--rebase", "--quiet"])?;
+    let pulled = git(clone, &["pull", "--rebase", "--autostash", "--quiet"])?;
     if ok(&pulled) {
         Ok(())
     } else {
@@ -210,7 +286,8 @@ fn ensure_clone(remote: &str, clone: &Path) -> Result<(), String> {
 }
 
 /// Clears what a failed upload left in the clone: a rebase stopped on a conflict is aborted, and
-/// staged files that never got their commit are unstaged (the next upload copies them again).
+/// staged files that never got their commit are unstaged (the next upload copies them again, and
+/// the pull carries their changes across with `--autostash`).
 fn heal(clone: &Path) -> Result<(), String> {
     for state in ["rebase-merge", "rebase-apply"] {
         let path = stdout(&git(clone, &["rev-parse", "--git-path", state])?);
@@ -247,7 +324,10 @@ fn push_if_ahead(clone: &Path) -> Result<bool, String> {
     let push = || git(clone, &["push", "--quiet", "-u", "origin", "HEAD"]);
     let mut pushed = push()?;
     if !ok(&pushed) && upstream {
-        if ok(&git(clone, &["pull", "--rebase", "--quiet"])?) {
+        if ok(&git(
+            clone,
+            &["pull", "--rebase", "--autostash", "--quiet"],
+        )?) {
             pushed = push()?;
         } else {
             git(clone, &["rebase", "--abort"])?;
@@ -477,9 +557,53 @@ mod tests {
         fs::remove_file(run.join(CONFIRMATIONS)).expect("cleaned");
         fs::remove_file(clone.join("stray.txt")).expect("cleaned");
 
+        // A clone whose tracked run file was changed by an upload that never committed still
+        // pulls what another machine pushed, and uploads.
+        let elsewhere = root.join("elsewhere");
+        run_git(&root, &["clone", "--quiet", &remote, "elsewhere"]);
+        run_git(&elsewhere, &["config", "user.name", "t"]);
+        run_git(&elsewhere, &["config", "user.email", "t@example.invalid"]);
+        run_git(&elsewhere, &["config", "commit.gpgsign", "false"]);
+        run_git(
+            &elsewhere,
+            &["config", "core.hooksPath", &hooks.display().to_string()],
+        );
+        fs::write(elsewhere.join("README.md"), "runs\n").expect("readme");
+        run_git(&elsewhere, &["add", "--", "README.md"]);
+        run_git(&elsewhere, &["commit", "--quiet", "-m", "readme"]);
+        run_git(&elsewhere, &["push", "--quiet", "origin", "HEAD"]);
+        let tracked = clone
+            .join("runs")
+            .join(run.file_name().expect("name"))
+            .join("transcript.jsonl");
+        fs::write(&tracked, "{\"half\": true}\n").expect("a change never committed");
+        fs::write(run.join("transcript.jsonl"), "{}\n{}\n").expect("transcript");
+        upload(&run, &repo, &clone).expect("upload over a changed tracked file");
+        assert!(clone.join("README.md").is_file());
+        assert_eq!(
+            fs::read_to_string(&tracked).ok().as_deref(),
+            Some("{}\n{}\n")
+        );
+
+        // A second push URL that is not the runs repo is refused: a push goes to every one.
         let other = root.join("other.git");
         fs::create_dir_all(&other).expect("other");
         run_git(&other, &["init", "--quiet", "--bare"]);
+        let other_url = other.display().to_string();
+        run_git(
+            &clone,
+            &["remote", "set-url", "--add", "--push", "origin", &other_url],
+        );
+        run_git(
+            &clone,
+            &["remote", "set-url", "--add", "--push", "origin", &remote],
+        );
+        let two = upload(&run, &repo, &clone).expect_err("two push URLs");
+        assert!(
+            two.contains("belongs to") && two.contains("other.git"),
+            "{two}"
+        );
+        run_git(&clone, &["config", "--unset-all", "remote.origin.pushurl"]);
         let wrong = upload(&run, &other.display().to_string(), &clone).expect_err("wrong clone");
         assert!(wrong.contains("belongs to"));
         let _ = fs::remove_dir_all(&root);
