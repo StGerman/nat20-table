@@ -296,9 +296,15 @@ pub async fn play(
     config.language = language;
     config.open = Some(open);
     if let Some(seat) = seat.clone() {
+        // One task forwards the previews in order, so a clear never overtakes the text before it.
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Option<String>>();
+        tokio::spawn(async move {
+            while let Some(text) = rx.recv().await {
+                seat.preview(text).await;
+            }
+        });
         config.preview = Some(Arc::new(move |text| {
-            let seat = seat.clone();
-            tokio::spawn(async move { seat.preview(text).await });
+            let _ = tx.send(text);
         }));
     }
     let dm: Arc<dyn DmAgent> = Arc::new(ModelDm::new(config, &cast.pack, &cast.prompts)?);
