@@ -166,6 +166,8 @@ jobs:
             if [ "$again" != "$last" ]; then
               read -r at id type login app <<<"$again"
               echo "'$LABEL' was added again at $at while this run worked; judging that one."
+              has_label=$(gh api "repos/$REPO/issues/$PR/labels?per_page=100" \
+                --jq "any(.[]; .name == \"$LABEL\")")
             fi
             if [[ ! "$at" > "$fresh_after" ]]; then
               gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null 2>&1 || true
