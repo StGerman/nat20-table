@@ -29,4 +29,4 @@ yaml-rust2 = { version = "0.13.2", default-features = false }
 [dev-dependencies]
 rqrr = { version = "0.11.0", default-features = false }
 reqwest = { workspace = true }
-tokio-tungstenite = "0.29"
+tokio-tungstenite = "0.30"
