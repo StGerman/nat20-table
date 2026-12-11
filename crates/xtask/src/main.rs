@@ -23,6 +23,7 @@
 mod choices;
 mod guards;
 mod names;
+mod oracle;
 mod pack;
 mod prompts;
 mod responses;
@@ -72,6 +73,7 @@ fn main() {
         ["prompts", rest @ ..] => prompts::run(rest),
         ["trace", rest @ ..] => trace::run(rest),
         ["responses", rest @ ..] => responses::run(rest),
+        ["responses-oracle", rest @ ..] => oracle::run(rest),
         ["words"] => words::run(),
         ["seat-lines"] => seat_lines::run(),
         ["rules"] => rules::run(),
@@ -81,7 +83,7 @@ fn main() {
         ["guards"] => guards::run(&root()),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send | responses replay <case.json> <responses.jsonl> | words | seat-lines | rules | views | seat-data | choices | guards"
+                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send | responses replay <case.json> <responses.jsonl> | responses-oracle <responses.jsonl[.gz]> | words | seat-lines | rules | views | seat-data | choices | guards"
             );
             std::process::exit(2);
         }

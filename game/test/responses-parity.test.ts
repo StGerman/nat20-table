@@ -154,6 +154,17 @@ test("the Rust session posts the TS session's bodies and comes out with its turn
   assert.deepEqual(rust.results, results);
   assert.deepEqual(rust.usage.map(untimed), records.map(untimed));
   assert.deepEqual(rust.heard, heard.map((h) => ({ tool: (h as { tool: string }).tool, args: (h as { args: unknown }).args })));
+
+  // The oracle reads the same recording with no case at all: it splits it into chains, reads the
+  // turns, stops and refusals from the recording's shape, and must find every body again.
+  const oracleArgs = ["responses-oracle", file];
+  const oracle = binary
+    ? spawnSync(binary, oracleArgs, { cwd: REPO, encoding: "utf8" })
+    : spawnSync("cargo", ["run", "--quiet", "--locked", "-p", "xtask", "--", ...oracleArgs], { cwd: REPO, encoding: "utf8" });
+  assert.equal(oracle.status, 0, `xtask responses-oracle failed: ${oracle.stdout}${oracle.stderr}`);
+  const read = JSON.parse(oracle.stdout) as { report: Record<string, unknown>; chains: Array<{ turns: number; calls: number }> };
+  assert.deepEqual(read.report, { answered: 13, cut: 0, unrecorded: 0, unused: 0 });
+  assert.deepEqual(read.chains.map((c) => [c.calls, c.turns]), [[13, TURNS.length]]);
 });
 
 /** A deep copy with keys sorted by code point, to hold the sent body against. */
