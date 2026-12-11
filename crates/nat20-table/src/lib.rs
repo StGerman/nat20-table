@@ -17,6 +17,8 @@
 //! - [`tracing`]: each agent turn as a Langfuse trace over OTLP; [`usage`]: each turn's record in
 //!   `usage.jsonl` and its API-equivalent price (CON-51).
 //! - [`words`]: the seat's own words in the run's language (CON-53).
+//! - [`seat_lines`]: an engine event as the seat reads it, in the run's language, and how the
+//!   seat names creatures, places and things (CON-53).
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
 //! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
@@ -34,6 +36,7 @@ pub mod qr;
 pub mod relay;
 pub mod replay;
 pub mod seat;
+pub mod seat_lines;
 pub mod server;
 pub mod token;
 pub mod tracing;
