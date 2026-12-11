@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 axum = { workspace = true }
+# Reads a recorded run's `responses.jsonl.gz` (CON-50); the pure-Rust backend only.
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 form_urlencoded = "1.2.3"
 futures-util = { workspace = true }
 getrandom = { workspace = true }
@@ -36,3 +38,4 @@ yaml-rust2 = { version = "0.13.2", default-features = false }
 [dev-dependencies]
 rqrr = { version = "0.11.0", default-features = false }
 tokio-tungstenite = "0.30"
+tokio = { workspace = true, features = ["test-util"] }

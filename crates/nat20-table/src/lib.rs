@@ -57,6 +57,7 @@ pub mod qr;
 pub mod reactions;
 pub mod relay;
 pub mod replay;
+pub mod responses;
 pub mod seat;
 pub mod seat_data;
 pub mod seat_lines;

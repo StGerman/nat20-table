@@ -159,7 +159,7 @@ fn quoted(text: &str) -> String {
 }
 
 /// `JSON.stringify(new Date(ms))`: ISO 8601 in UTC with milliseconds, quoted.
-fn iso(ms: i64) -> String {
+pub(crate) fn iso(ms: i64) -> String {
     let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
     // Howard Hinnant's days-to-civil.
     let z = days + 719_468;
