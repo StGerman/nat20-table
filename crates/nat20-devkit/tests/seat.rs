@@ -1,6 +1,7 @@
-//! `nat20-dev seat` at a replay table of a running server: it prints the table's `hello` and the
-//! replayed events raw; a line that is no move stays in the terminal; the seat leaves when the
-//! input ends.
+//! `nat20-dev seat` at a replay table of a running server: the seat's address comes from the
+//! admin answer (a seated table refused without `take`, a wrong token named as such); it prints
+//! the table's `hello` and the replayed events raw; a line that is no move stays in the terminal;
+//! the seat leaves when the input ends.
 
 use std::{
     path::Path,
@@ -8,16 +9,27 @@ use std::{
     time::Duration,
 };
 
+use nat20_seat_contract::ServerFile;
 use nat20_table::{art::ArtRoots, server};
 use serde_json::Value;
 use tokio::io::{AsyncWriteExt, BufReader};
 
 const ADMIN: &str = "0123456789abcdef0123456789abcdef";
 
+/// Removes the test's folder whether the test passes or not.
+struct Folder(std::path::PathBuf);
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 #[tokio::test]
 async fn the_terminal_seat_prints_the_table_raw() {
     let root = std::env::temp_dir().join(format!("nat20-devkit-seat-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
+    let _folder = Folder(root.clone());
     let running = server::start(server::ServerConfig {
         bind: [127, 0, 0, 1].into(),
         port: 0,
@@ -33,7 +45,7 @@ async fn the_terminal_seat_prints_the_table_raw() {
     let port = running.addr.port();
     let tape = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../game/test/goldens/place-pictures-ru.tape.jsonl");
-    let opened: Value = nat20_table::http::builder()
+    let _opened: Value = nat20_table::http::builder()
         .no_proxy()
         .build()
         .unwrap()
@@ -46,17 +58,23 @@ async fn the_terminal_seat_prints_the_table_raw() {
         .json()
         .await
         .unwrap();
-    let token = opened["link"]
-        .as_str()
-        .unwrap()
-        .split("token=")
-        .nth(1)
-        .unwrap()
-        .split('&')
-        .next()
-        .unwrap()
-        .to_owned();
-    let url = format!("ws://127.0.0.1:{port}/table/t1/seat?token={token}");
+    let file = |token: &str| ServerFile {
+        port,
+        token: token.into(),
+        pid: 0,
+    };
+    let wrong = nat20_devkit::seat::seat_url_at(&file("not-the-token"), "t1", false)
+        .await
+        .expect_err("a wrong admin token");
+    assert!(wrong.contains("admin token"), "{wrong}");
+    let missing = nat20_devkit::seat::seat_url_at(&file(ADMIN), "t9", false)
+        .await
+        .expect_err("no table t9");
+    assert!(missing.starts_with("table t9: "), "{missing}");
+    let url = nat20_devkit::seat::seat_url_at(&file(ADMIN), "t1", false)
+        .await
+        .expect("the seat's address");
+    assert!(url.starts_with(&format!("ws://127.0.0.1:{port}/table/t1/seat?token=")));
 
     let (mut typed, input) = tokio::io::duplex(1024);
     let printed = Arc::new(Mutex::new(Vec::<String>::new()));
@@ -88,11 +106,22 @@ async fn the_terminal_seat_prints_the_table_raw() {
     .await
     .expect("the terminal was told");
 
+    // While the terminal sits, the table is seated: a second seat is refused unless it takes it.
+    let taken = nat20_devkit::seat::seat_url_at(&file(ADMIN), "t1", false)
+        .await
+        .expect_err("a seated table");
+    assert!(taken.contains("--take"), "{taken}");
+    assert!(
+        nat20_devkit::seat::seat_url_at(&file(ADMIN), "t1", true)
+            .await
+            .is_ok()
+    );
+
     drop(typed);
     tokio::time::timeout(Duration::from_secs(5), seat)
         .await
         .expect("the seat leaves when the input ends")
         .unwrap()
         .unwrap();
-    let _ = std::fs::remove_dir_all(&root);
+    running.stop.cancel();
 }
