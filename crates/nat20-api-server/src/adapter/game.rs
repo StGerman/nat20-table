@@ -1123,6 +1123,8 @@ impl Game {
                     .get::<uom::si::length::meter>();
                 CreatureFull {
                     handle: Handle(c.handle.clone()),
+                    // UPSTREAM(CON-57): upstream 90ab64f drops the name from EntityIdentifier;
+                    // read it from EngineState::entity_name.
                     name: EntityIdentifier::from_world(&engine.world, c.entity)
                         .name()
                         .as_str()
