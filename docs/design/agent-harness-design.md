@@ -12,7 +12,7 @@
 |---|---|---|
 | H1 | Run one agent's turn: send the history, run the tools it asks for, call again until it stops | `responses/session.rs` (765 lines) |
 | H2 | The Narrator and 2 to 3 AI players, each its own history, one turn at a time per agent | `SessionHandle`, one task per agent |
-| H3 | Settle a turn early: a call to a settling tool ends it (`settle_on`, `stop_on`) | session |
+| H3 | Settle a turn early: a settling tool's success answers the caller while the run drains on (`settle_on`, so a later `remember` is still kept); a stopping tool ends further model calls once that response's calls ran (`stop_on`) | session |
 | H4 | Cut a turn: the table stops it, unrun calls get the `NOT_RUN` answer, history stays valid | session |
 | H5 | Hold the turn clock while the phone that carries the call is away | `Transport::held` |
 | H6 | Side agents: one-shot model calls beside the turns: suggestions (F29), the person card in the hero's words (F30), a streamed narration preview (F31), background reactions in fights (F35) | not ported; TS only |
@@ -88,7 +88,7 @@ RelayTransport ── body sorted ──► phone ──► ChatGPT       (direc
 
 ### 3.1 The session task (ours, about 250 lines)
 One tokio task per agent, as now (0122). It holds the agent's `AgentRun`, steps it, and owns the rules the crate does not know:
-- **Settle and stop (H3):** after `CallTools`, if an answered call settles the turn, the task stops stepping and closes the run.
+- **Settle and stop (H3):** two different things, as today. When an answered call settles the turn (`settle_on`), the task answers the caller at once and keeps stepping the run in the background, so a later `remember` still lands (`road` and `pick` settle on `narrate` and do not stop). Only when the call is also in `stop_on` does the task stop stepping, after the rest of that response's calls ran, and close the run.
 - **Cut (H4):** on cancel, every pending call gets the `NOT_RUN` text through `answer_all`, so the history stays a valid Responses history.
 - **Hold (H5):** while `Transport::held` is true, the turn clock stops; the model call stays open.
 - **Retries:** transport errors retry with backoff below the run; a refused sign-in surfaces as today's `sign_in_fix`.
