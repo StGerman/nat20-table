@@ -59,7 +59,8 @@ pub struct Digest {
     pub creatures: Vec<Value>,
     /// Creatures that fled the fight and left the scene, this run.
     pub fled: Vec<String>,
-    /// The running fight's participants, from its `combat_started`, or the last fight's while it
+    /// The running fight's participants: its `combat_started` list in initiative order, then any
+    /// creature placed while it runs (`spawned`, `creature_placed`); or the last fight's while it
     /// has just ended; empty out of a fight (AGT-106). A creature that strikes or is struck in
     /// the line but is not among them is not in the fight.
     pub fight: Vec<String>,
@@ -214,7 +215,7 @@ struct Replay {
     read_to: u64,
     surrendered: BTreeSet<String>,
     fled: BTreeSet<String>,
-    /// The last fight's participants, until a scene loads (AGT-106).
+    /// The last fight's participants with its joiners, until a scene loads (AGT-106).
     fight: Fight,
 }
 
@@ -517,8 +518,8 @@ mod tests {
     use super::{Fight, next_to};
     use serde_json::{Value, json};
 
-    /// Creatures placed while a fight runs join its list (they roll initiative); placed before
-    /// it or after it ended they don't; a new fight starts the list again (AGT-106).
+    /// Creatures placed while a fight runs join its list (they roll initiative); placed before it
+    /// or after it ended they don't; a scene load empties it (AGT-106).
     #[test]
     fn creatures_placed_mid_fight_join_the_fight() {
         let mut fight = Fight::default();
@@ -527,6 +528,7 @@ mod tests {
             &mut fight,
             json!({"kind": "spawned", "spawn_id": "early", "handles": ["rat_1"]}),
         );
+        assert!(fight.participants.is_empty(), "no fight yet");
         follow(
             &mut fight,
             json!({"kind": "combat_started", "participants": ["bren", "goblin_1"]}),
