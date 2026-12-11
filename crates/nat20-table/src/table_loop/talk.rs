@@ -29,6 +29,11 @@ impl TableLoop {
             Some(human) => self.explore_round_body(&human).await?,
             None => self.ai_round().await?,
         }
+        self.st(|st| {
+            if st.journey_end == Some(super::JourneyEnd::LastTurn) {
+                st.journey_end = Some(super::JourneyEnd::Closing);
+            }
+        });
         // Out of combat the engine logs no turn bookkeeping, so a round that left the log as it
         // was changed nothing (M7 design §3.1).
         let same = self.log_head() == head;

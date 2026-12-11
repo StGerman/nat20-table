@@ -18,11 +18,11 @@ use nat20_table::guards;
 use nat20_table::pack::adventure::Adventure;
 use nat20_table::pack::read::read_skeleton;
 use nat20_table::scripted::{
-    ChainDm, ScriptedPlayer, ScriptedPlayerPolicy, ScriptedSeat, SeatPolicy, TrailDm, WalkOnDm,
-    YardDm, chain_scenes,
+    CardWordsDm, ChainDm, ProposingDm, RoadDm, RoutDm, ScriptedPlayer, ScriptedPlayerPolicy,
+    ScriptedSeat, SeatPolicy, SilentDm, TrailDm, WalkOnDm, YardDm, chain_scenes,
 };
-use nat20_table::state::{GameState, TableOptions, write_out};
-use nat20_table::table_loop::{LoopOptions, TableLoop};
+use nat20_table::state::{GameState, RoadStep, TableOptions, write_out};
+use nat20_table::table_loop::{CampaignLoop, LoopOptions, TableLoop};
 use nat20_table::tools::{DmTools, PlayerTools};
 use nat20_table::transcript::DmWake;
 use serde::Deserialize;
@@ -52,6 +52,18 @@ struct Setup {
     situation: bool,
     #[serde(default = "max_steps")]
     max_steps: u64,
+    /// The living world's campaign (AGT-80), as TS `LoopOptions.campaign` takes it.
+    campaign: Option<CampaignSetup>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CampaignSetup {
+    party: Vec<String>,
+    day_limit: Option<i64>,
+    #[serde(default)]
+    keeps_party: bool,
+    start_day: Option<i64>,
 }
 
 fn bren() -> String {
@@ -75,6 +87,9 @@ struct SeatSetup {
     answers: Vec<PlayerIntent>,
     #[serde(default)]
     policy: SeatPolicy,
+    /// Lines typed at road cards, one a prompt, before the policy answers them.
+    #[serde(default)]
+    card_lines: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -95,6 +110,26 @@ enum DmSetup {
         #[serde(default)]
         fights: HashMap<String, String>,
         party: Vec<String>,
+    },
+    /// TS `roadDm()`.
+    Road,
+    /// The road DM that proposes `steps` at each table turn, round and round.
+    Propose {
+        steps: Vec<RoadStep>,
+    },
+    /// The road DM that makes a player's words on a card an own move (TS `benchDm`).
+    CardWords {
+        dc: i64,
+        #[serde(default)]
+        falls: bool,
+    },
+    /// TS `new ScriptedDm({})`: does nothing at any wake.
+    Silent,
+    /// The level-up table test's DM: the fight's bosses flee at once, and `leaves_open` leaves
+    /// a level-up open.
+    Rout {
+        encounter: String,
+        leaves_open: Option<String>,
     },
 }
 
@@ -161,12 +196,15 @@ async fn play(setup: Setup, run_dir: &Path, root: &Path) -> String {
     }
     let (game, emits) = GameState::new(options);
     let seat: Option<Arc<dyn Seat>> = (!setup.no_human).then(|| {
-        Arc::new(ScriptedSeat::new(
-            &setup.human,
-            setup.seat.answers,
-            setup.seat.policy,
-            &handles,
-        )) as Arc<dyn Seat>
+        Arc::new(
+            ScriptedSeat::new(
+                &setup.human,
+                setup.seat.answers,
+                setup.seat.policy,
+                &handles,
+            )
+            .with_card_lines(setup.seat.card_lines),
+        ) as Arc<dyn Seat>
     });
     let writer = tokio::spawn(write_out(
         emits,
@@ -211,12 +249,54 @@ async fn play(setup: Setup, run_dir: &Path, root: &Path) -> String {
             agent: WalkOnDm::new(order, fights, party),
             heard: heard.clone(),
         }),
+        DmSetup::Road => Arc::new(Told {
+            seat: "dm".into(),
+            agent: RoadDm,
+            heard: heard.clone(),
+        }),
+        DmSetup::Rout {
+            encounter,
+            leaves_open,
+        } => Arc::new(Told {
+            seat: "dm".into(),
+            agent: RoutDm {
+                game: game.clone(),
+                encounter,
+                leaves_open,
+            },
+            heard: heard.clone(),
+        }),
+        DmSetup::CardWords { dc, falls } => Arc::new(Told {
+            seat: "dm".into(),
+            agent: CardWordsDm { dc, falls },
+            heard: heard.clone(),
+        }),
+        DmSetup::Propose { steps } => Arc::new(Told {
+            seat: "dm".into(),
+            agent: ProposingDm {
+                steps,
+                turns: std::sync::atomic::AtomicUsize::new(0),
+            },
+            heard: heard.clone(),
+        }),
+        DmSetup::Silent => Arc::new(Told {
+            seat: "dm".into(),
+            agent: SilentDm,
+            heard: heard.clone(),
+        }),
     };
     let mut options = LoopOptions::new(game, dm, players, seat);
     options.situation = setup.situation;
     options.names = names;
     options.max_steps = setup.max_steps;
     options.run_dir = Some(run_dir.to_path_buf());
+    options.campaign = setup.campaign.map(|c| CampaignLoop {
+        party: c.party.into_iter().map(Handle).collect(),
+        day_limit: c.day_limit,
+        on_night: None,
+        keeps_party: c.keeps_party,
+        start_day: c.start_day,
+    });
     let table = TableLoop::new(options);
     let report = table.run(&setup.scene, setup.party.as_deref()).await;
     // The run is over and its tasks are gone: the writer ends once the table lets go of the

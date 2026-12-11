@@ -251,7 +251,13 @@ impl TableLoop {
             }
             ChoiceAct::LevelUp {} => {
                 let v = json!({"cmd": "level_up", "actor": h});
-                send(game, h, v, |_| "the new level starts".into(), None, None).await?
+                let outcome =
+                    send(game, h, v, |_| "the new level starts".into(), None, None).await?;
+                if outcome.ok {
+                    let choice = super::road::choice_of(&outcome);
+                    self.st(|st| st.level_choice = choice);
+                }
+                outcome
             }
             ChoiceAct::AcceptSurrender { handles } => {
                 let names: Vec<&str> = handles.iter().map(|h| h.0.as_str()).collect();
@@ -696,7 +702,10 @@ impl TableLoop {
                 self.info(w.map(), &text);
             }
             SeatCommand::Options => {
-                if self.is_turn_of(&human) {
+                // On a road card the card's choices are the human's options (run 2026-11-13).
+                if let Some(list) = self.st(|st| st.card_list.clone()) {
+                    self.show(list);
+                } else if self.is_turn_of(&human) {
                     self.st(|st| {
                         st.shown = st.top.clone();
                         st.on_top = true;
@@ -811,7 +820,7 @@ impl TableLoop {
     }
 
     /// The human's own sheet (owner view).
-    async fn human_sheet(&self) -> Result<Option<Sheet>, WakeError> {
+    pub(super) async fn human_sheet(&self) -> Result<Option<Sheet>, WakeError> {
         let human = self.human()?;
         let r = self
             .request(&human.0, json!({"cmd": "get_sheet", "actor": human}))
@@ -828,7 +837,7 @@ impl TableLoop {
         let listed = self
             .observed(&human.0, json!({"cmd": "legal_actions", "actor": human}))
             .await?;
-        let state = if combat || self.situation {
+        let state = if combat || self.situation || self.campaign.is_some() {
             self.human_state().await?
         } else {
             None

@@ -8,12 +8,14 @@
 //! held across an await, the table's behind [`GameState`]'s, and the AI players' reactions in a
 //! fight run as tasks of their own.
 //!
-//! Not ported yet (CON-54 PR 3): the living world's road, cards, nights and level-ups; a run that
-//! reaches one stops with a crash that names it.
+//! The living world's road, cards, nights, pay and level-ups are in `road`.
 
 mod fight;
 mod human;
+mod road;
 mod talk;
+
+pub use road::{OWN_MOVE_INVITE, SuggestedCards, cut_at_word, read_suggested, road_card_ahead};
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -95,6 +97,26 @@ pub struct LoopOptions {
     pub stall_rounds: u32,
     /// The run's folder: `session-log.jsonl` is written there at the end.
     pub run_dir: Option<PathBuf>,
+    /// The living world's campaign (AGT-80), when the run plays one.
+    pub campaign: Option<CampaignLoop>,
+}
+
+/// What runs after each night (TS `onNight`): a save, a progress line.
+pub type OnNight = Arc<dyn Fn() -> futures_util::future::BoxFuture<'static, ()> + Send + Sync>;
+
+/// A living world's campaign (TS `CampaignLoop`, AGT-80).
+#[derive(Clone)]
+pub struct CampaignLoop {
+    /// The party that joins the caravan.
+    pub party: Vec<Handle>,
+    /// The pack's last day on its own clock: the run ends once it is over.
+    pub day_limit: Option<i64>,
+    /// What runs after each night.
+    pub on_night: Option<OnNight>,
+    /// The party is kept for the next contract: the end card says so.
+    pub keeps_party: bool,
+    /// The pack's first day on its own clock, when the world's clock can't be read.
+    pub start_day: Option<i64>,
 }
 
 impl LoopOptions {
@@ -122,6 +144,7 @@ impl LoopOptions {
             bark_timeout: BARK_TIMEOUT,
             stall_rounds: 0,
             run_dir: None,
+            campaign: None,
         }
     }
 }
@@ -244,8 +267,68 @@ pub struct RunReport {
     /// Which stop ended the run early.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopKind>,
+    /// The DM's suggested cards at a living world's end (AGT-91).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggested_cards: Option<SuggestedCards>,
+    /// The contract's days on the world clock.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub campaign_days: Option<CampaignDays>,
     /// Each scene played.
     pub scene_times: Vec<SceneTime>,
+}
+
+/// The contract's first and last day on the world clock.
+#[derive(Debug, Clone, Serialize)]
+pub struct CampaignDays {
+    /// The first.
+    pub start: i64,
+    /// The last, when the run has a day limit.
+    pub last: Option<i64>,
+}
+
+/// How far the journey's end has come (B7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JourneyEnd {
+    /// The human has one last turn at the destination.
+    LastTurn,
+    /// That turn is over: the journey closes once nothing holds the table.
+    Closing,
+}
+
+/// A loaded scene held until the road card met on the way is settled (AGT-100).
+#[derive(Debug, Clone)]
+struct OpenLater {
+    scene_id: String,
+    pay_next: bool,
+    passed: Vec<String>,
+    first: bool,
+}
+
+/// The own move proposed on the card on the table (decision 0079).
+#[derive(Debug, Clone)]
+struct OwnMove {
+    card: Option<String>,
+    actor: Handle,
+    words: Option<String>,
+    skill: Option<String>,
+    success: Option<String>,
+}
+
+/// The own moves that fell on one card.
+#[derive(Debug, Clone)]
+struct Falls {
+    card: String,
+    moves: Vec<Fall>,
+}
+
+/// One own move that fell.
+#[derive(Debug, Clone)]
+struct Fall {
+    actor: String,
+    words: Option<String>,
+    skill: Option<String>,
+    success: Option<String>,
+    rolled: bool,
 }
 
 /// What a wake of an AI player came back with.
@@ -295,6 +378,21 @@ struct LoopState {
     scene_times: Vec<SceneTime>,
     fight_names_seen: Vec<String>,
     waiting_on: Vec<String>,
+    card_list: Option<TableEvent>,
+    journey_end: Option<JourneyEnd>,
+    settled_later: Option<Event>,
+    arrival_opened: bool,
+    open_later: Option<OpenLater>,
+    framed: Option<String>,
+    first_day: Option<i64>,
+    last_day: Option<i64>,
+    start_xp: Option<i64>,
+    own_move: Option<OwnMove>,
+    falls: Option<Falls>,
+    fell_settled: Option<String>,
+    fell_line: Option<(String, bool)>,
+    card_asked: HashMap<String, u64>,
+    level_choice: Option<nat20_api_contract::LevelUpChoice>,
 }
 
 /// The unavailable options and uses left of the human's last listing (AGT-140).
@@ -327,6 +425,7 @@ pub struct TableLoop {
     bark_timeout: Duration,
     stall_rounds: u32,
     run_dir: Option<PathBuf>,
+    campaign: Option<CampaignLoop>,
     book: Arc<Mutex<Book>>,
     st: Mutex<LoopState>,
     barks: Mutex<HashMap<Handle, Bark>>,
@@ -546,6 +645,7 @@ impl TableLoop {
             bark_timeout: options.bark_timeout,
             stall_rounds: options.stall_rounds,
             run_dir: options.run_dir,
+            campaign: options.campaign,
             book,
             st: Mutex::new(LoopState {
                 on_top: true,
@@ -694,6 +794,7 @@ impl TableLoop {
                     loaded.text
                 )));
             }
+            self.start_campaign().await?;
             while !self.ended() {
                 steps += 1;
                 if steps > self.max_steps {
@@ -723,6 +824,13 @@ impl TableLoop {
         let ended = self
             .table(|s| s.ended.clone())
             .unwrap_or_else(|| "ended".into());
+        // A living world that ended in play: the DM suggests up to two cards for later (AGT-91).
+        let suggested_cards =
+            if self.campaign.is_some() && self.table(|s| s.stop.is_none()) && failure.is_none() {
+                self.suggest_cards().await
+            } else {
+                None
+            };
         // A stopped engine leaves the run's record short; the run says why it stopped.
         let _ = self.game.flush().await;
         self.system(&format!("run ended: {ended}"));
@@ -776,6 +884,11 @@ impl TableLoop {
                     lines: fight_lines,
                 },
                 stop,
+                suggested_cards,
+                campaign_days: st.first_day.map(|start| CampaignDays {
+                    start,
+                    last: st.last_day,
+                }),
                 scene_times,
             }
         }))
@@ -813,9 +926,17 @@ impl TableLoop {
             if events.is_empty() {
                 break;
             }
+            // A scene another one replaced before the table saw it is never opened (API-45).
             let last_scene = events
                 .iter()
                 .rposition(|e| matches!(e.kind, EventKind::SceneLoaded { .. }));
+            // The escort settles in the batch that loads the destination's scene (AGT-86): the
+            // opening leaves the pay to the pay's own wake.
+            let settles = last_scene.is_some_and(|at| {
+                events[at + 1..]
+                    .iter()
+                    .any(|e| matches!(e.kind, EventKind::EscortSettled { .. }))
+            });
             for (i, event) in events.iter().enumerate() {
                 if self.ended() {
                     return Ok(());
@@ -827,13 +948,60 @@ impl TableLoop {
                     if Some(i) < last_scene {
                         self.system(&format!("scene {scene_id} left before it opened"));
                     } else {
-                        self.scene_loaded(scene_id).await?;
+                        // A road card settled later in this batch was still being played when
+                        // the scene loaded (AGT-100).
+                        let card_in_batch = events[i + 1..]
+                            .iter()
+                            .any(|e| matches!(e.kind, EventKind::CardResolved { .. }));
+                        let pay_next =
+                            settles || (self.campaign.is_some() && self.pay_waits().await?);
+                        self.scene_loaded(scene_id, pay_next, card_in_batch).await?;
                     }
+                }
+                if self.campaign.is_some() {
+                    self.road_event(event).await?;
                 }
             }
         }
         if self.ended() {
             return Ok(());
+        }
+        // A held scene (AGT-100): its road card is played first; once none waits for the party's
+        // word, the scene opens, before the place's own arrival card (ENG-35).
+        if self.st(|st| st.open_later.is_some()) && !self.in_combat() {
+            if road_card_ahead(self.dm_world().await?.as_ref()) && self.card_round().await? {
+                return Ok(());
+            }
+            return self.open_held().await;
+        }
+        // A road card waits for the party's word out of a fight (AGT-80): it is asked first.
+        if self.campaign.is_some() && !self.in_combat() && self.card_round().await? {
+            return Ok(());
+        }
+        // The destination's arrival card is settled and its fight is over: the pay comes now
+        // (ENG-35). An arrival draw still offered holds the pay too.
+        if self.st(|st| st.settled_later.is_some())
+            && !self.in_combat()
+            && !road::card_waits(self.dm_world().await?.as_ref())
+        {
+            if let Some(settled) = self.st(|st| st.settled_later.take()) {
+                self.road_event(&settled).await?;
+            }
+            return Ok(());
+        }
+        // The human's last turn at the journey's end is over, and no fight or level-up holds the
+        // table (B7): a level-up picked on the last turn is answered first, then the journey closes.
+        if self.st(|st| st.journey_end == Some(JourneyEnd::Closing))
+            && !self.in_combat()
+            && !matches!(self.awaiting(), Awaiting::LevelUp { .. })
+        {
+            let destination = self
+                .dm_world()
+                .await?
+                .and_then(|w| w.escort)
+                .map(|e| e.contract.destination)
+                .unwrap_or_default();
+            return self.close_journey(&destination).await;
         }
         self.show_situation(None, None).await?;
         let awaiting = self.awaiting();
@@ -870,15 +1038,29 @@ impl TableLoop {
             }
             Awaiting::NoSession => Err(WakeError::Failed("the engine has no session".into())),
             Awaiting::Idle | Awaiting::CombatOver { .. } => self.explore_round().await,
-            Awaiting::LevelUp { .. } => Err(WakeError::Failed(
-                "a level-up is open: the Rust table plays it from CON-54 PR 3".into(),
-            )),
+            // A level-up is open (AGT-80): the human picks; an AI player that left it open takes
+            // the recommended.
+            Awaiting::LevelUp { actor, prompt_id } => {
+                if Some(&actor) == human.as_ref() {
+                    self.human_level_up(&prompt_id.0).await
+                } else {
+                    self.recommended_level_up(&actor, &prompt_id.0).await
+                }
+            }
         }
     }
 
     // --- Scenes ---------------------------------------------------------------------------------
 
-    async fn scene_loaded(self: &Arc<Self>, scene_id: &str) -> Result<(), WakeError> {
+    /// `pay_next`: the escort is paid after this opening, in its own wake (AGT-86).
+    /// `card_in_batch`: a road card settles in the batch after this load, so the opening waits
+    /// for its outcome (AGT-100).
+    async fn scene_loaded(
+        self: &Arc<Self>,
+        scene_id: &str,
+        pay_next: bool,
+        card_in_batch: bool,
+    ) -> Result<(), WakeError> {
         // A scene the run passes over never loads (`DmTools::load_scene` loads the next instead).
         if self.scene_choices.contains_key(scene_id) {
             self.end(&format!("the run stops before {scene_id}"), None);
@@ -925,17 +1107,46 @@ impl TableLoop {
         if self.ended() {
             return Ok(());
         }
-        let passed = self.book(|b| std::mem::take(&mut b.passed_since));
-        self.open_scene(scene_id, &passed, first).await
+        // A scene still waiting to open is left: another loaded before its road card was
+        // settled, and what the way to it passed over is told at the next opening.
+        let held = self.st(|st| st.open_later.take());
+        if let Some(held) = &held {
+            self.system(&format!("scene {} left before it opened", held.scene_id));
+        }
+        let mut passed = held.map(|h| h.passed).unwrap_or_default();
+        passed.extend(self.book(|b| std::mem::take(&mut b.passed_since)));
+        // A road card's fight still running holds it too: the arrival is told once it is over.
+        if self.campaign.is_some()
+            && (card_in_batch
+                || self.in_combat()
+                || road_card_ahead(self.dm_world().await?.as_ref()))
+        {
+            self.st(|st| {
+                st.open_later = Some(OpenLater {
+                    scene_id: scene_id.into(),
+                    pay_next,
+                    passed,
+                    first,
+                });
+            });
+            self.system(&format!(
+                "scene {scene_id} opens after the road card met on the way"
+            ));
+            return Ok(());
+        }
+        self.open_scene(scene_id, pay_next, &passed, first).await
     }
 
     /// The DM opens a loaded scene; `passed`: the scenes the run passed over on the way.
     async fn open_scene(
         self: &Arc<Self>,
         scene_id: &str,
+        pay_next: bool,
         passed: &[String],
         first: bool,
     ) -> Result<(), WakeError> {
+        // A pay that came in while the scene was held is told on its own too (ENG-35, AGT-86).
+        let pay_later = pay_next || self.st(|st| st.settled_later.is_some());
         // The opening continues from the DM's last words on the way here (M10 P1).
         let last = if first {
             None
@@ -951,7 +1162,11 @@ impl TableLoop {
             lines.push(format!("This run passes over {}: the party went through on the way here, and nothing in it happened at the table. Bridge it in a sentence at most, without its checks or what they would find.", passed.join(", ")));
         }
         lines.push(format!("Scene {scene_id} is loaded. Open it for the table: what the characters see and hear as they arrive."));
+        if pay_later {
+            lines.push("The merchant pays the Blades next, and you narrate that on its own: open the arrival here without the pay, the purse or any coin.".into());
+        }
         self.wake_dm(DmWake::SceneOpen, None, &lines).await?;
+        self.st(|st| st.arrival_opened = pay_later);
         self.settle().await
     }
 
@@ -1106,10 +1321,9 @@ impl TableLoop {
         if offered {
             self.answer_surrender().await?;
         }
+        // A road step the DM proposed is answered at once (AGT-80, decision 0060 F4).
         if self.table(|s| s.road.is_some() && s.ended.is_none()) {
-            return Err(WakeError::Failed(
-                "the DM proposed a road step: the Rust table plays it from CON-54 PR 3".into(),
-            ));
+            self.answer_road().await?;
         }
         Ok(said)
     }
@@ -1156,7 +1370,10 @@ impl TableLoop {
             briefing.extend(told.iter().map(event_line));
         }
         briefing.extend(lines.iter().cloned());
-        let _ = HELD_OPENING;
+        // A scene held for a road card is not opened yet: the wakes before it say so (AGT-100).
+        if wake != DmWake::SceneOpen && self.st(|st| st.open_later.is_some()) {
+            briefing.push(HELD_OPENING.into());
+        }
         briefing.extend(facts);
         let briefing = briefing.join("\n");
         let on = words::Ui(self.language()).dm_thinking().to_string();

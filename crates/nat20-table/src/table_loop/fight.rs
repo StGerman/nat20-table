@@ -277,7 +277,13 @@ impl TableLoop {
         self.start_reactions().await?;
         let lines = [
             format!("The fight is over: {}", event.text),
-            "Narrate how it ends, then go on with the scene.".to_string(),
+            // A road card's fight on the way to a place whose opening waits (AGT-100): the
+            // opening tells the arrival.
+            if self.st(|st| st.open_later.is_some()) {
+                "Narrate how it ends.".to_string()
+            } else {
+                "Narrate how it ends, then go on with the scene.".to_string()
+            },
         ];
         self.wake_dm(DmWake::CombatOver, None, &lines).await?;
         self.table(|s| s.fight_open = false);
