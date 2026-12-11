@@ -148,8 +148,8 @@ fn places_of(pack: &Path, p: &read::PackText) -> Result<Places, String> {
         .collect();
     let scenes = places::scene_places(&p.adventure, &p.text_scenes);
     let problems = places::pack_place_problems(pack, world.as_deref(), &scenes, &people);
-    let en = pick::read_scene_pictures(pack, &p.adventure, false);
-    let ru = pick::read_scene_pictures(pack, &p.adventure, true);
+    let en = pick::read_scene_pictures(pack, &p.adventure, false)?;
+    let ru = pick::read_scene_pictures(pack, &p.adventure, true)?;
     let picks = en.values().flat_map(picks).collect();
     let plans = en
         .values()

@@ -210,14 +210,45 @@ fn write_js(value: &Json, indent: Option<usize>, depth: usize, out: &mut String)
     }
 }
 
-/// A number as JavaScript writes it: a whole number below 1e21 with no fraction part.
+/// A number as `JSON.stringify` writes it: an integer as it is, a float by [`js_float`].
 fn js_number(n: &serde_json::Number) -> String {
     match n.as_f64() {
-        // `-0` is written `0`, as JavaScript writes it.
-        Some(f) if n.is_f64() && f == 0.0 => "0".into(),
-        Some(f) if n.is_f64() && f.fract() == 0.0 && f.abs() < 1e21 => format!("{f:.0}"),
+        Some(f) if n.is_f64() => js_float(f),
         _ => n.to_string(),
     }
+}
+
+/// A float as JavaScript's `Number.prototype.toString` writes it: the shortest digits that read
+/// back (Rust's `{:e}` gives the same digits), in plain notation for exponents -7 to 20 and
+/// `1.5e-7`, `1e+21` beyond them; `-0` is `0`. The value is the one `serde_json` read, which
+/// for the plain decimals of scene and place files is the one `JSON.parse` reads.
+fn js_float(f: f64) -> String {
+    if f == 0.0 {
+        return "0".into();
+    }
+    let sign = if f < 0.0 { "-" } else { "" };
+    let sci = format!("{:e}", f.abs());
+    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    let k = digits.len() as i32;
+    // The decimal point stands after `n` digits.
+    let n = exp.parse::<i32>().unwrap_or(0) + 1;
+    let body = if k <= n && n <= 21 {
+        format!("{digits}{}", "0".repeat((n - k) as usize))
+    } else if 0 < n && n <= 21 {
+        format!("{}.{}", &digits[..n as usize], &digits[n as usize..])
+    } else if -6 < n && n <= 0 {
+        format!("0.{}{digits}", "0".repeat((-n) as usize))
+    } else {
+        let rest = if k > 1 {
+            format!(".{}", &digits[1..])
+        } else {
+            String::new()
+        };
+        let e = n - 1;
+        format!("{}{rest}e{}{e}", &digits[..1], if e < 0 { "" } else { "+" })
+    };
+    format!("{sign}{body}")
 }
 
 /// A scene file as the repository's files are written (Python's `json.dumps(indent=4)`, their
@@ -508,7 +539,8 @@ pub fn pack_place_problems(
 }
 
 /// Writes every scene file's anchors from its place, and each text scene's whole file; the files
-/// changed. A bad record or an unknown place writes nothing.
+/// changed. A bad record, an unknown place or a scene file that can't be built writes nothing:
+/// every file is built before the first is written.
 pub fn write_pack_places(
     dir: &Path,
     world: &Path,
@@ -526,7 +558,7 @@ pub fn write_pack_places(
     if !problems.is_empty() {
         return Err(problems.join("\n"));
     }
-    let mut changed = Vec::new();
+    let mut writes = Vec::new();
     for s in scenes {
         let Some(place) = s.place.as_ref().and_then(|p| places.get(p)) else {
             continue;
@@ -542,9 +574,12 @@ pub fn write_pack_places(
             }
             scene_json(&scene)
         };
-        if std::fs::read_to_string(&file).ok().as_deref() == Some(after.as_str()) {
-            continue;
+        if std::fs::read_to_string(&file).ok().as_deref() != Some(after.as_str()) {
+            writes.push((file, after));
         }
+    }
+    let mut changed = Vec::new();
+    for (file, after) in writes {
         std::fs::write(&file, after).map_err(|e| format!("{}: {e}", file.display()))?;
         changed.push(file);
     }
@@ -554,6 +589,26 @@ pub fn write_pack_places(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_float_is_written_as_javascript_writes_it() {
+        for (f, js) in [
+            (0.0, "0"),
+            (-0.0, "0"),
+            (5.0, "5"),
+            (-12.5, "-12.5"),
+            (0.1, "0.1"),
+            (0.000001, "0.000001"),
+            (1.5e-7, "1.5e-7"),
+            (1e-7, "1e-7"),
+            (123456789012345680000.0, "123456789012345680000"),
+            (1e21, "1e+21"),
+            (1.25e22, "1.25e+22"),
+            (0.30000000000000004, "0.30000000000000004"),
+        ] {
+            assert_eq!(js_float(f), js, "{f}");
+        }
+    }
 
     #[test]
     fn a_scene_file_is_written_as_json_stringify_and_the_python_feet_write_it() {

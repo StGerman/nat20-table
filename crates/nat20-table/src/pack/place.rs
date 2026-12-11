@@ -288,7 +288,9 @@ fn jpg(text: &str) -> bool {
 }
 
 impl PlaceRecord {
-    /// The rules the TS schema adds to the record's shape, each `path: message`.
+    /// The rules the TS schema adds to the record's shape, each `path: message`. Every rule is
+    /// checked even when an earlier one fails, as zod 4 runs an object's refinements after its
+    /// fields' failed checks (those failures go on, they don't abort).
     pub fn problems(&self) -> Vec<String> {
         let mut out = Vec::new();
         let mut check = |ok: bool, at: String, message: &str| {

@@ -153,14 +153,15 @@ pub fn pick_picture<'a>(scene: &'a ScenePictures, facts: &PickFacts) -> Option<&
 }
 
 /// Each scene's place pictures, by scene id in play order, in Russian or English: for every scene
-/// that names a place of the pack's world. None for a pack in no world.
+/// that names a place of the pack's world. None for a pack in no world; an error for a scene
+/// file that is there but not JSON, as the TS `JSON.parse` throws.
 pub fn read_scene_pictures(
     dir: &Path,
     adventure: &Adventure,
     russian: bool,
-) -> IndexMap<String, ScenePictures> {
+) -> Result<IndexMap<String, ScenePictures>, String> {
     let Some(world) = pack_world(dir, adventure) else {
-        return IndexMap::new();
+        return Ok(IndexMap::new());
     };
     let (places, _) = read_place_records(&world);
     let name = world
@@ -172,8 +173,9 @@ pub fn read_scene_pictures(
         .iter()
         .filter_map(|scene| {
             let place = places.get(scene.place.as_ref()?)?;
-            let shown = shown_of(place, &name, russian, people_of(dir, &scene.id));
-            Some((scene.id.clone(), shown))
+            let shown = people_of(dir, &scene.id)
+                .map(|people| (scene.id.clone(), shown_of(place, &name, russian, people)));
+            Some(shown)
         })
         .collect()
 }
@@ -217,11 +219,14 @@ fn shown_of(
     }
 }
 
-/// The scene file's creatures and spawned creatures that are people, handle to person id.
-fn people_of(dir: &Path, scene: &str) -> IndexMap<String, String> {
-    let Ok(file) = read_json::<Json>(&dir.join("scenes").join(format!("{scene}.json"))) else {
-        return IndexMap::new();
-    };
+/// The scene file's creatures and spawned creatures that are people, handle to person id; none
+/// when the scene has no file.
+fn people_of(dir: &Path, scene: &str) -> Result<IndexMap<String, String>, String> {
+    let path = dir.join("scenes").join(format!("{scene}.json"));
+    if !path.exists() {
+        return Ok(IndexMap::new());
+    }
+    let file: Json = read_json(&path)?;
     let list = |value: Option<&Json>| match value {
         Some(Json::Array(items)) => items.clone(),
         _ => vec![],
@@ -230,7 +235,7 @@ fn people_of(dir: &Path, scene: &str) -> IndexMap<String, String> {
         .iter()
         .flat_map(|s| list(s.get("creatures")))
         .collect::<Vec<_>>();
-    list(file.get("creatures"))
+    Ok(list(file.get("creatures"))
         .iter()
         .chain(&spawned)
         .filter_map(|c| {
@@ -238,5 +243,5 @@ fn people_of(dir: &Path, scene: &str) -> IndexMap<String, String> {
             let npc = c.get("npc")?.as_str()?;
             Some((handle.to_string(), npc.to_string()))
         })
-        .collect()
+        .collect())
 }

@@ -111,7 +111,8 @@ pub fn chapter_place(
     place_in: Option<&str>,
     at: Option<&WorldPosition>,
 ) -> Option<String> {
-    if let Some(inside) = place_in {
+    // TS `if (placeIn)`: an empty name counts as none.
+    if let Some(inside) = place_in.filter(|p| !p.is_empty()) {
         return book.places.contains_key(inside).then(|| inside.to_string());
     }
     match at? {
@@ -170,7 +171,8 @@ pub fn chapter_drawing(
 ) -> Option<ChapterDrawing> {
     let met = |kind: &String| {
         facts.met.iter().any(|name| {
-            name.split([' ', '\t', '\n', '_', '-'])
+            // JavaScript's `/[\s_-]+/`: any white space, `_` or `-`.
+            name.split(|c: char| c.is_whitespace() || c == '\u{feff}' || c == '_' || c == '-')
                 .filter(|w| !w.is_empty())
                 .any(|w| w == kind)
         })
