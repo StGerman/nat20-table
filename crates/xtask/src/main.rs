@@ -18,7 +18,8 @@
 //! ([`seat_lines`], for the parity test); `rules` runs the table's small rules ([`rules`], for the
 //! parity test), `views` writes the text views ([`views`], for the parity test), `seat-data`
 //! makes the seat's data ([`seat_data`]), `choices` the human's numbered decisions
-//! ([`choices`]) and `guards` runs the text guards ([`guards`]), each for its parity test.
+//! ([`choices`]), `guards` runs the text guards ([`guards`]) and `state` plays scripts on the
+//! table's state ([`table_state`]), each for its parity test.
 
 mod choices;
 mod guards;
@@ -31,6 +32,7 @@ mod rules;
 mod seat_data;
 mod seat_lines;
 mod swift;
+mod table_state;
 mod trace;
 mod views;
 mod words;
@@ -81,9 +83,10 @@ fn main() {
         ["seat-data"] => seat_data::run(&root()),
         ["choices"] => choices::run(),
         ["guards"] => guards::run(&root()),
+        ["state"] => table_state::run(),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send | responses replay <case.json> <responses.jsonl> | responses-oracle <responses.jsonl[.gz]> | words | seat-lines | rules | views | seat-data | choices | guards"
+                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send | responses replay <case.json> <responses.jsonl> | responses-oracle <responses.jsonl[.gz]> | words | seat-lines | rules | views | seat-data | choices | guards | state"
             );
             std::process::exit(2);
         }
