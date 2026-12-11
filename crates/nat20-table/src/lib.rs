@@ -12,6 +12,8 @@
 //!   `/admin/...`, and the registry.
 //! - [`art`]: which pictures a seat may fetch, and where each lies.
 //! - [`pack`]: scenario packs, their text scenes and their world (CON-52).
+//! - [`prompts`]: the tunable prompt text, from the files or a Langfuse label; [`langfuse`] reads
+//!   the keys, [`http`] makes the HTTPS client (CON-51).
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
 //! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
@@ -20,8 +22,11 @@
 
 pub mod art;
 pub mod home;
+pub mod http;
+pub mod langfuse;
 pub mod link;
 pub mod pack;
+pub mod prompts;
 pub mod qr;
 pub mod relay;
 pub mod replay;

@@ -14,7 +14,7 @@ const ADMIN: &str = "0123456789abcdef0123456789abcdef";
 const PICTURE: &str = "places/wend/green.jpg";
 
 fn client() -> Client {
-    Client::builder().no_proxy().build().unwrap()
+    nat20_table::http::builder().no_proxy().build().unwrap()
 }
 
 #[tokio::test]

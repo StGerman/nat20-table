@@ -61,7 +61,7 @@ type Socket =
 
 async fn admin(port: u16, call: &Value) -> (u16, Value) {
     let method: reqwest::Method = call["method"].as_str().unwrap().parse().unwrap();
-    let mut request = reqwest::Client::builder()
+    let mut request = nat20_table::http::builder()
         .no_proxy()
         .build()
         .unwrap()
