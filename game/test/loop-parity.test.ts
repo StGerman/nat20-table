@@ -1,40 +1,80 @@
-// The Rust table loop plays a game as the TS loop does (CON-54 PR 1): this test plays seeded games
-// with scripted agents on `loop.ts` over a real engine, and `cargo run -p xtask -- table` plays the
-// same setup on `nat20_table::table_loop` over the engine in process. The run files the game
-// fixtures keep (the transcript, the seat inputs, the session log) must be equal byte for byte;
-// so must every briefing and scene summary each agent was given, in order, and the run report
-// (its clock readings aside). The scripted agents are the same on both sides, so any difference
-// is the loop's. The games: the yard fight with three AI players (both combat policies, the
-// situation panel on and off), the Milestone 3 trail with the human alone, and the whole party
-// walked scene by scene (explore and talk rounds, then a fight), each on several seeds; the
-// committed fixtures `m5_yard` and `m3_trail` are two of them. `$NAT20_XTASK` names a built
-// xtask; otherwise cargo builds and runs it. Needs `cargo build -p nat20-api-server`.
+// The Rust table loop plays a game as the TS loop does (CON-54): this test plays seeded games with
+// scripted agents on `loop.ts` over a real engine, and `cargo run -p xtask -- table` plays the same
+// setup on `nat20_table::table_loop` over the engine in process. The run files the game fixtures
+// keep (the transcript, the seat inputs, the session log) must be equal byte for byte; so must
+// every briefing and scene summary each agent was given, in order, and the run report (its clock
+// readings aside). The scripted agents are the same on both sides, so any difference is the
+// loop's. The games, each on several seeds: the yard fight with three AI players (both combat
+// policies, the situation panel on and off); the Milestone 3 trail with the human alone; the
+// whole party walked scene by scene (explore and talk rounds, then a fight), with and without
+// the scripted players' hands and declarations; and the Silent Mill from Scene 1 to 6, with and
+// without a human. The committed fixtures `m5_yard`, `m3_trail`, `m7_adventure` and
+// `m7_adventure_ai` are four of them. Barks race the loop on the Rust runtime, so a second test
+// checks them on Rust alone. `$NAT20_XTASK` names a built xtask; otherwise cargo builds and runs
+// it. Needs `cargo build -p nat20-api-server`.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { REPO, SESSION_LOG } from "../src/engine.ts";
+import { REPO, SESSION_LOG, type GameEngine } from "../src/engine.ts";
+import { readPack } from "../src/pack/read.ts";
+import { castParty, guards } from "../src/play/run.ts";
 import { TableLoop } from "../src/table/loop.ts";
-import { rescueThenAttack, ScriptedPlayer, ScriptedSeat, walkOnDm, type ScriptedDm } from "../src/table/scripted.ts";
+import { chainDm, chainScenes, rescueThenAttack, ScriptedPlayer, ScriptedSeat, walkOnDm, type ScriptedDm, type ScriptedPlayerPolicy } from "../src/table/scripted.ts";
+import type { PlayerTools } from "../src/table/tools.ts";
 import { testTable } from "./helpers.ts";
 import { trailDm, yardDm } from "./scripts.ts";
 
 const FILES = ["transcript.jsonl", "inputs.jsonl", SESSION_LOG];
 
+/** A scripted player's talk, as data both tables turn into the same policy. */
+interface Talker {
+  /** Said between turns in a fight. */
+  bark?: string;
+  /** The answer to a hand wake. */
+  hand?: string;
+  /** With the floor: said first, then set out to do. */
+  declare?: { say?: string; act?: string };
+}
+
+/** TS `ScriptedPlayerPolicy` for `p`, as `nat20_table::scripted::ScriptedPlayerPolicy` reads it. */
+function policyOf(p: Setup["players"][number]): ScriptedPlayerPolicy {
+  const { bark, hand, declare } = p;
+  return {
+    ...(p.combat ? { combat: rescueThenAttack } : {}),
+    ...(bark !== undefined ? { bark: async (tools: PlayerTools) => void (await tools.say(bark)) } : {}),
+    ...(hand !== undefined ? { hand: async () => hand } : {}),
+    ...(declare
+      ? {
+          declare: async (tools: PlayerTools) => {
+            if (declare.say !== undefined) await tools.say(declare.say);
+            return declare.act;
+          },
+        }
+      : {}),
+  };
+}
+
 /** One game, as `xtask table` reads it. */
 interface Setup {
   seed: number;
   scene: string;
-  players: Array<{ handle: string; combat?: "rescue_then_attack" }>;
+  players: Array<Talker & { handle: string; combat?: "rescue_then_attack" }>;
   seat: { policy: "fight" };
-  dm: { kind: "yard" } | { kind: "trail" } | { kind: "walk_on"; order: string[]; fights: Record<string, string>; party: string[] };
+  dm: { kind: "yard" } | { kind: "trail" } | { kind: "walk_on"; order: string[]; fights: Record<string, string>; party: string[] } | { kind: "chain"; party: string[]; checker: string };
+  /** A scenario pack from the repo root: its guards check the text and its cards name the party. */
+  pack?: string;
+  /** No human at the table: every character is an AI player (AGT-40). */
+  no_human?: boolean;
+  max_steps?: number;
   situation?: boolean;
 }
 
 function scripted(setup: Setup): ScriptedDm {
   const dm = setup.dm;
+  if (dm.kind === "chain") return chainDm(chainScenes(readPack(path.join(REPO, setup.pack!)).adventure.scenes), dm.party, dm.checker);
   return dm.kind === "yard" ? yardDm() : dm.kind === "trail" ? trailDm() : walkOnDm(dm.order, dm.fights, dm.party);
 }
 
@@ -44,11 +84,19 @@ type Heard = Record<string, Array<{ wake: string; briefing: string } | { scene: 
 /** Plays `setup` on the TS loop, as `loop.test.ts` does: its run folder and what each agent was told. */
 async function playTs(setup: Setup): Promise<{ runDir: string; heard: Heard; report: unknown }> {
   const handles = setup.players.map((p) => p.handle);
-  const t = await testTable({ seed: setup.seed, players: handles, seat: new ScriptedSeat("bren", [], ScriptedSeat.fight, handles) });
+  const pack = setup.pack ? path.join(REPO, setup.pack) : undefined;
+  const t = await testTable({
+    seed: setup.seed,
+    pack,
+    players: handles,
+    noHuman: setup.no_human,
+    seat: new ScriptedSeat("bren", [], ScriptedSeat.fight, handles),
+    ...(pack ? { guards: (engine: GameEngine) => guards(pack, engine) } : {}),
+  });
   const heard: Heard = {};
   const note = (seat: string, entry: Heard[string][number]) => (heard[seat] ??= []).push(entry);
   const players = setup.players.map((p) => {
-    const player = new ScriptedPlayer(p.handle, p.combat ? { combat: rescueThenAttack } : {});
+    const player = new ScriptedPlayer(p.handle, policyOf(p));
     const [wake, newScene] = [player.wake.bind(player), player.newScene.bind(player)];
     player.wake = (w, briefing, tools) => (note(p.handle, { wake: w, briefing }), wake(w, briefing, tools));
     player.newScene = (summary) => (note(p.handle, { scene: summary }), newScene(summary));
@@ -57,7 +105,8 @@ async function playTs(setup: Setup): Promise<{ runDir: string; heard: Heard; rep
   const dm = scripted(setup);
   const dmWake = dm.wake.bind(dm);
   dm.wake = (w, briefing, tools) => (note("dm", { wake: w, briefing }), dmWake(w, briefing, tools));
-  const loop = new TableLoop({ table: t.table, dm, players, maxSteps: 400, situation: setup.situation });
+  const names = pack ? castParty(pack, setup.no_human ? "none" : "default").names : undefined;
+  const loop = new TableLoop({ table: t.table, dm, players, maxSteps: setup.max_steps ?? 400, situation: setup.situation, ...(names ? { names } : {}) });
   try {
     const report = await loop.run(setup.scene);
     return { runDir: t.runDir, heard, report: JSON.parse(JSON.stringify(report)) };
@@ -96,6 +145,12 @@ function sameFile(name: string, rust: string, ts: string): void {
 const party = (combat?: "rescue_then_attack") => ["torva", "maren", "ilsa"].map((handle) => ({ handle, ...(combat ? { combat } : {}) }));
 
 const WALKERS = ["bren", "torva", "maren", "ilsa"];
+const MILL = "scenarios/the_silent_mill";
+const TALKERS: Setup["players"] = [
+  { handle: "torva", declare: { say: "I'll watch the road.", act: "watch the road" } },
+  { handle: "maren", hand: "SPEAK", declare: { say: "Let me look at the cart." } },
+  { handle: "ilsa", hand: "ACT: read the tracks" },
+];
 
 const GAMES: Setup[] = [
   // m5_yard and m3_trail, as the committed fixtures play them.
@@ -106,13 +161,18 @@ const GAMES: Setup[] = [
   ...[1, 2, 8].map((seed): Setup => ({ seed, scene: "m3_s1_green", players: [], seat: { policy: "fight" }, dm: { kind: "trail" }, situation: seed === 8 })),
   // The whole party walked from the test scene `party` along the trail: explore and talk rounds, then the yard fight.
   ...[5, 6, 11].map((seed): Setup => ({ seed, scene: "party", players: party(seed === 6 ? "rescue_then_attack" : undefined), seat: { policy: "fight" }, dm: { kind: "walk_on", order: ["party", "m3_s2_road", "m3_s3_yard"], fights: { m3_s3_yard: "yard_fight" }, party: WALKERS }, situation: seed === 11 })),
+  // Talk: hands and declarations on the walked trail.
+  ...[5, 9].map((seed): Setup => ({ seed, scene: "party", players: TALKERS, seat: { policy: "fight" }, dm: { kind: "walk_on", order: ["party", "m3_s2_road", "m3_s3_yard"], fights: { m3_s3_yard: "yard_fight" }, party: WALKERS } })),
+  // The Silent Mill from Scene 1 to 6 with the chain DM, as the m7 fixtures play it: with the human, and with every character an AI player.
+  ...[350, 26].map((seed): Setup => ({ seed, pack: MILL, scene: "s1_village_green", players: party("rescue_then_attack"), seat: { policy: "fight" }, dm: { kind: "chain", party: WALKERS, checker: "bren" }, max_steps: 3000 })),
+  ...[190, 11].map((seed): Setup => ({ seed, pack: MILL, no_human: true, scene: "s1_village_green", players: WALKERS.map((handle) => ({ handle, combat: "rescue_then_attack" as const })), seat: { policy: "fight" }, dm: { kind: "chain", party: WALKERS, checker: "bren" }, max_steps: 3000 })),
 ];
 
 test("the Rust table loop writes the same transcript, seat inputs, session log, briefings and report as the TS loop (CON-54)", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "loop-parity-"));
   try {
     for (const [k, setup] of GAMES.entries()) {
-      const name = `${setup.dm.kind} seed ${setup.seed}${setup.players[0]?.combat ? " rescue" : ""}${setup.situation ? " situation" : ""}`;
+      const name = `${setup.dm.kind} seed ${setup.seed}${setup.no_human ? " no human" : ""}${setup.players[0]?.combat ? " rescue" : ""}${setup.players.some((p) => p.declare || p.hand) ? " talk" : ""}${setup.situation ? " situation" : ""}`;
       const { runDir: tsDir, heard, report } = await playTs(setup);
       const rustDir = path.join(dir, `rust-${k}`);
       const rustReport = playRust(setup, path.join(dir, `setup-${k}.json`), rustDir);
@@ -124,6 +184,25 @@ test("the Rust table loop writes the same transcript, seat inputs, session log, 
       }
       assert.deepEqual(untimed(rustReport), untimed(report), `${name}: the run report`);
       rmSync(tsDir, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("barks in the Rust table loop: the fight goes on to its end, a line is heard, and the run lets go of the game (CON-54)", () => {
+  // Barks race the loop on the server's runtime (design §7.4), so where a line lands is not
+  // compared with TS. The run still has to end, hear a bark, and let the writer end, which it
+  // can only do once nothing holds the game any more (the reaction floor once held its barks'
+  // cuts strongly: a cycle that kept every game alive).
+  const dir = mkdtempSync(path.join(tmpdir(), "loop-barks-"));
+  try {
+    for (const seed of [23, 26]) {
+      const barkers = ["torva", "maren", "ilsa"].map((handle, i) => ({ handle, bark: ["They yield!", "Mercy, then.", "Bind them."][i] }));
+      const setup = { seed, scene: "m5_s3_yard", players: barkers, seat: { policy: "fight" }, dm: { kind: "yard" } } as Setup;
+      const report = playRust(setup, path.join(dir, `setup-${seed}.json`), path.join(dir, `run-${seed}`)) as { ended: string; reactions: Array<{ spoke?: string }> };
+      assert.equal(report.ended, "the adventure is over", `seed ${seed}`);
+      assert.ok(report.reactions.some((r) => r.spoke), `seed ${seed}: a bark was heard`);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
