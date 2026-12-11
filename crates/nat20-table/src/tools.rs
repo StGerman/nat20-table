@@ -82,6 +82,31 @@ fn str_of(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
 }
 
+/// The strings of a JSON array, each as [`str_of`] reads it; none when it is no array.
+fn strs(v: &Value) -> Vec<&str> {
+    v.as_array()
+        .map(|a| a.iter().map(str_of).collect())
+        .unwrap_or_default()
+}
+
+/// The items of a JSON array; none when it is no array.
+fn items(v: &Value) -> impl Iterator<Item = &Value> {
+    v.as_array().into_iter().flatten()
+}
+
+/// The creatures of a state as JSON.
+fn creatures(state: &Value) -> impl Iterator<Item = &Value> {
+    items(&state["creatures"])
+}
+
+/// A sheet as the tools give it: its JSON text.
+fn sheet_text(r: &Response) -> String {
+    match &r.result {
+        Some(CommandResult::GetSheet { sheet }) => serde_json::to_string(sheet).unwrap_or_default(),
+        _ => String::new(),
+    }
+}
+
 /// The engine's refusal as one line for the caller, with the DM's hint when it has one.
 fn refusal(response: &Response) -> String {
     let Some(error) = &response.error else {
@@ -121,10 +146,7 @@ pub fn moved_text(r: &Response) -> String {
     } else {
         "; stopped short, as far as movement goes: not there yet"
     };
-    let provoked: Vec<&str> = res["provoked"]
-        .as_array()
-        .map(|p| p.iter().map(str_of).collect())
-        .unwrap_or_default();
+    let provoked = strs(&res["provoked"]);
     let provoked = if provoked.is_empty() {
         String::new()
     } else {
@@ -213,13 +235,7 @@ async fn send_now(
         Ok(request) => request,
         Err(why) => {
             let refused = format!("bad_request: {why}");
-            game.with(|s| {
-                let line = format!("{viewer}: {cmd} answered {refused}");
-                s.log(RecordKind::Error, &line, "table", About::default());
-                if s.human.as_ref().map(|h| h.0.as_str()) != Some(viewer) {
-                    s.spend(viewer);
-                }
-            });
+            count_refusal(game, viewer, &cmd, &refused, false);
             return Ok(ToolOutcome::refused(false, &refused));
         }
     };
@@ -277,13 +293,19 @@ async fn send_now(
     if asked.is_some() && reason.as_ref().and_then(Value::as_str) == asked {
         return Ok(answer(data));
     }
+    count_refusal(game, viewer, &cmd, &refused, retryable);
+    Ok(answer(data))
+}
+
+/// Counts a refusal against the seat's decision. Not retryable: logged as a loop bug, and the
+/// decision falls back (spec §6). The human's own decisions have no budget: the loop counts their
+/// rejections (spec §6).
+fn count_refusal(game: &GameState, viewer: &str, cmd: &str, refused: &str, retryable: bool) {
     game.with(|s| {
-        // Not retryable: logged as a loop bug, and the decision falls back (spec §6).
         if !retryable {
             let line = format!("{viewer}: {cmd} answered {refused}");
             s.log(RecordKind::Error, &line, "table", About::default());
         }
-        // The human's own decisions have no budget: the loop counts their rejections (spec §6).
         if s.human.as_ref().map(|h| h.0.as_str()) != Some(viewer) {
             if retryable {
                 s.retry(viewer, &format!("{viewer}: {cmd} refused: {refused}"));
@@ -292,7 +314,6 @@ async fn send_now(
             }
         }
     });
-    Ok(answer(data))
 }
 
 /// What an agent may give `submit`: an option, and its targets, variant or aim, field by field.
@@ -356,17 +377,14 @@ pub fn duration(minutes: f64) -> String {
 /// A level-up choice in plain lines: what to pick, how many, each option with its summary, the
 /// recommended ones marked.
 pub fn format_level_up_choice(choice: &Value) -> String {
-    let recommended: Vec<&str> = choice["recommended"]
-        .as_array()
-        .map(|r| r.iter().map(str_of).collect())
-        .unwrap_or_default();
+    let recommended = strs(&choice["recommended"]);
     let mut lines = vec![format!(
         "Level {}: {} (pick {}).",
         choice["level"],
         str_of(&choice["label"]),
         choice["picks"]
     )];
-    for o in choice["options"].as_array().into_iter().flatten() {
+    for o in items(&choice["options"]) {
         let id = str_of(&o["id"]);
         let summary = str_of(&o["summary"]);
         let summary = if summary.is_empty() {
@@ -386,18 +404,10 @@ pub fn format_level_up_choice(choice: &Value) -> String {
 
 /// A road card as the DM drew it, for a tool's result: its words and its choices (AGT-100).
 pub fn card_drawn_line(card: &Value) -> String {
-    let list = |v: &Value| -> Vec<String> {
-        v.as_array()
-            .map(|a| a.iter().map(|x| str_of(x).to_string()).collect())
-            .unwrap_or_default()
-    };
-    let choices: Vec<String> = card["choices"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let choices: Vec<String> = items(&card["choices"])
         .map(|c| {
-            let keeps = list(&c["keeps"]);
-            let breaks = list(&c["breaks"]);
+            let keeps = strs(&c["keeps"]);
+            let breaks = strs(&c["breaks"]);
             let keeps = if keeps.is_empty() {
                 String::new()
             } else {
@@ -589,9 +599,14 @@ impl PlayerTools {
     }
 
     fn answer(&self, outcome: ToolOutcome) -> ToolOutcome {
-        self.game
-            .with(|s| s.record_input(&self.me.0, &outcome.text, false));
+        self.record(&outcome.text);
         outcome
+    }
+
+    /// Sends one of its own commands, and records the answer.
+    async fn send(&self, cmd: Value, ok_text: impl FnOnce(&Response) -> String + Send) -> Outcome {
+        let out = send(&self.game, self.me(), cmd, ok_text, None, None).await?;
+        Ok(self.answer(out))
     }
 
     /// Answered instead of the tool in a hand or bark wake, when it is one the wake holds back.
@@ -631,21 +646,8 @@ impl PlayerTools {
 
     /// Its own sheet, whatever the wake allows the model: a new session is seeded from it.
     pub async fn sheet(&self) -> Outcome {
-        let out = send(
-            &self.game,
-            self.me(),
-            json!({"cmd": "get_sheet", "actor": self.me}),
-            |r| match &r.result {
-                Some(CommandResult::GetSheet { sheet }) => {
-                    serde_json::to_string(sheet).unwrap_or_default()
-                }
-                _ => String::new(),
-            },
-            None,
-            None,
-        )
-        .await?;
-        Ok(self.answer(out))
+        self.send(json!({"cmd": "get_sheet", "actor": self.me}), sheet_text)
+            .await
     }
 
     /// What it sees now.
@@ -684,16 +686,10 @@ impl PlayerTools {
         if self.my_action().is_none() && !granted {
             return Ok(self.answer(not_now("it is not your turn")));
         }
-        let out = send(
-            &self.game,
-            self.me(),
-            json!({"cmd": "legal_actions", "actor": self.me}),
-            |r| options_text(r, described),
-            None,
-            None,
-        )
-        .await?;
-        Ok(self.answer(out))
+        self.send(json!({"cmd": "legal_actions", "actor": self.me}), |r| {
+            options_text(r, described)
+        })
+        .await
     }
 
     /// Where its fight turn stands (M10 S3).
@@ -717,16 +713,7 @@ impl PlayerTools {
                 json!({"cmd": "submit", "actor": self.me, "prompt_id": prompt}),
                 input,
             );
-            let out = send(
-                &self.game,
-                self.me(),
-                cmd,
-                |_| "accepted".into(),
-                None,
-                None,
-            )
-            .await?;
-            return Ok(self.answer(out));
+            return self.send(cmd, |_| "accepted".into()).await;
         }
         // One explore action per grant (spec §3.3 step 4). The grant is taken before the engine is
         // asked, so a second call made meanwhile finds none; a refusal gives it back for a retry.
@@ -767,8 +754,7 @@ impl PlayerTools {
             )));
         };
         let cmd = json!({"cmd": "move", "actor": self.me, "prompt_id": prompt, "to": move_target(to), "partial": true});
-        let out = send(&self.game, self.me(), cmd, moved_text, None, None).await?;
-        Ok(self.answer(out))
+        self.send(cmd, moved_text).await
     }
 
     /// Ends its fight turn.
@@ -780,16 +766,7 @@ impl PlayerTools {
             return Ok(self.answer(not_now("it is not your turn")));
         };
         let cmd = json!({"cmd": "end_turn", "actor": self.me, "prompt_id": prompt});
-        let out = send(
-            &self.game,
-            self.me(),
-            cmd,
-            |_| "turn ended".into(),
-            None,
-            None,
-        )
-        .await?;
-        Ok(self.answer(out))
+        self.send(cmd, |_| "turn ended".into()).await
     }
 
     /// Takes the numbered reaction, or declines with none.
@@ -812,8 +789,7 @@ impl PlayerTools {
         } else {
             "taken"
         };
-        let out = send(&self.game, self.me(), cmd, |_| text.into(), None, None).await?;
-        Ok(self.answer(out))
+        self.send(cmd, |_| text.into()).await
     }
 
     /// A line aloud; `to` is the companion it is spoken to (party talk §4.4). In a bark wake, the
@@ -902,32 +878,24 @@ impl PlayerTools {
         if let Some(to) = to.filter(|t| !t.is_empty()) {
             cmd["to"] = json!(to);
         }
-        let out = send(
-            &self.game,
-            self.me(),
-            cmd,
-            |r| {
-                let res = result(r);
-                if res["cmd"] != "travel" {
-                    return String::new();
-                }
-                let leg = &res["leg"];
-                let how = if leg["arrived"].as_bool() == Some(true) {
-                    "arrived"
-                } else {
-                    "stopped on the road for the day"
-                };
-                format!(
-                    "{how}: {} miles in {}",
-                    number(&leg["miles"]),
-                    duration(leg["minutes"].as_f64().unwrap_or(0.0))
-                )
-            },
-            None,
-            None,
-        )
-        .await?;
-        Ok(self.answer(out))
+        self.send(cmd, |r| {
+            let res = result(r);
+            if res["cmd"] != "travel" {
+                return String::new();
+            }
+            let leg = &res["leg"];
+            let how = if leg["arrived"].as_bool() == Some(true) {
+                "arrived"
+            } else {
+                "stopped on the road for the day"
+            };
+            format!(
+                "{how}: {} miles in {}",
+                number(&leg["miles"]),
+                duration(leg["minutes"].as_f64().unwrap_or(0.0))
+            )
+        })
+        .await
     }
 
     /// Ends the day at the inn or in camp (M9, AGT-80).
@@ -944,39 +912,26 @@ impl PlayerTools {
             ))));
         }
         let cmd = json!({"cmd": "rest_night", "actor": self.me, "where": place});
-        let out = send(
-            &self.game,
-            self.me(),
-            cmd,
-            |r| {
-                let res = result(r);
-                if res["cmd"] != "rest_night" {
-                    return String::new();
-                }
-                let names = |v: &Value| -> Vec<String> {
-                    v.as_array()
-                        .map(|a| a.iter().map(|x| str_of(x).to_string()).collect())
-                        .unwrap_or_default()
-                };
-                let rested = names(&res["night"]["rested"]);
-                let hungry = names(&res["night"]["hungry"]);
-                let rested = if rested.is_empty() {
-                    "nobody".into()
-                } else {
-                    rested.join(", ")
-                };
-                let hungry = if hungry.is_empty() {
-                    String::new()
-                } else {
-                    format!("; hungry: {}", hungry.join(", "))
-                };
-                format!("the night passes; rested: {rested}{hungry}")
-            },
-            None,
-            None,
-        )
-        .await?;
-        Ok(self.answer(out))
+        self.send(cmd, |r| {
+            let res = result(r);
+            if res["cmd"] != "rest_night" {
+                return String::new();
+            }
+            let rested = strs(&res["night"]["rested"]);
+            let hungry = strs(&res["night"]["hungry"]);
+            let rested = if rested.is_empty() {
+                "nobody".into()
+            } else {
+                rested.join(", ")
+            };
+            let hungry = if hungry.is_empty() {
+                String::new()
+            } else {
+                format!("; hungry: {}", hungry.join(", "))
+            };
+            format!("the night passes; rested: {rested}{hungry}")
+        })
+        .await
     }
 
     /// Walks ahead of the caravan as the scout (AGT-90, API-54). Waits until the human was
@@ -997,16 +952,11 @@ impl PlayerTools {
                 human.0
             ))));
         }
-        let out = send(
-            &self.game,
-            self.me(),
-            json!({"cmd": "scout", "actor": self.me}),
-            |_| "you walk ahead of the caravan as the scout; when a card comes on the road, you look first".into(),
-            None,
-            None,
-        )
-        .await?;
-        Ok(self.answer(out))
+        let cmd = json!({"cmd": "scout", "actor": self.me});
+        self.send(cmd, |_| {
+            "you walk ahead of the caravan as the scout; when a card comes on the road, you look first".into()
+        })
+        .await
     }
 
     // DEPRECATED(AGT-164): replace `choose_card` with the word on a drawn scene's decision, where
@@ -1110,16 +1060,7 @@ impl PlayerTools {
             return Ok(self.answer(not_now("you level up once the fight is over")));
         }
         let cmd = json!({"cmd": "level_up", "actor": self.me});
-        let out = send(
-            &self.game,
-            self.me(),
-            cmd,
-            |r| level_up_text(r, "level_up"),
-            None,
-            None,
-        )
-        .await?;
-        Ok(self.answer(out))
+        self.send(cmd, |r| level_up_text(r, "level_up")).await
     }
 
     /// Answers the open level-up choice with the ids picked.
@@ -1137,16 +1078,8 @@ impl PlayerTools {
             return Ok(self.answer(not_now("you have no level-up choice open; call level_up")));
         };
         let cmd = json!({"cmd": "answer_level_up", "actor": self.me, "prompt_id": prompt, "picks": picks});
-        let out = send(
-            &self.game,
-            self.me(),
-            cmd,
-            |r| level_up_text(r, "answer_level_up"),
-            None,
-            None,
-        )
-        .await?;
-        Ok(self.answer(out))
+        self.send(cmd, |r| level_up_text(r, "answer_level_up"))
+            .await
     }
 }
 
@@ -1317,6 +1250,11 @@ impl DmTools {
         f(&mut self.inner.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
+    /// Sends one command as the DM, with no guard.
+    async fn send(&self, cmd: Value, ok_text: impl FnOnce(&Response) -> String + Send) -> Outcome {
+        send(&self.game, "dm", cmd, ok_text, None, None).await
+    }
+
     /// The human's character, or none at a table with no human (AGT-40).
     pub fn human(&self) -> Option<Handle> {
         self.game.with(|s| s.human.clone())
@@ -1462,10 +1400,7 @@ impl DmTools {
             .dm_state_value()
             .await?
             .map(|s| {
-                s["creatures"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
+                creatures(&s)
                     .map(|c| str_of(&c["handle"]).to_string())
                     .collect()
             })
@@ -1493,15 +1428,7 @@ impl DmTools {
 
     /// The scene as the DM sees it.
     pub async fn get_state(&self) -> Outcome {
-        send(
-            &self.game,
-            "dm",
-            json!({"cmd": "get_state"}),
-            dm_state_text,
-            None,
-            None,
-        )
-        .await
+        self.send(json!({"cmd": "get_state"}), dm_state_text).await
     }
 
     /// A creature's sheet or stat block.
@@ -1509,20 +1436,8 @@ impl DmTools {
         if let Some(missing) = self.in_scene(actor).await? {
             return Ok(missing);
         }
-        send(
-            &self.game,
-            "dm",
-            json!({"cmd": "get_sheet", "actor": actor}),
-            |r| match &r.result {
-                Some(CommandResult::GetSheet { sheet }) => {
-                    serde_json::to_string(sheet).unwrap_or_default()
-                }
-                _ => String::new(),
-            },
-            None,
-            None,
-        )
-        .await
+        self.send(json!({"cmd": "get_sheet", "actor": actor}), sheet_text)
+            .await
     }
 
     /// Loads a scene, the party carried along. A scene the run passes over never loads: the next
@@ -1592,10 +1507,8 @@ impl DmTools {
         let state = self.dm_state_value().await?;
         // Only a creature with Hit Points left benefits from a Short Rest (SRD 5.2.1).
         let hurt: Vec<String> = state
-            .as_ref()
-            .and_then(|s| s["creatures"].as_array())
-            .into_iter()
-            .flatten()
+            .iter()
+            .flat_map(creatures)
             .filter(|c| {
                 let (hp, max) = (
                     c["hp"].as_f64().unwrap_or(0.0),
@@ -1625,15 +1538,8 @@ impl DmTools {
     /// Starts one of the scene's encounters.
     pub async fn start_combat(&self, encounter_id: &str) -> Outcome {
         let cmd = json!({"cmd": "start_combat", "encounter_id": encounter_id});
-        send(
-            &self.game,
-            "dm",
-            cmd,
-            |_| "the fight is on; initiative rolled".into(),
-            None,
-            None,
-        )
-        .await
+        self.send(cmd, |_| "the fight is on; initiative rolled".into())
+            .await
     }
 
     /// Ends the fight. A surrender is the human's to accept (AGT-30): the DM takes it only while
@@ -1674,7 +1580,7 @@ impl DmTools {
         }
         let said = format!("the fight ended ({reason})");
         let cmd = json!({"cmd": "end_combat", "reason": reason});
-        let ended = send(&self.game, "dm", cmd, |_| said, None, None).await?;
+        let ended = self.send(cmd, |_| said).await?;
         if ended.ok {
             self.game.with(|s| s.surrender = None);
         }
@@ -1729,10 +1635,7 @@ impl DmTools {
                 .with(|s| s.retry("dm", &format!("dm: offer_surrender refused: {why}")));
             ToolOutcome::refused(true, text)
         };
-        let surrendering: Vec<String> = state["encounters"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let surrendering: Vec<String> = items(&state["encounters"])
             .find(|e| e["running"] == true && e["surrender_available"] == true)
             .and_then(|e| e["surrendering"].as_array())
             .map(|a| a.iter().map(|h| str_of(h).to_string()).collect())
@@ -1840,15 +1743,10 @@ impl DmTools {
                 ));
             }
             let ids: Vec<&str> = list.iter().map(|s| s.id.as_str()).collect();
-            return Ok(ToolOutcome {
-                ok: false,
-                retryable: None,
-                text: format!(
-                    "no creature {entry} in the adventure's list: {}",
-                    ids.join(", ")
-                ),
-                data: None,
-            });
+            return Ok(plain_refusal(&format!(
+                "no creature {entry} in the adventure's list: {}",
+                ids.join(", ")
+            )));
         };
         let place = place.filter(|p| !p.is_empty());
         let near = near.filter(|n| !n.is_empty());
@@ -1856,14 +1754,9 @@ impl DmTools {
             json!({"kind": "anchor", "anchor": place})
         } else if let Some(near) = near {
             let state = self.dm_state_value().await?;
-            let beside = state.as_ref().and_then(|s| {
-                s["creatures"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .find(|c| c["handle"] == near)
-                    .cloned()
-            });
+            let beside = state
+                .as_ref()
+                .and_then(|s| creatures(s).find(|c| c["handle"] == near).cloned());
             let Some(beside) = beside else {
                 return Ok(plain_refusal(&format!("no creature {near} in this scene")));
             };
@@ -1975,26 +1868,19 @@ impl DmTools {
     /// Out of combat in the living world: time passes where the party is (API-50).
     pub async fn pass_time(&self, span: &Value) -> Outcome {
         let cmd = json!({"cmd": "pass_time", "span": span});
-        send(
-            &self.game,
-            "dm",
-            cmd,
-            |r| {
-                let res = result(r);
-                let clock = &res["state"]["world"]["clock"];
-                if res["cmd"] == "pass_time" && res["state"]["view"] == "dm" && clock.is_object() {
-                    format!(
-                        "time passed; it is now day {}, {}",
-                        number(&clock["day"]),
-                        str_of(&clock["watch"]).replace('_', " ")
-                    )
-                } else {
-                    "time passed".into()
-                }
-            },
-            None,
-            None,
-        )
+        self.send(cmd, |r| {
+            let res = result(r);
+            let clock = &res["state"]["world"]["clock"];
+            if res["cmd"] == "pass_time" && res["state"]["view"] == "dm" && clock.is_object() {
+                format!(
+                    "time passed; it is now day {}, {}",
+                    number(&clock["day"]),
+                    str_of(&clock["watch"]).replace('_', " ")
+                )
+            } else {
+                "time passed".into()
+            }
+        })
         .await
     }
 
@@ -2008,10 +1894,7 @@ impl DmTools {
             .await?
             .map(|s| s["world"].clone())
             .unwrap_or_default();
-        let offered: Vec<String> = world["offered"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let offered: Vec<String> = items(&world["offered"])
             .map(|c| str_of(&c["id"]).to_string())
             .collect();
         if offered.is_empty() {
@@ -2028,11 +1911,8 @@ impl DmTools {
             return Ok(not_now("say why in one line"));
         }
         let cmd = json!({"cmd": "pick_card", "card": card, "reason": reason});
-        let picked = send(
-            &self.game,
-            "dm",
-            cmd,
-            |r| {
+        let picked = self
+            .send(cmd, |r| {
                 let look = r
                     .events
                     .iter()
@@ -2055,11 +1935,8 @@ impl DmTools {
                 } else {
                     format!("{card} is on the table")
                 }
-            },
-            None,
-            None,
-        )
-        .await?;
+            })
+            .await?;
         if picked.ok {
             self.with(|d| d.picked = true);
         }
@@ -2072,14 +1949,9 @@ impl DmTools {
             return Ok(missing);
         }
         let cmd = json!({"cmd": "give", "actor": actor, "to": to, "what": what});
-        send(
-            &self.game,
-            "dm",
-            cmd,
-            |_| "handed over; the ledger entry is in the events".into(),
-            None,
-            None,
-        )
+        self.send(cmd, |_| {
+            "handed over; the ledger entry is in the events".into()
+        })
         .await
     }
 
@@ -2090,25 +1962,18 @@ impl DmTools {
             return Ok(missing);
         }
         let cmd = json!({"cmd": "steal", "actor": actor, "target": target, "what": what});
-        send(
-            &self.game,
-            "dm",
-            cmd,
-            |r| {
-                let res = result(r);
-                if res["cmd"] != "steal" {
-                    return "rolled".into();
-                }
-                let id = str_of(&res["roll_id"]);
-                if res["success"] == true {
-                    format!("[{id}] unseen: tell {actor} alone (narrate to {actor}); {target} and the others never hear of it")
-                } else {
-                    format!("[{id}] noticed: {target} catches {actor} at it, and the whole table sees")
-                }
-            },
-            None,
-            None,
-        )
+        self.send(cmd, |r| {
+            let res = result(r);
+            if res["cmd"] != "steal" {
+                return "rolled".into();
+            }
+            let id = str_of(&res["roll_id"]);
+            if res["success"] == true {
+                format!("[{id}] unseen: tell {actor} alone (narrate to {actor}); {target} and the others never hear of it")
+            } else {
+                format!("[{id}] noticed: {target} catches {actor} at it, and the whole table sees")
+            }
+        })
         .await
     }
 
@@ -2118,15 +1983,8 @@ impl DmTools {
             return Ok(missing);
         }
         let cmd = json!({"cmd": "loot", "actor": actor, "from": from});
-        send(
-            &self.game,
-            "dm",
-            cmd,
-            |_| "taken; what moved is in the events".into(),
-            None,
-            None,
-        )
-        .await
+        self.send(cmd, |_| "taken; what moved is in the events".into())
+            .await
     }
 
     /// A fight among creatures present that no scene encounter fits (API-34).
@@ -2218,10 +2076,7 @@ impl DmTools {
             let Some(state) = self.dm_state_value().await? else {
                 return Ok(None);
             };
-            let sides: HashMap<String, String> = state["creatures"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            let sides: HashMap<String, String> = creatures(&state)
                 .map(|c| {
                     (
                         str_of(&c["handle"]).to_string(),
@@ -2334,24 +2189,13 @@ impl DmTools {
     /// Brings in one of the scene's spawns.
     pub async fn spawn(&self, spawn_id: &str) -> Outcome {
         let cmd = json!({"cmd": "spawn", "spawn_id": spawn_id});
-        send(
-            &self.game,
-            "dm",
-            cmd,
-            |r| {
-                let res = result(r);
-                if res["cmd"] != "spawn" {
-                    return "placed".into();
-                }
-                let handles: Vec<&str> = res["handles"]
-                    .as_array()
-                    .map(|a| a.iter().map(str_of).collect())
-                    .unwrap_or_default();
-                format!("placed {}", handles.join(", "))
-            },
-            None,
-            None,
-        )
+        self.send(cmd, |r| {
+            let res = result(r);
+            if res["cmd"] != "spawn" {
+                return "placed".into();
+            }
+            format!("placed {}", strs(&res["handles"]).join(", "))
+        })
         .await
     }
 
@@ -2372,29 +2216,22 @@ impl DmTools {
             return Ok(missing);
         }
         let cmd = json!({"cmd": "request_check", "actor": actor, "check": spec});
-        send(
-            &self.game,
-            "dm",
-            cmd,
-            |r| {
-                let res = result(r);
-                if res["cmd"] != "request_check" {
-                    return "rolled".into();
-                }
-                let how = if res["success"] == true {
-                    "success"
-                } else {
-                    "failure"
-                };
-                format!(
-                    "[{}] {how} (total {})",
-                    str_of(&res["roll_id"]),
-                    number(&res["total"])
-                )
-            },
-            None,
-            None,
-        )
+        self.send(cmd, |r| {
+            let res = result(r);
+            if res["cmd"] != "request_check" {
+                return "rolled".into();
+            }
+            let how = if res["success"] == true {
+                "success"
+            } else {
+                "failure"
+            };
+            format!(
+                "[{}] {how} (total {})",
+                str_of(&res["roll_id"]),
+                number(&res["total"])
+            )
+        })
         .await
     }
 
@@ -2404,7 +2241,7 @@ impl DmTools {
             return Ok(missing);
         }
         let cmd = json!({"cmd": "help", "actor": actor, "help": help});
-        send(&self.game, "dm", cmd, |_| "helped".into(), None, None).await
+        self.send(cmd, |_| "helped".into()).await
     }
 
     /// A Short Rest for those who take it.
@@ -2416,31 +2253,20 @@ impl DmTools {
         }
         // The rest is written down inside the DM's turn (`ok_text` runs before the permit is given
         // back), so a load_scene queued behind it sees that the party rested.
-        let rested = send(
-            &self.game,
-            "dm",
-            cmd,
-            |r| {
-                if let Some(scene) = scene {
-                    self.with(|d| d.rested_in.insert(scene));
-                }
-                let res = result(r);
-                if res["cmd"] != "short_rest" {
-                    return "rested".into();
-                }
-                res["healed"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|h| format!("{} +{}", str_of(&h["handle"]), number(&h["amount"])))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            },
-            None,
-            None,
-        )
-        .await?;
-        Ok(rested)
+        self.send(cmd, |r| {
+            if let Some(scene) = scene {
+                self.with(|d| d.rested_in.insert(scene));
+            }
+            let res = result(r);
+            if res["cmd"] != "short_rest" {
+                return "rested".into();
+            }
+            items(&res["healed"])
+                .map(|h| format!("{} +{}", str_of(&h["handle"]), number(&h["amount"])))
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .await
     }
 
     /// Out of combat: moves any creature in the scene. In a fight: the human's character only.
@@ -2466,13 +2292,13 @@ impl DmTools {
                 )));
             };
             let cmd = json!({"cmd": "move", "actor": actor, "prompt_id": prompt, "to": move_target(to), "partial": true});
-            return send(&self.game, "dm", cmd, moved_text, None, None).await;
+            return self.send(cmd, moved_text).await;
         }
         if let Some(missing) = self.in_scene(actor).await? {
             return Ok(missing);
         }
         let cmd = json!({"cmd": "move", "actor": actor, "to": move_target(to)});
-        send(&self.game, "dm", cmd, |_| "moved".into(), None, None).await
+        self.send(cmd, |_| "moved".into()).await
     }
 
     /// The human's character's options (any time out of combat; on its turn in a fight).
@@ -2484,15 +2310,7 @@ impl DmTools {
             return Ok(refused);
         }
         let cmd = json!({"cmd": "legal_actions", "actor": human});
-        send(
-            &self.game,
-            "dm",
-            cmd,
-            |r| options_text(r, described),
-            None,
-            None,
-        )
-        .await
+        self.send(cmd, |r| options_text(r, described)).await
     }
 
     /// The prompt while the engine waits on the human's action.
@@ -2523,10 +2341,10 @@ impl DmTools {
                 json!({"cmd": "submit", "actor": human, "prompt_id": prompt}),
                 input,
             );
-            return send(&self.game, "dm", cmd, |_| "accepted".into(), None, None).await;
+            return self.send(cmd, |_| "accepted".into()).await;
         }
         let cmd = with_decision(json!({"cmd": "submit", "actor": human}), input);
-        send(&self.game, "dm", cmd, |_| "accepted".into(), None, None).await
+        self.send(cmd, |_| "accepted".into()).await
     }
 
     /// Ends the human's character's fight turn.
@@ -2538,7 +2356,7 @@ impl DmTools {
             return Ok(not_now(&format!("it is not {}'s turn", human.0)));
         };
         let cmd = json!({"cmd": "end_turn", "actor": human, "prompt_id": prompt});
-        send(&self.game, "dm", cmd, |_| "turn ended".into(), None, None).await
+        self.send(cmd, |_| "turn ended".into()).await
     }
 
     /// The party said in the story that they move on, or settled down for the night (AGT-80):
@@ -2585,13 +2403,7 @@ impl DmTools {
         }
         if step == RoadStep::Inn {
             let here = (world["at"]["kind"] == "at")
-                .then(|| {
-                    world["places"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .find(|p| p["id"] == world["at"]["place"])
-                })
+                .then(|| items(&world["places"]).find(|p| p["id"] == world["at"]["place"]))
                 .flatten();
             if !here.is_some_and(|p| p["inn_cp"].is_number()) {
                 return Ok(not_now("there is no inn here: propose camp instead"));
@@ -2775,10 +2587,7 @@ impl DmTools {
             return Ok(false);
         }
         let party = self.game.with(|s| s.party());
-        let ours: Vec<&Value> = state["creatures"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let ours: Vec<&Value> = creatures(&state)
             .filter(|c| c["side"] == "party" && party.iter().any(|p| c["handle"] == p.0.as_str()))
             .collect();
         Ok(!ours.is_empty() && ours.iter().all(|c| c["hp"].as_f64() == Some(0.0)))
@@ -2833,11 +2642,7 @@ fn dm_state_text(r: &Response) -> String {
 
 /// Whether the human's character is at 0 Hit Points or dead: then the DM decides on a surrender.
 fn human_down(state: &Value, human: &str) -> bool {
-    let me = state["creatures"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|c| c["handle"] == human);
+    let me = creatures(state).find(|c| c["handle"] == human);
     me.is_none_or(|c| c["life_state"] != "conscious")
 }
 

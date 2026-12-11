@@ -590,8 +590,8 @@ impl GameState {
         if let Some(human) = self.with(|s| s.human.clone()) {
             let new = self.engine.new_events(&human.0, "screen").await?;
             self.with(|s| {
-                let told: Vec<Event> = tellable(&new, &mut s.deaths).into_iter().cloned().collect();
-                s.screen.extend(told);
+                s.screen
+                    .extend(tellable(&new, &mut s.deaths).into_iter().cloned())
             });
         }
         let new = self.engine.new_events("dm", "transcript").await?;
@@ -1016,16 +1016,12 @@ impl TableState {
     /// The new events of a flush taken in: the DM's view to the transcript, the human's screen to
     /// the transcript and the seat, up to the flush's limit.
     fn flushed(&mut self, dm_new: &[Event], hold_from: Option<&HoldFn>) {
-        let told: Vec<Event> = tellable(dm_new, &mut self.deaths)
-            .into_iter()
-            .cloned()
-            .collect();
-        for e in &told {
+        for e in tellable(dm_new, &mut self.deaths) {
             if let EventKind::CardShown { card, .. } = &e.kind {
                 self.cards_shown.push((e.seq, card.clone()));
             }
+            self.dm_lines.push(e.clone());
         }
-        self.dm_lines.extend(told);
         let mut limit = self.flush_limit.map_or(i64::MAX, seq_of);
         if let Some(held) = hold_from.and_then(|h| self.dm_lines.iter().find(|e| h(e))) {
             limit = limit.min(seq_of(held.seq) - 1);
@@ -1037,8 +1033,8 @@ impl TableState {
         }
         let human = self.human.clone();
         let party = self.party();
+        let channel = format!("to:{}", human.as_ref().map_or("", |h| h.0.as_str()));
         for event in take(&mut self.screen, limit) {
-            let channel = format!("to:{}", human.as_ref().map_or("", |h| h.0.as_str()));
             let line = Entry::new("engine", &channel, RecordKind::Engine, &event_line(&event));
             self.transcript.add(line);
             self.read_card(&event);
@@ -1327,18 +1323,13 @@ impl TableState {
             }
         }
         self.first_shown.get_or_insert_with(Instant::now);
-        let event = match (say.kind, heard) {
-            (SayKind::Speech, Some(heard)) => TableEvent::Speech {
+        let event = match say.kind {
+            SayKind::Speech => TableEvent::Speech {
                 speaker: say.from,
                 text: say.text,
-                to: Some(Handle(heard.into())),
+                to: heard.map(|h| Handle(h.into())),
             },
-            (SayKind::Speech, None) => TableEvent::Speech {
-                speaker: say.from,
-                text: say.text,
-                to: None,
-            },
-            (SayKind::Intent, _) => TableEvent::Intent {
+            SayKind::Intent => TableEvent::Intent {
                 speaker: say.from,
                 text: say.text,
             },
