@@ -3,6 +3,8 @@
 //!
 //! - `GET /table/{id}/seat?token=…`: the seat wire, with the table's seat token.
 //! - `GET /table/{id}/relay?relay=…`: the relay wire, with the table's relay token.
+//! - `GET /table/{id}/art/<path>`: a picture the seat was told of, with the seat token in an
+//!   `Authorization: Bearer` header (never in the URL).
 //! - `/admin/tables[/{id}]`: what `nat20` asks; only from `127.0.0.1` with the admin token.
 //!
 //! Both WebSockets refuse a request that carries an `Origin` header: every browser sends one, the
@@ -13,7 +15,7 @@ use std::{
     collections::BTreeMap,
     io,
     net::{IpAddr, SocketAddr},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -27,24 +29,26 @@ use axum::{
         ConnectInfo, DefaultBodyLimit, Path as UrlPath, Query, State,
         ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
     },
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::get,
 };
 use futures_util::{SinkExt, StreamExt};
 use nat20_seat_contract::{
-    AdminError, AdminErrorCode, NewTable, TableInfo, TableKind, TableList, TableOpened,
-    TableSource, TableState, TableStopped,
+    AdminError, AdminErrorCode, Language, NewTable, TableInfo, TableKind, TableList, TableOpened,
+    TableSeat, TableSource, TableState, TableStopped,
 };
 use serde::Deserialize;
 use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    link, relay,
+    art::{self, ArtRoots, Etags},
+    link, live, relay,
     relay::RelayHandle,
     replay::{self, Tape},
-    seat::{self, Outbox, Outgoing, SeatHandle},
+    responses::{DirectTransport, RelayTransport, SharedTransport, read_token_file},
+    seat::{self, Outbox, Outgoing, SeatConfig, SeatHandle},
     token,
 };
 
@@ -63,6 +67,16 @@ pub struct ServerConfig {
     pub link_host: String,
     /// The admin token `/admin` asks for.
     pub admin_token: String,
+    /// Where `/art/` finds the pictures.
+    pub art: ArtRoots,
+    /// The nat20-table checkout a live game reads its adventure (`scenarios/<id>`), prompts and
+    /// pregens from.
+    pub repo: PathBuf,
+    /// Where a live game writes its run folder, `<adventure>-<time>/`: the checkout's `runs/`.
+    pub runs: PathBuf,
+    /// The ChatGPT sign-in an all-AI table makes its model calls with
+    /// (`NAT20_CHATGPT_TOKEN_FILE`); a phone's table calls through the phone.
+    pub token_file: Option<PathBuf>,
 }
 
 /// A server that is running.
@@ -83,11 +97,15 @@ struct Table {
     seat: SeatHandle,
     relay: RelayHandle,
     seat_token: String,
-    /// The relay's token, in the link only when the table makes model calls (none does before
-    /// CON-54).
+    /// The relay's token, in the link only when a phone makes the table's model calls.
     relay_token: String,
+    /// Whether a phone sits at the human's seat: a replay's or a phone game's. An all-AI game
+    /// plays with nobody seated.
+    phone: bool,
+    /// Whether the phone makes the model calls, so the link carries the relay's token.
+    calls: bool,
     stop: CancellationToken,
-    game: JoinHandle<()>,
+    game: tokio::task::AbortHandle,
 }
 
 /// The registry and what every route needs.
@@ -97,7 +115,16 @@ struct Shared {
     stop: CancellationToken,
     tables: Mutex<Registry>,
     connections: AtomicU64,
+    etags: Etags,
+    /// The one transport every all-AI table calls with, so the tables share its token refresh.
+    direct: Option<SharedTransport>,
+    /// Every game's task, a stopped table's too: the server waits for them as it stops, so each
+    /// live game writes its run folder.
+    games: Mutex<Vec<JoinHandle<()>>>,
 }
+
+/// How long a stopping server waits for its games to write their run folders.
+const GAMES_GRACE: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 struct Registry {
@@ -122,16 +149,27 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
     let listener = TcpListener::bind((config.bind, config.port)).await?;
     let addr = listener.local_addr()?;
     let stop = CancellationToken::new();
+    let direct = match &config.token_file {
+        Some(file) => {
+            Some(Arc::new(DirectTransport::new(file).map_err(io::Error::other)?) as SharedTransport)
+        }
+        None => None,
+    };
     let shared = Arc::new(Shared {
         config,
         port: addr.port(),
         stop: stop.clone(),
         tables: Mutex::new(Registry::default()),
         connections: AtomicU64::new(0),
+        etags: Etags::default(),
+        direct,
+        games: Mutex::new(Vec::new()),
     });
+    let waiting = shared.clone();
     let app = Router::new()
         .route("/table/{id}/seat", get(seat_socket))
         .route("/table/{id}/relay", get(relay_socket))
+        .route("/table/{id}/art/{*art}", get(art_file))
         .route("/admin/tables", get(list_tables).post(new_table))
         .route("/admin/tables/{id}", get(show_table).delete(stop_table))
         // An admin body is a few hundred bytes; read before its token is checked, it stays small.
@@ -144,7 +182,13 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
             app.into_make_service_with_connect_info::<SocketAddr>(),
         )
         .with_graceful_shutdown(shutdown.cancelled_owned())
-        .await
+        .await?;
+        // Every table's token is a child of the server's, so each game is ending now.
+        let games = std::mem::take(&mut *waiting.games.lock().expect("games lock"));
+        for game in games {
+            let _ = tokio::time::timeout(GAMES_GRACE, game).await;
+        }
+        Ok(())
     });
     Ok(Running { addr, stop, done })
 }
@@ -317,6 +361,138 @@ async fn pump(socket: WebSocket, door: Door, conn: u64, stop: CancellationToken)
     }
 }
 
+// --- /art ------------------------------------------------------------------------------------
+
+/// Answers one `/art/` request: one stderr line per request (path, status, why), never the token.
+/// The path is written escaped, so a decoded newline cannot start a second line, and not at all
+/// when it carried the token.
+async fn art_file(
+    State(shared): State<Arc<Shared>>,
+    UrlPath((id, art)): UrlPath<(String, String)>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    let (status, why, response) = art_answer(&shared, &id, &art, &uri, &headers).await;
+    if why == TOKEN_IN_URL {
+        eprintln!("art {} (path withheld) {why}", status.as_u16());
+    } else {
+        eprintln!(
+            "art {} {}/{} {why}",
+            status.as_u16(),
+            id.escape_debug(),
+            art.escape_debug()
+        );
+    }
+    response.unwrap_or_else(|| status.into_response())
+}
+
+/// Why an `/art/` request that put the seat token in its address was refused.
+const TOKEN_IN_URL: &str = "token-in-url";
+
+async fn art_answer(
+    shared: &Shared,
+    id: &str,
+    art: &str,
+    uri: &Uri,
+    headers: &HeaderMap,
+) -> (StatusCode, &'static str, Option<Response>) {
+    let table = {
+        let tables = shared.tables.lock().expect("registry lock");
+        tables
+            .get(id)
+            .map(|t| (t.seat_token.clone(), t.seat.gate().clone()))
+    };
+    // The token goes in a header only: a URL that carries one, in its query or its path, is refused,
+    // so no address holds it. Names and values are read decoded, as TS `searchParams` reads them.
+    let query = uri.query().unwrap_or("");
+    let carries = |text: &str| {
+        table
+            .as_ref()
+            .is_some_and(|(token, _)| text.contains(token.as_str()))
+    };
+    let in_url = carries(query)
+        || carries(uri.path())
+        || carries(art)
+        || form_urlencoded::parse(query.as_bytes())
+            .any(|(name, value)| name == "token" || carries(&name) || carries(&value));
+    if in_url {
+        return (StatusCode::BAD_REQUEST, TOKEN_IN_URL, None);
+    }
+    let given = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or("");
+    // An unknown table answers as a wrong token does.
+    let Some((_, gate)) = table.filter(|(token, _)| token::same(given, token)) else {
+        let mut response = StatusCode::UNAUTHORIZED.into_response();
+        response
+            .headers_mut()
+            .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        return (StatusCode::UNAUTHORIZED, "token", Some(response));
+    };
+    // The gate first: a name the seat was not told costs no look at the disk.
+    if !gate.has(art) {
+        return (StatusCode::NOT_FOUND, "gate", None);
+    }
+    let (roots, owned) = (shared.config.art.clone(), art.to_owned());
+    // A face may be looked for in each world's folder: off the runtime's threads.
+    let found = tokio::task::spawn_blocking(move || art::file_of(&owned, &roots))
+        .await
+        .ok()
+        .flatten();
+    let Some(file) = found else {
+        return (StatusCode::NOT_FOUND, "kind", None);
+    };
+    let Some((modified, size)) = tokio::fs::metadata(&file)
+        .await
+        .ok()
+        .filter(std::fs::Metadata::is_file)
+        .and_then(|meta| Some((meta.modified().ok()?, meta.len())))
+    else {
+        return (StatusCode::NOT_FOUND, "missing", None);
+    };
+    let kind = if art.ends_with(".webp") {
+        "image/webp"
+    } else {
+        "image/jpeg"
+    };
+    let fixed = |etag: String| {
+        [
+            (header::ETAG, etag),
+            (header::CACHE_CONTROL, "private, no-cache".to_owned()),
+            (header::CONTENT_TYPE, kind.to_owned()),
+        ]
+    };
+    let asked = headers.get(header::IF_NONE_MATCH);
+    let unchanged = |etag: &str| asked.is_some_and(|v| v.as_bytes() == etag.as_bytes());
+    // A window that has this file, at this time and size, is answered without reading it.
+    let known = shared.etags.known(&file, modified, size);
+    let (etag, body) = match known {
+        Some(etag) if unchanged(&etag) => (etag, None),
+        _ => {
+            let Ok(body) = tokio::fs::read(&file).await else {
+                return (StatusCode::NOT_FOUND, "missing", None);
+            };
+            (shared.etags.of(&file, &body, modified), Some(body))
+        }
+    };
+    match body {
+        Some(body) if !unchanged(&etag) => {
+            // axum answers HEAD from this GET without the body.
+            (
+                StatusCode::OK,
+                "ok",
+                Some((fixed(etag), body).into_response()),
+            )
+        }
+        _ => {
+            let response = (StatusCode::NOT_MODIFIED, fixed(etag)).into_response();
+            (StatusCode::NOT_MODIFIED, "unchanged", Some(response))
+        }
+    }
+}
+
 // --- /admin ---------------------------------------------------------------------------------
 
 type AdminReply<T> = Result<(StatusCode, Json<T>), (StatusCode, Json<AdminError>)>;
@@ -373,14 +549,15 @@ fn info(table: &Table) -> TableInfo {
     }
 }
 
-/// A table's info with its seat's state, read from the seat actor.
-async fn described(info: TableInfo, seat: &SeatHandle) -> TableInfo {
+/// A table's info with its seat's state, read from the seat actor. A table with no phone plays
+/// from its start.
+async fn described(info: TableInfo, seat: &SeatHandle, phone: bool) -> TableInfo {
     let status = seat.status().await;
     TableInfo {
         seated: status.seated,
         state: match info.state {
             TableState::Ended => TableState::Ended,
-            _ if status.ever_seated => TableState::Playing,
+            _ if status.ever_seated || !phone => TableState::Playing,
             _ => TableState::Waiting,
         },
         ..info
@@ -392,7 +569,7 @@ fn opened(shared: &Shared, table: &Table) -> String {
         &shared.config.link_host,
         shared.port,
         &table.seat_token,
-        None,
+        table.calls.then_some(table.relay_token.as_str()),
         &table.id,
     )
 }
@@ -419,12 +596,76 @@ async fn new_table(
             format!("Not a new-table request: {error}."),
         )
     })?;
-    let TableSource::Replay {
-        tape,
-        pace_ms,
-        language,
-    } = request.source;
-    let mut tape = Tape::read(Path::new(&tape)).map_err(|why| {
+    let stop = shared.stop.child_token();
+    let relay = RelayHandle::spawn(stop.clone());
+    let opened_game = match request.source {
+        TableSource::Replay {
+            tape,
+            pace_ms,
+            language,
+        } => replay_game(&tape, pace_ms, language, &stop),
+        TableSource::Adventure { adventure, seat } => {
+            live_game(&shared, &adventure, seat, &relay, &stop)
+        }
+    };
+    let game = match opened_game {
+        Ok(game) => game,
+        Err(refused) => {
+            stop.cancel();
+            return Err(refused);
+        }
+    };
+    let (info, link) = {
+        let mut registry = shared.tables.lock().expect("registry lock");
+        registry.next += 1;
+        let n = registry.next;
+        let table = Table {
+            id: format!("t{n}"),
+            title: game.title,
+            kind: game.kind,
+            seat: game.seat.clone(),
+            relay,
+            seat_token: token::fresh(),
+            relay_token: token::fresh(),
+            phone: game.phone,
+            calls: game.calls,
+            stop,
+            game: game.task.abort_handle(),
+        };
+        let out = (info(&table), opened(&shared, &table));
+        registry.tables.insert(n, table);
+        let mut games = shared.games.lock().expect("games lock");
+        games.retain(|g| !g.is_finished());
+        games.push(game.task);
+        out
+    };
+    Ok((
+        StatusCode::CREATED,
+        Json(TableOpened {
+            table: described(info, &game.seat, game.phone).await,
+            link,
+        }),
+    ))
+}
+
+/// A table's game, started.
+struct Game {
+    title: String,
+    kind: TableKind,
+    seat: SeatHandle,
+    phone: bool,
+    calls: bool,
+    task: JoinHandle<()>,
+}
+
+/// A recorded tape played to the phone.
+fn replay_game(
+    tape: &str,
+    pace_ms: Option<u64>,
+    language: Option<Language>,
+    stop: &CancellationToken,
+) -> Result<Game, (StatusCode, Json<AdminError>)> {
+    let mut tape = Tape::read(Path::new(tape)).map_err(|why| {
         refusal(
             StatusCode::UNPROCESSABLE_ENTITY,
             AdminErrorCode::BadTape,
@@ -435,11 +676,9 @@ async fn new_table(
         tape.config.language = language;
     }
     let pace = Duration::from_millis(pace_ms.unwrap_or(replay::DEFAULT_PACE_MS));
-    let stop = shared.stop.child_token();
     let title = tape.title();
     let seat = SeatHandle::spawn(tape.config, stop.clone());
-    let relay = RelayHandle::spawn(stop.clone());
-    let game = tokio::spawn({
+    let task = tokio::spawn({
         let (seat, stop) = (seat.clone(), stop.clone());
         async move {
             // A stopped table's tape stops too, mid-pause or mid-ask.
@@ -449,32 +688,89 @@ async fn new_table(
             }
         }
     });
-    let (info, link) = {
-        let mut registry = shared.tables.lock().expect("registry lock");
-        registry.next += 1;
-        let n = registry.next;
-        let table = Table {
-            id: format!("t{n}"),
-            title,
-            kind: TableKind::Replay,
-            seat: seat.clone(),
-            relay,
-            seat_token: token::fresh(),
-            relay_token: token::fresh(),
-            stop,
-            game,
-        };
-        let out = (info(&table), opened(&shared, &table));
-        registry.tables.insert(n, table);
-        out
+    Ok(Game {
+        title,
+        kind: TableKind::Replay,
+        seat,
+        phone: true,
+        calls: false,
+        task,
+    })
+}
+
+/// A live game of an adventure (CON-54): the phone at the human's seat makes the model calls, or
+/// nobody sits there and the server makes them with its ChatGPT sign-in. Its run folder is
+/// `<adventure>-<time>/` in the server's runs folder.
+fn live_game(
+    shared: &Shared,
+    adventure: &str,
+    seat: Option<TableSeat>,
+    relay: &RelayHandle,
+    stop: &CancellationToken,
+) -> Result<Game, (StatusCode, Json<AdminError>)> {
+    let bad = |why: String| {
+        refusal(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            AdminErrorCode::BadAdventure,
+            why,
+        )
     };
-    Ok((
-        StatusCode::CREATED,
-        Json(TableOpened {
-            table: described(info, &seat).await,
-            link,
-        }),
-    ))
+    let phone = seat.unwrap_or(TableSeat::Phone) == TableSeat::Phone;
+    let cast = live::cast(&shared.config.repo, adventure, phone).map_err(bad)?;
+    let transport: SharedTransport = if phone {
+        Arc::new(RelayTransport::new(relay.clone()))
+    } else {
+        let (Some(file), Some(direct)) = (&shared.config.token_file, &shared.direct) else {
+            return Err(bad("An all-AI table makes its model calls with this server's ChatGPT sign-in: start `nat20 serve` with NAT20_CHATGPT_TOKEN_FILE set, or sit at the table with a phone.".into()));
+        };
+        // Read now, so a bad sign-in is refused before anything starts; the file is never quoted.
+        read_token_file(file).map_err(|why| bad(format!("NAT20_CHATGPT_TOKEN_FILE: {why}")))?;
+        direct.clone()
+    };
+    let run = format!("{adventure}-{}", run_time());
+    let run_dir = shared.config.runs.join(&run);
+    std::fs::create_dir_all(&run_dir).map_err(|e| {
+        bad(format!(
+            "cannot make the run folder {}: {e}",
+            run_dir.display()
+        ))
+    })?;
+    let title = cast.title();
+    let seat = SeatHandle::spawn(
+        SeatConfig {
+            run,
+            language: Language::En,
+            handle: cast.human.as_ref().map(|h| h.0.clone()).unwrap_or_default(),
+            title: title.clone(),
+            names: Some(cast.seat_names()),
+            tape: Some(run_dir.join(seat::SEAT_WIRE_JSONL)),
+        },
+        stop.clone(),
+    );
+    let options = live::LiveOptions::default();
+    let task = tokio::spawn({
+        let (seat, stop) = (seat.clone(), stop.clone());
+        async move {
+            let at = phone.then_some(seat);
+            match live::play(cast, options, &run_dir, transport, at, stop).await {
+                Ok(report) => eprintln!("{}: the run ended: {}", run_dir.display(), report.ended),
+                Err(why) => eprintln!("{}: the run failed: {why}", run_dir.display()),
+            }
+        }
+    });
+    Ok(Game {
+        title,
+        kind: TableKind::Adventure,
+        seat,
+        phone,
+        calls: phone,
+        task,
+    })
+}
+
+/// Now as a run folder's name takes it: `2026-12-11T15-04-05-123Z`, as TS `runFolder` writes.
+fn run_time() -> String {
+    format!("{:.3}", jiff::Timestamp::now()).replace([':', '.'], "-")
 }
 
 async fn list_tables(
@@ -483,17 +779,17 @@ async fn list_tables(
     headers: HeaderMap,
 ) -> AdminReply<TableList> {
     authorize(&shared, from, &headers)?;
-    let rows: Vec<(TableInfo, SeatHandle)> = {
+    let rows: Vec<(TableInfo, SeatHandle, bool)> = {
         let registry = shared.tables.lock().expect("registry lock");
         registry
             .tables
             .values()
-            .map(|t| (info(t), t.seat.clone()))
+            .map(|t| (info(t), t.seat.clone(), t.phone))
             .collect()
     };
     let mut tables = Vec::with_capacity(rows.len());
-    for (info, seat) in rows {
-        tables.push(described(info, &seat).await);
+    for (info, seat, phone) in rows {
+        tables.push(described(info, &seat, phone).await);
     }
     Ok((StatusCode::OK, Json(TableList { tables })))
 }
@@ -505,15 +801,20 @@ async fn show_table(
     headers: HeaderMap,
 ) -> AdminReply<TableOpened> {
     authorize(&shared, from, &headers)?;
-    let (info, seat, link) = {
+    let (info, seat, phone, link) = {
         let registry = shared.tables.lock().expect("registry lock");
         let table = registry.get(&id).ok_or_else(|| not_found(&id))?;
-        (info(table), table.seat.clone(), opened(&shared, table))
+        (
+            info(table),
+            table.seat.clone(),
+            table.phone,
+            opened(&shared, table),
+        )
     };
     Ok((
         StatusCode::OK,
         Json(TableOpened {
-            table: described(info, &seat).await,
+            table: described(info, &seat, phone).await,
             link,
         }),
     ))
@@ -532,8 +833,8 @@ async fn stop_table(
             .and_then(|n| registry.tables.remove(&n))
             .ok_or_else(|| not_found(&id))?
     };
-    // The game ends as an operator stop: its actors close their sockets and end.
+    // The game ends as an operator stop: its actors close their sockets and end, and a live game
+    // writes its run folder at its next decision.
     table.stop.cancel();
-    table.game.abort();
     Ok((StatusCode::OK, Json(TableStopped { id: table.id })))
 }

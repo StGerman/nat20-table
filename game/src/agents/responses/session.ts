@@ -26,6 +26,9 @@ interface Outcome {
   answer: (result: TurnResult) => void;
 }
 
+/** What the model reads for a call its turn was cut before. */
+export const NOT_RUN = "Not run: the turn was stopped first.";
+
 export class ResponsesSession implements TurnSession {
   readonly config: ResponsesConfig;
   private readonly history: InputItem[] = [];
@@ -127,9 +130,13 @@ export class ResponsesSession implements TurnSession {
    */
   private async runCalls(turn: TurnRun, calls: FunctionCallItem[], outcome: Outcome, signal: AbortSignal): Promise<boolean> {
     let stop = false;
-    for (const call of calls) {
-      // A turn cut by its limit or a cancel runs none of its remaining tools.
-      if (signal.aborted) throw signal.reason;
+    for (const [i, call] of calls.entries()) {
+      // A turn cut by its limit or a cancel runs none of its remaining tools. Each still gets an
+      // output in the history: a call with none makes the API refuse every later call.
+      if (signal.aborted) {
+        for (const left of calls.slice(i)) this.history.push({ type: "function_call_output", call_id: left.call_id, output: NOT_RUN });
+        throw signal.reason;
+      }
       const started = performance.now();
       const { input, result } = await runTool(this.config.tools, call.name, call.arguments);
       const output = result.content.map((c) => c.text).join("\n");

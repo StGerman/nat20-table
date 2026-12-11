@@ -9,7 +9,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { z } from "zod";
 import { DirectTransport, expired, resetOf } from "../src/agents/responses/direct.ts";
-import { ResponsesSession, type ResponsesConfig } from "../src/agents/responses/session.ts";
+import { NOT_RUN, ResponsesSession, type ResponsesConfig } from "../src/agents/responses/session.ts";
 import { FakeTransport, RESTART, type ResponsesTransport, type ScriptedAnswer } from "../src/agents/responses/transport.ts";
 import { reply, seatTool, type SessionConfig } from "../src/agents/turn-session.ts";
 import { SEAT_WORDS } from "../src/table/words.ts";
@@ -298,9 +298,17 @@ test("a turn cut while its tools run runs none of the rest, and the caller hears
       return reply("told");
     }),
   ];
-  const both = new FakeTransport(() => answer([{ call: "roll_check", args: { who: "bren", skill: "x" } }, { call: "narrate", args: { text: "t" } }]));
-  await assert.rejects(session(both, { tools: slow, turnTimeoutMs: 50 }).turn("x", "summary"), TurnTimeout);
+  const both = new FakeTransport((_b, n) => (n === 1 ? answer([{ call: "roll_check", args: { who: "bren", skill: "x" } }, { call: "narrate", args: { text: "t" } }]) : answer([{ text: "again" }])));
+  const cut = session(both, { tools: slow, turnTimeoutMs: 50 });
+  await assert.rejects(cut.turn("x", "summary"), TurnTimeout);
   assert.equal(toolDone, false, "the caller did not wait for the tool");
   await new Promise((r) => setTimeout(r, 250));
   assert.deepEqual(ran, ["roll_check"]);
+  // The next turn's history answers both calls, the one never run included, or the API refuses it.
+  assert.equal((await cut.turn("y", "summary")).final, "again");
+  const input = both.bodies[1]!.input as Array<Record<string, unknown>>;
+  const calls = input.filter((i) => i.type === "function_call").map((i) => i.call_id);
+  const outputs = input.filter((i) => i.type === "function_call_output");
+  assert.deepEqual(outputs.map((o) => o.call_id), calls);
+  assert.deepEqual(outputs.map((o) => o.output), ["r1", NOT_RUN]);
 });

@@ -10,6 +10,7 @@ pub mod campaign;
 pub mod engine;
 pub mod errors;
 pub mod leaks;
+pub mod log;
 pub mod paths;
 pub mod projection;
 pub mod render;

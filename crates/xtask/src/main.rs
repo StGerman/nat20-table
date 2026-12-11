@@ -1,0 +1,219 @@
+//! The repository's own tasks in Rust (design `docs/design/rust-table-design.md` §2, `xtask`).
+//! Until the cutover, `npm run gen` calls it after the engine contract's steps.
+//!
+//! `cargo run -p xtask -- gen` writes, from `nat20-seat-contract`:
+//! - `generated/nat20-seat.schema.json`: every message of the seat, relay and `/admin` wires;
+//! - `generated/nat20-seat.wires.json`: each wire's version and hash, which `hello` carries and
+//!   the app is built against (CON-48);
+//! - `generated/Wire.generated.swift`: the app's types for the seat wire, and both wires' versions
+//!   and hashes ([`swift`]).
+//!
+//! `cargo run -p xtask -- pack dump [pack ...]` prints what the Rust table reads of each pack
+//! ([`pack`], CON-52).
+//!
+//! `cargo run -p xtask -- prompts pull|push` syncs `game/prompts/` with Langfuse ([`prompts`],
+//! CON-51); `cargo run -p xtask -- trace send` sends turns as the Rust table's tracer does
+//! ([`trace`], for the parity test); `cargo run -p xtask -- words` writes the seat's words
+//! ([`words`], for the parity test), and `seat-lines` the seat's lines of engine events
+//! ([`seat_lines`], for the parity test); `rules` runs the table's small rules ([`rules`], for the
+//! parity test), `views` writes the text views ([`views`], for the parity test), `seat-data`
+//! makes the seat's data ([`seat_data`]), `choices` the human's numbered decisions
+//! ([`choices`]), `guards` runs the text guards ([`guards`]) and `state` plays scripts on the
+//! table's state ([`table_state`]), `tools` the agents' tool calls on a real engine ([`tools`]) and
+//! `table` one whole table with scripted agents ([`table`]), each for its parity test.
+
+// DEPRECATED(CON-56): every command but `gen` goes: the parity commands drop with their TS tests,
+// `responses-oracle` with old recordings (N01), `pack` and `prompts` move to crate nat20-devkit or
+// go (Stas's card 2026-12-11: xtask keeps only `gen`).
+mod choices;
+mod guards;
+mod names;
+mod oracle;
+mod pack;
+mod prompts;
+mod responses;
+mod rules;
+mod seat_data;
+mod seat_lines;
+mod swift;
+mod table;
+mod table_state;
+mod tools;
+mod trace;
+mod views;
+mod words;
+
+use std::path::{Path, PathBuf};
+
+use nat20_seat_contract::{
+    DeviceMessage, HostMessage, Nat20Seat, PageMessage, RELAY_VERSION, TableMessage, WIRE_VERSION,
+};
+use schemars::{JsonSchema, Schema};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+/// What the seat wire's hash covers: both directions.
+#[derive(JsonSchema)]
+#[allow(dead_code)]
+struct SeatWire {
+    host: HostMessage,
+    page: PageMessage,
+}
+
+/// What the relay wire's hash covers: both directions.
+#[derive(JsonSchema)]
+#[allow(dead_code)]
+struct RelayWire {
+    device: DeviceMessage,
+    table: TableMessage,
+}
+
+fn main() {
+    let task: Vec<String> = std::env::args().skip(1).collect();
+    match task
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        ["gen"] => gen_all(&root()),
+        ["pack", rest @ ..] => pack::run(&root(), rest),
+        ["prompts", rest @ ..] => prompts::run(rest),
+        ["trace", rest @ ..] => trace::run(rest),
+        ["responses", rest @ ..] => responses::run(rest),
+        ["responses-oracle", rest @ ..] => oracle::run(rest),
+        ["words"] => words::run(),
+        ["seat-lines"] => seat_lines::run(),
+        ["rules"] => rules::run(),
+        ["views"] => views::run(),
+        ["seat-data"] => seat_data::run(&root()),
+        ["choices"] => choices::run(),
+        ["guards"] => guards::run(&root()),
+        ["state"] => table_state::run(),
+        ["tools"] => tools::run(),
+        ["table", setup, run_dir] => table::run(Path::new(setup), Path::new(run_dir), &root()),
+        _ => {
+            eprintln!(
+                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send | responses replay <case.json> <responses.jsonl> | responses-oracle <responses.jsonl[.gz]> | words | seat-lines | rules | views | seat-data | choices | guards | state | tools | table <setup.json> <run-dir>"
+            );
+            std::process::exit(2);
+        }
+    }
+}
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn gen_all(root: &Path) {
+    let mut bundle = schemars::schema_for!(Nat20Seat);
+    bundle.insert("title".into(), "Nat20Seat".into());
+    bundle.insert(
+        "x-nat20-wires".into(),
+        json!({ "seat": WIRE_VERSION, "relay": RELAY_VERSION }),
+    );
+    write(root, "generated/nat20-seat.schema.json", &pretty(&bundle));
+    let wires = json!({
+        "seat": { "version": WIRE_VERSION, "hash": hash(WIRE_VERSION, schemars::schema_for!(SeatWire)) },
+        "relay": { "version": RELAY_VERSION, "hash": hash(RELAY_VERSION, schemars::schema_for!(RelayWire)) },
+    });
+    write(root, "generated/nat20-seat.wires.json", &pretty(&wires));
+    let header = [
+        "GENERATED by `npm run gen` (`cargo run -p xtask -- gen`) from crates/nat20-seat-contract.",
+        "Never edit by hand (CLAUDE.md Rule 1). The relay wire's messages stay the app's own; its version and hash are here.",
+    ];
+    let hash = |wire: &str| wires[wire]["hash"].as_str().expect("hash").to_owned();
+    let constants = [
+        "/// A `hello` with another version or hash is refused.".to_owned(),
+        format!("public static let version = {WIRE_VERSION}"),
+        format!("public static let hash = {:?}", hash("seat")),
+        "/// The relay wire's, for the app's own relay messages.".to_owned(),
+        format!("public static let relayVersion = {RELAY_VERSION}"),
+        format!("public static let relayHash = {:?}", hash("relay")),
+    ];
+    let swift = swift::emit(&bundle.to_value(), &header, &constants)
+        .unwrap_or_else(|e| panic!("Swift: {e}"));
+    write(root, "generated/Wire.generated.swift", &swift);
+}
+
+fn pretty(value: &impl serde::Serialize) -> String {
+    serde_json::to_string_pretty(value).expect("serializes") + "\n"
+}
+
+fn write(root: &Path, file: &str, text: &str) {
+    std::fs::write(root.join(file), text).unwrap_or_else(|e| panic!("cannot write {file}: {e}"));
+}
+
+/// A wire's hash: the sha256 of its version and its schema, with every `description` and `title`
+/// keyword taken out and keys sorted, so a changed field or type changes it and a changed doc comment
+/// does not. The Rust names of the types are in it too (`$defs`, `$ref`), as are the order of
+/// variants and of required fields: renaming or reordering a type in the crate changes the hash.
+fn hash(version: u32, schema: Schema) -> String {
+    let shape = shape(&json!({ "version": version, "schema": schema.to_value() }));
+    let digest = Sha256::digest(serde_json::to_string(&shape).expect("serializes"));
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A schema with its `description` and `title` keywords dropped and object keys sorted. Under
+/// `properties` and `$defs` the keys are names, which stay, even a field named `title`.
+fn shape(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut keys: Vec<_> = map
+                .keys()
+                .filter(|k| *k != "description" && *k != "title")
+                .collect();
+            keys.sort();
+            Value::Object(
+                keys.into_iter()
+                    .map(|k| {
+                        let v = &map[k];
+                        let v = match v {
+                            Value::Object(named) if k == "properties" || k == "$defs" => {
+                                let mut names: Vec<_> = named.keys().collect();
+                                names.sort();
+                                Value::Object(
+                                    names
+                                        .into_iter()
+                                        .map(|n| (n.clone(), shape(&named[n])))
+                                        .collect(),
+                                )
+                            }
+                            _ => shape(v),
+                        };
+                        (k.clone(), v)
+                    })
+                    .collect(),
+            )
+        }
+        Value::Array(items) => Value::Array(items.iter().map(shape).collect()),
+        other => other.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_doc_comment_does_not_change_the_hash_and_a_field_does() {
+        let base = json!({"type": "object", "properties": {"a": {"type": "string", "description": "one"}}});
+        let reworded = json!({"type": "object", "properties": {"a": {"type": "string", "description": "two"}}});
+        let changed = json!({"type": "object", "properties": {"b": {"type": "string"}}});
+        let h = |v: Value| hash(1, Schema::try_from(v).unwrap());
+        assert_eq!(h(base.clone()), h(reworded));
+        assert_ne!(h(base.clone()), h(changed));
+        assert_ne!(
+            hash(1, Schema::try_from(base.clone()).unwrap()),
+            hash(2, Schema::try_from(base).unwrap())
+        );
+    }
+
+    #[test]
+    fn a_field_named_title_is_in_the_hash() {
+        let text = json!({"type": "object", "properties": {"title": {"type": "string"}}});
+        let number = json!({"type": "object", "properties": {"title": {"type": "integer"}}});
+        let h = |v: Value| hash(1, Schema::try_from(v).unwrap());
+        assert_ne!(h(text), h(number));
+    }
+}

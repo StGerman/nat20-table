@@ -1,6 +1,6 @@
 {"seat":"bren","message":{"type":"busy","on":"The DM is thinking"}}
 {"seq":1,"seat":"bren","event":{"kind":"narration","speaker":"dm","text":"Goblins wait in the mill yard."}}
 {"seat":"bren","message":{"type":"busy"}}
-{"seat":"bren","message":{"type":"ask","id":"a1","prompt":{"kind":"free","text":"What do you do?"}}}
+{"seat":"bren","message":{"type":"ask","id":"a1","prompt":{"kind":"explore"}}}
 {"action":"answered"}
-{"seq":2,"seat":"bren","event":{"kind":"said","text":"I wait."}}
+{"seq":2,"seat":"bren","event":{"kind":"said","intent":{"kind":"text","text":"I wait."},"text":"I wait."}}

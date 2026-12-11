@@ -3,6 +3,10 @@
 
 [graph]
 all-features = true
+# The platforms we build for: the Mac (Apple Silicon only) and CI's Linux runners. A crate only
+# another target pulls in is never built, so it is not checked: rustls-platform-verifier reaches
+# the CDLA-licensed webpki-root-certs only on wasm32 (CON-51).
+targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 
 [advisories]
 yanked = "deny"

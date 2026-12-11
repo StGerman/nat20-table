@@ -1,0 +1,1402 @@
+//! Compact text an agent reads, made from engine responses that were already projected for that
+//! agent's viewer (Rule 3: projection happens in the engine; this module only formats; TS
+//! `game/src/view.ts`, CON-53). Text instead of raw JSON keeps every turn's input small, which is
+//! most of the latency and cost (M6 spec §7). The model reads these lines in every request, so
+//! each one is the TS's to the character (design §7.2).
+//!
+//! Also `/sheet`, `/where` and `/map` in English, the day and place for the panel, and which
+//! events a seat is told about. A value the engine sends as an enum is written by its wire name.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
+
+use nat20_api_contract::{
+    ActionOption, CheckTest, ClockView, Event, EventKind, Handle, LifeState, ProficiencyLevel,
+    RoadKnown, Sheet, SkillLine, State, TurnBudget, WorldDm, WorldPlayer, WorldPosition,
+};
+use regex::Regex;
+use serde::Serialize;
+
+use crate::js;
+use crate::words::titled;
+
+/// A value as the wire writes it: an enum's name, `"short_rest"`, `"critical_hit"`.
+pub(crate) fn wire<T: Serialize>(value: &T) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(s)) => s,
+        Ok(other) => other.to_string(),
+        Err(_) => String::new(),
+    }
+}
+
+/// A wire name with its underscores as spaces: `"small_hours"` is "small hours".
+pub(crate) fn spaced<T: Serialize>(value: &T) -> String {
+    wire(value).replace('_', " ")
+}
+
+/// TS `Math.round` of a distance the engine wrote as an `f32`, as a whole number.
+pub(crate) fn feet(distance: f32) -> i64 {
+    js::round(js::number(distance)) as i64
+}
+
+/// TS `padEnd`: spaces up to `width` UTF-16 units.
+pub(crate) fn pad_end(s: &str, width: usize) -> String {
+    let len = s.encode_utf16().count();
+    format!("{s}{}", " ".repeat(width.saturating_sub(len)))
+}
+
+/// A signed bonus: `+3`, `-1`, `+0`.
+pub(crate) fn signed(n: i64) -> String {
+    if n < 0 {
+        n.to_string()
+    } else {
+        format!("+{n}")
+    }
+}
+
+/// The options as an agent reads them: one line per option (id, name, cost, and its targets
+/// with distance and reach); in a fight, what is left of the turn first. With `described`, an
+/// option's `summary` (the rule's own text from the engine) follows its line the first time its
+/// action shows up, and the action joins the set: the agent's session keeps what it read, so later
+/// listings stay short. Without it, no summaries (TS `formatOptions`).
+pub fn format_options(
+    options: &[ActionOption],
+    budget: Option<&TurnBudget>,
+    can_end_turn: bool,
+    mut described: Option<&mut HashSet<String>>,
+) -> String {
+    let mut lines: Vec<String> = options
+        .iter()
+        .map(|option| {
+            let line = format_option(option);
+            let summary = option.summary.as_deref().filter(|s| !s.is_empty());
+            match (described.as_deref_mut(), summary) {
+                (Some(seen), Some(summary)) if !seen.contains(&option.action) => {
+                    seen.insert(option.action.clone());
+                    format!("{line}\n  {summary}")
+                }
+                _ => line,
+            }
+        })
+        .collect();
+    if let Some(budget) = budget {
+        lines.insert(0, format!("Left this turn: {}", format_budget(budget)));
+    }
+    if can_end_turn {
+        lines.push("- end_turn: end your turn".into());
+    }
+    lines.join("\n")
+}
+
+/// What is left of a turn: "Action used · Bonus Action free · Reaction free · 4 of 60 ft left".
+fn format_budget(budget: &TurnBudget) -> String {
+    let used = |name: &str, n: u8| match n {
+        0 => format!("{name} used"),
+        1 => format!("{name} free"),
+        n => format!("{name} {n} left"),
+    };
+    [
+        used("Action", budget.action),
+        used("Bonus Action", budget.bonus_action),
+        used("Reaction", budget.reaction),
+        format!("{} of {} ft left", budget.movement_ft, budget.speed_ft),
+    ]
+    .join(" · ")
+}
+
+fn format_option(option: &ActionOption) -> String {
+    // The cost's fields in the order the engine writes them, as `Object.entries` reads them.
+    let c = &option.cost;
+    let cost: Vec<String> = [
+        ("action", u32::from(c.action)),
+        ("bonus_action", u32::from(c.bonus_action)),
+        ("reaction", u32::from(c.reaction)),
+        ("movement_ft", c.movement_ft),
+        ("spell_slot", c.spell_slot.map_or(0, u32::from)),
+    ]
+    .into_iter()
+    .filter(|(_, n)| *n > 0)
+    .map(|(key, n)| {
+        if key == "movement_ft" {
+            format!("{n} ft")
+        } else {
+            key.replacen('_', " ", 1)
+        }
+    })
+    .collect();
+    let cost = if cost.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", cost.join(", "))
+    };
+    let mut parts = vec![format!("- {}: {}{cost}", option.option_id.0, option.name)];
+    let area = option
+        .area
+        .as_ref()
+        .filter(|_| wire(&option.targeting) == "area");
+    if let Some(area) = area {
+        parts.push(format!(
+            "area {} {} ft; aim at a creature or anchor",
+            wire(&area.shape),
+            js_number_text(js::number(area.size_ft))
+        ));
+    } else if !option.targets.is_empty() {
+        let most = if option.max_targets > 1 {
+            format!("up to {}: ", option.max_targets)
+        } else {
+            String::new()
+        };
+        let targets: Vec<String> = option
+            .targets
+            .iter()
+            .map(|t| {
+                let walks = if t.in_range { "" } else { " (walks first)" };
+                format!("{} {} ft{walks}", t.handle.0, feet(t.distance_ft))
+            })
+            .collect();
+        parts.push(format!("targets {most}{}", targets.join(", ")));
+    }
+    if !option.variants.is_empty() {
+        let variants: Vec<&str> = option.variants.iter().map(|v| v.variant.as_str()).collect();
+        parts.push(format!("variant one of {}", variants.join(", ")));
+    }
+    parts.join("; ")
+}
+
+/// A number as JavaScript writes it in a template.
+fn js_number_text(f: f64) -> String {
+    crate::pack::places::js_float(f)
+}
+
+/// What the viewer perceives: round, anchors and creatures with distance and health band (TS
+/// `formatState`).
+pub fn format_state(state: &State) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    match state {
+        State::Player {
+            mode,
+            scene_id,
+            round,
+            me,
+            others,
+            anchors,
+            world,
+            ..
+        } => {
+            lines.push(scene_line(scene_id.as_deref(), &wire(mode), *round));
+            lines.push(format!(
+                "You: {} ({}), {}/{} HP, {}.",
+                me.name,
+                me.handle.0,
+                me.hp,
+                me.hp_max,
+                wire(&me.life_state)
+            ));
+            for c in others {
+                lines.push(format!(
+                    "- {} ({}, {}): {}{}, {} ft away",
+                    c.name,
+                    c.handle.0,
+                    wire(&c.side),
+                    wire(&c.health),
+                    conditions_tail(&c.conditions),
+                    feet(c.distance_ft)
+                ));
+            }
+            if !anchors.is_empty() {
+                let places: Vec<String> = anchors
+                    .iter()
+                    .map(|a| format!("{} ({}, {} ft)", a.name, a.id, feet(a.distance_ft)))
+                    .collect();
+                lines.push(format!("Places: {}.", places.join("; ")));
+            }
+            if let Some(world) = world {
+                lines.push(String::new());
+                lines.extend(world_lines(world));
+            }
+        }
+        State::Dm {
+            mode,
+            scene_id,
+            round,
+            creatures,
+            anchors,
+            ..
+        } => {
+            lines.push(scene_line(scene_id.as_deref(), &wire(mode), *round));
+            for c in creatures {
+                lines.push(format!(
+                    "- {} ({}, {}): {}{}",
+                    c.name,
+                    c.handle.0,
+                    wire(&c.side),
+                    wire(&c.health),
+                    conditions_tail(&c.conditions)
+                ));
+            }
+            if !anchors.is_empty() {
+                let places: Vec<String> = anchors
+                    .iter()
+                    .map(|a| format!("{} ({})", a.name, a.id))
+                    .collect();
+                lines.push(format!("Places: {}.", places.join("; ")));
+            }
+        }
+    }
+    lines.join("\n")
+}
+
+fn scene_line(scene: Option<&str>, mode: &str, round: Option<u32>) -> String {
+    let round = round
+        .filter(|r| *r > 0)
+        .map_or(String::new(), |r| format!(", round {r}"));
+    format!("Scene {}, {mode}{round}.", scene.unwrap_or("none"))
+}
+
+fn conditions_tail<T: Serialize>(conditions: &[T]) -> String {
+    if conditions.is_empty() {
+        return String::new();
+    }
+    let names: Vec<String> = conditions.iter().map(wire).collect();
+    format!(", {}", names.join(", "))
+}
+
+/// Copper as coins a reader counts: 300 is "3 gp", 250 is "2 gp 5 sp", 7 is "7 cp".
+fn coin_words(copper: u64) -> String {
+    let parts: Vec<String> = [
+        (copper / 100, "gp"),
+        ((copper % 100) / 10, "sp"),
+        (copper % 10, "cp"),
+    ]
+    .into_iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, d)| format!("{n} {d}"))
+    .collect();
+    if parts.is_empty() {
+        "0 cp".into()
+    } else {
+        parts.join(" ")
+    }
+}
+
+fn clock_time(clock: &ClockView) -> String {
+    format!("{:02}:{:02}", clock.hour, clock.minute)
+}
+
+/// "s" after a count other than one.
+fn s(n: impl Into<u64>) -> &'static str {
+    if n.into() == 1 { "" } else { "s" }
+}
+
+/// The living world as one player knows it (M9, AGT-80): the day and hour, where the caravan
+/// is, the places and roads the party knows, the caravan, a road card waiting for its decision,
+/// the escort contract, and the townsfolk met. Only what the player view carries (TS
+/// `worldLines`).
+fn world_lines(world: &WorldPlayer) -> Vec<String> {
+    let place_name: HashMap<&str, &str> = world
+        .places
+        .iter()
+        .map(|p| (p.id.as_str(), p.name.as_str()))
+        .collect();
+    let named = |id: &str| match place_name.get(id) {
+        Some(name) => format!("{name} ({id})"),
+        None => id.to_owned(),
+    };
+    let clock = &world.clock;
+    let where_ = match &world.at {
+        WorldPosition::At { place } => format!("The caravan is at {}.", named(place)),
+        WorldPosition::OnRoad {
+            road,
+            came_from,
+            miles_left,
+        } => format!(
+            "The caravan is on the road {road}, out from {}, {miles_left} miles from its end.",
+            named(came_from)
+        ),
+    };
+    let mut lines = vec![format!(
+        "Day {}, {} ({}). {where_}",
+        clock.day,
+        spaced(&clock.watch),
+        clock_time(clock)
+    )];
+    lines.push(format!(
+        "Travel left today: {} miles at a fast pace, {} normal, {} slow.",
+        world.today.fast, world.today.normal, world.today.slow
+    ));
+    if world.drives {
+        lines.push("You may move the caravan on (travel) and end the day (rest_night).".into());
+    }
+    let places: Vec<String> = world
+        .places
+        .iter()
+        .map(|p| {
+            let market = if p.market { ", market" } else { "" };
+            let inn = p.inn_cp.map_or(String::new(), |cp| {
+                format!(", inn {} a night each", coin_words(cp.into()))
+            });
+            format!("{} ({}, {}{market}{inn})", p.name, p.id, p.kind)
+        })
+        .collect();
+    lines.push(format!("Known places: {}.", places.join("; ")));
+    if !world.roads.is_empty() {
+        let roads: Vec<String> = world
+            .roads
+            .iter()
+            .map(|r| {
+                let good = if r.good_road { " on a good road" } else { "" };
+                format!(
+                    "{}: {} to {}, {} miles of {}{good}, {} pace at most",
+                    r.id,
+                    named(&r.from),
+                    named(&r.to),
+                    r.miles,
+                    wire(&r.terrain),
+                    wire(&r.max_pace)
+                )
+            })
+            .collect();
+        lines.push(format!("Roads: {}.", roads.join("; ")));
+    }
+    if !world.unexplored.is_empty() {
+        let roads: Vec<String> = world
+            .unexplored
+            .iter()
+            .map(|r| format!("{} from {}, {} miles", r.id, named(&r.from), r.miles))
+            .collect();
+        lines.push(format!(
+            "Roads to places you don't know yet: {}.",
+            roads.join("; ")
+        ));
+    }
+    let wagons = &world.caravan.wagons;
+    let cargo: Vec<String> = wagons
+        .iter()
+        .flat_map(|w| w.cargo.iter().map(|c| format!("{} {}", c.quantity, c.name)))
+        .collect();
+    let carrying = if cargo.is_empty() {
+        String::new()
+    } else {
+        format!(", carrying {}", cargo.join(", "))
+    };
+    lines.push(format!(
+        "The caravan ({}'s): {} wagon{}{carrying}.",
+        world.caravan.owner,
+        wagons.len(),
+        s(wagons.len() as u64)
+    ));
+    if let Some(card) = &world.card {
+        let call = if wire(&card.target) == "caravan" {
+            "the caravan's call"
+        } else {
+            "the Blades decide"
+        };
+        lines.push(format!("A road card waits ({call}): {}", card.text));
+        let choices: Vec<String> = card
+            .choices
+            .iter()
+            .map(|c| format!("{}: {}", c.id, c.text))
+            .collect();
+        lines.push(format!("Choices: {}", choices.join(" | ")));
+        if !card.said.is_empty() {
+            let said: Vec<String> = card
+                .said
+                .iter()
+                .map(|s| format!("{} {}", s.actor.0, s.choice))
+                .collect();
+            lines.push(format!("Said so far: {}.", said.join(", ")));
+        }
+        if !card.waiting_for.is_empty() {
+            lines.push(format!("Waiting for: {}.", handles(&card.waiting_for)));
+        }
+    }
+    if let Some(e) = &world.escort {
+        let done = if e.done { ", done" } else { "" };
+        let blades: Vec<String> = e
+            .blades
+            .iter()
+            .map(|b| {
+                format!(
+                    "{}: {} day{} served, {} paid",
+                    b.handle.0,
+                    b.served,
+                    s(b.served),
+                    coin_words(b.paid_cp)
+                )
+            })
+            .collect();
+        lines.push(format!(
+            "Escort contract: to {} for {} a day each{done}. {}.",
+            named(&e.destination),
+            coin_words(e.wage_cp.into()),
+            blades.join("; ")
+        ));
+    }
+    if !world.npcs.is_empty() {
+        let met: Vec<String> = world
+            .npcs
+            .iter()
+            .map(|n| {
+                let of = n
+                    .place
+                    .as_deref()
+                    .filter(|p| !p.is_empty())
+                    .map_or(String::new(), |p| format!(" of {}", named(p)));
+                let dead = if n.alive { "" } else { " (dead)" };
+                format!("{}{of}{dead}", n.name)
+            })
+            .collect();
+        lines.push(format!("People you have met: {}.", met.join("; ")));
+    }
+    lines
+}
+
+fn handles(list: &[Handle]) -> String {
+    list.iter()
+        .map(|h| h.0.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The time of day in words, for the map and the panel: "Day 2, early morning" (TS `dayLine`).
+pub fn day_line(world: &WorldPlayer) -> String {
+    format!("Day {}, {}", world.clock.day, spaced(&world.clock.watch))
+}
+
+/// A place's name from the world, or its id with spaces.
+fn place_name(world: &WorldPlayer, id: &str) -> String {
+    world
+        .places
+        .iter()
+        .find(|p| p.id == id)
+        .map_or_else(|| id.replace('_', " "), |p| p.name.clone())
+}
+
+/// Where the caravan is, in a few words: the place's name, or the road and how far is left (TS
+/// `caravanAt`).
+pub fn caravan_at(world: &WorldPlayer) -> String {
+    match &world.at {
+        WorldPosition::At { place } => place_name(world, place),
+        WorldPosition::OnRoad {
+            road,
+            came_from,
+            miles_left,
+        } => {
+            let toward = world
+                .roads
+                .iter()
+                .find(|r| &r.id == road)
+                .map(|r| if &r.from == came_from { &r.to } else { &r.from });
+            let end = toward.map_or(" left".to_owned(), |t| {
+                format!(" to {}", place_name(world, t))
+            });
+            format!("{}, {miles_left} mi{end}", road.replace('_', " "))
+        }
+    }
+}
+
+/// Time on the move in words (AGT-83): "under half an hour", "about an hour", "about 5 hours".
+/// Never minutes.
+fn travel_time(minutes: u32) -> String {
+    if minutes < 30 {
+        return "under half an hour".into();
+    }
+    if minutes < 60 {
+        return "under an hour".into();
+    }
+    let hours = js::round(f64::from(minutes) / 60.0) as i64;
+    if hours == 1 {
+        "about an hour".into()
+    } else {
+        format!("about {hours} hours")
+    }
+}
+
+/// When the caravan gets somewhere, as a watch (AGT-83): "afternoon" today, "tomorrow morning",
+/// "day 5, evening".
+fn arrival_words(arrives: &ClockView, today: u32) -> String {
+    let watch = spaced(&arrives.watch);
+    if arrives.day == today {
+        watch
+    } else if arrives.day == today + 1 {
+        format!("tomorrow {watch}")
+    } else {
+        format!("day {}, {watch}", arrives.day)
+    }
+}
+
+/// The form of a map sketch: `/map`'s, or the side pane's, which fits 49 columns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MapForm {
+    /// `/map`.
+    #[default]
+    Wide,
+    /// The side pane.
+    Pane,
+}
+
+/// A map row: the left part padded, then the right, or the left alone.
+fn row(left: &str, right: &str, width: usize) -> String {
+    if right.is_empty() {
+        left.to_owned()
+    } else {
+        format!("{} {right}", pad_end(left, width))
+    }
+}
+
+/// A road off the route, before the nearest-first sort.
+struct Off {
+    label: String,
+    miles: u32,
+    right: String,
+}
+
+/// `/map` and the side pane (AGT-83, B2 of the travel planner): the way ahead in travel order.
+/// With an escort under way, the route from here to the destination, each next stop with its
+/// rough time and the watch the caravan gets there, as the engine worked them out (`trip`,
+/// `reach`; API-49); then the places off the route, nearest first, a road whose end is unknown as
+/// "? unknown road". Without a route, the roads out of here, nearest first. Times are words and
+/// watches only, never a clock. Only the player's own world view goes in (TS `mapLines`).
+pub fn map_lines(world: &WorldPlayer, form: MapForm) -> Vec<String> {
+    let wide = form == MapForm::Wide;
+    let width = if wide { 26 } else { 20 };
+    let name = |id: &str| place_name(world, id);
+    let today = world.clock.day;
+    let escort = world.escort.as_ref().filter(|e| !e.done);
+    let mut head = vec![format!("Day {today}"), spaced(&world.clock.watch)];
+    if let Some(e) = escort {
+        head.push(format!("to {}", name(&e.destination)));
+    }
+    let mut lines = vec![head.join(" · "), String::new()];
+    let here = match &world.at {
+        WorldPosition::At { place } => Some(place.as_str()),
+        WorldPosition::OnRoad { .. } => None,
+    };
+    let about = |id: &str| {
+        world
+            .places
+            .iter()
+            .find(|p| p.id == id)
+            .map_or(String::new(), |p| {
+                let mut parts = vec![p.kind.clone()];
+                if p.market {
+                    parts.push("market".into());
+                }
+                if p.inn_cp.is_some() {
+                    parts.push("inn".into());
+                }
+                parts.join(", ")
+            })
+    };
+    let road_words = |r: &RoadKnown, miles: u32| {
+        if wide {
+            let country = if r.good_road {
+                "good road".to_owned()
+            } else {
+                format!("{} country", wire(&r.terrain))
+            };
+            format!("{} · {miles} mi · {country}", r.id.replace('_', " "))
+        } else {
+            format!("{miles} mi")
+        }
+    };
+    let leg_time = |minutes: u32, nights: u32| {
+        if nights == 0 {
+            travel_time(minutes)
+        } else if wide {
+            let n = if nights == 1 {
+                "one night".to_owned()
+            } else {
+                format!("{nights} nights")
+            };
+            format!("{}, {n} out", travel_time(minutes))
+        } else {
+            format!("{}, overnight", travel_time(minutes))
+        }
+    };
+    match here {
+        Some(here) => {
+            let right = if wide {
+                format!("you are here · {}", about(here))
+            } else {
+                String::new()
+            };
+            lines.push(row(&format!("▶ {}", name(here)), &right, width));
+        }
+        None => lines.push(format!("▶ on the {}", caravan_at(world))),
+    }
+    let trip = world.trip.as_ref();
+    let mut on_route: HashSet<&str> = here.into_iter().collect();
+    let legs = trip.map_or(&[][..], |t| t.legs.as_slice());
+    let complete = trip.is_some_and(|t| t.complete);
+    for (i, leg) in legs.iter().enumerate() {
+        let road = world.roads.iter().find(|r| r.id == leg.road);
+        let last = i == legs.len() - 1;
+        let end = if last && complete { "◎" } else { "●" };
+        // The leg's own miles: on the road, the first leg is what is left of it, not the road's length.
+        let left = road.map_or(format!("{} mi", leg.miles), |r| road_words(r, leg.miles));
+        lines.push(row(
+            &format!("│ {left}"),
+            &leg_time(leg.minutes, leg.nights),
+            if wide { 38 } else { 20 },
+        ));
+        let arrive = if wide { "arrive " } else { "" };
+        let ends = if wide && last && complete {
+            " · the contract ends"
+        } else {
+            ""
+        };
+        lines.push(row(
+            &format!("{end} {}", name(&leg.to)),
+            &format!("{arrive}{}{ends}", arrival_words(&leg.arrives, today)),
+            width,
+        ));
+        on_route.insert(&leg.to);
+    }
+    if trip.is_some_and(|t| !t.complete) {
+        lines.push("│ … then on, by roads you don't know yet".into());
+    }
+    if wide && let Some(last_leg) = legs.last() {
+        let miles: u32 = legs.iter().map(|l| l.miles).sum();
+        let nights: u32 = legs.iter().map(|l| l.nights).sum();
+        let minutes: u32 = legs.iter().map(|l| l.minutes).sum();
+        let when = if nights == 0 && last_leg.arrives.day == today {
+            "there by tonight".to_owned()
+        } else {
+            let n = if nights == 1 {
+                "a night".to_owned()
+            } else {
+                format!("{nights} nights")
+            };
+            format!(
+                "{n} on the way, there {}",
+                arrival_words(&last_leg.arrives, today)
+            )
+        };
+        lines.push(String::new());
+        lines.push(format!(
+            "{miles} mi to go · {} on the road",
+            travel_time(minutes)
+        ));
+        lines.push(if complete {
+            when
+        } else {
+            "the rest of the way is new to you".into()
+        });
+    }
+    // Off the route: every road from a place on it that the route doesn't take, nearest first.
+    let taken: HashSet<&str> = legs.iter().map(|l| l.road.as_str()).collect();
+    let mut off: Vec<Off> = Vec::new();
+    let from = |place: &str| {
+        if Some(place) == here {
+            "here".to_owned()
+        } else {
+            name(place)
+        }
+    };
+    for r in &world.roads {
+        if taken.contains(r.id.as_str()) {
+            continue;
+        }
+        for (a, b) in [(&r.from, &r.to), (&r.to, &r.from)] {
+            // A road between two stops the route doesn't take (a shortcut) shows once, from its first end.
+            if !on_route.contains(a.as_str()) || (on_route.contains(b.as_str()) && a == &r.to) {
+                continue;
+            }
+            let time = r
+                .reach
+                .as_ref()
+                .map_or(String::new(), |x| leg_time(x.minutes, x.nights));
+            let right = if wide {
+                let time = if time.is_empty() {
+                    String::new()
+                } else {
+                    format!("   {time}")
+                };
+                format!("{} mi from {}{time}", r.miles, from(a))
+            } else if time.is_empty() {
+                format!("{} mi from {}", r.miles, from(a))
+            } else {
+                time
+            };
+            off.push(Off {
+                label: name(b),
+                miles: r.miles,
+                right,
+            });
+        }
+    }
+    for r in &world.unexplored {
+        if !on_route.contains(r.from.as_str()) {
+            continue;
+        }
+        let time = r
+            .reach
+            .as_ref()
+            .map_or(String::new(), |x| leg_time(x.minutes, x.nights));
+        // An unknown road, not a place (Stas's run, 2026-11-05: "? somewhere new 4 mi from
+        // Saltmouth" read as where the party camped): the line says it is a road and where it starts.
+        let is_here = Some(r.from.as_str()) == here;
+        let out = if is_here {
+            "here".to_owned()
+        } else {
+            name(&r.from)
+        };
+        off.push(if wide {
+            let time = if time.is_empty() {
+                String::new()
+            } else {
+                format!("   {time}")
+            };
+            Off {
+                label: "? unknown road".into(),
+                miles: r.miles,
+                right: format!("{} mi out of {out}{time}", r.miles),
+            }
+        } else {
+            Off {
+                label: if is_here {
+                    "? unknown road".into()
+                } else {
+                    format!("? road out of {out}")
+                },
+                miles: r.miles,
+                right: if time.is_empty() {
+                    format!("{} mi", r.miles)
+                } else {
+                    time
+                },
+            }
+        });
+    }
+    if !off.is_empty() {
+        lines.push(String::new());
+        lines.push(
+            match (legs.is_empty(), wide) {
+                (false, true) => "OFF THE ROUTE",
+                (false, false) => "off the route",
+                (true, true) => "ROADS FROM HERE",
+                (true, false) => "roads from here",
+            }
+            .into(),
+        );
+        off.sort_by_key(|o| o.miles);
+        for o in off {
+            lines.push(row(&format!("  {}", o.label), &o.right, width));
+        }
+    }
+    lines
+}
+
+// DEPRECATED(CON-56): drop with `format_sheet`: the sheet as the seat's text; the app draws the
+// sheet (N22 dropped by Stas, 2026-12-11).
+/// How a pool comes back, in words.
+fn recharge(r: &nat20_api_contract::Recharge) -> String {
+    match wire(r).as_str() {
+        "turn" => "each turn".into(),
+        "short_rest" => "short rest".into(),
+        "long_rest" => "long rest".into(),
+        "never" => "doesn't recharge".into(),
+        other => other.into(),
+    }
+}
+
+/// The human's own sheet for `/sheet` (owner view), as lines a first-time player can read (scope
+/// §6.6). It says "Armor Class" and "save difficulty" in words: the leak scan reads "AC 15" and
+/// "DC 12" in the human's stream as a leaked target number, whoever's it is. AI players read the
+/// sheet as JSON through `my_sheet` (TS `formatSheet`).
+pub fn format_sheet(sheet: &Sheet) -> String {
+    let who = match sheet.level.filter(|l| *l > 0) {
+        Some(level) => js::trim(&format!(
+            "level {level} {} {}",
+            sheet.species,
+            sheet.class.as_deref().unwrap_or("")
+        ))
+        .to_owned(),
+        None => sheet.species.clone(),
+    };
+    let subclass = sheet
+        .subclass
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .map_or(String::new(), |s| format!(" ({})", titled(s)));
+    let temp = if sheet.temp_hp > 0 {
+        format!(", plus {} temporary", sheet.temp_hp)
+    } else {
+        String::new()
+    };
+    let mut lines = vec![
+        format!("{}, {who}{subclass}", sheet.name),
+        format!(
+            "Hit Points {} of {}{temp} · Armor Class {} · Speed {} ft · Initiative {} · Proficiency Bonus {} · Passive Perception {}",
+            sheet.hp,
+            sheet.hp_max,
+            sheet.ac,
+            sheet.speed_ft,
+            signed(sheet.initiative_bonus.into()),
+            signed(sheet.proficiency_bonus.into()),
+            sheet.passive_perception
+        ),
+    ];
+    // Experience (AGT-80): whether the next level is due, which the road's level_up tool needs.
+    if let Some(xp) = &sheet.xp {
+        lines.push(if xp.can_level_up {
+            format!(
+                "Experience: {} XP. You can level up now: out of a fight, call level_up.",
+                xp.points
+            )
+        } else {
+            let next = xp
+                .next_level
+                .map_or(String::new(), |n| format!(", the next level at {n}"));
+            format!("Experience: {} XP{next}.", xp.points)
+        });
+    }
+    // The purse (B4): the coins themselves, as the character holds them.
+    let c = &sheet.purse.coins;
+    let coins: Vec<String> = [
+        (c.pp, "platinum"),
+        (c.gp, "gold"),
+        (c.ep, "electrum"),
+        (c.sp, "silver"),
+        (c.cp, "copper"),
+    ]
+    .into_iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, metal)| format!("{n} {metal}"))
+    .collect();
+    lines.push(if coins.is_empty() {
+        "Purse: empty.".into()
+    } else {
+        format!("Purse: {}.", coins.join(", "))
+    });
+    if sheet.life_state != LifeState::Conscious {
+        lines.push(format!(
+            "You are {}. Death saving throws: {} successes, {} failures.",
+            wire(&sheet.life_state),
+            sheet.death_saves.successes,
+            sheet.death_saves.failures
+        ));
+    }
+    let mut status: Vec<String> = Vec::new();
+    if !sheet.conditions.is_empty() {
+        let names: Vec<String> = sheet.conditions.iter().map(wire).collect();
+        status.push(format!("Conditions: {}", names.join(", ")));
+    }
+    if sheet.exhaustion > 0 {
+        status.push(format!("Exhaustion level {}", sheet.exhaustion));
+    }
+    if let Some(c) = &sheet.concentration {
+        status.push(format!("Concentrating on {}", c.spell));
+    }
+    if !sheet.effects.is_empty() {
+        let effects: Vec<String> = sheet
+            .effects
+            .iter()
+            .map(|e| format!("{} (from {})", e.name, e.source.0))
+            .collect();
+        status.push(format!("Effects: {}", effects.join(", ")));
+    }
+    if !status.is_empty() {
+        lines.push(status.join(" · "));
+    }
+    let abilities: Vec<String> = sheet
+        .abilities
+        .iter()
+        .map(|a| {
+            let short: String = wire(&a.ability).chars().take(3).collect();
+            let proficient = if a.save_proficient {
+                ", proficient"
+            } else {
+                ""
+            };
+            format!(
+                "{} {} ({}; save {}{proficient})",
+                short.to_uppercase(),
+                a.score,
+                signed(a.modifier.into()),
+                signed(a.save_bonus.into())
+            )
+        })
+        .collect();
+    lines.push(format!("Abilities: {}", abilities.join(" · ")));
+    let skill = |s: &SkillLine| {
+        let expertise = if s.proficiency == ProficiencyLevel::Expertise {
+            " (expertise)"
+        } else {
+            ""
+        };
+        format!(
+            "{} {}{expertise}",
+            titled(&wire(&s.skill)),
+            signed(s.bonus.into())
+        )
+    };
+    let trained: Vec<String> = sheet
+        .skills
+        .iter()
+        .filter(|s| s.proficiency != ProficiencyLevel::None)
+        .map(skill)
+        .collect();
+    if !trained.is_empty() {
+        lines.push(format!("Skills you are trained in: {}", trained.join(", ")));
+    }
+    let other: Vec<String> = sheet
+        .skills
+        .iter()
+        .filter(|s| s.proficiency == ProficiencyLevel::None)
+        .map(skill)
+        .collect();
+    lines.push(format!("Other skills: {}", other.join(", ")));
+    for line in &sheet.spellcasting {
+        lines.push(format!(
+            "Spellcasting ({}, {}): spell attack {}, spell save difficulty {}",
+            titled(&line.class),
+            titled(&wire(&line.ability)),
+            signed(line.attack_bonus.into()),
+            line.save_dc
+        ));
+    }
+    if !sheet.spell_slots.is_empty() {
+        let slots: Vec<String> = sheet
+            .spell_slots
+            .iter()
+            .map(|s| format!("level {}: {} of {}", s.level, s.remaining, s.max))
+            .collect();
+        lines.push(format!("Spell slots: {}", slots.join(", ")));
+    }
+    let cantrips: Vec<&str> = sheet
+        .spells
+        .iter()
+        .filter(|s| s.level == 0)
+        .map(|s| s.name.as_str())
+        .collect();
+    let levelled: Vec<String> = sheet
+        .spells
+        .iter()
+        .filter(|s| s.level > 0)
+        .map(|s| {
+            let concentration = if s.concentration {
+                ", concentration"
+            } else {
+                ""
+            };
+            format!("{} (level {}{concentration})", s.name, s.level)
+        })
+        .collect();
+    if !cantrips.is_empty() {
+        lines.push(format!("Cantrips: {}", cantrips.join(", ")));
+    }
+    if !levelled.is_empty() {
+        lines.push(format!("Spells: {}", levelled.join(", ")));
+    }
+    if !sheet.resources.is_empty() {
+        let uses: Vec<String> = sheet
+            .resources
+            .iter()
+            .map(|r| {
+                let regain = r
+                    .short_rest_regain
+                    .filter(|n| *n > 0)
+                    .map_or(String::new(), |n| format!("; a short rest gives back {n}"));
+                format!(
+                    "{} {} of {} ({}{regain})",
+                    r.name,
+                    r.remaining,
+                    r.max,
+                    recharge(&r.recharge)
+                )
+            })
+            .collect();
+        lines.push(format!("Limited uses: {}", uses.join(", ")));
+    }
+    if !sheet.hit_dice.is_empty() {
+        let dice: Vec<String> = sheet
+            .hit_dice
+            .iter()
+            .map(|d| format!("d{} {} of {}", d.die, d.remaining, d.max))
+            .collect();
+        lines.push(format!("Hit Point Dice: {}", dice.join(", ")));
+    }
+    if !sheet.equipment.is_empty() {
+        let items: Vec<String> = sheet
+            .equipment
+            .iter()
+            .map(|i| {
+                let many = if i.quantity > 1 {
+                    format!(" x{}", i.quantity)
+                } else {
+                    String::new()
+                };
+                let equipped = if i.equipped { " (equipped)" } else { "" };
+                format!("{}{many}{equipped}", i.name)
+            })
+            .collect();
+        lines.push(format!("Equipment: {}", items.join(", ")));
+    }
+    if !sheet.features.is_empty() {
+        let features: Vec<&str> = sheet.features.iter().map(|f| f.name.as_str()).collect();
+        lines.push(format!("Features: {}", features.join(", ")));
+    }
+    lines.join("\n")
+}
+
+/// The DM's view: every creature with its numbers, the scene's checks, encounters, spawns,
+/// flags; a player view is formatted as [`format_state`] does (TS `formatDmState`).
+pub fn format_dm_state(state: &State) -> String {
+    let State::Dm {
+        mode,
+        scene_id,
+        round,
+        initiative,
+        creatures,
+        anchors,
+        flags,
+        checks,
+        encounters,
+        spawns,
+        world,
+        ..
+    } = state
+    else {
+        return format_state(state);
+    };
+    let at = |x: f32, y: f32| format!("({}, {})", feet(x), feet(y));
+    let mut lines = vec![scene_line(scene_id.as_deref(), &wire(mode), *round)];
+    if !initiative.is_empty() {
+        lines.push(format!("Initiative: {}.", handles(initiative)));
+    }
+    for c in creatures {
+        lines.push(format!(
+            "- {} ({}, {}): {}/{} HP, AC {}, {}{}, at {}",
+            c.name,
+            c.handle.0,
+            wire(&c.side),
+            c.hp,
+            c.hp_max,
+            c.ac,
+            wire(&c.life_state),
+            conditions_tail(&c.conditions),
+            at(c.position_ft.x_ft, c.position_ft.y_ft)
+        ));
+    }
+    if !anchors.is_empty() {
+        let list: Vec<String> = anchors
+            .iter()
+            .map(|a| {
+                format!(
+                    "{} \"{}\" {}",
+                    a.id,
+                    a.name,
+                    at(a.position_ft.x_ft, a.position_ft.y_ft)
+                )
+            })
+            .collect();
+        lines.push(format!("Anchors: {}.", list.join("; ")));
+    }
+    if !checks.is_empty() {
+        let list: Vec<String> = checks
+            .iter()
+            .map(|c| {
+                let test = match &c.test {
+                    CheckTest::Skill { skill } => wire(skill),
+                    CheckTest::Save { ability } => wire(ability),
+                };
+                let rolled = if c.rolled { ", rolled" } else { "" };
+                format!("{} ({test} DC {}{rolled})", c.id, c.dc)
+            })
+            .collect();
+        lines.push(format!("Checks: {}.", list.join("; ")));
+    }
+    if !encounters.is_empty() {
+        let list: Vec<String> = encounters
+            .iter()
+            .map(|e| {
+                let running = if e.running { " (running)" } else { "" };
+                let surrender = if e.surrender_available {
+                    format!(" (surrender available: {})", handles(&e.surrendering))
+                } else {
+                    String::new()
+                };
+                format!("{}{running}{surrender}", e.id)
+            })
+            .collect();
+        lines.push(format!("Encounters: {}.", list.join("; ")));
+    }
+    if !spawns.is_empty() {
+        let list: Vec<String> = spawns
+            .iter()
+            .map(|s| {
+                let when = serde_json::to_value(&s.when)
+                    .ok()
+                    .and_then(|v| v.get("kind").and_then(|k| k.as_str()).map(str::to_owned))
+                    .unwrap_or_default();
+                let placed = if s.placed { ", placed" } else { "" };
+                format!("{} ({when}{placed})", s.id)
+            })
+            .collect();
+        lines.push(format!("Spawns: {}.", list.join("; ")));
+    }
+    if !flags.is_empty() {
+        lines.push(format!("Flags: {}.", flags.join(", ")));
+    }
+    if let Some(world) = world {
+        lines.extend(dm_world_lines(world));
+    }
+    lines.join("\n")
+}
+
+/// The world as the DM reads it (AGT-80): the player's lines plus the card's id and zone, the
+/// route, the merchant's purse and every place NPC with their notes (TS `dmWorldLines`).
+pub fn dm_world_lines(world: &WorldDm) -> Vec<String> {
+    let place_name: HashMap<&str, &str> = world
+        .places
+        .iter()
+        .map(|p| (p.id.as_str(), p.name.as_str()))
+        .collect();
+    let named = |id: &str| match place_name.get(id) {
+        Some(name) => format!("{name} ({id})"),
+        None => id.to_owned(),
+    };
+    let clock = &world.clock;
+    let where_ = match &world.at {
+        WorldPosition::At { place } => format!("at {}", named(place)),
+        WorldPosition::OnRoad {
+            road,
+            came_from,
+            miles_left,
+        } => format!(
+            "on the road {road} out from {}, {miles_left} miles from its end",
+            named(came_from)
+        ),
+    };
+    let mut lines = vec![format!(
+        "World: day {}, {} ({}); the caravan is {where_}.",
+        clock.day,
+        spaced(&clock.watch),
+        clock_time(clock)
+    )];
+    let places: Vec<String> = world
+        .places
+        .iter()
+        .map(|p| {
+            let undiscovered = if p.discovered { "" } else { ", undiscovered" };
+            format!(
+                "{} ({}, {}, scene {}{undiscovered})",
+                p.name, p.id, p.kind, p.scene
+            )
+        })
+        .collect();
+    lines.push(format!("Places: {}.", places.join("; ")));
+    if !world.route.is_empty() {
+        let route: Vec<String> = world.route.iter().map(|id| named(id)).collect();
+        lines.push(format!("The merchant's route: {}.", route.join(", ")));
+    }
+    let wagons = &world.caravan.wagons;
+    let cargo: Vec<String> = wagons
+        .iter()
+        .flat_map(|w| w.cargo.iter().map(|c| format!("{} {}", c.quantity, c.name)))
+        .collect();
+    let carrying = if cargo.is_empty() {
+        String::new()
+    } else {
+        format!(", {}", cargo.join(", "))
+    };
+    lines.push(format!(
+        "Caravan ({}): {} wagon{}{carrying}.",
+        world.caravan.owner,
+        wagons.len(),
+        s(wagons.len() as u64)
+    ));
+    if let Some(c) = &world.card {
+        let choices: Vec<String> = c
+            .choices
+            .iter()
+            .map(|x| format!("{}: {}{}", x.id, x.text, customs_tag(&x.keeps, &x.breaks)))
+            .collect();
+        let waiting = if c.waiting_for.is_empty() {
+            String::new()
+        } else {
+            format!(" Waiting for {}.", handles(&c.waiting_for))
+        };
+        lines.push(format!(
+            "Road card {} ({}, {}): {} Choices: {}.{waiting}",
+            c.id,
+            c.zone,
+            wire(&c.target),
+            c.text,
+            choices.join(" | ")
+        ));
+    }
+    // The cards a draw offered for the DM's pick (API-53, AGT-88), and what the world remembers.
+    for (i, c) in world.offered.iter().enumerate() {
+        lines.push(offered_line(c, i + 1));
+    }
+    if !world.deeds.is_empty() {
+        let deeds: Vec<String> = world
+            .deeds
+            .iter()
+            .map(|d| {
+                let by = if d.by.is_empty() {
+                    "nobody".to_owned()
+                } else {
+                    handles(&d.by)
+                };
+                format!("{} (by {by}, day {})", d.deed, d.day)
+            })
+            .collect();
+        lines.push(format!("Deeds the world remembers: {}.", deeds.join("; ")));
+    }
+    if let Some(e) = &world.escort {
+        let done = if e.contract.done { ", done" } else { "" };
+        lines.push(format!(
+            "Escort to {}{done}; the merchant's purse holds {}.",
+            named(&e.contract.destination),
+            coin_words(e.purse_cp)
+        ));
+    }
+    if !world.npcs.is_empty() {
+        let npcs: Vec<String> = world
+            .npcs
+            .iter()
+            .map(|n| {
+                let of = n
+                    .place
+                    .as_deref()
+                    .filter(|p| !p.is_empty())
+                    .map_or(String::new(), |p| format!(" of {}", named(p)));
+                let dead = if n.alive { "" } else { ", dead" };
+                let met = if n.met { ", met" } else { "" };
+                format!(
+                    "{} ({}, {}, {}){of}{dead}{met}",
+                    n.name,
+                    n.id,
+                    n.monster,
+                    wire(&n.attitude)
+                )
+            })
+            .collect();
+        lines.push(format!("Place NPCs: {}.", npcs.join("; ")));
+        // Who each one is, from the world file: the DM plays them from these notes.
+        for n in &world.npcs {
+            if let Some(notes) = n.notes.as_deref().filter(|s| !s.is_empty()) {
+                lines.push(format!("{} ({}): {notes}", n.name, n.id));
+            }
+        }
+    }
+    lines
+}
+
+/// The creature a reaction answers, from the engine's trigger sentence ("bren may react to
+/// torva."): TS `/may react to ([\w-]+)\.$/m`, its `\w` ASCII and its `$` before any line end.
+pub fn reacting_to(summary: &str) -> Option<Handle> {
+    static REACTS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"may react to ([A-Za-z0-9_-]+)\.(?:[\n\r\u{2028}\u{2029}]|\z)")
+            .expect("compiles")
+    });
+    REACTS
+        .captures(summary)
+        .and_then(|c| c.get(1))
+        .map(|m| Handle(m.as_str().to_owned()))
+}
+
+/// Each creature's deaths and every scene load, by `seq`, as the table has read them so far. A
+/// creature is dead from its death until the next scene load, which may place a new creature
+/// under the same handle (TS `Deaths`; `Default` is TS `noDeaths`).
+#[derive(Debug, Clone, Default)]
+pub struct Deaths {
+    died: HashMap<Handle, Vec<u64>>,
+    loads: Vec<u64>,
+}
+
+/// Events a seat is told about. The session's own start line is bookkeeping, not fiction, and so
+/// is the empty turn the engine still gives a dead creature that keeps its place in the
+/// initiative order. The deaths and scene loads in `events` are added to `deaths`, so one record
+/// serves every reader, in any order (TS `tellable`).
+pub fn tellable<'a>(events: &'a [Event], deaths: &mut Deaths) -> Vec<&'a Event> {
+    fn note(list: &mut Vec<u64>, seq: u64) {
+        if !list.contains(&seq) {
+            list.push(seq);
+        }
+    }
+    for e in events {
+        match &e.kind {
+            EventKind::LifeState { target, state } if *state == LifeState::Dead => {
+                note(deaths.died.entry(target.clone()).or_default(), e.seq);
+            }
+            EventKind::SceneLoaded { .. } => note(&mut deaths.loads, e.seq),
+            _ => {}
+        }
+    }
+    let dead = |handle: &Handle, seq: u64| {
+        let Some(died) = deaths
+            .died
+            .get(handle)
+            .and_then(|list| list.iter().copied().filter(|d| *d < seq).max())
+        else {
+            return false;
+        };
+        !deaths.loads.iter().any(|l| *l > died && *l < seq)
+    };
+    events
+        .iter()
+        .filter(|e| match &e.kind {
+            EventKind::SessionStarted { .. } => false,
+            EventKind::TurnStart { actor } | EventKind::TurnEnd { actor } => !dead(actor, e.seq),
+            _ => true,
+        })
+        .collect()
+}
+
+// DEPRECATED(AGT-164): replace with `offered_line`: the Narrator's pick among drawn scenes (0089)
+// reads scenes, not cards (F11; decision 0124).
+/// The customs a choice keeps or breaks, for the DM (API-55): " (keeps word_kept; breaks
+/// debt_paid)", or nothing (TS `customsTag`).
+pub fn customs_tag(keeps: &[String], breaks: &[String]) -> String {
+    let mut parts = Vec::new();
+    if !keeps.is_empty() {
+        parts.push(format!("keeps {}", keeps.join(", ")));
+    }
+    if !breaks.is_empty() {
+        parts.push(format!("breaks {}", breaks.join(", ")));
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", parts.join("; "))
+    }
+}
+
+/// One card a draw offered, for the DM's pick (AGT-88): its place in the roll order, id, words,
+/// choices and note (TS `offeredLine`).
+pub fn offered_line(c: &nat20_api_contract::OfferedCard, n: usize) -> String {
+    // The deeds it reads (AGT-91): the pick rule's first test, so the DM sees it, not guesses it.
+    let reads: Vec<String> = c
+        .reads
+        .iter()
+        .map(|d| format!("{} (contract {}, day {})", d.deed, d.contract, d.day))
+        .collect();
+    let choices: Vec<String> = c
+        .choices
+        .iter()
+        .map(|x| format!("{}: {}{}", x.id, x.text, customs_tag(&x.keeps, &x.breaks)))
+        .collect();
+    let reads = if reads.is_empty() {
+        String::new()
+    } else {
+        format!(" Reads: {}.", reads.join(", "))
+    };
+    let note = c
+        .note
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .map_or(String::new(), |note| format!(" Note: {note}"));
+    format!(
+        "Offered card {n}: {} ({}, {}): {} Choices: {}.{reads}{note}",
+        c.id,
+        c.zone,
+        wire(&c.target),
+        c.text,
+        choices.join(" | ")
+    )
+}

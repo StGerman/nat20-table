@@ -17,7 +17,7 @@ use std::{
 
 use nat20_api_contract::{Awaiting, ErrorCode, Request, Response, V1};
 
-use crate::{Server, errors, paths};
+use crate::{Server, errors, log, paths};
 
 /// One request and where its response goes.
 struct Job {
@@ -51,12 +51,29 @@ impl Engine {
         Self::spawn_with_data_dir(name, paths::data_dir())
     }
 
-    /// Starts an engine thread that reads scenes and stat blocks from `data_dir`.
+    /// Starts an engine thread that reads scenes and stat blocks from `data_dir`; its diagnostic
+    /// lines go to stderr.
     pub fn spawn_with_data_dir(name: &str, data_dir: PathBuf) -> std::io::Result<Self> {
+        Self::start(name, data_dir, None)
+    }
+
+    /// Starts an engine thread that reads scenes and stat blocks from `data_dir` and gives each
+    /// of its diagnostic lines (what the stdio server writes to stderr) to `log`. A caught panic's
+    /// message goes to `log`; the panic hook's own `thread … panicked at` line stays on stderr.
+    pub fn spawn_with_log(name: &str, data_dir: PathBuf, log: log::Sink) -> std::io::Result<Self> {
+        Self::start(name, data_dir, Some(log))
+    }
+
+    fn start(name: &str, data_dir: PathBuf, sink: Option<log::Sink>) -> std::io::Result<Self> {
         let (jobs, inbox) = mpsc::channel::<Job>();
         thread::Builder::new()
             .name(format!("nat20-engine-{name}"))
-            .spawn(move || serve(Server::with_data_dir(data_dir), inbox))?;
+            .spawn(move || {
+                if let Some(sink) = sink {
+                    log::set(sink);
+                }
+                serve(Server::with_data_dir(data_dir), inbox)
+            })?;
         Ok(Self { jobs })
     }
 
@@ -98,7 +115,7 @@ fn serve(mut server: Server, inbox: mpsc::Receiver<Job>) {
                         .map(|s| (*s).to_owned())
                         .or_else(|| payload.downcast_ref::<String>().cloned())
                         .unwrap_or_else(|| "no message".to_owned());
-                    eprintln!("nat20 engine: panic answered as internal: {what}");
+                    crate::log::log_line!("nat20 engine: panic answered as internal: {what}");
                     internal(id, "The engine hit a bug.", &last)
                 }
             }

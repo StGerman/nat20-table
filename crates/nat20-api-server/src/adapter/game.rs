@@ -1123,6 +1123,8 @@ impl Game {
                     .get::<uom::si::length::meter>();
                 CreatureFull {
                     handle: Handle(c.handle.clone()),
+                    // UPSTREAM(CON-57): upstream 90ab64f drops the name from EntityIdentifier;
+                    // read it from EngineState::entity_name.
                     name: EntityIdentifier::from_world(&engine.world, c.entity)
                         .name()
                         .as_str()
@@ -2636,7 +2638,7 @@ impl Game {
             return;
         }
         if let Err(e) = self.place(&due) {
-            eprintln!("round spawn not placed: {}", e.message);
+            crate::log::log_line!("round spawn not placed: {}", e.message);
         }
     }
 
@@ -3889,7 +3891,9 @@ impl Game {
             let reactors: Vec<Entity> = options.keys().copied().collect();
             for reactor in reactors {
                 if let Err(e) = self.react_entity(reactor, None) {
-                    eprintln!("nat20-api-server: could not decline an explore reaction: {e:?}");
+                    crate::log::log_line!(
+                        "nat20-api-server: could not decline an explore reaction: {e:?}"
+                    );
                     return;
                 }
             }
@@ -3947,7 +3951,7 @@ impl Game {
             self.engine.update(TICK_SECONDS);
         }
         self.stalls += 1;
-        eprintln!(
+        crate::log::log_line!(
             "engine did not settle within {MAX_TICKS} ticks ({} times this session)",
             self.stalls
         );
@@ -4016,14 +4020,14 @@ impl Game {
                     {
                         // Neither taking nor declining moved the engine on: retrying the
                         // same prompt would only spin, so leave it pending and say why.
-                        eprintln!("scripted reaction is stuck: {}", e.message);
+                        crate::log::log_line!("scripted reaction is stuck: {}", e.message);
                         return;
                     }
                 }
                 _ => return,
             }
         }
-        eprintln!("scripted creatures did not yield within {MAX_SCRIPTED_STEPS} steps");
+        crate::log::log_line!("scripted creatures did not yield within {MAX_SCRIPTED_STEPS} steps");
     }
 
     /// The monster policy (MON-6, Milestone 5 spec D6). A Bloodied goblin in melee first takes
@@ -4643,7 +4647,7 @@ impl Game {
         for c in &self.scene.creatures {
             let actual = hit_points(engine, c.entity);
             if self.hp.get(&c.entity) != Some(&actual) {
-                eprintln!(
+                crate::log::log_line!(
                     "nat20-api-server: HP tracker for {} drifted to {:?}, engine has {actual:?}",
                     c.handle,
                     self.hp.get(&c.entity)
@@ -5021,7 +5025,7 @@ fn pick_context(builder: &mut ActionBuilder, world: &hecs::World, index: usize) 
 /// The engine's refusal of a decision as a contract error. The Debug text goes to stderr only.
 fn refusal(problem: &impl std::fmt::Debug) -> ApiError {
     let debug = format!("{problem:?}");
-    eprintln!("nat20-api-server: engine refused a decision: {debug}");
+    crate::log::log_line!("nat20-api-server: engine refused a decision: {debug}");
     let (reason, message) = reason_for(&debug);
     rejected(reason, message)
 }

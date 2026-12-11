@@ -1,0 +1,227 @@
+//! The table's agents and the human's seat as the loop drives them (TS `table/types.ts`): the DM,
+//! the AI players and the seat each answer through a trait, so the loop plays the same with model
+//! agents, scripted stand-ins (CON-54 PR 1) or a phone at the seat.
+
+pub mod dm;
+pub mod player;
+pub mod schema;
+
+use std::collections::HashSet;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+
+use nat20_api_contract::Handle;
+use nat20_seat_contract::{HumanPrompt, PlayerIntent, TableEvent};
+use serde::{Deserialize, Serialize};
+
+use crate::seat::SeatHandle;
+use crate::tools::{DmTools, PlayerTools};
+use crate::transcript::DmWake;
+
+/// A boxed future an agent or a seat answers with.
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// What an agent's wake answers: its final text, if any.
+pub type WakeResult = Result<Option<String>, WakeError>;
+
+/// Why a wake gave no answer (TS's error classes in `errors.ts` and `EngineStopped`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WakeError {
+    /// The wake ran out of time (`TurnTimeout`): the decision falls back.
+    Timeout(String),
+    /// The model call lost its connection (`ConnectionLost`): the decision falls back, and enough
+    /// of them in a row stop the run as `offline`.
+    Lost(String),
+    /// The model is offline (`ModelOffline`): the run stops.
+    Offline(String),
+    /// The plan's usage limit (`UsageLimitReached`): the run stops.
+    UsageLimit(String),
+    /// The login expired (`LoginExpired`): the run stops.
+    Login(String),
+    /// The engine is gone, or a tool could not reach it: the run stops as a crash.
+    Engine(String),
+    /// Any other failure: the decision falls back.
+    Failed(String),
+}
+
+impl WakeError {
+    /// The error's own message.
+    pub fn message(&self) -> &str {
+        match self {
+            WakeError::Timeout(m)
+            | WakeError::Lost(m)
+            | WakeError::Offline(m)
+            | WakeError::UsageLimit(m)
+            | WakeError::Login(m)
+            | WakeError::Engine(m)
+            | WakeError::Failed(m) => m,
+        }
+    }
+}
+
+/// A tool's `Err` is the engine's: it stops the run.
+impl From<String> for WakeError {
+    fn from(message: String) -> Self {
+        WakeError::Engine(message)
+    }
+}
+
+/// Why a player agent is woken (TS `PlayerWake`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayerWake {
+    /// Its combat turn.
+    CombatTurn,
+    /// A reaction it may take.
+    Reaction,
+    /// Out of combat, before anyone has the floor: raise a hand or pass (party talk §4.3).
+    Hand,
+    /// Out of combat, with the floor: at most one declaration.
+    Declare,
+    /// The DM granted it one of its own options out of combat.
+    Granted,
+    /// In a fight, not on its turn: one line, or pass (party talk §5 R1).
+    Bark,
+    /// A scene is ending: sum it up.
+    Summary,
+    /// A road card waits for its word (AGT-80).
+    Card,
+    /// The DM proposed a road step and it drives the caravan (AGT-80).
+    Road,
+}
+
+impl PlayerWake {
+    /// The wake's name as TS writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            PlayerWake::CombatTurn => "combat_turn",
+            PlayerWake::Reaction => "reaction",
+            PlayerWake::Hand => "hand",
+            PlayerWake::Declare => "declare",
+            PlayerWake::Granted => "granted",
+            PlayerWake::Bark => "bark",
+            PlayerWake::Summary => "summary",
+            PlayerWake::Card => "card",
+            PlayerWake::Road => "road",
+        }
+    }
+}
+
+/// A DM wake's name as TS writes it.
+pub fn dm_wake_name(wake: DmWake) -> &'static str {
+    match wake {
+        DmWake::SceneOpen => "scene_open",
+        DmWake::TableTurn => "table_turn",
+        DmWake::MapCombat => "map_combat",
+        DmWake::Narrate => "narrate",
+        DmWake::SurrenderWords => "surrender_words",
+        DmWake::CombatOver => "combat_over",
+        DmWake::Road => "road",
+        DmWake::Pick => "pick",
+        DmWake::Card => "card",
+        DmWake::CardWords => "card_words",
+        DmWake::Suggest => "suggest",
+        DmWake::Summary => "summary",
+    }
+}
+
+/// An AI player (spec §3.2): it acts only through its tools, bound to its own handle.
+pub trait PlayerAgent: Send + Sync {
+    /// Its character.
+    fn handle(&self) -> &Handle;
+    /// Whether it takes `bark` wakes in a fight (AGT-34).
+    fn reacts(&self) -> bool {
+        false
+    }
+    /// The actions whose summary its session has read (AGT-70); none for a scripted player.
+    fn described(&self) -> Option<&Mutex<HashSet<String>>> {
+        None
+    }
+    /// One wake: its final text, if any.
+    fn wake<'a>(
+        &'a self,
+        wake: PlayerWake,
+        briefing: &'a str,
+        tools: &'a Arc<PlayerTools>,
+    ) -> BoxFuture<'a, WakeResult>;
+    /// Ends the wake in flight, if any: its answer is no longer wanted.
+    fn cancel(&self) {}
+    /// A scene changed: start again from the summary (AGT-6).
+    fn new_scene<'a>(&'a self, _summary: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+    /// The run is over.
+    fn close(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+}
+
+/// The DM agent.
+pub trait DmAgent: Send + Sync {
+    /// One wake: its final text, if any.
+    fn wake<'a>(
+        &'a self,
+        wake: DmWake,
+        briefing: &'a str,
+        tools: &'a Arc<DmTools>,
+    ) -> BoxFuture<'a, WakeResult>;
+    /// A scene changed: start again from the summary (AGT-6).
+    fn new_scene<'a>(&'a self, _summary: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+    /// The run is over.
+    fn close(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+}
+
+/// The human's seat (spec §3.4): a phone or browser window ([`SeatHandle`]), or a scripted seat.
+pub trait Seat: Send + Sync {
+    /// Shows one event.
+    fn show(&self, event: TableEvent) -> BoxFuture<'_, ()>;
+    /// Asks the human, and waits for the answer.
+    fn ask(&self, prompt: HumanPrompt) -> BoxFuture<'_, PlayerIntent>;
+    /// What the table waits on while it isn't asking the human; `None` once nothing is.
+    fn busy(&self, _on: Option<String>) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+    /// The DM's narration as it is being written; `None` to clear.
+    fn preview(&self, _text: Option<String>) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+    /// The DM's narration of the lines shown failed: show them as they are.
+    fn unnarrated(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+    /// The loop is answering a command the human typed, or is done with it.
+    fn answering(&self, _on: bool) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
+}
+
+impl Seat for SeatHandle {
+    fn show(&self, event: TableEvent) -> BoxFuture<'_, ()> {
+        Box::pin(SeatHandle::show(self, event))
+    }
+
+    fn ask(&self, prompt: HumanPrompt) -> BoxFuture<'_, PlayerIntent> {
+        Box::pin(SeatHandle::ask(self, prompt))
+    }
+
+    fn busy(&self, on: Option<String>) -> BoxFuture<'_, ()> {
+        Box::pin(SeatHandle::busy(self, on))
+    }
+
+    fn preview(&self, text: Option<String>) -> BoxFuture<'_, ()> {
+        Box::pin(SeatHandle::preview(self, text))
+    }
+
+    fn unnarrated(&self) -> BoxFuture<'_, ()> {
+        Box::pin(SeatHandle::unnarrated(self))
+    }
+
+    fn answering(&self, on: bool) -> BoxFuture<'_, ()> {
+        Box::pin(SeatHandle::answering(self, on))
+    }
+}

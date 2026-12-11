@@ -4,12 +4,14 @@
 //!
 //! This crate is the source of truth for these messages in Rust (CLAUDE.md Rule 1). It holds types
 //! and their doc comments only, under the engine contract's purity rules (CI job `contract-pure`).
-//! `npm run gen` exports their JSON Schema from [`Nat20Seat`] to `generated/nat20-seat.schema.json`.
+//! `cargo run -p xtask -- gen` (inside `npm run gen`) exports their JSON Schema from [`Nat20Seat`]
+//! to `generated/nat20-seat.schema.json` and each wire's hash to `generated/nat20-seat.wires.json`.
 //!
 //! Modules:
 //! - [`seat`]: the seat wire, one WebSocket per table at `/table/{id}/seat`: the table's events and
-//!   asks out, the human's intents in. A seat event's and a prompt's body stay untyped JSON here
-//!   until CON-48 types them; the TS table (`game/src/seat-wire/`) still owns the wire's hash.
+//!   asks out, the human's intents in.
+//! - [`table`]: what a seat event and a prompt carry (CON-48): the table's events for the human's
+//!   viewer and the data a window draws from them.
 //! - [`relay`]: the relay wire at `/table/{id}/relay`: the table hands each model call to the
 //!   player's device, which posts it with its own ChatGPT sign-in and streams the answer back.
 //! - [`admin`]: the `/admin` routes the `nat20` command line calls on `127.0.0.1` (design §5.4),
@@ -23,12 +25,14 @@ use schemars::JsonSchema;
 pub mod admin;
 pub mod relay;
 pub mod seat;
+pub mod table;
 
 pub use admin::*;
 pub use relay::*;
 pub use seat::*;
+pub use table::*;
 
-/// Schema root: every message of the three wires. Exported by `export-seat-schema`; not itself sent.
+/// Schema root: every message of the three wires. Exported by `xtask gen`; not itself sent.
 #[derive(JsonSchema)]
 #[allow(dead_code, missing_docs)]
 pub struct Nat20Seat {

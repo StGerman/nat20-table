@@ -1,0 +1,476 @@
+//! A scene that is text (TS `game/src/pack/text-scene.ts`; MAP-45, decision 0115): one file
+//! `scenes/<id>.md`, a short YAML header and then the prose the Narrator reads. The skeleton lists
+//! such a scene by its id alone; [`expand`] fills the rest of its entry in from the header, so the
+//! game reads one shape.
+
+use std::path::Path;
+
+use indexmap::IndexMap;
+use nat20_api_contract::{EndRule, EndWhen};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::adventure::{Beat, Rest, plain_id};
+use super::json::Json;
+use super::place::snake_id;
+
+/// One rule of the scene's fight: the first that holds writes its deed and no other does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OnEnd {
+    /// Which end of the fight.
+    pub when: OnEndWhen,
+    /// The deed the engine writes.
+    pub remember: String,
+}
+
+/// Which end of a fight an `on_end` rule answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnEndWhen {
+    /// The fight ended in surrender.
+    Surrender,
+    /// Any other party win.
+    Won,
+}
+
+/// The header of a text scene.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Header {
+    /// The scene's place: a record in `worlds/<world>/places/<id>.json`.
+    pub place: String,
+    /// Its title.
+    pub title: String,
+    /// The title a Russian run's seat shows.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub title_ru: Option<String>,
+    /// Its beat; `narrative` when left out.
+    #[serde(default)]
+    pub beat: Beat,
+    /// The scene's share of the run, for the run report.
+    #[serde(
+        default,
+        deserialize_with = "super::adventure::whole_or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub target_minutes: Option<i64>,
+    /// The Narrator offers a Short Rest here.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rest: Option<Rest>,
+    /// The place anchor the party comes in by.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub enter: Option<String>,
+    /// People who stand in the scene at its opening.
+    #[serde(default)]
+    pub here: Vec<String>,
+    /// People who may come, or whom a creature may come to be.
+    #[serde(default)]
+    pub later: Vec<String>,
+    /// What the world remembers when the scene's fight ends.
+    #[serde(default)]
+    pub on_end: Vec<OnEnd>,
+    /// Checks a deed or coin hangs on, in the engine's scene-file type, as written.
+    #[serde(default)]
+    pub checks: Vec<IndexMap<String, Json>>,
+    /// A drawn scene's draw, in the card's own type.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub draw: Option<IndexMap<String, Json>>,
+    /// A drawn scene's choices and their effects.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub decision: Option<IndexMap<String, Json>>,
+}
+
+/// A text scene as read: its header, and the prose after it, trimmed.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TextScene {
+    /// The scene id.
+    pub id: String,
+    /// Its header.
+    pub header: Header,
+    /// The prose the Narrator reads.
+    pub prose: String,
+}
+
+/// The scene's file, relative to the pack folder.
+pub fn file_of(scene: &str) -> String {
+    format!("scenes/{scene}.md")
+}
+
+/// A text scene's header and prose, or what is wrong with the file.
+pub fn parse(scene: &str, text: &str) -> Result<TextScene, Vec<String>> {
+    let at = file_of(scene);
+    let Some((head, prose)) = split(text) else {
+        return Err(vec![format!(
+            "{at} has no header: it starts with --- and the header ends with ---"
+        )]);
+    };
+    let raw = match yaml_rust2::YamlLoader::load_from_str(head) {
+        Ok(docs) => docs.first().map_or(Json::Null, Json::from_yaml),
+        Err(error) => {
+            let first = error.to_string();
+            let first = first.lines().next().unwrap_or_default().to_string();
+            return Err(vec![format!("{at}: its header is not YAML: {first}")]);
+        }
+    };
+    let raw = match raw {
+        Json::Null => Json::Object(IndexMap::new()),
+        other => other,
+    };
+    let mut header: Header =
+        super::from_json(&raw, "(header)").map_err(|fault| vec![format!("{at} {fault}")])?;
+    // A check is read as its schema's shape (`id`) and then the rest as written, as zod's loose
+    // object gives it back: the generated scene file is written in that order.
+    for check in &mut header.checks {
+        if let Some(id) = check.shift_remove("id") {
+            check.shift_insert(0, "id".into(), id);
+        }
+    }
+    let faults = problems(&header);
+    if !faults.is_empty() {
+        return Err(faults.into_iter().map(|f| format!("{at} {f}")).collect());
+    }
+    Ok(TextScene {
+        id: scene.into(),
+        header,
+        prose: prose.trim().into(),
+    })
+}
+
+/// The header and the rest, split as `^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$` splits them.
+fn split(text: &str) -> Option<(&str, &str)> {
+    let rest = text
+        .strip_prefix("---\n")
+        .or_else(|| text.strip_prefix("---\r\n"))?;
+    let end = rest.find("\n---")?;
+    let head = rest[..end].strip_suffix('\r').unwrap_or(&rest[..end]);
+    let after = &rest[end + "\n---".len()..];
+    let after = after.strip_prefix('\r').unwrap_or(after);
+    Some((head, after.strip_prefix('\n').unwrap_or(after)))
+}
+
+/// The rules the header adds to its shape, each `path: message`.
+fn problems(h: &Header) -> Vec<String> {
+    let mut out = Vec::new();
+    let snake = "a plain snake_case id";
+    let mut ids: Vec<(String, Option<&str>)> = vec![("place".into(), Some(&h.place))];
+    ids.extend(h.enter.as_deref().map(|e| ("enter".into(), Some(e))));
+    ids.extend(
+        h.here
+            .iter()
+            .enumerate()
+            .map(|(i, w)| (format!("here.{i}"), Some(w.as_str()))),
+    );
+    ids.extend(
+        h.later
+            .iter()
+            .enumerate()
+            .map(|(i, w)| (format!("later.{i}"), Some(w.as_str()))),
+    );
+    ids.extend(
+        h.on_end
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (format!("on_end.{i}.remember"), Some(r.remember.as_str()))),
+    );
+    ids.extend(
+        h.checks
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (format!("checks.{i}.id"), c.get("id").and_then(Json::as_str))),
+    );
+    for (at, text) in ids {
+        if !text.is_some_and(snake_id) {
+            out.push(format!("{at}: {snake}"));
+        }
+    }
+    if h.title.is_empty() {
+        out.push("title: empty".into());
+    }
+    if h.title_ru.as_deref() == Some("") {
+        out.push("title_ru: empty".into());
+    }
+    if h.target_minutes.is_some_and(|m| m < 1) {
+        out.push("target_minutes: a whole number from 1".into());
+    }
+    let deeds: Vec<&str> = h.on_end.iter().map(|r| r.remember.as_str()).collect();
+    if unique(&deeds) != deeds.len() {
+        out.push("on_end: on_end names a deed twice".into());
+    }
+    let people: Vec<&str> = h.here.iter().chain(&h.later).map(String::as_str).collect();
+    if unique(&people) != people.len() {
+        out.push("here: a person is listed twice in here and later".into());
+    }
+    out
+}
+
+fn unique(items: &[&str]) -> usize {
+    items
+        .iter()
+        .collect::<std::collections::BTreeSet<_>>()
+        .len()
+}
+
+/// A skeleton scene entry that is only an id (and a `_comment`): the scene is `scenes/<id>.md`.
+fn bare_entry(entry: &Json) -> Option<&str> {
+    let map = entry.as_object()?;
+    let keys = map.keys().filter(|k| *k != "_comment").count();
+    let id = map.get("id")?.as_str()?;
+    (keys == 1 && plain_id(id)).then_some(id)
+}
+
+/// The skeleton entry a text scene stands for: what the rest of the game reads of a scene.
+fn entry_of(scene: &TextScene) -> Json {
+    let json = |value: Value| -> Json { serde_json::from_value(value).unwrap_or(Json::Null) };
+    let h = &scene.header;
+    let mut entry = IndexMap::new();
+    entry.insert("id".into(), json!(scene.id));
+    entry.insert("title".into(), json!(h.title));
+    if let Some(ru) = h.title_ru.as_deref().filter(|t| !t.is_empty()) {
+        entry.insert("title_ru".into(), json!(ru));
+    }
+    entry.insert("beat".into(), json!(h.beat));
+    if let Some(minutes) = h.target_minutes {
+        entry.insert("target_minutes".into(), json!(minutes));
+    }
+    entry.insert("prose".into(), json!(file_of(&scene.id)));
+    let npcs: Vec<&String> = h.here.iter().chain(&h.later).collect();
+    entry.insert("npcs".into(), json!(npcs));
+    entry.insert("place".into(), json!(h.place));
+    if let Some(rest) = h.rest {
+        entry.insert("rest".into(), json!(rest));
+    }
+    // The ways out are sentences in the text, with the next scene's id in backticks.
+    entry.insert("exits".into(), json!([]));
+    Json::Object(entry.into_iter().map(|(k, v)| (k, json(v))).collect())
+}
+
+/// A skeleton with each id-only scene entry filled in from its text file.
+#[derive(Debug, Clone)]
+pub struct Expanded {
+    /// The skeleton, its text scenes' entries filled in.
+    pub raw: Json,
+    /// The text scenes read, by id.
+    pub scenes: IndexMap<String, TextScene>,
+    /// What did not read; an entry whose file is missing or bad stays as it is.
+    pub problems: Vec<String>,
+}
+
+/// Fills in the skeleton's id-only scene entries from `scenes/<id>.md` in `dir`.
+pub fn expand(dir: &Path, raw: &Json) -> Expanded {
+    let mut scenes = IndexMap::new();
+    let mut problems = Vec::new();
+    let Some(Json::Array(list)) = raw.get("scenes") else {
+        return Expanded {
+            raw: raw.clone(),
+            scenes,
+            problems,
+        };
+    };
+    let filled: Vec<Json> = list
+        .iter()
+        .map(|entry| {
+            let Some(id) = bare_entry(entry) else {
+                return entry.clone();
+            };
+            let file = dir.join(file_of(id));
+            let Ok(text) = std::fs::read_to_string(&file) else {
+                problems.push(format!(
+                    "scene {id} is listed by its id alone and has no {}",
+                    file_of(id)
+                ));
+                return entry.clone();
+            };
+            match parse(id, &text) {
+                Ok(scene) => {
+                    let filled = entry_of(&scene);
+                    scenes.insert(id.to_string(), scene);
+                    filled
+                }
+                Err(faults) => {
+                    problems.extend(faults);
+                    entry.clone()
+                }
+            }
+        })
+        .collect();
+    let mut raw = raw.clone();
+    if let Json::Object(map) = &mut raw {
+        map.insert("scenes".into(), Json::Array(filled));
+    }
+    Expanded {
+        raw,
+        scenes,
+        problems,
+    }
+}
+
+/// The header's `on_end` as the engine's rules: a surrender rule names nobody, so any surrender
+/// counts.
+pub fn end_rules(header: &Header) -> Vec<EndRule> {
+    header
+        .on_end
+        .iter()
+        .map(|rule| EndRule {
+            when: match rule.when {
+                OnEndWhen::Surrender => EndWhen::Surrender { yielded: vec![] },
+                OnEndWhen::Won => EndWhen::Won {},
+            },
+            remember: rule.remember.clone(),
+        })
+        .collect()
+}
+
+/// The ids in backticks in a scene's prose, in the skeleton's id syntax, each once, in order.
+pub fn backticked(prose: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut rest = prose;
+    while let Some(open) = rest.find('`') {
+        let after = &rest[open + 1..];
+        let Some(close) = after.find('`') else { break };
+        let inner = &after[..close];
+        if plain_id(inner) {
+            if !found.iter().any(|f| f == inner) {
+                found.push(inner.into());
+            }
+            rest = &after[close + 1..];
+        } else {
+            // Not an id: the closing backtick may open the next one, as the regex retries there.
+            rest = after;
+        }
+    }
+    found
+}
+
+/// What the table reads of one text scene's header, names in the run's language.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SceneTerms {
+    /// Who stands in the scene at its opening.
+    pub here: Vec<String>,
+    /// Who may come.
+    pub later: Vec<String>,
+    /// The fight's end rules.
+    #[serde(rename = "onEnd")]
+    pub on_end: Vec<EndRule>,
+    /// Each person's name, by id.
+    pub names: IndexMap<String, String>,
+}
+
+/// What the table reads of each text scene's header, with each person's name in `russian` or
+/// English: the NPC's `name_ru` or `name`, else the id.
+pub fn terms(
+    scenes: &IndexMap<String, TextScene>,
+    npcs: &[super::adventure::Npc],
+    russian: bool,
+) -> IndexMap<String, SceneTerms> {
+    let called = |id: &str| -> String {
+        npcs.iter()
+            .find(|n| n.id == id)
+            .and_then(|n| {
+                russian
+                    .then_some(n.name_ru.clone())
+                    .flatten()
+                    .or_else(|| n.name.clone())
+            })
+            .unwrap_or_else(|| id.to_string())
+    };
+    scenes
+        .iter()
+        .map(|(id, scene)| {
+            let h = &scene.header;
+            let names = h
+                .here
+                .iter()
+                .chain(&h.later)
+                .map(|p| (p.clone(), called(p)))
+                .collect();
+            (
+                id.clone(),
+                SceneTerms {
+                    here: h.here.clone(),
+                    later: h.later.clone(),
+                    on_end: end_rules(h),
+                    names,
+                },
+            )
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const YARD: &str = "---\nplace: mill_yard\ntitle: The mill yard\nbeat: fight\nlater: [snitt]\non_end:\n  - when: surrender\n    remember: snitt_yielded\nchecks:\n  - id: sluice\n    kind: flag\n    dc: 12\n---\n\n# The yard\n\nGoblins (`goblin_warrior`) at `woodpile`; `not an id` and `woodpile` again.\n";
+
+    #[test]
+    fn a_header_reads_with_its_defaults_and_its_checks_in_order() {
+        let scene = parse("s3", YARD).unwrap();
+        assert_eq!(scene.header.beat, Beat::Fight);
+        assert_eq!(scene.header.later, ["snitt"]);
+        assert!(scene.header.here.is_empty());
+        let keys: Vec<&String> = scene.header.checks[0].keys().collect();
+        assert_eq!(keys, ["id", "kind", "dc"]);
+        assert!(scene.prose.starts_with("# The yard"));
+        assert_eq!(backticked(&scene.prose), ["goblin_warrior", "woodpile"]);
+        assert_eq!(
+            serde_json::to_value(end_rules(&scene.header)).unwrap(),
+            json!([{"when": {"kind": "surrender"}, "remember": "snitt_yielded"}])
+        );
+    }
+
+    #[test]
+    fn a_bad_file_says_what_is_wrong() {
+        assert_eq!(
+            parse("s1", "# no header").unwrap_err(),
+            ["scenes/s1.md has no header: it starts with --- and the header ends with ---"]
+        );
+        let twice = "---\nplace: yard\ntitle: T\nhere: [a]\nlater: [a]\n---\n";
+        assert_eq!(
+            parse("s1", twice).unwrap_err(),
+            ["scenes/s1.md here: a person is listed twice in here and later"]
+        );
+        let odd = "---\nplace: yard\ntitle: T\nodd: 1\n---\n";
+        assert!(
+            parse("s1", odd).unwrap_err()[0].starts_with("scenes/s1.md odd: unknown field `odd`")
+        );
+        // An empty YAML value is null, which zod's `.optional()` refuses: it is not a key left out.
+        let empty = "---\nplace: yard\ntitle: T\nrest:\n---\n";
+        assert!(
+            parse("s1", empty).unwrap_err()[0].starts_with("scenes/s1.md rest: "),
+            "{:?}",
+            parse("s1", empty)
+        );
+    }
+
+    #[test]
+    fn only_an_id_alone_is_a_text_scene() {
+        let entry = |v: Value| -> Json { serde_json::from_value(v).unwrap() };
+        assert_eq!(
+            bare_entry(&entry(json!({"id": "s1", "_comment": "x"}))),
+            Some("s1")
+        );
+        assert_eq!(bare_entry(&entry(json!({"id": "s1", "title": "T"}))), None);
+        assert_eq!(bare_entry(&entry(json!({"id": "s 1"}))), None);
+    }
+}

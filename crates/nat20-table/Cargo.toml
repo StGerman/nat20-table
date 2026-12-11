@@ -9,16 +9,35 @@ publish.workspace = true
 
 [dependencies]
 axum = { workspace = true }
+# The JWT's expiry in the ChatGPT token (CON-50 direct transport); already in the tree.
+base64 = "0.22.1"
+# Reads a recorded run's `responses.jsonl.gz` (CON-50); the pure-Rust backend only.
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+form_urlencoded = "1.2.3"
 futures-util = { workspace = true }
 getrandom = { workspace = true }
+indexmap = { version = "2.14.2", features = ["serde"] }
+# The seat says a limit's reset time in this computer's time zone, as the TS table's `toLocaleTimeString` does.
+jiff = "1.1.1"
+nat20-api-contract = { workspace = true }
+nat20-api-server = { workspace = true }
 nat20-seat-contract = { workspace = true }
 qrcode = { workspace = true }
+regex = "1.13.2"
+# HTTPS to Langfuse (CON-51) and, from CON-50, to the model: rustls with the ring provider and the
+# system's roots (design rust-table-design.md §7.3), installed by `http::builder`, which every client starts from.
+reqwest = { workspace = true, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { workspace = true }
-serde_json = { workspace = true }
-tokio = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
+serde_path_to_error = "0.1.20"
+sha2 = "0.10"
+tokio = { workspace = true, features = ["fs"] }
 tokio-util = { workspace = true }
+unicode-segmentation = "1.13.3"
+yaml-rust2 = { version = "0.13.2", default-features = false }
 
 [dev-dependencies]
 rqrr = { version = "0.11.0", default-features = false }
-reqwest = { workspace = true }
-tokio-tungstenite = "0.29"
+tokio-tungstenite = "0.30"
+tokio = { workspace = true, features = ["test-util"] }
