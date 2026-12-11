@@ -31,7 +31,7 @@ Stas does not read code; only designs and decisions need him (OKR draft, 2026-12
 
 B. It is the only option where a design PR cannot merge without Stas and a code PR cannot merge without a 🟢 on the head it merges.
 
-🟢 means, all on the PR's current head: `ci-ok` green; the `/code-review high` skill run on the PR's own diff against its base; every finding, Claude's or Copilot's, fixed or answered; the verdict posted as a PR review whose body starts with 🟢. A push after 🟢 needs `/code-review high` on the new commits and a new verdict. Then the thread that opened the PR turns on auto-merge, once its base is the default branch and it is not a draft. After the fifth 🟠 on a PR, the thread stops and asks Stas, and `stas-gate` holds the PR for his `stas-ok` label as it holds a design PR.
+🟢 means, all on the PR's current head: `ci-ok` green; the `/code-review high` skill run on the PR's own diff against its base; every finding, Claude's or Copilot's, fixed or answered; the verdict posted as a PR review whose body starts with 🟢. A push after 🟢 needs `/code-review high` on the new commits and a new verdict. Then the thread that opened the PR turns on auto-merge, once its base is the default branch and it is not a draft. After the fifth 🟠 on a PR, `stas-gate` holds it for his `stas-ok` label as it holds a design PR, and the thread tells him. Work does not stop: the PR only loses auto-merge, and later PRs may stack on it (Stas, 20:33Z).
 
 ## Consequences
 
