@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop with the parity commands that pass names this way (N02 dropped by Stas,
+// 2026-12-11).
 //! The seat's names as a parity test passes them: `language` (`"ru"` when left out), the Russian
 //! names `ru`, the people book's `lines` (`[person, English, run language]`), `party` and `npcs`,
 //! the creatures `standing` in sight and the names the DM taught (`learn`).

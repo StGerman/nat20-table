@@ -149,6 +149,8 @@ impl LoopOptions {
     }
 }
 
+// DEPRECATED(CON-56): keep only the p95 numbers: `RunReport`'s other records (scene times,
+// reactions, talk rounds, turns, fights) go (N14 narrowed by Stas, 2026-12-11).
 /// One scene as the run played it (TS `SceneTime`).
 #[derive(Debug, Clone, Serialize)]
 pub struct SceneTime {

@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop; the TS parity test it serves goes with the TS table, and byte-equal
+// output with it (N02 dropped by Stas, 2026-12-11).
 //! `cargo run -p xtask -- tools < games.json`: plays agent tool calls on `nat20_table::tools` over
 //! the engine in process, for `game/test/tools-parity.test.ts` (CON-53). A game names a pack, a
 //! seed, the run's language, the human, the AI players and the run's scene passes, and lists the

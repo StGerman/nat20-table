@@ -22,6 +22,9 @@
 //! table's state ([`table_state`]), `tools` the agents' tool calls on a real engine ([`tools`]) and
 //! `table` one whole table with scripted agents ([`table`]), each for its parity test.
 
+// DEPRECATED(CON-56): every command but `gen` goes: the parity commands drop with their TS tests,
+// `responses-oracle` with old recordings (N01), `pack` and `prompts` move to crate nat20-devkit or
+// go (Stas's card 2026-12-11: xtask keeps only `gen`).
 mod choices;
 mod guards;
 mod names;

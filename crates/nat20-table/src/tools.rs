@@ -33,6 +33,8 @@ pub type SendGuard<'a> =
 /// (decision 0081, rule 5).
 pub const AI_FALLS_MAX: u32 = 2;
 
+// DEPRECATED(AGT-164): drop: own move on a card goes (Stas's card 2026-12-11 15:14Z; decision
+// 0124).
 /// The own-move rule (decision 0079, design §1.8): in the road section and in the `card_words` wake.
 pub const OWN_MOVE_RULE: &str = "Answer with own_move_or_answer. First, when the words simply are one of the card's choices, say so in the scene and let the card wait for that choice, with no move: you never decide a card for a player. Otherwise, if one of the card's choices is what the words bring when they work, make them a move: the check they call for, that choice as success, and your narration. Name a failure only when another choice is plainly what happens when the attempt fails, never one that breaks a custom and never a deliberate act the words did not ask for; with no failure named, a failed roll runs no choice and the move is spent. If no choice is what the words would bring, give only the narration, one or two sentences, and the card waits. A success brings a fight only when the words asked for one. Your narration answers the attempt only, never how it turns out: nobody in the scene agrees to it, refuses it or gives way, and nothing is won or lost by it; the engine's roll and the card's choices decide that. The scene still answers: a person on the card, if there is one, says what the plan would cost them or asks something back, and a companion may speak. When you answer a player's words with own_move_or_answer, never call remember for how the attempt turned out.";
 
@@ -1007,6 +1009,9 @@ impl PlayerTools {
         Ok(self.answer(out))
     }
 
+    // DEPRECATED(AGT-164): replace `choose_card` with the word on a drawn scene's decision, where
+    // the vote stays (0062); drop `own_move` and `take_own_move`: own move on a card goes (Stas's
+    // card 2026-12-11 15:14Z; decision 0124).
     /// Gives this character's word on the road card waiting: advice, a vote or the owner's call.
     pub async fn choose_card(&self, choice: &str) -> Outcome {
         if let Some(held) = self.held(true, true) {
@@ -1219,6 +1224,8 @@ pub struct ScenePasses {
     pub text_scenes: HashMap<String, TextSceneTerms>,
 }
 
+// DEPRECATED(AGT-164): drop with `OwnMoveSpec`: the `card_words` wake's own-move words; own move on
+// a card goes (Stas's card 2026-12-11 15:14Z; decision 0124).
 /// A player's words on the road card a `card_words` wake answers (AGT-99).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardWords {
@@ -2630,6 +2637,8 @@ impl DmTools {
         })
     }
 
+    // DEPRECATED(AGT-164): drop: own move on a card goes (Stas's card 2026-12-11 15:14Z; decision
+    // 0124).
     /// The `card_words` wake's one answer (AGT-99, design §1.8): with `move`, the words of the
     /// seat that woke it become an own move on the card; without, only the narration.
     pub async fn own_move_or_answer(

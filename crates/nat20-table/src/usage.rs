@@ -109,6 +109,7 @@ pub struct UsageRecord {
     pub at: String,
 }
 
+// DEPRECATED(CON-56): drop: JavaScript number output (N02 dropped by Stas, 2026-12-11).
 fn js_number<S: serde::Serializer>(value: &f64, s: S) -> Result<S::Ok, S::Error> {
     if !value.is_finite() {
         // `JSON.stringify(NaN)`.

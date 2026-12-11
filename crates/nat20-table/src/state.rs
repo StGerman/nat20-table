@@ -1102,6 +1102,8 @@ impl TableState {
         }
     }
 
+    // DEPRECATED(AGT-164): replace with `card_on_seat`: the decision on the seat, where the vote
+    // stays (0062); the card format goes (F11; decision 0124).
     /// Keeps the card a screen event belongs to (design §4).
     fn read_card(&mut self, event: &Event) {
         match &event.kind {

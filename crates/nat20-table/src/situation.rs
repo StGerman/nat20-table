@@ -141,6 +141,7 @@ pub fn situation_of(
     Some(situation)
 }
 
+// DEPRECATED(CON-56): drop: Russian views (F08 dropped by Stas, 2026-12-11).
 /// The same situation at a Russian seat (AGT-98): names as the seat says them, effects and the
 /// concentration spell in Russian, and the road's day and place in Russian words.
 fn russian(situation: &mut Situation, state: &State, names: &SeatNames) {

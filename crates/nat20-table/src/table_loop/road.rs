@@ -31,6 +31,9 @@ use crate::view::offered_line;
 /// How a wake opens a road card (AGT-100), in the pick wake and the card wake alike.
 pub(super) const CARD_OPENING: &str = "Open it in two to four sentences, on what the people in it do and want: do not retell the card's words, which the table shows next, and do not decide it or tell how a choice turns out. Narrate last.";
 
+// DEPRECATED(AGT-164): drop down to `read_suggested`: the own-move invite and suggested cards go
+// (decision 0124); `card_lines` and `preset_choice` are reworked for a drawn scene's decision,
+// where the vote stays (0062).
 /// The AI players' own-move line in a card briefing (AGT-99), while the card has no own move.
 pub const OWN_MOVE_INVITE: &str = "The written choices are only the obvious ones: if your character would rather try something of their own (talk someone round, a trick, a skill they are good at), say it with own_move, in one sentence.";
 
@@ -359,6 +362,7 @@ impl TableLoop {
         Ok(())
     }
 
+    // DEPRECATED(AGT-164): drop: suggested cards go with the card format (F11; decision 0124).
     /// The DM's suggested cards (AGT-91), asked once the journey is over. Not a decision of the
     /// run: a failure is logged and counts no fallback.
     pub(super) async fn suggest_cards(self: &Arc<Self>) -> Option<SuggestedCards> {
@@ -596,6 +600,8 @@ impl TableLoop {
         Ok(())
     }
 
+    // DEPRECATED(AGT-164): drop down to `falls_line`: own move on a card goes (Stas's card
+    // 2026-12-11 15:14Z; decision 0124).
     /// An own move with no failure fell (decision 0079, design §1.8): its roll failed, or nothing
     /// was rolled. The DM tells the fall in its own `road` wake; when the words left settled the
     /// card at once, the settled card's wake tells it instead.
@@ -738,6 +744,9 @@ impl TableLoop {
         })
     }
 
+    // DEPRECATED(AGT-164): replace down to `human_card`: the card round becomes a drawn scene's
+    // decision, put by the Narrator or forced before the road, then the vote with the human first
+    // (0062); own move on a card goes (Stas's card 2026-12-11 15:14Z; decision 0124).
     /// A road card that waits for the party's word: the human is asked first, so their word can
     /// sway the AI Blades (AGT-87); then each AI player it waits for, one at a time. An AI player
     /// that gives no word goes with the others. Returns whether a card was asked about.

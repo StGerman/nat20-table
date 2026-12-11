@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop `pack dump` (its parity test goes, N02) and `pack check` (F21 dropped by
+// Stas, 2026-12-11); `pack places` moves to crate nat20-devkit if it is still wanted.
 //! `cargo run -p xtask -- pack places [pack ...]` writes each scene file's anchors from its place,
 //! as `npm run pack:places` does.
 //!

@@ -11,6 +11,8 @@ use crate::js;
 /// The pregens' spells that heal the creature they target. Spare the Dying only stabilises.
 const HEALING_SPELLS: [&str; 2] = ["cure_wounds", "healing_word"];
 
+// DEPRECATED(CON-56): drop with the run report's fight records (N14 narrowed to p95 by Stas,
+// 2026-12-11).
 /// Whether an option heals the creature it targets: a Potion of Healing, Divine Spark's heal, or
 /// a healing spell (TS `lifts`).
 pub fn lifts(option: &ActionOption) -> bool {
@@ -66,6 +68,8 @@ pub fn is_fallen(life: LifeState) -> bool {
     matches!(life, LifeState::Unconscious | LifeState::Stable)
 }
 
+// DEPRECATED(CON-56): drop with the run report's fight records (N14 narrowed to p95 by Stas,
+// 2026-12-11).
 /// The lifts in `options` aimed at a creature in `fallen` that the actor can reach this turn: in
 /// range now, or after a straight walk with the movement it has left. A target out of range with
 /// no `range_ft` counts as touch, 5 ft. Distances are the numbers the TS reads from the engine's
@@ -106,6 +110,8 @@ pub struct TurnOutcome {
     pub did: Vec<String>,
 }
 
+// DEPRECATED(CON-56): drop with the run report's fight records (N14 narrowed to p95 by Stas,
+// 2026-12-11).
 /// What `handle` did with a lift chance in its turn's `events`, read up to its own `turn_end`:
 /// the fallen allies healed, and its actions. Only the actor acts in its own turn, so a `healed`
 /// event on a fallen ally there is its lift (TS `turnOutcome`).

@@ -1,3 +1,7 @@
+// DEPRECATED(CON-56): drop the seat's sentences, `seat_line` and what only it reads, and the
+// Russian words: the app writes its own lines from the events (N22, F08 dropped by Stas,
+// 2026-12-11). Live code still reads `SeatNames`, `PeopleBook`, `line_key`, `Roll`, `roll_of`,
+// `event_line` (transcripts and briefings), `your_line` and `coin_phrase`: move them out first.
 //! An engine event as the human's seat reads it, in the run's language (TS
 //! `game/src/table/seat-lines.ts` and the lines of `view.ts` it uses; Milestone 12, AGT-98;
 //! CON-53). The wire stays English: the transcript, the logs and every prompt keep the engine's own

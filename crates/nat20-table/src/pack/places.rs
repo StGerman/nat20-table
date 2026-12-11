@@ -156,6 +156,8 @@ fn place_problems(
     out
 }
 
+// DEPRECATED(CON-56): replace with serde_json's writer down to `js_float`: JSON.stringify's output
+// was kept only for byte-equal files (N02, N01 dropped by Stas, 2026-12-11).
 /// A JSON value as `JSON.stringify` writes it, compact or indented by `indent` spaces: numbers in
 /// JavaScript's form (a whole number has no `.0`), keys in their order.
 pub fn js_json(value: &Json, indent: Option<usize>) -> String {
@@ -375,6 +377,8 @@ fn bare_scene(scene: &str, place: &PlaceRecord, bare: &BareScene) -> Result<Json
     Ok(Json::Object(file))
 }
 
+// DEPRECATED(CON-56): drop down to `pack_place_problems`: a pack check (F21 dropped by Stas,
+// 2026-12-11).
 /// The map's place ids; none when the world has no readable map.
 fn map_place_ids(world: &Path) -> BTreeSet<String> {
     read_json::<serde_json::Value>(&world.join("map.json"))

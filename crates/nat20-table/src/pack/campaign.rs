@@ -266,6 +266,8 @@ pub fn read_campaign(pack: &Path) -> Result<Option<CampaignPack>, String> {
     }))
 }
 
+// DEPRECATED(CON-56): drop down to `short_ru`: the seat's Russian card words (F08 dropped by Stas,
+// 2026-12-11).
 /// A road card's Russian words (MAP-19's `text_ru`), as the seat reads them (AGT-98).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct CardRu {
@@ -388,6 +390,8 @@ fn world_goods(pack: &Path) -> Result<Vec<Good>, String> {
     Ok(read::<Goods>(&file)?.goods)
 }
 
+// DEPRECATED(CON-56): drop: a pack check and a second language (F21, F08 dropped by Stas,
+// 2026-12-11).
 /// The goods of a pack's world that have no Russian name (MAP-19).
 pub fn goods_without_ru(pack: &Path) -> Result<Vec<String>, String> {
     Ok(world_goods(pack)?
@@ -457,6 +461,8 @@ fn whole_word(text: &str, form: &str) -> bool {
     })
 }
 
+// DEPRECATED(CON-56): drop: a pack that does not load fails at load (F21 dropped by Stas,
+// 2026-12-11).
 /// Rule N2 of the allies-in-fights design (§6.1, MAP-24) on a campaign pack: no form of a name is
 /// shared by two people, every roster person a card's player text names is in its `cast` or
 /// `tells`, and no roster person is in `glossary_ru`. None for a pack without a campaign.

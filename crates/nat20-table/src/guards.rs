@@ -337,6 +337,7 @@ static ANY_LETTER: LazyLock<Regex> = LazyLock::new(|| re(r"\p{L}"));
 static LATIN: LazyLock<Regex> = LazyLock::new(|| re(r"^\p{Script=Latin}$"));
 static LETTER_DIGIT_MARK: LazyLock<Regex> = LazyLock::new(|| re(r"^[\p{L}0-9_:]$"));
 
+// DEPRECATED(CON-56): drop: a guard for a second language (F08 dropped by Stas, 2026-12-11).
 /// A word that mixes Cyrillic and Latin letters, such as «Бранnок» (AGT-38): a model's slip
 /// between scripts. JS `(?<!\p{L})(?=\p{L}*Cyrillic)(?=\p{L}*Latin)\p{L}+(?!\p{L})`: the first
 /// run of letters whose letters, or the character after them, reach both scripts.
@@ -438,6 +439,8 @@ pub fn narration_guard(
     })
 }
 
+// DEPRECATED(CON-56): drop with `latin_word_in`: guards for a second language (F08 dropped by Stas,
+// 2026-12-11).
 /// In a Russian run, a line with letters and not one Cyrillic letter (AGT-38): an AI player
 /// slipped into English. Shown ids (goblin_1) don't count.
 fn english_in(text: &str, shown: &HashSet<String>) -> Option<String> {

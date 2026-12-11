@@ -91,6 +91,9 @@ pub fn event_names(event: &Event, names: &SeatNames) -> BTreeMap<String, String>
 /// `InsufficientSpeed`).
 const ENGINE_TOO_FAR: &str = "Not enough movement left this turn to get there.";
 
+// DEPRECATED(CON-56): replace with the refusal's kind as data (too far, used up, the turn's action
+// spent), which the app words (N22 dropped by Stas, 2026-12-11). `event_names` stays: the app names
+// actors and rollers from an event's `names`.
 /// The engine's `unavailable` options of a listing, in the seat's words: never the engine's own
 /// sentence (nat20-app design §7.1). An `insufficient_resource` is told apart by the human's sheet
 /// and the turn's budget: the move's own uses or spell slot at nothing is "used up", a walk is "too
@@ -206,6 +209,8 @@ pub fn sheet_data(sheet: &Sheet, names: &SeatNames) -> SeatSheet {
     }
 }
 
+// DEPRECATED(AGT-164): replace with `card_data`: the panel's data for a drawn scene's decision, its
+// question and choices; the card format goes (F11; decision 0124).
 /// The card the seat read, in the run's language: its text and each choice's words by id.
 #[derive(Debug, Clone, Default)]
 pub struct CardWords {
@@ -343,6 +348,8 @@ pub fn positions_of(state: &State, names: &SeatNames) -> Option<SeatPositions> {
     })
 }
 
+// DEPRECATED(CON-56): drop: `State::show` then records the whole event in the input log, not a TS
+// terminal's text (N01, N02 dropped by Stas, 2026-12-11).
 /// The event as a terminal reads it: its text, with none of the data fields beside it (`event`,
 /// `names`, `rolls`, `unavailable`, `uses`, `card`, `sheet`, `positions`, `road`, `death_saves`,
 /// `place`, `map`; TS `textOnly`).
