@@ -58,7 +58,8 @@ impl Engine {
     }
 
     /// Starts an engine thread that reads scenes and stat blocks from `data_dir` and gives each
-    /// of its diagnostic lines (what the stdio server writes to stderr) to `log`.
+    /// of its diagnostic lines (what the stdio server writes to stderr) to `log`. A caught panic's
+    /// message goes to `log`; the panic hook's own `thread … panicked at` line stays on stderr.
     pub fn spawn_with_log(name: &str, data_dir: PathBuf, log: log::Sink) -> std::io::Result<Self> {
         Self::start(name, data_dir, Some(log))
     }

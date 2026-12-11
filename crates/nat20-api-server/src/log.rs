@@ -6,19 +6,26 @@
 
 use std::cell::RefCell;
 
-/// Takes one line, with no newline.
+/// Takes one message: usually one line, though an error message it quotes may hold a newline.
 pub type Sink = Box<dyn FnMut(&str) + Send>;
 
 thread_local! {
     static SINK: RefCell<Option<Sink>> = const { RefCell::new(None) };
 }
 
-/// Writes `text` to this thread's sink, or to stderr when it has none.
+/// Writes `text` to this thread's sink, or to stderr when it has none. The sink is taken out of
+/// the cell while it runs, so a line it logs itself goes to stderr; a sink that panics is dropped
+/// and that line and the later ones go to stderr, so the engine thread lives on.
 pub fn line(text: &str) {
-    SINK.with(|sink| match sink.borrow_mut().as_mut() {
-        Some(sink) => sink(text),
-        None => eprintln!("{text}"),
-    });
+    let Some(mut sink) = SINK.with(|s| s.borrow_mut().take()) else {
+        eprintln!("{text}");
+        return;
+    };
+    let wrote = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sink(text)));
+    match wrote {
+        Ok(()) => SINK.with(|s| *s.borrow_mut() = Some(sink)),
+        Err(_) => eprintln!("{text}"),
+    }
 }
 
 /// Sends this thread's lines to `sink` from now on.
@@ -58,5 +65,26 @@ mod tests {
             *kept.lock().unwrap(),
             ["deck: the mill road has no fight card"]
         );
+    }
+
+    #[test]
+    fn a_sink_that_logs_or_panics_leaves_the_thread_alive() {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let into = Arc::clone(&kept);
+        std::thread::spawn(move || {
+            set(Box::new(move |text| {
+                // Logged from inside the sink: goes to stderr, no double borrow.
+                line("nested");
+                assert!(text != "boom", "the sink broke");
+                into.lock().unwrap().push(text.to_owned());
+            }));
+            log_line!("first");
+            log_line!("boom");
+            // The broken sink is gone: this one goes to stderr.
+            log_line!("after");
+        })
+        .join()
+        .unwrap();
+        assert_eq!(*kept.lock().unwrap(), ["first"]);
     }
 }
