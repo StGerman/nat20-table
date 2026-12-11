@@ -411,14 +411,16 @@ pub fn run(root: &Path, args: &[&str]) {
             };
             let reports: Vec<check::PackReport> =
                 packs.iter().map(|p| check::check_pack(p)).collect();
-            if json {
+            let failed = if json {
                 println!(
                     "{}",
                     serde_json::to_string(&reports).expect("reports serialize")
                 );
-                return;
-            }
-            if print_reports(&reports) {
+                reports.iter().any(|r| !r.problems.is_empty())
+            } else {
+                print_reports(&reports)
+            };
+            if failed {
                 std::process::exit(1);
             }
         }

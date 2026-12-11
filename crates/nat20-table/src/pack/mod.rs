@@ -46,6 +46,17 @@ pub(crate) fn read_json<T: serde::de::DeserializeOwned>(file: &Path) -> Result<T
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))
 }
 
+/// A field that may be left out but holds a value when it is there: `null` is refused, as zod's
+/// `.optional()` refuses it (a key left out is `None` through `#[serde(default)]`). An empty YAML
+/// value reads as `null`, so it is refused too.
+pub(crate) fn present<'de, D, T>(reader: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    T::deserialize(reader).map(Some)
+}
+
 /// Reads `T` from a value whose key order counts, keeping that order, as `path: message` on a
 /// fault: `(root)` for the value itself, else the dotted path (`npcs.0.name`).
 pub(crate) fn from_json<T: serde::de::DeserializeOwned>(

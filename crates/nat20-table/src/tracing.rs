@@ -25,6 +25,24 @@ use crate::usage::{Outcome, UsageRecord};
 /// The scope and version the TS exporter names its spans with.
 const SCOPE: (&str, &str) = ("langfuse-sdk", "6.1.1");
 
+/// Epoch milliseconds as the TS table keeps them: `performance.timeOrigin + performance.now()`
+/// has a fraction, which `new Date(ms)` cuts off toward zero.
+fn whole_ms<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<i64, D::Error> {
+    let ms = f64::deserialize(reader)?;
+    if !ms.is_finite() || ms.abs() > 8.64e15 {
+        return Err(serde::de::Error::custom(format!("{ms} is not a time")));
+    }
+    #[allow(clippy::cast_possible_truncation)] // in range, checked above
+    Ok(ms.trunc() as i64)
+}
+
+/// [`whole_ms`] for a time that may be missing.
+fn whole_ms_or_none<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<Option<i64>, D::Error> {
+    #[derive(Deserialize)]
+    struct Ms(#[serde(deserialize_with = "whole_ms")] i64);
+    Ok(Option::<Ms>::deserialize(reader)?.map(|Ms(ms)| ms))
+}
+
 /// One API call of a traced turn. Times are epoch milliseconds.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,11 +50,13 @@ pub struct TracedCall {
     /// The model that answered.
     pub model: String,
     /// When it started.
+    #[serde(deserialize_with = "whole_ms")]
     pub started: i64,
     /// When it ended.
+    #[serde(deserialize_with = "whole_ms")]
     pub ended: i64,
     /// Time of the first token, when known.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "whole_ms_or_none")]
     pub first_token: Option<i64>,
     /// Input tokens not cached.
     pub input: u64,
@@ -60,8 +80,10 @@ pub struct TracedTool {
     /// The API call that asked for it, from 0.
     pub call: usize,
     /// When it started.
+    #[serde(deserialize_with = "whole_ms")]
     pub started: i64,
     /// When it ended.
+    #[serde(deserialize_with = "whole_ms")]
     pub ended: i64,
     /// Its arguments, in the model's key order.
     pub input: Json,
@@ -91,8 +113,10 @@ pub struct TracedTurn {
     #[serde(rename = "final")]
     pub final_text: String,
     /// When it started.
+    #[serde(deserialize_with = "whole_ms")]
     pub started: i64,
     /// When it ended.
+    #[serde(deserialize_with = "whole_ms")]
     pub ended: i64,
     /// Its usage record.
     pub usage: UsageRecord,

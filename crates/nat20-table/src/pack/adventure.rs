@@ -36,10 +36,20 @@ pub const CARD_SECTIONS: [&str; 6] = [
 #[serde(deny_unknown_fields)]
 pub struct Adventure {
     /// For editors: the path or URL of the schema.
-    #[serde(rename = "$schema", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "$schema",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub schema: Option<String>,
     /// A note for people editing the file.
-    #[serde(rename = "_comment", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "_comment",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub comment: Option<String>,
     /// The skeleton format, one of [`FORMAT_VERSIONS`].
     #[serde(deserialize_with = "whole")]
@@ -49,7 +59,11 @@ pub struct Adventure {
     /// Its title.
     pub title: String,
     /// The title a Russian run's seat shows (MAP-19).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub title_ru: Option<String>,
     /// The pack's licence.
     pub licence: String,
@@ -80,7 +94,11 @@ pub struct Adventure {
     /// The scenes, in play order.
     pub scenes: Vec<Scene>,
     /// A campaign's world block (MAP-7), as written.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub world: Option<IndexMap<String, Json>>,
     /// A living-world pack only: the last game day a run plays.
     #[serde(
@@ -90,7 +108,11 @@ pub struct Adventure {
     )]
     pub day_limit: Option<i64>,
     /// `adventure.json` only (ENG-44): the world map and place a pack with no campaign plays at.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub site: Option<Site>,
 }
 
@@ -109,29 +131,58 @@ pub struct Site {
 #[serde(deny_unknown_fields)]
 pub struct PartyMember {
     /// A note for people editing the file.
-    #[serde(rename = "_comment", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "_comment",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub comment: Option<String>,
     /// The character's creature handle in the first scene's file.
     pub handle: String,
     /// Who plays it by default.
     pub seat: SeatKind,
     /// Its personality card (CHR-5).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub card: Option<String>,
     /// Every form of the character's name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub names: Option<Vec<String>>,
     /// How the table refers to the character.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub pronouns: Option<String>,
     /// The one Russian form the agents write in a Russian run (AGT-38).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub name_ru: Option<String>,
     /// How the others see the character, in one line (MAP-24).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub look: Option<String>,
     /// `look` in a Russian run.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub look_ru: Option<String>,
 }
 
@@ -150,29 +201,58 @@ pub enum SeatKind {
 #[serde(deny_unknown_fields)]
 pub struct Npc {
     /// A note for people editing the file.
-    #[serde(rename = "_comment", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "_comment",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub comment: Option<String>,
     /// The NPC's id.
     pub id: String,
     /// The person's record in the world's people file (MAP-38); equals `id`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub person: Option<String>,
     /// What the characters call them; only without `person`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub name: Option<String>,
     /// What a Russian run calls them; only without `person`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub name_ru: Option<String>,
     /// Every form of their name the story may use.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub names: Option<Vec<String>>,
     /// Who they are.
     pub prose: String,
     /// An entry of `stat_blocks` they fight as (format 2).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub stat_block: Option<String>,
     /// The scene and handle the NPC has when it is also an engine creature.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub creatures: Option<Vec<NpcCreature>>,
 }
 
@@ -191,7 +271,12 @@ pub struct NpcCreature {
 #[serde(deny_unknown_fields)]
 pub struct StatBlock {
     /// A note for people editing the file.
-    #[serde(rename = "_comment", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "_comment",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub comment: Option<String>,
     /// What the Narrator names in `place_creature`.
     pub id: String,
@@ -201,10 +286,18 @@ pub struct StatBlock {
     #[serde(default)]
     pub side: Side,
     /// What the table calls the creature instead of the stat block's name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub name: Option<String>,
     /// Coin and items each such creature carries.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub carries: Option<Carries>,
 }
 
@@ -226,10 +319,18 @@ pub enum Side {
 #[serde(deny_unknown_fields)]
 pub struct Carries {
     /// Its coins.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub coins: Option<Coins>,
     /// Its items.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub items: Option<Vec<Carried>>,
 }
 
@@ -238,19 +339,39 @@ pub struct Carries {
 #[serde(deny_unknown_fields)]
 pub struct Coins {
     /// Copper.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "count_or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub cp: Option<u64>,
     /// Silver.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "count_or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub sp: Option<u64>,
     /// Electrum.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "count_or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub ep: Option<u64>,
     /// Gold.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "count_or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub gp: Option<u64>,
     /// Platinum.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "count_or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub pp: Option<u64>,
 }
 
@@ -261,6 +382,7 @@ pub struct Carried {
     /// An item id as on a sheet.
     pub item: String,
     /// How many, at least 1.
+    #[serde(deserialize_with = "count")]
     pub quantity: u64,
 }
 
@@ -269,7 +391,12 @@ pub struct Carried {
 #[serde(deny_unknown_fields)]
 pub struct CheckHint {
     /// A note for people editing the file.
-    #[serde(rename = "_comment", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "_comment",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub comment: Option<String>,
     /// A check id in the scene's file.
     pub check: String,
@@ -282,7 +409,12 @@ pub struct CheckHint {
 #[serde(deny_unknown_fields)]
 pub struct EncounterHint {
     /// A note for people editing the file.
-    #[serde(rename = "_comment", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "_comment",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub comment: Option<String>,
     /// An encounter id in the scene's file.
     pub encounter: String,
@@ -295,7 +427,12 @@ pub struct EncounterHint {
 #[serde(deny_unknown_fields)]
 pub struct Exit {
     /// A note for people editing the file.
-    #[serde(rename = "_comment", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "_comment",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub comment: Option<String>,
     /// The scene it loads.
     pub to: String,
@@ -343,14 +480,23 @@ pub enum Rest {
 #[serde(deny_unknown_fields)]
 pub struct Scene {
     /// A note for people editing the file.
-    #[serde(rename = "_comment", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "_comment",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub comment: Option<String>,
     /// The engine scene id.
     pub id: String,
     /// Its title.
     pub title: String,
     /// The title a Russian run's seat shows.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub title_ru: Option<String>,
     /// Its beat.
     pub beat: Beat,
@@ -367,7 +513,11 @@ pub struct Scene {
     #[serde(default)]
     pub npcs: Vec<String>,
     /// The scene's place (MAP-39).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub place: Option<String>,
     /// The place anchors this scene shows.
     #[serde(default)]
@@ -382,7 +532,11 @@ pub struct Scene {
     #[serde(default)]
     pub encounters: Vec<EncounterHint>,
     /// A Short Rest offered here.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub rest: Option<Rest>,
     /// Its ways out; empty for the last scene.
     pub exits: Vec<Exit>,
@@ -600,6 +754,19 @@ pub(crate) fn whole<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<i64, 
     }
 }
 
+/// A count: a [`whole`] number, not below zero (zod's `.int().nonnegative()`), so `2.0` reads as 2.
+pub(crate) fn count<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<u64, D::Error> {
+    let number = whole(reader)?;
+    u64::try_from(number).map_err(|_| serde::de::Error::custom(format!("{number} is below zero")))
+}
+
+/// [`count`], for a field that may be left out (`null` refused).
+pub(crate) fn count_or_none<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<Option<u64>, D::Error> {
+    count(reader).map(Some)
+}
+
 /// [`whole`], for a field that may be left out.
 pub(crate) fn whole_or_none<'de, D: serde::Deserializer<'de>>(
     reader: D,
@@ -703,6 +870,38 @@ mod tests {
                 "scenes.0.checks.0.intent: empty"
             ],
             "2.0 and 10.0 are whole numbers, as zod's .int() reads them"
+        );
+        let carried: Json = serde_json::from_value(serde_json::json!({
+            "format_version": 2, "id": "p", "title": "P", "licence": "CC-BY-4.0", "credit": "us",
+            "prose": ["a.md"], "party": [{"handle": "bren", "seat": "human"}],
+            "stat_blocks": [{"id": "osric", "monster": "bandit",
+                             "carries": {"coins": {"sp": 2.0}, "items": [{"item": "potion_of_healing", "quantity": 1.0}]}}],
+            "scenes": [{"id": "s1", "title": "S", "beat": "social", "prose": "s.md", "exits": []}]
+        }))
+        .unwrap();
+        let read = parse(&carried)
+            .expect("2.0 coins and a 1.0 quantity are whole, as zod's .int() reads them");
+        let carries = read.stat_blocks[0].carries.as_ref().unwrap();
+        assert_eq!(carries.coins.as_ref().unwrap().sp, Some(2));
+        assert_eq!(carries.items.as_ref().unwrap()[0].quantity, 1);
+        let mut halves = carried.clone();
+        if let Json::Object(root) = &mut halves {
+            let text = serde_json::to_string(&root["stat_blocks"])
+                .unwrap()
+                .replace("2.0", "2.5");
+            root.insert("stat_blocks".into(), serde_json::from_str(&text).unwrap());
+        }
+        assert!(parse(&halves).unwrap_err()[0].contains("2.5 is not a whole number"));
+        let null: Json = serde_json::from_str(&serde_json::to_string(&carried).unwrap().replacen(
+            r#""id":"p""#,
+            r#""id":"p","title_ru":null"#,
+            1,
+        ))
+        .unwrap();
+        let faults = parse(&null).unwrap_err();
+        assert!(
+            faults[0].starts_with("title_ru: invalid type: null"),
+            "{faults:?}"
         );
         let unknown: Json = serde_json::from_str(r#"{"format_version": 1, "odd": 1}"#).unwrap();
         let faults = parse(&unknown).unwrap_err();
