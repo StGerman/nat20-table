@@ -1,0 +1,1044 @@
+//! The session (TS `session.ts`, `turn.ts`, `clock.ts`): one task per agent that takes turns one at
+//! a time, so the history grows in order, and runs each turn's tool loop: call, run the tools it
+//! asked for, call again, until the model stops. A [`SessionHandle`] is what callers hold.
+
+use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde_json::{Value, json};
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
+
+use super::body::{
+    FunctionTool, RETRY_DELAYS_MS, TurnError, error_of, for_history, is_function_call,
+    request_body, retryable, text_of,
+};
+use super::stream::{ReadResponse, read_response};
+use super::transport::SharedTransport;
+use crate::pack::json::Json;
+use crate::tracing::{PromptLink, TracedCall, TracedTool, TracedTurn, Tracer};
+use crate::usage::{ApiCallTiming, Outcome, UsageLog, UsageRecord, api_equivalent_usd};
+
+/// A tool's answer: text for the model, flagged when the call was refused; `settles_as` names the
+/// tool the call counts as for `settle_on` and `stop_on`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ToolResult {
+    /// What the model reads.
+    pub text: String,
+    /// Whether the call was refused.
+    pub is_error: bool,
+    /// The tool the call counts as, when not its own.
+    pub settles_as: Option<String>,
+}
+
+/// What a tool call returns.
+pub type ToolsFuture<'a> = Pin<Box<dyn Future<Output = ToolResult> + Send + 'a>>;
+
+/// A seat's tools (CON-53's seat tools): their definitions, and what runs a call. The session
+/// answers an unknown tool and arguments that are not JSON itself; checking the arguments against
+/// the tool's shape is the tool's.
+pub trait ToolSet: Send + Sync {
+    /// The tools as the request lists them.
+    fn tools(&self) -> Vec<FunctionTool>;
+    /// Runs one call of a listed tool with arguments that parsed as JSON.
+    fn run<'a>(&'a self, name: &'a str, args: Value) -> ToolsFuture<'a>;
+}
+
+type OnPartialFn = dyn Fn(&str, &str) + Send + Sync;
+
+/// A session's config (TS `SessionConfig` and `ResponsesConfig`).
+#[derive(Clone)]
+pub struct SessionConfig {
+    /// The seat: `dm` or a character handle.
+    pub agent: String,
+    /// What the seat is, for a trace's name.
+    pub role: Option<String>,
+    /// The model.
+    pub model: String,
+    /// The table's effort name.
+    pub effort: String,
+    /// The instructions.
+    pub system_prompt: String,
+    /// A turn that runs longer fails with a timeout.
+    pub turn_timeout_ms: Option<u64>,
+    /// A longer or shorter limit for turns of some purposes.
+    pub turn_timeouts_ms: HashMap<String, u64>,
+    /// Per purpose, the tools whose successful call answers the caller at once; the loop drains.
+    pub settle_on: HashMap<String, Vec<String>>,
+    /// Per purpose, the tools whose successful call also ends the loop with no further call.
+    pub stop_on: HashMap<String, Vec<String>>,
+    /// Where usage records go.
+    pub usage: Option<Arc<Mutex<UsageLog>>>,
+    /// Where turns are traced, with the role's prompt link.
+    pub tracer: Option<(Tracer, Option<PromptLink>)>,
+    /// Told each growing fragment of a tool's input while the model writes it.
+    pub on_partial: Option<Arc<OnPartialFn>>,
+    /// Waits before each try again; a test sets them to 0.
+    pub retry_delays_ms: [u64; 3],
+}
+
+impl SessionConfig {
+    /// A config with no limits, settles, usage log or tracer.
+    pub fn new(agent: &str, model: &str, effort: &str, system_prompt: &str) -> Self {
+        SessionConfig {
+            agent: agent.into(),
+            role: None,
+            model: model.into(),
+            effort: effort.into(),
+            system_prompt: system_prompt.into(),
+            turn_timeout_ms: None,
+            turn_timeouts_ms: HashMap::new(),
+            settle_on: HashMap::new(),
+            stop_on: HashMap::new(),
+            usage: None,
+            tracer: None,
+            on_partial: None,
+            retry_delays_ms: RETRY_DELAYS_MS,
+        }
+    }
+
+    fn lists(map: &HashMap<String, Vec<String>>, purpose: &str, tool: &str) -> bool {
+        map.get(purpose)
+            .is_some_and(|tools| tools.iter().any(|t| t == tool))
+    }
+}
+
+/// What a turn produced.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TurnResult {
+    /// Everything the agent wrote in the turn, between tool calls included.
+    pub text: String,
+    /// Its last message alone.
+    pub final_text: String,
+    /// Its usage record.
+    pub usage: UsageRecord,
+}
+
+/// How a loop that failed is recorded: a settled turn's was a drain, whatever cut it.
+pub fn outcome_of(error: &TurnError, answered: bool) -> Outcome {
+    if answered {
+        return Outcome::Drained;
+    }
+    match error {
+        TurnError::Cancelled(_) => Outcome::Cancelled,
+        TurnError::Timeout(_) => Outcome::Timeout,
+        TurnError::UsageLimit { .. } => Outcome::Limit,
+        _ => Outcome::Failed,
+    }
+}
+
+/// Why a turn was cut: set once, by its clock or a cancel, before its token is cancelled.
+type Reason = Arc<Mutex<Option<TurnError>>>;
+
+fn cut_with(token: &CancellationToken, reason: &Reason, why: TurnError) {
+    let mut slot = reason.lock().unwrap_or_else(|e| e.into_inner());
+    if slot.is_none() {
+        *slot = Some(why);
+    }
+    drop(slot);
+    token.cancel();
+}
+
+fn reason_of(reason: &Reason, agent: &str) -> TurnError {
+    reason
+        .lock()
+        .ok()
+        .and_then(|r| r.clone())
+        .unwrap_or_else(|| TurnError::Cancelled(format!("{agent}: turn cancelled")))
+}
+
+struct Turn {
+    number: u64,
+    message: String,
+    purpose: String,
+    token: CancellationToken,
+    reason: Reason,
+    answer: oneshot::Sender<Result<TurnResult, TurnError>>,
+    clock: CancellationToken,
+    sent_at: Instant,
+    sent_epoch: f64,
+}
+
+/// An agent's session: turns go to its task in order.
+pub struct SessionHandle {
+    agent: String,
+    config: SessionConfig,
+    transport: SharedTransport,
+    tx: Mutex<Option<mpsc::UnboundedSender<Turn>>>,
+    task: Mutex<Option<JoinHandle<()>>>,
+    latest: Mutex<Option<(CancellationToken, Reason)>>,
+    turns: AtomicU64,
+    closed: AtomicBool,
+    settling: Arc<AtomicBool>,
+}
+
+impl SessionHandle {
+    /// Opens a session; its task runs until it is closed. Called inside a tokio runtime.
+    pub fn open(
+        config: SessionConfig,
+        transport: SharedTransport,
+        tools: Arc<dyn ToolSet>,
+    ) -> Self {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let settling = Arc::new(AtomicBool::new(false));
+        let worker = Worker {
+            tool_list: tools.tools(),
+            tools,
+            config: config.clone(),
+            transport: transport.clone(),
+            history: Vec::new(),
+            settling: settling.clone(),
+        };
+        let task = tokio::spawn(worker.run(rx));
+        SessionHandle {
+            agent: config.agent.clone(),
+            config,
+            transport,
+            tx: Mutex::new(Some(tx)),
+            task: Mutex::new(Some(task)),
+            latest: Mutex::new(None),
+            turns: AtomicU64::new(0),
+            closed: AtomicBool::new(false),
+            settling,
+        }
+    }
+
+    /// A settled turn's loop still runs (it drains), so a tool call now is that turn's.
+    pub fn settling(&self) -> bool {
+        self.settling.load(Ordering::SeqCst)
+    }
+
+    /// Asks for a turn. The answer comes early when a settling tool succeeds; a timeout or a cancel
+    /// answers at once, and the loop stops at its next step.
+    pub fn turn(
+        &self,
+        message: &str,
+        purpose: &str,
+    ) -> impl Future<Output = Result<TurnResult, TurnError>> + Send + 'static {
+        let closed = TurnError::Failed(format!("{}: the session is closed", self.agent));
+        let sender = self.tx.lock().ok().and_then(|tx| tx.clone());
+        let token = CancellationToken::new();
+        let reason: Reason = Arc::new(Mutex::new(None));
+        let (answer, answered) = oneshot::channel();
+        let clock = CancellationToken::new();
+        let sent = match sender {
+            Some(sender) if !self.closed.load(Ordering::SeqCst) => {
+                let number = self.turns.fetch_add(1, Ordering::SeqCst) + 1;
+                if let Ok(mut latest) = self.latest.lock() {
+                    *latest = Some((token.clone(), reason.clone()));
+                }
+                let limit = self
+                    .config
+                    .turn_timeouts_ms
+                    .get(purpose)
+                    .copied()
+                    .or(self.config.turn_timeout_ms)
+                    .filter(|ms| *ms > 0);
+                if let Some(limit) = limit {
+                    let why = TurnError::Timeout(format!(
+                        "{}: turn timed out after {limit} ms, time without the phone not counted",
+                        self.agent
+                    ));
+                    tokio::spawn(turn_clock(
+                        Duration::from_millis(limit),
+                        self.transport.held(),
+                        clock.clone(),
+                        token.clone(),
+                        reason.clone(),
+                        why,
+                    ));
+                }
+                sender
+                    .send(Turn {
+                        number,
+                        message: message.into(),
+                        purpose: purpose.into(),
+                        token: token.clone(),
+                        reason: reason.clone(),
+                        answer,
+                        clock,
+                        sent_at: Instant::now(),
+                        sent_epoch: epoch_now(),
+                    })
+                    .is_ok()
+            }
+            _ => false,
+        };
+        let agent = self.agent.clone();
+        async move {
+            if !sent {
+                return Err(closed);
+            }
+            tokio::select! {
+                biased;
+                answer = answered => answer.unwrap_or(Err(closed)),
+                () = token.cancelled() => Err(reason_of(&reason, &agent)),
+            }
+        }
+    }
+
+    /// Interrupts the latest turn, which fails with a cancel; a draining one just stops.
+    pub fn cancel(&self) {
+        if let Some((token, reason)) = self.latest.lock().ok().and_then(|l| l.clone()) {
+            let why = TurnError::Cancelled(format!("{}: turn cancelled", self.agent));
+            cut_with(&token, &reason, why);
+        }
+    }
+
+    /// Closes the session: the latest turn is cancelled, and this waits for the loop to end.
+    pub async fn close(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+        self.cancel();
+        if let Ok(mut tx) = self.tx.lock() {
+            tx.take();
+        }
+        let task = self.task.lock().ok().and_then(|mut t| t.take());
+        if let Some(task) = task {
+            let _ = task.await;
+        }
+    }
+}
+
+/// A turn's clock (TS `TurnClock`): cuts the turn once `limit` is out. While the transport holds
+/// its calls the clock stands still, and when they go out again it starts over, so a locked phone
+/// is a pause, never a timeout. It ends when `done` is cancelled.
+async fn turn_clock(
+    limit: Duration,
+    held: Option<watch::Receiver<bool>>,
+    done: CancellationToken,
+    token: CancellationToken,
+    reason: Reason,
+    why: TurnError,
+) {
+    let mut held = held;
+    let mut is_held = held.as_ref().is_some_and(|h| *h.borrow());
+    let mut deadline = (!is_held).then(|| tokio::time::Instant::now() + limit);
+    loop {
+        let sleep = async {
+            match deadline {
+                Some(at) => tokio::time::sleep_until(at).await,
+                None => std::future::pending().await,
+            }
+        };
+        let changed = async {
+            match held.as_mut() {
+                Some(h) => h.changed().await.is_ok(),
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            biased;
+            () = done.cancelled() => return,
+            () = sleep => {
+                cut_with(&token, &reason, why);
+                return;
+            }
+            ok = changed => {
+                if !ok {
+                    held = None;
+                    continue;
+                }
+                let now = held.as_mut().is_some_and(|h| *h.borrow_and_update());
+                let was = std::mem::replace(&mut is_held, now);
+                if now {
+                    deadline = None;
+                } else if was {
+                    deadline = Some(tokio::time::Instant::now() + limit);
+                }
+            }
+        }
+    }
+}
+
+fn epoch_now() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+}
+
+/// `new Date().toISOString()`.
+fn iso_now() -> String {
+    crate::tracing::iso(epoch_now().trunc() as i64)
+        .trim_matches('"')
+        .to_string()
+}
+
+struct Worker {
+    tools: Arc<dyn ToolSet>,
+    tool_list: Vec<FunctionTool>,
+    config: SessionConfig,
+    transport: SharedTransport,
+    history: Vec<Value>,
+    settling: Arc<AtomicBool>,
+}
+
+impl Worker {
+    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Turn>) {
+        while let Some(turn) = rx.recv().await {
+            self.take(turn).await;
+        }
+    }
+
+    /// One turn, from the queue to its usage record.
+    async fn take(&mut self, turn: Turn) {
+        let Turn {
+            number,
+            message,
+            purpose,
+            token,
+            reason,
+            answer,
+            clock,
+            sent_at,
+            sent_epoch,
+        } = turn;
+        let mut run = TurnRun {
+            number,
+            purpose,
+            message,
+            sent_at,
+            sent_epoch,
+            texts: Vec::new(),
+            tools: Vec::new(),
+            tool_calls: Vec::new(),
+            model: self.config.model.clone(),
+            settled_at: None,
+            calls: Vec::new(),
+        };
+        let mut answer = Some(answer);
+        let looped = self.turn_loop(&mut run, &token, &reason, &mut answer).await;
+        let answered = answer.is_none();
+        let cut = !answered && token.is_cancelled();
+        // A cut turn's caller has heard why already, unless the answer wins the race to it: then
+        // the answer says the same.
+        let told = match looped {
+            Ok(()) => {
+                let outcome = if answered {
+                    Outcome::Drained
+                } else if cut {
+                    outcome_of(&reason_of(&reason, &self.config.agent), false)
+                } else {
+                    Outcome::Ok
+                };
+                let result = self.finish(&run, outcome);
+                if cut {
+                    Err(reason_of(&reason, &self.config.agent))
+                } else {
+                    Ok(result)
+                }
+            }
+            Err(error) => {
+                self.finish(&run, outcome_of(&error, answered));
+                if cut {
+                    Err(reason_of(&reason, &self.config.agent))
+                } else {
+                    Err(error)
+                }
+            }
+        };
+        if let Some(answer) = answer.take() {
+            let _ = answer.send(told);
+        }
+        clock.cancel();
+        self.settling.store(false, Ordering::SeqCst);
+    }
+
+    /// The loop of one turn: call, run the tools it asked for, call again, until the model stops.
+    async fn turn_loop(
+        &mut self,
+        run: &mut TurnRun,
+        token: &CancellationToken,
+        reason: &Reason,
+        answer: &mut Option<oneshot::Sender<Result<TurnResult, TurnError>>>,
+    ) -> Result<(), TurnError> {
+        // A turn cut while it waited behind a drain never starts.
+        if token.is_cancelled() {
+            return Err(reason_of(reason, &self.config.agent));
+        }
+        self.history
+            .push(json!({"role": "user", "content": run.message}));
+        loop {
+            let response = self.call(run, token, reason).await?;
+            self.history.extend(response.output.iter().map(for_history));
+            let texts = response
+                .output
+                .iter()
+                .map(text_of)
+                .filter(|t| !crate::js::trim(t).is_empty());
+            run.texts.extend(texts);
+            let calls: Vec<&Value> = response
+                .output
+                .iter()
+                .filter(|i| is_function_call(i))
+                .collect();
+            if calls.is_empty() {
+                return Ok(());
+            }
+            if self.run_calls(run, &calls, token, reason, answer).await? {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Runs the response's function calls in order and answers each; true when a settling call
+    /// also ends the loop (`stop_on`). The rest of that response's calls still run first.
+    async fn run_calls(
+        &mut self,
+        run: &mut TurnRun,
+        calls: &[&Value],
+        token: &CancellationToken,
+        reason: &Reason,
+        answer: &mut Option<oneshot::Sender<Result<TurnResult, TurnError>>>,
+    ) -> Result<bool, TurnError> {
+        let mut stop = false;
+        let tracing = self.config.tracer.is_some();
+        for call in calls {
+            // A turn cut by its limit or a cancel runs none of its remaining tools.
+            if token.is_cancelled() {
+                return Err(reason_of(reason, &self.config.agent));
+            }
+            let field = |key: &str| {
+                call.get(key)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            let (name, call_id, arguments) = (field("name"), field("call_id"), field("arguments"));
+            let started = Instant::now();
+            let (input, result) = self.run_tool(&name, &arguments).await;
+            self.history.push(json!({
+                "type": "function_call_output",
+                "call_id": call_id,
+                "output": result.text,
+            }));
+            let traced = tracing.then(|| (input, result.text.clone(), result.is_error));
+            run.add_tool(&name, started, traced);
+            if result.is_error {
+                continue;
+            }
+            let settles = result.settles_as.clone().unwrap_or(name);
+            if SessionConfig::lists(&self.config.stop_on, &run.purpose, &settles) {
+                stop = true;
+            }
+            if run.settled_at.is_none()
+                && SessionConfig::lists(&self.config.settle_on, &run.purpose, &settles)
+            {
+                run.settled_at = Some(Instant::now());
+                self.settling.store(true, Ordering::SeqCst);
+                let result = self.result(run, Outcome::Ok);
+                if let Some(answer) = answer.take() {
+                    let _ = answer.send(Ok(result));
+                }
+            }
+        }
+        Ok(stop)
+    }
+
+    /// One call through its tool (TS `runTool`): an unknown tool and arguments that are not JSON
+    /// come back as refused calls the model reads; the turn goes on.
+    async fn run_tool(&self, name: &str, json: &str) -> (Value, ToolResult) {
+        let refused = |text: String| ToolResult {
+            text,
+            is_error: true,
+            settles_as: None,
+        };
+        if !self.tool_list.iter().any(|t| t.name == name) {
+            return (
+                Value::String(json.into()),
+                refused(format!("No tool named {name}.")),
+            );
+        }
+        let raw = if crate::js::trim(json).is_empty() {
+            json!({})
+        } else {
+            match serde_json::from_str::<Value>(json) {
+                Ok(raw) => raw,
+                Err(_) => {
+                    return (
+                        Value::String(json.into()),
+                        refused(format!("The arguments for {name} are not valid JSON.")),
+                    );
+                }
+            }
+        };
+        let result = self.tools.run(name, raw.clone()).await;
+        (raw, result)
+    }
+
+    /// One call, tried again after a server error or no answer; a refused one fails the turn.
+    async fn call(
+        &self,
+        run: &mut TurnRun,
+        token: &CancellationToken,
+        reason: &Reason,
+    ) -> Result<ReadResponse, TurnError> {
+        let body = request_body(
+            &self.config.model,
+            &self.config.effort,
+            &self.config.system_prompt,
+            &self.history,
+            &self.tool_list,
+        );
+        let agent = &self.config.agent;
+        for attempt in 0.. {
+            let started = run.next_start();
+            let on_partial = if run.settled_at.is_none() {
+                self.config.on_partial.as_deref()
+            } else {
+                None
+            };
+            let call = self.transport.post(&body, token.clone());
+            let response = read_response(call, token, on_partial)
+                .await
+                .ok_or_else(|| reason_of(reason, agent))?;
+            if response.end.status == 200 {
+                run.add_call(started, &response, self.config.tracer.is_some());
+                return Ok(response);
+            }
+            let delays = self.config.retry_delays_ms;
+            if !retryable(&response.end) || attempt >= delays.len() {
+                let fix = self.transport.sign_in_fix();
+                return Err(error_of(agent, &response.end, fix.as_deref()));
+            }
+            tokio::select! {
+                biased;
+                () = token.cancelled() => return Err(reason_of(reason, agent)),
+                () = tokio::time::sleep(Duration::from_millis(delays[attempt])) => {}
+            }
+            if token.is_cancelled() {
+                return Err(reason_of(reason, agent));
+            }
+        }
+        unreachable!("the loop returns")
+    }
+
+    /// The turn's answer as it stands; its usage record waits for the end of its loop.
+    fn result(&self, run: &TurnRun, outcome: Outcome) -> TurnResult {
+        let text = crate::js::trim(&run.texts.join("\n")).to_string();
+        let final_text = run
+            .texts
+            .last()
+            .map(|t| crate::js::trim(t).to_string())
+            .unwrap_or_default();
+        TurnResult {
+            text,
+            final_text,
+            usage: run.record(&self.config, outcome),
+        }
+    }
+
+    /// The loop ended: the usage record and the trace. Returns the turn's result.
+    fn finish(&self, run: &TurnRun, outcome: Outcome) -> TurnResult {
+        let result = self.result(run, outcome);
+        if let Some(usage) = &self.config.usage {
+            let added = usage
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .add(result.usage.clone());
+            if let Err(e) = added {
+                eprintln!("usage: {e}");
+            }
+        }
+        if let Some((tracer, link)) = &self.config.tracer {
+            tracer.turn(run.trace(&self.config, &result.usage), link.clone());
+        }
+        result
+    }
+}
+
+struct CallRun {
+    started: Instant,
+    ended: Instant,
+    first_at: Option<Instant>,
+    tools: Vec<String>,
+    tool_ms: f64,
+    tools_done: Option<Instant>,
+    input: u64,
+    cache_read: u64,
+    output: u64,
+    content: Vec<Value>,
+}
+
+/// One turn as the table records it (TS `TurnRun`).
+struct TurnRun {
+    number: u64,
+    purpose: String,
+    message: String,
+    sent_at: Instant,
+    sent_epoch: f64,
+    texts: Vec<String>,
+    tools: Vec<String>,
+    tool_calls: Vec<TracedTool>,
+    model: String,
+    settled_at: Option<Instant>,
+    calls: Vec<CallRun>,
+}
+
+impl TurnRun {
+    fn ms(&self, t: Instant) -> f64 {
+        t.saturating_duration_since(self.sent_at).as_secs_f64() * 1000.0
+    }
+
+    fn epoch(&self, t: Instant) -> i64 {
+        (self.sent_epoch + self.ms(t)).trunc() as i64
+    }
+
+    /// `Math.round` of a time offset, as a whole number of ms.
+    fn at(&self, t: Instant) -> u64 {
+        crate::js::round(self.ms(t)) as u64
+    }
+
+    /// When the next call goes out: the message, or the last call's last tool answer.
+    fn next_start(&self) -> Instant {
+        self.calls
+            .last()
+            .map_or(self.sent_at, |c| c.tools_done.unwrap_or(c.ended))
+    }
+
+    fn add_call(&mut self, started: Instant, response: &ReadResponse, tracing: bool) {
+        let count = |key: &str| {
+            response
+                .usage
+                .as_ref()
+                .and_then(|u| u.get(key))
+                .and_then(Value::as_u64)
+                .unwrap_or(0)
+        };
+        let cached = response
+            .usage
+            .as_ref()
+            .and_then(|u| u.pointer("/input_tokens_details/cached_tokens"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        if let Some(model) = &response.model {
+            self.model.clone_from(model);
+        }
+        self.calls.push(CallRun {
+            started,
+            ended: Instant::now(),
+            first_at: response.first_at,
+            tools: Vec::new(),
+            tool_ms: 0.0,
+            tools_done: None,
+            // OpenAI counts cached tokens inside `input_tokens`; the record counts them apart.
+            input: count("input_tokens").saturating_sub(cached),
+            cache_read: cached,
+            output: count("output_tokens"),
+            content: if tracing {
+                response.output.clone()
+            } else {
+                Vec::new()
+            },
+        });
+    }
+
+    fn add_tool(&mut self, name: &str, started: Instant, traced: Option<(Value, String, bool)>) {
+        let now = Instant::now();
+        self.tools.push(name.into());
+        let index = self.calls.len().saturating_sub(1);
+        if let Some(call) = self.calls.last_mut() {
+            call.tools.push(name.into());
+            call.tool_ms += now.saturating_duration_since(started).as_secs_f64() * 1000.0;
+            call.tools_done = Some(now);
+        }
+        if let Some((input, output, refused)) = traced {
+            let tool = TracedTool {
+                name: name.into(),
+                call: index,
+                started: self.epoch(started),
+                ended: self.epoch(now),
+                input: serde_json::from_value::<Json>(input).unwrap_or(Json::Null),
+                output,
+                refused,
+            };
+            self.tool_calls.push(tool);
+        }
+    }
+
+    fn record(&self, config: &SessionConfig, outcome: Outcome) -> UsageRecord {
+        let input: u64 = self.calls.iter().map(|c| c.input).sum();
+        let cache_read: u64 = self.calls.iter().map(|c| c.cache_read).sum();
+        let output: u64 = self.calls.iter().map(|c| c.output).sum();
+        let first = self.calls.first().and_then(|c| c.first_at);
+        let calls = self
+            .calls
+            .iter()
+            .enumerate()
+            .map(|(i, call)| ApiCallTiming {
+                n: i as u64 + 1,
+                started_ms: self.at(call.started),
+                first_token_ms: if i == 0 {
+                    first.map(|f| self.at(f))
+                } else {
+                    None
+                },
+                ended_ms: self.at(call.ended),
+                tools: call.tools.clone(),
+                tool_ms: crate::js::round(call.tool_ms) as u64,
+            })
+            .collect();
+        let tool_ms: f64 = self.calls.iter().map(|c| c.tool_ms).sum();
+        UsageRecord {
+            agent: config.agent.clone(),
+            model: self.model.clone(),
+            effort: config.effort.clone(),
+            purpose: self.purpose.clone(),
+            session_turn: self.number,
+            outcome,
+            input_tokens: input,
+            cache_read_tokens: cache_read,
+            cache_write_tokens: 0,
+            output_tokens: output,
+            api_calls: self.calls.len() as u64,
+            wall_ms: self.at(Instant::now()),
+            ttft_ms: first.map(|f| self.at(f)),
+            api_equivalent_usd: api_equivalent_usd(&self.model, input, cache_read, 0, output),
+            tools: self.tools.clone(),
+            calls: Some(calls),
+            tool_ms: Some(crate::js::round(tool_ms) as u64),
+            settled_early: self.settled_at.map(|_| true),
+            waited_ms: self.settled_at.map(|t| self.at(t)),
+            at: iso_now(),
+        }
+    }
+
+    fn trace(&self, config: &SessionConfig, usage: &UsageRecord) -> TracedTurn {
+        let started = self.sent_epoch.trunc() as i64;
+        TracedTurn {
+            role: config.role.clone(),
+            seat: config.agent.clone(),
+            purpose: self.purpose.clone(),
+            system_prompt: (self.number == 1).then(|| config.system_prompt.clone()),
+            message: self.message.clone(),
+            final_text: self
+                .texts
+                .last()
+                .map(|t| crate::js::trim(t).to_string())
+                .unwrap_or_default(),
+            started,
+            ended: (self.sent_epoch + usage.wall_ms as f64).trunc() as i64,
+            usage: usage.clone(),
+            calls: self
+                .calls
+                .iter()
+                .map(|call| TracedCall {
+                    model: self.model.clone(),
+                    started: self.epoch(call.started),
+                    ended: self.epoch(call.ended),
+                    first_token: call.first_at.map(|f| self.epoch(f)),
+                    input: call.input,
+                    cache_read: call.cache_read,
+                    cache_write: 0,
+                    output: call.output,
+                    usd: api_equivalent_usd(
+                        &self.model,
+                        call.input,
+                        call.cache_read,
+                        0,
+                        call.output,
+                    ),
+                    content: call
+                        .content
+                        .iter()
+                        .map(|c| serde_json::from_value::<Json>(c.clone()).unwrap_or(Json::Null))
+                        .collect(),
+                })
+                .collect(),
+            tools: self.tool_calls.clone(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::transport::{
+        CallEnd, FakeTransport, ResponsesCall, ScriptedAnswer, Transport, call_pair,
+    };
+    use super::*;
+    use crate::relay::CallItem;
+
+    /// One tool, `say`, that answers `said`.
+    struct Say;
+
+    impl ToolSet for Say {
+        fn tools(&self) -> Vec<FunctionTool> {
+            vec![FunctionTool {
+                name: "say".into(),
+                description: "Say it.".into(),
+                parameters: json!({"type": "object", "properties": {}}),
+            }]
+        }
+
+        fn run<'a>(&'a self, _name: &'a str, _args: Value) -> ToolsFuture<'a> {
+            Box::pin(async {
+                ToolResult {
+                    text: "said".into(),
+                    is_error: false,
+                    settles_as: None,
+                }
+            })
+        }
+    }
+
+    fn text(t: &str) -> ScriptedAnswer {
+        let item = json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": t}]});
+        ScriptedAnswer {
+            events: vec![CallItem::Data(
+                json!({"type": "response.completed", "response": {"output": [item]}}).to_string(),
+            )],
+            end: None,
+        }
+    }
+
+    fn ending(status: u16, code: Option<&str>) -> ScriptedAnswer {
+        ScriptedAnswer {
+            events: Vec::new(),
+            end: Some(CallEnd::of(status, code)),
+        }
+    }
+
+    fn open(transport: SharedTransport, limit: Option<u64>) -> SessionHandle {
+        let mut config =
+            SessionConfig::new("dm", "gpt-6.1-terra", "medium", "You are the Narrator.");
+        config.retry_delays_ms = [0, 0, 0];
+        config.turn_timeout_ms = limit;
+        SessionHandle::open(config, transport, Arc::new(Say))
+    }
+
+    /// A call that never answers until it is cut; its calls are held while `held` says so.
+    struct Never(Option<watch::Receiver<bool>>);
+
+    impl Transport for Never {
+        fn post(&self, _body: &Value, cancel: CancellationToken) -> ResponsesCall {
+            let (items, done, call) = call_pair();
+            tokio::spawn(async move {
+                cancel.cancelled().await;
+                drop(items);
+                let _ = done.send(CallEnd::of(0, None));
+            });
+            call
+        }
+
+        fn held(&self) -> Option<watch::Receiver<bool>> {
+            self.0.clone()
+        }
+    }
+
+    #[tokio::test]
+    async fn errors_become_the_tables_stops_and_a_server_error_is_tried_three_times_at_most() {
+        type Case = (ScriptedAnswer, usize, fn(&TurnError) -> bool);
+        let cases: [Case; 4] = [
+            (ending(401, None), 1, |e| {
+                matches!(e, TurnError::LoginExpired(_))
+            }),
+            (
+                ending(429, Some("subscription_sharing_usage_limit_exceeded")),
+                1,
+                |e| matches!(e, TurnError::UsageLimit { .. }),
+            ),
+            (
+                ending(403, Some("subscription_sharing_user_not_eligible")),
+                1,
+                |e| matches!(e, TurnError::PlanNotEligible),
+            ),
+            (ending(503, None), 4, |e| {
+                matches!(e, TurnError::ConnectionLost(_))
+            }),
+        ];
+        for (end, calls, kind) in cases {
+            let fake = Arc::new(FakeTransport::new(move |_, _| end.clone()));
+            let session = open(fake.clone(), None);
+            let error = session.turn("x", "summary").await.unwrap_err();
+            assert!(kind(&error), "{error:?}");
+            assert_eq!(fake.bodies().len(), calls);
+            session.close().await;
+        }
+        let flaky = Arc::new(FakeTransport::new(|_, n| {
+            if n == 1 {
+                ending(502, None)
+            } else {
+                text("back")
+            }
+        }));
+        let session = open(flaky, None);
+        assert_eq!(
+            session.turn("x", "summary").await.unwrap().final_text,
+            "back"
+        );
+        session.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_turn_past_its_limit_times_out_a_cancelled_one_is_cancelled_and_the_session_goes_on()
+    {
+        let slow = open(Arc::new(Never(None)), Some(5));
+        let error = slow.turn("x", "summary").await.unwrap_err();
+        assert!(
+            matches!(error, TurnError::Timeout(ref m) if m == "dm: turn timed out after 5 ms, time without the phone not counted"),
+            "{error:?}"
+        );
+        slow.close().await;
+
+        let never = open(Arc::new(Never(None)), None);
+        let pending = tokio::spawn(never.turn("x", "summary"));
+        tokio::task::yield_now().await;
+        never.cancel();
+        assert_eq!(
+            pending.await.unwrap().unwrap_err(),
+            TurnError::Cancelled("dm: turn cancelled".into())
+        );
+        never.close().await;
+        assert!(
+            matches!(never.turn("y", "summary").await, Err(TurnError::Failed(_))),
+            "a closed session takes no turn"
+        );
+
+        let fake = Arc::new(FakeTransport::new(|_, n| {
+            if n == 1 {
+                ScriptedAnswer {
+                    events: Vec::new(),
+                    end: Some(CallEnd::of(0, Some("aborted"))),
+                }
+            } else {
+                text("again")
+            }
+        }));
+        let session = open(fake, None);
+        let first = tokio::spawn(session.turn("x", "summary"));
+        session.cancel();
+        let _ = first.await.unwrap();
+        assert_eq!(
+            session.turn("y", "summary").await.unwrap().final_text,
+            "again",
+            "the session goes on after a cancel"
+        );
+        session.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_clock_stands_still_while_the_phone_is_away_and_starts_over_when_it_is_back() {
+        let (set, held) = watch::channel(true);
+        let session = open(Arc::new(Never(Some(held))), Some(50));
+        let turn = tokio::spawn(session.turn("x", "summary"));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(!turn.is_finished(), "no timeout while held");
+        set.send(false).unwrap();
+        tokio::time::sleep(Duration::from_millis(40)).await;
+        set.send(true).unwrap();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        set.send(false).unwrap();
+        tokio::time::sleep(Duration::from_millis(40)).await;
+        assert!(
+            !turn.is_finished(),
+            "the clock started over: 40 + 40 ms is not past 50"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(matches!(turn.await.unwrap(), Err(TurnError::Timeout(_))));
+        session.close().await;
+    }
+}

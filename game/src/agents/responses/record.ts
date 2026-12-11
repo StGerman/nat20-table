@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
+import { sortedKeys } from "./request.ts";
 import { RESTART, type CallEnd, type ResponsesCall, type ResponsesTransport } from "./transport.ts";
 
 /** One recorded call: what was posted and what came back. */
@@ -98,13 +99,7 @@ export function readRecording(file: string): RecordedCall[] {
 
 /** The key a call is found by in a recording: the sha256 of its body as JSON with object keys sorted. */
 export function requestKey(body: unknown): string {
-  const sorted = (value: unknown): unknown =>
-    Array.isArray(value)
-      ? value.map(sorted)
-      : value !== null && typeof value === "object"
-        ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted((value as Record<string, unknown>)[key])]))
-        : value;
-  return createHash("sha256").update(JSON.stringify(sorted(body))).digest("hex");
+  return createHash("sha256").update(JSON.stringify(sortedKeys(body))).digest("hex");
 }
 
 /** What a replay served. */

@@ -25,6 +25,7 @@ mod guards;
 mod names;
 mod pack;
 mod prompts;
+mod responses;
 mod rules;
 mod seat_data;
 mod seat_lines;
@@ -70,6 +71,7 @@ fn main() {
         ["pack", rest @ ..] => pack::run(&root(), rest),
         ["prompts", rest @ ..] => prompts::run(rest),
         ["trace", rest @ ..] => trace::run(rest),
+        ["responses", rest @ ..] => responses::run(rest),
         ["words"] => words::run(),
         ["seat-lines"] => seat_lines::run(),
         ["rules"] => rules::run(),
@@ -79,7 +81,7 @@ fn main() {
         ["guards"] => guards::run(&root()),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send | words | seat-lines | rules | views | seat-data | choices | guards"
+                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send | responses replay <case.json> <responses.jsonl> | words | seat-lines | rules | views | seat-data | choices | guards"
             );
             std::process::exit(2);
         }
