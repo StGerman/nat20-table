@@ -34,7 +34,7 @@ use nat20_core::{
     systems::{self, time::RestKind},
 };
 
-use crate::adapter::names;
+use crate::adapter::{game::from_core_point, names};
 
 /// One log entry before the session gives it a `seq` and roll ids.
 #[derive(Debug, Clone)]
@@ -103,6 +103,9 @@ fn apply_hp((hp, hp_max, temp): (u32, u32, u32), delta: i32) -> (u32, u32, u32) 
 /// The part of every Breath Weapon action id in core
 /// (`action.dragonborn.breath_weapon.<ancestry>.<shape>`).
 const BREATH_WEAPON: &str = "action.dragonborn.breath_weapon.";
+
+/// Core's Redirect Attack (the Goblin Boss's reaction), which swaps the boss and an ally.
+const REDIRECT_ATTACK: &str = "action.monster.redirect_attack";
 
 /// Where a saving throw's DC came from. Concentration's DC is a rule. A DC core builds from an
 /// ability modifier is the caster's spell save DC: core builds one only in its spellbook (spells,
@@ -180,6 +183,35 @@ impl LogWriter<'_> {
             .get(&id.id())
             .cloned()
             .unwrap_or_else(|| self.engine.entity_name(id).as_str().to_string())
+    }
+
+    /// The two `moved` of a swap of places (Redirect Attack): core swaps the two creatures with
+    /// no movement event, so each is logged from where the other stands now.
+    fn swap_moves(&self, actor: Entity, targets: &[TargetInstance]) -> Vec<Pending> {
+        let Some(ally) = targets.iter().find_map(|t| match t {
+            TargetInstance::Entity { entity, .. } => Some(entity.id()),
+            _ => None,
+        }) else {
+            return Vec::new();
+        };
+        let world = &self.engine.world;
+        let (Some(at), Some(ally_at)) = (
+            systems::geometry::get_foot_position(world, actor),
+            systems::geometry::get_foot_position(world, ally),
+        ) else {
+            return Vec::new();
+        };
+        [(actor, ally_at, at), (ally, at, ally_at)]
+            .into_iter()
+            .map(|(who, from, to)| {
+                self.public(EventKind::Moved {
+                    actor: Handle(self.who(&EntityIdentifier::from_world(world, who))),
+                    from: from_core_point(from),
+                    to: from_core_point(to),
+                    anchor: None,
+                })
+            })
+            .collect()
     }
 
     /// The spell `entity` concentrates on once the whole batch has run.
@@ -261,6 +293,11 @@ impl LogWriter<'_> {
                         item: names::item_word(item),
                         target: targets.first().cloned().unwrap_or_else(|| actor.clone()),
                     });
+                let swapped = if action.action_id.to_string().ends_with(REDIRECT_ATTACK) {
+                    self.swap_moves(action.actor.id(), &action.targets)
+                } else {
+                    Vec::new()
+                };
                 let mut entries = vec![self.public(EventKind::Action {
                     actor,
                     option_id: OptionId(option_id),
@@ -268,6 +305,7 @@ impl LogWriter<'_> {
                     targets,
                 })];
                 entries.extend(item_used.map(|kind| self.public(kind)));
+                entries.extend(swapped);
                 entries
             }
             EngineKind::D20CheckResolved { actor, result, dc } => {

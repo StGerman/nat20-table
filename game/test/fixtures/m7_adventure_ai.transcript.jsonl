@@ -830,62 +830,60 @@
 {"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"Steel and teeth flash.","rolls":[],"log_head":805,"wake":"narrate"}
 {"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"Round 10 begins.","rolls":[],"log_head":805}
 {"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren's turn.","rolls":[],"log_head":805}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren moves.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren uses Dash.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren is under Dash.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren moves.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren's turn ends.","rolls":[],"log_head":839}
-{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"Steel and teeth flash.","rolls":[],"log_head":839,"wake":"narrate"}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"ilsa's turn.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"ilsa's turn ends.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"bren's turn.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"[r824] bren rolls a death saving throw: 1d20 (13) = 13 vs DC 10, success.","rolls":["r824"],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"bren's turn ends.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss's turn.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss is no longer under Disengage.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss uses Shortbow attack on maren.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"[r829] boss rolls an attack roll vs maren: 1d20 (3) +4 = 7 vs AC 18, miss.","rolls":["r829"],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss uses Shortbow attack on maren.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"[r831] boss rolls an attack roll vs maren: 1d20 (10) +4 = 14 vs AC 18, miss.","rolls":["r831"],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss uses Shortbow attack on maren.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"[r833] boss rolls an attack roll vs maren: 1d20 (2) +4 = 6 vs AC 18, miss.","rolls":["r833"],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss's turn ends.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"Round 11 begins.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren's turn.","rolls":[],"log_head":839}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren is no longer under Dash.","rolls":[],"log_head":839}
-{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"Steel and teeth flash.","rolls":[],"log_head":839,"wake":"narrate"}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren uses Sacred Flame on boss.","rolls":[],"log_head":850}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"[r841] boss rolls a Dexterity saving throw: 1d20 (5) +2 = 7 vs DC 12, failure.","rolls":["r841"],"log_head":850}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"[r842] maren rolls radiant damage: 1d8 (3) = 3.","rolls":["r842"],"log_head":850}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss takes 3 radiant damage.","rolls":[],"log_head":850}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss has 0/21 Hit Points.","rolls":[],"log_head":850}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss is dead.","rolls":[],"log_head":850}
-{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"Steel and teeth flash.","rolls":[],"log_head":850,"wake":"narrate"}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"Combat is over. The party side wins.","rolls":[],"log_head":850}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren gains 112 XP, 499 in all.","rolls":[],"log_head":850}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"ilsa gains 112 XP, 499 in all.","rolls":[],"log_head":850}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"torva gains 112 XP, 499 in all.","rolls":[],"log_head":850}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"bren gains 112 XP, 499 in all.","rolls":[],"log_head":850}
-{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"The fight is over.","rolls":[],"log_head":850,"wake":"combat_over"}
-{"at":"t","speaker":"bren","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":850}
-{"at":"t","speaker":"torva","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":850}
-{"at":"t","speaker":"maren","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":850}
-{"at":"t","speaker":"ilsa","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":850}
-{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"You move on.","rolls":[],"log_head":850,"wake":"table_turn"}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"Scene s6_wrap_up loaded in explore mode.","rolls":[],"log_head":851}
-{"at":"t","speaker":"table","channel":"run","kind":"system","text":"scene s6_wrap_up","rolls":[],"log_head":851}
-{"at":"t","speaker":"bren","channel":"notes:bren","kind":"note","text":"summary: bren remembers the scene.","rolls":[],"log_head":851}
-{"at":"t","speaker":"torva","channel":"notes:torva","kind":"note","text":"summary: torva remembers the scene.","rolls":[],"log_head":851}
-{"at":"t","speaker":"maren","channel":"notes:maren","kind":"note","text":"summary: maren remembers the scene.","rolls":[],"log_head":851}
-{"at":"t","speaker":"ilsa","channel":"notes:ilsa","kind":"note","text":"summary: ilsa remembers the scene.","rolls":[],"log_head":851}
-{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"A new place opens before you.","rolls":[],"log_head":851,"wake":"scene_open"}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"[r852] maren rolls a d8 Hit Point Die: 1d8 (8) +2 = 10.","rolls":["r852"],"log_head":855}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren regains 10 Hit Points.","rolls":[],"log_head":855}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren has 11/17 Hit Points.","rolls":[],"log_head":855}
-{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren finishes a short rest.","rolls":[],"log_head":855}
-{"at":"t","speaker":"bren","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":855}
-{"at":"t","speaker":"torva","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":855}
-{"at":"t","speaker":"maren","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":855}
-{"at":"t","speaker":"ilsa","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":855}
-{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"The road ends here.","rolls":[],"log_head":855,"wake":"table_turn"}
-{"at":"t","speaker":"table","channel":"run","kind":"system","text":"run ended: the adventure is over","rolls":[],"log_head":855}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren moves.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren uses Dash.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren is under Dash.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren moves.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren's turn ends.","rolls":[],"log_head":837}
+{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"Steel and teeth flash.","rolls":[],"log_head":837,"wake":"narrate"}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"ilsa's turn.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"ilsa's turn ends.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"bren's turn.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"[r824] bren rolls a death saving throw: 1d20 (13) = 13 vs DC 10, success.","rolls":["r824"],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"bren's turn ends.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss's turn.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss is no longer under Disengage.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss uses Shortbow attack on maren.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"[r829] boss rolls an attack roll vs maren: 1d20 (3) +4 = 7 vs AC 18, miss.","rolls":["r829"],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss uses Shortbow attack on maren.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"[r831] boss rolls an attack roll vs maren: 1d20 (10) +4 = 14 vs AC 18, miss.","rolls":["r831"],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss's turn ends.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"Round 11 begins.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren's turn.","rolls":[],"log_head":837}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren is no longer under Dash.","rolls":[],"log_head":837}
+{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"Steel and teeth flash.","rolls":[],"log_head":837,"wake":"narrate"}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren uses Sacred Flame on boss.","rolls":[],"log_head":848}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"[r839] boss rolls a Dexterity saving throw: 1d20 (2) +2 = 4 vs DC 12, failure.","rolls":["r839"],"log_head":848}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"[r840] maren rolls radiant damage: 1d8 (2) = 2.","rolls":["r840"],"log_head":848}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss takes 2 radiant damage.","rolls":[],"log_head":848}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss has 0/21 Hit Points.","rolls":[],"log_head":848}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"boss is dead.","rolls":[],"log_head":848}
+{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"Steel and teeth flash.","rolls":[],"log_head":848,"wake":"narrate"}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"Combat is over. The party side wins.","rolls":[],"log_head":848}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren gains 112 XP, 499 in all.","rolls":[],"log_head":848}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"ilsa gains 112 XP, 499 in all.","rolls":[],"log_head":848}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"torva gains 112 XP, 499 in all.","rolls":[],"log_head":848}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"bren gains 112 XP, 499 in all.","rolls":[],"log_head":848}
+{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"The fight is over.","rolls":[],"log_head":848,"wake":"combat_over"}
+{"at":"t","speaker":"bren","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":848}
+{"at":"t","speaker":"torva","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":848}
+{"at":"t","speaker":"maren","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":848}
+{"at":"t","speaker":"ilsa","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":848}
+{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"You move on.","rolls":[],"log_head":848,"wake":"table_turn"}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"Scene s6_wrap_up loaded in explore mode.","rolls":[],"log_head":849}
+{"at":"t","speaker":"table","channel":"run","kind":"system","text":"scene s6_wrap_up","rolls":[],"log_head":849}
+{"at":"t","speaker":"bren","channel":"notes:bren","kind":"note","text":"summary: bren remembers the scene.","rolls":[],"log_head":849}
+{"at":"t","speaker":"torva","channel":"notes:torva","kind":"note","text":"summary: torva remembers the scene.","rolls":[],"log_head":849}
+{"at":"t","speaker":"maren","channel":"notes:maren","kind":"note","text":"summary: maren remembers the scene.","rolls":[],"log_head":849}
+{"at":"t","speaker":"ilsa","channel":"notes:ilsa","kind":"note","text":"summary: ilsa remembers the scene.","rolls":[],"log_head":849}
+{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"A new place opens before you.","rolls":[],"log_head":849,"wake":"scene_open"}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"[r850] maren rolls a d8 Hit Point Die: 1d8 (3) +2 = 5.","rolls":["r850"],"log_head":853}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren regains 5 Hit Points.","rolls":[],"log_head":853}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren has 6/17 Hit Points.","rolls":[],"log_head":853}
+{"at":"t","speaker":"engine","channel":"dm","kind":"engine","text":"maren finishes a short rest.","rolls":[],"log_head":853}
+{"at":"t","speaker":"bren","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":853}
+{"at":"t","speaker":"torva","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":853}
+{"at":"t","speaker":"maren","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":853}
+{"at":"t","speaker":"ilsa","channel":"run","kind":"hand","text":"PASS","rolls":[],"log_head":853}
+{"at":"t","speaker":"dm","channel":"table","kind":"narration","text":"The road ends here.","rolls":[],"log_head":853,"wake":"table_turn"}
+{"at":"t","speaker":"table","channel":"run","kind":"system","text":"run ended: the adventure is over","rolls":[],"log_head":853}

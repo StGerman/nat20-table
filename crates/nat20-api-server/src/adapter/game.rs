@@ -4912,7 +4912,7 @@ fn to_core_point(point: PointFt) -> Point3<f32> {
 }
 
 /// The inverse of [`to_core_point`], rounded to a tenth of a foot.
-fn from_core_point(point: Point3<f32>) -> PointFt {
+pub(crate) fn from_core_point(point: Point3<f32>) -> PointFt {
     PointFt {
         x_ft: round_ft(point.x),
         y_ft: round_ft(point.z),
