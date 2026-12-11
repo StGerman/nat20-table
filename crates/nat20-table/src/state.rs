@@ -536,8 +536,9 @@ impl GameState {
         (Arc::new(game), emits)
     }
 
-    /// Waits until the writer has written out everything sent so far (seat events included); at
-    /// once when no writer runs.
+    /// Waits until the writer has written out everything sent so far (seat events included), or
+    /// until it ended. Whoever holds the outbox's receiver must run [`write_out`] on it: a
+    /// receiver kept but never read makes this wait for good.
     pub async fn delivered(&self) {
         let (barrier, reached) = Barrier::new();
         if self.with(|s| s.out.send(Emit::Barrier(barrier)).is_ok()) {
