@@ -7,7 +7,11 @@
 //!   the app is built against (CON-48);
 //! - `generated/Wire.generated.swift`: the app's types for the seat wire, and both wires' versions
 //!   and hashes ([`swift`]).
+//!
+//! `cargo run -p xtask -- pack dump [pack ...]` prints what the Rust table reads of each pack
+//! ([`pack`], CON-52).
 
+mod pack;
 mod swift;
 
 use std::path::{Path, PathBuf};
@@ -44,8 +48,9 @@ fn main() {
         .as_slice()
     {
         ["gen"] => gen_all(&root()),
+        ["pack", rest @ ..] => pack::run(&root(), rest),
         _ => {
-            eprintln!("usage: cargo run -p xtask -- gen");
+            eprintln!("usage: cargo run -p xtask -- gen | pack dump [pack ...]");
             std::process::exit(2);
         }
     }

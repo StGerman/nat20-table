@@ -1,0 +1,44 @@
+//! Scenario packs (TS `game/src/pack/`, CON-52): the skeleton and its text scenes, the people and
+//! places of the pack's world, and the whole pack as the Narrator's prompt carries it.
+//!
+//! - [`adventure`]: the skeleton's types and the rules its schema adds.
+//! - [`text_scene`]: a scene that is a text file with a YAML header (MAP-45).
+//! - [`place`]: what a skeleton scene says of its place (MAP-39).
+//! - [`campaign`]: a living-world pack's campaign and its world's names (M9, MAP-19, MAP-24).
+//! - [`read`]: the pack read whole.
+//! - [`json`]: a JSON value that keeps its key order, for the parts copied as written.
+
+pub mod adventure;
+pub mod campaign;
+pub mod json;
+pub mod place;
+pub mod read;
+pub mod text_scene;
+
+use std::path::{Path, PathBuf};
+
+/// The repository the shared worlds live in (`worlds/`), as the TS `REPO` is: two folders above
+/// this crate.
+pub fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// A JSON file, read as `T`; its path and the reason when it can't be.
+pub(crate) fn read_json<T: serde::de::DeserializeOwned>(file: &Path) -> Result<T, String> {
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// Reads `T` from a value whose key order counts, keeping that order, as `path: message` on a
+/// fault: `(root)` for the value itself, else the dotted path (`npcs.0.name`).
+pub(crate) fn from_json<T: serde::de::DeserializeOwned>(
+    json: &json::Json,
+    root: &str,
+) -> Result<T, String> {
+    let text = serde_json::to_string(json).map_err(|e| format!("{root}: {e}"))?;
+    let mut reader = serde_json::Deserializer::from_str(&text);
+    serde_path_to_error::deserialize(&mut reader).map_err(|error| {
+        let at = error.path().to_string();
+        format!("{}: {}", if at == "." { root } else { &at }, error.inner())
+    })
+}

@@ -1,0 +1,237 @@
+//! A scenario pack as the Narrator reads it (TS `game/src/pack/read.ts`; M6 spec §3.2, §4): the
+//! skeleton and every prose file in one text for its system prompt. Nothing here reaches a player:
+//! the pack is DM-only.
+
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
+
+use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
+
+use super::{
+    adventure::{self, Adventure},
+    campaign::{world_dir, world_names},
+    json::Json,
+    read_json,
+    text_scene::{self, TextScene},
+};
+
+/// A pack read whole.
+#[derive(Debug, Clone)]
+pub struct PackText {
+    /// The pack's folder.
+    pub dir: PathBuf,
+    /// Its skeleton, text scenes and people filled in.
+    pub adventure: Adventure,
+    /// The whole pack in play order: skeleton, adventure prose, lore, scenes, NPCs.
+    pub text: String,
+    /// The pack's scenes that are text (MAP-45), by id.
+    pub text_scenes: BTreeMap<String, TextScene>,
+    /// The world's people's and places' Russian names, `id: name`; empty outside a campaign.
+    pub place_names: Vec<String>,
+}
+
+/// The pack's skeleton file: `campaign.json` in a living-world pack, else `adventure.json`.
+pub fn skeleton_file(dir: &Path) -> PathBuf {
+    let campaign = dir.join("campaign.json");
+    if campaign.exists() {
+        campaign
+    } else {
+        dir.join("adventure.json")
+    }
+}
+
+/// One person of a world's people file, as a pack's NPC entry reads it (MAP-38).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonRecord {
+    /// Their id.
+    pub id: String,
+    /// Their name.
+    pub name: String,
+    /// Their Russian name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_ru: Option<String>,
+    /// Every form of their name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<Vec<String>>,
+    /// How they look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<String>,
+    /// `look` in Russian.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look_ru: Option<String>,
+    /// Their portrait's file name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portrait: Option<String>,
+}
+
+/// The world a pack plays in: its campaign's map, else its site's (ENG-44); none for neither.
+pub fn pack_world(dir: &Path, adventure: &Adventure) -> Option<PathBuf> {
+    let map = adventure
+        .world
+        .as_ref()
+        .and_then(|w| w.get("map"))
+        .and_then(|m| m.as_str())
+        .or(adventure.site.as_ref().map(|s| s.map.as_str()))?;
+    Some(world_dir(dir, map))
+}
+
+/// The people file of the pack's world, by id; empty when there is none.
+pub fn world_people(
+    dir: &Path,
+    adventure: &Adventure,
+) -> Result<IndexMap<String, PersonRecord>, String> {
+    let Some(file) = pack_world(dir, adventure)
+        .map(|w| w.join("npcs.json"))
+        .filter(|f| f.exists())
+    else {
+        return Ok(IndexMap::new());
+    };
+    let people = read_json::<serde_json::Value>(&file)?
+        .get("npcs")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!([]));
+    let records: Vec<PersonRecord> = serde_json::from_value(people).map_err(|_| {
+        format!(
+            "{}: npcs is not a list of records with an id and a name",
+            file.display()
+        )
+    })?;
+    Ok(records.into_iter().map(|p| (p.id.clone(), p)).collect())
+}
+
+/// The skeleton with each NPC that names a `person` (MAP-38) given that record's name, Russian
+/// name and name forms; the entry's own `names` follow the record's. An unknown person is left
+/// as it is, for the pack check to report.
+pub fn with_people(dir: &Path, mut adventure: Adventure) -> Result<Adventure, String> {
+    if !adventure.npcs.iter().any(|n| n.person.is_some()) {
+        return Ok(adventure);
+    }
+    let people = world_people(dir, &adventure)?;
+    for npc in &mut adventure.npcs {
+        let Some(record) = npc.person.as_ref().and_then(|p| people.get(p)) else {
+            continue;
+        };
+        let mut names: Vec<String> = Vec::new();
+        for form in record
+            .names
+            .iter()
+            .flatten()
+            .chain(npc.names.iter().flatten())
+        {
+            if !names.contains(form) {
+                names.push(form.clone());
+            }
+        }
+        npc.name = Some(record.name.clone());
+        if let Some(ru) = record.name_ru.as_ref().filter(|r| !r.is_empty()) {
+            npc.name_ru = Some(ru.clone());
+        }
+        if !names.is_empty() {
+            npc.names = Some(names);
+        }
+    }
+    Ok(adventure)
+}
+
+/// The skeleton as the game reads it: text scenes filled in, parsed, people filled in.
+fn parse_skeleton(
+    dir: &Path,
+    raw: &Json,
+) -> Result<(Adventure, BTreeMap<String, TextScene>), String> {
+    let expanded = text_scene::expand(dir, raw);
+    if !expanded.problems.is_empty() {
+        return Err(expanded.problems.join("\n"));
+    }
+    let adventure = adventure::parse(&expanded.raw).map_err(|faults| faults.join("\n"))?;
+    Ok((with_people(dir, adventure)?, expanded.scenes))
+}
+
+/// The pack's skeleton, parsed, its text scenes and its people filled in.
+pub fn read_skeleton(dir: &Path) -> Result<Adventure, String> {
+    Ok(parse_skeleton(dir, &read_json::<Json>(&skeleton_file(dir))?)?.0)
+}
+
+/// The pack's scenes that are text (MAP-45), by id; empty when the pack has no skeleton.
+pub fn read_text_scenes(dir: &Path) -> Result<BTreeMap<String, TextScene>, String> {
+    let file = skeleton_file(dir);
+    if !file.exists() {
+        return Ok(BTreeMap::new());
+    }
+    Ok(text_scene::expand(dir, &read_json::<Json>(&file)?).scenes)
+}
+
+/// Reads the pack in `dir` whole, as the Narrator's prompt carries it.
+pub fn read_pack(dir: &Path) -> Result<PackText, String> {
+    let skeleton = skeleton_file(dir);
+    let raw =
+        std::fs::read_to_string(&skeleton).map_err(|e| format!("{}: {e}", skeleton.display()))?;
+    let json: Json =
+        serde_json::from_str(&raw).map_err(|e| format!("{}: {e}", skeleton.display()))?;
+    let (adventure, text_scenes) = parse_skeleton(dir, &json)?;
+    let file = |name: &str| -> Result<String, String> {
+        let path = dir.join(name);
+        std::fs::read_to_string(&path)
+            .map(|t| t.trim().to_string())
+            .map_err(|e| format!("{}: {e}", path.display()))
+    };
+    let name = skeleton
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut lines: Vec<String> = vec![
+        format!("# {}", adventure.title),
+        String::new(),
+        format!("## The skeleton ({name})"),
+        String::new(),
+        "Scene order, exits, NPCs, which scene check fits which intent, and the prose each part points to."
+            .into(),
+        String::new(),
+        "```json".into(),
+        raw.trim().into(),
+        "```".into(),
+        String::new(),
+        "## The adventure".into(),
+        String::new(),
+    ];
+    for prose in &adventure.prose {
+        lines.push(file(prose)?);
+    }
+    if !adventure.lore.is_empty() {
+        lines.extend([String::new(), "## Lore".into(), String::new()]);
+        for lore in &adventure.lore {
+            lines.push(file(lore)?);
+        }
+    }
+    lines.extend([String::new(), "## Scenes".into()]);
+    for (i, scene) in adventure.scenes.iter().enumerate() {
+        lines.extend([
+            String::new(),
+            format!("### Scene {}: {} ({})", i + 1, scene.title, scene.id),
+            String::new(),
+            file(&scene.prose)?,
+        ]);
+    }
+    lines.extend([String::new(), "## NPCs".into()]);
+    for npc in &adventure.npcs {
+        lines.extend([
+            String::new(),
+            format!(
+                "### {} ({})",
+                npc.name.as_deref().unwrap_or(&npc.id),
+                npc.id
+            ),
+            String::new(),
+            file(&npc.prose)?,
+        ]);
+    }
+    Ok(PackText {
+        dir: dir.to_path_buf(),
+        text: lines.join("\n"),
+        place_names: world_names(dir)?,
+        adventure,
+        text_scenes,
+    })
+}

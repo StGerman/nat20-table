@@ -202,6 +202,9 @@ jobs:
           cp target/debug/nat20-api-server dist/
           # The narration check's digest (AGT-9): the ts job runs it on the planted fixture.
           cp target/debug/nat20-digest dist/
+          # What the Rust table reads of each pack (CON-52): the ts job holds it against the TS table's.
+          cargo build --locked -p xtask
+          cp target/debug/xtask dist/
           scan=$(cargo test --locked -p nat20-api-server --test visibility --all-features --no-run --message-format=json \
             | jq -r 'select(.reason == "compiler-artifact" and .target.name == "visibility") | .executable')
           cp "$scan" dist/visibility
@@ -276,10 +279,11 @@ jobs:
           name: engine-debug
           path: dist
       - run: npm run screens:check
-      - run: chmod +x dist/nat20-api-server dist/nat20-digest && npm run check:ts
+      - run: chmod +x dist/nat20-api-server dist/nat20-digest dist/xtask && npm run check:ts
         env:
           NAT20_API_SERVER: ${{ github.workspace }}/dist/nat20-api-server
           NAT20_DIGEST: ${{ github.workspace }}/dist/nat20-digest
+          NAT20_XTASK: ${{ github.workspace }}/dist/xtask
           NAT20_REGISTRY_ROOT: ${{ github.workspace }}/dist/registries
 
   page:
