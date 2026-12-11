@@ -408,7 +408,7 @@ fn encode(response: &Response) -> String {
 /// stderr.
 fn for_viewer(mut error: ApiError, viewer: &Viewer) -> ApiError {
     if error.code == ErrorCode::BadScene && *viewer != Viewer::Dm {
-        eprintln!("bad_scene: {}", error.message);
+        crate::log::log_line!("bad_scene: {}", error.message);
         error.message = "The scene is invalid; the DM can see why.".into();
     }
     // Why a fight cannot end early names the encounter's scene rules (surrender, end reasons),
@@ -427,7 +427,7 @@ fn for_viewer(mut error: ApiError, viewer: &Viewer) -> ApiError {
             _ => None,
         };
         if let Some(message) = player_message {
-            eprintln!("{:?}: {}", error.code, error.message);
+            crate::log::log_line!("{:?}: {}", error.code, error.message);
             error.message = message.into();
         }
     }

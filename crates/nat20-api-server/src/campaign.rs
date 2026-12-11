@@ -133,7 +133,7 @@ impl Campaign {
             .into_iter()
             .chain(deck.untagged_fight_warnings(|m| monster::is_person(m.stat())))
         {
-            eprintln!("deck: {warning}");
+            crate::log::log_line!("deck: {warning}");
         }
         let built = built
             .with_deck(deck)

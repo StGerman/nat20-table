@@ -227,7 +227,7 @@ impl Game {
         let handle = open.handle.clone();
         self.level_up = Some(open);
         result.map_err(|e| {
-            eprintln!("level-up of {handle}: core refused {decision:?}: {e:?}");
+            crate::log::log_line!("level-up of {handle}: core refused {decision:?}: {e:?}");
             error(
                 ErrorCode::Internal,
                 format!("Core refused an answer in {handle}'s level-up."),

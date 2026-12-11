@@ -472,7 +472,7 @@ impl Session {
                 &npc.carries,
                 npc.hp,
             ) {
-                eprintln!("npc: {} is not placed: {}", npc.id, e.message);
+                crate::log::log_line!("npc: {} is not placed: {}", npc.id, e.message);
                 continue;
             }
             campaign.met(&npc.id);
@@ -1009,7 +1009,7 @@ impl Session {
                     &npc.carries,
                     npc.hp,
                 ) {
-                    eprintln!("mention: {id} is not placed: {}", e.message);
+                    crate::log::log_line!("mention: {id} is not placed: {}", e.message);
                     continue;
                 }
                 self.npcs_here.push(id.clone());
@@ -1847,7 +1847,7 @@ impl Session {
                     "ledger: {handle} holds {core} cp in core but {} cp in the journal",
                     holdings.copper
                 );
-                eprintln!("{line}");
+                crate::log::log_line!("{line}");
                 self.ledger_mismatches.push(line);
             }
         }
@@ -1871,7 +1871,7 @@ impl Session {
             let line = format!(
                 "ledger: {merchant} holds {purse} cp in the world but {held} cp in the journal"
             );
-            eprintln!("{line}");
+            crate::log::log_line!("{line}");
             self.ledger_mismatches.push(line);
         }
     }
