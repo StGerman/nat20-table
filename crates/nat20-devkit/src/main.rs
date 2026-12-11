@@ -140,14 +140,21 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
         }
     };
     let runs = if runs.is_empty() {
-        let mut all: Vec<_> = std::fs::read_dir(repo.join("runs"))
-            .map(|dir| {
-                dir.filter_map(Result::ok)
-                    .map(|e| e.path())
-                    .filter(|p| p.is_dir())
-                    .collect()
-            })
-            .unwrap_or_default();
+        let folder = repo.join("runs");
+        let mut all: Vec<_> = match std::fs::read_dir(&folder) {
+            Ok(dir) => dir
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect(),
+            Err(e) => {
+                eprintln!("nat20-dev: cannot read {}: {e}", folder.display());
+                return ExitCode::from(2);
+            }
+        };
+        if all.is_empty() {
+            println!("No run folders in {}.", folder.display());
+        }
         all.sort();
         all
     } else {
