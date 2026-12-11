@@ -3,7 +3,7 @@
 //! clone kept at `~/.nat20/runs-repo`. Run records never go into nat20-table or nat20.
 //!
 //! It is idempotent: it copies the folder over the clone's copy (adding and replacing, never
-//! deleting), commits only if a file changed, and pushes whenever the clone is ahead. So it retries
+//! deleting, and never replacing `confirmations.json`), commits only if a file changed, and pushes whenever the clone is ahead. So it retries
 //! a failed push, sends older runs, and does nothing for a run already up to date.
 
 use std::fs;
@@ -18,12 +18,19 @@ use serde_json::Value;
 pub const RUNS_REPO_ENV: &str = "NAT20_RUNS_REPO";
 /// Where the clone lives; `~/.nat20/runs-repo` by default.
 pub const RUNS_CLONE_ENV: &str = "NAT20_RUNS_CLONE";
+/// Stas's rulings on a run's flags, kept in the runs repo and never overwritten by an upload.
+pub const CONFIRMATIONS: &str = "confirmations.json";
 
 /// What would leak a credential: Anthropic, OpenAI and GitHub tokens, AWS keys, private keys, an
 /// API key assignment.
 static SECRETS: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
     [
         ("an Anthropic API key", r"sk-ant-[A-Za-z0-9_-]{20,}"),
+        // Not inside a longer token: an encrypted reasoning blob can hold `…x-sk-…`.
+        (
+            "an OpenAI API key",
+            r"(?:^|[^A-Za-z0-9_-])sk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}",
+        ),
         (
             "a GitHub token",
             r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})",
@@ -60,7 +67,7 @@ pub enum Uploaded {
     Skipped(String),
 }
 
-/// Every file under `dir`, relative to it, in name order.
+/// Every file under `dir`, relative to it, in name order; a link is followed, as TS's `statSync` did.
 fn files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut out = Vec::new();
     let mut stack = vec![PathBuf::new()];
@@ -72,7 +79,7 @@ fn files(dir: &Path) -> Result<Vec<PathBuf>, String> {
         entries.sort_by_key(|e| e.file_name());
         for entry in entries {
             let rel = under.join(entry.file_name());
-            if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            if fs::metadata(entry.path()).is_ok_and(|m| m.is_dir()) {
                 stack.push(rel);
             } else {
                 out.push(rel);
@@ -83,22 +90,47 @@ fn files(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(out)
 }
 
-/// The first credential in the folder, if any: the file and what it looks like.
-pub fn find_secret(dir: &Path) -> Result<Option<(PathBuf, &'static str)>, String> {
-    for file in files(dir)? {
-        let bytes = fs::read(dir.join(&file))
-            .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-        let text = String::from_utf8_lossy(&bytes);
-        if let Some((what, _)) = SECRETS.iter().find(|(_, re)| re.is_match(&text)) {
-            return Ok(Some((file, what)));
-        }
-    }
-    Ok(None)
+/// Every file of the folder, read once: what is scanned is what is sent, even while a live table
+/// still writes to it.
+fn read_all(dir: &Path) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+    files(dir)?
+        .into_iter()
+        .map(|file| {
+            let bytes = fs::read(dir.join(&file))
+                .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+            Ok((file, bytes))
+        })
+        .collect()
 }
 
+/// The first credential among the files, if any: the file and what it looks like.
+fn secret_in(files: &[(PathBuf, Vec<u8>)]) -> Option<(PathBuf, &'static str)> {
+    files.iter().find_map(|(file, bytes)| {
+        let text = String::from_utf8_lossy(bytes);
+        SECRETS
+            .iter()
+            .find(|(_, re)| re.is_match(&text))
+            .map(|(what, _)| (file.clone(), *what))
+    })
+}
+
+/// The first credential in the folder, if any: the file and what it looks like.
+pub fn find_secret(dir: &Path) -> Result<Option<(PathBuf, &'static str)>, String> {
+    Ok(secret_in(&read_all(dir)?))
+}
+
+/// Runs git with no prompt to wait on and a stalled transfer given up after a minute, as TS's
+/// two-minute timeout did.
 fn git(cwd: &Path, args: &[&str]) -> Result<Output, String> {
     Command::new("git")
+        .args([
+            "-c",
+            "http.lowSpeedLimit=1000",
+            "-c",
+            "http.lowSpeedTime=60",
+        ])
         .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
         .current_dir(cwd)
         .output()
         .map_err(|e| format!("git didn't run: {e}"))
@@ -156,6 +188,7 @@ fn ensure_clone(remote: &str, clone: &Path) -> Result<(), String> {
             ));
         }
     }
+    heal(clone)?;
     // An empty repo has no branch yet: the first commit makes main.
     if !ok(&git(clone, &["rev-parse", "--verify", "--quiet", "HEAD"])?) {
         git(clone, &["symbolic-ref", "HEAD", "refs/heads/main"])?;
@@ -176,6 +209,30 @@ fn ensure_clone(remote: &str, clone: &Path) -> Result<(), String> {
     }
 }
 
+/// Clears what a failed upload left in the clone: a rebase stopped on a conflict is aborted, and
+/// staged files that never got their commit are unstaged (the next upload copies them again).
+fn heal(clone: &Path) -> Result<(), String> {
+    for state in ["rebase-merge", "rebase-apply"] {
+        let path = stdout(&git(clone, &["rev-parse", "--git-path", state])?);
+        if clone.join(path).exists() {
+            git(clone, &["rebase", "--abort"])?;
+        }
+    }
+    if !ok(&git(clone, &["rev-parse", "--verify", "--quiet", "HEAD"])?) {
+        return Ok(());
+    }
+    let reset = git(clone, &["reset", "--quiet"])?;
+    if ok(&reset) {
+        Ok(())
+    } else {
+        Err(format!(
+            "cannot unstage in {}: {}",
+            clone.display(),
+            stderr(&reset)
+        ))
+    }
+}
+
 /// Pushes the clone if it is ahead of its remote; on a rejection, pulls with rebase and tries once more.
 fn push_if_ahead(clone: &Path) -> Result<bool, String> {
     let upstream = ok(&git(clone, &["rev-parse", "--abbrev-ref", "@{u}"])?);
@@ -189,8 +246,12 @@ fn push_if_ahead(clone: &Path) -> Result<bool, String> {
     }
     let push = || git(clone, &["push", "--quiet", "-u", "origin", "HEAD"]);
     let mut pushed = push()?;
-    if !ok(&pushed) && upstream && ok(&git(clone, &["pull", "--rebase", "--quiet"])?) {
-        pushed = push()?;
+    if !ok(&pushed) && upstream {
+        if ok(&git(clone, &["pull", "--rebase", "--quiet"])?) {
+            pushed = push()?;
+        } else {
+            git(clone, &["rebase", "--abort"])?;
+        }
     }
     if ok(&pushed) {
         Ok(true)
@@ -201,7 +262,7 @@ fn push_if_ahead(clone: &Path) -> Result<bool, String> {
 
 /// The clone to upload through: `$NAT20_RUNS_CLONE`, else `~/.nat20/runs-repo`.
 pub fn default_clone() -> Result<PathBuf, String> {
-    if let Some(clone) = std::env::var_os(RUNS_CLONE_ENV) {
+    if let Some(clone) = std::env::var(RUNS_CLONE_ENV).ok().filter(|c| !c.is_empty()) {
         return Ok(PathBuf::from(clone));
     }
     let home = std::env::var_os("HOME").ok_or("no HOME to keep the runs clone in")?;
@@ -224,7 +285,7 @@ fn subject(run_id: &str, run: &Path) -> String {
     };
     format!(
         "{run_id}: table {}{dirty}, seed {}",
-        &commit[..commit.len().min(7)],
+        commit.chars().take(7).collect::<String>(),
         record["seed"]
     )
 }
@@ -244,24 +305,32 @@ pub fn upload(run: &Path, repo: &str, clone: &Path) -> Result<Uploaded, String> 
             "{run_id} has no run.json, so the run stopped before it started; nothing is uploaded"
         )));
     }
-    if let Some((file, what)) = find_secret(&run)? {
+    let files = read_all(&run)?;
+    if let Some((file, what)) = secret_in(&files) {
         return Err(format!(
             "refused: {} holds what looks like {what}; remove it and upload again",
             file.display()
         ));
     }
+    let clone = &std::path::absolute(clone).map_err(|e| format!("{}: {e}", clone.display()))?;
     ensure_clone(&remote_url(repo), clone)?;
     let target = clone.join("runs").join(&run_id);
-    for file in files(&run)? {
-        let to = target.join(&file);
+    for (file, bytes) in &files {
+        let to = target.join(file);
+        // Stas's rulings on Dina's flags live in the repo: an upload never overwrites them.
+        if file == Path::new(CONFIRMATIONS) && to.exists() {
+            continue;
+        }
         if let Some(dir) = to.parent() {
             fs::create_dir_all(dir).map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
         }
-        fs::copy(run.join(&file), &to)
-            .map_err(|e| format!("cannot copy {}: {e}", file.display()))?;
+        fs::write(&to, bytes).map_err(|e| format!("cannot copy {}: {e}", file.display()))?;
     }
     let rel = format!("runs/{run_id}");
-    git(clone, &["add", "--", &rel])?;
+    let added = git(clone, &["add", "--", &rel])?;
+    if !ok(&added) {
+        return Err(format!("git add failed: {}", stderr(&added)));
+    }
     let changed = !ok(&git(clone, &["diff", "--cached", "--quiet"])?);
     if changed {
         let committed = git(clone, &["commit", "--quiet", "-m", &subject(&run_id, &run)])?;
@@ -317,6 +386,14 @@ mod tests {
         run_git(&root, &["clone", "--quiet", &remote, "clone"]);
         run_git(&clone, &["config", "user.name", "t"]);
         run_git(&clone, &["config", "user.email", "t@example.invalid"]);
+        // Nor does the machine's signing or hooks reach them.
+        run_git(&clone, &["config", "commit.gpgsign", "false"]);
+        let hooks = root.join("no-hooks");
+        fs::create_dir_all(&hooks).expect("hooks");
+        run_git(
+            &clone,
+            &["config", "core.hooksPath", &hooks.display().to_string()],
+        );
         let run = root.join("the_silent_mill-2026-12-11T00-00-00-000Z");
         fs::create_dir_all(&run).expect("run");
         let repo = remote.clone();
@@ -372,7 +449,33 @@ mod tests {
         .expect("inputs");
         let refused = upload(&run, &repo, &clone).expect_err("a key is refused");
         assert!(refused.contains("inputs.jsonl") && refused.contains("API key"));
+        fs::write(
+            run.join("inputs.jsonl"),
+            "my key is sk-proj-AbCdEfGhIjKlMnOpQrStUvWx",
+        )
+        .expect("inputs");
+        let bare_key = upload(&run, &repo, &clone).expect_err("a bare OpenAI key is refused");
+        assert!(bare_key.contains("OpenAI"), "{bare_key}");
         fs::remove_file(run.join("inputs.jsonl")).expect("cleaned");
+
+        // Stas's rulings in the repo stay; a clone left with staged files uploads again.
+        let ruled = clone
+            .join("runs")
+            .join(run.file_name().expect("name"))
+            .join(CONFIRMATIONS);
+        fs::write(&ruled, r#"{"n27-1":"confirmed"}"#).expect("ruling");
+        run_git(&clone, &["add", "--", "."]);
+        run_git(&clone, &["commit", "--quiet", "-m", "ruling"]);
+        fs::write(run.join(CONFIRMATIONS), "{}").expect("stale local copy");
+        fs::write(clone.join("stray.txt"), "left staged").expect("stray");
+        run_git(&clone, &["add", "--", "stray.txt"]);
+        upload(&run, &repo, &clone).expect("upload over a dirty clone");
+        assert_eq!(
+            fs::read_to_string(&ruled).ok().as_deref(),
+            Some(r#"{"n27-1":"confirmed"}"#)
+        );
+        fs::remove_file(run.join(CONFIRMATIONS)).expect("cleaned");
+        fs::remove_file(clone.join("stray.txt")).expect("cleaned");
 
         let other = root.join("other.git");
         fs::create_dir_all(&other).expect("other");

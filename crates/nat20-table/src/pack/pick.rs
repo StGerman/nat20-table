@@ -358,3 +358,74 @@ fn people_of(dir: &Path, scene: &str) -> Result<IndexMap<String, String>, String
         })
         .collect())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn plan(art: &str, time: Time, theme: Theme, west_ft: f64) -> PlacePlan {
+        PlacePlan {
+            art: art.into(),
+            time,
+            theme,
+            frame_ft: Frame {
+                west_ft,
+                east_ft: 60.0,
+                south_ft: 0.0,
+                north_ft: 40.0,
+            },
+        }
+    }
+
+    fn yard(plans: Vec<PlacePlan>) -> ScenePictures {
+        ScenePictures {
+            id: "s3_mill_yard".into(),
+            inside: None,
+            world: "wend".into(),
+            name: "Mill yard".into(),
+            look: "A yard.".into(),
+            pictures: vec![],
+            plans,
+            people: IndexMap::new(),
+        }
+    }
+
+    /// A watch passed in the same scene swaps the day plan for the night one, frame included, and
+    /// back at dawn; the same watch, or a place with no plans, changes nothing (MAP-39).
+    #[test]
+    fn the_plan_follows_the_clock_within_a_scene() {
+        let scene = yard(vec![
+            plan("yard-day-light", Time::Day, Theme::Light, 0.0),
+            plan("yard-day-dark", Time::Day, Theme::Dark, 0.0),
+            plan("yard-night-light", Time::Night, Theme::Light, -10.0),
+        ]);
+        let day = seat_place(&scene, None, Daylight::Day, None);
+        assert_eq!(
+            day.plan_art.as_ref().map(|a| a.light.as_str()),
+            Some("yard-day-light")
+        );
+        assert_eq!(plan_at(&day, &scene, Watch::Afternoon), None);
+
+        let night = plan_at(&day, &scene, Watch::Night).expect("night swaps the plan");
+        let art = night.plan_art.as_ref().expect("a night plan");
+        assert_eq!(
+            (art.light.as_str(), art.dark.as_deref()),
+            ("yard-night-light", None)
+        );
+        assert_eq!(night.plan_frame_ft.as_ref().map(|f| f.west_ft), Some(-10.0));
+        assert_eq!(plan_at(&night, &scene, Watch::SmallHours), None);
+
+        let dawn = plan_at(&night, &scene, Watch::Dawn).expect("dawn brings the day back");
+        assert_eq!(dawn, day);
+
+        let bare = yard(vec![]);
+        assert_eq!(
+            plan_at(
+                &seat_place(&bare, None, Daylight::Day, None),
+                &bare,
+                Watch::Night
+            ),
+            None
+        );
+    }
+}
