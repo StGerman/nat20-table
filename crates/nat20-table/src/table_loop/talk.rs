@@ -230,12 +230,7 @@ impl TableLoop {
                 );
                 self.take_floor(handle, &ask).await?;
                 let taken = self.table(|s| s.take_addresses());
-                addresses.extend(taken.into_iter().filter(|a| {
-                    named
-                        .iter()
-                        .position(|n| n == &a.to)
-                        .is_some_and(|at| at <= i)
-                }));
+                addresses.extend(taken.into_iter().filter(|a| heard_by_now(&named, i, &a.to)));
             }
             Ok::<_, WakeError>((addresses, wakes))
         };
@@ -513,5 +508,30 @@ impl Talk {
                 }
             }
         }
+    }
+}
+
+/// Whether an address made during the `i`-th named floor is heard with the named floors' lines:
+/// any address to a player outside the named, or to a named one whose floor has passed. One to a
+/// named player still waiting is that player's own floor to answer. TS's `indexOf(to) <= i` keeps
+/// the outside ones through its -1.
+fn heard_by_now(named: &[Handle], i: usize, to: &Handle) -> bool {
+    named.iter().position(|n| n == to).is_none_or(|at| at <= i)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Copilot on table #686: Torva has the named floor and turns to Ilsa, who passed on her
+    /// hand. The address is heard, not dropped; one to Maren, named after Torva, waits for her.
+    #[test]
+    fn an_address_outside_the_named_is_heard() {
+        let h = |s: &str| Handle(s.into());
+        let named = [h("torva"), h("maren")];
+        assert!(heard_by_now(&named, 0, &h("ilsa")));
+        assert!(heard_by_now(&named, 0, &h("torva")));
+        assert!(!heard_by_now(&named, 0, &h("maren")));
+        assert!(heard_by_now(&named, 1, &h("maren")));
     }
 }

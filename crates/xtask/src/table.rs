@@ -192,7 +192,10 @@ async fn play(setup: Setup, run_dir: &Path, root: &Path) -> String {
     .expect("briefings.json");
     match report {
         Ok(report) => serde_json::to_string(&report).expect("json"),
-        Err(e) => serde_json::json!({ "error": e }).to_string(),
+        Err(e) => {
+            eprintln!("the run failed: {e}");
+            std::process::exit(1);
+        }
     }
 }
 
