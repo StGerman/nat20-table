@@ -275,7 +275,6 @@ pub async fn play(
         .await?,
     );
     let mut record = run_record(&cast, &options, run_dir, engine.seed, started_at);
-    record.write(run_dir)?;
     let ai: Vec<Handle> = cast.ai.iter().map(|(h, _, _)| h.clone()).collect();
     let mut table = TableOptions::new(engine.clone(), cast.human.clone(), ai.clone());
     table.seated = seat.is_some();
@@ -398,6 +397,8 @@ pub async fn play(
     };
     // The time limit and an operator stop end the run at its next decision; a wake in flight
     // finishes or times out first.
+    // Written once the table is set: an error before it leaves no record of a run that never began.
+    record.write(run_dir)?;
     let watcher = tokio::spawn({
         let table = table.clone();
         let limit = options.time_limit;
@@ -443,17 +444,27 @@ pub async fn play(
             record.stop = Some(StopKind::Crash);
         }
     }
-    record.write(run_dir)?;
+    // A broken engine log fails the run once it ends: Dina's digest can't replay it.
+    let failed = engine_log.failed();
+    if let Some(failed) = &failed {
+        let ended = record.ended.take().unwrap_or_default();
+        record.ended = Some(format!("{ended}; {failed}"));
+    }
+    // The report first: a write that fails after it loses nothing the run played.
+    if let Ok(report) = &report {
+        std::fs::write(
+            run_dir.join("report.json"),
+            serde_json::to_string_pretty(report).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| format!("could not write the report: {e}"))?;
+    }
+    let recorded = record.write(run_dir);
     let report = report?;
     written?;
-    if let Some(failed) = engine_log.failed() {
+    if let Some(failed) = failed {
         return Err(failed);
     }
-    std::fs::write(
-        run_dir.join("report.json"),
-        serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| format!("could not write the report: {e}"))?;
+    recorded?;
     Ok(report)
 }
 

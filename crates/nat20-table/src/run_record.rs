@@ -150,7 +150,8 @@ pub fn build(repo: &Path) -> Build {
 
 /// The engine log's writer: each request and its answer as one line of `engine-log.jsonl`, the
 /// shape TS's engine client writes (`{"request": …, "response": …}`). The first line it could not
-/// write is kept, and [`EngineLogFile::failed`] says so after the run.
+/// write ends the log, and [`EngineLogFile::failed`] says so after the run. A line is written as
+/// the engine answers, as TS's `appendFileSync` does, so a crash loses none.
 #[derive(Clone)]
 pub struct EngineLogFile {
     file: Arc<Mutex<File>>,
@@ -172,6 +173,10 @@ impl EngineLogFile {
     pub fn log(&self) -> EngineLog {
         let this = self.clone();
         Box::new(move |request: &Request, response: &Response| {
+            // After a failed write the file may end in half a line: nothing more goes after it.
+            if this.failed().is_some() {
+                return;
+            }
             let line = json!({"request": request, "response": response}).to_string();
             let written = writeln!(
                 this.file.lock().unwrap_or_else(PoisonError::into_inner),
