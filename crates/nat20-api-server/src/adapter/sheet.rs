@@ -173,6 +173,8 @@ pub fn sheet(
 
     Sheet {
         handle: Handle(handle.to_owned()),
+        // UPSTREAM(CON-57): upstream 90ab64f drops the name from EntityIdentifier;
+        // read it from EngineState::entity_name.
         name: EntityIdentifier::from_world(world, entity)
             .name()
             .as_str()
