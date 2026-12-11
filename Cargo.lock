@@ -2061,6 +2061,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nat20-devkit"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "nat20-api-server",
+ "nat20-duel",
+ "serde_json",
+]
+
+[[package]]
 name = "nat20-duel"
 version = "0.1.0"
 dependencies = [

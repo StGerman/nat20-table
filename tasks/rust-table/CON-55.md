@@ -13,6 +13,8 @@ Done: `nat20-dev play|runs|audit|check|seat` (crate nat20-devkit, Stas's card 20
 
 ## Status
 
-todo. Written 2026-12-06 from `docs/design/rust-table-design.md` §7.1 (B9), decision 0118. Price: about 8,600 lines, 4 PRs, 6 to 8 thread-days, 4.3 h review; one full run and about 0.75 h of Stas at the table.
+partial. Written 2026-12-06 from `docs/design/rust-table-design.md` §7.1 (B9), decision 0118. Price: about 8,600 lines, 4 PRs, 6 to 8 thread-days, 4.3 h review; one full run and about 0.75 h of Stas at the table.
 
 2026-12-11: the dev harness moves from xtask to crate nat20-devkit and loses the bench and the verdicts (Stas's decisions in the deletion audit; see CON-56's Status).
+
+2026-12-11: crate `nat20-devkit` with `nat20-dev audit <run>` (the roll audit and leak scan) and `nat20-dev digest <run>` (Dina's digest, `narration-digest.jsonl`), the pack taken from the run's `run.json`; they read a Rust run as they read a TS one, since the Rust run writes `run.json` and `engine-log.jsonl` (CON-54). Left: `check` (Dina's batches and the judge's answers, now `npm run audit:narration`), `play` with the Rust table the default, `runs` (upload), `seat`; the exit pair, played after CON-57's upstream sync is merged (Stas's priorities, 2026-12-11: the fork is updated before core work), so both runs share a build (decision 0043); CLAUDE.md's sections.
