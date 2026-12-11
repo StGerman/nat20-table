@@ -54,6 +54,7 @@ In PR order (design §7.1). Each row's PR is one concern; the price is Yan's (de
 9. CON-54 B8: the loop and the agents, the parity harness, and `new <adventure>`; on CON-49, CON-50, CON-53
 10. CON-55 B9: `cargo xtask` for `play`, `bench`, `runs`, `audit`, and the cutover with exit rows 4 and 5; on CON-51, CON-54
 11. CON-56 B10: TS removed, mapgen on `resvg`, `tasks` in xtask, CI jobs go; on CON-55
+12. CON-57 B11: the full upstream sync into the fork, the pin moved, every `UPSTREAM(CON-57)` mark gone; on CON-56 (Stas, 2026-12-10)
 
 # Status
 
