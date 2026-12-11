@@ -1,0 +1,27 @@
+---
+type: Milestone
+title: "Wings («Крылья»)"
+description: "Flight, and zones and auras that stay on the ground (difficult terrain among them), the biggest SRD tier 1 rules by count (KR B9); after Walls and cover; no number until Stas gives one"
+state: open
+---
+
+# Goal
+
+A creature can fly, and an area can stay where it was cast. Count of 2026-12-11 (`tier1-classification-2026-12-11.csv`):
+
+- **Flight** touches 56 missing items, the biggest single rule: size L, and it needs its own design (three dimensions on the navmesh, falling, hover).
+- **Zones and auras that persist**, difficult terrain among them: zones touch 12 items, auras 5.
+- **69 items land last with this box:** 54 monsters, 10 spells, 5 magic items.
+- **Waits on** Walls and cover (`tasks/walls-and-cover/`): both are navmesh and geometry, and UPS-24 and UPS-25 move the geometry crates first.
+
+# Exit criterion
+
+Not written yet. It comes with the scope and the system design, each row naming its lowest layer (decision 0080).
+
+# Tasks
+
+None yet; they come after the scope and design are accepted (regulate first).
+
+# Status
+
+open, no number. Opened 2026-12-11 at Stas's ask («Давай каждый из этих слайсов найдет свой домик в roadmap - новый или уже существующий milestone»; names approved: «Названия новых коробок - Ок»). Place in the order: `docs/roadmap.md`, section "SRD tier 1".

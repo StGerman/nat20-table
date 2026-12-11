@@ -1,0 +1,26 @@
+---
+type: Milestone
+title: "Summons («Призыв»)"
+description: "Creatures and objects a spell, an item or a class feature calls to the table and someone directs, the SRD tier 1 slice for summoning (KR B9); no number until Stas gives one"
+state: open
+---
+
+# Goal
+
+A called creature takes its turns under the engine and answers to whoever called it: Find Familiar, Find Steed, Spiritual Weapon, Flaming Sphere, the druid's Wild Companion, and the items that call. Count of 2026-12-11 (`tier1-classification-2026-12-11.csv`): the rule touches 13 missing items, 7 spells, 4 magic items, 1 class feature and 1 monster.
+
+- **Its own design with a table side:** who directs the summon at the seat, and what the page shows.
+- Spiritual Weapon is left out of the Godmother's Cultist Fanatic for this reason (it is a summon).
+- Was called «Чужая воля»; forced action moved to the Godmother (Stas, 2026-12-11).
+
+# Exit criterion
+
+Not written yet. It comes with the scope and the system design, each row naming its lowest layer (decision 0080).
+
+# Tasks
+
+None yet; they come after the scope and design are accepted (regulate first).
+
+# Status
+
+open, no number. Opened 2026-12-11 at Stas's ask («Давай каждый из этих слайсов найдет свой домик в roadmap - новый или уже существующий milestone»; names approved: «Названия новых коробок - Ок»). Place in the order: `docs/roadmap.md`, section "SRD tier 1".
