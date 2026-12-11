@@ -369,7 +369,7 @@ pub fn road_choices(
 }
 
 // DEPRECATED(AGT-164): drop down to `card_choices`: the cards go (F11 dropped by Stas, 2026-12-11;
-// decision 0109 as amended that day).
+// decision 0124).
 /// A road card as [`card_choices`] reads it: the player's own view or the DM's.
 pub struct CardSeen<'a> {
     /// Each choice's id and text.

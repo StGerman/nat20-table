@@ -102,7 +102,7 @@ impl Seat {
     }
 
     // DEPRECATED(AGT-164): drop down to `own_move_fell`: the card's words on the seat; the cards go
-    // (F11 dropped by Stas, 2026-12-11; decision 0109 as amended that day).
+    // (F11 dropped by Stas, 2026-12-11; decision 0124).
     /// The card's last line, unnumbered: a player may answer in their own words.
     pub fn own_move_line(self) -> &'static str {
         self.pick(
