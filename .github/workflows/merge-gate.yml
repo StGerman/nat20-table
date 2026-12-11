@@ -1,16 +1,18 @@
 # What auto-merge waits for besides ci-ok (decision 0125). Two required checks:
 #
 # green-review: the latest code review verdict on the PR's current head, posted by someone
-# with write access, starts with 🟢. A push moves the head, so a new head needs a new
-# verdict (CLAUDE.md Rule 8).
+# with write access since the PR's base last changed, starts with 🟢. A push moves the head,
+# so a new head needs a new verdict (CLAUDE.md Rule 8).
 #
-# stas-gate: holds a PR that touches a design path, or that has had five 🟠 verdicts (review
-# cycles without 🟢), until Stas has read it. Any other PR passes at once. A held PR passes
-# only while it carries the label `stas-ok`, the last time that label was added a person
-# added it in GitHub rather than the Claude app (every call the app makes carries
-# `performed_via_github_app`). Every push takes off a label added before it, so a label on the
-# PR postdates its head. A PR whose commits are all Dependabot's needs no verdict and no label
-# for .github/ (Rule 9).
+# stas-gate: holds a PR that touches a design path, or that has had five 🟠 verdicts since
+# its last 🟢 (review cycles without 🟢), until Stas has read it. Any other PR passes at
+# once. A held PR passes only while it carries the label `stas-ok`, and the last time that
+# label was added, a person added it in GitHub rather than the Claude app (every call the
+# app makes carries `performed_via_github_app`), after the head was pushed and after the
+# base last changed. A stale label is taken off.
+#
+# A PR whose commits are all Dependabot's needs no verdict and no label for .github/
+# (Rule 9); Rule 9 still keeps breaking bumps for Stas, who merges those himself.
 #
 # Only pull_request_target runs this, so the base branch's copy of this file judges the PR,
 # never the PR's own edited copy. That is safe because the jobs check nothing out and run no
@@ -29,142 +31,125 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
-
-concurrency:
-  group: merge-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
 
 env:
   # Paths that need Stas: designs, decisions, scope, the rules, the agents, CI and this gate.
   DESIGN_PATHS: '^(docs/(design|decisions|scope)/|CLAUDE\.md$|\.claude/|\.github/)'
   LABEL: stas-ok
-  # After this many 🟠 verdicts on a PR, a person decides (Stas, 2026-12-11).
+  # After this many 🟠 verdicts since the last 🟢, a person decides (Stas, 2026-12-11).
   MAX_ORANGE: 5
-  # The verdict of a review: 🟢, 🟠 or empty. Only reviewers with write access count,
-  # dismissed reviews never, and leading spaces or Markdown marks before the mark are skipped.
-  # Prints true when Dependabot opened the PR and wrote every commit on it.
-  ONLY_DEPENDABOT: |
+  # Shell helpers both jobs load with eval.
+  HELPERS: |
+    # true when Dependabot opened the PR and wrote every commit on it.
     only_dependabot() {
       [ "$AUTHOR" = "dependabot[bot]" ] || { echo false; return; }
       gh api "repos/$REPO/pulls/$PR/commits?per_page=100" \
         --jq 'all(.[]; .author.login == "dependabot[bot]")'
     }
-  VERDICT_JQ: >-
-    select(.state != "DISMISSED"
-           and (.author_association == "OWNER" or .author_association == "MEMBER"
-                or .author_association == "COLLABORATOR"))
-    | ((.body // "") | sub("^[\\s*#>_]+"; "")) as $b
-    | if ($b | startswith("🟢")) then "🟢" elif ($b | startswith("🟠")) then "🟠" else empty end
+    # When the PR's base last changed, or "" if it never did.
+    base_changed_at() {
+      gh api "repos/$REPO/issues/$PR/timeline?per_page=100" --paginate \
+        --jq '.[] | select(.event == "base_ref_changed") | .created_at' | sort | tail -n 1
+    }
+    # The PR's verdicts in order, one per line: "<submitted_at> <commit> <🟢|🟠>". Only
+    # reviewers with write access count, dismissed reviews never, and leading spaces or
+    # Markdown marks before the mark are skipped.
+    verdicts() {
+      gh api "repos/$REPO/pulls/$PR/reviews?per_page=100" --paginate --jq '.[]
+        | select(.state != "DISMISSED"
+                 and (.author_association == "OWNER" or .author_association == "MEMBER"
+                      or .author_association == "COLLABORATOR"))
+        | ((.body // "") | sub("^[\\s*#>_]+"; "")) as $b
+        | (if ($b | startswith("🟢")) then "🟢" elif ($b | startswith("🟠")) then "🟠" else empty end) as $v
+        | "\(.submitted_at) \(.commit_id) \($v)"' | sort
+    }
 
 jobs:
   green-review:
     name: green-review
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
     steps:
       - name: The latest verdict on the head is 🟢
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           set -euo pipefail
-          eval "$ONLY_DEPENDABOT"
+          eval "$HELPERS"
           if [ "$(only_dependabot)" = "true" ]; then
             echo "Every commit is Dependabot's: merges on green CI by Rule 9, no verdict needed."
             exit 0
           fi
-          head="$HEAD_SHA"
-          verdict=""
-          page=1
-          while :; do
-            json=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page")
-            batch=$(jq -r --arg head "$head" ".[] | select(.commit_id == \$head) | $VERDICT_JQ" <<<"$json")
-            [ -n "$batch" ] && verdict=$(tail -n 1 <<<"$batch")
-            [ "$(jq length <<<"$json")" -lt 100 ] && break
-            page=$((page + 1))
-          done
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
+          since=$(base_changed_at)
+          verdict=$(verdicts | awk -v h="$head" -v s="$since" '$2 == h && $1 > s { v = $3 } END { print v }')
           case "$verdict" in
             🟢) echo "Latest verdict on $head is 🟢." ;;
             🟠) echo "::error::Latest verdict on $head is 🟠: open findings."; exit 1 ;;
-            *) echo "::error::No 🟢/🟠 code review verdict on the head $head yet."; exit 1 ;;
+            *) echo "::error::No 🟢/🟠 verdict on the head $head${since:+ since the base changed at $since} yet."; exit 1 ;;
           esac
 
   stas-gate:
     name: stas-gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+      checks: read
     steps:
       - name: Design paths and five 🟠 need Stas's label
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-          ACTION: ${{ github.event.action }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
-          PUSHED_AT: ${{ github.event.pull_request.updated_at }}
         run: |
           set -euo pipefail
-          eval "$ONLY_DEPENDABOT"
+          eval "$HELPERS"
           wait_for_stas() {
             echo "::error::Waiting for Stas: $1 Add the label '$LABEL' after reading this PR."
             exit 1
           }
 
-          # The last time the label was added, and whether it is on the PR now.
-          last=""
-          page=1
-          while :; do
-            json=$(gh api "repos/$REPO/issues/$PR/events?per_page=100&page=$page")
-            batch=$(jq -r --arg l "$LABEL" '.[] | select(.event == "labeled" and .label.name == $l)
-                  | "\(.created_at) \(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // "-")"' <<<"$json")
-            [ -n "$batch" ] && last=$(tail -n 1 <<<"$batch")
-            [ "$(jq length <<<"$json")" -lt 100 ] && break
-            page=$((page + 1))
-          done
+          # The label counts only if added after the head reached GitHub (its first check
+          # suite) and after the base last changed. Otherwise take it off, whatever else holds.
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
+          pushed=$(gh api "repos/$REPO/commits/$head/check-suites?per_page=100" \
+            --jq '[.check_suites[].created_at] | min // ""')
+          fresh_after=$(printf '%s\n%s\n' "$pushed" "$(base_changed_at)" | sort | tail -n 1)
+          last=$(gh api "repos/$REPO/issues/$PR/events?per_page=100" --paginate \
+            --jq ".[] | select(.event == \"labeled\" and .label.name == \"$LABEL\")
+                  | \"\(.created_at) \(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // \"-\")\"" \
+            | sort | tail -n 1)
           at="" type="" login="" app=""
-          [ -n "$last" ] && read -r at type login app <<<"$last"
+          if [ -n "$last" ]; then read -r at type login app <<<"$last"; fi
           has_label=$(gh api "repos/$REPO/issues/$PR/labels?per_page=100" \
             --jq "any(.[]; .name == \"$LABEL\")")
-
-          # A push takes off a label added before it, first, whatever else this run finds.
-          if [ "$ACTION" = "synchronize" ] && [ "$has_label" = "true" ] && [[ "$at" < "$PUSHED_AT" ]]; then
+          if [ "$has_label" = "true" ] && [[ ! "$at" > "$fresh_after" ]]; then
             gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null
-            echo "A new push took '$LABEL' off: Stas reads the new head."
+            echo "'$LABEL' predates the head or the base ($fresh_after): taken off."
             has_label=false
           fi
 
-          files=""
-          page=1
-          while :; do
-            batch=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100&page=$page" \
-              --jq '.[] | .filename, (.previous_filename // empty)')
-            [ -z "$batch" ] && break
-            files+="$batch"$'\n'
-            page=$((page + 1))
-          done
-          design=$(printf '%s' "$files" | grep -E "$DESIGN_PATHS" | sort -u || true)
+          design=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate \
+            --jq '.[] | .filename, (.previous_filename // empty)' | grep -E "$DESIGN_PATHS" | sort -u || true)
           # Dependabot's Action bumps touch .github/ and merge by Rule 9 without Stas.
-          if [ "$(only_dependabot)" = "true" ]; then
-            design=$(printf '%s' "$design" | grep -v '^\.github/' || true)
+          if [ -n "$design" ] && [ "$(only_dependabot)" = "true" ]; then
+            design=$(printf '%s\n' "$design" | grep -v '^\.github/' || true)
           fi
-
-          orange=0
-          page=1
-          while :; do
-            json=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page")
-            n=$(jq "[.[] | $VERDICT_JQ | select(. == \"🟠\")] | length" <<<"$json")
-            orange=$((orange + n))
-            [ "$(jq length <<<"$json")" -lt 100 ] && break
-            page=$((page + 1))
-          done
+          orange=$(verdicts | awk '$3 == "🟢" { n = 0 } $3 == "🟠" { n++ } END { print n + 0 }')
 
           if [ -z "$design" ] && [ "$orange" -lt "$MAX_ORANGE" ]; then
-            echo "No design path changed and $orange 🟠 verdicts: nothing for Stas to read."
+            echo "No design path changed and $orange 🟠 verdicts since the last 🟢: nothing for Stas to read."
             exit 0
           fi
           why=""
@@ -174,12 +159,12 @@ jobs:
             why="it changes a design path."
           fi
           if [ "$orange" -ge "$MAX_ORANGE" ]; then
-            echo "$orange 🟠 verdicts on this PR: a person decides now."
-            why+="${why:+ }It has $orange 🟠 verdicts."
+            echo "$orange 🟠 verdicts since the last 🟢: a person decides now."
+            why+="${why:+ }It has $orange 🟠 verdicts since the last 🟢."
           fi
 
-          [ "$has_label" = "true" ] && [ -n "$last" ] || wait_for_stas "$why"
+          [ "$has_label" = "true" ] || wait_for_stas "$why"
           if [ "$type" != "User" ] || [ "$app" != "-" ]; then
             wait_for_stas "'$LABEL' was last added by $login through app '$app'; only a person's label counts."
           fi
-          echo "'$LABEL' added by $login in GitHub at $at, after the last push: passes."
+          echo "'$LABEL' added by $login in GitHub at $at, after the head and the base: passes."
