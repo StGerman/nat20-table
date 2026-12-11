@@ -1,4 +1,4 @@
-// DEPRECATED(CON-56): do not port. The card bench goes with the cards (F11, F22 dropped by Stas, 2026-12-11; decision 0124).
+// DEPRECATED(CON-56): do not port. The card bench goes with the cards (F11, F22 dropped by Stas, 2026-12-11; decision 0109 as amended that day).
 // The card bench's report (AGT-124, `docs/design/card-bench.md` §4): `bench.md` in a bench run's
 // folder, one block for each line typed at the card. A block holds what the DM made of the line
 // (an answer, or an own move with its check and the choices it names), what was refused, the roll,

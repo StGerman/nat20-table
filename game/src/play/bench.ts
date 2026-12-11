@@ -1,4 +1,4 @@
-// DEPRECATED(CON-56): do not port. The card bench goes with the cards (F11, F22 dropped by Stas, 2026-12-11; decision 0124).
+// DEPRECATED(CON-56): do not port. The card bench goes with the cards (F11, F22 dropped by Stas, 2026-12-11; decision 0109 as amended that day).
 // The card bench's temporary pack (AGT-123, decision 0084, `docs/design/card-bench.md` §3): a copy
 // of a campaign pack and its world whose decks hold one card, on a route cut to the stretch that
 // reaches it. A pile of one goes on the table with no pick, so the real loop meets that card first.
