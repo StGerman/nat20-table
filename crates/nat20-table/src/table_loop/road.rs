@@ -1704,6 +1704,10 @@ impl TableLoop {
                 let Some(intent) = self.ask(HumanPrompt::Road {}).await? else {
                     return Ok(());
                 };
+                // `/options` shows the road's own list again.
+                if matches!(intent, PlayerIntent::Command { .. }) {
+                    continue;
+                }
                 // A line's own text typed out is that line, as in the round's options.
                 let picked = match &intent {
                     PlayerIntent::Option { number } => choices.iter().find(|c| c.number == *number),
