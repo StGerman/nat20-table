@@ -40,12 +40,14 @@ env:
   MAX_ORANGE: 5
   # Shell helpers both jobs load with eval.
   HELPERS: |
-    # true when Dependabot opened the PR and wrote every commit on it, each signed by GitHub.
+    # true when Dependabot opened the PR and wrote every commit on it, each committed and signed
+    # by GitHub (web-flow), so nobody amended it. A failed call answers false.
     only_dependabot() {
       [ "$AUTHOR" = "dependabot[bot]" ] || { echo false; return; }
       local each
       each=$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100" --paginate \
-        --jq '.[] | (.author.login == "dependabot[bot]" and .commit.verification.verified)')
+        --jq '.[] | (.author.login == "dependabot[bot]" and .committer.login == "web-flow"
+                     and .commit.verification.verified)') || { echo false; return; }
       if [ -n "$each" ] && ! grep -qv '^true$' <<<"$each"; then echo true; else echo false; fi
     }
     # When the PR's base last changed or its branch was last force-pushed, or "".
@@ -55,7 +57,9 @@ env:
         --jq '.[] | select(.event == "base_ref_changed" or .event == "head_ref_force_pushed")
               | .created_at' | sort | tail -n 1
     }
-    # The PR's verdicts in order, one per line: "<submitted_at> <commit> <🟢|🟠>". Only
+    # The PR's verdicts in the order they were posted, one per line:
+    # "<submitted_at> <id> <commit> <🟢|🟠>". Reviews posted in the same second keep their
+    # order by id (a review's id is fixed when it is started, so it only breaks ties). Only
     # reviewers with write access count, dismissed reviews never, and leading spaces or
     # Markdown marks before the mark are skipped.
     verdicts() {
@@ -65,7 +69,7 @@ env:
                       or .author_association == "COLLABORATOR"))
         | ((.body // "") | sub("^[\\s*#>_]+"; "")) as $b
         | (if ($b | startswith("🟢")) then "🟢" elif ($b | startswith("🟠")) then "🟠" else empty end) as $v
-        | "\(.submitted_at) \(.commit_id) \($v)"' | sort
+        | "\(.submitted_at) \(.id) \(.commit_id) \($v)"' | sort -k1,1 -k2,2n
     }
 
 jobs:
@@ -94,7 +98,7 @@ jobs:
           head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
           since=$(base_changed_at)
           all_verdicts=$(verdicts)
-          verdict=$(awk -v h="$head" -v s="$since" '$2 == h && $1 > s { v = $3 } END { print v }' <<<"$all_verdicts")
+          verdict=$(awk -v h="$head" -v s="$since" '$3 == h && $1 > s { v = $4 } END { print v }' <<<"$all_verdicts")
           case "$verdict" in
             🟢) echo "Latest verdict on $head is 🟢." ;;
             🟠) echo "::error::Latest verdict on $head is 🟠: open findings."; exit 1 ;;
@@ -142,19 +146,34 @@ jobs:
           fresh_after=$(printf '%s\n%s\n%s\n' "$pushed" "$changed" "$this_push" | sort | tail -n 1)
           # With no time to compare against, no label can be shown fresh.
           [ -n "$fresh_after" ] || fresh_after="9999"
-          last=$(gh api "repos/$REPO/issues/$PR/events?per_page=100" --paginate \
-            --jq ".[] | select(.event == \"labeled\" and .label.name == \"$LABEL\")
-                  | \"\(.created_at) \(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // \"-\")\"" \
-            | sort | tail -n 1)
-          at="" type="" login="" app=""
-          if [ -n "$last" ]; then read -r at type login app <<<"$last"; fi
+          last_label() {
+            gh api "repos/$REPO/issues/$PR/events?per_page=100" --paginate \
+              --jq ".[] | select(.event == \"labeled\" and .label.name == \"$LABEL\")
+                    | \"\(.created_at) \(.id) \(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // \"-\")\"" \
+              | sort -k1,1 -k2,2n | tail -n 1
+          }
+          last=$(last_label)
+          at="" id="" type="" login="" app=""
+          if [ -n "$last" ]; then read -r at id type login app <<<"$last"; fi
           has_label=$(gh api "repos/$REPO/issues/$PR/labels?per_page=100" \
             --jq "any(.[]; .name == \"$LABEL\")")
           if [ "$has_label" = "true" ] && [[ ! "$at" > "$fresh_after" ]]; then
-            # A parallel run may have taken it off already; either way it no longer counts.
-            gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null 2>&1 || true
-            echo "'$LABEL' predates the head or the base ($fresh_after): taken off."
-            has_label=false
+            # Read again just before taking it off, so a label Stas added while this run was
+            # working is judged here instead. That narrows the race but can't close it: a
+            # label added in the last moment may still go, and Stas adds it once more. A
+            # parallel run may have taken it off already.
+            again=$(last_label)
+            if [ "$again" != "$last" ]; then
+              read -r at id type login app <<<"$again"
+              echo "'$LABEL' was added again at $at while this run worked; judging that one."
+              has_label=$(gh api "repos/$REPO/issues/$PR/labels?per_page=100" \
+                --jq "any(.[]; .name == \"$LABEL\")")
+            fi
+            if [[ ! "$at" > "$fresh_after" ]]; then
+              gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null 2>&1 || true
+              echo "'$LABEL' predates the head or the base ($fresh_after): taken off."
+              has_label=false
+            fi
           fi
 
           # Fetched on its own line, so a failed call fails the job instead of reading as no files.
@@ -166,7 +185,7 @@ jobs:
             design=$(printf '%s\n' "$design" | grep -v '^\.github/' || true)
           fi
           all_verdicts=$(verdicts)
-          orange=$(awk '$3 == "🟠" { n++ } END { print n + 0 }' <<<"$all_verdicts")
+          orange=$(awk '$4 == "🟠" { n++ } END { print n + 0 }' <<<"$all_verdicts")
 
           if [ -z "$design" ] && [ "$orange" -lt "$MAX_ORANGE" ]; then
             echo "No design path changed and $orange 🟠 verdicts: nothing for Stas to read."
