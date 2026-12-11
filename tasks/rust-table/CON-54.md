@@ -13,6 +13,6 @@ Done: the loop as one actor task per game that owns its state and takes messages
 
 ## Status
 
-todo. Written 2026-12-06 from `docs/design/rust-table-design.md` §7.1 (B8), decision 0118. Price: about 12,600 lines, 6 PRs, 13 to 18 thread-days, 6.5 h review.
+todo. Design proposed in `docs/design/rust-table-design.md` §7.4 (2026-12-11): each game on its own thread, single-threaded inside; the harness in three layers; 5 PRs after CON-53's last two. No code before Stas's OK on it. Written 2026-12-06 from `docs/design/rust-table-design.md` §7.1 (B8), decision 0118. Price: about 12,600 lines, 6 PRs, 13 to 18 thread-days, 6.5 h review.
 
 2026-12-07 (CON-46): a recording answers a call by its body (sha256 of the body with object keys sorted), so a recording made before an edit of a prompt, a scene or a tool's description stops at the first call that edit changes. The harness records the fixtures it replays on the code it compares (one scene is about 3 min of model time and 18 MB raw; with the request bodies dropped for their keys and the `instructions` and `tools` the answers echo dropped, about 170 KB gzipped) and says how an edit refreshes them, or matches calls in a way that survives such an edit. CON-46's full baseline (nat20-runs `runs/full-2026-12-06T23-39-11-351Z`) replays on today's code only.

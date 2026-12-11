@@ -226,6 +226,58 @@ SessionHandle::cancel()  ── CancellationToken of the latest turn
 1. The synthetic recording in CI (made-up prompts, never a scene): OK?
 2. Two PRs as above, with `DirectTransport` second: OK?
 
+### 7.4 CON-54: the loop, the agents and the parity harness
+
+Proposed, 2026-12-11, for Stas's OK before code (Stas 2026-12-11 00:02Z). The source: `game/src/table/loop.ts` (2,970 lines, 267 `await`s), `state.ts` and `transcript.ts` (CON-53's last two PRs, which wait on this page because they need its threading), `scripted.ts`, and `game/src/agents/` (`dm.ts`, `player.ts`, `describe.ts`, `suggest.ts`, `preview.ts`, `language.ts`). Nothing changes behaviour: same wakes, same order, same retries and stops, same run folder.
+
+**Shape: each game is one thread, and single-threaded inside, as Node is.**
+
+```
+axum server (main runtime)                          game thread (one OS thread per table)
+  registry: TableId → Table ─── GameHandle (mpsc) ──► current_thread runtime + LocalSet
+  SeatHandle, RelayHandle (CON-49 actors) ◄─ Send channels ─┐   TableLoop (the loop's async code)
+  /admin/tables, /table/{id}/seat|relay                     ├── Rc<TableState> (RefCell inside)
+                                                            ├── agent sessions (§7.3), spawn_local
+                                                            └── ToolSet: seat tools on the same Rc
+                                                      engine thread (CON-47's Engine), request + oneshot
+```
+
+- **From outside, a game is an actor**, as decided on 2026-12-06 (§5.3): the registry holds a `GameHandle`, an `mpsc::Sender<GameMessage>` (`Stop`, `Status`), a `CancellationToken` and the thread's done signal. Seat and relay traffic keep going through CON-49's `SeatHandle` and `RelayHandle`; the game holds clones of both. Nothing outside the thread touches a game's state.
+- **Inside, one thread runs the loop, its agent sessions and their tools**, on a `current_thread` runtime with a `LocalSet`, and `TableState` lives in an `Rc` with its mutable parts in a `RefCell`. That is Node's model: code between two `await`s runs whole, and other work interleaves only at an `await`. So `loop.ts` ports line for line, `Promise.all` becomes `join_all`, `Promise.race` becomes `select!`, and a tool a session calls mid-turn changes the state the way it does in TS.
+- **No borrow crosses an `await`.** clippy's `await_holding_refcell_ref` (default on; CI runs clippy with `-D warnings`) refuses any such borrow, so a double borrow is a compile error, not a runtime panic. Async state methods (`narrate`, `speak`, `flush`, `commit`) borrow, do their synchronous part, drop the borrow and then await, as their TS twins already do between awaits.
+- **§7.3 changes in one point:** a session task runs on the game's `LocalSet` (`spawn_local`), so `ToolSet` and the session's futures are not `Send`. Transports stay `Send`: the relay hub and `reqwest` are reached over channels and work from any runtime.
+- **Time is real time**, as in TS: the 8 s bark cut, the 5 s reaction grace and the turn clock are `tokio::time`. A paused test clock was rejected: it jumps ahead whenever the game thread waits on the engine thread, so barks would be cut that TS never cuts. Replayed answers come at once, so no timer fires in a parity run, on either table. Wall-time fields (`wall_ms`, `line_ms`) and the transcript's `at` are left out of every comparison.
+- **Ends.** `nat20 stop` and a server shutdown cancel the token: the loop stops as an operator stop at its next step and writes the run folder as TS does. A panic on the game thread is caught at the thread's top (`catch_unwind`), the table shows as failed, and the run folder still gets what was written so far (every file is appended line by line, as today).
+
+**Why not the other two shapes.** (1) One task that owns the state and serves tool calls from a channel at each `await`: no `RefCell`, but each of the 267 `await`s has to become a `select!` that also serves tools, which is a rewrite of the loop rather than a port, and the order in which tools run would differ from TS. (2) `Arc<Mutex<TableState>>` on the multi-thread runtime: a lock held across an `await` serialises what TS interleaves, and a tool called during a turn the loop awaits under the lock deadlocks. Both are reasons the TS order could not be kept, which is the oracle (§7.2).
+
+**`nat20 new <adventure>` (Rule 1).** `TableSource` in `nat20-seat-contract` gains `Adventure { adventure, language?, seat? }` (seat `phone` default, or `ai`) and `TableKind` gains `Adventure`: an additive change, with a fixture in `contract/seat/`, a CHANGELOG line and regenerated Swift. The server reads the pack (CON-52), opens the game thread and returns the table and its link as for a replay; the CLI prints the QR code as today.
+
+**The parity harness.** One xtask command, `cargo run -p xtask -- table <setup.json> <run-dir>`, plays a game on the Rust table and writes the run folder. One TS test, `game/test/loop-parity.test.ts`, plays the same setups on the TS table in process and compares the two folders by §7.2: `inputs.jsonl` (what each seat was given) and the seat events as values (null equals missing), `transcript.jsonl` without `at`, `session-log.jsonl` exactly (same engine, same seed), `usage.jsonl` without timings. A setup names the pack, the seed, the seat and the agents; its first line is the case it stands for. Three layers:
+1. **Scripted, in CI.** The 5 committed fixtures (`m3_trail`, `m5_yard`, `m7_adventure`, `m7_adventure_ai`, `m7_narration`) must come out of the Rust table as they are, plus the setups of `loop.test.ts` and `campaign-loop.test.ts` that write no fixture (talk rounds, hands, barks, cards, the road, campaign days, level-up), compared table against table. The scripted DM and player policies (`scripted.ts`, `game/test/scripts.ts`) are ported once, in `nat20_table::scripted`, and chosen by name in the setup.
+2. **Model agents, in CI, with no model and nothing committed.** The TS table plays one short setup with its real model agents over a stand-in model: a fake transport that answers each call with tool calls from a fixed policy in the test. It records the run (`--record-calls`) into a temporary folder; the Rust table replays that recording (§7.3's `ReplayTransport`). Every body Rust posts must find its recorded match by key, and the two run folders must match as in layer 1. The recording is made fresh on each CI run on the code it compares, so a prompt edit never breaks it, and it holds no scene text of ours beyond what the pack gives the agents (Stas, 2026-12-07: no scene fixture committed).
+3. **A real recording, on demand.** `xtask table --replay <responses.jsonl.gz>` replays a recorded all-AI run. CON-46's baseline matches only the code of 2026-12-06, because prompts have changed since and a call is found by its body; question 3 below.
+
+The 7 seat tapes are part of exit row 1 through `nat20 new --replay`, which plays them on both tables already (CON-49, `seat_fixtures.rs`); a tape holds no model answers, so it cannot drive a loop.
+
+**Races.** Three places run AI players at once: scene summaries and talk-round hands (`Promise.all`), and barks (cut on a timer). TS makes the first two deterministic on purpose (`collect` then `commit` in seat order); barks are cut only by the 8 s timer, which a replay never reaches. If a run still shows an order race, the harness names it in its report and compares that stretch per speaker; it never drops a line silently.
+
+**PRs, in order.**
+1. CON-53 PR 7: `state` and `transcript` on the game thread model above (about 1,100 lines).
+2. CON-53 PR 8: the seat `tools` as a `ToolSet` (about 2,000 lines), after CON-50 PR 1.
+3. CON-54 PR 1: the game thread and `GameHandle`, the scripted seat and policies, the loop's scenes, exploration and fight turns; the harness with `m3_trail` and `m5_yard` (about 2,500 lines).
+4. CON-54 PR 2: talk rounds, the floor, hands, barks, reactions, surrender; `m7_*` fixtures (about 2,000 lines).
+5. CON-54 PR 3: cards, the road, campaign days, rests, level-up; the setups that write no fixture (about 1,800 lines).
+6. CON-54 PR 4: the model agents (`dm`, `player`, `describe`, `suggest`, `preview`, `language`) over CON-50's session; layer 2 (about 2,000 lines).
+7. CON-54 PR 5: `nat20 new <adventure>` under Rule 1, and layer 3 on a fresh recording, its result in the PR (about 600 lines).
+
+**What I'd revisit.** If one game ever needs more than one core (it does not: the model is the wait, the engine has its own thread), the game moves to the multi-thread runtime and the state behind a lock, after the cutover, with the harness as its check.
+
+**Questions for Stas.**
+1. Each game on its own thread, single-threaded inside like Node (an actor from outside, `Rc` and `RefCell` inside, borrows across `await` refused by clippy): OK?
+2. The stand-in model recording made on each CI run and never committed (layer 2): OK?
+3. For row 1's "CON-46's recordings": one fresh all-AI Mill recorded on TS main when CON-54 PR 5 is ready (one run on the plan, a guessed 15 to 25% of a five-hour window) and replayed on Rust from the same commit, or leave the real recording to the exit run of CON-55?
+
 ## 8. Price (Yan, cloud fallback, calibrated on 565 merged PRs)
 
 | | A | B |
