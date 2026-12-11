@@ -85,6 +85,19 @@ const TURNS: TracedTurn[] = [
     tools: [],
   },
   { role: undefined, seat: "bren", purpose: "turn", message: "", final: "", started: t0 + 80_000, ended: t0 + 80_000, usage: usage({ agent: "bren", outcome: "limit" }), calls: [], tools: [] },
+  // Times as the table takes them (performance.timeOrigin + performance.now()): with a fraction.
+  {
+    role: "player",
+    seat: "ilsa",
+    purpose: "turn",
+    message: "дальше",
+    final: "Иду.",
+    started: t0 + 90_000.75,
+    ended: t0 + 91_999.999,
+    usage: usage({ agent: "ilsa" }),
+    calls: [{ model: "gpt-6.1-terra", started: t0 + 90_000.25, ended: t0 + 90_500.9, firstToken: t0 + 90_100.6, input: 10, cacheRead: 0, cacheWrite: 0, output: 2, usd: 0, content: [] }],
+    tools: [{ name: "say", call: 0, started: t0 + 90_500.95, ended: t0 + 90_600.05, input: {}, output: "said", refused: false }],
+  },
 ];
 
 interface Post {
@@ -168,12 +181,12 @@ test("the Rust table sends a turn's trace as the TS table does", async () => {
       const link = promptLink(turn.role);
       return link ? [link.name, link.version] : null;
     });
-    assert.deepEqual(links, [["player", 3], null, null, null]);
+    assert.deepEqual(links, [["player", 3], null, null, null, ["player", 3]]);
     await rustSend({ ...keys, LANGFUSE_BASE_URL: rust.url }, { run, turns: TURNS.map((turn, i) => ({ turn, link: links[i] })) });
     assert.equal(rust.posts.length, TURNS.length, "one POST a turn");
     assert.deepEqual(headersOf(rust.posts), headersOf(ts.posts));
     const [want, got] = [flatten(ts.posts), flatten(rust.posts)];
-    assert.equal(want.spans.length, 5 + 3 + 1 + 1, "a generation per call, a tool per tool call, an agent per turn");
+    assert.equal(want.spans.length, 5 + 3 + 1 + 1 + 3, "a generation per call, a tool per tool call, an agent per turn");
     assert.deepEqual(got.wrappers, want.wrappers);
     want.spans.forEach((span, i) => assert.deepEqual(got.spans[i], span, `span ${i}`));
     assert.equal(got.spans.length, want.spans.length);
