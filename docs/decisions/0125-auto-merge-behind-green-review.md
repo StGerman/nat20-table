@@ -47,3 +47,7 @@ B. It is the only option where a design PR cannot merge without Stas and a code 
 ## Revisit when
 
 A bad merge reaches the default branch through a 🟢, a second person joins who can approve PRs, or Claude Approvals becomes available on Stas's plan.
+
+## Amendment (2026-12-11, table:Merge gate orders verdicts by id)
+
+The gate no longer takes a stale `stas-ok` off: a run's view can be older than a label Stas has just added, so deleting could drop his fresh one. A stale label simply no longer counts, and he adds it again. Verdicts are ordered by review id, not by the time posted, so two reviews in the same second keep their order. Nothing else in this record changes.
