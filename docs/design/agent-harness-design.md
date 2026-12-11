@@ -1,6 +1,6 @@
 # Agent harness after the cutover: rig, not our own loop
 
-- **Status:** Proposed (decision [0123](../decisions/0123-agent-turns-on-rig.md))
+- **Status:** Proposed; Stas picked rig on a card (2026-12-11 14:41Z), accepted on merge (decision [0123](../decisions/0123-agent-turns-on-rig.md))
 - **Date:** 2026-12-11
 - **Asked by:** Stas, in the thread "Mark code to delete after CON-56" (2026-12-11 14:31Z): compare rig-core and AutoAgents and finalise the design. Earlier the same day he moved the table's deterministic agent rules and the optional model features out of table code, "into the agent, or a standalone agent harness".
 - **Scope:** how the Rust table runs model agents once the TypeScript table is gone (after CON-55, finished by CON-56). No code and no task rows until Stas accepts it.

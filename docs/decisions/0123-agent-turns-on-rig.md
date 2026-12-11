@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-11
-- **Decided by:** Stas asked for the comparison of rig-core and AutoAgents and a final design (thread "Mark code to delete after CON-56", 2026-12-11 14:31Z). Claude recommends A. Accepted on merge.
+- **Decided by:** Stas, card in the thread "Mark code to delete after CON-56" (2026-12-11 14:41Z): A, rig. He had asked for the comparison of rig-core and AutoAgents and a final design (14:31Z). Accepted on merge.
 
 ## Context
 
