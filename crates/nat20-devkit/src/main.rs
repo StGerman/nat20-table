@@ -21,7 +21,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use nat20_devkit::check::{read_answers, write_batches};
-use nat20_devkit::play::PlayOptions;
+use nat20_devkit::play::{PlayOptions, STAY_OPEN, UploadTo};
 use nat20_devkit::runs::{RUNS_REPO_ENV, Uploaded, default_clone};
 use nat20_devkit::{Outcome, audit, digest, pack_of};
 use nat20_seat_contract::TableSeat;
@@ -132,16 +132,23 @@ fn main() -> ExitCode {
             no_upload,
         } => {
             let upload = if no_upload {
-                None
+                UploadTo::Declined
             } else {
-                upload.or_else(|| std::env::var(RUNS_REPO_ENV).ok().filter(|r| !r.is_empty()))
+                upload
+                    .or_else(|| std::env::var(RUNS_REPO_ENV).ok().filter(|r| !r.is_empty()))
+                    .map_or(UploadTo::NotSet, UploadTo::Repo)
             };
             let options = PlayOptions {
                 adventure,
                 seat,
                 local,
+                runs: repo.join("runs"),
                 repo: repo.clone(),
+                token_file: std::env::var_os("NAT20_CHATGPT_TOKEN_FILE")
+                    .filter(|f| !f.is_empty())
+                    .map(PathBuf::from),
                 upload,
+                stay_open: STAY_OPEN,
             };
             return play(options);
         }
