@@ -9,6 +9,8 @@
 //! POSTs). Two things differ and Langfuse reads neither: one POST carries one turn's spans (the
 //! TS processor batches by count and time), and the body is not gzipped.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -154,14 +156,22 @@ fn iso(ms: i64) -> String {
     format!("\"{year:04}-{month:02}-{day:02}T{h:02}:{m:02}:{s:02}.{milli:03}Z\"")
 }
 
-/// Hex of `n` random bytes: a trace id (16) or a span id (8).
+/// Hex of `n` random bytes: a trace id (16) or a span id (8). Should the system's randomness
+/// fail, std's per-call hasher keys, the clock and a counter still give each id its own bytes.
 fn random_id(n: usize) -> String {
     let mut bytes = vec![0u8; n];
     if getrandom::fill(&mut bytes).is_err() {
-        bytes
-            .iter_mut()
-            .enumerate()
-            .for_each(|(i, b)| *b = i as u8 + 1);
+        use std::hash::{BuildHasher, Hasher};
+        static COUNT: AtomicU64 = AtomicU64::new(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        for chunk in bytes.chunks_mut(8) {
+            let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+            hasher.write_u128(nanos);
+            hasher.write_u64(COUNT.fetch_add(1, Ordering::Relaxed));
+            chunk.copy_from_slice(&hasher.finish().to_le_bytes()[..chunk.len()]);
+        }
     }
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -384,12 +394,15 @@ enum Job {
 #[derive(Clone)]
 pub struct Tracer {
     jobs: mpsc::UnboundedSender<Job>,
+    failed: Arc<AtomicUsize>,
 }
 
 impl Tracer {
     /// A tracer posting to Langfuse with `keys`. Call it inside a tokio runtime.
     pub fn langfuse(run: TraceRun, keys: LangfuseKeys, client: reqwest::Client) -> Self {
         let (jobs, mut inbox) = mpsc::unbounded_channel::<Job>();
+        let failed = Arc::new(AtomicUsize::new(0));
+        let failures = failed.clone();
         tokio::spawn(async move {
             while let Some(job) = inbox.recv().await {
                 match job {
@@ -399,6 +412,7 @@ impl Tracer {
                             .map(|(name, version)| (name.as_str(), *version));
                         let spans = turn_spans(&run, &turn, link, &mut random_id);
                         if let Err(e) = post(&client, &keys, &export_body(spans)).await {
+                            failures.fetch_add(1, Ordering::Relaxed);
                             eprintln!("tracing: a turn was not traced ({e})");
                         }
                     }
@@ -408,7 +422,12 @@ impl Tracer {
                 }
             }
         });
-        Self { jobs }
+        Self { jobs, failed }
+    }
+
+    /// How many turns Langfuse did not take so far.
+    pub fn failed(&self) -> usize {
+        self.failed.load(Ordering::Relaxed)
     }
 
     /// Hands a turn over with its role's prompt link; returns at once.
@@ -417,17 +436,20 @@ impl Tracer {
     }
 
     /// Waits until every turn handed over before it is sent, at most `timeout`; never fails.
-    pub async fn flush(&self, timeout: Duration) {
+    /// Whether it was all sent in time.
+    pub async fn flush(&self, timeout: Duration) -> bool {
         let (done, sent) = oneshot::channel();
         if self.jobs.send(Job::Flush(done)).is_err() {
-            return;
+            return false;
         }
-        if tokio::time::timeout(timeout, sent).await.is_err() {
+        let in_time = matches!(tokio::time::timeout(timeout, sent).await, Ok(Ok(())));
+        if !in_time {
             eprintln!(
                 "tracing: Langfuse did not answer in {} s; some traces may be missing",
                 timeout.as_secs()
             );
         }
+        in_time
     }
 }
 

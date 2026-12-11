@@ -85,16 +85,10 @@ pub struct UsageRecord {
     pub api_calls: u64,
     /// Time from sending the message to the turn's result.
     pub wall_ms: u64,
-    /// A settling tool ended the turn before its result (decision 0053).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub settled_early: Option<bool>,
-    /// For a settled-early turn: how long the table waited.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub waited_ms: Option<u64>,
     /// Time to the first token of the first API call, when known.
     pub ttft_ms: Option<u64>,
-    /// API list price of the tokens, in US dollars (reference only, decision 0036); a whole
-    /// number is written as JS writes it (`0`, not `0.0`).
+    /// API list price of the tokens, in US dollars (reference only, decision 0036); written as
+    /// JS writes it (`0`, not `0.0`; `0.000001`, not `1e-6`).
     #[serde(serialize_with = "js_number")]
     pub api_equivalent_usd: f64,
     /// The tools the agent called during the turn, in order.
@@ -105,17 +99,25 @@ pub struct UsageRecord {
     /// Time inside our tool handlers in the turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_ms: Option<u64>,
+    /// A settling tool ended the turn before its result (decision 0053).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled_early: Option<bool>,
+    /// For a settled-early turn: how long the table waited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waited_ms: Option<u64>,
     /// When it was written.
     pub at: String,
 }
 
 fn js_number<S: serde::Serializer>(value: &f64, s: S) -> Result<S::Ok, S::Error> {
-    // Below 2^53 a whole f64 is exactly that integer.
-    if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
-        s.serialize_i64(*value as i64)
-    } else {
-        s.serialize_f64(*value)
+    if !value.is_finite() {
+        // `JSON.stringify(NaN)`.
+        return s.serialize_unit();
     }
+    let text = crate::pack::places::js_float(*value);
+    serde_json::value::RawValue::from_string(text)
+        .map_err(serde::ser::Error::custom)?
+        .serialize(s)
 }
 
 /// API list prices per million tokens (M6 spec §7): input, output, cache read. Cache writes cost
@@ -181,13 +183,15 @@ impl UsageLog {
     }
 
     /// Adds one record, and its line to the file.
+    /// The record is kept even when its line can't be written, as in TS.
     pub fn add(&mut self, record: UsageRecord) -> Result<(), String> {
-        if let Some(file) = &self.file {
-            let line = serde_json::to_string(&record).map_err(|e| e.to_string())?;
-            append(file, &format!("{line}\n"))?;
-        }
         self.records.push(record);
-        Ok(())
+        let Some(file) = &self.file else {
+            return Ok(());
+        };
+        let line = serde_json::to_string(&self.records[self.records.len() - 1])
+            .map_err(|e| e.to_string())?;
+        append(file, &format!("{line}\n"))
     }
 }
 
@@ -213,6 +217,13 @@ mod tests {
         assert_eq!(api_equivalent_usd("gpt-6.1-terra", 1_000, 0, 0, 100), 0.0);
         assert_eq!(api_equivalent_usd("someone-else", 1_000, 0, 0, 100), 0.0);
         assert!(priced("gpt-6.2-sol") && !priced("gpt-4"));
+    }
+
+    #[test]
+    fn a_price_and_a_settled_turn_are_written_as_ts_writes_them() {
+        let line = r#"{"agent":"dm","model":"m","effort":"low","purpose":"turn","session_turn":2,"outcome":"ok","input_tokens":1,"cache_read_tokens":0,"cache_write_tokens":0,"output_tokens":2,"api_calls":1,"wall_ms":5,"ttft_ms":3,"api_equivalent_usd":0.000001,"tools":["narrate"],"tool_ms":1,"settled_early":true,"waited_ms":4,"at":""}"#;
+        let record: UsageRecord = serde_json::from_str(line).unwrap();
+        assert_eq!(serde_json::to_string(&record).unwrap(), line);
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //! `.env`, then waits for them to go. `game/test/tracing-parity.test.ts` points the keys at its own
 //! server and holds what arrives against what the TS tracer sends for the same turns. The input
 //! is `{"run": {"sessionId", "tags"}, "turns": [{"turn": <TracedTurn>, "link": [name, version] |
-//! null}]}`.
+//! null}]}`. It fails when a turn was not taken or the flush ran out of time.
 
 use std::io::Read;
 use std::time::Duration;
@@ -45,7 +45,16 @@ pub fn run(args: &[&str]) {
         for Turn { turn, link } in input.turns {
             tracer.turn(turn, link);
         }
-        tracer.flush(Duration::from_secs(10)).await;
+        let in_time = tracer.flush(Duration::from_secs(10)).await;
+        if !in_time || tracer.failed() > 0 {
+            fail(
+                &format!(
+                    "trace send: {} turns not taken, in time: {in_time}",
+                    tracer.failed()
+                ),
+                1,
+            );
+        }
     });
 }
 
