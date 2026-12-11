@@ -33,18 +33,19 @@ pub struct DeedKinds {
     pub markers: BTreeSet<String>,
 }
 
-/// The `.json` files of `dir`, by name; none when it is no folder.
-pub(crate) fn json_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map(|entries| {
-            entries
-                .filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|p| p.extension().is_some_and(|x| x == "json"))
-                .collect()
-        })
-        .unwrap_or_default();
+/// The `.json` files of `dir`, by name; none when there is nothing there. A path there that is
+/// no readable folder is an error, as Node's `readdirSync` throws.
+pub(crate) fn json_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    if !dir.exists() {
+        return Ok(vec![]);
+    }
+    let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut files: Vec<PathBuf> = entries
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
     files.sort();
-    files
+    Ok(files)
 }
 
 fn list(value: Option<&Value>) -> &[Value] {
@@ -132,7 +133,7 @@ pub fn pack_map(pack: &Path) -> Result<Option<String>, String> {
 /// The sources of one deck folder.
 fn deck_sources(dir: &Path) -> Result<Vec<DeedSource>, String> {
     let mut out = Vec::new();
-    for file in json_files(&dir.join("deck")) {
+    for file in json_files(&dir.join("deck"))? {
         let deck: Value = read_json(&file)?;
         let cards = deck["cards"]
             .as_array()
@@ -170,7 +171,7 @@ fn remembered(consequences: Option<&Value>) -> BTreeSet<String> {
 /// The sources of a pack's scenes: its checks and its fights.
 fn scene_sources(pack: &Path) -> Result<Vec<DeedSource>, String> {
     let mut out = Vec::new();
-    for file in json_files(&pack.join("scenes")) {
+    for file in json_files(&pack.join("scenes"))? {
         let scene = file
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())

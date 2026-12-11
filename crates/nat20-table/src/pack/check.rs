@@ -244,7 +244,7 @@ fn static_checks(
     if campaign && adventure.world.is_none() {
         problem("campaign.json has no world block".into());
     }
-    if !campaign && (adventure.world.is_some() || adventure.day_limit.is_some()) {
+    if !campaign && (adventure.world.is_some() || adventure.day_limit.is_some_and(|d| d != 0)) {
         problem("world and day_limit belong in campaign.json, not adventure.json".into());
     }
     // A pack with no campaign joins a world at its site (ENG-44): the place is on the map, and its
@@ -683,7 +683,12 @@ impl Table {
         if let (Value::Object(r), Value::Object(c)) = (&mut request, command) {
             r.extend(c);
         }
-        let request: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
+        // A command the wire types refuse is refused like any other, as the engine refuses the
+        // TS check's raw line, so the check goes on.
+        let request: Request = match serde_json::from_value(request) {
+            Ok(request) => request,
+            Err(e) => return Ok(json!({"ok": false, "error": {"message": e.to_string()}})),
+        };
         let response: Response = self.engine.call(request).map_err(|e| e.to_string())?;
         serde_json::to_value(response).map_err(|e| e.to_string())
     }
@@ -720,11 +725,12 @@ fn engine_checks(
 ) {
     let warnings = Arc::new(Mutex::new(Vec::new()));
     let into = Arc::clone(&warnings);
-    let sink = Box::new(move |line: &str| {
-        if let Some(warning) = line.strip_prefix("deck: ")
-            && let Ok(mut kept) = into.lock()
-        {
-            kept.push(warning.to_string());
+    // Line by line, as the TS check splits the engine's stderr.
+    let sink = Box::new(move |message: &str| {
+        for warning in message.split('\n').filter_map(|l| l.strip_prefix("deck: ")) {
+            if let Ok(mut kept) = into.lock() {
+                kept.push(warning.to_string());
+            }
         }
     });
     let data = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
@@ -870,7 +876,12 @@ fn run_engine(
                     if placed["ok"] != true && placed["error"]["reason"] == "no_room" {
                         continue;
                     }
-                    refused = (placed["ok"] != true).then(|| refusal(&placed));
+                    // TS `placed.error?.message`: a refusal with no message is none.
+                    refused = if placed["ok"] == true {
+                        None
+                    } else {
+                        placed["error"]["message"].as_str().map(String::from)
+                    };
                     break;
                 }
                 if let Some(refused) = refused {

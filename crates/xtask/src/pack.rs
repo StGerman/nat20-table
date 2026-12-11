@@ -305,24 +305,47 @@ fn write_places(pack: &Path, root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs `pack <command> [pack ...]`.
+/// A path's parts with `.` and `..` worked out on its text.
+fn parts(p: &Path) -> Vec<std::path::Component<'_>> {
+    use std::path::Component;
+    let mut out: Vec<Component> = Vec::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// `to` relative to `from`, both worked out on their text, as Node's
+/// `path.relative(cwd, path.resolve(pack))` does; `.` for the same folder.
+fn relative(from: &Path, to: &Path) -> String {
+    let (from, to) = (parts(from), parts(to));
+    let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    let mut out = PathBuf::new();
+    for _ in common..from.len() {
+        out.push("..");
+    }
+    for c in &to[common..] {
+        out.push(c);
+    }
+    match out.display().to_string() {
+        s if s.is_empty() => ".".into(),
+        s => s,
+    }
+}
+
 /// Prints each report as `npm run pack:check` does; true when any pack has a problem. Warnings
 /// never fail the check (MAP-11: fights are a recommendation).
 fn print_reports(reports: &[check::PackReport]) -> bool {
-    let cwd = std::env::current_dir()
-        .and_then(std::fs::canonicalize)
-        .unwrap_or_default();
+    let cwd = std::env::current_dir().unwrap_or_default();
     let mut failed = false;
     for report in reports {
-        let path =
-            std::fs::canonicalize(&report.pack).unwrap_or_else(|_| PathBuf::from(&report.pack));
-        let name = path.strip_prefix(&cwd).map_or_else(
-            |_| report.pack.clone(),
-            |p| match p.display().to_string() {
-                s if s.is_empty() => ".".into(),
-                s => s,
-            },
-        );
+        let name = relative(&cwd, &std::path::absolute(&report.pack).unwrap_or_default());
         let warnings: Vec<String> = report
             .warnings
             .iter()
@@ -353,6 +376,7 @@ fn print_reports(reports: &[check::PackReport]) -> bool {
     failed
 }
 
+/// Runs `pack <command> [pack ...]`.
 pub fn run(root: &Path, args: &[&str]) {
     match args {
         ["dump", packs @ ..] => {

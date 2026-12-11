@@ -65,13 +65,13 @@ fn deeds_read(dir: &Path) -> Result<BTreeSet<String>, String> {
         Some(map) => packs_on(dir, map)?,
         None => vec![dir.to_path_buf()],
     };
-    let mut files: Vec<_> = packs
-        .iter()
-        .flat_map(|p| json_files(&p.join("deck")))
-        .collect();
+    let mut files = Vec::new();
+    for p in &packs {
+        files.extend(json_files(&p.join("deck"))?);
+    }
     if let Some(world) = map.map(|m| world_dir(dir, &m)) {
-        files.extend(json_files(&world.join("deck")));
-        files.extend(json_files(&world.join("places")));
+        files.extend(json_files(&world.join("deck"))?);
+        files.extend(json_files(&world.join("places"))?);
         files.push(world.join("npcs.json"));
     }
     let mut read = BTreeSet::new();
@@ -108,7 +108,7 @@ fn flags_and_checks(
             }
         });
     };
-    for file in json_files(&dir.join("scenes")) {
+    for file in json_files(&dir.join("scenes"))? {
         let scene: Value = read_json(&file)?;
         from(&scene, &mut ids);
         for check in scene["checks"].as_array().into_iter().flatten() {
@@ -131,20 +131,22 @@ fn flags_and_checks(
     Ok(ids)
 }
 
-/// The anchor ids of a place record; none when the record does not read (the place rules say so).
-fn place_anchors(world: Option<&Path>, place: &str) -> Vec<String> {
-    let Some(file) = world.map(|w| w.join("places").join(format!("{place}.json"))) else {
-        return vec![];
+/// The anchor ids of a place record; none when there is no record (the place rules say so), an
+/// error when it is there and does not read.
+fn place_anchors(world: Option<&Path>, place: &str) -> Result<Vec<String>, String> {
+    let Some(file) = world
+        .map(|w| w.join("places").join(format!("{place}.json")))
+        .filter(|f| f.exists())
+    else {
+        return Ok(vec![]);
     };
-    let Ok(record) = read_json::<Value>(&file) else {
-        return vec![];
-    };
-    record["anchors"]
+    let record: Value = read_json(&file)?;
+    Ok(record["anchors"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|a| a["id"].as_str().map(String::from))
-        .collect()
+        .collect())
 }
 
 /// What is wrong with the pack's text scenes, beyond their headers' shape.
@@ -176,7 +178,7 @@ pub fn text_scene_problems(
     shared.extend(written.outcomes);
     shared.extend(written.markers);
     for scene in text_scenes.values() {
-        let anchors = place_anchors(world, &scene.header.place);
+        let anchors = place_anchors(world, &scene.header.place)?;
         for id in backticked(&scene.prose) {
             if !shared.contains(&id) && !anchors.contains(&id) {
                 problems.push(format!(
