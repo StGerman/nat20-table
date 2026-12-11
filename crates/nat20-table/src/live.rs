@@ -26,10 +26,13 @@ use crate::pack::read::{PackText, read_pack};
 use crate::pack::text_scene;
 use crate::prompts::Prompts;
 use crate::responses::{SessionHandle, SharedTransport};
+use crate::run_record::{
+    self, CampaignRecord, EngineLogFile, RUN_FORMAT, RunRecord, SceneRecord, Seats,
+};
 use crate::seat::SeatHandle;
 use crate::seat_lines::{PeopleBook, SeatNames};
 use crate::state::{GameState, StopKind, TableOptions, write_out};
-use crate::table_loop::{CampaignLoop, LoopOptions, RunReport, TableLoop};
+use crate::table_loop::{CampaignLoop, LoopOptions, RunReport, SceneTime, TableLoop};
 use crate::tools::TextSceneTerms;
 
 /// The model and effort each seat plays on (TS `settings.ts` defaults).
@@ -259,7 +262,20 @@ pub async fn play(
         .map(serde_json::to_value)
         .transpose()
         .map_err(|e| e.to_string())?;
-    let engine = Arc::new(GameEngine::start_at_site("table", &cast.dir, options.seed, site).await?);
+    let started_at = crate::transcript::now_iso();
+    let engine_log = EngineLogFile::create(run_dir)?;
+    let engine = Arc::new(
+        GameEngine::start_at_site(
+            "table",
+            &cast.dir,
+            options.seed,
+            site,
+            Some(engine_log.log()),
+        )
+        .await?,
+    );
+    let mut record = run_record(&cast, &options, run_dir, engine.seed, started_at);
+    record.write(run_dir)?;
     let ai: Vec<Handle> = cast.ai.iter().map(|(h, _, _)| h.clone()).collect();
     let mut table = TableOptions::new(engine.clone(), cast.human.clone(), ai.clone());
     table.seated = seat.is_some();
@@ -415,14 +431,99 @@ pub async fn play(
         .map_err(|_| "the writer did not end after the run".to_string())
         .and_then(|joined| joined.map_err(|e| e.to_string()))
         .and_then(|written| written);
+    record.ended_at = Some(crate::transcript::now_iso());
+    match &report {
+        Ok(report) => {
+            record.ended = Some(report.ended.clone());
+            record.stop = report.stop;
+            record.scenes = scene_records(adventure, &report.scene_times);
+        }
+        Err(e) => {
+            record.ended = Some(format!("the run failed: {e}"));
+            record.stop = Some(StopKind::Crash);
+        }
+    }
+    record.write(run_dir)?;
     let report = report?;
     written?;
+    if let Some(failed) = engine_log.failed() {
+        return Err(failed);
+    }
     std::fs::write(
         run_dir.join("report.json"),
         serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?,
     )
     .map_err(|e| format!("could not write the report: {e}"))?;
     Ok(report)
+}
+
+/// The run's record as it starts: what ran, who sits where, the plan and the limits.
+fn run_record(
+    cast: &Cast,
+    options: &LiveOptions,
+    run_dir: &Path,
+    seed: u32,
+    started_at: String,
+) -> RunRecord {
+    let adventure: Vec<String> = cast
+        .pack
+        .adventure
+        .scenes
+        .iter()
+        .map(|s| s.id.clone())
+        .collect();
+    // The checkout the pack is in: `<repo>/scenarios/<adventure>`.
+    let repo = cast
+        .dir
+        .parent()
+        .and_then(Path::parent)
+        .unwrap_or(&cast.dir);
+    RunRecord {
+        run_format: RUN_FORMAT,
+        run_id: run_dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        command: "nat20 new".into(),
+        profile: None,
+        settings: json!({
+            "pack": {"value": cast.dir.display().to_string(), "from": "flag"},
+            "seed": {"value": seed, "from": if options.seed.is_some() { "flag" } else { "default" }},
+        }),
+        build: run_record::build(repo),
+        seed,
+        seats: Seats {
+            human: cast.human.as_ref().map(|h| h.0.clone()),
+            ai: cast.ai.iter().map(|(h, _, _)| h.0.clone()).collect(),
+        },
+        plan: adventure.clone(),
+        adventure,
+        time_limit_min: options.time_limit.as_secs() / 60,
+        scenes: Vec::new(),
+        started_at,
+        ended_at: None,
+        ended: None,
+        stop: None,
+        campaign: cast.campaign.as_ref().map(|c| CampaignRecord {
+            start_day: c.start_day,
+            day_limit: c.day_limit,
+        }),
+    }
+}
+
+/// Each scene played with the pack's time target.
+fn scene_records(adventure: &Adventure, times: &[SceneTime]) -> Vec<SceneRecord> {
+    times
+        .iter()
+        .map(|t| SceneRecord {
+            target_minutes: adventure
+                .scenes
+                .iter()
+                .find(|s| s.id == t.id)
+                .and_then(|s| s.target_minutes),
+            time: t.clone(),
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -522,9 +623,12 @@ mod tests {
             "inputs.jsonl",
             "session-log.jsonl",
             "report.json",
+            "run.json",
+            "engine-log.jsonl",
         ] {
             assert!(dir.join(file).is_file(), "{file}");
         }
+        checked(&dir, "the_silent_mill");
         let bodies = fake.bodies();
         assert!(
             bodies.iter().any(|b| b["instructions"]
@@ -534,6 +638,31 @@ mod tests {
         );
         assert!(bodies.iter().all(|b| b["model"] == MODEL));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What Dina and the audit read of a run folder: `run.json` names the seats and the end, the
+    /// roll audit finds no problem, and the engine log replays in the digest without diverging.
+    fn checked(dir: &Path, adventure: &str) {
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).expect(name);
+        let record: Value = serde_json::from_str(&read("run.json")).expect("run.json");
+        assert_eq!(record["run_format"], 1);
+        assert_eq!(record["command"], "nat20 new");
+        assert_eq!(record["seats"]["human"], Value::Null);
+        assert!(record["ended"].is_string() && record["ended_at"].is_string());
+        let transcript =
+            nat20_duel::game_audit::read_transcript(&read("transcript.jsonl")).expect("transcript");
+        let log = nat20_duel::game_audit::read_session_log(&read("session-log.jsonl"))
+            .expect("session log");
+        let audit = nat20_duel::game_audit::audit_game(&transcript, &log, true);
+        assert!(audit.problems.is_empty(), "{:?}", audit.problems);
+        let pack = repo().join("scenarios").join(adventure);
+        let party = nat20_duel::digest::pack_party(&pack, &nat20_api_server::paths::pregens_dir())
+            .expect("the party");
+        let digest =
+            nat20_duel::digest::digest_run(&pack, party, &read("engine-log.jsonl"), &transcript)
+                .expect("the digest");
+        assert_eq!(digest.diverged, None);
+        assert!(digest.requests_replayed > 1, "the engine log replays");
     }
 
     /// An all-AI Fair in Wend on the same quiet model: the run starts the campaign at its start
@@ -578,6 +707,7 @@ mod tests {
         .expect("the run ends")
         .expect("the run");
         assert_eq!(report.stop, Some(StopKind::Stalled), "{}", report.ended);
+        checked(&dir, "fair_in_wend");
         let transcript =
             std::fs::read_to_string(dir.join("transcript.jsonl")).expect("the transcript");
         assert!(
