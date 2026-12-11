@@ -23,10 +23,18 @@ pub struct AnchorUsed {
     /// The place anchor's id.
     pub anchor: String,
     /// The id this scene knows it by, when that differs.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub id: Option<String>,
     /// The scene's own name for it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub name: Option<String>,
 }
 
@@ -121,7 +129,12 @@ pub enum Cover {
 #[serde(deny_unknown_fields)]
 pub struct PlaceAnchor {
     /// A note for people editing the file.
-    #[serde(rename = "_comment", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "_comment",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub comment: Option<String>,
     /// Its id.
     pub id: String,
@@ -134,19 +147,39 @@ pub struct PlaceAnchor {
     /// Where it is, in the place's frame.
     pub position_ft: Feet,
     /// A prop's outline on the ground, (x, y) in feet.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub footprint_ft: Option<Vec<(f64, f64)>>,
     /// A prop: whether it blocks movement.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub solid: Option<bool>,
     /// A prop: the cover it gives.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub cover: Option<Cover>,
     /// A prop: how tall it stands.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub height_ft: Option<f64>,
     /// A door or an edge: the place on its far side.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub leads_to: Option<String>,
 }
 
@@ -181,7 +214,11 @@ pub struct Picture {
     /// When it holds.
     pub time: Time,
     /// A scene flag the party must hold for it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub when: Option<String>,
     /// The person ids it draws: all must stand in the scene.
     pub people: Vec<String>,
@@ -250,12 +287,22 @@ pub enum Ground {
 #[serde(deny_unknown_fields)]
 pub struct PlaceRecord {
     /// A note for people editing the file.
-    #[serde(rename = "_comment", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "_comment",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub comment: Option<String>,
     /// Its id, the file's name.
     pub id: String,
     /// The place on the world's map it lies in; none for a stretch of road.
-    #[serde(rename = "in", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "in",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub inside: Option<String>,
     /// Its name.
     pub name: String,

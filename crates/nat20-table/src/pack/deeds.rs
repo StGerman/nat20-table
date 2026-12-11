@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::campaign::world_dir;
+use super::check::lexical;
 use super::read::read_text_scenes;
 use super::read_json;
 
@@ -243,8 +244,7 @@ fn scene_sources(pack: &Path) -> Result<Vec<DeedSource>, String> {
 
 /// The packs beside `pack` (its sibling folders, `pack` among them) that play on `map`, by name.
 pub(crate) fn packs_on(pack: &Path, map: &str) -> Result<Vec<PathBuf>, String> {
-    let root = std::path::absolute(pack)
-        .map_err(|e| format!("{}: {e}", pack.display()))?
+    let root = lexical(&std::path::absolute(pack).map_err(|e| format!("{}: {e}", pack.display()))?)
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_default();
@@ -301,6 +301,17 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_pack_named_through_dot_dot_finds_its_real_siblings() {
+        let mill =
+            crate::pack::check::lexical(&crate::pack::repo().join("scenarios/the_silent_mill"));
+        let map = pack_map(&mill).unwrap().expect("the Mill plays on a map");
+        let plain = packs_on(&mill, &map).unwrap();
+        let roundabout = packs_on(&mill.join("scenes").join(".."), &map).unwrap();
+        assert!(plain.contains(&mill));
+        assert_eq!(roundabout, plain);
+    }
 
     #[test]
     fn a_check_splits_the_ways_and_a_choice_that_writes_nothing_counts() {
