@@ -2,19 +2,21 @@
 //! the Rust Responses session (CON-50, design rust-table-design §7.3) over a recording the TS table
 //! made of the same case, and prints what came of it as JSON. `game/test/responses-parity.test.ts`
 //! writes the case and the recording and holds the two tables' results side by side. Every body the
-//! Rust session posts must find its recorded match by key; the report says whether it did.
+//! Rust session posts must find its recorded match by key; the report says whether it did, and
+//! `bodies` holds the text of each body as posted, for the test to compare key order.
 
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use nat20_table::responses::{
-    FunctionTool, ReplayTransport, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture,
-    read_recording,
+    FunctionTool, ReplayTransport, ResponsesCall, SessionConfig, SessionHandle, ToolResult,
+    ToolSet, ToolsFuture, Transport, read_recording,
 };
 use nat20_table::usage::UsageLog;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -130,7 +132,11 @@ async fn play(case: Case, calls: Vec<nat20_table::responses::RecordedCall>) -> V
         answers: Mutex::new(answers),
         heard: Mutex::new(Vec::new()),
     });
-    let session = SessionHandle::open(config, replay.clone(), tools.clone());
+    let seen = Arc::new(Seen {
+        inner: replay.clone(),
+        bodies: Mutex::new(Vec::new()),
+    });
+    let session = SessionHandle::open(config, seen.clone(), tools.clone());
     let mut results = Vec::new();
     for turn in case.turns {
         let result = session.turn(&turn.message, &turn.purpose).await;
@@ -149,7 +155,30 @@ async fn play(case: Case, calls: Vec<nat20_table::responses::RecordedCall>) -> V
         "heard": *tools.heard.lock().expect("heard"),
         "report": replay.report(),
         "stops": *stops.lock().expect("stops"),
+        "bodies": *seen.bodies.lock().expect("bodies"),
     })
+}
+
+/// Keeps the text of every body the session posts, in order, so the test can compare key order
+/// apart from the replay key, which sorts (design §7.3).
+struct Seen {
+    inner: Arc<ReplayTransport>,
+    bodies: Mutex<Vec<String>>,
+}
+
+impl Transport for Seen {
+    fn post(&self, body: &Value, cancel: CancellationToken) -> ResponsesCall {
+        self.bodies.lock().expect("bodies").push(body.to_string());
+        self.inner.post(body, cancel)
+    }
+
+    fn held(&self) -> Option<tokio::sync::watch::Receiver<bool>> {
+        self.inner.held()
+    }
+
+    fn sign_in_fix(&self) -> Option<String> {
+        self.inner.sign_in_fix()
+    }
 }
 
 fn fail(message: &str) -> ! {

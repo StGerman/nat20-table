@@ -37,7 +37,8 @@ const ANSWERS: Record<string, Answer[]> = {
 
 /** Made-up tools: a float bound, non-Latin text and nested fields in their schemas. */
 const SHAPES = {
-  look: { "где": z.string().describe("Место, по-русски."), far: z.number().min(0.5).max(2.25).optional() },
+  // "ｚ" (U+FF5A) sorts before "𝑥" (U+1D465) by code point and after it by UTF-16 unit.
+  look: { "где": z.string().describe("Место, по-русски."), far: z.number().min(0.5).max(2.25).optional(), "ｚ": z.string().optional(), "𝑥": z.string().optional() },
   say: { to: z.array(z.enum(["all", "bren"])), text: z.string(), loud: z.boolean().optional() },
   narrate: { text: z.string(), mood: z.object({ dark: z.number(), tone: z.string() }).optional() },
   pick: { card: z.string(), reason: z.string() },
@@ -130,7 +131,7 @@ test("the Rust session posts the TS session's bodies and comes out with its turn
   const recorded = readRecording(file);
   assert.equal(recorded.length, 13, "every step of the script was called once");
   assert.ok(recorded.some((c) => c.restarts === 1) && recorded.some((c) => c.end.status === 500), "the case holds a restart and a retry");
-  for (const call of recorded) assert.equal(JSON.stringify(call.body), JSON.stringify(sortedCopy(call.body)), `call ${call.n}: the body went out with its keys sorted`);
+  for (const call of recorded) assert.equal(JSON.stringify(call.body), JSON.stringify(sortedCopy(call.body)), `call ${call.n}: the body went out with its keys sorted by code point`);
 
   const casePath = path.join(dir, "case.json");
   const tools_ = Object.entries(SHAPES).map(([name, shape]) => functionTool(seatTool(name, `The made-up ${name} tool.`, shape, async () => reply(""))));
@@ -144,20 +145,30 @@ test("the Rust session posts the TS session's bodies and comes out with its turn
     ? spawnSync(binary, args, { cwd: REPO, encoding: "utf8" })
     : spawnSync("cargo", ["run", "--quiet", "-p", "xtask", "--", ...args], { cwd: REPO, encoding: "utf8" });
   assert.equal(run.status, 0, `xtask responses replay failed: ${run.error?.message ?? run.stderr}`);
-  const rust = JSON.parse(run.stdout) as { results: unknown[]; usage: UsageRecord[]; heard: unknown[]; report: Record<string, unknown>; stops: string[] };
+  const rust = JSON.parse(run.stdout) as { results: unknown[]; usage: UsageRecord[]; heard: unknown[]; report: Record<string, unknown>; stops: string[]; bodies: string[] };
 
   assert.deepEqual(rust.stops, [], "every Rust body found its recorded call");
   assert.deepEqual(rust.report, { answered: 13, cut: 0, unrecorded: 0, unused: 0 });
+  // The key sorts, so it cannot see key order: the text each table sent is held side by side too.
+  assert.deepEqual(rust.bodies, recorded.map((call) => JSON.stringify(call.body)), "Rust sends every body as the text TS sent");
   assert.deepEqual(rust.results, results);
   assert.deepEqual(rust.usage.map(untimed), records.map(untimed));
   assert.deepEqual(rust.heard, heard.map((h) => ({ tool: (h as { tool: string }).tool, args: (h as { args: unknown }).args })));
 });
 
-/** A deep copy with keys sorted, to hold the sent body against. */
+/** A deep copy with keys sorted by code point, to hold the sent body against. */
 function sortedCopy(value: unknown): unknown {
   return Array.isArray(value)
     ? value.map(sortedCopy)
     : value !== null && typeof value === "object"
-      ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedCopy((value as Record<string, unknown>)[key])]))
+      ? Object.fromEntries(Object.keys(value).sort(codePoints).map((key) => [key, sortedCopy((value as Record<string, unknown>)[key])]))
       : value;
+}
+
+/** Compares two strings code point by code point, written apart from the table's own sort. */
+function codePoints(a: string, b: string): number {
+  const x = [...a].map((c) => c.codePointAt(0)!);
+  const y = [...b].map((c) => c.codePointAt(0)!);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i]! - y[i]!;
+  return x.length - y.length;
 }
