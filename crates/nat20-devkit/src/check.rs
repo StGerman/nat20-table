@@ -533,9 +533,15 @@ fn valid(report: &Report, key: &str) -> Result<(), String> {
 /// Reads Dina's answers for the run, keeps what each batch may hold (flags and props on its own
 /// lines; story-space only for a living-world run; unknown_person only where the batch listed
 /// the world's people), numbers them (`n<line>-<k>`, `u<line>-<k>`) and writes `narration-check.jsonl`.
-/// A missing or malformed answer stops the check and leaves the last `narration-check.jsonl` as it
-/// was; a new one moves the last aside (`narration-check.previous.jsonl`), as TS does.
+/// The last `narration-check.jsonl` is moved aside (`narration-check.previous.jsonl`) before
+/// anything is read, as TS does, so a missing or malformed answer leaves no current check; an
+/// attempt that failed already moved the last good check aside, and it stays there.
 pub fn read_answers(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, String> {
+    let path = run.join(CHECK);
+    if path.exists() {
+        fs::rename(&path, run.join(CHECK_PREVIOUS))
+            .map_err(|e| format!("cannot move {CHECK} aside: {e}"))?;
+    }
     let digest = ensure_digest(pack, run)?;
     let path = run.join(ANSWERS);
     let text = fs::read_to_string(&path)
@@ -596,13 +602,8 @@ pub fn read_answers(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, 
         file += &serde_json::to_string(line).map_err(|e| e.to_string())?;
         file.push('\n');
     }
-    let path = run.join(CHECK);
     let fresh = run.join(format!("{CHECK}.new"));
     fs::write(&fresh, file).map_err(|e| format!("cannot write {}: {e}", fresh.display()))?;
-    if path.exists() {
-        fs::rename(&path, run.join(CHECK_PREVIOUS))
-            .map_err(|e| format!("cannot move {CHECK} aside: {e}"))?;
-    }
     fs::rename(&fresh, &path).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     let flags: Vec<_> = found
         .iter()
@@ -710,7 +711,7 @@ mod tests {
             r#"{"id":"n3-1","line":3,"claim":"c","kind":"hp","evidence_seq":[],"text":"line 3"}"#
         ));
 
-        // A batch with no answer stops the check and leaves the last check as it was.
+        // A batch with no answer stops the check: the last check is moved aside, none is current.
         fs::write(
             run.join(ANSWERS),
             json!({"batches": {"b1": {"flags": []}}}).to_string(),
@@ -721,11 +722,12 @@ mod tests {
                 .expect_err("b2 missing")
                 .contains("no valid b2")
         );
+        assert!(!run.join(CHECK).exists());
         assert_eq!(
-            fs::read_to_string(run.join(CHECK)).ok(),
+            fs::read_to_string(run.join(CHECK_PREVIOUS)).ok(),
             Some(check.clone())
         );
-        // New batches move the answers aside; a new check moves the last one aside.
+        // New batches move the answers aside; the next check keeps the last good one aside.
         write_batches(pack(), &run).expect("batches");
         assert!(!run.join(ANSWERS).exists() && run.join(ANSWERS_PREVIOUS).exists());
         fs::write(
