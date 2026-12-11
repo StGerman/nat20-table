@@ -5,7 +5,7 @@ title: "B7: the seat tools, guards, choices, words, seat lines and state in Rust
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: partial
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -13,4 +13,4 @@ Done: `game/src/table/` except the loop (`tools.ts`, `guards.ts`, `choices.ts`, 
 
 ## Status
 
-todo. Written 2026-12-06 from `docs/design/rust-table-design.md` §7.1 (B7), decision 0118. Price: about 10,200 lines, 4 PRs, 7 to 9 thread-days, 5.1 h review.
+partial. PR 1 (2026-12-11): `nat20_table::words` says the seat's words (`words.ts`: the card, the move pick, the road, the run's end, the labels and the panel, why the engine refused a pick, `plural`, `titled`) in both languages; the frozen page's own labels stay in TS. A limit's reset time is said in the computer's time zone with `jiff`. `game/test/words-parity.test.ts` holds every word, every enum value a line is keyed by and each function's branches against `words.ts` (`cargo run -p xtask -- words`). Written 2026-12-06 from `docs/design/rust-table-design.md` §7.1 (B7), decision 0118. Price: about 10,200 lines, 4 PRs, 7 to 9 thread-days, 5.1 h review.
