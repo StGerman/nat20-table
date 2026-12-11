@@ -965,10 +965,9 @@ impl TableLoop {
                 if matches!(event.kind, EventKind::CombatOver { .. }) {
                     self.combat_over(event).await?;
                 }
-                match &event.kind {
-                    EventKind::CombatStarted { participants: met }
-                    | EventKind::Surrendered { handles: met } => self.meet(met).await?,
-                    _ => {}
+                let met = self.met_by(&event.kind);
+                if !met.is_empty() {
+                    self.meet(&met).await?;
                 }
                 if let EventKind::SceneLoaded { scene_id, .. } = &event.kind {
                     if Some(i) < last_scene {

@@ -29,6 +29,8 @@ pub(super) struct PlaceBook {
     deed_seqs: HashMap<String, i64>,
     /// The map last sent to the human's seat, and what it was built at.
     map_sent: Option<MapSent>,
+    /// Whether a fight is running, so a creature spawned or placed into it is met too.
+    fighting: bool,
 }
 
 struct MapSent {
@@ -104,6 +106,26 @@ impl TableLoop {
             );
         }
         Ok(picture.map(|p| p.shows.clone()))
+    }
+
+    /// The creatures an event shows the party, to be met: a fight's participants, those who
+    /// yield, and any creature spawned or placed while a fight runs (it joins the fight; TS met
+    /// only the participants at its start, so a reinforcement's drawing never unlocked).
+    pub(super) fn met_by(&self, kind: &EventKind) -> Vec<Handle> {
+        self.places(|p| match kind {
+            EventKind::CombatStarted { participants } => {
+                p.fighting = true;
+                participants.clone()
+            }
+            EventKind::CombatOver { .. } | EventKind::SceneLoaded { .. } => {
+                p.fighting = false;
+                Vec::new()
+            }
+            EventKind::Surrendered { handles } => handles.clone(),
+            EventKind::Spawned { handles, .. } if p.fighting => handles.clone(),
+            EventKind::CreaturePlaced { handle, .. } if p.fighting => vec![handle.clone()],
+            _ => Vec::new(),
+        })
     }
 
     /// The creatures the party fights or sees yield, by the engine's name, for the chapter
@@ -555,5 +577,61 @@ mod tests {
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         (places, openings)
+    }
+
+    /// A creature spawned or placed while a fight runs joins it and is met; out of a fight it is
+    /// not, and a fight's end or a new scene closes the window.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_creature_joining_a_running_fight_is_met() {
+        use nat20_api_contract::{CombatOverReason, EventKind, Mode};
+        let data = crate::pack::repo().join("crates/nat20-api-server/data");
+        let engine = Arc::new(
+            GameEngine::start("table", &data, Some(5))
+                .await
+                .expect("the engine"),
+        );
+        let (game, _emits) = GameState::new(TableOptions::new(engine, None, vec![]));
+        let table = TableLoop::new(LoopOptions::new(
+            game,
+            Arc::new(Heard::default()),
+            vec![],
+            None,
+        ));
+        let h = |s: &str| Handle(s.into());
+        let rat = || EventKind::Spawned {
+            spawn_id: "rats".into(),
+            handles: vec![h("rat_1")],
+        };
+        let placed = || EventKind::CreaturePlaced {
+            handle: h("wolf_3"),
+            monster: "wolf".into(),
+        };
+        assert!(table.met_by(&rat()).is_empty(), "no fight yet");
+        let started = EventKind::CombatStarted {
+            participants: vec![h("bren"), h("gritch")],
+        };
+        assert_eq!(table.met_by(&started), vec![h("bren"), h("gritch")]);
+        assert_eq!(table.met_by(&rat()), vec![h("rat_1")]);
+        assert_eq!(table.met_by(&placed()), vec![h("wolf_3")]);
+        let over = EventKind::CombatOver {
+            winner: None,
+            reason: CombatOverReason::Fled,
+        };
+        assert!(table.met_by(&over).is_empty());
+        assert!(table.met_by(&placed()).is_empty(), "the fight is over");
+        table.met_by(&started);
+        let loaded = EventKind::SceneLoaded {
+            scene_id: "s5".into(),
+            mode: Mode::Explore,
+        };
+        table.met_by(&loaded);
+        assert!(
+            table.met_by(&rat()).is_empty(),
+            "a new scene ends the fight"
+        );
+        let yielded = EventKind::Surrendered {
+            handles: vec![h("goblin_2")],
+        };
+        assert_eq!(table.met_by(&yielded), vec![h("goblin_2")]);
     }
 }
