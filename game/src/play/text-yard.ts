@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. MAP-46's proof is done; text scenes play through the table.
 // The Mill yard as a text scene, played live (MAP-46, design `docs/design/text-scenes-design.md`
 // §6 rows 2 and 3):
 //   npm run play:text-yard -- [play:scene flags]   builds the copy of the Mill whose yard is text

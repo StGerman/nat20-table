@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): moves to crate nat20-devkit as `nat20-dev audit`; the audit library stays (Rule 4; Stas's card 2026-12-11).
 //! `nat20-audit`: checks a game run's files (M6 step 6, decision 0033).
 //!
 //! Usage: `nat20-audit --pack <scenario-pack> <run-dir>`

@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. The browser page seat goes (F23 dropped by Stas, 2026-12-11); the app is the only seat.
 // The built page for `--seat web` (AGT-144; game/dist/page, `npm run page:build`), as the table's
 // listener serves it (`listener.ts`): read only, and the seat wire still asks for the run's token.
 // Also the Mac's own ways of handing a link on: the browser and the clipboard.

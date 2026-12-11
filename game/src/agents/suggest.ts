@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. Suggestions for the human (F29) come back as a rig side agent, off by default (decision 0123).
 // Response suggestions for the human (TASKS.md AGT-49; engine/m6/input-line-design.md §7): out of
 // combat, one cheap model call drafts three different moves for the human's character, which the
 // seat shows as a picker with a last row for the human's own words. The suggester reads what an AI

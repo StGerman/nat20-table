@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. The table's code keeps one language (F08 dropped by Stas, 2026-12-11); the run's language goes into the prompt files.
 // The language the agents write the table's prose in (`--lang`, decision 0038). English is the
 // default and adds nothing to a prompt. Only what a model writes changes: the engine's lines, the
 // option names and the seat's own words stay English, and tool inputs stay the ids the tools take.

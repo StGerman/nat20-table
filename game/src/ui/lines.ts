@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. The browser page seat goes (F23 dropped by Stas, 2026-12-11); the app draws its own lines.
 // How each TableEvent reads on the human's screen (M6 spec §3.4, AGT-7): styled lines, already
 // projected for the human by the loop, so this only lays them out. Rolls show inline as the engine
 // rendered them for the human's viewer, with their roll id (dice, total and outcome; no AC or DC).

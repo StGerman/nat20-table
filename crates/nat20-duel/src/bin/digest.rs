@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): moves to crate nat20-devkit as `nat20-dev digest` (Stas's card 2026-12-11).
 //! `nat20-digest`: the narration check's state digest of a game run (M7 design §3.4, AGT-9).
 //!
 //! Usage: `nat20-digest --pack <scenario-pack> <run-dir>`

@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. The narration preview (F31) comes back as a streamed rig side agent, off by default (decision 0123).
 // The DM's narration as it is written (M10 S4, AGT-66): a preview for the human's seat while the
 // model streams its `narrate` call, replaced by the guarded line when the tool runs. Read from the
 // call's partial input JSON with a tolerant scan, not a JSON parse: the JSON is incomplete until the

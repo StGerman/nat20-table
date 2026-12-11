@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): port only `upload`, to `nat20-dev runs upload` (crate nat20-devkit); verdict, finish and seat go (F22, N14 narrowed to p95, N22; Stas, 2026-12-11).
 // Post-run stages over a run folder, again (M7 design §3.3, TASKS.md AGT-14). Each reads the folder
 // and writes its own file, so a run cut off in a stage is finished later without a replay:
 //   npm run runs:verdict -- <run-dir>   recomputes verdict.json and the verdict block in report.md

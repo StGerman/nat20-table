@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. The person card in the hero's words (F30) comes back as a rig side agent, off by default (decision 0123).
 // The person card in the hero's words (AGT-127; allies-in-fights design §6.3): a tool-less agent
 // rewords one line of a person's card, `look`, as the human's character would see that person. It
 // reads only the viewer's own line, the character's card and the language, never the roster or

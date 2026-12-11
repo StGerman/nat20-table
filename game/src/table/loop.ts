@@ -2338,6 +2338,7 @@ export class TableLoop {
     }
   }
 
+  // DEPRECATED(CON-56): do not port. Suggestions for the human (F29) come back as a rig side agent (decision 0123); `closeSuggestions` goes with it.
   /**
    * Starts a suggestion call for an open prompt out of combat (AGT-49), when the run has a
    * suggester, the seat shows suggestions and `/suggest` hasn't turned them off. The rows reach the
@@ -2956,6 +2957,7 @@ function cardLines(card: CardPlayer, owner = false, invite = true, fallen = 0): 
   ];
 }
 
+// DEPRECATED(CON-56): do not port. The person card in the hero's words (F30) comes back as a rig side agent (decision 0123).
 /**
  * The people with each `look` as the describer has it for the human (AGT-127): the checked
  * rewording once ready, else the authored line, and the call started ahead for the next frame.

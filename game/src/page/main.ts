@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port; the whole of `game/src/page/`. The browser page seat goes (F23 dropped by Stas, 2026-12-11); the app is the only seat.
 // The page's entry (AGT-142): it reads its host from the address and keeps one view through the
 // reducer. `?port=…&token=…` is a live table over the seat wire on 127.0.0.1 (a browser opens the
 // page so); `?replay=<url of a seat-wire.jsonl>` plays a recorded run, which is how it is tested.

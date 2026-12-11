@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. MAP-46's proof is done; text scenes play through the table.
 // The proof of text scenes on the Mill yard (MAP-46, decision 0115, design
 // `docs/design/text-scenes-design.md` §6 rows 2 and 3). The yard's text copy lies beside the
 // original (`scenarios/the_silent_mill/scenes/s3_mill_yard.md`); the Mill itself still plays its

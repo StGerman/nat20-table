@@ -839,6 +839,7 @@ impl Deck {
         out
     }
 
+    // DEPRECATED(CON-56): drop with `check_cases` and the route checks: a pack that does not load fails at load (F21 dropped by Stas, 2026-12-11).
     /// Checks the deck against the map: unique ids, 2 or 3 choices with unique ids, an
     /// `owner_pick` that names a choice, at most one `owner_insists` and only on caravan
     /// cards, zones that are a road zone or a place (a road card's a road zone), `requires` that names a place, DCs

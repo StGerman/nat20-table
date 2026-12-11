@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. The engine is inside the `nat20` binary.
 // `npm run engine:fetch [-- --tag TAG | --file TARBALL]` (CON-19): puts a released engine into
 // `.nat20/engine/`, so a checkout with no Rust toolchain plays. A release is what the `release`
 // workflow publishes: `bin/` (nat20-api-server, nat20-audit, nat20-digest), core's `core/` assets at

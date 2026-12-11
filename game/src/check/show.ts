@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. The readable roll audit goes with the dev tools (F22 dropped by Stas, 2026-12-11); the audit itself (Rule 4) stays.
 // `npm run audit:show -- <run-dir> [--roll rN] [--kind K] [--limit N]` (AGT-135): the roll audit, readable. For
 // each roll the transcript cites it prints the engine's own log entry (`session-log.jsonl`), the line
 // the DM's channel heard and whether it is the engine's words, what each player's channel heard of

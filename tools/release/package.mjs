@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. The engine is inside the `nat20` binary; `engine:fetch` goes with it.
 // Packs a released engine (CON-19): `node tools/release/package.mjs <out.tar.gz>` after
 // `cargo build --locked --release -p nat20-api-server -p nat20-duel`. The archive holds `bin/`
 // (nat20-api-server, nat20-audit, nat20-digest), core's `assets/` at the pinned rev as `core/` (the

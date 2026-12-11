@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): drop. The fight-balance sweep goes with the dev tools (F22 dropped by Stas, 2026-12-11).
 //! `nat20-balance`: the fight-balance sweep (M7 design §3.6, TASKS.md MON-10). A competent scripted
 //! party plays The Silent Mill's chain of fights, one seed after another, in process; the Markdown
 //! report goes to stdout, and `--json` writes every seed's result for a later re-check.

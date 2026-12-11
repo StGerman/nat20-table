@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. The table no longer writes the seat's sentences (N22 dropped by Stas, 2026-12-11).
 // What the seat drew, as a reader of the screen would read it (AGT-103, AGT-13): the run writes it
 // to `seat.jsonl`, and Vera reads /options and /sheet from it. It keeps the order the terminal seat
 // drew in (decision 0111 removed that seat): other characters' engine lines wait for the DM's
