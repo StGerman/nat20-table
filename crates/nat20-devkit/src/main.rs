@@ -3,7 +3,8 @@
 //! - `nat20-dev audit <run> [--pack <dir>]`: the roll audit and the leak scan.
 //! - `nat20-dev digest <run> [--pack <dir>]`: Dina's digest, `narration-digest.jsonl`.
 //!
-//! The pack is the one the run's `run.json` names, unless `--pack` gives another. Exits 1 when a
+//! The pack is the one the run's `run.json` names, unless `--pack` gives another; a path not on
+//! this machine falls back to `scenarios/<name>` in `$NAT20_REPO` or the build's checkout. Exits 1 when a
 //! check fails, 2 when it can't read its input.
 
 use std::path::{Path, PathBuf};
@@ -40,7 +41,10 @@ enum Cmd {
 }
 
 fn main() -> ExitCode {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    // The checkout a run's pack is looked up in: `$NAT20_REPO`, else the build's, as the table does.
+    let repo = std::env::var_os("NAT20_REPO")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
     let (run, pack, check): (PathBuf, Option<PathBuf>, fn(&Path, &Path) -> _) =
         match Cli::parse().command {
             Cmd::Audit { run, pack } => (run, pack, audit),
