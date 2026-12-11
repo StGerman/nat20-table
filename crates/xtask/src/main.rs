@@ -10,8 +10,12 @@
 //!
 //! `cargo run -p xtask -- pack dump [pack ...]` prints what the Rust table reads of each pack
 //! ([`pack`], CON-52).
+//!
+//! `cargo run -p xtask -- prompts pull|push` syncs `game/prompts/` with Langfuse ([`prompts`],
+//! CON-51).
 
 mod pack;
+mod prompts;
 mod swift;
 
 use std::path::{Path, PathBuf};
@@ -49,9 +53,10 @@ fn main() {
     {
         ["gen"] => gen_all(&root()),
         ["pack", rest @ ..] => pack::run(&root(), rest),
+        ["prompts", rest @ ..] => prompts::run(&root(), rest),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...]"
+                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>]"
             );
             std::process::exit(2);
         }

@@ -17,7 +17,7 @@ use nat20_seat_contract::{
     TableStopped,
 };
 use nat20_table::{art::ArtRoots, home, link, qr, server, token};
-use reqwest::{Client, Method, StatusCode};
+use reqwest::{Method, StatusCode};
 use serde::de::DeserializeOwned;
 
 #[derive(Parser)]
@@ -283,7 +283,7 @@ async fn request<T: DeserializeOwned>(
     body: Option<serde_json::Value>,
 ) -> Result<T, String> {
     let url = format!("http://127.0.0.1:{}{path}", file.port);
-    let mut call = Client::builder()
+    let mut call = nat20_table::http::builder()
         // A stale server file may name a port something else holds; never wait on it forever.
         .timeout(Duration::from_secs(10))
         .no_proxy()

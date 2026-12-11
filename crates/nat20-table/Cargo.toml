@@ -17,6 +17,10 @@ nat20-api-contract = { workspace = true }
 nat20-api-server = { workspace = true }
 nat20-seat-contract = { workspace = true }
 qrcode = { workspace = true }
+# HTTPS to Langfuse (CON-51) and, from CON-50, to the model: rustls with the ring provider and the
+# system's roots (design rust-table-design.md §7.3), installed by `http::client`.
+reqwest = { workspace = true, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_path_to_error = "0.1.20"
@@ -28,5 +32,4 @@ yaml-rust2 = { version = "0.13.2", default-features = false }
 
 [dev-dependencies]
 rqrr = { version = "0.11.0", default-features = false }
-reqwest = { workspace = true }
 tokio-tungstenite = "0.29"
