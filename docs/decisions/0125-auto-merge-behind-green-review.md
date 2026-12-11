@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-11
-- **Decided by:** Stas. Thread "Auto-approve code PRs without Stas": his ask to set up auto-approve (roadmap thread, 2026-12-11 20:17Z, item 3), his card pick «B: автомерж + гейт stas-gate» (20:29Z), his ask to define what 🟢 is and how a PR gets it (20:30Z), and his card pick `high` for the review level (20:31Z). Claude recommended B and `high`.
+- **Decided by:** Stas. Thread "Auto-approve code PRs without Stas": his ask to set up auto-approve (roadmap thread, 2026-12-11 20:17Z, item 3), his card pick «B: автомерж + гейт stas-gate» (20:29Z), his ask to define what 🟢 is and how a PR gets it (20:30Z), his card pick `high` for the review level (20:31Z), and his limit of five review cycles (20:32Z). Claude recommended B and `high`.
 
 ## Context
 
@@ -31,7 +31,7 @@ Stas does not read code; only designs and decisions need him (OKR draft, 2026-12
 
 B. It is the only option where a design PR cannot merge without Stas and a code PR cannot merge without a 🟢 on the head it merges.
 
-🟢 means, all on the PR's current head: `ci-ok` green; the `/code-review high` skill run on the PR's own diff against its base; every finding, Claude's or Copilot's, fixed or answered; the verdict posted as a PR review whose body starts with 🟢. A push after 🟢 needs `/code-review high` on the new commits and a new verdict. Then the thread that opened the PR turns on auto-merge, once its base is the default branch and it is not a draft.
+🟢 means, all on the PR's current head: `ci-ok` green; the `/code-review high` skill run on the PR's own diff against its base; every finding, Claude's or Copilot's, fixed or answered; the verdict posted as a PR review whose body starts with 🟢. A push after 🟢 needs `/code-review high` on the new commits and a new verdict. Then the thread that opened the PR turns on auto-merge, once its base is the default branch and it is not a draft. After the fifth 🟠 on a PR, the thread stops and asks Stas, and `stas-gate` holds the PR for his `stas-ok` label as it holds a design PR.
 
 ## Consequences
 

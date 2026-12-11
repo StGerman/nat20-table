@@ -3,8 +3,9 @@
 # green-review: the latest Claude code review verdict on the PR's current head starts with
 # 🟢. A push moves the head, so a new head needs a new verdict (CLAUDE.md Rule 8).
 #
-# stas-gate: holds a PR that touches a design path until Stas has read it. A PR that
-# changes no design path passes at once. One that does passes only while it carries the label
+# stas-gate: holds a PR that touches a design path, or that has had five 🟠 verdicts (review
+# cycles without 🟢), until Stas has read it. Any other PR passes at once. A held PR passes
+# only while it carries the label
 # `stas-ok` and the last time that label was added, a person added it in GitHub, not the
 # Claude app (every call the app makes carries `performed_via_github_app`). A push to the
 # PR takes the label off, so Stas reads the new head before it merges.
@@ -32,6 +33,8 @@ env:
   # Paths that need Stas: designs, decisions, scope, the rules, the agents, this gate.
   DESIGN_PATHS: '^(docs/(design|decisions|scope)/|CLAUDE\.md$|\.claude/|\.github/workflows/merge-gate\.yml$)'
   LABEL: stas-ok
+  # After this many 🟠 verdicts on a PR, a person decides (Stas, 2026-12-11).
+  MAX_ORANGE: 5
 
 jobs:
   green-review:
@@ -90,12 +93,29 @@ jobs:
           done
 
           design=$(printf '%s' "$files" | grep -E "$DESIGN_PATHS" | sort -u || true)
-          if [ -z "$design" ]; then
-            echo "No design path changed: nothing for Stas to read."
+
+          orange=0
+          page=1
+          while :; do
+            n=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page" \
+              --jq '[.[] | .body | ltrimstr(" ") | select(startswith("🟠"))] | length')
+            orange=$((orange + n))
+            count=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page" --jq 'length')
+            [ "$count" -lt 100 ] && break
+            page=$((page + 1))
+          done
+
+          if [ -z "$design" ] && [ "$orange" -lt "$MAX_ORANGE" ]; then
+            echo "No design path changed and $orange 🟠 verdicts: nothing for Stas to read."
             exit 0
           fi
-          echo "Design paths in this PR:"
-          printf '  %s\n' $design
+          if [ -n "$design" ]; then
+            echo "Design paths in this PR:"
+            printf '  %s\n' $design
+          fi
+          if [ "$orange" -ge "$MAX_ORANGE" ]; then
+            echo "$orange 🟠 verdicts on this PR: a person decides now."
+          fi
 
           if [ "$ACTION" = "synchronize" ]; then
             gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null 2>&1 \
