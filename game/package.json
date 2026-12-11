@@ -5,8 +5,8 @@
   "type": "module",
   "description": "The table: game loop, DM and player agents on the table's own Responses loop, text UI, transcripts. Talks to the engine only through @nat20-table/engine-client.",
   "dependencies": {
-    "@langfuse/otel": "6.1.1",
-    "@langfuse/tracing": "6.1.1",
+    "@langfuse/otel": "6.2.0",
+    "@langfuse/tracing": "6.2.0",
     "@nat20-table/engine-client": "0.1.0",
     "@opentelemetry/api": "1.9.1",
     "@opentelemetry/core": "2.12.1",
