@@ -52,6 +52,8 @@ impl Game {
         if winner != Some(Side::Party) {
             return Vec::new();
         }
+        // UPSTREAM(CON-57): upstream 2bea6ab awards XP itself when a monster is defeated
+        // (experience::award_for_defeat); keeping this award too would pay twice.
         let foes: u32 = participants
             .iter()
             .filter(|e| self.side_of(**e) == Some(Side::Hostile))
