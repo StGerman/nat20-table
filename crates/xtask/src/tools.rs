@@ -77,10 +77,6 @@ pub fn run() {
 }
 
 fn s(v: &Value) -> String {
-    s_(v)
-}
-
-fn s_(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_string()
 }
 
@@ -180,7 +176,8 @@ impl Tools {
                         Value::Null
                     }
                     "reset" => {
-                        self.game.with(|s| s.reset_retries(&s_(&arg(0))));
+                        let seat = s(&arg(0));
+                        self.game.with(|t| t.reset_retries(&seat));
                         Value::Null
                     }
                     "fields" => {
