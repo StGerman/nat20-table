@@ -533,7 +533,8 @@ struct Creature {
 
 #[derive(Deserialize)]
 struct Consequence {
-    kind: String,
+    #[serde(default)]
+    kind: Option<String>,
     #[serde(default)]
     flag: Option<String>,
 }
@@ -541,9 +542,9 @@ struct Consequence {
 #[derive(Deserialize)]
 struct Test {
     id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "list")]
     on_success: Vec<Consequence>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "list")]
     on_failure: Vec<Consequence>,
 }
 
@@ -562,7 +563,8 @@ struct Encounter {
 
 #[derive(Deserialize)]
 struct SpawnWhen {
-    kind: String,
+    #[serde(default)]
+    kind: Option<String>,
     #[serde(default)]
     flag: Option<String>,
     #[serde(default)]
@@ -574,7 +576,7 @@ struct Spawn {
     id: String,
     #[serde(default)]
     when: Option<SpawnWhen>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "list")]
     creatures: Vec<Creature>,
 }
 
@@ -586,17 +588,17 @@ struct Anchor {
 #[derive(Deserialize)]
 struct SceneIds {
     id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "list")]
     anchors: Vec<Anchor>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "list")]
     creatures: Vec<Creature>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "list")]
     checks: Vec<Test>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "list")]
     hazards: Vec<Test>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "list")]
     encounters: Vec<Encounter>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "list")]
     spawns: Vec<Spawn>,
 }
 
@@ -608,8 +610,17 @@ struct StatBlock {
 
 #[derive(Deserialize)]
 struct Skeleton {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "list")]
     stat_blocks: Vec<StatBlock>,
+}
+
+/// A list as the TS reads it with `?? []`: left out or `null` is empty.
+fn list<'de, D, T>(de: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(de)?.unwrap_or_default())
 }
 
 /// The last part of a monster id, after its last `.` or `:`.
@@ -626,8 +637,15 @@ pub fn pack_ids(pack: &Path) -> Result<PackIds, String> {
     let dir = pack.join("scenes");
     let mut files: Vec<_> = std::fs::read_dir(&dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
-        .filter_map(Result::ok)
-        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .map(|entry| {
+            let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
+            entry
+                .file_name()
+                .into_string()
+                .map_err(|name| format!("{}: {name:?} is not UTF-8", dir.display()))
+        })
+        .collect::<Result<Vec<String>, String>>()?
+        .into_iter()
         .filter(|f| f.ends_with(".json"))
         .collect();
     files.sort();
@@ -657,7 +675,7 @@ pub fn pack_ids(pack: &Path) -> Result<PackIds, String> {
         for test in scene.checks.iter().chain(&scene.hazards) {
             hidden.insert(test.id.clone());
             for c in test.on_success.iter().chain(&test.on_failure) {
-                if c.kind == "flag"
+                if c.kind.as_deref() == Some("flag")
                     && let Some(flag) = c.flag.as_ref().filter(|f| !f.is_empty())
                 {
                     hidden.insert(flag.clone());
@@ -678,7 +696,7 @@ pub fn pack_ids(pack: &Path) -> Result<PackIds, String> {
         for s in &scene.spawns {
             hidden.insert(s.id.clone());
             if let Some(when) = &s.when {
-                if when.kind == "flag"
+                if when.kind.as_deref() == Some("flag")
                     && let Some(flag) = when.flag.as_ref().filter(|f| !f.is_empty())
                 {
                     hidden.insert(flag.clone());

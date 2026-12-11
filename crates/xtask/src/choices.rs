@@ -27,7 +27,7 @@ struct Call {
 
 /// What `legal_actions` answers, as the choices read it.
 #[derive(Deserialize)]
-struct Result {
+struct Listed {
     options: Vec<ActionOption>,
     #[serde(default)]
     can_end_turn: bool,
@@ -65,7 +65,7 @@ fn call(call: Call) -> Value {
     };
     match call.name.as_str() {
         "buildChoices" => {
-            let result: Result = a.get("result");
+            let result: Listed = a.get("result");
             let listing = Listing {
                 options: &result.options,
                 can_end_turn: result.can_end_turn,

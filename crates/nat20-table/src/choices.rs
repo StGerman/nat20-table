@@ -245,10 +245,11 @@ pub fn road_choices(
     };
     let here = at.and_then(|at| world.places.iter().find(|p| p.id == at));
     let place_name = |id: &str| {
+        // The last place of an id, as a JS `Map` built from the list keeps it.
         world
             .places
             .iter()
-            .find(|p| p.id == id)
+            .rfind(|p| p.id == id)
             .map(|p| talk.names.place(&p.id, Some(&p.name)))
     };
     let owns = !world.caravan.owner.contains(':');
@@ -492,7 +493,7 @@ pub fn level_up_choices(
         choice
             .options
             .iter()
-            .find(|o| o.id == id)
+            .rfind(|o| o.id == id)
             .map(|o| talk.names.thing(&o.id, &o.name))
     };
     let recommended = choice

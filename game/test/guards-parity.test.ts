@@ -9,10 +9,10 @@
 // otherwise cargo builds and runs it.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { REPO } from "../src/paths.ts";
 import { hasNumber, narrationGuard, packIds, speechGuard } from "../src/table/guards.ts";
 
@@ -33,15 +33,18 @@ function plantedPack(): string {
     checks: [{ id: "spot2", on_success: [{ kind: "flag", flag: "saw2" }, { kind: "item", flag: "loot_3" }], on_failure: [{ kind: "flag", flag: "" }, { kind: "flag" }] }],
     hazards: [{ id: "pit_trap", on_failure: [{ kind: "flag", flag: "fell_in" }] }],
     encounters: [{ id: "fight3", surprise: { when_flag: "saw2" } }, { id: "plain", surprise: { when_flag: "" } }, { id: "p1_yard" }],
-    spawns: [{ id: "late4", when: { kind: "flag", flag: "door9", unless: "calm_5" }, creatures: [{ handle: "rat_7", monster: "giantrat9" }] }, { id: "early5", when: { kind: "round", flag: "never_6", unless: "" } }],
+    spawns: [{ id: "late4", when: { kind: "flag", flag: "door9", unless: "calm_5" }, creatures: [{ handle: "rat_7", monster: "giantrat9" }] }, { id: "early5", when: { kind: "round", flag: "never_6", unless: "" } }, { id: "odd6", when: { unless: "calm_6" }, creatures: null }],
   };
   writeFileSync(path.join(dir, "scenes", "p1.json"), JSON.stringify(scene));
+  writeFileSync(path.join(dir, "scenes", "p2.json"), JSON.stringify({ id: "p2_lane", anchors: null, creatures: null, checks: [{ id: "p2_check", on_success: null, on_failure: [{ flag: "no_kind_1" }] }], hazards: null, encounters: null, spawns: null }));
   writeFileSync(path.join(dir, "scenes", "notes.md"), "not read");
   writeFileSync(path.join(dir, "adventure.json"), JSON.stringify({ stat_blocks: [{ id: "boss8", monster: "srd:goblin_boss" }, { id: "wolf2", monster: "a.b:c9" }] }));
   return dir;
 }
 
-const PACKS = ["scenarios/the_silent_mill", "scenarios/fair_in_wend", "scenarios/the_way_back", plantedPack()];
+const PLANTED = plantedPack();
+after(() => rmSync(PLANTED, { recursive: true, force: true }));
+const PACKS = ["scenarios/the_silent_mill", "scenarios/fair_in_wend", "scenarios/the_way_back", PLANTED];
 const KNOWN = Array.from({ length: 40 }, (_, i) => `r${i + 1}`);
 
 /** Every plain string literal of `guards.test.ts`: the lines the guards were written against. */
