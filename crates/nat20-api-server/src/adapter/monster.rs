@@ -54,6 +54,8 @@ pub fn is_person(monster: &str) -> bool {
         .is_none_or(|m| m.creature_type != CreatureType::Beast)
 }
 
+// UPSTREAM(CON-57): upstream 6487f7a has its own monster registry (MonsterDefinition,
+// EntityTemplate) with the same goblin ids; one of the two registries stays.
 /// Spawns the monster, unplaced. Nothing is left in the world if spawning fails.
 pub fn spawn(engine_state: &mut EngineState, monster: &str) -> Result<Entity, String> {
     let id = monster_id(monster)?;
