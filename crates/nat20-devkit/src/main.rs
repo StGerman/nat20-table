@@ -5,6 +5,8 @@
 //! - `nat20-dev check <run> [--pack <dir>] [--batches]`: Dina's narration check. `--batches`
 //!   writes her questions (`narration-batches.md`); without it her answers (`judge-answers.json`)
 //!   are read back into `narration-check.jsonl`.
+//! - `nat20-dev play <adventure> [--seat ai|phone] [--local] [--upload <repo> | --no-upload]`: one
+//!   live game on the Rust table, then the audit, the digest and the upload of its run folder.
 //! - `nat20-dev seat <id> [--from <seq>]`: a seat in the terminal at a running table.
 //! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
 //!
@@ -17,8 +19,10 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use nat20_devkit::check::{read_answers, write_batches};
+use nat20_devkit::play::PlayOptions;
 use nat20_devkit::runs::{RUNS_REPO_ENV, Uploaded, default_clone};
 use nat20_devkit::{Outcome, audit, digest, pack_of};
+use nat20_seat_contract::TableSeat;
 
 #[derive(Parser)]
 #[command(name = "nat20-dev", about = "Checks over the Rust table's runs.")]
@@ -56,6 +60,24 @@ enum Cmd {
         #[arg(long)]
         batches: bool,
     },
+    /// Play one live game on the Rust table, then audit, digest and upload its run folder.
+    Play {
+        /// The adventure, a folder of the checkout's `scenarios/` (`the_silent_mill`).
+        adventure: String,
+        /// Who sits at the human's seat: `ai` (every character an AI player, the calls made with
+        /// `NAT20_CHATGPT_TOKEN_FILE`) or `phone` (Fine Print; the link and QR code are printed).
+        #[arg(long, value_parser = parse_seat, default_value = "ai")]
+        seat: TableSeat,
+        /// Listen on this machine only: no phone can reach it.
+        #[arg(long)]
+        local: bool,
+        /// The runs repo to upload to; by default $NAT20_RUNS_REPO.
+        #[arg(long, conflicts_with = "no_upload")]
+        upload: Option<String>,
+        /// Keep the run on this machine only.
+        #[arg(long)]
+        no_upload: bool,
+    },
     /// Sit at a table of the running `nat20 serve` in this terminal: its messages printed raw,
     /// moves typed (a number, words, /back, /take, /pass, /sheet and the other seat commands, /quit).
     Seat {
@@ -89,12 +111,34 @@ fn main() -> ExitCode {
     let repo = std::env::var_os("NAT20_REPO")
         .map(PathBuf::from)
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+    let repo = std::fs::canonicalize(&repo).unwrap_or(repo);
     let (run, pack, check): (PathBuf, Option<PathBuf>, fn(&Path, &Path) -> _) =
         match Cli::parse().command {
             Cmd::Runs {
                 command: RunsCmd::Upload { runs, repo: to },
             } => return upload(runs, to, &repo),
             Cmd::Seat { id, from } => return seat(&id, from),
+            Cmd::Play {
+                adventure,
+                seat,
+                local,
+                upload,
+                no_upload,
+            } => {
+                let upload = if no_upload {
+                    None
+                } else {
+                    upload.or_else(|| std::env::var(RUNS_REPO_ENV).ok().filter(|r| !r.is_empty()))
+                };
+                let options = PlayOptions {
+                    adventure,
+                    seat,
+                    local,
+                    repo: repo.clone(),
+                    upload,
+                };
+                return play(options);
+            }
             Cmd::Audit { run, pack } => (run, pack, audit),
             Cmd::Digest { run, pack } => (run, pack, digest),
             Cmd::Check { run, pack, batches } => (
@@ -204,6 +248,28 @@ fn seat(id: &str, from: u64) -> ExitCode {
     });
     match sat {
         Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("nat20-dev: {e}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn parse_seat(seat: &str) -> Result<TableSeat, String> {
+    serde_json::from_value(seat.into())
+        .map_err(|_| format!("`{seat}`: the seat is `ai` or `phone`"))
+}
+
+/// `nat20-dev play`: exits 1 when the audit or the digest failed, 2 when the game couldn't run.
+fn play(options: PlayOptions) -> ExitCode {
+    let played = tokio::runtime::Runtime::new()
+        .map_err(|e| e.to_string())
+        .and_then(|runtime| {
+            runtime.block_on(nat20_devkit::play::play(options, |l| println!("{l}")))
+        });
+    match played {
+        Ok(played) if played.passed => ExitCode::SUCCESS,
+        Ok(_) => ExitCode::from(1),
         Err(e) => {
             eprintln!("nat20-dev: {e}");
             ExitCode::from(2)

@@ -4,6 +4,7 @@
 //! Nothing here plays: the table plays, this reads what it wrote.
 
 pub mod check;
+pub mod play;
 pub mod runs;
 pub mod seat;
 
