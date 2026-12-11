@@ -79,6 +79,46 @@ pub(crate) fn round(x: f64) -> f64 {
     if x - floor >= 0.5 { floor + 1.0 } else { floor }
 }
 
+/// JavaScript's `Number(s)` for a string: white space trimmed, empty as 0, `0x`/`0o`/`0b`
+/// integers, `Infinity`; NaN for anything else. Rust's own `inf` and `nan` spellings are NaN here.
+pub(crate) fn number_of(s: &str) -> f64 {
+    let t = trim(s);
+    if t.is_empty() {
+        return 0.0;
+    }
+    let radix = |prefix: [&str; 2], radix: u32| {
+        prefix.iter().find_map(|p| t.strip_prefix(p)).map(|digits| {
+            // Digits only, no sign; past u64 the value stays a (large) finite number, as in JS.
+            let values: Option<Vec<u32>> = digits.chars().map(|c| c.to_digit(radix)).collect();
+            match values {
+                Some(values) if !values.is_empty() => values
+                    .iter()
+                    .fold(0.0, |n, d| n * f64::from(radix) + f64::from(*d)),
+                _ => f64::NAN,
+            }
+        })
+    };
+    if let Some(n) = radix(["0x", "0X"], 16)
+        .or_else(|| radix(["0o", "0O"], 8))
+        .or_else(|| radix(["0b", "0B"], 2))
+    {
+        return n;
+    }
+    match t {
+        "Infinity" | "+Infinity" => return f64::INFINITY,
+        "-Infinity" => return f64::NEG_INFINITY,
+        _ => {}
+    }
+    let decimal = t
+        .bytes()
+        .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-'));
+    if decimal {
+        t.parse().unwrap_or(f64::NAN)
+    } else {
+        f64::NAN
+    }
+}
+
 /// The number the TS table reads for an `f32` the engine wrote: `serde_json` writes an `f32` as
 /// its shortest decimal, and `JSON.parse` reads that decimal as an `f64`, which is not
 /// `f64::from` of the `f32` (`0.1f32` is `0.100000001490116…` as an `f64`).
@@ -114,6 +154,29 @@ pub(crate) fn locale_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn number_of_reads_a_string_as_javascripts_number_does() {
+        let cases = [
+            (" 12 ", 12.0),
+            ("", 0.0),
+            ("1e3", 1000.0),
+            ("0x10", 16.0),
+            ("-2.5", -2.5),
+            (".5", 0.5),
+        ];
+        for (text, n) in cases {
+            assert_eq!(number_of(text), n, "{text:?}");
+        }
+        assert_eq!(number_of("Infinity"), f64::INFINITY);
+        assert_eq!(
+            number_of("0x10000000000000000"),
+            18_446_744_073_709_551_616.0
+        );
+        for nan in ["inf", "nan", "soon", "1_0", "-0x10", "1e", "0x+10", "0x"] {
+            assert!(number_of(nan).is_nan(), "{nan:?}");
+        }
+    }
 
     #[test]
     fn javascript_semantics() {
