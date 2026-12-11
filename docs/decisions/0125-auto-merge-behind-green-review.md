@@ -1,6 +1,6 @@
 # 0125. Code PRs merge themselves behind a 🟢 review; design PRs wait for Stas's label
 
-- **Status:** Accepted
+- **Status:** Accepted; supersedes [0083](0083-own-move-any-outcome.md) in part (the single review round)
 - **Date:** 2026-12-11
 - **Decided by:** Stas. Thread "Auto-approve code PRs without Stas": his ask to set up auto-approve (roadmap thread, 2026-12-11 20:17Z, item 3), his card pick «B: автомерж + гейт stas-gate» (20:29Z), his ask to define what 🟢 is and how a PR gets it (20:30Z), his card pick `high` for the review level (20:31Z), and his limit of five review cycles (20:32Z). Claude recommended B and `high`.
 
@@ -35,8 +35,11 @@ B. It is the only option where a design PR cannot merge without Stas and a code 
 
 ## Consequences
 
-- `.github/workflows/merge-gate.yml` in nat20-table and nat20-app holds the two jobs; the fork gets `green-review` only, as it has no design paths. Stas adds `green-review` and `stas-gate` as required checks in each ruleset after the workflow is on the default branch; open PRs pick the workflow up when they merge the default branch in.
-- Design paths: in nat20-table `docs/design/`, `docs/decisions/`, `docs/scope/`, `CLAUDE.md`, `.claude/` and the gate's own workflow; in nat20-app `docs/`, `CLAUDE.md`, `.claude/` and the gate. Task files and `docs/roadmap.md` merge without him.
+- The workflow runs on `pull_request_target`, so the base branch's copy judges a PR; it checks nothing out. Review events run the PR's copy, which is why `.github/` is a design path. A thread could still add a fake job of the same name in its own PR; the rule forbids it and such a PR touches `.github/`, so Stas sees it.
+- Only reviews from accounts with write access count as verdicts, and the label must postdate the head commit.
+
+- `.github/workflows/merge-gate.yml` in nat20-table and nat20-app holds the two jobs; the fork gets the same file with `.github/` as its only design path. Stas adds `green-review` and `stas-gate` as required checks in each ruleset after the workflow is on the default branch; open PRs pick the workflow up when they merge the default branch in.
+- Design paths: in nat20-table `docs/design/`, `docs/decisions/`, `docs/scope/`, `CLAUDE.md`, `.claude/` and `.github/`; in nat20-app `docs/`, `CLAUDE.md`, `.claude/` and `.github/`; in the fork `.github/`. Dependabot's own PRs are exempt from `.github/`, so Rule 9 merges stay with Claude. Task files and `docs/roadmap.md` merge without him.
 - CLAUDE.md Rule 8 names the review level and the merge rule. The re-review on a new head replaces 0083's single review round for merging; 0083's other half stands: a finding that is not a correctness bug may become a task.
 - nat20-runs stays out: it has no CI, and verdicts on runs are Stas's.
 

@@ -1,22 +1,26 @@
 # What auto-merge waits for besides ci-ok (decision 0125). Two required checks:
 #
-# green-review: the latest Claude code review verdict on the PR's current head starts with
-# 🟢. A push moves the head, so a new head needs a new verdict (CLAUDE.md Rule 8).
+# green-review: the latest code review verdict on the PR's current head, posted by someone
+# with write access, starts with 🟢. A push moves the head, so a new head needs a new
+# verdict (CLAUDE.md Rule 8).
 #
 # stas-gate: holds a PR that touches a design path, or that has had five 🟠 verdicts (review
 # cycles without 🟢), until Stas has read it. Any other PR passes at once. A held PR passes
-# only while it carries the label
-# `stas-ok` and the last time that label was added, a person added it in GitHub, not the
-# Claude app (every call the app makes carries `performed_via_github_app`). A push to the
-# PR takes the label off, so Stas reads the new head before it merges.
+# only while it carries the label `stas-ok`, the last time that label was added a person
+# added it in GitHub rather than the Claude app (every call the app makes carries
+# `performed_via_github_app`), and it was added after the head commit. A push also takes
+# the label off.
 #
-# The workflow uses no third-party action and checks nothing out: it reads the PR through
-# the REST API with the job's own token.
+# PR events run on pull_request_target, so the base branch's copy of this file judges the
+# PR, never the PR's own edited copy. That is safe because the jobs check nothing out and
+# run no code from the PR: they read it through the REST API with the job's own token.
+# Review events have no _target form and run the PR's copy; a PR that edits .github/ is a
+# design path, so its base-copy run holds it anyway.
 name: merge-gate
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
   pull_request_review:
     types: [submitted, edited, dismissed]
 
@@ -26,15 +30,23 @@ permissions:
   issues: write
 
 concurrency:
-  group: merge-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: merge-gate-${{ github.event.pull_request.number }}-${{ github.event_name }}-${{ github.event.action }}
+  cancel-in-progress: false
 
 env:
-  # Paths that need Stas: designs, decisions, scope, the rules, the agents, this gate.
-  DESIGN_PATHS: '^(docs/(design|decisions|scope)/|CLAUDE\.md$|\.claude/|\.github/workflows/merge-gate\.yml$)'
+  # Paths that need Stas: designs, decisions, scope, the rules, the agents, CI and this gate.
+  DESIGN_PATHS: '^(docs/(design|decisions|scope)/|CLAUDE\.md$|\.claude/|\.github/)'
   LABEL: stas-ok
   # After this many 🟠 verdicts on a PR, a person decides (Stas, 2026-12-11).
   MAX_ORANGE: 5
+  # The verdict of a review: 🟢, 🟠 or empty. Only reviewers with write access count,
+  # dismissed reviews never, and leading spaces or Markdown marks before the mark are skipped.
+  VERDICT_JQ: >-
+    select(.state != "DISMISSED"
+           and (.author_association == "OWNER" or .author_association == "MEMBER"
+                or .author_association == "COLLABORATOR"))
+    | ((.body // "") | sub("^[\\s*#>_]+"; "")) as $b
+    | if ($b | startswith("🟢")) then "🟢" elif ($b | startswith("🟠")) then "🟠" else empty end
 
 jobs:
   green-review:
@@ -53,17 +65,14 @@ jobs:
           verdict=""
           page=1
           while :; do
-            batch=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page" \
-              --jq ".[] | select(.commit_id == \"$head\" and .state != \"DISMISSED\")
-                    | .body | ltrimstr(\" \") | select(startswith(\"🟢\") or startswith(\"🟠\"))
-                    | .[0:1]")
-            [ -n "$batch" ] && verdict=$(printf '%s\n' "$batch" | tail -n 1)
-            count=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page" --jq 'length')
-            [ "$count" -lt 100 ] && break
+            json=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page")
+            batch=$(jq -r --arg head "$head" ".[] | select(.commit_id == \$head) | $VERDICT_JQ" <<<"$json")
+            [ -n "$batch" ] && verdict=$(tail -n 1 <<<"$batch")
+            [ "$(jq length <<<"$json")" -lt 100 ] && break
             page=$((page + 1))
           done
           case "$verdict" in
-            🟢) echo "Latest verdict on $head is 🟢."; exit 0 ;;
+            🟢) echo "Latest verdict on $head is 🟢." ;;
             🟠) echo "::error::Latest verdict on $head is 🟠: open findings."; exit 1 ;;
             *) echo "::error::No 🟢/🟠 code review verdict on the head $head yet."; exit 1 ;;
           esac
@@ -73,7 +82,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Design paths need Stas's label
+      - name: Design paths and five 🟠 need Stas's label
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -81,6 +90,10 @@ jobs:
           ACTION: ${{ github.event.action }}
         run: |
           set -euo pipefail
+          wait_for_stas() {
+            echo "::error::Waiting for Stas: $1 Add the label '$LABEL' after reading this PR."
+            exit 1
+          }
 
           files=""
           page=1
@@ -91,17 +104,20 @@ jobs:
             files+="$batch"$'\n'
             page=$((page + 1))
           done
-
           design=$(printf '%s' "$files" | grep -E "$DESIGN_PATHS" | sort -u || true)
+          # Dependabot's Action bumps touch .github/ and merge by Rule 9 without Stas.
+          author=$(gh api "repos/$REPO/pulls/$PR" --jq '.user.login')
+          if [ "$author" = "dependabot[bot]" ]; then
+            design=$(printf '%s' "$design" | grep -v '^\.github/' || true)
+          fi
 
           orange=0
           page=1
           while :; do
-            n=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page" \
-              --jq '[.[] | .body | ltrimstr(" ") | select(startswith("🟠"))] | length')
+            json=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page")
+            n=$(jq "[.[] | $VERDICT_JQ | select(. == \"🟠\")] | length" <<<"$json")
             orange=$((orange + n))
-            count=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page" --jq 'length')
-            [ "$count" -lt 100 ] && break
+            [ "$(jq length <<<"$json")" -lt 100 ] && break
             page=$((page + 1))
           done
 
@@ -109,43 +125,49 @@ jobs:
             echo "No design path changed and $orange 🟠 verdicts: nothing for Stas to read."
             exit 0
           fi
+          why=""
           if [ -n "$design" ]; then
             echo "Design paths in this PR:"
-            printf '  %s\n' $design
+            printf '%s\n' "$design" | sed 's/^/  /'
+            why="it changes a design path."
           fi
           if [ "$orange" -ge "$MAX_ORANGE" ]; then
             echo "$orange 🟠 verdicts on this PR: a person decides now."
+            why="it has $orange 🟠 verdicts."
           fi
+
+          labels=$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name')
+          has_label=false
+          grep -qx "$LABEL" <<<"$labels" && has_label=true
 
           if [ "$ACTION" = "synchronize" ]; then
-            gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null 2>&1 \
-              && echo "A new push took '$LABEL' off: Stas reads the new head." || true
-            echo "::error::Waiting for Stas: add the label '$LABEL' after reading this PR."
-            exit 1
+            if $has_label; then
+              gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null
+              echo "A new push took '$LABEL' off: Stas reads the new head."
+            fi
+            wait_for_stas "$why"
           fi
-
-          has_label=$(gh api "repos/$REPO/issues/$PR/labels" --jq "[.[].name] | index(\"$LABEL\") != null")
-          if [ "$has_label" != "true" ]; then
-            echo "::error::Waiting for Stas: add the label '$LABEL' after reading this PR."
-            exit 1
-          fi
+          $has_label || wait_for_stas "$why"
 
           last=""
           page=1
           while :; do
-            batch=$(gh api "repos/$REPO/issues/$PR/events?per_page=100&page=$page" \
-              --jq ".[] | select(.event == \"labeled\" and .label.name == \"$LABEL\")
-                    | \"\(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // \"-\")\"")
-            [ -n "$batch" ] && last=$(printf '%s\n' "$batch" | tail -n 1)
-            count=$(gh api "repos/$REPO/issues/$PR/events?per_page=100&page=$page" --jq 'length')
-            [ "$count" -lt 100 ] && break
+            json=$(gh api "repos/$REPO/issues/$PR/events?per_page=100&page=$page")
+            batch=$(jq -r --arg l "$LABEL" '.[] | select(.event == "labeled" and .label.name == $l)
+                  | "\(.created_at) \(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // "-")"' <<<"$json")
+            [ -n "$batch" ] && last=$(tail -n 1 <<<"$batch")
+            [ "$(jq length <<<"$json")" -lt 100 ] && break
             page=$((page + 1))
           done
+          [ -n "$last" ] || wait_for_stas "$why"
+          read -r at type login app <<<"$last"
 
-          read -r type login app <<<"$last"
-          if [ "$type" = "User" ] && [ "$app" = "-" ]; then
-            echo "'$LABEL' added by $login in GitHub: passes."
-            exit 0
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
+          committed=$(gh api "repos/$REPO/commits/$head" --jq '.commit.committer.date')
+          if [[ "$at" < "$committed" ]]; then
+            wait_for_stas "'$LABEL' was added at $at, before the head commit ($committed)."
           fi
-          echo "::error::'$LABEL' was last added by $login through app '$app'; only a person's label counts."
-          exit 1
+          if [ "$type" != "User" ] || [ "$app" != "-" ]; then
+            wait_for_stas "'$LABEL' was last added by $login through app '$app'; only a person's label counts."
+          fi
+          echo "'$LABEL' added by $login in GitHub at $at, after the head commit: passes."
