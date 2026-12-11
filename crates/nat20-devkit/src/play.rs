@@ -110,8 +110,9 @@ async fn drive(
                 break;
             }
             _ = tokio::time::sleep(Duration::from_secs(2)) => {
-                let now: TableOpened = admin(port, token, Method::GET, &path, None).await?;
-                if now.table.state == TableState::Ended {
+                // A look that fails is tried again on the next tick: stopping here would stop the game.
+                let now = admin::<TableOpened>(port, token, Method::GET, &path, None).await;
+                if now.is_ok_and(|now| now.table.state == TableState::Ended) {
                     break;
                 }
             }
