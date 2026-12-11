@@ -779,7 +779,7 @@ impl PlayerTools {
     }
 
     /// Takes the numbered reaction, or declines with none.
-    pub async fn react(&self, choice: Option<u32>) -> Outcome {
+    pub async fn react(&self, choice: Option<i64>) -> Outcome {
         if let Some(held) = self.held(true, true) {
             return Ok(held);
         }
@@ -1321,6 +1321,11 @@ impl DmTools {
     /// scene's words.
     pub fn clear_last_line(&self) {
         self.with(|d| d.last_line = None);
+    }
+
+    /// The player's words on a road card the `card_words` wake answers, if any.
+    pub fn card_words(&self) -> Option<CardWords> {
+        self.with(|d| d.card_words.clone())
     }
 
     /// Sets the player's words a `card_words` wake answers (AGT-99). Each wake sets its own, so a
