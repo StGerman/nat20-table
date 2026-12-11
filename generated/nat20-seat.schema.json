@@ -5305,7 +5305,7 @@
       "type": "object",
       "properties": {
         "art": {
-          "description": "Its art path, `places/<world>/<file>`, fetched at `GET /art/…`.",
+          "description": "Its art path, `places/<world>/<file>`, fetched at the table's art route (`GET /art/…` on the\nTS table, `GET /table/{id}/art/…` on the Rust one).",
           "type": "string"
         },
         "focus": {

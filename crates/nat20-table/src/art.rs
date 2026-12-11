@@ -119,12 +119,17 @@ fn same(kind: &str) -> Option<&'static str> {
 /// Every file that could give this creature a face: by handle, by kind, and the files they share.
 fn face_files(handle: &str, kind: Option<&str>) -> Vec<String> {
     let by_handle = strip_number(handle);
-    let by_kind = kind
-        .unwrap_or("")
-        .to_lowercase()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join("_");
+    // As TS `replace(/\s+/g, "_")`: each run of white space one `_`, kept at the ends too.
+    let mut by_kind = String::new();
+    let mut in_space = false;
+    for c in kind.unwrap_or("").to_lowercase().chars() {
+        if !c.is_whitespace() {
+            by_kind.push(c);
+        } else if !in_space {
+            by_kind.push('_');
+        }
+        in_space = c.is_whitespace();
+    }
     let mut files: Vec<String> = Vec::new();
     for name in [
         Some(handle),
@@ -170,11 +175,6 @@ fn map_art(map: &SeatMap) -> Vec<String> {
         .collect()
 }
 
-/// The parts of a path between `/`, each a name of the given characters.
-fn parts(path: &str) -> Vec<&str> {
-    path.split('/').collect()
-}
-
 fn name_of(part: &str, extra: &str) -> bool {
     !part.is_empty()
         && part
@@ -190,7 +190,7 @@ fn file_of_kind(part: &str, stem_extra: &str, ext: &str) -> bool {
 
 /// The file on disk for an art path, or `None` for a path outside the kinds served.
 pub fn file_of(art: &str, roots: &ArtRoots) -> Option<PathBuf> {
-    let p = parts(art);
+    let p: Vec<&str> = art.split('/').collect();
     let world = |w: &str| name_of(w, "_-");
     match p.as_slice() {
         ["places", w, f] if world(w) && file_of_kind(f, "-", ".jpg") => {
@@ -251,25 +251,28 @@ fn world_face(file: &str, roots: &ArtRoots) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-/// Each file's ETag, kept while its time and size stay.
+/// Each file's ETag, kept while its time and size stay, so a request that already has the file
+/// is answered 304 without reading it.
 #[derive(Debug, Default)]
 pub struct Etags(Mutex<HashMap<PathBuf, (SystemTime, u64, String)>>);
 
 impl Etags {
-    /// The file's ETag: the first 32 hex digits of its sha256, quoted.
+    /// The ETag known for the file at this time and size.
+    pub fn known(&self, file: &Path, modified: SystemTime, size: u64) -> Option<String> {
+        let known = self.0.lock().expect("etag lock");
+        known
+            .get(file)
+            .filter(|(time, len, _)| *time == modified && *len == size)
+            .map(|(_, _, etag)| etag.clone())
+    }
+
+    /// The file's ETag from its bytes: the first 32 hex digits of its sha256, quoted; kept.
     pub fn of(&self, file: &Path, body: &[u8], modified: SystemTime) -> String {
-        let size = body.len() as u64;
-        let mut known = self.0.lock().expect("etag lock");
-        if let Some((time, len, etag)) = known.get(file)
-            && *time == modified
-            && *len == size
-        {
-            return etag.clone();
-        }
         let digest = Sha256::digest(body);
         let hex: String = digest.iter().take(16).map(|b| format!("{b:02x}")).collect();
         let etag = format!("\"{hex}\"");
-        known.insert(file.to_owned(), (modified, size, etag.clone()));
+        let mut known = self.0.lock().expect("etag lock");
+        known.insert(file.to_owned(), (modified, body.len() as u64, etag.clone()));
         etag
     }
 }
@@ -334,6 +337,11 @@ mod tests {
             ["goblin_warrior_1.jpg", "goblin_warrior.jpg", "goblin.jpg"]
         );
         assert_eq!(face_files("bren", Some("Bren")), ["bren.jpg"]);
+        // As TS `replace(/\s+/g, "_")`: the ends kept.
+        assert_eq!(
+            face_files("x", Some(" Grey  Wolf")),
+            ["x.jpg", "_grey_wolf.jpg"]
+        );
     }
 
     #[test]

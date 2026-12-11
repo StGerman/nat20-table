@@ -44,9 +44,11 @@ pub struct SeatConfig {
     pub title: String,
     /// How the seat names each party character, when known.
     pub names: Option<BTreeMap<String, String>>,
-    /// The run folder's `seat-wire.jsonl` (TS `SEAT_WIRE_JSONL`): every event and every message but
-    /// `hello`, written before it is sent, as `{seq, seat, event}` and `{seat, message}` lines, so the
-    /// audit reads all a window saw and a run's tape replays. `None` writes nothing.
+    /// The run folder's `seat-wire.jsonl` (TS `SEAT_WIRE_JSONL`): every event as `{seq, seat, event}`
+    /// and every message the table says as `{seat, message}`, written before it is sent, so the audit
+    /// reads all the table told the window and a run's tape replays. Not `hello`, a `refused`, or a
+    /// resume's sending again, as in TS. `None` writes nothing. Written unbuffered, a line at a time,
+    /// as TS `appendFileSync` does: a crash loses no line already sent.
     pub tape: Option<PathBuf>,
 }
 

@@ -522,7 +522,8 @@ pub struct SeatPlace {
 /// A place's picture.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SeatPicture {
-    /// Its art path, `places/<world>/<file>`, fetched at `GET /art/…`.
+    /// Its art path, `places/<world>/<file>`, fetched at the table's art route (`GET /art/…` on the
+    /// TS table, `GET /table/{id}/art/…` on the Rust one).
     pub art: String,
     /// Where the eye goes, for a crop, from 0 to 1 on each axis.
     pub focus: SeatFocus,

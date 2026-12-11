@@ -3285,7 +3285,8 @@ export interface SeatPlace {
  */
 export interface SeatPicture {
   /**
-   * Its art path, `places/<world>/<file>`, fetched at `GET /art/…`.
+   * Its art path, `places/<world>/<file>`, fetched at the table's art route (`GET /art/…` on the
+   * TS table, `GET /table/{id}/art/…` on the Rust one).
    */
   art: string;
   /**

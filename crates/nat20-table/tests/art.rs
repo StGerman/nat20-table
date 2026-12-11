@@ -120,7 +120,7 @@ async fn the_seat_fetches_only_what_it_was_shown_and_only_with_its_token() {
             StatusCode::NOT_FOUND,
         ),
         (
-            "places/wend/../green.jpg",
+            "places/wend/%2E%2E/green.jpg",
             Some(token.as_str()),
             StatusCode::NOT_FOUND,
         ),

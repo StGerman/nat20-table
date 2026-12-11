@@ -353,13 +353,16 @@ async fn art_answer(
             .map(|t| (t.seat_token.clone(), t.seat.gate().clone()))
     };
     // The token goes in a header only: a URL that carries one is refused, so no address holds it.
+    // Names and values are read decoded, as TS `searchParams` reads them.
     let query = uri.query().unwrap_or("");
-    let in_url = query
-        .split('&')
-        .any(|pair| pair.split('=').next() == Some("token"))
-        || table
+    let carries = |text: &str| {
+        table
             .as_ref()
-            .is_some_and(|(token, _)| query.contains(token.as_str()));
+            .is_some_and(|(token, _)| text.contains(token.as_str()))
+    };
+    let in_url = carries(query)
+        || form_urlencoded::parse(query.as_bytes())
+            .any(|(name, value)| name == "token" || carries(&name) || carries(&value));
     if in_url {
         return (StatusCode::BAD_REQUEST, "token-in-url", None);
     }
@@ -376,39 +379,66 @@ async fn art_answer(
             .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
         return (StatusCode::UNAUTHORIZED, "token", Some(response));
     };
-    let Some(file) = art::file_of(art, &shared.config.art) else {
-        return (StatusCode::NOT_FOUND, "kind", None);
-    };
+    // The gate first: a name the seat was not told costs no look at the disk.
     if !gate.has(art) {
         return (StatusCode::NOT_FOUND, "gate", None);
     }
-    let read = async {
-        let modified = tokio::fs::metadata(&file).await?.modified()?;
-        Ok::<_, io::Error>((tokio::fs::read(&file).await?, modified))
+    let (roots, owned) = (shared.config.art.clone(), art.to_owned());
+    // A face may be looked for in each world's folder: off the runtime's threads.
+    let found = tokio::task::spawn_blocking(move || art::file_of(&owned, &roots))
+        .await
+        .ok()
+        .flatten();
+    let Some(file) = found else {
+        return (StatusCode::NOT_FOUND, "kind", None);
     };
-    let Ok((body, modified)) = read.await else {
+    let Some((modified, size)) = tokio::fs::metadata(&file)
+        .await
+        .ok()
+        .filter(std::fs::Metadata::is_file)
+        .and_then(|meta| Some((meta.modified().ok()?, meta.len())))
+    else {
         return (StatusCode::NOT_FOUND, "missing", None);
     };
-    let etag = shared.etags.of(&file, &body, modified);
     let kind = if art.ends_with(".webp") {
         "image/webp"
     } else {
         "image/jpeg"
     };
-    let fixed = [
-        (header::ETAG, etag.clone()),
-        (header::CACHE_CONTROL, "private, no-cache".to_owned()),
-        (header::CONTENT_TYPE, kind.to_owned()),
-    ];
-    if headers
-        .get(header::IF_NONE_MATCH)
-        .is_some_and(|v| v.as_bytes() == etag.as_bytes())
-    {
-        let response = (StatusCode::NOT_MODIFIED, fixed).into_response();
-        return (StatusCode::NOT_MODIFIED, "unchanged", Some(response));
+    let fixed = |etag: String| {
+        [
+            (header::ETAG, etag),
+            (header::CACHE_CONTROL, "private, no-cache".to_owned()),
+            (header::CONTENT_TYPE, kind.to_owned()),
+        ]
+    };
+    let asked = headers.get(header::IF_NONE_MATCH);
+    let unchanged = |etag: &str| asked.is_some_and(|v| v.as_bytes() == etag.as_bytes());
+    // A window that has this file, at this time and size, is answered without reading it.
+    let known = shared.etags.known(&file, modified, size);
+    let (etag, body) = match known {
+        Some(etag) if unchanged(&etag) => (etag, None),
+        _ => {
+            let Ok(body) = tokio::fs::read(&file).await else {
+                return (StatusCode::NOT_FOUND, "missing", None);
+            };
+            (shared.etags.of(&file, &body, modified), Some(body))
+        }
+    };
+    match body {
+        Some(body) if !unchanged(&etag) => {
+            // axum answers HEAD from this GET without the body.
+            (
+                StatusCode::OK,
+                "ok",
+                Some((fixed(etag), body).into_response()),
+            )
+        }
+        _ => {
+            let response = (StatusCode::NOT_MODIFIED, fixed(etag)).into_response();
+            (StatusCode::NOT_MODIFIED, "unchanged", Some(response))
+        }
     }
-    // axum answers HEAD from this GET without the body.
-    (StatusCode::OK, "ok", Some((fixed, body).into_response()))
 }
 
 // --- /admin ---------------------------------------------------------------------------------

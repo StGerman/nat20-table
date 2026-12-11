@@ -143,15 +143,22 @@ async fn serve(
             link::lan_address().to_string()
         }
     });
+    let art = ArtRoots::of_repo(
+        &repo.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")),
+    );
+    if !art.worlds.is_dir() {
+        eprintln!(
+            "nat20: no worlds/ at {}: tables will show no pictures; `--repo` names the nat20-table checkout.",
+            art.worlds.display()
+        );
+    }
     let admin_token = token::fresh();
     let running = server::start(server::ServerConfig {
         bind,
         port,
         link_host: link_host.clone(),
         admin_token: admin_token.clone(),
-        art: ArtRoots::of_repo(
-            &repo.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")),
-        ),
+        art,
     })
     .await
     .map_err(|error| format!("cannot listen: {error}"))?;

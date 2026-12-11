@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 axum = { workspace = true }
+form_urlencoded = "1.2.3"
 futures-util = { workspace = true }
 getrandom = { workspace = true }
 nat20-seat-contract = { workspace = true }
