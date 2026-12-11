@@ -222,7 +222,7 @@ fn js_number(n: &serde_json::Number) -> String {
 /// back (Rust's `{:e}` gives the same digits), in plain notation for exponents -7 to 20 and
 /// `1.5e-7`, `1e+21` beyond them; `-0` is `0`. The value is the one `serde_json` read, which
 /// for the plain decimals of scene and place files is the one `JSON.parse` reads.
-fn js_float(f: f64) -> String {
+pub(crate) fn js_float(f: f64) -> String {
     if f == 0.0 {
         return "0".into();
     }

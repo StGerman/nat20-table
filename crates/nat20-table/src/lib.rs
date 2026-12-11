@@ -14,6 +14,8 @@
 //! - [`pack`]: scenario packs, their text scenes and their world (CON-52).
 //! - [`prompts`]: the tunable prompt text, from the files or a Langfuse label; [`langfuse`] reads
 //!   the keys, [`http`] makes the HTTPS client (CON-51).
+//! - [`tracing`]: each agent turn as a Langfuse trace over OTLP; [`usage`]: each turn's record in
+//!   `usage.jsonl` and its API-equivalent price (CON-51).
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
 //! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
@@ -33,4 +35,6 @@ pub mod replay;
 pub mod seat;
 pub mod server;
 pub mod token;
+pub mod tracing;
+pub mod usage;
 pub mod wire;
