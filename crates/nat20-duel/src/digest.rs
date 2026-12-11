@@ -215,7 +215,40 @@ struct Replay {
     surrendered: BTreeSet<String>,
     fled: BTreeSet<String>,
     /// The last fight's participants, until a scene loads (AGT-106).
-    fight: Vec<String>,
+    fight: Fight,
+}
+
+/// The running fight's participants, or the last fight's until a scene loads (AGT-106).
+#[derive(Debug, Default)]
+struct Fight {
+    participants: Vec<String>,
+    /// A fight is running: creatures placed now join it (they roll initiative).
+    running: bool,
+}
+
+impl Fight {
+    /// What one engine event does to the list.
+    fn follow(&mut self, event: &Value) {
+        match event["kind"].as_str() {
+            Some("combat_started") => {
+                self.participants = handles(&event["participants"]).collect();
+                self.running = true;
+            }
+            Some("combat_over") => self.running = false,
+            Some("scene_loaded") => *self = Fight::default(),
+            // Placed while a fight runs, they join it (`spawned`, `creature_placed`).
+            Some("spawned" | "creature_placed") if self.running => {
+                let placed =
+                    handles(&event["handles"]).chain(event["handle"].as_str().map(str::to_owned));
+                for handle in placed {
+                    if !self.participants.contains(&handle) {
+                        self.participants.push(handle);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 impl Replay {
@@ -246,10 +279,9 @@ impl Replay {
                 Some("combat_over") => ended = true,
                 Some("surrendered") => self.surrendered.extend(handles(&event["handles"])),
                 Some("fled") => self.fled.extend(handles(&event["handles"])),
-                Some("combat_started") => self.fight = handles(&event["participants"]).collect(),
-                Some("scene_loaded") => self.fight.clear(),
                 _ => {}
             }
+            self.fight.follow(event);
             engine_lines.push(format!(
                 "{}: {}",
                 event["seq"],
@@ -360,7 +392,7 @@ impl Replay {
             creatures,
             fled: self.fled.iter().cloned().collect(),
             fight: if state["mode"] == "combat" || awaiting["kind"] == "combat_over" || ended {
-                self.fight.clone()
+                self.fight.participants.clone()
             } else {
                 Vec::new()
             },
@@ -421,7 +453,7 @@ pub fn digest_run(
         read_to: 0,
         surrendered: BTreeSet::new(),
         fled: BTreeSet::new(),
-        fight: Vec::new(),
+        fight: Fight::default(),
     };
     let said = narrations(transcript);
     let mut next = 0;
@@ -482,7 +514,51 @@ pub fn digest_run(
 
 #[cfg(test)]
 mod tests {
-    use super::next_to;
+    use super::{Fight, next_to};
+    use serde_json::{Value, json};
+
+    /// Creatures placed while a fight runs join its list (they roll initiative); placed before
+    /// it or after it ended they don't; a new fight starts the list again (AGT-106).
+    #[test]
+    fn creatures_placed_mid_fight_join_the_fight() {
+        let mut fight = Fight::default();
+        let follow = |fight: &mut Fight, e: Value| fight.follow(&e);
+        follow(
+            &mut fight,
+            json!({"kind": "spawned", "spawn_id": "early", "handles": ["rat_1"]}),
+        );
+        follow(
+            &mut fight,
+            json!({"kind": "combat_started", "participants": ["bren", "goblin_1"]}),
+        );
+        follow(
+            &mut fight,
+            json!({"kind": "spawned", "spawn_id": "rats", "handles": ["rat_2", "rat_3"]}),
+        );
+        follow(
+            &mut fight,
+            json!({"kind": "creature_placed", "handle": "wolf_1", "monster": "wolf"}),
+        );
+        follow(
+            &mut fight,
+            json!({"kind": "spawned", "spawn_id": "again", "handles": ["rat_2"]}),
+        );
+        assert_eq!(
+            fight.participants,
+            ["bren", "goblin_1", "rat_2", "rat_3", "wolf_1"]
+        );
+        follow(&mut fight, json!({"kind": "combat_over"}));
+        follow(
+            &mut fight,
+            json!({"kind": "creature_placed", "handle": "toll_man", "monster": "commoner"}),
+        );
+        assert_eq!(
+            fight.participants,
+            ["bren", "goblin_1", "rat_2", "rat_3", "wolf_1"]
+        );
+        follow(&mut fight, json!({"kind": "scene_loaded"}));
+        assert!(fight.participants.is_empty() && !fight.running);
+    }
 
     #[test]
     fn a_diagonal_neighbour_is_adjacent() {
