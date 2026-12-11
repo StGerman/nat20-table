@@ -14,8 +14,12 @@ use nat20_table::agents::{
     BoxFuture, DmAgent, PlayerAgent, PlayerWake, Seat, WakeResult, dm_wake_name,
 };
 use nat20_table::engine::GameEngine;
+use nat20_table::guards;
+use nat20_table::pack::adventure::Adventure;
+use nat20_table::pack::read::read_skeleton;
 use nat20_table::scripted::{
-    ScriptedPlayer, ScriptedPlayerPolicy, ScriptedSeat, SeatPolicy, TrailDm, WalkOnDm, YardDm,
+    ChainDm, ScriptedPlayer, ScriptedPlayerPolicy, ScriptedSeat, SeatPolicy, TrailDm, WalkOnDm,
+    YardDm, chain_scenes,
 };
 use nat20_table::state::{GameState, TableOptions, write_out};
 use nat20_table::table_loop::{LoopOptions, TableLoop};
@@ -28,10 +32,15 @@ use serde_json::{Value, json};
 #[derive(Deserialize)]
 struct Setup {
     seed: u32,
-    /// A scenario pack; the engine's test scenes by default.
+    /// A scenario pack, from the repo root; the engine's test scenes by default. With a pack the
+    /// table checks text with the pack's guards and names the party as the pack's cards do (TS
+    /// `guards`, `castParty(...).names`).
     pack: Option<PathBuf>,
     #[serde(default = "bren")]
     human: String,
+    /// No human at the table (AGT-40): every character is in `players` and nothing has a seat.
+    #[serde(default)]
+    no_human: bool,
     scene: String,
     party: Option<Vec<String>>,
     /// The AI players, in seat order.
@@ -76,6 +85,11 @@ enum DmSetup {
         encounter: String,
     },
     Trail,
+    /// TS `chainDm(chainScenes(<pack scenes>), party, checker)`.
+    Chain {
+        party: Vec<String>,
+        checker: String,
+    },
     WalkOn {
         order: Vec<String>,
         #[serde(default)]
@@ -101,37 +115,64 @@ pub fn run(setup: &Path, run_dir: &Path, root: &Path) {
 }
 
 async fn play(setup: Setup, run_dir: &Path, root: &Path) -> String {
-    let pack = setup
-        .pack
-        .unwrap_or_else(|| root.join("crates/nat20-api-server/data"));
-    let engine = GameEngine::start("table", &pack, Some(setup.seed))
-        .await
-        .expect("the engine");
+    let pack = setup.pack.as_ref().map_or_else(
+        || root.join("crates/nat20-api-server/data"),
+        |p| root.join(p),
+    );
+    let engine = Arc::new(
+        GameEngine::start("table", &pack, Some(setup.seed))
+            .await
+            .expect("the engine"),
+    );
     let handles: Vec<Handle> = setup
         .players
         .iter()
         .map(|p| Handle(p.handle.clone()))
         .collect();
-    let mut options = TableOptions::new(
-        Arc::new(engine),
-        Some(Handle(setup.human.clone())),
-        handles.clone(),
-    );
-    options.seated = true;
+    let human = (!setup.no_human).then(|| Handle(setup.human.clone()));
+    let mut options = TableOptions::new(engine.clone(), human, handles.clone());
+    options.seated = !setup.no_human;
     options.record_inputs = true;
     options.clock = Some(Box::new(|| "t".to_string()));
+    let mut names = HashMap::new();
+    let mut scenes = Vec::new();
+    if setup.pack.is_some() {
+        let ids = guards::pack_ids(&pack).expect("the pack's ids");
+        let rolls = engine.clone();
+        options.speech_guard = Some(guards::speech_guard(
+            ids.shown.clone(),
+            false,
+            Some(ids.dm_only.clone()),
+        ));
+        options.narration_guard = Some(guards::narration_guard(
+            ids,
+            move |id| {
+                rolls
+                    .rolls
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .contains(id)
+            },
+            false,
+        ));
+        let adventure = read_skeleton(&pack).expect("the pack's skeleton");
+        names = party_names(&pack, &adventure);
+        scenes = chain_scenes(&adventure.scenes);
+    }
     let (game, emits) = GameState::new(options);
-    let seat: Arc<dyn Seat> = Arc::new(ScriptedSeat::new(
-        &setup.human,
-        setup.seat.answers,
-        setup.seat.policy,
-        &handles,
-    ));
+    let seat: Option<Arc<dyn Seat>> = (!setup.no_human).then(|| {
+        Arc::new(ScriptedSeat::new(
+            &setup.human,
+            setup.seat.answers,
+            setup.seat.policy,
+            &handles,
+        )) as Arc<dyn Seat>
+    });
     let writer = tokio::spawn(write_out(
         emits,
         Some(run_dir.join("transcript.jsonl")),
         Some(run_dir.join("inputs.jsonl")),
-        Some(seat.clone()),
+        seat.clone(),
     ));
     let heard = Heard::default();
     let players: Vec<Arc<dyn PlayerAgent>> = setup
@@ -156,6 +197,11 @@ async fn play(setup: Setup, run_dir: &Path, root: &Path) -> String {
             agent: TrailDm::default(),
             heard: heard.clone(),
         }),
+        DmSetup::Chain { party, checker } => Arc::new(Told {
+            seat: "dm".into(),
+            agent: ChainDm::new(scenes, party, &checker),
+            heard: heard.clone(),
+        }),
         DmSetup::WalkOn {
             order,
             fights,
@@ -166,8 +212,9 @@ async fn play(setup: Setup, run_dir: &Path, root: &Path) -> String {
             heard: heard.clone(),
         }),
     };
-    let mut options = LoopOptions::new(game, dm, players, Some(seat));
+    let mut options = LoopOptions::new(game, dm, players, seat);
     options.situation = setup.situation;
+    options.names = names;
     options.max_steps = setup.max_steps;
     options.run_dir = Some(run_dir.to_path_buf());
     let table = TableLoop::new(options);
@@ -197,6 +244,39 @@ async fn play(setup: Setup, run_dir: &Path, root: &Path) -> String {
             std::process::exit(1);
         }
     }
+}
+
+/// Each party member's names (TS `castParty(...).names`): the handle, the name the card's first
+/// heading gives (TS `cardName`), then the pack's own, each once.
+fn party_names(pack: &Path, adventure: &Adventure) -> HashMap<Handle, Vec<String>> {
+    adventure
+        .party
+        .iter()
+        .map(|p| {
+            let card = p
+                .card
+                .as_ref()
+                .and_then(|c| std::fs::read_to_string(pack.join(c)).ok())
+                .unwrap_or_default();
+            let heading = card
+                .lines()
+                .find_map(|l| {
+                    l.strip_prefix('#')
+                        .filter(|r| r.starts_with(char::is_whitespace))
+                })
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+                .unwrap_or(&p.handle)
+                .to_string();
+            let mut names = vec![p.handle.clone()];
+            for n in std::iter::once(heading).chain(p.names.clone().unwrap_or_default()) {
+                if !names.contains(&n) {
+                    names.push(n);
+                }
+            }
+            (Handle(p.handle.clone()), names)
+        })
+        .collect()
 }
 
 /// What each agent was told, by seat (`dm` or a player's handle): every wake with its briefing,

@@ -2,7 +2,7 @@
 //! narration part by part, a fight's end, and the AI players' lines between turns (party talk R1).
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Instant;
 
 use nat20_api_contract::{Awaiting, CommandResult, Event, EventKind, Handle, State};
@@ -24,8 +24,8 @@ use crate::tools::{PlayerTools, ReactionFloor};
 use crate::transcript::{DmWake, RecordKind};
 use crate::view::reacting_to;
 
-/// Cuts one bark short, with the reason the transcript gives.
-type Cut = Arc<dyn Fn(&'static str) + Send + Sync>;
+/// Cuts one bark short, with the reason the transcript gives; held weakly by the reaction floor.
+type WeakCut = Weak<dyn Fn(&'static str) + Send + Sync>;
 
 /// The ask of a `bark` wake, after what just happened in the player's own view (R1 spec §5).
 const BARK_ASK: &str = "Something just happened in the fight, and it isn't your turn. If you react aloud, say one short line with say; otherwise answer PASS. Call no other tool.";
@@ -530,7 +530,9 @@ impl TableLoop {
         let names: Vec<&str> = who.iter().map(|h| h.0.as_str()).collect();
         self.system(&format!("reactions to {kind}: {}", names.join(", ")));
         let started = Instant::now();
-        let cuts: Arc<Mutex<HashMap<Handle, Cut>>> = Arc::default();
+        // The floor holds the cuts weakly: each cut holds its bark's tools and the tools hold the
+        // floor, so a strong map would keep the floor, the tools and the game alive for good.
+        let cuts: Arc<Mutex<HashMap<Handle, WeakCut>>> = Arc::default();
         let (heard_record, heard_cuts) = (record.clone(), cuts.clone());
         let floor = Arc::new(ReactionFloor::new(move |speaker: &Handle| {
             {
@@ -543,7 +545,9 @@ impl TableLoop {
                 .unwrap_or_else(PoisonError::into_inner)
                 .clone();
             for (handle, cut) in cuts {
-                if &handle != speaker {
+                if &handle != speaker
+                    && let Some(cut) = cut.upgrade()
+                {
                     cut("beaten");
                 }
             }
@@ -561,7 +565,7 @@ impl TableLoop {
             let (cut, done) = self.bark(&handle, brief, tools, gate.clone());
             cuts.lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .insert(handle.clone(), cut);
+                .insert(handle.clone(), Arc::downgrade(&cut));
             let (record, floor) = (record.clone(), floor.clone());
             dones.push(tokio::spawn(async move {
                 let why = done.await.unwrap_or(None);

@@ -46,6 +46,28 @@ pub struct ScriptedPlayerPolicy {
     /// Its fight.
     #[serde(default)]
     pub combat: CombatPolicy,
+    /// A line it says between turns in a fight (TS `bark`: `say` it and return nothing). Without
+    /// one it is never woken to react (AGT-34).
+    #[serde(default)]
+    pub bark: Option<String>,
+    /// Its answer to a hand wake (`SPEAK`, `BOTH`, `ACT: <intent>`, `PASS`). Default: `BOTH`
+    /// with a `declare`, `PASS` without.
+    #[serde(default)]
+    pub hand: Option<String>,
+    /// What it does with the floor (TS `declare`): says `say`, if any, and sets out to do `act`.
+    #[serde(default)]
+    pub declare: Option<Declare>,
+}
+
+/// A scripted player's turn with the floor.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Declare {
+    /// What it says first.
+    #[serde(default)]
+    pub say: Option<String>,
+    /// What it sets out to do; none passes.
+    #[serde(default)]
+    pub act: Option<String>,
 }
 
 /// The default fight (TS `attackNearest`): the first option that harms a hostile creature already
@@ -252,8 +274,30 @@ impl ScriptedPlayer {
                 Ok(None)
             }
             PlayerWake::Reaction => react_unless_ally(&self.handle, briefing, tools).await,
-            PlayerWake::Hand => Ok(Some("PASS".into())),
-            PlayerWake::Declare | PlayerWake::Granted | PlayerWake::Bark => Ok(None),
+            PlayerWake::Hand => Ok(Some(self.policy.hand.clone().unwrap_or_else(|| {
+                if self.policy.declare.is_some() {
+                    "BOTH"
+                } else {
+                    "PASS"
+                }
+                .into()
+            }))),
+            PlayerWake::Declare => {
+                let Some(declare) = &self.policy.declare else {
+                    return Ok(None);
+                };
+                if let Some(say) = &declare.say {
+                    tools.say(say, None).await?;
+                }
+                Ok(declare.act.clone())
+            }
+            PlayerWake::Bark => {
+                if let Some(line) = &self.policy.bark {
+                    tools.say(line, None).await?;
+                }
+                Ok(None)
+            }
+            PlayerWake::Granted => Ok(None),
             PlayerWake::Summary => Ok(Some(format!("{} remembers the scene.", self.handle.0))),
             PlayerWake::Road => {
                 // Does what the briefing proposes.
@@ -288,6 +332,10 @@ impl ScriptedPlayer {
 impl PlayerAgent for ScriptedPlayer {
     fn handle(&self) -> &Handle {
         &self.handle
+    }
+
+    fn reacts(&self) -> bool {
+        self.policy.bark.is_some()
     }
 
     fn wake<'a>(
@@ -490,6 +538,237 @@ impl DmAgent for WalkOnDm {
                 DmWake::CombatOver => {
                     tools.end_adventure("The fight is done.").await?;
                 }
+                _ => {}
+            }
+            Ok(None)
+        })
+    }
+}
+
+/// One scene of an adventure as [`ChainDm`] plays it, from the scenario pack (TS `ChainScene`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChainScene {
+    /// The scene's id.
+    pub id: String,
+    /// The fight to start when the scene opens, if any.
+    pub fight: Option<String>,
+    /// The scene's checks, asked in order when the scene opens.
+    pub checks: Vec<String>,
+    /// Whether its exit carries the creatures that surrendered along with the party.
+    pub captives: bool,
+    /// Whether the party takes a short rest when it opens.
+    pub rest: bool,
+    /// Whether its checks question a prisoner: it comes after an exit that carries captives.
+    pub interrogation: bool,
+}
+
+/// The pack's scenes as [`ChainDm`] plays them (TS `chainScenes`): each scene's first fight; an
+/// exploration scene's every check and any other scene's first one; captives where the exit says
+/// so; a rest in a scene with no fight right after a fight; an interrogation after captives.
+pub fn chain_scenes(scenes: &[crate::pack::adventure::Scene]) -> Vec<ChainScene> {
+    use crate::pack::adventure::{Beat, Carry};
+    let carries = |s: &crate::pack::adventure::Scene| {
+        s.exits.iter().any(|e| e.carry == Carry::PartyAndCaptives)
+    };
+    scenes
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let take = if s.beat == Beat::Exploration {
+                s.checks.len()
+            } else {
+                1
+            };
+            let before = i.checked_sub(1).map(|j| &scenes[j]);
+            ChainScene {
+                id: s.id.clone(),
+                fight: s.encounters.first().map(|e| e.encounter.clone()),
+                checks: s
+                    .checks
+                    .iter()
+                    .take(take)
+                    .map(|c| c.check.clone())
+                    .collect(),
+                captives: carries(s),
+                rest: before.is_some_and(|b| b.beat == Beat::Fight) && s.encounters.is_empty(),
+                interrogation: before.is_some_and(carries),
+            }
+        })
+        .collect()
+}
+
+/// Who can be questioned as a prisoner (TS `SPEAKS`): the pack has no creature types on the wire,
+/// and the Silent Mill's only foes that speak are its goblins.
+fn speaks(name: &str) -> bool {
+    name.to_lowercase().contains("goblin")
+}
+
+/// A DM for the whole adventure without a model (TS `chainDm`, M7 spec §4.6, AGT-39): it opens
+/// each scene with one plain line, short-rests the party where the scene says so, asks the
+/// scene's checks of `checker` (or the first party member still up; an interrogation only of a
+/// prisoner who can talk), and starts its fight; it narrates every part of a fight with one plain
+/// line and offers any surrender of a foe that speaks; out of a fight its table turn takes the
+/// party, and any captive the exit carries, on to the next scene, and after the last scene it
+/// ends the adventure, as it does when a fight leaves nobody in the party standing.
+pub struct ChainDm {
+    scenes: Vec<ChainScene>,
+    party: Vec<String>,
+    checker: String,
+    at: Mutex<Option<usize>>,
+}
+
+impl ChainDm {
+    /// A DM for `scenes`, carrying `party`, asking checks of `checker`.
+    pub fn new(scenes: Vec<ChainScene>, party: Vec<String>, checker: &str) -> Self {
+        Self {
+            scenes,
+            party,
+            checker: checker.into(),
+            at: Mutex::new(None),
+        }
+    }
+
+    fn at(&self) -> Option<usize> {
+        *self.at.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn scene_open(&self, tools: &DmTools) -> Result<(), WakeError> {
+        let state = dm_state(tools).await?;
+        let at = state.as_ref().and_then(|s| {
+            self.scenes
+                .iter()
+                .position(|c| s["scene_id"] == c.id.as_str())
+        });
+        *self.at.lock().unwrap_or_else(PoisonError::into_inner) = at;
+        let scene = at.map(|i| &self.scenes[i]);
+        let line = if scene.is_some_and(|s| s.fight.is_some()) {
+            "Foes wait ahead."
+        } else {
+            "A new place opens before you."
+        };
+        tools.narrate(line, None).await?;
+        let (Some(scene), Some(state)) = (scene, state) else {
+            return Ok(());
+        };
+        let creatures: Vec<Value> = state["creatures"].as_array().cloned().unwrap_or_default();
+        // Only a creature with Hit Points left may rest or make a check (SRD 5.2.1, Short Rest).
+        let up: Vec<String> = self
+            .party
+            .iter()
+            .filter(|h| {
+                creatures
+                    .iter()
+                    .any(|c| c["handle"] == h.as_str() && c["hp"].as_f64().unwrap_or(0.0) > 0.0)
+            })
+            .cloned()
+            .collect();
+        if scene.rest && !up.is_empty() {
+            let hurt: Vec<Value> = creatures
+                .iter()
+                .filter(|c| {
+                    up.iter().any(|h| c["handle"] == h.as_str())
+                        && c["hp"].as_f64().unwrap_or(0.0) < c["hp_max"].as_f64().unwrap_or(0.0)
+                })
+                .map(|c| json!({"handle": c["handle"], "count": 1}))
+                .collect();
+            tools.short_rest(&up, Some(&Value::Array(hurt))).await?;
+        }
+        // A prisoner's questioning needs a prisoner who can talk.
+        let prisoner = creatures.iter().any(|c| {
+            c["side"] == "neutral"
+                && c["life_state"] == "conscious"
+                && speaks(c["name"].as_str().unwrap_or(""))
+        });
+        let asked = if up.contains(&self.checker) {
+            Some(self.checker.clone())
+        } else {
+            up.first().cloned()
+        };
+        if let Some(asked) = asked
+            && (!scene.interrogation || prisoner)
+        {
+            for check in &scene.checks {
+                tools
+                    .request_check(&asked, &json!({"kind": "scenario", "check_id": check}))
+                    .await?;
+            }
+        }
+        if let Some(fight) = &scene.fight {
+            tools.start_combat(fight).await?;
+        }
+        Ok(())
+    }
+
+    async fn table_turn(&self, tools: &DmTools) -> Result<(), WakeError> {
+        // TS `scenes[at + 1]` with `at` -1 when the scene is not in the chain: the first scene.
+        let at = self.at();
+        let next = self.scenes.get(at.map_or(0, |i| i + 1));
+        let Some(next) = next else {
+            tools.end_adventure("The road ends here.").await?;
+            return Ok(());
+        };
+        let state = dm_state(tools).await?;
+        let captives: Vec<String> = if at.is_some_and(|i| self.scenes[i].captives) {
+            state
+                .as_ref()
+                .and_then(|s| s["creatures"].as_array())
+                .into_iter()
+                .flatten()
+                .filter(|c| {
+                    c["side"] == "neutral"
+                        && c["life_state"] == "conscious"
+                        && !self.party.iter().any(|h| c["handle"] == h.as_str())
+                })
+                .filter_map(|c| c["handle"].as_str().map(str::to_string))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        tools.narrate("You move on.", None).await?;
+        let carried: Vec<String> = self.party.iter().cloned().chain(captives).collect();
+        tools.load_scene(&next.id, Some(&carried)).await?;
+        Ok(())
+    }
+
+    async fn combat_over(&self, tools: &DmTools) -> Result<(), WakeError> {
+        let state = dm_state(tools).await?;
+        // A party with nobody standing goes no further.
+        if let Some(state) = state {
+            let standing = state["creatures"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|c| {
+                    self.party.iter().any(|h| c["handle"] == h.as_str())
+                        && c["life_state"] == "conscious"
+                });
+            if !standing {
+                tools.end_adventure("The party falls.").await?;
+                return Ok(());
+            }
+        }
+        tools.narrate("The fight is over.", None).await?;
+        Ok(())
+    }
+}
+
+impl DmAgent for ChainDm {
+    fn wake<'a>(
+        &'a self,
+        wake: DmWake,
+        _: &'a str,
+        tools: &'a DmTools,
+    ) -> BoxFuture<'a, WakeResult> {
+        Box::pin(async move {
+            match wake {
+                DmWake::SceneOpen => self.scene_open(tools).await?,
+                DmWake::TableTurn => self.table_turn(tools).await?,
+                DmWake::Narrate => {
+                    // Only a foe that speaks begs for mercy; a wolf fights on.
+                    offer_any_surrender(tools, speaks).await?;
+                    tools.narrate("Steel and teeth flash.", None).await?;
+                }
+                DmWake::CombatOver => self.combat_over(tools).await?,
                 _ => {}
             }
             Ok(None)
