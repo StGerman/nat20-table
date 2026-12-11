@@ -86,8 +86,9 @@ pub(crate) fn number(f: f32) -> f64 {
     f.to_string().parse().unwrap_or(f64::from(f))
 }
 
-/// ASCII in the order Node's `localeCompare` (ICU, root collation) puts it, a letter's two cases
-/// together.
+/// Printable ASCII in the order Node's `localeCompare` (ICU, root collation) puts it, a letter's
+/// two cases together. The order holds for printable ASCII only, which is what ids are: a control
+/// character or a non-ASCII letter (`é`) sorts after `z` here, where ICU puts it elsewhere.
 const COLLATED: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ";
 
 /// A character's place in the collation, and whether it is an upper-case letter. A character

@@ -100,7 +100,9 @@ pub struct MapSource {
     pub site: Option<String>,
 }
 
-/// The world's baked map, or `None` for a world with none (TS `readMapSource`).
+/// The world's baked map, or `None` for a world with none (TS `readMapSource`). The seat wire has
+/// only the `area` and `region` sheets, all the bake writes, so a layout naming another sheet is
+/// an error rather than a sheet the app could not read.
 pub fn read_map_source(world_dir: &Path, site: Option<&str>) -> Result<Option<MapSource>, String> {
     let file = world_dir.join("sheets").join("layout.json");
     if !file.exists() {
@@ -255,6 +257,7 @@ pub fn seat_map_of(input: &MapInput<'_>, last: Option<&SeatMap>) -> SeatMap {
             pieces.sort_by_key(|p| order(p.kind));
             SeatMapSheet {
                 id: *id,
+                // A sheet with no name in this language says none: the wire's name is not optional.
                 name: sheet.name.get(input.language).cloned().unwrap_or_default(),
                 base: SeatThemed {
                     light: format!("map/{}/{}", source.world, sheet.base.light),

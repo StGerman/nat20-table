@@ -253,6 +253,7 @@ function calls(): Call[] {
             for (const names of [EN, ru]) {
               out.push({ fn: "cardData", args: { card, decides: state.me.handle, names } });
               out.push({ fn: "cardData", args: { card, decides: "caravan", names, words: { text: "Карта.", choices, ownMove: "Сам." }, fell: "bren" } });
+              out.push({ fn: "cardData", args: { card, decides: "", names, words: { text: "", ownMove: "" }, fell: "" } });
               out.push({ fn: "cardData", args: { card: { ...card, own_move: { actor: state.me.handle, ability: "charisma", skill: "persuasion" } }, decides: "blades", names, words: { choices: [] } } });
             }
           }
@@ -322,7 +323,7 @@ function ts(call: Call): unknown {
         return sheetData(a.sheet, names());
       case "cardData": {
         const w = a.words as { text?: string; choices?: Array<[string, string]>; ownMove?: string } | undefined;
-        const words = w ? { ...(w.text ? { text: w.text } : {}), ...(w.choices ? { choices: new Map(w.choices) } : {}), ...(w.ownMove ? { ownMove: w.ownMove } : {}) } : undefined;
+        const words = w ? { ...(w.text !== undefined ? { text: w.text } : {}), ...(w.choices ? { choices: new Map(w.choices) } : {}), ...(w.ownMove !== undefined ? { ownMove: w.ownMove } : {}) } : undefined;
         return cardData(a.card, a.decides, names(), words, a.fell);
       }
       case "roadData":
