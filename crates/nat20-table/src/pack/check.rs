@@ -1,5 +1,5 @@
-// DEPRECATED(CON-56): drop: a pack that does not load fails at load (F21 dropped by Stas,
-// 2026-12-11).
+// DEPRECATED(CON-56): drop all but `lexical`, which `pack/deeds.rs` still reads paths with (move it
+// there first): a pack that does not load fails at load (F21 dropped by Stas, 2026-12-11).
 //! The pack check (TS `game/src/pack/check.ts`; M6 spec §4, decision 0031, MAP-4): what can break
 //! the game in a scenario pack is caught before anyone plays it. It reads the pack as
 //! [`super::read`] does, checks every file and id it names, and then has an in-process engine

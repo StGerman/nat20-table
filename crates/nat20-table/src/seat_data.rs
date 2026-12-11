@@ -45,8 +45,6 @@ const HANDLE_KEYS: [&str; 17] = [
 /// Values under those keys that name no creature: a road card's `target` (who decides).
 const NOT_CREATURES: [&str; 2] = ["caravan", "blades"];
 
-// DEPRECATED(CON-56): drop with `unavailable_of`: names for the seat's sentences (N22 dropped by
-// Stas, 2026-12-11).
 /// The seat's name for every creature an event names (its handles under the keys above), by
 /// handle (TS `eventNames`).
 pub fn event_names(event: &Event, names: &SeatNames) -> BTreeMap<String, String> {
@@ -93,6 +91,9 @@ pub fn event_names(event: &Event, names: &SeatNames) -> BTreeMap<String, String>
 /// `InsufficientSpeed`).
 const ENGINE_TOO_FAR: &str = "Not enough movement left this turn to get there.";
 
+// DEPRECATED(CON-56): replace with the refusal's kind as data (too far, used up, the turn's action
+// spent), which the app words (N22 dropped by Stas, 2026-12-11). `event_names` stays: the app names
+// actors and rollers from an event's `names`.
 /// The engine's `unavailable` options of a listing, in the seat's words: never the engine's own
 /// sentence (nat20-app design §7.1). An `insufficient_resource` is told apart by the human's sheet
 /// and the turn's budget: the move's own uses or spell slot at nothing is "used up", a walk is "too
@@ -347,8 +348,8 @@ pub fn positions_of(state: &State, names: &SeatNames) -> Option<SeatPositions> {
     })
 }
 
-// DEPRECATED(CON-56): drop: kept only to compare with TS's text (N01, N02 dropped by Stas,
-// 2026-12-11).
+// DEPRECATED(CON-56): drop: `State::show` then records the whole event in the input log, not a TS
+// terminal's text (N01, N02 dropped by Stas, 2026-12-11).
 /// The event as a terminal reads it: its text, with none of the data fields beside it (`event`,
 /// `names`, `rolls`, `unavailable`, `uses`, `card`, `sheet`, `positions`, `road`, `death_saves`,
 /// `place`, `map`; TS `textOnly`).

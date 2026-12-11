@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop: the action card's own words; the app writes them (N22 dropped by Stas,
+// 2026-12-11).
 //! The action card's words for the two lines that are the seat's own, not engine options
 //! (AGT-70): Move… and End turn; and an option's cost in the turn budget's words (TS
 //! `game/src/table/guide.ts`, CON-53). Every engine option brings its own text, the rule's
@@ -8,8 +10,6 @@ use nat20_seat_contract::Language;
 
 use crate::words::Ui;
 
-// DEPRECATED(CON-56): drop with `card_text`: the seat's sentences (N22 dropped by Stas,
-// 2026-12-11).
 /// The seat's own line ids.
 pub const SEAT_LINE_IDS: [&str; 2] = ["move", "end_turn"];
 

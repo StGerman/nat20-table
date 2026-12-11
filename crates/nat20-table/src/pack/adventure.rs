@@ -609,8 +609,6 @@ impl Faults {
     }
 }
 
-// DEPRECATED(CON-56): drop: a pack that does not load fails at load (F21 dropped by Stas,
-// 2026-12-11).
 /// The rules the TS schema adds to the fields' shape: plain ids, strings that may not be empty,
 /// numbers in range, and the NPC rules.
 pub fn problems(a: &Adventure) -> Vec<String> {
