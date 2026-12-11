@@ -11,6 +11,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::LazyLock;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use regex::Regex;
@@ -21,7 +22,7 @@ pub const RUNS_REPO_ENV: &str = "NAT20_RUNS_REPO";
 /// Where the clone lives; `~/.nat20/runs-repo` by default.
 pub const RUNS_CLONE_ENV: &str = "NAT20_RUNS_CLONE";
 /// Stas's rulings on a run's flags, kept in the runs repo and never overwritten by an upload.
-pub const CONFIRMATIONS: &str = "confirmations.json";
+pub use crate::check::CONFIRMATIONS;
 
 /// What would leak a credential: Anthropic, OpenAI and GitHub tokens, AWS keys, private keys, an
 /// API key assignment.
@@ -83,6 +84,9 @@ fn files(dir: &Path) -> Result<Vec<PathBuf>, String> {
             let rel = under.join(entry.file_name());
             if fs::metadata(entry.path()).is_ok_and(|m| m.is_dir()) {
                 stack.push(rel);
+            } else if rel.extension().is_some_and(|x| x == "new") {
+                // A file still being written (`run.json.new`, `narration-check.jsonl.new`), or
+                // one a killed writer left: never the run's record.
             } else {
                 out.push(rel);
             }
@@ -124,12 +128,15 @@ pub fn find_secret(dir: &Path) -> Result<Option<(PathBuf, &'static str)>, String
 /// How long one git command may take: TS's uploader gave each two minutes.
 const GIT_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// Runs git with no prompt to wait on (an ssh key needs an agent), a stalled HTTP transfer given
-/// up after a minute, and every git command stopped after two minutes, as TS's uploader did. Git
-/// runs in its own process group, so a stopped command takes its ssh with it.
+/// How long git has to clean up after it is asked to stop, before it is killed.
+const GIT_GRACE: Duration = Duration::from_secs(5);
+
+/// Runs git with no credential prompt to wait on, a stalled HTTP transfer given up after a minute,
+/// and any command still running after two minutes stopped, as TS's uploader did: asked to stop
+/// first (SIGTERM, so git removes its locks and half-made files), killed after a grace. Git stays
+/// in the terminal's process group, so ssh can still ask about a host key and Ctrl+C reaches it.
 fn git(cwd: &Path, args: &[&str]) -> Result<Output, String> {
-    let mut command = Command::new("git");
-    command
+    let mut child = Command::new("git")
         .args([
             "-c",
             "http.lowSpeedLimit=1000",
@@ -141,21 +148,21 @@ fn git(cwd: &Path, args: &[&str]) -> Result<Output, String> {
         .current_dir(cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    let mut child = command
+        .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("git didn't run: {e}"))?;
-    // Both pipes are read as they fill, so a chatty git never blocks on a full pipe.
+    // Both pipes are read as they fill, so a chatty git never blocks on a full pipe; a helper
+    // git started may keep a pipe open after git ends, so the reads are waited on with a deadline.
     let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let mut bytes = Vec::new();
             if let Some(mut pipe) = pipe {
                 let _ = pipe.read_to_end(&mut bytes);
             }
-            bytes
-        })
+            let _ = tx.send(bytes);
+        });
+        rx
     };
     let out = drain(
         child
@@ -170,38 +177,46 @@ fn git(cwd: &Path, args: &[&str]) -> Result<Output, String> {
             .map(|p| Box::new(p) as Box<dyn Read + Send>),
     );
     let started = Instant::now();
+    let name = args.first().copied().unwrap_or_default();
     let status = loop {
-        if let Some(status) = child
-            .try_wait()
-            .map_err(|e| format!("git didn't run: {e}"))?
-        {
-            break status;
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() > GIT_TIMEOUT => {
+                stop(&mut child);
+                return Err(format!(
+                    "git {name} took over {} s and was stopped",
+                    GIT_TIMEOUT.as_secs()
+                ));
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(e) => {
+                stop(&mut child);
+                return Err(format!("git {name} could not be waited on: {e}"));
+            }
         }
-        if started.elapsed() > GIT_TIMEOUT {
-            stop(&mut child);
-            // The pipes are left to their threads: a child of git may still hold them.
-            return Err(format!(
-                "git {} took over {} s and was stopped",
-                args.first().copied().unwrap_or_default(),
-                GIT_TIMEOUT.as_secs()
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(50));
     };
+    let collect = |rx: mpsc::Receiver<Vec<u8>>| rx.recv_timeout(GIT_GRACE).unwrap_or_default();
     Ok(Output {
         status,
-        stdout: out.join().unwrap_or_default(),
-        stderr: err.join().unwrap_or_default(),
+        stdout: collect(out),
+        stderr: collect(err),
     })
 }
 
-/// Stops git and everything it started (its process group on Unix).
+/// Asks git to stop, and kills it if it is still running after the grace.
 fn stop(child: &mut Child) {
     #[cfg(unix)]
     {
         let _ = Command::new("kill")
-            .args(["-KILL", "--", &format!("-{}", child.id())])
+            .args(["-TERM", &child.id().to_string()])
             .status();
+        let asked = Instant::now();
+        while asked.elapsed() < GIT_GRACE {
+            if matches!(child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
     let _ = child.kill();
     let _ = child.wait();
@@ -241,18 +256,38 @@ fn ensure_clone(remote: &str, clone: &Path) -> Result<(), String> {
     if !clone.join(".git").exists() {
         let parent = clone.parent().unwrap_or(Path::new("."));
         fs::create_dir_all(parent).map_err(|e| format!("cannot make {}: {e}", parent.display()))?;
-        let clone_arg = clone.display().to_string();
-        let cloned = git(parent, &["clone", "--quiet", remote, &clone_arg])?;
-        if !ok(&cloned) {
-            return Err(format!("git clone {remote} failed: {}", stderr(&cloned)));
+        // Cloned beside the folder and moved in whole: a clone that failed or was stopped
+        // never leaves a `.git` that later uploads would take for an empty repo.
+        let name = clone
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "runs".into());
+        let half = parent.join(format!(".{name}.cloning-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&half);
+        let half_arg = half.display().to_string();
+        let cloned = git(parent, &["clone", "--quiet", remote, &half_arg]);
+        match cloned {
+            Ok(out) if ok(&out) => fs::rename(&half, clone).map_err(|e| {
+                let _ = fs::remove_dir_all(&half);
+                format!("cannot move the clone to {}: {e}", clone.display())
+            })?,
+            failed => {
+                let _ = fs::remove_dir_all(&half);
+                return Err(match failed {
+                    Ok(out) => format!("git clone {remote} failed: {}", stderr(&out)),
+                    Err(e) => e,
+                });
+            }
         }
     }
-    // Every URL origin fetches from and pushes to, as git rewrites them: a push goes to all.
-    let fetch = stdout(&git(clone, &["remote", "get-url", "--all", "origin"])?);
+    // Every URL origin fetches from and pushes to, as the config holds them (before any
+    // `insteadOf` rewrite, as TS read them): a push goes to all of them.
+    let fetch = stdout(&git(clone, &["config", "--get-all", "remote.origin.url"])?);
     let push = stdout(&git(
         clone,
-        &["remote", "get-url", "--push", "--all", "origin"],
+        &["config", "--get-all", "remote.origin.pushurl"],
     )?);
+    let push = if push.is_empty() { fetch.clone() } else { push };
     let urls: Vec<&str> = fetch.lines().chain(push.lines()).collect();
     let urls = if urls.is_empty() { vec![""] } else { urls };
     for url in urls {
@@ -584,6 +619,23 @@ mod tests {
             fs::read_to_string(&tracked).ok().as_deref(),
             Some("{}\n{}\n")
         );
+
+        // A rewrite rule in git's config (here file:// for the plain path) is no other repo, and
+        // a file still being written is not sent.
+        let rule = format!("url.file://{remote}.insteadOf");
+        run_git(&clone, &["config", &rule, &remote]);
+        fs::write(run.join("run.json.new"), "{").expect("half a record");
+        fs::write(run.join("transcript.jsonl"), "{}\n{}\n{}\n").expect("transcript");
+        upload(&run, &repo, &clone).expect("upload through a rewrite rule");
+        assert!(
+            !clone
+                .join("runs")
+                .join(run.file_name().expect("name"))
+                .join("run.json.new")
+                .exists()
+        );
+        fs::remove_file(run.join("run.json.new")).expect("cleaned");
+        run_git(&clone, &["config", "--unset", &rule]);
 
         // A second push URL that is not the runs repo is refused: a push goes to every one.
         let other = root.join("other.git");

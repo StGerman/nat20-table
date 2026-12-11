@@ -25,6 +25,8 @@ pub const ANSWERS_PREVIOUS: &str = "judge-answers.previous.json";
 pub const CHECK: &str = "narration-check.jsonl";
 /// Where the last check goes when a new one is written.
 pub const CHECK_PREVIOUS: &str = "narration-check.previous.jsonl";
+/// Stas's rulings on the flags, by flag id (TS `CONFIRMATIONS_JSON`).
+pub const CONFIRMATIONS: &str = "confirmations.json";
 
 /// Narration lines a batch.
 const BATCH_LINES: usize = 10;
@@ -509,6 +511,46 @@ pub fn write_batches(pack: Result<&Path, String>, run: &Path) -> Result<Outcome,
     })
 }
 
+fn read_text(path: &Path) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+}
+
+/// Drops each ruling whose flag id the new check gives to another flag (another line, kind or
+/// claim), or to none (TS `dropStaleAnswers`); a ruling on an unchanged flag stays.
+fn drop_stale_rulings(run: &Path, before: &str, after: &[CheckLine]) -> Result<(), String> {
+    let file = run.join(CONFIRMATIONS);
+    if !file.exists() {
+        return Ok(());
+    }
+    let mut rulings: serde_json::Map<String, Value> =
+        serde_json::from_str(&read_text(&file)?).map_err(|e| format!("{CONFIRMATIONS}: {e}"))?;
+    let mut dropped = false;
+    for line in before.lines().filter(|l| !l.trim().is_empty()) {
+        let old: Value =
+            serde_json::from_str(line).map_err(|e| format!("{CHECK_PREVIOUS}: {e}"))?;
+        // A prop has no claim, and a ruling on it stays.
+        let (Some(id), Some(claim)) = (old["id"].as_str(), old["claim"].as_str()) else {
+            continue;
+        };
+        let stands = after.iter().any(|f| {
+            matches!(f, CheckLine::Flag { id: i, flag, .. }
+                if i == id
+                    && Some(flag.line) == old["line"].as_u64()
+                    && Some(flag.kind.as_str()) == old["kind"].as_str()
+                    && flag.claim == claim)
+        });
+        if !stands && rulings.remove(id).is_some() {
+            dropped = true;
+        }
+    }
+    if dropped {
+        let text = serde_json::to_string_pretty(&rulings).map_err(|e| e.to_string())?;
+        fs::write(&file, text + "\n")
+            .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+    }
+    Ok(())
+}
+
 /// Checks one batch's answer against the shape Dina was asked for.
 fn valid(report: &Report, key: &str) -> Result<(), String> {
     let bad = |why: &str| Err(format!("{ANSWERS} has no valid {key}: {why}"));
@@ -535,7 +577,9 @@ fn valid(report: &Report, key: &str) -> Result<(), String> {
 /// the world's people), numbers them (`n<line>-<k>`, `u<line>-<k>`) and writes `narration-check.jsonl`.
 /// The last `narration-check.jsonl` is moved aside (`narration-check.previous.jsonl`) before
 /// anything is read, as TS does, so a missing or malformed answer leaves no current check; an
-/// attempt that failed already moved the last good check aside, and it stays there.
+/// attempt that failed already moved the last good check aside, and it stays there. Once the new
+/// check is written, a ruling in `confirmations.json` whose flag id now names another flag is
+/// dropped, and the previous check is removed (TS `dropStaleAnswers`).
 pub fn read_answers(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, String> {
     let current = run.join(CHECK);
     if current.exists() {
@@ -605,6 +649,12 @@ pub fn read_answers(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, 
     let fresh = run.join(format!("{CHECK}.new"));
     fs::write(&fresh, file).map_err(|e| format!("cannot write {}: {e}", fresh.display()))?;
     fs::rename(&fresh, &current).map_err(|e| format!("cannot write {}: {e}", current.display()))?;
+    let previous = run.join(CHECK_PREVIOUS);
+    if previous.exists() {
+        drop_stale_rulings(run, &read_text(&previous)?, &found)?;
+        fs::remove_file(&previous)
+            .map_err(|e| format!("cannot remove {}: {e}", previous.display()))?;
+    }
     let flags: Vec<_> = found
         .iter()
         .filter_map(|f| match f {
@@ -727,6 +777,12 @@ mod tests {
             fs::read_to_string(run.join(CHECK_PREVIOUS)).ok(),
             Some(check.clone())
         );
+        // Stas ruled on both flags of the first check; the next check gives n3-1 and n3-2 no flag.
+        fs::write(
+            run.join(CONFIRMATIONS),
+            json!({"n3-1": "confirmed", "u2-1": "fine"}).to_string(),
+        )
+        .expect("rulings");
         // New batches move the answers aside; the next check keeps the last good one aside.
         write_batches(pack(), &run).expect("batches");
         assert!(!run.join(ANSWERS).exists() && run.join(ANSWERS_PREVIOUS).exists());
@@ -737,13 +793,16 @@ mod tests {
         .expect("answers");
         read_answers(pack(), &run).expect("check");
         assert_eq!(
-            fs::read_to_string(run.join(CHECK_PREVIOUS)).ok(),
-            Some(check)
-        );
-        assert_eq!(
             fs::read_to_string(run.join(CHECK)).ok(),
             Some(String::new())
         );
+        // The previous check is gone and the ruling on a flag that no longer stands with it; a
+        // ruling on a prop is never dropped, as in TS.
+        assert!(!run.join(CHECK_PREVIOUS).exists());
+        let rulings: Value =
+            serde_json::from_str(&fs::read_to_string(run.join(CONFIRMATIONS)).expect("rulings"))
+                .expect("JSON");
+        assert_eq!(rulings, json!({"u2-1": "fine"}));
         let _ = fs::remove_dir_all(&run);
     }
 }
