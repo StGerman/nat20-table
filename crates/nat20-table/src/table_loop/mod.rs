@@ -1551,3 +1551,12 @@ fn hand_kind(hand: &Hand) -> String {
         .unwrap_or("")
         .to_string()
 }
+
+/// A game is a task on the server's multi-thread runtime (design §7.4), so its run must be
+/// `Send`: this only compiles while it is.
+#[cfg(test)]
+#[allow(dead_code)]
+fn a_run_is_send(table: Arc<TableLoop>) {
+    fn send<T: Send>(_: T) {}
+    send(async move { table.run("scene", None).await });
+}
