@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 struct Setup {
     lang: Language,
     #[serde(default)]
-    ru: HashMap<String, String>,
+    ru: indexmap::IndexMap<String, String>,
     #[serde(default)]
     party: Vec<PartyPerson>,
     #[serde(default)]
@@ -116,6 +116,7 @@ fn name_call(n: &SeatNames, call: &Call) -> Value {
     let u = |i: usize| call.args.get(i).and_then(Value::as_u64).unwrap_or_default() as u32;
     match call.name.as_str() {
         "who" => json!(n.who(s(0))),
+        "all" => json!(n.all()),
         "named" => json!(n.named(s(0))),
         "person" => json!(n.person(s(0))),
         "place" => json!(n.place(s(0), os(1))),

@@ -56,7 +56,7 @@ function ledgerVariants(events: Event[], human: string): Event[] {
   const ledger = events.find((e): e is Extract<Event, { kind: "ledger" }> => e.kind === "ledger")!;
   const reasons = ["trade", "wage", "loot", "toll", "inn", "theft", "reward"] as const;
   const whats = [{ kind: "coins", copper: 1234 }, { kind: "coins", copper: 100 }, { kind: "item", item: "potion_of_healing", quantity: 2 }, { kind: "item", item: "rope", quantity: 1 }] as const;
-  const pairs = [[human, "ilsa"], ["ilsa", human], [human, "wagon:1"], ["market:wendmouth", human], ["world", "goblin_1"], ["maren", "torva"]] as const;
+  const pairs = [[human, "ilsa"], ["ilsa", human], [human, "wagon:1"], ["market:wendmouth", human], ["world", "goblin_1"], ["maren", "torva"], ["", human], [human, ""]] as const;
   return reasons.flatMap((reason) => whats.flatMap((what) => pairs.map(([from, to]) => ({ ...ledger, reason, what, from, to, text: `${from} gives ${to} it in toll.` }) as Event)));
 }
 
@@ -98,6 +98,7 @@ test("the Rust table writes every engine event for the seat as the TS table does
     for (const site of ["seat", "log"] as const) {
       lines.push({ event, human, site, party, card: cards[i % 3]! });
       lines.push({ event, human: null, site, party: null, card: cards[(i + 1) % 3]! });
+      if (i % 7 === 0) lines.push({ event, human: "", site, party: [], card: cards[(i + 2) % 3]! });
     }
   });
   const dictionary = ruDictionary();
@@ -117,10 +118,11 @@ test("the Rust table writes every engine event for the seat as the TS table does
     ...[0, 1, 7, 10, 100, 120, 1234, 10_001].flatMap((c) => [{ name: "coinPhrase", args: [c] }, { name: "coinsRu", args: [c] }]),
     { name: "purseRu", args: [1, 3, 0, 22, 5] },
     { name: "purseRu", args: [0, 0, 0, 0, 0] },
+    { name: "all", args: [] },
     ...all.filter((e) => e.kind === "ledger" || e.kind === "xp_awarded").flatMap((e) => [{ name: "yourLine", args: [e, human] }, { name: "yourLine", args: [e, "ilsa"] }]),
   ];
   const ru = { bren: "Брен", ilsa: "Ильза", wendmouth: "Солтмут", "good:salt": "соль", "anchor:mill_door": "дверь мельницы", "npc:old_tam": "Старый Там" };
-  const people = { party: [{ handle: "bren", names: ["Bren", "Брен"] }, { handle: "ilsa", names: [] }], npcs: [{ id: "old_tam", names: ["Tam"] }] };
+  const people = { party: [{ handle: "bren", names: ["Bren", "Брен"] }, { handle: "ilsa", names: [] }, { handle: "maren", names: [""] }], npcs: [{ id: "old_tam", names: ["Tam"] }, { id: "maren", names: ["Maren"] }, { id: "torva", names: [""] }] };
   const standing = ["goblin_1", "goblin_2", "wolf_1", "draft_horse_1_2", "draft_horse_2_2", "giant_rat_3", ...handles.filter((h) => /_\d+$/.test(h)).slice(0, 6)];
   const setups: Setup[] = (["en", "ru"] as const).map((lang) => ({ lang, ru, ...people, standing, learn: [["goblin_boss_1", "Вожак"]], lines, names }));
 
@@ -132,7 +134,7 @@ test("the Rust table writes every engine event for the seat as the TS table does
       lines: s.lines.map((l) =>
         seatLine(l.event, {
           names: n,
-          ...(l.human ? { human: l.human } : {}),
+          ...(l.human !== null ? { human: l.human } : {}),
           site: l.site,
           ...(l.party ? { party: l.party } : {}),
           ...(l.card ? { card: { ...l.card, choices: new Map(Object.entries(l.card.choices)) } } : {}),
@@ -147,6 +149,8 @@ test("the Rust table writes every engine event for the seat as the TS table does
             return coinsRu(a[0]!);
           case "purseRu":
             return purseRu({ pp: a[0], gp: a[1], ep: a[2], sp: a[3], cp: a[4] });
+          case "all":
+            return n.all;
           case "yourLine":
             return yourLine(a[0]!, a[1]!) ?? null;
           case "place":

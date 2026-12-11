@@ -9,6 +9,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
+use indexmap::IndexMap;
+
 use nat20_api_contract::state::CombatOverReason;
 use nat20_api_contract::{
     Ability, ArrivalPurse, CardTarget, ConcentrationEndReason, Condition, DamageType, DiceRolled,
@@ -110,8 +112,9 @@ pub fn line_key(id: &str, en: &str) -> String {
 pub struct SeatNames {
     /// The run's language.
     pub language: Language,
-    /// Russian names by id: party handles, `npc:<id>`, places, goods and anchors (`anchor:<id>`).
-    ru: HashMap<String, String>,
+    /// Russian names by id: party handles, `npc:<id>`, places, goods and anchors (`anchor:<id>`),
+    /// in the order they came, as a JS `Map` keeps them.
+    ru: IndexMap<String, String>,
     /// The people book.
     pub people: PeopleBook,
     /// The creatures standing in the seat's sight now, set each time its options are listed.
@@ -160,10 +163,14 @@ fn lower(text: &str) -> String {
 
 impl SeatNames {
     /// The names of a run in `language`, with the pack's Russian names and the people book.
-    pub fn new(language: Language, ru: HashMap<String, String>, people: PeopleBook) -> Self {
+    pub fn new(
+        language: Language,
+        ru: impl IntoIterator<Item = (String, String)>,
+        people: PeopleBook,
+    ) -> Self {
         Self {
             language,
-            ru,
+            ru: ru.into_iter().collect(),
             people,
             standing: HashSet::new(),
         }
@@ -199,13 +206,15 @@ impl SeatNames {
         }
     }
 
-    /// Every name the seat holds in the run's language (the describer's check, AGT-127).
+    /// Every name the seat holds in the run's language, in the order they came (the describer's
+    /// check, AGT-127).
     pub fn all(&self) -> Vec<String> {
         self.ru.values().cloned().collect()
     }
 
     /// A creature or a ledger holder: the party's names, an NPC's, a monster's kind and number
-    /// («волк 2»). English names a character as the engine does, by handle, and an NPC by its name.
+    /// («волк 2»). English names the party and the pack's people by their first name, a kind in
+    /// words with its number («goblin 3», «goblin» once alone), and leaves ledger holders as they are.
     pub fn who(&self, id: &str) -> String {
         let (stem, own) = stem_of(id);
         let lone = own.is_some() && self.alone(id);
@@ -278,7 +287,9 @@ impl SeatNames {
                     .iter()
                     .find(|n| n.id == id)
                     .and_then(|n| n.names.first())
-            });
+            })
+            // TS's `if (named)`: an empty first name falls through to the kind.
+            .filter(|n| !n.is_empty());
         if let Some(named) = named {
             return named.clone();
         }
@@ -566,7 +577,8 @@ pub fn coin_phrase(copper: u32) -> String {
 /// What an engine event did for the human's own character, as one plain line the human sees at
 /// once (TS `yourLine`; B4, decision 0058): coin paid to them or by them, and experience gained.
 pub fn your_line(event: &Event, human: &str) -> Option<String> {
-    let named = |holder: &str| (!holder.contains(':')).then(|| raised(holder));
+    let named =
+        |holder: &str| (!holder.is_empty() && !holder.contains(':')).then(|| raised(holder));
     match &event.kind {
         EventKind::XpAwarded {
             actor,
@@ -738,7 +750,11 @@ fn check_en(roll: &Roll, n: &SeatNames) -> String {
 }
 
 fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
-    if let Some(mine) = ctx.human.and_then(|human| your_line(event, human)) {
+    if let Some(mine) = ctx
+        .human
+        .filter(|h| !h.is_empty())
+        .and_then(|human| your_line(event, human))
+    {
         return Some(mine);
     }
     let n = ctx.names;
