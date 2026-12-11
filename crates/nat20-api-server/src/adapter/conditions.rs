@@ -95,6 +95,8 @@ pub fn effects_of(
                     name: effect_name(&id),
                     id,
                     source: Handle(handles.get(&applier).cloned().unwrap_or_else(|| {
+                        // UPSTREAM(CON-57): upstream 90ab64f drops the name from EntityIdentifier;
+                        // read it from EngineState::entity_name.
                         EntityIdentifier::from_world(world, applier)
                             .name()
                             .as_str()
