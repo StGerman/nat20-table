@@ -147,12 +147,12 @@ jobs:
           last_label() {
             gh api "repos/$REPO/issues/$PR/events?per_page=100" --paginate \
               --jq ".[] | select(.event == \"labeled\" and .label.name == \"$LABEL\")
-                    | \"\(.created_at) \(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // \"-\")\"" \
-              | sort | tail -n 1
+                    | \"\(.created_at) \(.id) \(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // \"-\")\"" \
+              | sort -k1,1 -k2,2n | tail -n 1
           }
           last=$(last_label)
-          at="" type="" login="" app=""
-          if [ -n "$last" ]; then read -r at type login app <<<"$last"; fi
+          at="" id="" type="" login="" app=""
+          if [ -n "$last" ]; then read -r at id type login app <<<"$last"; fi
           has_label=$(gh api "repos/$REPO/issues/$PR/labels?per_page=100" \
             --jq "any(.[]; .name == \"$LABEL\")")
           if [ "$has_label" = "true" ] && [[ ! "$at" > "$fresh_after" ]]; then
@@ -161,14 +161,14 @@ jobs:
             # label added in the last moment may still go, and Stas adds it once more. A
             # parallel run may have taken it off already.
             again=$(last_label)
-            if [ "$again" = "$last" ]; then
+            if [ "$again" != "$last" ]; then
+              read -r at id type login app <<<"$again"
+              echo "'$LABEL' was added again at $at while this run worked; judging that one."
+            fi
+            if [[ ! "$at" > "$fresh_after" ]]; then
               gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null 2>&1 || true
               echo "'$LABEL' predates the head or the base ($fresh_after): taken off."
               has_label=false
-            else
-              read -r at type login app <<<"$again"
-              echo "'$LABEL' was added again at $at while this run worked; judging that one."
-              if [[ ! "$at" > "$fresh_after" ]]; then has_label=false; fi
             fi
           fi
 
