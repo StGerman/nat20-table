@@ -71,14 +71,15 @@ fn main() -> ExitCode {
         Cmd::Digest { run, pack } => {
             pack_of(&run, pack.as_deref(), &repo).and_then(|pack| digest(&pack, &run))
         }
+        // The pack only builds a missing digest: reading answers back needs none.
         Cmd::Check { run, pack, batches } => {
-            pack_of(&run, pack.as_deref(), &repo).and_then(|pack| {
-                if batches {
-                    write_batches(&pack, &run)
-                } else {
-                    read_answers(&pack, &run)
-                }
-            })
+            let pack = pack_of(&run, pack.as_deref(), &repo);
+            let pack = pack.as_deref().map_err(Clone::clone);
+            if batches {
+                write_batches(pack, &run)
+            } else {
+                read_answers(pack, &run)
+            }
         }
     };
     match outcome {
