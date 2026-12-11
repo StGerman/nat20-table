@@ -5,7 +5,7 @@ title: "B9: the dev harness in xtask, and the cutover"
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: partial
 area: "8. Agents, game loop, interface (all new)"
 ---
 

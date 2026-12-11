@@ -1,8 +1,8 @@
 //! A live game of an adventure (CON-54, design §7.4): the pack read whole, its engine, the model
 //! Narrator and model AI players, and the human's seat, played to its end on the table loop. What
 //! `npm run play:full` does in TS, less what the Rust table leaves out: Russian seat names, the
-//! people book, the move suggestions and the person card's look, Langfuse tracing and the run
-//! record's build and settings. A phone at the human's seat sees the place's picture, painted plan
+//! people book, the move suggestions and the person card's look, Langfuse tracing, and the run
+//! record's profile and the settings past the pack, seed, models and efforts. A phone at the human's seat sees the place's picture, painted plan
 //! and chapter page, and the party's map, as the TS table's web seat does.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -395,10 +395,10 @@ pub async fn play(
             .map(|s| s.id.clone())
             .ok_or("the adventure has no scene")?,
     };
-    // The time limit and an operator stop end the run at its next decision; a wake in flight
-    // finishes or times out first.
     // Written once the table is set: an error before it leaves no record of a run that never began.
     record.write(run_dir)?;
+    // The time limit and an operator stop end the run at its next decision; a wake in flight
+    // finishes or times out first.
     let watcher = tokio::spawn({
         let table = table.clone();
         let limit = options.time_limit;
@@ -438,32 +438,43 @@ pub async fn play(
             record.ended = Some(report.ended.clone());
             record.stop = report.stop;
             record.scenes = scene_records(adventure, &report.scene_times);
+            // The days the run played, from the engine's clock (TS `run.campaignDays`).
+            if let (Some(campaign), Some(days)) = (&mut record.campaign, &report.campaign_days) {
+                campaign.start_day = days.start;
+                campaign.day_limit = days.last;
+            }
         }
         Err(e) => {
             record.ended = Some(format!("the run failed: {e}"));
             record.stop = Some(StopKind::Crash);
         }
     }
-    // A broken engine log fails the run once it ends: Dina's digest can't replay it.
+    // A broken engine log, or a transcript writer that failed, crashes the run once it ends: Dina's
+    // digest can't replay it, and TS stops at the first failed log write.
     let failed = engine_log.failed();
-    if let Some(failed) = &failed {
+    for broke in failed.iter().chain(written.as_ref().err()) {
         let ended = record.ended.take().unwrap_or_default();
-        record.ended = Some(format!("{ended}; {failed}"));
+        record.ended = Some(format!("{ended}; {broke}"));
+        record.stop = Some(StopKind::Crash);
     }
-    // The report first: a write that fails after it loses nothing the run played.
-    if let Ok(report) = &report {
-        std::fs::write(
-            run_dir.join("report.json"),
-            serde_json::to_string_pretty(report).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| format!("could not write the report: {e}"))?;
-    }
+    // The report first, then run.json whatever came of it: a write that fails loses nothing the
+    // run played, and run.json always says how it ended.
+    let reported = match &report {
+        Ok(report) => serde_json::to_string_pretty(report)
+            .map_err(|e| e.to_string())
+            .and_then(|text| {
+                std::fs::write(run_dir.join("report.json"), text)
+                    .map_err(|e| format!("could not write the report: {e}"))
+            }),
+        Err(_) => Ok(()),
+    };
     let recorded = record.write(run_dir);
     let report = report?;
     written?;
     if let Some(failed) = failed {
         return Err(failed);
     }
+    reported?;
     recorded?;
     Ok(report)
 }
@@ -497,10 +508,7 @@ fn run_record(
             .unwrap_or_default(),
         command: "nat20 new".into(),
         profile: None,
-        settings: json!({
-            "pack": {"value": cast.dir.display().to_string(), "from": "flag"},
-            "seed": {"value": seed, "from": if options.seed.is_some() { "flag" } else { "default" }},
-        }),
+        settings: settings(cast, options),
         build: run_record::build(repo),
         seed,
         seats: Seats {
@@ -509,7 +517,8 @@ fn run_record(
         },
         plan: adventure.clone(),
         adventure,
-        time_limit_min: options.time_limit.as_secs() / 60,
+        // Rounded up: TS readers take 0 for no limit.
+        time_limit_min: options.time_limit.as_secs().div_ceil(60),
         scenes: Vec::new(),
         started_at,
         ended_at: None,
@@ -520,6 +529,24 @@ fn run_record(
             day_limit: c.day_limit,
         }),
     }
+}
+
+/// The settings as TS's run record names them: the pack's absolute folder (TS readers resolve it
+/// from their own working directory), the seed only when one was given (a fresh one is random,
+/// and the record's top-level `seed` keeps it), and each agent's model and effort.
+fn settings(cast: &Cast, options: &LiveOptions) -> Value {
+    let pack = std::fs::canonicalize(&cast.dir).unwrap_or_else(|_| cast.dir.clone());
+    let mut settings = json!({
+        "pack": {"value": pack.display().to_string(), "from": "flag"},
+        "dm-model": {"value": options.dm.0, "from": "default"},
+        "dm-effort": {"value": options.dm.1, "from": "default"},
+        "player-model": {"value": options.players.0, "from": "default"},
+        "effort": {"value": options.players.1, "from": "default"},
+    });
+    if let Some(seed) = options.seed {
+        settings["seed"] = json!({"value": seed, "from": "flag"});
+    }
+    settings
 }
 
 /// Each scene played with the pack's time target.
@@ -653,6 +680,8 @@ mod tests {
 
     /// What Dina and the audit read of a run folder: `run.json` names the seats and the end, the
     /// roll audit finds no problem, and the engine log replays in the digest without diverging.
+    /// DEPRECATED(CON-56): reads nat20_duel's audit and digest, which move to nat20-devkit; this
+    /// check moves with them.
     fn checked(dir: &Path, adventure: &str) {
         let read = |name: &str| std::fs::read_to_string(dir.join(name)).expect(name);
         let record: Value = serde_json::from_str(&read("run.json")).expect("run.json");
@@ -660,6 +689,19 @@ mod tests {
         assert_eq!(record["command"], "nat20 new");
         assert_eq!(record["seats"]["human"], Value::Null);
         assert!(record["ended"].is_string() && record["ended_at"].is_string());
+        assert_eq!(
+            record["build"]["table_commit"],
+            crate::run_record::BUILD_COMMIT
+        );
+        assert!(record["settings"]["effort"]["value"].is_string());
+        assert!(
+            Path::new(
+                record["settings"]["pack"]["value"]
+                    .as_str()
+                    .expect("the pack")
+            )
+            .is_absolute()
+        );
         let transcript =
             nat20_duel::game_audit::read_transcript(&read("transcript.jsonl")).expect("transcript");
         let log = nat20_duel::game_audit::read_session_log(&read("session-log.jsonl"))
