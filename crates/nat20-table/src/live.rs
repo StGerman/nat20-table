@@ -264,6 +264,15 @@ pub async fn play(
         .map_err(|e| e.to_string())?;
     let started_at = crate::transcript::now_iso();
     let engine_log = EngineLogFile::create(run_dir)?;
+    // Both tapes exist from the start, empty until their first line: a folder without one is
+    // incomplete, and the audit refuses it rather than read nothing as nothing said.
+    for tape in ["transcript.jsonl", "inputs.jsonl"] {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(run_dir.join(tape))
+            .map_err(|e| format!("could not write {tape}: {e}"))?;
+    }
     let engine = Arc::new(
         GameEngine::start_at_site(
             "table",
