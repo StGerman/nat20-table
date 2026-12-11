@@ -40,12 +40,14 @@ env:
   MAX_ORANGE: 5
   # Shell helpers both jobs load with eval.
   HELPERS: |
-    # true when Dependabot opened the PR and wrote every commit on it, each signed by GitHub.
+    # true when Dependabot opened the PR and wrote every commit on it, each committed and signed
+    # by GitHub (web-flow), so nobody amended it. A failed call answers false.
     only_dependabot() {
       [ "$AUTHOR" = "dependabot[bot]" ] || { echo false; return; }
       local each
       each=$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100" --paginate \
-        --jq '.[] | (.author.login == "dependabot[bot]" and .commit.verification.verified)')
+        --jq '.[] | (.author.login == "dependabot[bot]" and .committer.login == "web-flow"
+                     and .commit.verification.verified)') || { echo false; return; }
       if [ -n "$each" ] && ! grep -qv '^true$' <<<"$each"; then echo true; else echo false; fi
     }
     # When the PR's base last changed or its branch was last force-pushed, or "".
