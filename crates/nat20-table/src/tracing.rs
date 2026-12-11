@@ -23,7 +23,7 @@ use crate::pack::places::{js_float, js_json};
 use crate::usage::{Outcome, UsageRecord};
 
 /// The scope and version the TS exporter names its spans with.
-const SCOPE: (&str, &str) = ("langfuse-sdk", "6.1.1");
+const SCOPE: (&str, &str) = ("langfuse-sdk", "6.2.0");
 
 /// Epoch milliseconds as the TS table keeps them: `performance.timeOrigin + performance.now()`
 /// has a fraction, which `new Date(ms)` cuts off toward zero.
