@@ -71,7 +71,7 @@ fn wire_id<T: Serialize>(value: T) -> String {
     }
 }
 
-/// `1 or 2`, `1 или 2 или 3` up to two choices, else `1 to n`.
+/// `1 or 2` (`1 или 2`) up to two choices, else `1 to n` (`от 1 до n`).
 fn numbers(count: i64, or: &str, to: &str) -> String {
     if count <= 2 {
         (1..=count)
@@ -720,6 +720,7 @@ fn ended_ru(reason: &str, stop: Option<StopKind>) -> String {
 }
 
 /// `resets at <ISO time>` in a limit's reason: TS's `/resets at (\d{4}-\d\d-\d\dT[\d:.]+Z)/`.
+/// The time in it is always `toISOString`'s (`game/src/errors.ts`), which jiff and JS read alike.
 fn reset_at(reason: &str) -> Option<&str> {
     reason.match_indices("resets at ").find_map(|(i, head)| {
         let rest = &reason[i + head.len()..];

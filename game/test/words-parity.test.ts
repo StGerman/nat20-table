@@ -15,6 +15,7 @@ import { REPO } from "../src/paths.ts";
 import { plural } from "../src/table/plural.ts";
 import { CLOSED_WORDS, CONDITION_NAMES_RU, refusedLine, refusedRu, SEAT_WORDS, SKILLS_RU, UI_WORDS } from "../src/table/words.ts";
 import { titled } from "../src/view.ts";
+import type { StopKind } from "../src/table/types.ts";
 
 /** Each enum's values as the engine's schema lists them. */
 const schema = JSON.parse(readFileSync(path.join(REPO, "generated/nat20-api.schema.json"), "utf8")) as { $defs: Record<string, { oneOf?: Array<{ const?: string }>; enum?: string[] }> };
@@ -33,7 +34,9 @@ const ENUMS = {
   RejectReason: values("RejectReason"),
   ErrorCode: values("ErrorCode"),
 };
-const STOPS = ["time_limit", "stalled", "usage_limit", "login", "offline", "operator", "crash"];
+/** Every way a run stops: a `Record` over `StopKind`, so a new kind fails `tsc` until it is here. */
+const STOP_KINDS: Record<StopKind, true> = { time_limit: true, stalled: true, usage_limit: true, login: true, offline: true, operator: true, crash: true };
+const STOPS = Object.keys(STOP_KINDS);
 const COUNTS = [0, 1, 2, 3, 5, 11, 12, 14, 21, 22, 25, 101, 111, 112, -1, -2];
 
 /** Arguments for each function, by key: enough to reach every branch. */
