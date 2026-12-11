@@ -6,7 +6,8 @@
 use std::{collections::BTreeSet, path::Path};
 
 use indexmap::IndexMap;
-use nat20_api_contract::Watch;
+use nat20_api_contract::{CreatureFull, Watch, WorldDm};
+use nat20_seat_contract::{SeatFocus, SeatPicture, SeatPlace, SeatPlanArt, SeatPlanFrame};
 use serde::Serialize;
 
 use super::{
@@ -131,6 +132,118 @@ pub fn plans_for(scene: &ScenePictures, daylight: Daylight) -> Option<(PlanArt, 
         dark: of(Theme::Dark).map(|p| p.art.clone()),
     };
     Some((art, light.frame_ft))
+}
+
+/// The pick's facts from the DM's view of the loaded scene (TS `factsOf`): a picture's `when` is
+/// held when it is a session flag or a deed, one the campaign's world remembers or one this
+/// session wrote (`deeds`: a site session has no world in `get_state`); the creatures in the
+/// scene; the world's people who live in the place the scene lies in (`place_in`) and the open
+/// card's cast, alive; day or night from the clock.
+pub fn facts_of(
+    creatures: &[CreatureFull],
+    flags: &[String],
+    world: Option<&WorldDm>,
+    deeds: &[String],
+    place_in: Option<&str>,
+) -> PickFacts {
+    let npcs = world.map(|w| w.npcs.as_slice()).unwrap_or_default();
+    let alive = |id: &str| npcs.iter().any(|n| n.alive && n.id == id);
+    let residents = npcs
+        .iter()
+        .filter(|n| n.alive && place_in.is_some() && n.place.as_deref() == place_in)
+        .map(|n| n.id.clone());
+    let cast = world
+        .and_then(|w| w.card.as_ref())
+        .map(|c| {
+            c.cast
+                .iter()
+                .filter(|id| alive(id))
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let mut people: Vec<String> = Vec::new();
+    for id in residents.chain(cast) {
+        if !people.contains(&id) {
+            people.push(id);
+        }
+    }
+    let mut held: Vec<String> = Vec::new();
+    let world_deeds = world
+        .into_iter()
+        .flat_map(|w| w.deeds.iter().map(|d| &d.deed));
+    for flag in flags.iter().chain(world_deeds).chain(deeds) {
+        if !held.contains(flag) {
+            held.push(flag.clone());
+        }
+    }
+    PickFacts {
+        daylight: daylight_of(world.map(|w| w.clock.watch)),
+        flags: held,
+        present: creatures.iter().map(|c| c.handle.0.clone()).collect(),
+        people,
+    }
+}
+
+/// The seat's place for a scene as it opens (TS `pickPlace`'s object): the picture picked, the
+/// plan for the time of day and the chapter page's drawing.
+pub fn seat_place(
+    scene: &ScenePictures,
+    picture: Option<&PlacePicture>,
+    daylight: Daylight,
+    drawing: Option<super::chapter::ChapterDrawing>,
+) -> SeatPlace {
+    let mut place = SeatPlace {
+        name: scene.name.clone(),
+        plate: match picture {
+            Some(p) => p.art.strip_prefix("places/").unwrap_or(&p.art).to_string(),
+            None => format!("{}/{}", scene.world, scene.id),
+        },
+        plan: format!("{}/{}", scene.world, scene.id),
+        id: Some(scene.id.clone()),
+        look: Some(scene.look.clone()),
+        picture: picture.map(|p| SeatPicture {
+            art: p.art.clone(),
+            focus: SeatFocus {
+                x: p.focus.x,
+                y: p.focus.y,
+            },
+            shows: p.shows.clone(),
+        }),
+        plan_art: None,
+        plan_frame_ft: None,
+        drawing: drawing.map(|d| nat20_seat_contract::SeatThemed {
+            light: d.light,
+            dark: d.dark,
+        }),
+    };
+    set_plan(&mut place, plans_for(scene, daylight));
+    place
+}
+
+fn set_plan(place: &mut SeatPlace, plan: Option<(PlanArt, Frame)>) {
+    place.plan_art = plan.as_ref().map(|(art, _)| SeatPlanArt {
+        light: art.light.clone(),
+        dark: art.dark.clone(),
+    });
+    place.plan_frame_ft = plan.map(|(_, f)| SeatPlanFrame {
+        west_ft: f.west_ft,
+        east_ft: f.east_ft,
+        south_ft: f.south_ft,
+        north_ft: f.north_ft,
+    });
+}
+
+/// The seat's place with the painted plan for this watch (TS `planAt`, MAP-39): the plan follows
+/// the clock within a scene, the picture stays the one picked as it opened. `None` when nothing
+/// changed.
+pub fn plan_at(place: &SeatPlace, scene: &ScenePictures, watch: Watch) -> Option<SeatPlace> {
+    if scene.plans.is_empty() {
+        return None;
+    }
+    let mut now = place.clone();
+    set_plan(&mut now, plans_for(scene, daylight_of(Some(watch))));
+    (now != *place).then_some(now)
 }
 
 /// The first picture that fits, or none. A world person placed in the scene stands under their
