@@ -50,7 +50,9 @@ fn main() {
         ["gen"] => gen_all(&root()),
         ["pack", rest @ ..] => pack::run(&root(), rest),
         _ => {
-            eprintln!("usage: cargo run -p xtask -- gen | pack dump [pack ...]");
+            eprintln!(
+                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...]"
+            );
             std::process::exit(2);
         }
     }

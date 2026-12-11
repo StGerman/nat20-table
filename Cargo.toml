@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 nat20-api-contract = { path = "crates/nat20-api-contract" }
+nat20-api-server = { path = "crates/nat20-api-server" }
 nat20-ledger = { path = "crates/nat20-ledger" }
 nat20-seat-contract = { path = "crates/nat20-seat-contract" }
 nat20-table = { path = "crates/nat20-table" }

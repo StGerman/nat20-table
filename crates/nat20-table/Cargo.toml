@@ -14,6 +14,7 @@ futures-util = { workspace = true }
 getrandom = { workspace = true }
 indexmap = { version = "2.14.2", features = ["serde"] }
 nat20-api-contract = { workspace = true }
+nat20-api-server = { workspace = true }
 nat20-seat-contract = { workspace = true }
 qrcode = { workspace = true }
 serde = { workspace = true }
@@ -22,6 +23,7 @@ serde_path_to_error = "0.1.20"
 sha2 = "0.10"
 tokio = { workspace = true, features = ["fs"] }
 tokio-util = { workspace = true }
+unicode-segmentation = "1.13.3"
 yaml-rust2 = { version = "0.13.2", default-features = false }
 
 [dev-dependencies]
