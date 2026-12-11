@@ -48,10 +48,12 @@ env:
         --jq '.[] | (.author.login == "dependabot[bot]" and .commit.verification.verified)')
       if [ -n "$each" ] && ! grep -qv '^true$' <<<"$each"; then echo true; else echo false; fi
     }
-    # When the PR's base last changed, or "" if it never did.
+    # When the PR's base last changed or its branch was last force-pushed, or "".
+    # Verdicts and labels from before that moment speak about another diff.
     base_changed_at() {
       gh api "repos/$REPO/issues/$PR/timeline?per_page=100" --paginate \
-        --jq '.[] | select(.event == "base_ref_changed") | .created_at' | sort | tail -n 1
+        --jq '.[] | select(.event == "base_ref_changed" or .event == "head_ref_force_pushed")
+              | .created_at' | sort | tail -n 1
     }
     # The PR's verdicts in order, one per line: "<submitted_at> <commit> <🟢|🟠>". Only
     # reviewers with write access count, dismissed reviews never, and leading spaces or
@@ -95,7 +97,7 @@ jobs:
           case "$verdict" in
             🟢) echo "Latest verdict on $head is 🟢." ;;
             🟠) echo "::error::Latest verdict on $head is 🟠: open findings."; exit 1 ;;
-            *) echo "::error::No 🟢/🟠 verdict on the head $head${since:+ since the base changed at $since} yet."; exit 1 ;;
+            *) echo "::error::No 🟢/🟠 verdict on the head $head${since:+ since the last base change or force-push at $since} yet."; exit 1 ;;
           esac
 
   stas-gate:
@@ -138,7 +140,8 @@ jobs:
           has_label=$(gh api "repos/$REPO/issues/$PR/labels?per_page=100" \
             --jq "any(.[]; .name == \"$LABEL\")")
           if [ "$has_label" = "true" ] && [[ ! "$at" > "$fresh_after" ]]; then
-            gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null
+            # A parallel run may have taken it off already; either way it no longer counts.
+            gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null 2>&1 || true
             echo "'$LABEL' predates the head or the base ($fresh_after): taken off."
             has_label=false
           fi
