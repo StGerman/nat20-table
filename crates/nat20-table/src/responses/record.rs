@@ -103,21 +103,24 @@ impl Transport for RecordingTransport {
                     }
                     item = inner.items.recv() => item,
                 };
-                match item {
+                // Written once handed on, as TS writes what its reader pulled.
+                let sent = match item {
                     None => break,
-                    Some(CallItem::Restart) => {
+                    Some(CallItem::Restart) => items.send(CallItem::Restart).map(|()| {
                         events.clear();
                         restarts += 1;
-                        if items.send(CallItem::Restart).is_err() {
-                            break;
-                        }
-                    }
-                    Some(CallItem::Data(payload)) => {
-                        events.push(payload.clone());
-                        if items.send(CallItem::Data(payload)).is_err() {
-                            break;
-                        }
-                    }
+                    }),
+                    Some(CallItem::Data(payload)) => items
+                        .send(CallItem::Data(payload.clone()))
+                        .map(|()| events.push(payload)),
+                };
+                // The reader went away with no cancel: written as TS writes it, never as an answer.
+                if sent.is_err() {
+                    let cut = CallEnd::of(0, Some("broken_off"));
+                    append_line(&file, &line(events, restarts, cut), &lock);
+                    let end = inner.done.await.unwrap_or_else(|_| CallEnd::of(0, None));
+                    let _ = done.send(end);
+                    return;
                 }
             }
             drop(items);
@@ -142,7 +145,7 @@ pub fn read_recording(file: &Path) -> Result<Vec<RecordedCall>, String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let text = if file.extension().is_some_and(|e| e == "gz") {
         let mut text = String::new();
-        flate2::read::GzDecoder::new(&bytes[..])
+        flate2::read::MultiGzDecoder::new(&bytes[..])
             .read_to_string(&mut text)
             .map_err(|e| format!("{}: {e}", file.display()))?;
         text
@@ -161,7 +164,8 @@ pub fn read_recording(file: &Path) -> Result<Vec<RecordedCall>, String> {
 
 /// A key that is an array index, which a JS object lists first, in numeric order.
 fn array_index(key: &str) -> Option<u32> {
-    if key != "0" && (key.starts_with('0') || key.is_empty()) {
+    let digits = !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit());
+    if !digits || (key != "0" && key.starts_with('0')) {
         return None;
     }
     key.parse::<u32>().ok().filter(|i| *i != u32::MAX)
@@ -397,12 +401,12 @@ mod tests {
     #[test]
     fn the_key_is_written_as_js_writes_a_sorted_object() {
         let body: Value = serde_json::from_str(
-            r#"{"b":[1.0,2.5,1e21],"a":{"10":1,"2":2,"é":3,"z":4,"Z":5,"😀":6,"ｚ":7}}"#,
+            r#"{"b":[1.0,2.5,1e21],"a":{"10":1,"2":2,"é":3,"z":4,"Z":5,"😀":6,"ｚ":7,"+1":8,"01":9}}"#,
         )
         .unwrap();
         assert_eq!(
             request_key_text(&body),
-            r#"{"a":{"2":2,"10":1,"Z":5,"z":4,"é":3,"😀":6,"ｚ":7},"b":[1,2.5,1e+21]}"#
+            r#"{"a":{"2":2,"10":1,"+1":8,"01":9,"Z":5,"z":4,"é":3,"😀":6,"ｚ":7},"b":[1,2.5,1e+21]}"#
         );
         assert_eq!(request_key(&json!({})).len(), 64);
     }
@@ -417,6 +421,61 @@ mod tests {
         let call: RecordedCall = serde_json::from_str(plain).unwrap();
         assert_eq!(call.end.resets_at, Some(1_800_000_000.0));
         assert!(!call.aborted);
+    }
+
+    #[test]
+    fn a_gzipped_recording_of_several_members_reads_whole() {
+        use std::io::Write as _;
+        let dir = std::env::temp_dir().join(format!("nat20-gz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("responses.jsonl.gz");
+        let member = |n: u64| {
+            let line = format!(
+                r#"{{"n":{n},"body":{{}},"events":[],"restarts":0,"end":{{"status":200}}}}"#
+            );
+            let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            gz.write_all(format!("{line}\n").as_bytes()).unwrap();
+            gz.finish().unwrap()
+        };
+        std::fs::write(&file, [member(2), member(1)].concat()).unwrap();
+        let calls = read_recording(&file).unwrap();
+        assert_eq!(calls.iter().map(|c| c.n).collect::<Vec<_>>(), vec![1, 2]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Hands out one call made in the test, so the test feeds it item by item.
+    struct Manual(Mutex<Option<ResponsesCall>>);
+
+    impl Transport for Manual {
+        fn post(&self, _body: &Value, _cancel: CancellationToken) -> ResponsesCall {
+            self.0.lock().unwrap().take().unwrap()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_call_its_reader_dropped_is_written_broken_off() {
+        let dir = std::env::temp_dir().join(format!("nat20-broken-{}", std::process::id()));
+        let file = dir.join("responses.jsonl");
+        let (items, done, inner) = super::super::transport::call_pair();
+        let manual = Manual(Mutex::new(Some(inner)));
+        let recording = RecordingTransport::new(std::sync::Arc::new(manual), &file);
+        let mut call = recording.post(&json!({"x": 1}), CancellationToken::new());
+        items.send(CallItem::Data("a".into())).unwrap();
+        assert_eq!(call.items.recv().await, Some(CallItem::Data("a".into())));
+        drop(call.items);
+        items.send(CallItem::Data("b".into())).unwrap();
+        drop(items);
+        done.send(CallEnd::of(200, None)).unwrap();
+        assert_eq!(call.done.await.unwrap(), CallEnd::of(200, None));
+        let calls = read_recording(&file).unwrap();
+        assert_eq!(calls[0].end, CallEnd::of(0, Some("broken_off")));
+        assert_eq!(
+            calls[0].events,
+            vec!["a".to_string()],
+            "what the reader never took is not written"
+        );
+        assert!(!calls[0].aborted);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]

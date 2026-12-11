@@ -1,8 +1,9 @@
 //! The Responses session (TS `game/src/agents/responses/`; CON-50, design rust-table-design §7.3):
 //! the table's own tool loop over a streamed `POST /v1/responses`. Every call carries the whole
 //! history with `store: false`; a [`Transport`] decides where the call is made (the player's phone
-//! through the relay, a script, a recording). Every body goes out with its object keys sorted, on
-//! both tables and the phone (Stas, 2026-12-11), so a body equal as values is equal as text.
+//! through the relay, a script, a recording). Every body goes out with its object keys in
+//! code-point order on both tables (Stas, 2026-12-11): equal values are equal text up to how a
+//! number is written (`1.0` against JS's `1`), which `game/test/responses-parity.test.ts` checks.
 
 mod body;
 mod record;
@@ -20,7 +21,7 @@ pub use record::{
     request_key, request_key_text,
 };
 pub use session::{
-    SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult, outcome_of,
+    NOT_RUN, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnResult, outcome_of,
 };
 pub use stream::{ReadResponse, read_response};
 pub use transport::{

@@ -30,8 +30,8 @@ function byCodePoint(a: string, b: string): number {
 
 /**
  * A JSON value rebuilt with every object's keys in code-point order (Stas, 2026-12-11; design §7.3):
- * a body goes out sorted on this table and the Rust table, so a body equal as values is equal as
- * text. No body key is integer-like: JS would put it first whatever the sort.
+ * a body goes out sorted on this table and the Rust table, so equal values are equal text up to how
+ * a number is written. No body key is integer-like: JS would put it first whatever the sort.
  */
 export function sortedKeys(value: unknown): unknown {
   return Array.isArray(value)

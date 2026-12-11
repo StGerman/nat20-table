@@ -143,7 +143,7 @@ test("the Rust session posts the TS session's bodies and comes out with its turn
   const args = ["responses", "replay", casePath, file];
   const run = binary
     ? spawnSync(binary, args, { cwd: REPO, encoding: "utf8" })
-    : spawnSync("cargo", ["run", "--quiet", "-p", "xtask", "--", ...args], { cwd: REPO, encoding: "utf8" });
+    : spawnSync("cargo", ["run", "--quiet", "--locked", "-p", "xtask", "--", ...args], { cwd: REPO, encoding: "utf8" });
   assert.equal(run.status, 0, `xtask responses replay failed: ${run.error?.message ?? run.stderr}`);
   const rust = JSON.parse(run.stdout) as { results: unknown[]; usage: UsageRecord[]; heard: unknown[]; report: Record<string, unknown>; stops: string[]; bodies: string[] };
 

@@ -108,6 +108,9 @@ impl SessionConfig {
     }
 }
 
+/// What the model reads for a call its turn was cut before (TS `NOT_RUN`).
+pub const NOT_RUN: &str = "Not run: the turn was stopped first.";
+
 /// What a turn produced.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TurnResult {
@@ -340,7 +343,11 @@ async fn turn_clock(
             }
             ok = changed => {
                 if !ok {
+                    // The hub is gone: nothing will release the calls, so the clock runs again.
                     held = None;
+                    if std::mem::replace(&mut is_held, false) {
+                        deadline = Some(tokio::time::Instant::now() + limit);
+                    }
                     continue;
                 }
                 let now = held.as_mut().is_some_and(|h| *h.borrow_and_update());
@@ -497,9 +504,17 @@ impl Worker {
     ) -> Result<bool, TurnError> {
         let mut stop = false;
         let tracing = self.config.tracer.is_some();
-        for call in calls {
-            // A turn cut by its limit or a cancel runs none of its remaining tools.
+        for (i, call) in calls.iter().enumerate() {
+            // A turn cut by its limit or a cancel runs none of its remaining tools. Each still gets
+            // an output in the history: a call with none makes the API refuse every later call.
             if token.is_cancelled() {
+                for left in &calls[i..] {
+                    self.history.push(json!({
+                        "type": "function_call_output",
+                        "call_id": left.get("call_id").and_then(Value::as_str).unwrap_or_default(),
+                        "output": NOT_RUN,
+                    }));
+                }
                 return Err(reason_of(reason, &self.config.agent));
             }
             let field = |key: &str| {
@@ -1017,6 +1032,78 @@ mod tests {
             "again",
             "the session goes on after a cancel"
         );
+        session.close().await;
+    }
+
+    /// `say`, slow: it answers after 200 ms.
+    struct Slow;
+
+    impl ToolSet for Slow {
+        fn tools(&self) -> Vec<FunctionTool> {
+            Say.tools()
+        }
+
+        fn run<'a>(&'a self, name: &'a str, args: Value) -> ToolsFuture<'a> {
+            Box::pin(async move {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                Say.run(name, args).await
+            })
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_call_its_cut_turn_never_ran_is_still_answered_in_the_history() {
+        let call = |id: &str| json!({"type": "function_call", "call_id": id, "name": "say", "arguments": "{}"});
+        let output = json!([call("c1"), call("c2")]);
+        let fake = Arc::new(FakeTransport::new(move |_, n| {
+            if n > 1 {
+                return text("again");
+            }
+            ScriptedAnswer {
+                events: vec![CallItem::Data(
+                    json!({"type": "response.completed", "response": {"output": output}})
+                        .to_string(),
+                )],
+                end: None,
+            }
+        }));
+        let mut config =
+            SessionConfig::new("dm", "gpt-6.1-terra", "medium", "You are the Narrator.");
+        config.turn_timeout_ms = Some(50);
+        let session = SessionHandle::open(config, fake.clone(), Arc::new(Slow));
+        assert!(matches!(
+            session.turn("x", "summary").await,
+            Err(TurnError::Timeout(_))
+        ));
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(
+            session.turn("y", "summary").await.unwrap().final_text,
+            "again"
+        );
+        let input = fake.bodies()[1]["input"].as_array().unwrap().clone();
+        let outputs: Vec<_> = input
+            .iter()
+            .filter(|i| i["type"] == "function_call_output")
+            .map(|i| (i["call_id"].clone(), i["output"].clone()))
+            .collect();
+        assert_eq!(
+            outputs,
+            vec![(json!("c1"), json!("said")), (json!("c2"), json!(NOT_RUN))]
+        );
+        session.close().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_clock_runs_again_when_the_hub_goes_away_while_held() {
+        let (set, held) = watch::channel(true);
+        let session = open(Arc::new(Never(Some(held))), Some(50));
+        let turn = tokio::spawn(session.turn("x", "summary"));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(!turn.is_finished());
+        drop(set);
+        let ended = tokio::time::timeout(Duration::from_secs(5), turn).await;
+        let ended = ended.expect("the clock ran again and cut the turn");
+        assert!(matches!(ended.unwrap(), Err(TurnError::Timeout(_))));
         session.close().await;
     }
 
