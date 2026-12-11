@@ -1,6 +1,9 @@
 //! `cargo run -p xtask -- pack places [pack ...]` writes each scene file's anchors from its place,
 //! as `npm run pack:places` does.
 //!
+//! `cargo run -p xtask -- pack check [--json] [pack ...]` checks each pack as `npm run pack:check`
+//! does, with the engine in this process; `--json` prints the reports for the parity test.
+//!
 //! `cargo run -p xtask -- pack dump [pack ...]`: what the Rust table reads of each pack, as JSON,
 //! for the TS test `game/test/pack-parity.test.ts` to hold against what the TS table reads
 //! (CON-52). Every pack in `scenarios/` when none is named.
@@ -13,6 +16,7 @@ use nat20_api_contract::WorldPosition;
 use nat20_table::pack::{
     adventure, campaign,
     chapter::{self, ChapterFacts},
+    check,
     pick::{self, Daylight, PickFacts},
     places, read, text_scene,
 };
@@ -302,6 +306,53 @@ fn write_places(pack: &Path, root: &Path) -> Result<(), String> {
 }
 
 /// Runs `pack <command> [pack ...]`.
+/// Prints each report as `npm run pack:check` does; true when any pack has a problem. Warnings
+/// never fail the check (MAP-11: fights are a recommendation).
+fn print_reports(reports: &[check::PackReport]) -> bool {
+    let cwd = std::env::current_dir()
+        .and_then(std::fs::canonicalize)
+        .unwrap_or_default();
+    let mut failed = false;
+    for report in reports {
+        let path =
+            std::fs::canonicalize(&report.pack).unwrap_or_else(|_| PathBuf::from(&report.pack));
+        let name = path.strip_prefix(&cwd).map_or_else(
+            |_| report.pack.clone(),
+            |p| match p.display().to_string() {
+                s if s.is_empty() => ".".into(),
+                s => s,
+            },
+        );
+        let warnings: Vec<String> = report
+            .warnings
+            .iter()
+            .map(|w| format!("  - warning: {w}"))
+            .collect();
+        if report.problems.is_empty() {
+            let more = if warnings.is_empty() {
+                String::new()
+            } else {
+                format!("; {} warning(s)", warnings.len())
+            };
+            println!(
+                "{name}: ok, {}, {} scenes load in order{more}",
+                report.title.as_deref().unwrap_or_default(),
+                report.loaded.len()
+            );
+        } else {
+            failed = true;
+            println!("{name}: {} problem(s)", report.problems.len());
+            for problem in &report.problems {
+                println!("  - {problem}");
+            }
+        }
+        for w in &warnings {
+            println!("{w}");
+        }
+    }
+    failed
+}
+
 pub fn run(root: &Path, args: &[&str]) {
     match args {
         ["dump", packs @ ..] => {
@@ -326,8 +377,29 @@ pub fn run(root: &Path, args: &[&str]) {
                 }
             }
         }
+        ["check", rest @ ..] => {
+            let json = rest.first() == Some(&"--json");
+            let rest = if json { &rest[1..] } else { rest };
+            let packs: Vec<PathBuf> = if rest.is_empty() {
+                repo_packs(root)
+            } else {
+                rest.iter().map(PathBuf::from).collect()
+            };
+            let reports: Vec<check::PackReport> =
+                packs.iter().map(|p| check::check_pack(p)).collect();
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&reports).expect("reports serialize")
+                );
+                return;
+            }
+            if print_reports(&reports) {
+                std::process::exit(1);
+            }
+        }
         _ => {
-            eprintln!("usage: cargo run -p xtask -- pack dump|places [pack ...]");
+            eprintln!("usage: cargo run -p xtask -- pack dump|places|check [--json] [pack ...]");
             std::process::exit(2);
         }
     }

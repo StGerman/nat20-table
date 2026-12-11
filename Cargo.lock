@@ -1883,6 +1883,7 @@ dependencies = [
  "getrandom 0.3.4",
  "indexmap 2.14.2",
  "nat20-api-contract",
+ "nat20-api-server",
  "nat20-seat-contract",
  "qrcode",
  "reqwest",
@@ -1894,6 +1895,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tokio-util",
+ "unicode-segmentation",
  "yaml-rust2",
 ]
 
