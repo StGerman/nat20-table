@@ -337,10 +337,6 @@ async fn turn_clock(
         tokio::select! {
             biased;
             () = done.cancelled() => return,
-            () = sleep => {
-                cut_with(&token, &reason, why);
-                return;
-            }
             ok = changed => {
                 if !ok {
                     // The hub is gone: nothing will release the calls, so the clock runs again.
@@ -357,6 +353,11 @@ async fn turn_clock(
                 } else if was {
                     deadline = Some(tokio::time::Instant::now() + limit);
                 }
+            }
+            // After a hold that came at the same moment, so the clock stands still instead.
+            () = sleep => {
+                cut_with(&token, &reason, why);
+                return;
             }
         }
     }
@@ -543,11 +544,16 @@ impl Worker {
             if run.settled_at.is_none()
                 && SessionConfig::lists(&self.config.settle_on, &run.purpose, &settles)
             {
-                run.settled_at = Some(Instant::now());
-                self.settling.store(true, Ordering::SeqCst);
-                let result = self.result(run, Outcome::Ok);
-                if let Some(answer) = answer.take() {
-                    let _ = answer.send(Ok(result));
+                // Under the lock a cut takes: a cut that came while the tool ran wins, and one
+                // that comes now finds the turn already answered.
+                let cut = reason.lock().unwrap_or_else(|e| e.into_inner());
+                if cut.is_none() {
+                    run.settled_at = Some(Instant::now());
+                    self.settling.store(true, Ordering::SeqCst);
+                    let result = self.result(run, Outcome::Ok);
+                    if let Some(answer) = answer.take() {
+                        let _ = answer.send(Ok(result));
+                    }
                 }
             }
         }
@@ -601,6 +607,10 @@ impl Worker {
         );
         let agent = &self.config.agent;
         for attempt in 0.. {
+            // A turn cut while its last tool ran posts nothing more.
+            if token.is_cancelled() {
+                return Err(reason_of(reason, agent));
+            }
             let started = run.next_start();
             let on_partial = if run.settled_at.is_none() {
                 self.config.on_partial.as_deref()
@@ -1105,6 +1115,62 @@ mod tests {
         let ended = ended.expect("the clock ran again and cut the turn");
         assert!(matches!(ended.unwrap(), Err(TurnError::Timeout(_))));
         session.close().await;
+    }
+
+    /// `say`, which waits for the test to let it answer, and tells the test when it started.
+    struct Gate {
+        started: tokio::sync::Notify,
+        go: tokio::sync::Notify,
+    }
+
+    impl ToolSet for Gate {
+        fn tools(&self) -> Vec<FunctionTool> {
+            Say.tools()
+        }
+
+        fn run<'a>(&'a self, name: &'a str, args: Value) -> ToolsFuture<'a> {
+            Box::pin(async move {
+                self.started.notify_one();
+                self.go.notified().await;
+                Say.run(name, args).await
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_cut_that_comes_while_a_settling_tool_runs_wins_over_its_success() {
+        let call =
+            json!({"type": "function_call", "call_id": "c1", "name": "say", "arguments": "{}"});
+        let fake = Arc::new(FakeTransport::new(move |_, _| ScriptedAnswer {
+            events: vec![CallItem::Data(
+                json!({"type": "response.completed", "response": {"output": [call]}}).to_string(),
+            )],
+            end: None,
+        }));
+        let mut config = SessionConfig::new("dm", "gpt-6.1-terra", "medium", "x");
+        config
+            .settle_on
+            .insert("narrate".into(), vec!["say".into()]);
+        let gate = Arc::new(Gate {
+            started: tokio::sync::Notify::new(),
+            go: tokio::sync::Notify::new(),
+        });
+        let session = SessionHandle::open(config, fake.clone(), gate.clone());
+        let turn = session.turn("x", "narrate");
+        gate.started.notified().await;
+        session.cancel();
+        gate.go.notify_one();
+        tokio::task::yield_now().await;
+        assert_eq!(
+            turn.await,
+            Err(TurnError::Cancelled("dm: turn cancelled".into()))
+        );
+        session.close().await;
+        assert_eq!(
+            fake.bodies().len(),
+            1,
+            "a turn cut while its tool ran posts nothing more"
+        );
     }
 
     #[tokio::test(start_paused = true)]

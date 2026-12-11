@@ -44,6 +44,8 @@ pub struct RecordingTransport {
     file: PathBuf,
     posted: AtomicUsize,
     lock: std::sync::Arc<Mutex<()>>,
+    /// Calls whose line is not written yet, and a bell rung as each is.
+    writing: std::sync::Arc<(AtomicUsize, tokio::sync::Notify)>,
 }
 
 impl RecordingTransport {
@@ -54,7 +56,31 @@ impl RecordingTransport {
             file: file.to_path_buf(),
             posted: AtomicUsize::new(0),
             lock: std::sync::Arc::new(Mutex::new(())),
+            writing: std::sync::Arc::new((AtomicUsize::new(0), tokio::sync::Notify::new())),
         }
+    }
+
+    /// Waits until every call posted so far has its line in the file: a run awaits it before it
+    /// ends, since a cut call's line is written by its own task after the session has let it go.
+    pub async fn written(&self) {
+        let (left, bell) = &*self.writing;
+        loop {
+            let rung = bell.notified();
+            if left.load(Ordering::SeqCst) == 0 {
+                return;
+            }
+            rung.await;
+        }
+    }
+}
+
+/// Counts a call's line as written when dropped, on every way out of its task.
+struct Writing(std::sync::Arc<(AtomicUsize, tokio::sync::Notify)>);
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        self.0.0.fetch_sub(1, Ordering::SeqCst);
+        self.0.1.notify_waiters();
     }
 }
 
@@ -81,6 +107,8 @@ impl Transport for RecordingTransport {
         let mut inner = self.inner.post(body, cancel.clone());
         let (items, done, call) = call_pair();
         let (file, lock) = (self.file.clone(), self.lock.clone());
+        self.writing.0.fetch_add(1, Ordering::SeqCst);
+        let writing = Writing(self.writing.clone());
         tokio::spawn(async move {
             let mut events = Vec::new();
             let mut restarts = 0;
@@ -97,6 +125,7 @@ impl Transport for RecordingTransport {
                     biased;
                     () = cancel.cancelled() => {
                         append_line(&file, &line(events, restarts, CallEnd::of(0, Some("aborted"))), &lock);
+                        drop(writing);
                         let end = inner.done.await.unwrap_or_else(|_| CallEnd::of(0, None));
                         let _ = done.send(end);
                         return;
@@ -118,6 +147,7 @@ impl Transport for RecordingTransport {
                 if sent.is_err() {
                     let cut = CallEnd::of(0, Some("broken_off"));
                     append_line(&file, &line(events, restarts, cut), &lock);
+                    drop(writing);
                     let end = inner.done.await.unwrap_or_else(|_| CallEnd::of(0, None));
                     let _ = done.send(end);
                     return;
@@ -126,6 +156,7 @@ impl Transport for RecordingTransport {
             drop(items);
             let end = inner.done.await.unwrap_or_else(|_| CallEnd::of(0, None));
             append_line(&file, &line(events, restarts, end.clone()), &lock);
+            drop(writing);
             let _ = done.send(end);
         });
         call
@@ -475,6 +506,23 @@ mod tests {
             "what the reader never took is not written"
         );
         assert!(!calls[0].aborted);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_cut_calls_line_is_written_before_written_returns() {
+        let dir = std::env::temp_dir().join(format!("nat20-written-{}", std::process::id()));
+        let file = dir.join("responses.jsonl");
+        let (_items, _done, inner) = super::super::transport::call_pair();
+        let recording =
+            RecordingTransport::new(std::sync::Arc::new(Manual(Mutex::new(Some(inner)))), &file);
+        let cancel = CancellationToken::new();
+        let call = recording.post(&json!({"x": 1}), cancel.clone());
+        drop(call);
+        cancel.cancel();
+        recording.written().await;
+        let calls = read_recording(&file).unwrap();
+        assert!(calls[0].aborted, "the cut call's line is in the file");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

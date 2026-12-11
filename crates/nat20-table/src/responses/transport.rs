@@ -171,6 +171,11 @@ impl Transport for RelayTransport {
         let relay = self.relay.clone();
         let body = body.as_object().cloned().unwrap_or_default();
         tokio::spawn(async move {
+            // A call cut before it went out never reaches the phone.
+            if cancel.is_cancelled() {
+                let _ = done.send(CallEnd::of(0, None));
+                return;
+            }
             let Some(mut sent) = relay.call(body).await else {
                 let _ = done.send(CallEnd::of(0, None));
                 return;
