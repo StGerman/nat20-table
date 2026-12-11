@@ -1,0 +1,1603 @@
+//! What the table knows between engine calls, and the only way text moves between seats (TS
+//! `state.ts`; M6 spec §3.1, §3.5, §3.6). Agents never reach it directly: their bound tools call
+//! it.
+//!
+//! The shape is design §7.4's (decision 0122): a game's state is one [`GameState`], shared by the
+//! loop's tasks and its agents' tools through an `Arc`, its mutable part ([`TableState`]) behind a
+//! `std` mutex. A lock is held only in synchronous code, never across an `await`, and none
+//! nests: [`GameState::with`] runs a closure under it. What a change tells others (a transcript
+//! line, an input record, a seat event) is pushed, never awaited, onto the game's one outbox
+//! ([`Emit`]) in the same locked stretch, and one task writes the outbox out in that order
+//! ([`write_out`]). The async methods ([`GameState::narrate`], [`GameState::speak`],
+//! [`GameState::flush`], [`GameState::commit`], ...) lock, change, unlock and then await, as their
+//! TS twins change the state between two `await`s.
+
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
+
+use nat20_api_contract::{Awaiting, Command, Event, EventKind, Handle, Response};
+use nat20_seat_contract::{Language, PlayerIntent, TableEvent};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tokio::sync::mpsc;
+
+use crate::floor::Address;
+use crate::mentions::{RosterNames, named_in};
+use crate::pack::campaign::CardRu;
+use crate::seat::SeatHandle;
+use crate::seat_data::{event_names, text_only};
+use crate::seat_lines::{
+    CardOnSeat, SeatContext, SeatNames, SeatSite, event_line, roll_of, seat_line, your_line,
+};
+use crate::transcript::{
+    DmWake, Entry, FallbackCause, RecordKind, Transcript, cited_rolls, now_iso,
+};
+use crate::view::{Deaths, tellable};
+use crate::words::Ui;
+
+/// Kinds of private note an AI player keeps (spec §3.6, AGT-21).
+pub const NOTE_KINDS: [&str; 5] = ["fact", "promise", "suspicion", "plan", "bond"];
+
+/// How many engine lines `/log` shows.
+const RECENT_LINES: usize = 20;
+/// How many of the human's newest story lines the suggester reads (AGT-49).
+const HEARD_LINES: usize = 16;
+
+/// A check on text one seat writes for others (spec §3.5, AGT-20): why the text is refused, or
+/// none to let it through.
+pub type TextGuard = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+/// Picks the engine event a flush holds lines from.
+pub type HoldFn = Arc<dyn Fn(&Event) -> bool + Send + Sync>;
+
+/// A future the engine answers with.
+pub type EngineFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// The engine as the table reads it (TS `GameEngine`): each reader's new events, a request, and
+/// the log's length after the last response.
+pub trait TableEngine: Send + Sync {
+    /// Events `viewer` may see that `reader` hasn't been given yet, projected for `viewer`.
+    fn new_events<'a>(
+        &'a self,
+        viewer: &'a str,
+        reader: &'a str,
+    ) -> EngineFuture<'a, Result<Vec<Event>, String>>;
+    /// One command, as `viewer`.
+    fn request<'a>(
+        &'a self,
+        viewer: &'a str,
+        command: Command,
+    ) -> EngineFuture<'a, Result<Response, String>>;
+    /// The session log's length after the last response.
+    fn log_head(&self) -> u64;
+}
+
+/// What a tool call answers (TS `ToolOutcome`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolOutcome {
+    /// Whether it was done.
+    pub ok: bool,
+    /// For a refusal: whether trying again (differently) can work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retryable: Option<bool>,
+    /// What the agent reads.
+    pub text: String,
+    /// Data beside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<Value>,
+}
+
+impl ToolOutcome {
+    /// Done.
+    pub fn ok(text: &str) -> Self {
+        ToolOutcome {
+            ok: true,
+            retryable: None,
+            text: text.into(),
+            data: None,
+        }
+    }
+
+    /// Refused; `retryable` says whether trying again can work.
+    pub fn refused(retryable: bool, text: &str) -> Self {
+        ToolOutcome {
+            ok: false,
+            retryable: Some(retryable),
+            text: text.into(),
+            data: None,
+        }
+    }
+}
+
+/// Which stop ended a run early (M7 design §3.1; TS `StopKind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopKind {
+    /// The time limit.
+    TimeLimit,
+    /// A stall.
+    Stalled,
+    /// The plan's usage limit.
+    UsageLimit,
+    /// An expired login.
+    Login,
+    /// The network.
+    Offline,
+    /// The operator's Ctrl+C or `/quit`.
+    Operator,
+    /// A crash of the engine or the loop.
+    Crash,
+}
+
+/// A road step the DM proposes (AGT-80; TS `RoadStep`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoadStep {
+    /// Move on.
+    MoveOn,
+    /// Camp for the night.
+    Camp,
+    /// Stay at the inn.
+    Inn,
+}
+
+/// A surrender the DM offered that the human hasn't answered (AGT-30).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Surrender {
+    /// The creatures the DM named.
+    pub handles: Vec<Handle>,
+    /// Set while the DM maps the human's typed answer: only then may it accept with `end_combat`.
+    pub words: bool,
+}
+
+/// What the talk round so far holds (TS `talkSoFar`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TalkSoFar {
+    /// The AI players who spoke, in seat order.
+    pub spoke: Vec<Handle>,
+    /// The AI players who declared, in seat order.
+    pub declared: Vec<Handle>,
+    /// How long the round's first AI line took to reach the human's screen.
+    pub first_line_ms: Option<u64>,
+}
+
+/// A note's kind and words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Note {
+    /// One of [`NOTE_KINDS`].
+    pub kind: String,
+    /// The note.
+    pub text: String,
+}
+
+/// What a change tells others, in the order the changes took the lock.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Emit {
+    /// A transcript line, as JSON.
+    Transcript(String),
+    /// A model input a seat received, as JSON, for the leak scan.
+    Input(String),
+    /// Something the human's seat shows.
+    Show(TableEvent),
+    /// The DM's narration of the lines the seat was shown failed: show them as they are.
+    Unnarrated,
+}
+
+/// The game's outbox.
+pub type Outbox = mpsc::UnboundedSender<Emit>;
+
+/// Writes the outbox out in order: transcript lines and input records appended to their files, seat
+/// events to the seat. Ends when every sender is gone.
+pub async fn write_out(
+    mut emits: mpsc::UnboundedReceiver<Emit>,
+    transcript: Option<PathBuf>,
+    inputs: Option<PathBuf>,
+    seat: Option<SeatHandle>,
+) {
+    fn append(file: Option<&PathBuf>, line: &str) {
+        use std::io::Write;
+        let Some(file) = file else { return };
+        let written = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(file)
+            .and_then(|mut f| f.write_all(format!("{line}\n").as_bytes()));
+        if let Err(e) = written {
+            eprintln!("could not write {}: {e}", file.display());
+        }
+    }
+    while let Some(emit) = emits.recv().await {
+        match emit {
+            Emit::Transcript(line) => append(transcript.as_ref(), &line),
+            Emit::Input(line) => append(inputs.as_ref(), &line),
+            Emit::Show(event) => {
+                if let Some(seat) = &seat {
+                    seat.show(event).await;
+                }
+            }
+            Emit::Unnarrated => {
+                if let Some(seat) = &seat {
+                    seat.unnarrated().await;
+                }
+            }
+        }
+    }
+}
+
+/// What a table is made with (TS `TableOptions`).
+pub struct TableOptions {
+    /// The engine.
+    pub engine: Arc<dyn TableEngine>,
+    /// The human's character; none for a table with no human (M7 spec §4.2, AGT-40).
+    pub human: Option<Handle>,
+    /// The AI players' characters.
+    pub players: Vec<Handle>,
+    /// Whether the human's seat sits at the table.
+    pub seated: bool,
+    /// Whether every model input a player agent gets and everything the human seat gets is
+    /// recorded (spec §3.5, AGT-19).
+    pub record_inputs: bool,
+    /// The check on the DM's text.
+    pub narration_guard: Option<TextGuard>,
+    /// The check on the AI players' text.
+    pub speech_guard: Option<TextGuard>,
+    /// Rejections a decision may take before the loop falls back (spec §6). Default 2.
+    pub max_retries: Option<u32>,
+    /// How the seat names things, in the run's language (AGT-98). Default English.
+    pub names: Option<SeatNames>,
+    /// Every card a journey can draw, by id, with its Russian words (AGT-98).
+    pub cards: HashMap<String, CardRu>,
+    /// Stamps each transcript line; a fixture passes a fixed one.
+    pub clock: Option<Box<dyn Fn() -> String + Send>>,
+}
+
+impl TableOptions {
+    /// A table on `engine` with these characters, and nothing else set.
+    pub fn new(engine: Arc<dyn TableEngine>, human: Option<Handle>, players: Vec<Handle>) -> Self {
+        TableOptions {
+            engine,
+            human,
+            players,
+            seated: false,
+            record_inputs: false,
+            narration_guard: None,
+            speech_guard: None,
+            max_retries: None,
+            names: None,
+            cards: HashMap::new(),
+            clock: None,
+        }
+    }
+}
+
+/// What an AI player said while the table collects, delivered on `commit`.
+enum Pending {
+    Say(Say),
+    Note(Entry),
+}
+
+/// One line said, to deliver.
+struct Say {
+    from: Handle,
+    text: String,
+    kind: SayKind,
+    to: Option<Handle>,
+    once: bool,
+    addressee: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SayKind {
+    Speech,
+    Intent,
+}
+
+/// The table's mutable state (TS `TableState`'s fields), behind [`GameState`]'s lock. Its public
+/// fields are the loop's to read and set inside [`GameState::with`].
+pub struct TableState {
+    /// The human's character.
+    pub human: Option<Handle>,
+    /// The AI players' characters.
+    pub players: Vec<Handle>,
+    seated: bool,
+    /// The transcript.
+    pub transcript: Transcript,
+    /// How the seat names things, in the run's language (AGT-98).
+    pub names: SeatNames,
+    cards: HashMap<String, CardRu>,
+    /// Each card the DM's view showed going on the table, by seq (design §4).
+    cards_shown: Vec<(u64, String)>,
+    /// The card the seat's latest `card_drawn` drew, as the seat reads it.
+    seat_card: Option<CardOnSeat>,
+    /// The engine's last `awaiting`.
+    pub awaiting: Awaiting,
+    /// AI players the DM granted one explore action, not yet used (spec §3.3 step 4).
+    pub grants: HashSet<Handle>,
+    inboxes: HashMap<Handle, Vec<String>>,
+    dm_inbox: Vec<String>,
+    human_lines: HashSet<String>,
+    /// Each AI player's private notes, in order (spec §3.6).
+    pub notes: HashMap<Handle, Vec<Note>>,
+    /// What the DM established in fiction (spec §3.6).
+    pub dm_memory: Vec<String>,
+    /// The world's roster with every form of each name, once a campaign starts (API-58).
+    pub roster: Vec<RosterNames>,
+    /// Deaths and scene loads read so far.
+    pub deaths: Deaths,
+    retry_counts: HashMap<String, u32>,
+    /// Rejections a decision may take before the loop falls back.
+    pub max_retries: u32,
+    /// Accepted state changes so far.
+    pub acted: u64,
+    /// A question the DM asked the human that the human hasn't answered yet.
+    pub question: Option<String>,
+    /// A surrender the DM offered that the human hasn't answered yet (AGT-30).
+    pub surrender: Option<Surrender>,
+    /// A road step the DM proposed that the driver hasn't answered yet (AGT-80).
+    pub road: Option<RoadStep>,
+    /// The human was offered *Walk ahead as the scout* (AGT-90).
+    pub scout_offered: bool,
+    /// DM narrations and questions the human was shown.
+    pub dm_to_human: u64,
+    /// Why the run ended, once it has.
+    pub ended: Option<String>,
+    /// When the run ended early, which stop ended it.
+    pub stop: Option<StopKind>,
+    /// The human's own rejected decisions (spec §6).
+    pub human_rejections: u64,
+    /// Fallbacks the loop took (spec §6).
+    pub fallbacks: u64,
+    /// Lines the AI players spoke in fights (party talk goal 4).
+    pub fight_lines: u64,
+    /// While set, a flush shows only events up to this seq.
+    pub flush_limit: Option<u64>,
+    /// While set, a flush given no hold of its own holds lines from the first event this matches.
+    pub hold: Option<HoldFn>,
+    /// The seq of the last engine line the DM's narration came after.
+    pub narrated_to: i64,
+    /// The same, for the narrations that reached the human's seat only (MAP-40).
+    pub narrated_to_human: i64,
+    /// The DM wake running (AGT-100).
+    pub dm_wake: Option<DmWake>,
+    /// Whether the DM wake running has shown a narration yet (AGT-97).
+    pub wake_narrated: bool,
+    /// The last engine lines shown to the human, for `/log`.
+    pub recent: Vec<String>,
+    /// The newest lines of the story the human was shown (AGT-49).
+    pub heard: Vec<String>,
+    collecting: Option<HashMap<Handle, Vec<Pending>>>,
+    narrations: Vec<String>,
+    /// The Narrator's lines to the table in the fight now running (AGT-166).
+    pub fight_narrations: Vec<String>,
+    /// Whether a fight's narration is running (AGT-166).
+    pub fight_open: bool,
+    addresses: Vec<Address>,
+    spoke_this_round: HashSet<Handle>,
+    declared_this_round: HashSet<Handle>,
+    talk_started: Instant,
+    first_shown: Option<Instant>,
+    screen: Vec<Event>,
+    dm_lines: Vec<Event>,
+    dm_shown_to: i64,
+    unnarrated: bool,
+    screen_turn: Option<Handle>,
+    untold: Vec<String>,
+    shown_rolls: HashSet<String>,
+    last_list: Option<Vec<String>>,
+    last_reaction: Option<Vec<String>>,
+    record_inputs: bool,
+    narration_guard: TextGuard,
+    speech_guard: TextGuard,
+    out: Outbox,
+}
+
+/// One game's state, shared by its tasks (design §7.4).
+pub struct GameState {
+    /// The engine.
+    pub engine: Arc<dyn TableEngine>,
+    inner: Mutex<TableState>,
+    /// One flush at a time: the next starts after the one running.
+    flushing: tokio::sync::Mutex<()>,
+    /// Each seat's state changes in flight, one after another.
+    changing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+}
+
+impl GameState {
+    /// The state of a new table, and the outbox its changes go to.
+    pub fn new(options: TableOptions) -> (Arc<GameState>, mpsc::UnboundedReceiver<Emit>) {
+        let (out, emits) = mpsc::unbounded_channel();
+        let engine = options.engine;
+        let sink = out.clone();
+        let head = engine.clone();
+        let transcript = Transcript::new(
+            Some(Box::new(move |line: &str| {
+                let _ = sink.send(Emit::Transcript(line.into()));
+            })),
+            move || head.log_head(),
+            options.clock.unwrap_or_else(|| Box::new(now_iso)),
+        );
+        let players = options.players;
+        let state = TableState {
+            human: options.human,
+            inboxes: players.iter().map(|p| (p.clone(), Vec::new())).collect(),
+            notes: players.iter().map(|p| (p.clone(), Vec::new())).collect(),
+            players,
+            seated: options.seated,
+            transcript,
+            names: options
+                .names
+                .unwrap_or_else(|| SeatNames::new(Language::En, [], Default::default())),
+            cards: options.cards,
+            cards_shown: Vec::new(),
+            seat_card: None,
+            awaiting: Awaiting::Idle,
+            grants: HashSet::new(),
+            dm_inbox: Vec::new(),
+            human_lines: HashSet::new(),
+            dm_memory: Vec::new(),
+            roster: Vec::new(),
+            deaths: Deaths::default(),
+            retry_counts: HashMap::new(),
+            max_retries: options.max_retries.unwrap_or(2),
+            acted: 0,
+            question: None,
+            surrender: None,
+            road: None,
+            scout_offered: false,
+            dm_to_human: 0,
+            ended: None,
+            stop: None,
+            human_rejections: 0,
+            fallbacks: 0,
+            fight_lines: 0,
+            flush_limit: None,
+            hold: None,
+            narrated_to: -1,
+            narrated_to_human: -1,
+            dm_wake: None,
+            wake_narrated: false,
+            recent: Vec::new(),
+            heard: Vec::new(),
+            collecting: None,
+            narrations: Vec::new(),
+            fight_narrations: Vec::new(),
+            fight_open: false,
+            addresses: Vec::new(),
+            spoke_this_round: HashSet::new(),
+            declared_this_round: HashSet::new(),
+            talk_started: Instant::now(),
+            first_shown: None,
+            screen: Vec::new(),
+            dm_lines: Vec::new(),
+            dm_shown_to: -1,
+            unnarrated: false,
+            screen_turn: None,
+            untold: Vec::new(),
+            shown_rolls: HashSet::new(),
+            last_list: None,
+            last_reaction: None,
+            record_inputs: options.record_inputs,
+            narration_guard: options
+                .narration_guard
+                .unwrap_or_else(|| Box::new(|_| None)),
+            speech_guard: options.speech_guard.unwrap_or_else(|| Box::new(|_| None)),
+            out,
+        };
+        let game = GameState {
+            engine,
+            inner: Mutex::new(state),
+            flushing: tokio::sync::Mutex::new(()),
+            changing: Mutex::new(HashMap::new()),
+        };
+        (Arc::new(game), emits)
+    }
+
+    /// Runs `f` on the state under the lock. `f` is synchronous: nothing can wait while it holds
+    /// the lock.
+    pub fn with<R>(&self, f: impl FnOnce(&mut TableState) -> R) -> R {
+        let mut state = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        f(&mut state)
+    }
+
+    /// Runs `change` once every earlier change `seat` started has been answered, so each one sees
+    /// the retries the ones before it spent: parallel tool calls can't slip past a spent decision.
+    pub async fn one_at_a_time<T, F: Future<Output = T>>(
+        &self,
+        seat: &str,
+        change: impl FnOnce() -> F,
+    ) -> T {
+        let turn = self
+            .changing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(seat.into())
+            .or_default()
+            .clone();
+        let _mine = turn.lock().await;
+        change().await
+    }
+
+    /// Shows the human the engine lines they haven't seen, and writes them and the DM's view of
+    /// the same stretch to the transcript. Lines from the first event the table's `hold` matches
+    /// wait for a later flush. One flush runs at a time.
+    pub async fn flush(&self) -> Result<(), String> {
+        let hold = self.with(|s| s.hold.clone());
+        self.flush_holding(hold).await
+    }
+
+    /// [`GameState::flush`], holding lines from the first event `hold_from` matches instead.
+    pub async fn flush_holding(&self, hold_from: Option<HoldFn>) -> Result<(), String> {
+        let _one = self.flushing.lock().await;
+        if let Some(human) = self.with(|s| s.human.clone()) {
+            let new = self.engine.new_events(&human.0, "screen").await?;
+            self.with(|s| {
+                let told: Vec<Event> = tellable(&new, &mut s.deaths).into_iter().cloned().collect();
+                s.screen.extend(told);
+            });
+        }
+        let new = self.engine.new_events("dm", "transcript").await?;
+        self.with(|s| s.flushed(&new, hold_from.as_ref()));
+        Ok(())
+    }
+
+    /// DM text to the table, or to one seat (spec §3.5). The narration guard runs first; a refused
+    /// line reaches nobody and the DM gets the reason.
+    pub async fn narrate(&self, text: &str, to: Option<&str>) -> Result<ToolOutcome, String> {
+        let to = to.filter(|t| !t.is_empty());
+        if let Some(refused) = self.with(|s| s.narrate_check(text, to)) {
+            return Ok(refused);
+        }
+        self.flush().await?;
+        self.with(|s| s.narrated(text, to));
+        self.mention(text).await?;
+        Ok(ToolOutcome::ok("said"))
+    }
+
+    /// Sends the roster people a said line names as a `mention` (rule N4); a refusal is logged
+    /// and the line stands.
+    async fn mention(&self, text: &str) -> Result<(), String> {
+        let npcs = self.with(|s| named_in(text, &s.roster));
+        if npcs.is_empty() {
+            return Ok(());
+        }
+        let answer = self
+            .engine
+            .request("dm", Command::Mention { npcs: npcs.clone() })
+            .await?;
+        if !answer.ok {
+            let why = answer.error.map_or_else(|| "?".into(), |e| e.message);
+            self.with(|s| {
+                s.log(
+                    RecordKind::System,
+                    &format!("mention of {} refused: {why}", npcs.join(", ")),
+                    "table",
+                    About::default(),
+                );
+            });
+        }
+        Ok(())
+    }
+
+    /// A DM question to the human, guarded like narration. The human's next input answers it.
+    pub async fn ask_human(&self, text: &str) -> Result<ToolOutcome, String> {
+        let checked = self.with(|s| {
+            if s.human.is_none() {
+                return Some(ToolOutcome::refused(
+                    false,
+                    "no human sits at this table; narrate instead",
+                ));
+            }
+            if s.exhausted("dm") {
+                return Some(spent());
+            }
+            let refused = (s.narration_guard)(text)?;
+            Some(s.refuse("dm", "question", &refused, "Rewrite it."))
+        });
+        if let Some(refused) = checked {
+            return Ok(refused);
+        }
+        self.flush().await?;
+        self.with(|s| {
+            let human = s.human.clone().unwrap_or_else(|| Handle(String::new()));
+            s.transcript.add(Entry::new(
+                "dm",
+                &format!("to:{}", human.0),
+                RecordKind::Question,
+                text,
+            ));
+            s.question = Some(text.into());
+            s.dm_to_human += 1;
+            s.show(TableEvent::Question { text: text.into() }, false);
+        });
+        self.mention(text).await?;
+        Ok(ToolOutcome::ok(
+            "asked; the answer comes with the human's next action",
+        ))
+    }
+
+    /// A character's spoken line, heard by every other seat. AI players' lines go through the
+    /// speech guard (spec §3.5); the human's go as typed. `target` is the companion an AI player
+    /// speaks to (party talk §4.4). A line said `once` (a reaction between turns, AGT-34) is
+    /// dropped when it is refused, with no retry.
+    pub async fn speak(
+        &self,
+        from: &str,
+        text: &str,
+        target: Option<&str>,
+        once: bool,
+    ) -> Result<ToolOutcome, String> {
+        let to = target.map(crate::js::trim).filter(|t| !t.is_empty());
+        if to == Some(from) {
+            return Ok(self.with(|s| {
+                let why = "a character doesn't speak to itself";
+                if once {
+                    return s.dropped(from, why);
+                }
+                if s.exhausted(from) {
+                    return spent();
+                }
+                let companions: Vec<String> = s
+                    .party()
+                    .into_iter()
+                    .filter(|p| p.0 != from)
+                    .map(|p| p.0)
+                    .collect();
+                let fix = format!(
+                    "Give one of {} as to, or leave it out.",
+                    companions.join(", ")
+                );
+                s.refuse(from, "speech", why, &fix)
+            }));
+        }
+        let say = |to: Option<&str>, addressee: Option<&str>| Say {
+            from: Handle(from.into()),
+            text: text.into(),
+            kind: SayKind::Speech,
+            to: to.map(|t| Handle(t.into())),
+            once,
+            addressee: addressee.map(str::to_string),
+        };
+        // Anyone else present, an NPC or a foe (AGT-84): said aloud, nobody gets the floor.
+        let in_party = to.is_some_and(|to| self.with(|s| s.party().iter().any(|p| p.0 == to)));
+        match to {
+            Some(to) if !in_party => self.say(say(None, Some(to))).await,
+            to => self.say(say(to, None)).await,
+        }
+    }
+
+    /// What a character sets out to do out of combat (spec §3.3 explore steps 2-3): heard like
+    /// speech, so guarded like speech.
+    pub async fn declare(&self, from: &str, text: &str) -> Result<ToolOutcome, String> {
+        self.say(Say {
+            from: Handle(from.into()),
+            text: text.into(),
+            kind: SayKind::Intent,
+            to: None,
+            once: false,
+            addressee: None,
+        })
+        .await
+    }
+
+    async fn say(&self, say: Say) -> Result<ToolOutcome, String> {
+        let checked = self.with(|s| {
+            if s.human.as_ref() == Some(&say.from) {
+                return None;
+            }
+            if !say.once && s.exhausted(&say.from.0) {
+                return Some(spent());
+            }
+            // The guard passes a handle-shaped addressee unless only the DM knows it, and guards a
+            // name in words like the line (review of table #289).
+            let refused = (s.speech_guard)(&say.text)
+                .or_else(|| say.addressee.as_deref().and_then(|a| (s.speech_guard)(a)))?;
+            if say.once {
+                return Some(s.dropped(&say.from.0, &refused));
+            }
+            let what = match say.kind {
+                SayKind::Speech => "speech",
+                SayKind::Intent => "declaration",
+            };
+            Some(s.refuse(&say.from.0, what, &refused, "Say it without that."))
+        });
+        if let Some(refused) = checked {
+            return Ok(refused);
+        }
+        // A reaction shows the moment it is said (decision 0042), even while the table collects.
+        let queued = self.with(|s| {
+            let queue = if say.once {
+                None
+            } else {
+                s.collecting.as_mut().and_then(|c| c.get_mut(&say.from))
+            };
+            match queue {
+                Some(queue) => {
+                    queue.push(Pending::Say(say));
+                    None
+                }
+                None => Some(say),
+            }
+        });
+        match queued {
+            None => Ok(ToolOutcome::ok("said; the table hears it in turn")),
+            Some(say) => {
+                self.deliver(say).await?;
+                Ok(ToolOutcome::ok("said"))
+            }
+        }
+    }
+
+    async fn deliver(&self, say: Say) -> Result<(), String> {
+        self.flush().await?;
+        self.with(|s| s.delivered(say));
+        Ok(())
+    }
+
+    /// Delivers what the AI players said while collecting, player by player in seat order.
+    pub async fn commit(&self) -> Result<(), String> {
+        let (players, mut queued) =
+            self.with(|s| (s.players.clone(), s.collecting.take().unwrap_or_default()));
+        for player in players {
+            for pending in queued.remove(&player).unwrap_or_default() {
+                match pending {
+                    Pending::Say(say) => self.deliver(say).await?,
+                    Pending::Note(entry) => {
+                        self.with(|s| s.transcript.add(entry));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What a run-channel line carries beside its text (TS `log`'s `about`).
+#[derive(Debug, Clone, Default)]
+pub struct About {
+    /// A fallback's cause.
+    pub cause: Option<FallbackCause>,
+    /// The decision a refusal belongs to.
+    pub decision: Option<String>,
+    /// The wake it came from.
+    pub wake: Option<DmWake>,
+    /// Whether a narration was shown in that wake.
+    pub narrated: Option<bool>,
+}
+
+/// The answer once a decision's retries are spent (spec §6): nothing more is accepted.
+pub fn spent() -> ToolOutcome {
+    ToolOutcome::refused(
+        false,
+        "No retries left for this decision; the table moves on.",
+    )
+}
+
+/// The record of one model input, its fields in TS's order.
+#[derive(Serialize)]
+struct InputLine<'a> {
+    seat: &'a str,
+    text: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    human: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    quoted: Option<Vec<&'a str>>,
+}
+
+impl TableState {
+    /// Every character at the table: the human's first, when there is one, then the AI players'.
+    pub fn party(&self) -> Vec<Handle> {
+        self.human.iter().chain(&self.players).cloned().collect()
+    }
+
+    /// Whether a fight is running: the engine waits on a combat decision.
+    pub fn in_combat(&self) -> bool {
+        matches!(
+            self.awaiting,
+            Awaiting::Action { .. } | Awaiting::Reaction { .. }
+        )
+    }
+
+    /// The retries `seat` has used in its current decision.
+    pub fn retries(&self, seat: &str) -> u32 {
+        self.retry_counts.get(seat).copied().unwrap_or(0)
+    }
+
+    /// Counts one retry against `seat`'s current decision, and writes why to the run channel.
+    pub fn retry(&mut self, seat: &str, why: &str) {
+        let count = self.retries(seat) + 1;
+        self.retry_counts.insert(seat.into(), count);
+        self.log(RecordKind::Retry, why, seat, About::default());
+    }
+
+    /// Ends `seat`'s current decision at once: the loop falls back.
+    pub fn spend(&mut self, seat: &str) {
+        self.retry_counts.insert(seat.into(), self.max_retries + 1);
+    }
+
+    /// A new decision for `seat`: its retries start again.
+    pub fn reset_retries(&mut self, seat: &str) {
+        self.retry_counts.remove(seat);
+    }
+
+    /// Whether `seat`'s retries are spent.
+    pub fn exhausted(&self, seat: &str) -> bool {
+        self.retries(seat) > self.max_retries
+    }
+
+    /// Takes in a response: its `awaiting` is now the truth.
+    pub fn observe(&mut self, response: &Response) {
+        self.awaiting = response.awaiting.clone();
+    }
+
+    /// Records a model input a seat received, for the leak scan (spec §3.5). The lines in it that
+    /// carry the human's words go along as `quoted`.
+    pub fn record_input(&mut self, seat: &str, text: &str, human: bool) {
+        if !self.record_inputs {
+            return;
+        }
+        let mut quoted: Vec<&str> = Vec::new();
+        if !human {
+            for line in text.split('\n') {
+                if self.human_lines.contains(line) && !quoted.contains(&line) {
+                    quoted.push(line);
+                }
+            }
+        }
+        let line = InputLine {
+            seat,
+            text,
+            human: human.then_some(true),
+            quoted: (!quoted.is_empty()).then_some(quoted),
+        };
+        let line = serde_json::to_string(&line).unwrap_or_default();
+        let _ = self.out.send(Emit::Input(line));
+    }
+
+    /// The human's input as the seat echoed it: the list line a number names, the word for yes or
+    /// no, else as typed.
+    pub fn echo(&self, intent: &PlayerIntent, ui: Ui) -> String {
+        match intent {
+            PlayerIntent::Text { text, .. } => text.clone(),
+            PlayerIntent::Reaction { take } => (if *take { ui.yes() } else { ui.no() }).into(),
+            PlayerIntent::Command { name } => {
+                let name = serde_json::to_value(name).unwrap_or_default();
+                format!("/{}", name.as_str().unwrap_or_default())
+            }
+            PlayerIntent::Back {} => String::new(),
+            PlayerIntent::Option { number } => {
+                let prefix = format!("{number}. ");
+                self.last_reaction
+                    .as_ref()
+                    .or(self.last_list.as_ref())
+                    .and_then(|lines| lines.iter().find(|l| l.starts_with(&prefix)))
+                    .cloned()
+                    .unwrap_or_else(|| number.to_string())
+            }
+        }
+    }
+
+    /// Shows the human something, and records it as the human seat's input.
+    pub fn show(&mut self, mut event: TableEvent, typed_by_human: bool) {
+        // A table with no human has no screen (M7 spec §4.2): the transcript has the DM's view.
+        let Some(human) = self.human.clone().filter(|_| self.seated) else {
+            return;
+        };
+        if let TableEvent::Engine {
+            roll: Some(roll),
+            own,
+            ..
+        } = &event
+        {
+            self.shown_rolls.insert(roll.clone());
+            if *own != Some(true) {
+                self.untold.push(roll.clone());
+            }
+        }
+        // These show the held lines as they are: no later narration tells them.
+        if matches!(
+            event,
+            TableEvent::Options { .. }
+                | TableEvent::Reaction { .. }
+                | TableEvent::Question { .. }
+                | TableEvent::End { .. }
+                | TableEvent::Said { .. }
+        ) {
+            self.untold.clear();
+        }
+        match &mut event {
+            TableEvent::Options { lines, .. } => {
+                self.last_list = Some(lines.clone());
+                self.last_reaction = None;
+            }
+            TableEvent::Reaction { options, .. } => {
+                self.last_reaction = Some(
+                    options
+                        .iter()
+                        .enumerate()
+                        .map(|(i, o)| format!("{}. {o}", i + 1))
+                        .collect(),
+                );
+            }
+            TableEvent::Narration { text, rolls, .. } => {
+                // The ids it cites count only for rolls the seat was shown.
+                let mut told: Vec<String> = Vec::new();
+                let cited = cited_rolls(text);
+                let shown = cited.into_iter().filter(|id| self.shown_rolls.contains(id));
+                for id in self.untold.drain(..).chain(shown) {
+                    if !told.contains(&id) {
+                        told.push(id);
+                    }
+                }
+                if !told.is_empty() {
+                    *rolls = Some(told);
+                }
+            }
+            TableEvent::Said { .. } => self.last_reaction = None,
+            _ => {}
+        }
+        if !matches!(event, TableEvent::Said { .. }) {
+            let text = serde_json::to_string(&text_only(&event)).unwrap_or_default();
+            self.record_input(&human.0, &text, typed_by_human);
+        }
+        if let Some(line) = heard_line(&event, &human) {
+            self.heard.push(line);
+            let over = self.heard.len().saturating_sub(HEARD_LINES);
+            self.heard.drain(..over);
+        }
+        let _ = self.out.send(Emit::Show(event));
+    }
+
+    /// The new events of a flush taken in: the DM's view to the transcript, the human's screen to
+    /// the transcript and the seat, up to the flush's limit.
+    fn flushed(&mut self, dm_new: &[Event], hold_from: Option<&HoldFn>) {
+        let told: Vec<Event> = tellable(dm_new, &mut self.deaths)
+            .into_iter()
+            .cloned()
+            .collect();
+        for e in &told {
+            if let EventKind::CardShown { card, .. } = &e.kind {
+                self.cards_shown.push((e.seq, card.clone()));
+            }
+        }
+        self.dm_lines.extend(told);
+        let mut limit = self.flush_limit.map_or(i64::MAX, seq_of);
+        if let Some(held) = hold_from.and_then(|h| self.dm_lines.iter().find(|e| h(e))) {
+            limit = limit.min(seq_of(held.seq) - 1);
+        }
+        for event in take(&mut self.dm_lines, limit) {
+            let line = Entry::new("engine", "dm", RecordKind::Engine, &event_line(&event));
+            self.transcript.add(line);
+            self.dm_shown_to = seq_of(event.seq);
+        }
+        let human = self.human.clone();
+        let party = self.party();
+        for event in take(&mut self.screen, limit) {
+            let channel = format!("to:{}", human.as_ref().map_or("", |h| h.0.as_str()));
+            let line = Entry::new("engine", &channel, RecordKind::Engine, &event_line(&event));
+            self.transcript.add(line);
+            self.read_card(&event);
+            // The seat's line, in the run's language (AGT-98); the transcript keeps the engine's.
+            let ctx = |site| SeatContext {
+                names: &self.names,
+                human: human.as_ref().map(|h| h.0.as_str()),
+                site,
+                party: Some(&party),
+                card: self.seat_card.as_ref(),
+            };
+            let text = seat_line(&event, &ctx(SeatSite::Seat));
+            let logged = seat_line(&event, &ctx(SeatSite::Log));
+            let roll = roll_of(&event).map(str::to_string);
+            if let Some(logged) = logged {
+                let line = match &roll {
+                    Some(roll) if self.names.language != Language::En => {
+                        format!("[{roll}] {logged}")
+                    }
+                    _ => logged,
+                };
+                self.recent.push(line);
+                if self.recent.len() > RECENT_LINES {
+                    self.recent.remove(0);
+                }
+            }
+            if let EventKind::TurnStart { actor } = &event.kind {
+                self.screen_turn = Some(actor.clone());
+            }
+            let own = self.screen_turn == human;
+            if matches!(
+                event.kind,
+                EventKind::TurnEnd { .. } | EventKind::CombatOver { .. }
+            ) {
+                self.screen_turn = None;
+            }
+            let Some(text) = text else { continue };
+            let mine = human
+                .as_ref()
+                .is_some_and(|h| your_line(&event, &h.0).is_some());
+            let names = event_names(&event, &self.names);
+            self.show(
+                TableEvent::Engine {
+                    text,
+                    roll,
+                    seq: event.seq,
+                    own: (own || mine).then_some(true),
+                    event: Some(Box::new(event)),
+                    names: Some(names),
+                },
+                false,
+            );
+        }
+        if self.unnarrated {
+            self.unnarrated = false;
+            // The seat shows the held lines as they are: no later narration tells their rolls.
+            self.untold.clear();
+            if self.seated {
+                let _ = self.out.send(Emit::Unnarrated);
+            }
+        }
+    }
+
+    /// Keeps the card a screen event belongs to (design §4).
+    fn read_card(&mut self, event: &Event) {
+        match &event.kind {
+            EventKind::CardDrawn {
+                target,
+                card_text,
+                choices,
+            } => {
+                let id = self
+                    .cards_shown
+                    .iter()
+                    .rfind(|(seq, _)| *seq <= event.seq)
+                    .map(|(_, card)| card.clone());
+                let ru = id
+                    .as_ref()
+                    .filter(|_| self.names.language == Language::Ru)
+                    .and_then(|id| self.cards.get(id));
+                self.seat_card = Some(CardOnSeat {
+                    id,
+                    target: *target,
+                    text: ru
+                        .and_then(|ru| ru.text_ru.clone())
+                        .unwrap_or_else(|| card_text.clone()),
+                    choices: choices
+                        .iter()
+                        .map(|c| {
+                            let words = ru
+                                .and_then(|ru| ru.choices.get(&c.id).cloned().flatten())
+                                .unwrap_or_else(|| c.text.clone());
+                            (c.id.clone(), words)
+                        })
+                        .collect(),
+                    own_move: None,
+                });
+            }
+            EventKind::CardOwnMove { words, .. } => {
+                if let Some(card) = &mut self.seat_card {
+                    card.own_move = Some(words.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The card the seat read last, in the run's language (AGT-98).
+    pub fn card_on_seat(&self) -> Option<&CardOnSeat> {
+        self.seat_card.as_ref()
+    }
+
+    /// Takes the lines queued for an AI player's next wake.
+    pub fn drain_inbox(&mut self, player: &str) -> Vec<String> {
+        self.inboxes
+            .get_mut(&Handle(player.into()))
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
+    /// Takes the lines queued for the DM's next wake.
+    pub fn drain_dm_inbox(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.dm_inbox)
+    }
+
+    /// Queues a line for the DM only.
+    pub fn tell_dm(&mut self, line: &str) {
+        self.dm_inbox.push(line.into());
+    }
+
+    /// A line said once that was refused: dropped with no retry, and logged (AGT-34).
+    fn dropped(&mut self, from: &str, reason: &str) -> ToolOutcome {
+        let line = format!("reaction dropped: {reason}");
+        self.log(RecordKind::System, &line, from, About::default());
+        ToolOutcome::refused(
+            false,
+            &format!("Refused, nobody heard it: {reason}. The moment has passed."),
+        )
+    }
+
+    /// A refusal of free text: counts as a retry, or once retries are spent, drops the text.
+    fn refuse(&mut self, speaker: &str, what: &str, reason: &str, fix: &str) -> ToolOutcome {
+        self.retry(speaker, &format!("{what} refused: {reason}"));
+        if self.exhausted(speaker) {
+            return spent();
+        }
+        ToolOutcome::refused(true, &format!("Refused, nobody heard it: {reason}. {fix}"))
+    }
+
+    fn narrate_check(&mut self, text: &str, to: Option<&str>) -> Option<ToolOutcome> {
+        if self.exhausted("dm") {
+            return Some(spent());
+        }
+        if let Some(refused) = (self.narration_guard)(text) {
+            return Some(self.refuse("dm", "narration", &refused, "Rewrite it."));
+        }
+        let to = to?;
+        let party = self.party();
+        if party.iter().any(|p| p.0 == to) {
+            return None;
+        }
+        self.retry("dm", &format!("narration refused: {to} is not a seat"));
+        let seats: Vec<&str> = party.iter().map(|p| p.0.as_str()).collect();
+        Some(ToolOutcome::refused(
+            true,
+            &format!(
+                "{to} is not a seat at the table; address the table or one of {}.",
+                seats.join(", ")
+            ),
+        ))
+    }
+
+    fn narrated(&mut self, text: &str, to: Option<&str>) {
+        let channel = to.map_or_else(|| "table".into(), |to| format!("to:{to}"));
+        let mut line = Entry::new("dm", &channel, RecordKind::Narration, text);
+        line.wake = self.dm_wake;
+        self.transcript.add(line);
+        self.narrated_to = self.dm_shown_to;
+        let to_human = to.is_none() || to == self.human.as_ref().map(|h| h.0.as_str());
+        // A narration the human's seat shows counts for the wake's record (AGT-97).
+        if to_human {
+            self.wake_narrated = true;
+            self.narrated_to_human = self.dm_shown_to;
+        }
+        if self.in_combat() {
+            self.narrations.clear();
+        } else if to.is_none() {
+            self.narrations.push(text.into());
+        }
+        // A fight's lines, from its first narrated turn to its end, the last blow included.
+        if self.fight_open && to.is_none() {
+            self.fight_narrations.push(text.into());
+        }
+        let heard = format!("DM{}: {text}", if to.is_some() { " (to you)" } else { "" });
+        for player in &self.players {
+            if (to.is_none() || to == Some(player.0.as_str()))
+                && let Some(inbox) = self.inboxes.get_mut(player)
+            {
+                inbox.push(heard.clone());
+            }
+        }
+        if self.human.is_some() && to_human {
+            self.dm_to_human += 1;
+            let to = to.map(|t| Handle(t.into()));
+            self.show(
+                TableEvent::Narration {
+                    speaker: "dm".into(),
+                    text: text.into(),
+                    to,
+                    rolls: None,
+                },
+                false,
+            );
+        }
+    }
+
+    fn delivered(&mut self, say: Say) {
+        let human = self.human.as_ref() == Some(&say.from);
+        let from = say.from.0.as_str();
+        let text = say.text.as_str();
+        let to = say.to.as_ref().map(|t| t.0.as_str());
+        let kind = match say.kind {
+            SayKind::Speech => RecordKind::Speech,
+            SayKind::Intent => RecordKind::Intent,
+        };
+        let written = match &say.addressee {
+            Some(a) => format!("(to {a}) {text}"),
+            None => text.into(),
+        };
+        let mut line = Entry::new(from, "table", kind, &written);
+        line.human = human;
+        line.to = to.map(str::to_string);
+        self.transcript.add(line);
+        let heard = to.or(say.addressee.as_deref());
+        let line = match say.kind {
+            SayKind::Speech => format!(
+                "{from} says{}: {text}",
+                heard.map_or_else(String::new, |h| format!(" to {h}"))
+            ),
+            SayKind::Intent => format!("{from}: {text}"),
+        };
+        if human {
+            for part in line.split('\n') {
+                self.human_lines.insert(part.into());
+            }
+        }
+        for player in &self.players {
+            if player.0 == from {
+                continue;
+            }
+            let said = if Some(player.0.as_str()) == to {
+                format!("{from} says to you: {text}")
+            } else {
+                line.clone()
+            };
+            if let Some(inbox) = self.inboxes.get_mut(player) {
+                inbox.push(said);
+            }
+        }
+        self.dm_inbox.push(line);
+        if human {
+            return;
+        }
+        if say.kind == SayKind::Speech {
+            // A reaction to a fight's end is a fight line too.
+            if self.in_combat() || say.once {
+                self.fight_lines += 1;
+            }
+            self.spoke_this_round.insert(say.from.clone());
+            // A reaction, even to a fight's end, never hands the floor on (party talk §4.4).
+            if let Some(to) = &say.to
+                && !self.in_combat()
+                && !say.once
+            {
+                self.addresses.push(Address {
+                    from: say.from.clone(),
+                    to: to.clone(),
+                });
+            }
+        } else {
+            self.declared_this_round.insert(say.from.clone());
+            if self.spoke_this_round.contains(&say.from) {
+                return;
+            }
+        }
+        self.first_shown.get_or_insert_with(Instant::now);
+        let event = match (say.kind, heard) {
+            (SayKind::Speech, Some(heard)) => TableEvent::Speech {
+                speaker: say.from,
+                text: say.text,
+                to: Some(Handle(heard.into())),
+            },
+            (SayKind::Speech, None) => TableEvent::Speech {
+                speaker: say.from,
+                text: say.text,
+                to: None,
+            },
+            (SayKind::Intent, _) => TableEvent::Intent {
+                speaker: say.from,
+                text: say.text,
+            },
+        };
+        self.show(event, false);
+    }
+
+    /// From now until `commit`, what the AI players say waits and is delivered in seat order.
+    pub fn collect(&mut self) {
+        self.collecting = Some(
+            self.players
+                .iter()
+                .map(|p| (p.clone(), Vec::new()))
+                .collect(),
+        );
+    }
+
+    /// Takes the DM's narrations to the table since the last talk round, oldest first.
+    pub fn take_narrations(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.narrations)
+    }
+
+    /// Takes the lines AI players spoke to a companion out of combat since the last take.
+    pub fn take_addresses(&mut self) -> Vec<Address> {
+        std::mem::take(&mut self.addresses)
+    }
+
+    /// A talk round out of combat begins (party talk §4.2).
+    pub fn begin_talk(&mut self) {
+        self.spoke_this_round.clear();
+        self.declared_this_round.clear();
+        self.talk_started = Instant::now();
+        self.first_shown = None;
+    }
+
+    /// The talk round so far.
+    pub fn talk_so_far(&self) -> TalkSoFar {
+        let of = |set: &HashSet<Handle>| {
+            self.players
+                .iter()
+                .filter(|p| set.contains(*p))
+                .cloned()
+                .collect()
+        };
+        TalkSoFar {
+            spoke: of(&self.spoke_this_round),
+            declared: of(&self.declared_this_round),
+            first_line_ms: self.first_shown.map(|f| {
+                let ms = f.duration_since(self.talk_started).as_secs_f64() * 1000.0;
+                crate::js::round(ms) as u64
+            }),
+        }
+    }
+
+    /// An AI player's private note (spec §3.6): its own channel, nobody else reads it.
+    pub fn note(&mut self, player: &str, kind: &str, text: &str) -> ToolOutcome {
+        if !NOTE_KINDS.contains(&kind) {
+            return ToolOutcome::refused(
+                true,
+                &format!("kind must be one of {}", NOTE_KINDS.join(", ")),
+            );
+        }
+        let handle = Handle(player.into());
+        if let Some(notes) = self.notes.get_mut(&handle) {
+            notes.push(Note {
+                kind: kind.into(),
+                text: text.into(),
+            });
+        }
+        let line = Entry::new(
+            player,
+            &format!("notes:{player}"),
+            RecordKind::Note,
+            &format!("{kind}: {text}"),
+        );
+        match self.collecting.as_mut().and_then(|c| c.get_mut(&handle)) {
+            Some(queue) => queue.push(Pending::Note(line)),
+            None => {
+                self.transcript.add(line);
+            }
+        }
+        ToolOutcome::ok("noted")
+    }
+
+    /// A fact the DM established in fiction (spec §3.6). Fiction only: the narration guard runs.
+    pub fn remember(&mut self, fact: &str) -> ToolOutcome {
+        if let Some(refused) = (self.narration_guard)(fact) {
+            self.retry("dm", &format!("memory refused: {refused}"));
+            return ToolOutcome::refused(
+                true,
+                &format!("Not remembered: {refused}. Memory holds fiction only."),
+            );
+        }
+        self.dm_memory.push(fact.into());
+        let line = Entry::new("dm", "memory:dm", RecordKind::Memory, fact);
+        self.transcript.add(line);
+        ToolOutcome::ok("remembered")
+    }
+
+    /// Why the speech guard refuses `text`, or none.
+    pub fn guarded(&self, text: &str) -> Option<String> {
+        (self.speech_guard)(text)
+    }
+
+    /// Why the narration guard refuses DM text that reaches the views, or none.
+    pub fn narration_refused(&self, text: &str) -> Option<String> {
+        (self.narration_guard)(text)
+    }
+
+    /// Ends the run: the adventure's last exit, a stop, or the human's `/quit`. The first reason
+    /// stands.
+    pub fn end(&mut self, reason: &str, stop: Option<StopKind>) {
+        if self.ended.is_some() {
+            return;
+        }
+        self.ended = Some(reason.into());
+        self.stop = stop;
+    }
+
+    /// A raised hand on the run channel (party talk §4.3): its word, then what the player wrote
+    /// after it, through the speech guard first.
+    pub fn log_hand(&mut self, handle: &str, word: &str, said: &str) {
+        let refused = if said.is_empty() {
+            None
+        } else {
+            (self.speech_guard)(said)
+        };
+        let line = match refused {
+            Some(refused) => format!("{word} (left out: {refused})"),
+            None if !said.is_empty() => format!("{word}: {said}"),
+            None => word.into(),
+        };
+        self.log(RecordKind::Hand, &line, handle, About::default());
+    }
+
+    /// The orchestrator's own bookkeeping line: a retry, a fallback, an error, a raised hand.
+    pub fn log(&mut self, kind: RecordKind, text: &str, speaker: &str, about: About) {
+        let cut = about.cause == Some(FallbackCause::CutAfterNarration);
+        let mut line = Entry::new(speaker, "run", kind, text);
+        line.cause = about.cause;
+        line.decision = about.decision;
+        line.wake = about.wake;
+        line.narrated = about.narrated;
+        self.transcript.add(line);
+        // A wake cut after its narration was shown is not one the table told nothing for.
+        if kind == RecordKind::Fallback && speaker == "dm" && !cut {
+            self.unnarrated = true;
+        }
+    }
+}
+
+/// A seq as a signed number, so "before the first" is -1.
+fn seq_of(seq: u64) -> i64 {
+    i64::try_from(seq).unwrap_or(i64::MAX)
+}
+
+/// Removes and returns the events up to `limit`, keeping the rest in order.
+fn take(events: &mut Vec<Event>, limit: i64) -> Vec<Event> {
+    let cut = events
+        .iter()
+        .position(|e| seq_of(e.seq) > limit)
+        .unwrap_or(events.len());
+    events.drain(..cut).collect()
+}
+
+/// A story line the human was shown, as one line of text; none for anything else.
+fn heard_line(event: &TableEvent, human: &Handle) -> Option<String> {
+    let to = |who: &Option<Handle>| match who {
+        None => String::new(),
+        Some(w) if w == human => " (to you)".into(),
+        Some(w) => format!(" (to {})", w.0),
+    };
+    match event {
+        TableEvent::Narration {
+            speaker,
+            text,
+            to: who,
+            ..
+        } => Some(format!("{speaker}{}: {text}", to(who))),
+        TableEvent::Speech {
+            speaker,
+            text,
+            to: who,
+        } => Some(format!("{}{}: {text}", speaker.0, to(who))),
+        TableEvent::Intent { speaker, text } => Some(format!("{} sets out to: {text}", speaker.0)),
+        TableEvent::Question { text } => Some(format!("The DM asks you: {text}")),
+        TableEvent::Engine { text, .. } => Some(text.clone()),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An engine with an empty log that answers every request.
+    struct Quiet;
+
+    impl TableEngine for Quiet {
+        fn new_events<'a>(
+            &'a self,
+            _viewer: &'a str,
+            _reader: &'a str,
+        ) -> EngineFuture<'a, Result<Vec<Event>, String>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+
+        fn request<'a>(
+            &'a self,
+            _viewer: &'a str,
+            _command: Command,
+        ) -> EngineFuture<'a, Result<Response, String>> {
+            Box::pin(async { Err("no requests here".into()) })
+        }
+
+        fn log_head(&self) -> u64 {
+            0
+        }
+    }
+
+    fn table() -> (Arc<GameState>, mpsc::UnboundedReceiver<Emit>) {
+        let players = ["ilsa", "torva", "maren"]
+            .map(|p| Handle(p.into()))
+            .to_vec();
+        let mut options = TableOptions::new(Arc::new(Quiet), Some(Handle("bren".into())), players);
+        options.seated = true;
+        GameState::new(options)
+    }
+
+    /// Design §7.4's outbox rule: many lines said at once, on many threads, reach the
+    /// transcript, the seat and every inbox in one order, the order they took the lock.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn lines_said_at_once_reach_every_reader_in_one_order() {
+        let (game, mut emits) = table();
+        let mut tasks = Vec::new();
+        for k in 0..60 {
+            let game = game.clone();
+            tasks.push(tokio::spawn(async move {
+                let said = format!("line {k}");
+                match k % 4 {
+                    0 => game.narrate(&said, None).await,
+                    n => {
+                        let from = ["ilsa", "torva", "maren"][n - 1];
+                        game.speak(from, &said, None, true).await
+                    }
+                }
+            }));
+        }
+        for task in tasks {
+            assert!(task.await.unwrap().unwrap().ok);
+        }
+        let of = |text: &str| text.rsplit(": ").next().unwrap_or(text).to_string();
+        let (transcript, dm, ilsa) = game.with(|s| {
+            let transcript: Vec<String> = s
+                .transcript
+                .records
+                .iter()
+                .map(|r| r.text.clone())
+                .collect();
+            let dm: Vec<String> = s.drain_dm_inbox().iter().map(|l| of(l)).collect();
+            let ilsa: Vec<String> = s.drain_inbox("ilsa").iter().map(|l| of(l)).collect();
+            (transcript, dm, ilsa)
+        });
+        drop(game);
+        let mut seat = Vec::new();
+        let mut written = Vec::new();
+        while let Some(emit) = emits.recv().await {
+            match emit {
+                Emit::Show(
+                    TableEvent::Narration { text, .. } | TableEvent::Speech { text, .. },
+                ) => {
+                    seat.push(text);
+                }
+                Emit::Transcript(line) => {
+                    let r: crate::transcript::TranscriptRecord =
+                        serde_json::from_str(&line).unwrap();
+                    written.push(r.text);
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(transcript.len(), 60);
+        assert_eq!(seat, transcript, "the seat");
+        assert_eq!(written, transcript, "the transcript file");
+        // The DM hears the players' lines, Ilsa the others' and the narrations, each in that order.
+        // Line k is a narration when k % 4 == 0, else said by player k % 4.
+        let heard_by = |keep: fn(usize) -> bool| -> Vec<String> {
+            transcript
+                .iter()
+                .filter(|t| keep(t["line ".len()..].parse().unwrap()))
+                .cloned()
+                .collect()
+        };
+        assert_eq!(dm, heard_by(|k| k % 4 != 0), "the DM's inbox");
+        assert_eq!(ilsa, heard_by(|k| k % 4 != 1), "Ilsa's inbox");
+    }
+
+    /// A seat's changes run one after another: none starts before the one before it ended.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_seats_changes_run_one_at_a_time() {
+        let (game, _emits) = table();
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let mut tasks = Vec::new();
+        for k in 0..20 {
+            let (game, order) = (game.clone(), order.clone());
+            tasks.push(tokio::spawn(async move {
+                game.one_at_a_time("ilsa", || async {
+                    order.lock().unwrap().push((k, "start"));
+                    tokio::task::yield_now().await;
+                    order.lock().unwrap().push((k, "end"));
+                })
+                .await;
+            }));
+        }
+        for task in tasks {
+            task.await.unwrap();
+        }
+        let order = order.lock().unwrap();
+        for pair in order.chunks(2) {
+            assert_eq!(
+                pair[0].0, pair[1].0,
+                "no change starts before the last ended: {order:?}"
+            );
+        }
+    }
+}
