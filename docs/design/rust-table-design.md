@@ -179,6 +179,53 @@ Byte-for-byte comparison of the seat wire is not needed and is expensive: `JSON.
 3. **Determinism.** Both tables run with the scripted seat and the fake Responses server answering from B0's recordings, so both get the same answers and the event sequences must match.
 4. **Separately, as today:** the roll audit, the leak scan, the engine contract's `hello` hash and the seat wire hash.
 
+### 7.3 CON-50: the Responses session in Rust
+
+Proposed, 2026-12-11, for Stas's OK before code (Stas 2026-12-11 00:02Z: a design page for CON-50 and CON-54 only). The source is `game/src/agents/responses/` (1,260 lines). Nothing in it changes behaviour: same bodies, same retries, same settle and stop rules, same usage records.
+
+**Shape.** One module `nat20_table::responses`, one task per agent session.
+
+```
+caller (CON-54's loop)                      session task (one per agent)              transport
+SessionHandle::turn(msg, purpose) ──mpsc──► queue of turns, in order ──post(body)──► relay | direct | fake
+   ◄── oneshot: TurnResult, early on settle    history, tool loop, retries     ◄── Call { items, done }
+SessionHandle::cancel()  ── CancellationToken of the latest turn
+                                             ToolSet::run(name, args) (CON-53's seat tools)
+```
+
+- **`SessionHandle`** is `TurnSession`: `turn(message, purpose)` sends a `Turn` on the session's `mpsc` with a `oneshot` for the answer and a `CancellationToken`, and the task takes turns one at a time, so the history grows in order (TS `queue`). The answer goes out early when a tool in `settle_on[purpose]` succeeds; the loop then drains and writes the usage record as `drained`. A tool in `stop_on[purpose]` ends the loop with no further call. `cancel()` cancels the latest turn; a timeout or cancel answers the caller at once, and the loop stops at its next step, as in TS.
+- **The turn's clock** (TS `clock.ts`) is a `select!` on `sleep` and the transport's `held: watch::Receiver<bool>`: held stops it, released starts it over. No phone is a pause, never a timeout.
+- **`Transport`** is a trait: `post(body, cancel) -> Call`, `held()`, `sign_in_fix()`. `Call` and `CallItem` (`Data`, `Restart`) are the ones `relay.rs` already has; `CallEnd` gains `message` and `resets_at`. Five transports:
+  - `RelayTransport`: `RelayHandle::call`; held while the hub is not `Ready`.
+  - `DirectTransport` (developer tool, never shipped): `reqwest` streaming, the token file of `NAT20_CHATGPT_TOKEN_FILE`, refresh before an expired JWT and once after a 401, one refresh shared by every session (a `tokio::sync::Mutex` around the file), the 429 reset time from the body, the `x-codex-*` headers or `retry-after`.
+  - `FakeTransport`: scripted answers, for unit tests.
+  - `RecordingTransport` and `ReplayTransport`: read and write the TS `responses.jsonl` and `.jsonl.gz` as they are, keyed as TS keys them (below), so a run recorded by either table replays on the other.
+- **`ToolSet`** is a trait the caller hands in: the tools as `FunctionTool`, and `run(name, args) -> ToolResult { text, is_error, settles_as }`. The session answers an unknown tool and arguments that are not JSON with the TS texts word for word; checking arguments against the tool's shape is the tool's (CON-53).
+- **Errors** are one enum, `TurnError`: `Cancelled`, `Timeout`, `LoginExpired { fix }`, `UsageLimit { resets_at }`, `PlanNotEligible`, `ConnectionLost`, `Refused { status, code, message }`, `Closed`, mapped from `CallEnd` exactly as `errors.ts` does (retry 1, 4 and 16 s on 0, 429 and 5xx; the plan's two stop codes never retried).
+- **Usage and tracing.** `TurnRun` and the `usage.jsonl` record are ported field for field (the run report reads both tables alike), with `api_equivalent_usd`'s price table. Tracing is a `TurnSink` trait that does nothing until CON-51.
+
+**The body, and the three places it could drift from TS.**
+1. **Tool parameter key order.** The model reads each tool's parameters in order (§7.2). `serde_json` sorts object keys unless `preserve_order` is on, and turning that on would flip it for every `Value` the workspace writes (features unify), the schema bundles the engine and seat hashes are taken from among them. So `FunctionTool.parameters` is a `Box<RawValue>` (feature `raw_value`, additive): the text goes out as written. How CON-53 writes that text is CON-53's question; this PR only carries it untouched.
+2. **The relay hop.** `TableMessage::Call.body` is a `Map`, which would sort the keys again. The hub writes the call frame from the body's JSON text instead (a private `Serialize` struct with the same fields); the contract type, its schema and the relay hash do not change.
+3. **Input items.** Output items come back from the stream as `Value` and go into the next call's history, so their keys come out sorted where TS keeps the stream's order. The model reads items as values (§7.2), every string stays exact (arguments, encrypted reasoning), and `forHistory`'s field drops are ported as they are.
+
+**The request key.** `ReplayTransport` finds a call by the sha256 of its body as JSON with keys sorted, as `record.ts` does. Rust writes it the way `JSON.stringify` does: integers with no `.0`, the same escapes. That key is also the oracle: a Rust body with no recorded match is a request that differs.
+
+**How CON-50 is checked with no loop.** CON-54's harness compares whole games; until then a session can be compared alone.
+- **Session replay.** A recording is split into each agent's chain of calls (each call's input starts with the one before it plus its output). A Rust session is fed the chain's user messages, a `ToolSet` that answers each `call_id` with its recorded output, and `ReplayTransport`. Every body it posts must find its recorded match by key, and each tool's parameter text must equal the recorded line's text byte for byte.
+- **In CI:** a small synthetic recording written by a TS test over `FakeTransport` (made-up instructions and tools, so prompt edits never touch it): text only, one tool, parallel calls, a settle, a stop, a retry after a 500, a relay restart, a reasoning item, a float and non-Latin text in a schema. It is not a scene, so Stas's 12-07 ruling (no scene fixture in CI) holds; question 1 below.
+- **On demand:** `cargo run -p xtask -- responses-oracle <responses.jsonl.gz>` on the CON-46 baseline (603 calls), with its result quoted in the PR.
+
+**Dependencies.** `serde_json` `raw_value`; `reqwest` `stream`; `flate2` (MIT or Apache-2.0, backend `miniz_oxide`: MIT, Zlib or Apache-2.0) for `.gz`; `base64` for the JWT's expiry. All pass `deny.toml`'s list.
+
+**PRs.** PR 1 (about 1,200 lines): types, body, SSE reader, session task, clock, errors, usage, the fake, recording, replay and relay transports, the hub's raw frame, session replay with the synthetic recording. PR 2 (about 600 lines): `DirectTransport` and `xtask responses-oracle` with the baseline result.
+
+**What I'd revisit.** If the JS number form ever misses a body (a float such as `1e21` in a schema), the key falls back to a parsed-value compare in the oracle only. If a model starts reading input-item key order, the history keeps the stream's text as `RawValue` too.
+
+**Questions for Stas.**
+1. The synthetic recording in CI (made-up prompts, never a scene): OK?
+2. Two PRs as above, with `DirectTransport` second: OK?
+
 ## 8. Price (Yan, cloud fallback, calibrated on 565 merged PRs)
 
 | | A | B |

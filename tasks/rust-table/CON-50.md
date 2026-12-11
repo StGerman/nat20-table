@@ -13,4 +13,4 @@ Done: request bodies composed as `game/src/agents/responses/` composes them (who
 
 ## Status
 
-todo. Written 2026-12-06 from `docs/design/rust-table-design.md` §7.1 (B4), decision 0118. Price: about 1,800 lines, 1 to 2 PRs, 2.5 to 3.5 thread-days, 0.9 h review.
+todo; its design is §7.3 (Proposed 2026-12-11, table #N). Written 2026-12-06 from `docs/design/rust-table-design.md` §7.1 (B4), decision 0118. Price: about 1,800 lines, 1 to 2 PRs, 2.5 to 3.5 thread-days, 0.9 h review.
