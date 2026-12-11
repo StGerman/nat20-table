@@ -3,9 +3,7 @@
 //! agents, scripted stand-ins (CON-54 PR 1) or a phone at the seat.
 
 pub mod dm;
-pub mod language;
 pub mod player;
-pub mod preview;
 pub mod schema;
 
 use std::collections::HashSet;

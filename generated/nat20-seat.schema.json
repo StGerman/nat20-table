@@ -7205,7 +7205,7 @@
           ]
         },
         {
-          "description": "A live game of an adventure: the model plays the Narrator and the AI players.",
+          "description": "A live game of an adventure, in English: the model plays the Narrator and the AI players.",
           "type": "object",
           "properties": {
             "adventure": {
@@ -7215,17 +7215,6 @@
             "kind": {
               "type": "string",
               "const": "adventure"
-            },
-            "language": {
-              "description": "The run's language; `en` when absent.",
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Language"
-                },
-                {
-                  "type": "null"
-                }
-              ]
             },
             "seat": {
               "description": "Who sits at the human's seat; `phone` when absent.",

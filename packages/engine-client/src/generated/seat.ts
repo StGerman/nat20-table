@@ -1880,10 +1880,6 @@ export type TableSource =
       adventure: string;
       kind: "adventure";
       /**
-       * The run's language; `en` when absent.
-       */
-      language?: Language | null;
-      /**
        * Who sits at the human's seat; `phone` when absent.
        */
       seat?: TableSeat | null;

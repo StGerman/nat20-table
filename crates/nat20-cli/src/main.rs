@@ -55,9 +55,9 @@ enum Command {
         /// whose Narrator and AI players are the model.
         #[arg(required_unless_present = "replay", conflicts_with = "replay")]
         adventure: Option<String>,
-        /// The run's language, `en` or `ru`. Left out, a game plays in `en` and a replay keeps its
-        /// tape's `hello`; a run folder's `seat-wire.jsonl` has none and plays in `en`.
-        #[arg(long, value_parser = parse_language)]
+        /// A replay's language, `en` or `ru`. Left out, a replay keeps its tape's `hello`; a run
+        /// folder's `seat-wire.jsonl` has none and plays in `en`. A live game plays in English.
+        #[arg(long, value_parser = parse_language, requires = "replay")]
         lang: Option<Language>,
         /// Who sits at the human's seat: `phone` (the phone also makes the model calls) or `ai`
         /// (every character an AI player, the calls made with the server's ChatGPT sign-in).
@@ -102,7 +102,7 @@ async fn main() -> ExitCode {
             pace,
         } => match (replay, adventure) {
             (Some(tape), _) => new_replay(tape, pace, lang).await,
-            (None, Some(adventure)) => new_game(adventure, lang, seat).await,
+            (None, Some(adventure)) => new_game(adventure, seat).await,
             (None, None) => Err("name an adventure, or a tape with --replay.".to_owned()),
         },
         Command::Ls => ls().await,
@@ -240,17 +240,9 @@ async fn new_replay(
     Ok(())
 }
 
-async fn new_game(
-    adventure: String,
-    language: Option<Language>,
-    seat: Option<TableSeat>,
-) -> Result<(), String> {
+async fn new_game(adventure: String, seat: Option<TableSeat>) -> Result<(), String> {
     let body = serde_json::to_value(NewTable {
-        source: TableSource::Adventure {
-            adventure,
-            language,
-            seat,
-        },
+        source: TableSource::Adventure { adventure, seat },
     })
     .expect("requests serialize");
     let opened: TableOpened = admin(Method::POST, "/admin/tables", Some(body)).await?;

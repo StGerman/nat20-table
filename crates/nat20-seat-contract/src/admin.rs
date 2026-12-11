@@ -40,13 +40,10 @@ pub enum TableSource {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         language: Option<Language>,
     },
-    /// A live game of an adventure: the model plays the Narrator and the AI players.
+    /// A live game of an adventure, in English: the model plays the Narrator and the AI players.
     Adventure {
         /// The adventure's folder under the checkout's `scenarios/`, e.g. `the_silent_mill`.
         adventure: String,
-        /// The run's language; `en` when absent.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        language: Option<Language>,
         /// Who sits at the human's seat; `phone` when absent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seat: Option<TableSeat>,

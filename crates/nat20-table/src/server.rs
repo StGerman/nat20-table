@@ -604,11 +604,9 @@ async fn new_table(
             pace_ms,
             language,
         } => replay_game(&tape, pace_ms, language, &stop),
-        TableSource::Adventure {
-            adventure,
-            language,
-            seat,
-        } => live_game(&shared, &adventure, language, seat, &relay, &stop),
+        TableSource::Adventure { adventure, seat } => {
+            live_game(&shared, &adventure, seat, &relay, &stop)
+        }
     };
     let game = match opened_game {
         Ok(game) => game,
@@ -706,7 +704,6 @@ fn replay_game(
 fn live_game(
     shared: &Shared,
     adventure: &str,
-    language: Option<Language>,
     seat: Option<TableSeat>,
     relay: &RelayHandle,
     stop: &CancellationToken,
@@ -718,7 +715,6 @@ fn live_game(
             why,
         )
     };
-    let language = language.unwrap_or(Language::En);
     let phone = seat.unwrap_or(TableSeat::Phone) == TableSeat::Phone;
     let cast = live::cast(&shared.config.repo, adventure, phone).map_err(bad)?;
     let transport: SharedTransport = if phone {
@@ -739,11 +735,11 @@ fn live_game(
             run_dir.display()
         ))
     })?;
-    let title = cast.title(language);
+    let title = cast.title();
     let seat = SeatHandle::spawn(
         SeatConfig {
             run,
-            language,
+            language: Language::En,
             handle: cast.human.as_ref().map(|h| h.0.clone()).unwrap_or_default(),
             title: title.clone(),
             names: Some(cast.seat_names()),
@@ -751,10 +747,7 @@ fn live_game(
         },
         stop.clone(),
     );
-    let options = live::LiveOptions {
-        language,
-        ..live::LiveOptions::default()
-    };
+    let options = live::LiveOptions::default();
     let task = tokio::spawn({
         let (seat, stop) = (seat.clone(), stop.clone());
         async move {

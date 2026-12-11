@@ -19,7 +19,7 @@ use crate::agents::player::{Human, ModelPlayer, ModelPlayerConfig, OpenSession, 
 use crate::agents::{DmAgent, PlayerAgent, Seat};
 use crate::engine::GameEngine;
 use crate::guards;
-use crate::pack::adventure::{Adventure, SeatKind, russian_names};
+use crate::pack::adventure::{Adventure, SeatKind};
 use crate::pack::read::{PackText, read_pack};
 use crate::pack::text_scene;
 use crate::prompts::Prompts;
@@ -36,8 +36,6 @@ pub const MODEL: &str = "gpt-6.1-terra";
 /// How a live game is played: TS `play:full`'s defaults.
 #[derive(Debug, Clone)]
 pub struct LiveOptions {
-    /// The run's language.
-    pub language: Language,
     /// The Narrator's model and effort.
     pub dm: (String, String),
     /// The AI players' model and effort.
@@ -55,7 +53,6 @@ pub struct LiveOptions {
 impl Default for LiveOptions {
     fn default() -> Self {
         LiveOptions {
-            language: Language::En,
             dm: (MODEL.into(), "medium".into()),
             players: (MODEL.into(), "low".into()),
             time_limit: Duration::from_secs(120 * 60),
@@ -83,13 +80,9 @@ pub struct Cast {
 }
 
 impl Cast {
-    /// The adventure's title in the run's language.
-    pub fn title(&self, language: Language) -> String {
-        let a = &self.pack.adventure;
-        match language {
-            Language::Ru => a.title_ru.clone().unwrap_or_else(|| a.title.clone()),
-            _ => a.title.clone(),
-        }
+    /// The adventure's title.
+    pub fn title(&self) -> String {
+        self.pack.adventure.title.clone()
     }
 
     /// How the seat names each party member: the name on its card.
@@ -231,8 +224,8 @@ pub async fn play(
     stop: CancellationToken,
 ) -> Result<RunReport, String> {
     std::fs::create_dir_all(run_dir).map_err(|e| format!("{}: {e}", run_dir.display()))?;
-    let language = options.language;
-    let russian = language == Language::Ru;
+    // One language in the table's code (F08 dropped): the run is English.
+    let language = Language::En;
     let adventure = &cast.pack.adventure;
     // The pack's site keeps its deeds (ENG-44): a person killed in one scene stays dead later.
     let site = adventure
@@ -251,7 +244,7 @@ pub async fn play(
     let rolls = engine.clone();
     table.speech_guard = Some(guards::speech_guard(
         ids.shown.clone(),
-        russian,
+        false,
         Some(ids.dm_only.clone()),
     ));
     table.narration_guard = Some(guards::narration_guard(
@@ -263,7 +256,7 @@ pub async fn play(
                 .unwrap_or_else(PoisonError::into_inner)
                 .contains(id)
         },
-        russian,
+        false,
     ));
     let (game, emits) = GameState::new(table);
     let asking = seat.clone();
@@ -278,15 +271,6 @@ pub async fn play(
         Arc::new(move |config, tools| SessionHandle::open(config, transport.clone(), tools));
     let human_name = cast.human.clone();
     let mut players: Vec<Arc<dyn PlayerAgent>> = Vec::new();
-    let russian_names = if russian {
-        // The players know only the places the party knows; the whole list is the Narrator's.
-        russian_names(adventure, false)
-            .into_iter()
-            .chain(crate::pack::campaign::known_place_names(&cast.dir)?)
-            .collect()
-    } else {
-        Vec::new()
-    };
     for (handle, card, class) in &cast.ai {
         let mut config = ModelPlayerConfig::new(
             &handle.0,
@@ -295,9 +279,7 @@ pub async fn play(
             &options.players.0,
             &options.players.1,
         );
-        config.language = language;
         config.human = human_name.clone().map_or(Human::None, Human::Named);
-        config.russian_names.clone_from(&russian_names);
         config.open = Some(open.clone());
         players.push(Arc::new(ModelPlayer::new(config, &cast.prompts)?));
     }
@@ -308,20 +290,7 @@ pub async fn play(
         &options.dm.0,
         &options.dm.1,
     );
-    config.language = language;
     config.open = Some(open);
-    if let Some(seat) = seat.clone() {
-        // One task forwards the previews in order, so a clear never overtakes the text before it.
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Option<String>>();
-        tokio::spawn(async move {
-            while let Some(text) = rx.recv().await {
-                seat.preview(text).await;
-            }
-        });
-        config.preview = Some(Arc::new(move |text| {
-            let _ = tx.send(text);
-        }));
-    }
     let dm: Arc<dyn DmAgent> = Arc::new(ModelDm::new(config, &cast.pack, &cast.prompts)?);
     let mut lo = LoopOptions::new(game, dm, players, seat);
     let scenes = &adventure.scenes;
@@ -332,7 +301,7 @@ pub async fn play(
         .map(|s| s.id.clone())
         .collect::<HashSet<_>>();
     lo.stat_blocks = adventure.stat_blocks.clone();
-    lo.text_scenes = text_scene::terms(&cast.pack.text_scenes, &adventure.npcs, russian)
+    lo.text_scenes = text_scene::terms(&cast.pack.text_scenes, &adventure.npcs, false)
         .into_iter()
         .map(|(id, t)| {
             let terms = TextSceneTerms {
@@ -425,7 +394,7 @@ mod tests {
                 .iter()
                 .all(|(h, card, class)| h.0 != "bren" && !card.is_empty() && !class.is_empty())
         );
-        assert_eq!(seated.title(Language::En), "The Silent Mill");
+        assert_eq!(seated.title(), "The Silent Mill");
         let all = cast(&repo(), "the_silent_mill", false).expect("the cast");
         assert_eq!(all.human, None);
         assert_eq!(all.ai.len(), seated.ai.len() + 1);

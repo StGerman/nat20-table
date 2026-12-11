@@ -9,11 +9,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use nat20_api_contract::Handle;
-use nat20_seat_contract::Language;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
-use super::language::player_language;
 use super::schema::{Prop, Shape, ToolDef, array, boolean, int, one_of, string, tool};
 use super::{BoxFuture, PlayerAgent, PlayerWake, WakeError, WakeResult};
 use crate::js;
@@ -121,12 +119,9 @@ pub fn player_prompt(
     handle: &str,
     full_card: &str,
     class: &str,
-    language: Language,
     human: &Human,
-    names: &[String],
 ) -> Result<String, String> {
     let name = card_name(handle, full_card);
-    let voice = russian_voice(full_card).map(|(_, body)| js::trim(&full_card[body]).to_string());
     let card = prompt_card(full_card);
     let vars = [("name", name.as_str())];
     let model = prompts.part(PromptName::Player, "model", &vars)?;
@@ -171,7 +166,6 @@ pub fn player_prompt(
         format!("\n\n{model}")
     };
     let card = js::trim(&card);
-    let language = player_language(language, voice.as_deref(), names);
     Ok(format!(
         r#"You are a player at a game of Dungeons & Dragons (fifth edition, 2024 rules). You play one character, {name} (handle {handle}), and only {name}. Another AI runs the game as the Dungeon Master (DM). {others}{you}
 
@@ -214,7 +208,7 @@ Each message says why:
 - When {name} turns to one companion (a remark, an opinion, a request, a proposal), give their handle as to; a line for the whole party needs no to. Choose whom and how from your card's "With the party" and your bond notes, never from anyone's sheet. Out of combat the one you speak to has the floor next, in a fight they hear it on their own turn.{waits} To speak to someone else present, an NPC, give their name as to: the whole table hears it. A line spoken to {name} ("<speaker> says to you") asks nothing of your tools: help, answer, argue, refuse or let it pass, as {name} would. Help with a deed is something you declare, and the DM resolves it.
 - note keeps a private note that nobody else reads: a fact, promise, suspicion, plan or bond that will matter later in the adventure; a decision the party made is a plan. Write fiction, never numbers: Hit Points, positions and results are always read fresh from the engine. Note only what matters to {name}; one or two notes a scene is plenty, besides the party's decisions.
 
-Before you act in a fight, check three things in a line or two: is a companion down within your reach or range, which foe your companions are hitting, and whether you stand where many foes can reach you. Then act. Elsewhere, keep your reasoning to a sentence between tool calls. Text you write outside say, and outside your final answer to a hand, a declaration or a summary, reaches nobody.{language}"#
+Before you act in a fight, check three things in a line or two: is a companion down within your reach or range, which foe your companions are hitting, and whether you stand where many foes can reach you. Then act. Elsewhere, keep your reasoning to a sentence between tool calls. Text you write outside say, and outside your final answer to a hand, a declaration or a summary, reaches nobody."#
     ))
 }
 
@@ -278,14 +272,10 @@ pub struct ModelPlayerConfig {
     pub model: String,
     /// The table's effort name.
     pub effort: String,
-    /// What the player writes in (decision 0038).
-    pub language: Language,
     /// Who plays the others.
     pub human: Human,
     /// The character's class from its pregen (`fighter`).
     pub class: String,
-    /// The pack's one Russian name per party member and known place (AGT-38, AGT-85).
-    pub russian_names: Vec<String>,
     /// Every wake's limit: default [`PLAYER_TURN_TIMEOUT_MS`], and the long one for the long wakes.
     pub turn_timeout_ms: Option<u64>,
     /// Whether the pack runs the living world (M9, AGT-80): the road and level-up tools join.
@@ -295,18 +285,16 @@ pub struct ModelPlayerConfig {
 }
 
 impl ModelPlayerConfig {
-    /// A config with TS's defaults: English, a human at the table, no Russian names, no limits set,
-    /// not the living world, no session.
+    /// A config with TS's defaults: a human at the table, no limits set, not the living world, no
+    /// session.
     pub fn new(handle: &str, card: &str, class: &str, model: &str, effort: &str) -> Self {
         ModelPlayerConfig {
             handle: Handle(handle.into()),
             card: card.into(),
             model: model.into(),
             effort: effort.into(),
-            language: Language::En,
             human: Human::Unnamed,
             class: class.into(),
-            russian_names: Vec::new(),
             turn_timeout_ms: None,
             living_world: false,
             open: None,
@@ -730,9 +718,7 @@ impl ModelPlayer {
             &config.handle.0,
             &config.card,
             &config.class,
-            config.language,
             &config.human,
-            &config.russian_names,
         )?;
         let system_prompt = if config.living_world {
             format!("{prompt}\n\n{ROAD_PROMPT}")
