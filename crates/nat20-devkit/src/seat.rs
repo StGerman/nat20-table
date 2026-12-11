@@ -11,6 +11,7 @@ use nat20_seat_contract::{
     AdminError, HostMessage, PageCommand, PageMessage, PlayerIntent, SeatCommand, ServerFile,
     TableOpened,
 };
+use serde_json::Value;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt};
 use tokio_tungstenite::tungstenite::Message;
 
@@ -126,7 +127,8 @@ pub fn frame_of(line: &str, open: Option<&str>) -> Result<Frame, String> {
                 // The table takes 1 to 2000 characters (UTF-16 units, as the wire counts).
                 None if line.encode_utf16().count() > MAX_TEXT => {
                     return Err(format!(
-                        "that is {} characters: the table takes {MAX_TEXT} at most",
+                        "that is too long: the table takes {MAX_TEXT} characters at most ({} here, \
+                         counting some symbols such as emoji twice)",
                         line.encode_utf16().count()
                     ));
                 }
@@ -172,6 +174,12 @@ pub async fn sit(
         loop {
             match socket.next().await {
                 Some(Ok(Message::Text(text))) => return Ok(text),
+                Some(Ok(Message::Close(why))) => {
+                    return Err(format!(
+                        "the table closed the seat before its hello{}",
+                        why.map(|w| format!(": {}", w.reason)).unwrap_or_default()
+                    ));
+                }
                 Some(Ok(_)) => {}
                 Some(Err(e)) => return Err(e.to_string()),
                 None => return Err("the table closed the seat before its hello".to_owned()),
@@ -182,19 +190,18 @@ pub async fn sit(
     .map_err(|_| format!("the table sent no hello in {} s", HELLO_WAIT.as_secs()))??;
     print(&hello);
     let ours = nat20_table::wire::seat();
-    match serde_json::from_str(&hello) {
-        Ok(HostMessage::Hello { wire, hash, .. }) if wire == ours.version && hash == ours.hash => {}
-        Ok(HostMessage::Hello { wire, hash, .. }) => {
-            let _ = socket.close(None).await;
-            return Err(format!(
-                "the table speaks seat wire {wire} ({hash}), this build {} ({}): rebuild one of them",
-                ours.version, ours.hash
-            ));
-        }
-        _ => {
-            let _ = socket.close(None).await;
-            return Err("the table's first message was not its hello".into());
-        }
+    // Read as plain JSON: a table on another wire may send a hello this build can't parse.
+    let said: Value = serde_json::from_str(&hello).unwrap_or_default();
+    if said["type"] != "hello" {
+        let _ = socket.close(None).await;
+        return Err("the table's first message was not its hello".into());
+    }
+    if said["wire"] != ours.version || said["hash"] != ours.hash.as_str() {
+        let _ = socket.close(None).await;
+        return Err(format!(
+            "the table speaks seat wire {} ({}), this build {} ({}): rebuild one of them",
+            said["wire"], said["hash"], ours.version, ours.hash
+        ));
     }
     let resume = to_text(&PageMessage::Resume { seq: from })?;
     socket
@@ -254,7 +261,7 @@ pub async fn sit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     fn sent(line: &str, open: Option<&str>) -> Value {
         serde_json::from_str(&frame_of(line, open).expect("a frame").text).expect("JSON")
@@ -311,7 +318,8 @@ mod tests {
         assert!(frame_of("  ", ask).is_err());
     }
 
-    /// A table on another seat wire is left after its hello, before the resume is sent.
+    /// A table on another seat wire is left after its hello, before the resume is sent, even when
+    /// its hello carries what this build can't read (a language it doesn't know).
     #[tokio::test]
     async fn a_table_on_another_wire_is_left() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -324,7 +332,7 @@ mod tests {
                 .await
                 .expect("the socket");
             let hello = json!({"type": "hello", "wire": nat20_table::wire::seat().version,
-                "hash": "not-this-build", "seq": 0, "run": "r", "language": "en",
+                "hash": "not-this-build", "seq": 0, "run": "r", "language": "de",
                 "handle": "bren", "title": ""});
             socket
                 .send(Message::text(hello.to_string()))
