@@ -42,6 +42,7 @@ struct Vars {
     tape: String,
     port: u16,
     token: String,
+    relay: String,
 }
 
 impl Vars {
@@ -51,6 +52,7 @@ impl Vars {
             .replace("$TAPE", &self.tape)
             .replace("$PORT", &self.port.to_string())
             .replace("$TOKEN", &self.token)
+            .replace("$RELAY", &self.relay)
             .replace("$SEAT_HASH", &wire::seat().hash);
         serde_json::from_str(&text).unwrap()
     }
@@ -103,6 +105,9 @@ async fn replay(path: &Path) {
                 .join("../..")
                 .as_path(),
         ),
+        repo: std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        runs: std::env::temp_dir().join(format!("nat20-seat-fixtures-{}", std::process::id())),
+        token_file: None,
     })
     .await
     .unwrap();
@@ -113,6 +118,7 @@ async fn replay(path: &Path) {
             .into_owned(),
         port: running.addr.port(),
         token: String::new(),
+        relay: String::new(),
     };
     let mut socket: Option<Socket> = None;
     let text = std::fs::read_to_string(path).unwrap();
@@ -132,6 +138,11 @@ async fn replay(path: &Path) {
                     && let Some(token) = link.split("token=").nth(1)
                 {
                     vars.token = token.split('&').next().unwrap().to_owned();
+                }
+                if let Some(link) = body.pointer("/link").and_then(Value::as_str)
+                    && let Some(relay) = link.split("relay=").nth(1)
+                {
+                    vars.relay = relay.split('&').next().unwrap().to_owned();
                 }
                 let expected = vars.fill(&step["answer"]);
                 let actual = serde_json::json!({ "status": status, "body": body });
@@ -216,6 +227,9 @@ async fn a_second_window_replaces_the_first() {
                 .join("../..")
                 .as_path(),
         ),
+        repo: std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        runs: std::env::temp_dir().join(format!("nat20-seat-fixtures-{}", std::process::id())),
+        token_file: None,
     })
     .await
     .unwrap();

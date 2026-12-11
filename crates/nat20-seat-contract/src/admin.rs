@@ -40,6 +40,28 @@ pub enum TableSource {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         language: Option<Language>,
     },
+    /// A live game of an adventure: the model plays the Narrator and the AI players.
+    Adventure {
+        /// The adventure's folder under the checkout's `scenarios/`, e.g. `the_silent_mill`.
+        adventure: String,
+        /// The run's language; `en` when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<Language>,
+        /// Who sits at the human's seat; `phone` when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seat: Option<TableSeat>,
+    },
+}
+
+/// Who sits at a live game's human seat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TableSeat {
+    /// A person on the Fine Print app, whose phone also makes the model calls (decision 0105).
+    Phone,
+    /// Nobody: every character is an AI player, and the server makes the model calls with the
+    /// ChatGPT sign-in in its `NAT20_CHATGPT_TOKEN_FILE`.
+    Ai,
 }
 
 /// What kind of game a table holds.
@@ -48,6 +70,8 @@ pub enum TableSource {
 pub enum TableKind {
     /// A recorded seat wire.
     Replay,
+    /// A live game of an adventure.
+    Adventure,
 }
 
 /// Where a table's game is.
@@ -122,6 +146,9 @@ pub enum AdminErrorCode {
     BadRequest,
     /// The tape cannot be read, or holds no seat-wire line (HTTP 422).
     BadTape,
+    /// No such adventure, or a game the server cannot play: its pack does not read, or an
+    /// all-AI seat with no ChatGPT sign-in (HTTP 422).
+    BadAdventure,
 }
 
 /// The file `nat20 serve` writes at `~/.nat20/server.json`, readable only by the user (mode

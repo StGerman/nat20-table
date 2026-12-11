@@ -218,6 +218,11 @@
           "description": "The tape cannot be read, or holds no seat-wire line (HTTP 422).",
           "type": "string",
           "const": "bad_tape"
+        },
+        {
+          "description": "No such adventure, or a game the server cannot play: its pack does not read, or an\nall-AI seat with no ChatGPT sign-in (HTTP 422).",
+          "type": "string",
+          "const": "bad_adventure"
         }
       ]
     },
@@ -7040,6 +7045,11 @@
           "description": "A recorded seat wire.",
           "type": "string",
           "const": "replay"
+        },
+        {
+          "description": "A live game of an adventure.",
+          "type": "string",
+          "const": "adventure"
         }
       ]
     },
@@ -7137,6 +7147,21 @@
         "link"
       ]
     },
+    "TableSeat": {
+      "description": "Who sits at a live game's human seat.",
+      "oneOf": [
+        {
+          "description": "A person on the Fine Print app, whose phone also makes the model calls (decision 0105).",
+          "type": "string",
+          "const": "phone"
+        },
+        {
+          "description": "Nobody: every character is an AI player, and the server makes the model calls with the\nChatGPT sign-in in its `NAT20_CHATGPT_TOKEN_FILE`.",
+          "type": "string",
+          "const": "ai"
+        }
+      ]
+    },
     "TableSource": {
       "description": "What a table plays.",
       "oneOf": [
@@ -7177,6 +7202,47 @@
           "required": [
             "kind",
             "tape"
+          ]
+        },
+        {
+          "description": "A live game of an adventure: the model plays the Narrator and the AI players.",
+          "type": "object",
+          "properties": {
+            "adventure": {
+              "description": "The adventure's folder under the checkout's `scenarios/`, e.g. `the_silent_mill`.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "adventure"
+            },
+            "language": {
+              "description": "The run's language; `en` when absent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Language"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "seat": {
+              "description": "Who sits at the human's seat; `phone` when absent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TableSeat"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "adventure"
           ]
         }
       ]

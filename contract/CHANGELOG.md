@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, live games from the terminal (2026-12-11; engine contract unchanged)
+- Additive, admin only (CON-54 PR 5, design `docs/design/rust-table-design.md` §7.4, protocol §10): `TableSource::Adventure { adventure, language?, seat? }` opens a live game of `scenarios/<adventure>`; new `TableSeat` (`phone`, `ai`), `TableKind::Adventure` and `AdminErrorCode::BadAdventure` (422). `nat20 new <adventure> [--lang en|ru] [--seat phone|ai]` sends it. The seat and relay wires, their hashes and the Swift types are unchanged.
+- New fixture `contract/seat/adventure.jsonl`: an unknown adventure, a name that is no adventure's and an all-AI table on a server with no sign-in refused; the Mill opened for a phone (its link with `&relay=`), shown and stopped.
+
 ## Seat contract 1, the art route (2026-12-11; engine contract unchanged)
 - Docs only (CON-49): the Rust table serves a seat's pictures at `GET /table/{id}/art/<path>` (protocol.md §10); `SeatPicture.art` names both routes. No type, value or hash changes.
 

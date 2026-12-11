@@ -30,6 +30,9 @@ async fn the_seat_fetches_only_what_it_was_shown_and_only_with_its_token() {
         link_host: "127.0.0.1".into(),
         admin_token: ADMIN.into(),
         art: ArtRoots::of_repo(&root),
+        repo: root.clone(),
+        runs: root.join("runs"),
+        token_file: None,
     })
     .await
     .unwrap();

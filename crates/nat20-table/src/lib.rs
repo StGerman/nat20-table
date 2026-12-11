@@ -41,6 +41,8 @@
 //!   engine and wakes the agents, with the fight, the human's turn and the talk round in its
 //!   own modules (CON-54, design §7.4); [`agents`]: what the loop asks of an agent and of the
 //!   seat; [`scripted`]: the scripted players, Narrators and seat the parity harness plays.
+//! - [`live`]: a live game of an adventure, cast from its pack with the model as the Narrator
+//!   and the AI players (`nat20 new <adventure>`).
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
 //! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
@@ -61,6 +63,7 @@ pub mod http;
 mod js;
 pub mod langfuse;
 pub mod link;
+pub mod live;
 pub mod mentions;
 pub mod pack;
 pub mod prompts;

@@ -13,8 +13,8 @@ use std::{
 
 use clap::{Parser, Subcommand};
 use nat20_seat_contract::{
-    AdminError, Language, NewTable, ServerFile, TableInfo, TableList, TableOpened, TableSource,
-    TableStopped,
+    AdminError, Language, NewTable, ServerFile, TableInfo, TableList, TableOpened, TableSeat,
+    TableSource, TableStopped,
 };
 use nat20_table::{art::ArtRoots, home, link, qr, server, token};
 use reqwest::{Method, StatusCode};
@@ -40,19 +40,27 @@ enum Command {
         /// The host a table's link names; this machine's address on the home network by default.
         #[arg(long)]
         host: Option<String>,
-        /// The nat20-table checkout whose `worlds/` and portraits `/art/` serves; the one this
-        /// binary was built from by default.
+        /// The nat20-table checkout: its adventures, prompts and pregens, the pictures `/art/`
+        /// serves, and `runs/` where each live game writes its run folder; the one this binary
+        /// was built from by default. An all-AI table calls the model with the ChatGPT sign-in in
+        /// `NAT20_CHATGPT_TOKEN_FILE`.
         #[arg(long)]
         repo: Option<PathBuf>,
     },
     /// Open a new table and print its link and QR code.
     New {
-        /// The adventure (a live game comes with CON-54; today only `--replay` plays).
+        /// The adventure, a folder of the checkout's `scenarios/` (`the_silent_mill`); a live game
+        /// whose Narrator and AI players are the model.
+        #[arg(required_unless_present = "replay", conflicts_with = "replay")]
         adventure: Option<String>,
-        /// The run's language, `en` or `ru`. Left out, a replay keeps its tape's `hello`; a run folder's
-        /// `seat-wire.jsonl` has none and plays in `en`.
+        /// The run's language, `en` or `ru`. Left out, a game plays in `en` and a replay keeps its
+        /// tape's `hello`; a run folder's `seat-wire.jsonl` has none and plays in `en`.
         #[arg(long, value_parser = parse_language)]
         lang: Option<Language>,
+        /// Who sits at the human's seat: `phone` (the phone also makes the model calls) or `ai`
+        /// (every character an AI player, the calls made with the server's ChatGPT sign-in).
+        #[arg(long, value_parser = parse_seat, conflicts_with = "replay")]
+        seat: Option<TableSeat>,
         /// Play this recorded seat wire to the phone instead, with no model.
         #[arg(long, value_name = "SEAT-WIRE.JSONL")]
         replay: Option<PathBuf>,
@@ -87,14 +95,13 @@ async fn main() -> ExitCode {
         Command::New {
             adventure,
             lang,
+            seat,
             replay,
             pace,
-        } => match replay {
-            Some(tape) => new_replay(tape, pace, lang).await,
-            None => Err(format!(
-                "A live game{} is not in the Rust table yet (CON-54). Play a recorded one with `nat20 new --replay <seat-wire.jsonl>`.",
-                adventure.map(|a| format!(" of {a}")).unwrap_or_default()
-            )),
+        } => match (replay, adventure) {
+            (Some(tape), _) => new_replay(tape, pace, lang).await,
+            (None, Some(adventure)) => new_game(adventure, lang, seat).await,
+            (None, None) => Err("name an adventure, or a tape with --replay.".to_owned()),
         },
         Command::Ls => ls().await,
         Command::Qr { id } => {
@@ -143,9 +150,8 @@ async fn serve(
             link::lan_address().to_string()
         }
     });
-    let art = ArtRoots::of_repo(
-        &repo.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")),
-    );
+    let repo = repo.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+    let art = ArtRoots::of_repo(&repo);
     if !art.worlds.is_dir() {
         eprintln!(
             "nat20: no worlds/ at {}: tables will show no pictures; `--repo` names the nat20-table checkout.",
@@ -159,6 +165,9 @@ async fn serve(
         link_host: link_host.clone(),
         admin_token: admin_token.clone(),
         art,
+        runs: repo.join("runs"),
+        repo,
+        token_file: std::env::var_os("NAT20_CHATGPT_TOKEN_FILE").map(PathBuf::from),
     })
     .await
     .map_err(|error| format!("cannot listen: {error}"))?;
@@ -179,7 +188,7 @@ async fn serve(
         println!("Anyone on this network who has a table's link can sit at that table.");
     }
     println!(
-        "Open a table in another terminal: nat20 new --replay <seat-wire.jsonl>. Ctrl+C here stops the server."
+        "Open a table in another terminal: nat20 new the_silent_mill. Ctrl+C here stops the server."
     );
     let stop = running.stop.clone();
     tokio::select! {
@@ -190,6 +199,14 @@ async fn serve(
     home::remove_own();
     println!("The table server stopped.");
     Ok(())
+}
+
+fn parse_seat(word: &str) -> Result<TableSeat, String> {
+    match word {
+        "phone" => Ok(TableSeat::Phone),
+        "ai" => Ok(TableSeat::Ai),
+        _ => Err("the seat is `phone` or `ai`".to_owned()),
+    }
 }
 
 fn parse_language(word: &str) -> Result<Language, String> {
@@ -221,10 +238,35 @@ async fn new_replay(
     Ok(())
 }
 
+async fn new_game(
+    adventure: String,
+    language: Option<Language>,
+    seat: Option<TableSeat>,
+) -> Result<(), String> {
+    let body = serde_json::to_value(NewTable {
+        source: TableSource::Adventure {
+            adventure,
+            language,
+            seat,
+        },
+    })
+    .expect("requests serialize");
+    let opened: TableOpened = admin(Method::POST, "/admin/tables", Some(body)).await?;
+    if seat == Some(TableSeat::Ai) {
+        println!(
+            "Table {} ({}) plays with no phone; `nat20 ls` shows it, `nat20 stop {}` ends it.",
+            opened.table.id, opened.table.title, opened.table.id
+        );
+    } else {
+        print_opened(&opened);
+    }
+    Ok(())
+}
+
 async fn ls() -> Result<(), String> {
     let list: TableList = admin(Method::GET, "/admin/tables", None).await?;
     if list.tables.is_empty() {
-        println!("No tables. Open one with: nat20 new --replay <seat-wire.jsonl>");
+        println!("No tables. Open one with: nat20 new the_silent_mill");
     }
     for TableInfo {
         id,
