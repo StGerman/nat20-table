@@ -31,6 +31,8 @@ The run is a folder: a path you are given, or `runs/<id>/` in a `nat20-runs` che
 4. Optional, one line a flag: if the Langfuse keys are set (`LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`), read the Narrator's turn for that line (`GET $LANGFUSE_BASE_URL/api/public/v2/observations` with a `sessionId` filter equal to the run id and `fields=core,basic,io`) and say in your reply whether the table told the Narrator the wrong thing or the Narrator invented it. Never put it in the answers file.
 5. `npm run audit:narration -- <run> --judge answers`. It checks your file, writes `narration-check.jsonl` and the verdict. If it names a key it can't read, fix that key and run it again.
 
+A run the Rust table wrote (its `run.json` has `"table": "rust"` under `build`): use `cargo run -q -p nat20-devkit --bin nat20-dev -- check <run> --batches` for step 1 and `… check <run>` for step 5. It asks no card pairs and no carried question, and writes no verdict.
+
 Return: the counts it printed, then each flag as `id (line, kind): claim`, with your source line when you have one.
 
 # Voice
