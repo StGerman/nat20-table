@@ -227,17 +227,18 @@ fn people_of(dir: &Path, scene: &str) -> Result<IndexMap<String, String>, String
         return Ok(IndexMap::new());
     }
     let file: Json = read_json(&path)?;
-    let list = |value: Option<&Json>| match value {
-        Some(Json::Array(items)) => items.clone(),
-        _ => vec![],
-    };
+    fn list(value: Option<&Json>) -> &[Json] {
+        match value {
+            Some(Json::Array(items)) => items,
+            _ => &[],
+        }
+    }
     let spawned = list(file.get("spawns"))
         .iter()
-        .flat_map(|s| list(s.get("creatures")))
-        .collect::<Vec<_>>();
+        .flat_map(|s| list(s.get("creatures")));
     Ok(list(file.get("creatures"))
         .iter()
-        .chain(&spawned)
+        .chain(spawned)
         .filter_map(|c| {
             let handle = c.get("handle")?.as_str()?;
             let npc = c.get("npc")?.as_str()?;

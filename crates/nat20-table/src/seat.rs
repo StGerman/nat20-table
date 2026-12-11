@@ -75,7 +75,7 @@ pub enum Outgoing {
 }
 
 /// Whether a window is at the seat now, and whether one ever sat.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SeatStatus {
     /// A window is connected now.
     pub seated: bool,
@@ -200,10 +200,7 @@ impl SeatHandle {
     pub async fn status(&self) -> SeatStatus {
         let (reply, answer) = oneshot::channel();
         self.send(SeatMsg::Status(reply)).await;
-        answer.await.unwrap_or(SeatStatus {
-            seated: false,
-            ever_seated: false,
-        })
+        answer.await.unwrap_or_default()
     }
 
     /// Returns once a window has sat at the seat (at once if one has), or the seat is gone.
@@ -302,14 +299,10 @@ impl Seat {
     }
 
     async fn run(mut self, mut rx: mpsc::Receiver<SeatMsg>, stop: CancellationToken) {
-        loop {
-            let message = tokio::select! {
-                () = stop.cancelled() => break,
-                message = rx.recv() => match message {
-                    Some(message) => message,
-                    None => break,
-                },
-            };
+        while let Some(message) = tokio::select! {
+            () = stop.cancelled() => None,
+            message = rx.recv() => message,
+        } {
             self.handle(message);
         }
         // An open ask ends as quit; the window's socket closes as for a table that ended.

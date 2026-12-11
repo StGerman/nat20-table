@@ -22,6 +22,7 @@ use crate::guards;
 use crate::pack::adventure::{Adventure, SeatKind};
 use crate::pack::campaign::{CampaignPack, read_campaign};
 use crate::pack::read::{PackText, read_pack};
+use crate::pack::read_json;
 use crate::pack::text_scene;
 use crate::prompts::Prompts;
 use crate::responses::{SessionHandle, SharedTransport};
@@ -182,9 +183,7 @@ fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, Strin
         return Err("the adventure has no scene".into());
     };
     let file = dir.join("scenes").join(format!("{}.json", first.id));
-    let scene: Value = std::fs::read_to_string(&file)
-        .map_err(|e| format!("{}: {e}", file.display()))
-        .and_then(|t| serde_json::from_str(&t).map_err(|e| format!("{}: {e}", file.display())))?;
+    let scene: Value = read_json(&file)?;
     // Where the engine reads them, so the cast and the sheets agree.
     let pregens = nat20_api_server::paths::pregens_dir();
     let mut out = HashMap::new();
@@ -196,12 +195,7 @@ fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, Strin
             .find(|c| c["handle"] == json!(p.handle))
             .and_then(|c| c["pregen"].as_str());
         let Some(pregen) = pregen else { continue };
-        let file = pregens.join(format!("{pregen}.json"));
-        let sheet: Value = std::fs::read_to_string(&file)
-            .map_err(|e| format!("{}: {e}", file.display()))
-            .and_then(|t| {
-                serde_json::from_str(&t).map_err(|e| format!("{}: {e}", file.display()))
-            })?;
+        let sheet: Value = read_json(&pregens.join(format!("{pregen}.json")))?;
         if let Some(class) = sheet["class"].as_str() {
             out.insert(
                 p.handle.clone(),
