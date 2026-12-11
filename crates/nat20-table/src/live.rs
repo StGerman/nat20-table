@@ -65,6 +65,23 @@ impl Default for LiveOptions {
     }
 }
 
+impl LiveOptions {
+    /// The efforts of TS's run profile for this seat: a phone at the table plays on `phone.json`
+    /// (Narrator medium, players low, the defaults); an all-AI table plays on `unattended.json`
+    /// (Narrator low, players medium; decision 0046), the profile every TS all-AI Mill run used.
+    pub fn for_seat(phone: bool) -> Self {
+        let options = LiveOptions::default();
+        if phone {
+            return options;
+        }
+        LiveOptions {
+            dm: (MODEL.into(), "low".into()),
+            players: (MODEL.into(), "medium".into()),
+            ..options
+        }
+    }
+}
+
 /// An adventure read and cast, before anything starts: what the server checks a new table by.
 pub struct Cast {
     /// The pack's folder.
@@ -403,6 +420,18 @@ mod tests {
 
     /// The Mill casts as its pack seats it: Bren the human's, the others AI players with a card
     /// and a class; with no human, Bren is an AI player too. A bad name never reaches the disk.
+    #[test]
+    fn an_all_ai_table_plays_on_the_unattended_efforts() {
+        let ai = LiveOptions::for_seat(false);
+        assert_eq!((ai.dm.1.as_str(), ai.players.1.as_str()), ("low", "medium"));
+        let phone = LiveOptions::for_seat(true);
+        assert_eq!(
+            (phone.dm.1.as_str(), phone.players.1.as_str()),
+            ("medium", "low")
+        );
+        assert_eq!(ai.time_limit, phone.time_limit);
+    }
+
     #[test]
     fn the_mill_casts() {
         let seated = cast(&repo(), "the_silent_mill", true).expect("the cast");
