@@ -14,7 +14,7 @@ Design §6 and §15, PR 1. Today a card is a separate format and a scene cannot 
 Done means:
 - The skeleton `Scene` (`game/src/pack/adventure.ts`) gains optional `draw`, `problem` and `decision` blocks (design §6); the game reads `worlds/<world>/scenes/`.
 - From decision 0115 (text scenes design §3.2, §3.6): a drawn scene is a text file `scenes/<id>.md`; `draw` and `decision` are typed in its header in today's choice format; `problem` is text, with `settled_by` keyed by choice id and `because` by deed id inside it, so rule 14 still finds them. The reader is MAP-45's; this row adds the drawn-scene rules to the load.
-- Loading the pack refuses a drawn scene whose blocks the engine's entry type does not take, or that breaks a design §3 rule a load can see.
+- Loading the pack refuses a drawn scene whose blocks the contract's drawn-scene entry (API-64) does not take, or that breaks a design §3 rule a load can see.
 - Three examples written out by Zoya: `millbeck_bridge`, `rufus_offer` and one Wendford arrival, each timed (risk 5: the timing prices MAP-43).
 - Nothing reads the blocks in play. New scenes may be written to §3 from this PR on.
 

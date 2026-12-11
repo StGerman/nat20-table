@@ -89,7 +89,7 @@ A scene without `draw` is opened by pack order and exits, or as a place's own sc
 Where they live:
 - The world's drawn scenes are text files, `worlds/wend/scenes/<id>.md` (decision 0115). The table reads them; the engine gets their `draw` and `decision` from the table.
 - A pack's own drawn scenes are text files in its `scenes/`.
-- There are no deck files (decision 0124). The conversion (PR 2) writes each card once as a drawn scene and deletes `worlds/wend/deck/` and `<pack>/deck/`. The engine keeps its entry type and its draw and gets the entries from the table when the campaign starts (§11). Saved rosters keep reading, because the deck state holds entry ids, which stay the cards' ids (rule 13).
+- There are no deck files (decision 0124). The conversion (PR 2) writes each card once as a drawn scene and deletes `worlds/wend/deck/` and `<pack>/deck/`. The engine keeps its entry type and its draw and gets the entries from the table when the campaign starts, in the contract's own entry type (§11). Saved rosters keep reading, because the deck state holds entry ids, which stay the cards' ids (rule 13).
 
 ## 7. Where each drawn scene stands, and its battlefield
 
@@ -153,7 +153,7 @@ All additive (Rule 2).
   - `DeckState.drawn: Option<String>`, with a default, so every saved roster still reads;
   - `scene_loaded` gains `drawn` (DM only);
   - reject reason `DecisionOpen` (rule 10);
-  - the command that starts a campaign carries the world's and the pack's drawn-scene entries (`draw` and `decision`, in the engine's entry type), and the engine stops reading `deck/*.json` (decision 0124; it replaces a file input, not a wire type);
+  - the command that starts a campaign carries the world's and the pack's drawn-scene entries (`draw` and `decision`) as a contract type of its own, which the server maps onto nat20-world's deck entry (Rule 1), and the engine stops reading `deck/*.json` (decision 0124);
   - `CardPending` covers an open drawn scene.
 - **Meaning changes, in protocol §4:**
   - `pick_card` and a pile of one load the entry's scene;

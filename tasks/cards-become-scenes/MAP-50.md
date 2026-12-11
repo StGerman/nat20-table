@@ -18,9 +18,9 @@ Done means:
 - The packs' `npcs[]` go: `id` into `people`, `creatures` into the scenes' `here` and `later` (decision 0115), the turn into the quest. Every other field of today's `campaign.json` has a home in §6.1 or §6.4, or the PR names one.
 - Every scene of the world sits in `worlds/wend/scenes/`, flat, landing there as MAP-41 to MAP-44 convert it to text: the drawn scenes of `odda.json` and `fenn.json` straight there, not into a pack. `scenarios/fair_in_wend/` and `scenarios/the_way_back/` go.
 - The Narrator reads the quest's text and, for each person in `people`, `people/<id>.md` then their turn (§6.6); the play command names a quest.
-- `pack:check`: every id in a quest's `people` has a record and every scene in `scenes` exists (§6.7 item 2); MAP-48's Rule 3 test covers `quests/` (item 4); a deed a scene writes and no quest's scene reads is listed, as `check_deeds_written` refuses one read and never written (item 6).
+- Loading a quest refuses one whose `people` names an id with no record or whose `scenes` names a scene that does not exist (§6.7 item 2; a load refusal, since `pack:check` was dropped, F21); MAP-48's Rule 3 test covers `quests/` (item 4). Item 6, listing a deed a scene writes and no quest's scene reads, goes with `pack:check`: it refused nothing.
 
-Check: the written `campaign.json` equals today's for both quests; `pack:check` refuses a planted quest for items 2 and 4 and lists a planted unread deed; the Narrator's text holds each sentence of today's adventure prose and turns once: test, no model. Zoya's two Briefs and her board check: a person. Lands before AGT-165's runs, which then read the quests, or after them; nothing on the exit's path waits on it.
+Check: the written `campaign.json` equals today's for both quests; loading refuses a planted quest for item 2, and the Rule 3 test fails on a planted line for item 4; the Narrator's text holds each sentence of today's adventure prose and turns once: test, no model. Zoya's two Briefs and her board check: a person. Lands before AGT-165's runs, which then read the quests, or after them; nothing on the exit's path waits on it.
 
 The Silent Mill becomes the world's third quest when its scenes convert to text, last (text scenes design §8 item 4; roadmap "the Mill plus glue"), and `scenarios/` goes with it. No row holds that conversion yet; until one does, the Mill loads from `scenarios/the_silent_mill/` on today's reader.
 
@@ -28,6 +28,6 @@ Waits on: MAP-41 to MAP-44 (the scenes it places), and so MAP-45 and MAP-46's pr
 
 ## Status
 
-todo; design table #617 (decision 0116). Written 2026-12-05 from `docs/design/characters-design.md` §6.9 step 3, after Stas's three inputs (10:30Z) and his answers to q7 to q9 (10:40Z). Lands only after table #617 merges. Price 38 to 54 USD (the quest reader and `world.json`, a `campaign.json` writer checked byte for byte like MAP-42's generator, two quest files of moved prose plus Zoya's two Briefs, three `pack:check` items); Stas's review 0.75 to 1.0 h (the two Briefs). No run bought: AGT-165's pair reads the quests if this lands first.
+todo; design table #617 (decision 0116). Written 2026-12-05 from `docs/design/characters-design.md` §6.9 step 3, after Stas's three inputs (10:30Z) and his answers to q7 to q9 (10:40Z). Lands only after table #617 merges. Price 38 to 54 USD (the quest reader and `world.json`, a `campaign.json` writer checked byte for byte like MAP-42's generator, two quest files of moved prose plus Zoya's two Briefs, the quest's load refusals); Stas's review 0.75 to 1.0 h (the two Briefs). No run bought: AGT-165's pair reads the quests if this lands first.
 
-2026-12-11, decision 0124 (Stas's card 14:51Z; folded into this milestone at his word 15:04Z, table #692): `pack:check` was dropped (F21), so this row's checks become load refusals or go; the row is revised before it starts.
+2026-12-11, decision 0124 (Stas's card 14:51Z; folded into this milestone at his word 15:04Z, table #692): `pack:check` was dropped (F21): item 2 became a load refusal, item 4 stays a test, item 6 went; Yan reprices it a little smaller.
