@@ -9,7 +9,7 @@ state: todo
 area: "8. Agents, game loop, interface (all new)"
 ---
 
-Done: `game/`, `packages/engine-client`, `tools/codegen`, `package.json` and the lockfile removed; `tools/mapgen/` moved as it is to the new repository nat20-studio (Stas's card, 2026-12-11; was: rendered through `resvg`); every `DEPRECATED(CON-56)` place removed, or moved to crate nat20-devkit; `tasks` and the breaking-change check in xtask; the `ts` and `page` CI jobs removed and `ci-ok` updated; Dependabot's npm entry removed (exit row 6).
+Done: `game/`, `packages/engine-client`, `tools/codegen`, `package.json` and the lockfile removed; `tools/mapgen/` moved as it is to the new repository nat20-studio (Stas's card, 2026-12-11; was: rendered through `resvg`); every other `DEPRECATED(CON-56)` place removed, or moved to crate nat20-devkit; `tasks` and the breaking-change check in xtask; the `ts` and `page` CI jobs removed and `ci-ok` updated; Dependabot's npm entry removed (exit row 6).
 
 ## Status
 
