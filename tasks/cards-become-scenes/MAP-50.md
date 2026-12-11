@@ -29,3 +29,5 @@ Waits on: MAP-41 to MAP-44 (the scenes it places), and so MAP-45 and MAP-46's pr
 ## Status
 
 todo; design table #617 (decision 0116). Written 2026-12-05 from `docs/design/characters-design.md` §6.9 step 3, after Stas's three inputs (10:30Z) and his answers to q7 to q9 (10:40Z). Lands only after table #617 merges. Price 38 to 54 USD (the quest reader and `world.json`, a `campaign.json` writer checked byte for byte like MAP-42's generator, two quest files of moved prose plus Zoya's two Briefs, three `pack:check` items); Stas's review 0.75 to 1.0 h (the two Briefs). No run bought: AGT-165's pair reads the quests if this lands first.
+
+2026-12-11, decision 0124 (Stas's card 14:51Z; folded into this milestone at his word 15:04Z, table #692): `pack:check` was dropped (F21), so this row's checks become load refusals or go; the row is revised before it starts.

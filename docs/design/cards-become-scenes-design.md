@@ -1,6 +1,7 @@
 # Cards become scenes: system design
 
 - **Status:** Proposed. Lev Neiman, 2026-11-28, main a4396ee, branch `table/scene-and-card-one-entity`. Author's read: this page carries no verdict on itself. Second draft, after the reads by Zoya, Vera and Yan quoted in §17. What each read changed is listed there.
+- **Revised 2026-12-11 by decision 0124** (Stas's card «Сцена без колоды», 14:51Z; folded into this design at his word, 15:04Z): a drawn scene plays like any text scene (decision 0115), and nothing is generated from it: no deck files and no engine scene files of its own. The Narrator's draw by zone and moment and the decision with its typed effects stay; the table reads them from the drawn scenes and hands them to the engine when the campaign starts. The vote at the decision stays with the human first, and own move on a card goes (Stas's card, 15:14Z, «Голос, без своего хода»). `pack:check` was dropped the same day (deletion audit, F21): what it checked, a load refuses or nobody checks. Changed below: §3's opening, §5, §6, §7, §8 rules 2, 8 and 14, §10, §11, §12 rows 1, 2 and 6, §15.
 - **Milestone:** a milestone of its own, folder `tasks/cards-become-scenes/` (Yan). It blocks new cards, not new scenes (§3). No scope exists; the goals below are Stas's decision of 2026-11-28. Order and price are in §15.
 - **Decided by:** Stas, 2026-11-28 20:20Z: «Окей звучит так что нужно все карточки сделать сценами потому что "В сцене игра свободная" это и есть наша так желаемая свобода действий которую мы так и не получили потратив 2 недели прогонов… Карточка в движок не заходит — тоже проблема, мы для этого делали отдельный milestone который был просто не нужен. Кто открывает — Карточку Рассказчик тянет из колоды по зоне. Только тут у нас есть реальная польза от карточки это возможность рассказчика ставить сцены в случайном порядке. Мой вывод что карточка это плохой дизайн и нам надо не просто их мерджить а приводить карточки в формат сцен, и это даже важней чем новый контент и блокер для него.» Then: «Новым сюжетным контентом я имею ввиду, блок на написание новых карточек» and «Но мы можем писать сцены кстати».
 - **Decision draft:** `docs/decisions/0109-cards-become-scenes.md`.
@@ -27,7 +28,7 @@ The first draft found that a scene and a card already share their place, people,
 
 ## 3. What a scene written today must look like (writing is open now)
 
-New cards are blocked from now until PR 2, when the deck becomes generated output. New scenes may be written today. A scene written to these rules needs no rework after the conversion; `pack:check` checks each rule from PR 1 on. Rules 7 to 11 rest on Zoya's amendment (§16, question 2) and wait for it.
+New cards are blocked from now until PR 2, which writes every card as a drawn scene and deletes the deck files. New scenes may be written today. A scene written to these rules needs no rework after the conversion; from PR 1 on, loading the pack refuses a scene that breaks a rule a load can see (until 2026-12-11 this was `pack:check`). Rules 7 to 11 rest on Zoya's amendment (§16, question 2) and wait for it.
 
 1. It names a `place` record and the anchors it shows (`anchors_used`, `spots`). No anchors are written by hand (MAP-39).
 2. Its people are person ids (MAP-38): `npcs[].person`, and `npc` on a scene creature.
@@ -61,7 +62,7 @@ Checked at main a4396ee.
 | --- | --- |
 | Drawn by zone and moment; the Narrator picks among 2 or 3 (0089) | the same draw and pick; the picked entry's **scene loads** |
 | The scout looks when the card is shown | the scout looks **at the draw**, before the scene loads; `scouted` holds until the decision; the opening is told on what the scout saw (today's prompt line) |
-| Played in the loaded scene, with no field of its own | its own scene file at its place, generated from the place's scene and the entry (§7) |
+| Played in the loaded scene, with no field of its own | its own scene at its place, loaded as any text scene is (§7, decision 0115) |
 | Its people only named, unless a fight brings them in | whoever asks, and every person a choice's fight names, **stand as creatures with `npc`** at load |
 | `text`, shown on the panel | the **ask**, told in the opening by the Narrator; the panel carries only the **question** and the choices |
 | Shown at once, blocking free play until decided | free play first; the question stays open (rule 1) |
@@ -69,7 +70,7 @@ Checked at main a4396ee.
 | A fight from a choice | the same; and a fight free play starts with the scene's people **settles the decision on that fight's branch at its end** (rule 9) |
 | `pay`, `gain`, `cargo`, `delay`, `exhaustion`, `share_purse` | only from a decision's choice. A `give` or `steal` to the scene's people while the question is open is refused, and the decision is put (rule 10) |
 | `remember` | from a decision's choice or its fight's branch, and from a scene check that learns what a choice's `if` reads (§3, rule 10) |
-| A seat's words on the card: an own move (API-56), capped in code | in free play, checks the Narrator picks, which learn and prepare. At the decision, the own move as today. Any outcome only once the stake is redesigned for scenes (§14) |
+| A seat's words on the card: an own move (API-56), capped in code | in free play, checks the Narrator picks, which learn and prepare. Own move on a card goes (decision 0124): free play before the decision does what it did. Any outcome only once the stake is redesigned for scenes (§14) |
 | The vote: the human first as a Blade, the owner last (0062) | unchanged, at the decision |
 | `add_card`, `soon`, `once`, `chained`, `requires`, `if`, `unless`, `cast`, `tells`, `owner_pick`, `owner_insists`, `asked` | unchanged, on the drawn scene's entry |
 
@@ -79,27 +80,27 @@ The one entity is the **scene**. "Card" goes as a word in the files. A scene is 
 
 | Block | Fields | Who reads | View |
 | --- | --- | --- | --- |
-| `draw` | `zone`, `when`, `once`, `chained`, `requires`, `if`, `unless`, `cast`, `tells`, `scout`, `note`, `target`, `owner_pick` | the generator, into the engine's deck file; the engine draws by it | DM only |
+| `draw` | `zone`, `when`, `once`, `chained`, `requires`, `if`, `unless`, `cast`, `tells`, `scout`, `note`, `target`, `owner_pick` | the table's text-scene reader, which hands it to the engine when the campaign starts; the engine draws by it | DM only |
 | `problem` | `ask`, `ask_ru`: who asks for what, told in the opening. `if_nobody_acts`: what the world does when nobody acts, which is when the Narrator puts the decision. `settled_by`, per choice id: the free act that would settle the question that way. `because`, per deed a choice's `if` or `unless` reads: its cause in one clause | the Narrator's brief | DM only. The ask reaches players only as told narration |
-| `decision` | `question`, `question_ru` (optional); `choices` (today's choice type, unchanged: `id`, `text`, `text_ru`, `if`, `unless`, `effects`, `keeps`, `breaks`, `owner_insists`, `asked`) | the generator, into the deck file; the engine resolves it | `question` and each choice's `text` are the players'; the rest is DM only |
+| `decision` | `question`, `question_ru` (optional); `choices` (today's choice type, unchanged: `id`, `text`, `text_ru`, `if`, `unless`, `effects`, `keeps`, `breaks`, `owner_insists`, `asked`) | the reader, handed to the engine with `draw`; the engine resolves it | `question` and each choice's `text` are the players'; the rest is DM only |
 
 A scene without `draw` is opened by pack order and exits, or as a place's own scene, as today. A scene with `draw` has a `problem` and a `decision`.
 
 Where they live:
-- The world's drawn scenes are in `worlds/wend/scenes/<zone>.json`, one file per today's deck file. The game reads them; the engine never does.
-- A pack's own drawn scenes are in its skeleton's `scenes[]`.
-- The engine's deck files (`worlds/wend/deck/*.json`, `<pack>/deck/*.json`) keep today's format and are generated from the scenes. The card's `text` field in them carries `question` where one is written, else the ask. So the deck validator, saved rosters and the card bench keep working.
+- The world's drawn scenes are text files, `worlds/wend/scenes/<id>.md` (decision 0115). The table reads them; the engine gets their `draw` and `decision` from the table.
+- A pack's own drawn scenes are text files in its `scenes/`.
+- There are no deck files (decision 0124). The conversion (PR 2) writes each card once as a drawn scene and deletes `worlds/wend/deck/` and `<pack>/deck/`. The engine keeps its entry type and its draw and gets the entries from the table when the campaign starts (§11). Saved rosters keep reading, because the deck state holds entry ids, which stay the cards' ids (rule 13).
 
 ## 7. Where each drawn scene stands, and its battlefield
 
-The generator (PR 2) writes one engine scene file per drawn scene for each pack that plays its world: `scenes/<entry id>.json`. That is 39 world entries × 2 packs + 11 pack entries = 89 files, generated and never edited by hand. Each file is:
+A drawn scene loads as any text scene does (decision 0115, MAP-45); nothing is generated for it (decision 0124). What loads is:
 
 - **The base scene of its place in that pack:** anchors, creatures, checks, encounters, spawns.
   - Wendford, Saltmouth and Highsteads entries take the pack's place scene, so Wendford keeps `alehouse_talk` on the visit.
   - Road, night and bridge entries take the pack's road scene at `river_road`. That is the stock road place for all 31 until Zoya draws more (§16, question 7).
 - **Plus the scene's people:** every person a choice's fight names, as a neutral creature with `npc` at the fight's `from` anchor (Col and Dunn at the bridge, `ahead`). Askers with no fight (Rufus, the bog-wife) also stand as neutral creatures with `npc`, on a stat block Zoya picks in PR 2b (Stas, 2026-11-28, §16 question 8: «Руфус и болотница делаем»).
 
-A drawn scene's `id` is its entry's id. No pack scene may share it, and a choice's `fight.from` must name an anchor of the base scene. `pack:check` checks both.
+A drawn scene's `id` is its entry's id. No pack scene may share it, and a choice's `fight.from` must name an anchor of the base scene. Loading the pack refuses both.
 
 One content line rides with the migration, from Zoya: `fw_wendford`'s `alehouse_talk` success remembers `knew_of_the_toll_men` instead of setting the unread flag `heard_of_the_toll`. That gives phrase 4 its pay-off at the bridge (§16a).
 
@@ -108,19 +109,19 @@ One content line rides with the migration, from Zoya: `fw_wendford`'s `alehouse_
 Each one is a statement a test could check.
 
 1. **A drawn scene's question stays open until its decision.** Free play may learn and prepare, never settle. An act that would settle it puts the decision.
-2. **A draw that puts an entry on the table loads `scenes/<entry id>.json`,** in place of the place's scene or the road scene. A draw that puts nothing on the table loads them as today.
+2. **A draw that puts an entry on the table loads the drawn scene `<entry id>`,** in place of the place's scene or the road scene. A draw that puts nothing on the table loads them as today.
 3. **At an arrival the draw comes before the load,** so a visit loads one scene and has one opening. AGT-100's held scene is not used for a drawn scene.
 4. **A pile of one and a `soon` entry load with no pick.** Two or three offered wait for the Narrator's `pick_card` under 0089's rule, worded for scenes.
 5. **The scout looks at the draw,** before the load, as one engine roll. `scouted` holds until the decision, and the forewarned choice is offered by it as today.
 6. **The decision is in no player view until it is put.** The Narrator puts it (`put_decision`) when an act would settle the question (the problem's `settled_by`), or when the world acts (`if_nobody_acts`). The table puts it first when a seat proposes the road, a rest, the scout or passing time.
 7. **While the question is open,** `travel`, `rest_night`, `pass_time` and `scout` are refused (`CardPending`, its meaning widened).
-8. **At the decision, who decides follows `target`.** The human is asked first as a Blade (0062), and a player owner calls last. The choices offered are today's for the same deeds, and their effects resolve exactly as today.
+8. **At the decision, who decides follows `target`.** The human is asked first as a Blade (0062), and a player owner calls last. The choices offered are today's for the same deeds, and their effects resolve exactly as today. The vote stays; own move on a card goes (Stas's card, 2026-12-11 15:14Z, decision 0124).
 9. **A fight that settles the question.** When a fight in a drawn scene with an open question includes a creature a choice's fight names (`npc`), the engine settles the decision on that fight's branch at the fight's end. It runs the branch's other effects in order, as their writer does today: `toll_men_fought`, `crossed_millbeck`, `add_card peddlers_mark` for the bridge's `argue` failure. `killed_<npc>` is written as today. This is the fight's `on_end` carried from the entry, with no second copy of the deeds.
 10. **A `give` or `steal` between the party and a drawn scene's people while its question is open is refused** (`decision_open`), and the Narrator puts the decision. A toll is never paid twice, and `paid_the_toll` is never skipped.
 11. **An act of one character's own hands in free play never goes to a vote** (0083, answer 2). It may learn and prepare. If it would settle the question, rule 1 holds.
 12. **Coin, cargo, time and Exhaustion move only through a decision's choice** or its fight's branch.
 13. **A drawn scene's deeds use the card's ids.** A saved roster from before the conversion draws the same next entry.
-14. **The deck files are generated.** `pack:check` fails on a deck file that differs from its scenes, and, from PR 2b on, on a drawn scene with no `ask`, no `if_nobody_acts`, or a choice with no `settled_by` (PR 2 converts the cards with empty problem blocks; the check turns gating in PR 2b, which writes them).
+14. **The drawn scenes are the only source.** A card's draw and decision are written once, in its drawn scene; nothing is generated from it (decision 0124). From PR 2b on, loading the pack refuses a drawn scene with no `ask`, no `if_nobody_acts`, or a choice with no `settled_by` (PR 2 converts the cards with empty problem blocks; PR 2b writes them).
 
 ## 9. Records
 
@@ -140,7 +141,7 @@ Each one is a statement a test could check.
 - **The Narrator settles the question in narration** (tells Odda of Rufus in free play, has the brothers wave the party across). Nothing in the engine sees it. The narration judge gets a new check, `settled_in_narration`: the narration settles an open drawn scene's question with no decision taken. Reported, not gating (§16, question 11).
 - **The Narrator does not answer `put_decision` or the pick.** The engine's pick falls back as today (`CardCame::EnginePick`), and the decision is put on the next forcing proposal.
 - **A settling fight the party loses.** The branch's effects still run as they do today, where they run before the fight. `on_end`'s deeds follow API-57, where a lost fight writes none.
-- **A generated scene file is missing or stale, or a problem block is incomplete.** `pack:check` fails, and the engine refuses to start on an entry with no scene file.
+- **A drawn scene is missing, or its problem block is incomplete.** Loading the pack fails, and the engine refuses to start a campaign whose deck names a scene it was not given.
 
 ## 11. Contract (Rule 1, Rule 3, Rule 4)
 
@@ -152,6 +153,7 @@ All additive (Rule 2).
   - `DeckState.drawn: Option<String>`, with a default, so every saved roster still reads;
   - `scene_loaded` gains `drawn` (DM only);
   - reject reason `DecisionOpen` (rule 10);
+  - the command that starts a campaign carries the world's and the pack's drawn-scene entries (`draw` and `decision`, in the engine's entry type), and the engine stops reading `deck/*.json` (decision 0124; it replaces a file input, not a wire type);
   - `CardPending` covers an open drawn scene.
 - **Meaning changes, in protocol §4:**
   - `pick_card` and a pile of one load the entry's scene;
@@ -171,12 +173,12 @@ All additive (Rule 2).
 
 Each row names its lowest layer (decision 0080).
 
-1. Each of the 50 cards is a scene with `draw`, `problem` and `decision`; the deck files regenerated from them equal today's byte for byte, except `text` where a question was written: test, no model.
-2. Each generated scene file equals its base scene plus its people (§7), and `pack:check` fails on a stale one or an incomplete problem block: test, no model.
+1. Each of the 50 cards is a drawn scene with `draw`, `problem` and `decision`. The conversion PR shows each one's draw fields, choices and effects equal its card's, and deletes the deck files: test, no model, in that PR.
+2. Each drawn scene loads like any text scene (§7, decision 0115), and loading the pack refuses an incomplete problem block or a `here` that lacks whoever asks or a person a choice's fight names: test, no model.
 3. Rules 2 to 5 on a seeded world, for every zone and moment, at an arrival, with a pile of one and with the scout: test, no model (the fixture and a scripted walk in `game/test/campaign-loop.test.ts`).
 4. Rules 6 and 7: at a Wendford arrival, a scene check and a move before the decision; a proposal to move on puts it first; the arrival's pay waits for it (ENG-35): test, no model.
 5. **The bridge's pay-offs** (Zoya's breaks 1 and 2): a scripted free-play fight with Col writes `toll_men_fought` and `crossed_millbeck` and adds `peddlers_mark`; `the_fair_gate`, `wendford.json:88` and `bridge_again` are then drawable. A `give` to Col is refused and the decision is put. Paying through it writes `paid_the_toll` once and moves 20 copper once: test, no model.
-6. Rule 8: for every card and every deed set its conditions read, the choices offered and the effects resolved equal today's, with the human asked first: test, no model (the deck tests and the card bench, pointed at drawn scenes).
+6. Rule 8: for every drawn scene and every deed set its conditions read, the choices offered and the effects resolved equal the cards' on main before the conversion, with the human asked first: test, no model (a table of offers recorded once from the deck in the conversion PR and kept as the engine's fixture).
 7. Rule 13: a roster saved on main before the conversion loads and draws the same next entry: test, no model.
 8. Rule 3: no player view or seat line carries a drawn scene's id, problem block, note, effects or DCs, nor its decision before it is put: test, no model (the visibility scan, a seat-wire replay).
 9. A live Narrator picks by 0089, tells the ask in the opening, puts the decision when an act would settle or the world acts, and does not settle in narration (`settled_in_narration` reported). One leg, one night (`rufus_offer`) and one arrival of *Fair in Wend*, timed: a live run smaller than an exit run.
@@ -204,26 +206,26 @@ The most likely to sink the milestone first, each with its cheapest test.
 
 ## 15. Milestone scope and PRs
 
-**Goal.** Every card is a drawn scene. The deck is generated from scenes. A draw loads a scene at its place, whose question stays open until its decision. New scenes are written to §3 from PR 1 on.
+**Goal.** Every card is a drawn scene. The draw and the decision are read from the scenes, and nothing is generated (decision 0124). A draw loads a scene at its place, whose question stays open until its decision. New scenes are written to §3 from PR 1 on.
 
 **Out.** §14.
 
 **Order** (Yan, quoted in §17): Sign in with ChatGPT (current) ‖ registries (open) ‖ this milestone's PRs 1 to 4 now, then PR 5 and the exit after AGT-149 and AGT-159, then the M20 scene stake if Stas takes it, then «Камень A» rewritten as drawn scenes, then Arachas plus glue, then the Mill plus glue. «Камень A» (table #417) adds 15 cards, so it is blocked and needs rewriting as drawn scenes.
 
-**Cost** (Yan): about 6 to 7 PRs, 133 to 144 USD to build, Stas's review 2.8 to 3.5 h, Stas at the table 0.8 to 1.2 h, runs about 1.60 to 2.40 USD (judge only). Yan's price predates Zoya's problem blocks: PR 2b below is not in it, and Yan reprices it.
+**Cost** (Yan): about 6 to 7 PRs, 133 to 144 USD to build, Stas's review 2.8 to 3.5 h, Stas at the table 0.8 to 1.2 h, runs about 1.60 to 2.40 USD (judge only). Yan's price predates Zoya's problem blocks: PR 2b below is not in it, and Yan reprices it. Decision 0124 makes PR 2 smaller (no generator) and PR 3 a little larger (the entries in the campaign's start); Yan reprices both.
 
 PRs, in order (rows, sizes and prices are Yan's). PRs 1 to 4 run beside Sign in with ChatGPT; PR 5 waits on AGT-149 and AGT-159.
 
-1. `table:` the drawn-scene format. The skeleton `Scene` gains optional `draw`, `problem` and `decision`. The game reads `worlds/<world>/scenes/`. `pack:check` validates them through the engine's deck validator and enforces §3, with the bridge, `rufus_offer` and one Wendford arrival written out as examples by Zoya. Nothing reads the blocks in play. This unblocks writing.
-2. `table:` the generator `pack:scenes`. It converts the 50 cards into scenes once (the ask from `text`), then regenerates the deck files and the 89 engine scene files. It stands the fight-named people. Exit rows 1 and 2. From here on, a hand-edited deck file fails `pack:check`.
+1. `table:` the drawn-scene format. The skeleton `Scene` gains optional `draw`, `problem` and `decision`. The game reads `worlds/<world>/scenes/`. Loading the pack refuses a scene that breaks a §3 rule a load can see, with the bridge, `rufus_offer` and one Wendford arrival written out as examples by Zoya. Nothing reads the blocks in play. This unblocks writing.
+2. `table:` the conversion. A one-time script writes the 50 cards as drawn scenes (the ask from `text`), shows each equal to its card, records row 6's table of offers, and deletes the deck files and itself. Exit rows 1 and 2. From here on a card is written only as a drawn scene (decision 0124; this was the generator `pack:scenes`).
    - 2b. `table:` content: the 47 remaining problem blocks and the `alehouse_talk` line (§7), by Zoya, read by Vera on the asks that change.
-3. `table:` the contract (Rule 1): `put_decision`, `DeckState.drawn`, `scene_loaded.drawn`, `DecisionOpen`, the widened `CardPending`, protocol §4, fixture `drawn_scene.jsonl`, the CHANGELOG line.
+3. `table:` the contract (Rule 1): `put_decision`, `DeckState.drawn`, `scene_loaded.drawn`, `DecisionOpen`, the widened `CardPending`, the drawn-scene entries in the campaign's start, protocol §4, fixture `drawn_scene.jsonl`, the CHANGELOG line.
 4. `table:` the server and world crate: rules 2 to 5, 7, 9, 10 and 13. Exit rows 3, 5 and 7.
 5. `table:` the loop, the Narrator's prompt and tools, and the judge:
    - no card round before free play; a `put_decision` tool;
    - the ask told in the opening; the problem block in the brief;
    - 0089's line worded for scenes; AGT-100's held scene kept only for pack scenes;
-   - the card bench pointed at drawn scenes;
+   - own move on a card out of the tools and prompts (decision 0124); the card bench is gone with the dev tools (F22);
    - the judge's `settled_in_narration`.
 
    Exit rows 4, 6 and 8.
@@ -232,7 +234,7 @@ PRs, in order (rows, sizes and prices are Yan's). PRs 1 to 4 run beside Sign in 
 The code this touches:
 - `game/src/pack/adventure.ts`, `campaign.ts`, `check.ts`, `place-records.ts`;
 - `game/src/table/loop.ts` (`cardRound`, `sceneLoaded`, `openHeld`), `tools.ts`, `seat-data.ts`;
-- `game/src/agents/dm.ts`; `game/src/check/judge.ts`; `game/src/play/card.ts`, `bench.ts`;
+- `game/src/agents/dm.ts`; `game/src/check/judge.ts`;
 - `crates/nat20-world/src/deck.rs`, `travel.rs`;
 - `crates/nat20-api-server/src/campaign.rs`, `session.rs`, `session/cards.rs`;
 - `crates/nat20-api-contract/src/world.rs`, `events.rs`, `errors.rs`;

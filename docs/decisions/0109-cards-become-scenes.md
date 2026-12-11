@@ -1,6 +1,6 @@
 # 0109. Cards become scenes: a draw loads a scene whose question stays open until its decision
 
-- **Status:** Proposed; its generated deck files and the exit rows that compare against them superseded in part by [0124](0124-drawn-scenes-without-a-deck.md) on its acceptance
+- **Status:** Accepted (table #536 merged 2026-12-03, "Stas accepts it on merge"); its generated deck files, the exit rows that compare against them and the own move it keeps at the decision superseded in part by [0124](0124-drawn-scenes-without-a-deck.md) on its acceptance
 - **Date:** 2026-11-28
 - **Decided by:** Stas, in the thread, 2026-11-28 20:20Z. Every card becomes a scene, and the deck stays only as the Narrator's draw. The conversion blocks new cards, not new scenes («Новым сюжетным контентом я имею ввиду, блок на написание новых карточек»; «Но мы можем писать сцены кстати»). Lev Neiman proposed the shape below in `docs/design/cards-become-scenes-design.md`, with Zoya's amendment folded in. Stas accepts it on merge.
 
