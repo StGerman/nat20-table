@@ -1348,8 +1348,8 @@ pub fn tellable<'a>(events: &'a [Event], deaths: &mut Deaths) -> Vec<&'a Event> 
         .collect()
 }
 
-// DEPRECATED(AGT-164): drop with `offered_line`: the cards go (F11 dropped by Stas, 2026-12-11;
-// decision 0124).
+// DEPRECATED(AGT-164): replace with `offered_line`: the Narrator's pick among drawn scenes (0089)
+// reads scenes, not cards (F11; decision 0124).
 /// The customs a choice keeps or breaks, for the DM (API-55): " (keeps word_kept; breaks
 /// debt_paid)", or nothing (TS `customsTag`).
 pub fn customs_tag(keeps: &[String], breaks: &[String]) -> String {
