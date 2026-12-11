@@ -204,12 +204,24 @@ async fn send_now(
 ) -> Outcome {
     let cmd = str_of(&command["cmd"]).to_string();
     let changes = CHANGES.contains(&cmd.as_str());
-    let mut response = observe(
-        game,
-        game.engine
-            .request(viewer, self::command(command.clone())?)
-            .await?,
-    );
+    // Arguments the schema let through that the wire can't carry (a negative choice, a count past
+    // u32) are refused as the engine refuses a line it can't read: a `bad_request`, which spends
+    // the decision as TS's engine answer does, and never stops the game.
+    let request = match self::command(command.clone()) {
+        Ok(request) => request,
+        Err(why) => {
+            let refused = format!("bad_request: {why}");
+            game.with(|s| {
+                let line = format!("{viewer}: {cmd} answered {refused}");
+                s.log(RecordKind::Error, &line, "table", About::default());
+                if s.human.as_ref().map(|h| h.0.as_str()) != Some(viewer) {
+                    s.spend(viewer);
+                }
+            });
+            return Ok(ToolOutcome::refused(false, &refused));
+        }
+    };
+    let mut response = observe(game, game.engine.request(viewer, request).await?);
     let stale = response
         .error
         .as_ref()
@@ -779,7 +791,7 @@ impl PlayerTools {
     }
 
     /// Takes the numbered reaction, or declines with none.
-    pub async fn react(&self, choice: Option<u32>) -> Outcome {
+    pub async fn react(&self, choice: Option<i64>) -> Outcome {
         if let Some(held) = self.held(true, true) {
             return Ok(held);
         }
@@ -1321,6 +1333,11 @@ impl DmTools {
     /// scene's words.
     pub fn clear_last_line(&self) {
         self.with(|d| d.last_line = None);
+    }
+
+    /// The player's words on a road card the `card_words` wake answers, if any.
+    pub fn card_words(&self) -> Option<CardWords> {
+        self.with(|d| d.card_words.clone())
     }
 
     /// Sets the player's words a `card_words` wake answers (AGT-99). Each wake sets its own, so a

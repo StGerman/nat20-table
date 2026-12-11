@@ -219,7 +219,7 @@ impl Tools {
             "submit_decision" => p.submit_decision(&arg(0)).await,
             "move" => p.move_to(&arg(0)).await,
             "end_turn" => p.end_turn().await,
-            "react" => p.react(arg(0).as_u64().map(|n| n as u32)).await,
+            "react" => p.react(arg(0).as_i64()).await,
             "say" => p.say(&s(&arg(0)), opt(a.get(1)).as_deref()).await,
             "note" => Ok(p.note(&s(&arg(0)), &s(&arg(1)))),
             "travel" => p.travel(&arg(0), opt(a.get(1)).as_deref()).await,

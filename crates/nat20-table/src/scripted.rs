@@ -3,7 +3,7 @@
 //! tools as the model agents, from a fixed policy, so the loop is tested with a seeded engine.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use nat20_api_contract::Handle;
 use nat20_seat_contract::{Choice, ChoiceAct, HumanPrompt, PlayerIntent, SeatCommand, TableEvent};
@@ -352,7 +352,7 @@ impl PlayerAgent for ScriptedPlayer {
         &'a self,
         wake: PlayerWake,
         briefing: &'a str,
-        tools: &'a PlayerTools,
+        tools: &'a Arc<PlayerTools>,
     ) -> BoxFuture<'a, WakeResult> {
         self.briefings
             .lock()
@@ -440,7 +440,7 @@ impl DmAgent for YardDm {
         &'a self,
         wake: DmWake,
         _: &'a str,
-        tools: &'a DmTools,
+        tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
             match wake {
@@ -483,7 +483,7 @@ impl DmAgent for RoutDm {
         &'a self,
         wake: DmWake,
         _: &'a str,
-        tools: &'a DmTools,
+        tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
             if wake == DmWake::SceneOpen {
@@ -516,7 +516,7 @@ impl DmAgent for CardWordsDm {
         &'a self,
         wake: DmWake,
         briefing: &'a str,
-        tools: &'a DmTools,
+        tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         if wake != DmWake::CardWords {
             return RoadDm.wake(wake, briefing, tools);
@@ -568,7 +568,7 @@ impl DmAgent for ProposingDm {
         &'a self,
         wake: DmWake,
         briefing: &'a str,
-        tools: &'a DmTools,
+        tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
             if wake == DmWake::TableTurn && !self.steps.is_empty() {
@@ -595,7 +595,7 @@ fn card_ids(listed: &str) -> Vec<String> {
 pub struct SilentDm;
 
 impl DmAgent for SilentDm {
-    fn wake<'a>(&'a self, _: DmWake, _: &'a str, _: &'a DmTools) -> BoxFuture<'a, WakeResult> {
+    fn wake<'a>(&'a self, _: DmWake, _: &'a str, _: &'a Arc<DmTools>) -> BoxFuture<'a, WakeResult> {
         Box::pin(async { Ok(None) })
     }
 }
@@ -613,7 +613,7 @@ impl DmAgent for RoadDm {
         &'a self,
         wake: DmWake,
         briefing: &'a str,
-        tools: &'a DmTools,
+        tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
             let line = match wake {
@@ -694,7 +694,7 @@ impl DmAgent for WalkOnDm {
         &'a self,
         wake: DmWake,
         _: &'a str,
-        tools: &'a DmTools,
+        tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
             match wake {
@@ -956,7 +956,7 @@ impl DmAgent for ChainDm {
         &'a self,
         wake: DmWake,
         _: &'a str,
-        tools: &'a DmTools,
+        tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
             match wake {
@@ -1134,7 +1134,7 @@ impl DmAgent for TrailDm {
         &'a self,
         wake: DmWake,
         _: &'a str,
-        tools: &'a DmTools,
+        tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         Box::pin(async move {
             match wake {

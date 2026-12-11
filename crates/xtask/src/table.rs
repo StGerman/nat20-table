@@ -412,7 +412,7 @@ impl<A: PlayerAgent> PlayerAgent for Told<A> {
         &'a self,
         wake: PlayerWake,
         briefing: &'a str,
-        tools: &'a PlayerTools,
+        tools: &'a Arc<PlayerTools>,
     ) -> BoxFuture<'a, WakeResult> {
         self.note(json!({ "wake": wake.name(), "briefing": briefing }));
         self.agent.wake(wake, briefing, tools)
@@ -434,7 +434,7 @@ impl<A: DmAgent> DmAgent for Told<A> {
         &'a self,
         wake: DmWake,
         briefing: &'a str,
-        tools: &'a DmTools,
+        tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult> {
         self.note(json!({ "wake": dm_wake_name(wake), "briefing": briefing }));
         self.agent.wake(wake, briefing, tools)

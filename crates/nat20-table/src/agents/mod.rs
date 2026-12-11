@@ -2,10 +2,14 @@
 //! the AI players and the seat each answer through a trait, so the loop plays the same with model
 //! agents, scripted stand-ins (CON-54 PR 1) or a phone at the seat.
 
+pub mod dm;
+pub mod player;
+pub mod schema;
+
 use std::collections::HashSet;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use nat20_api_contract::Handle;
 use nat20_seat_contract::{HumanPrompt, PlayerIntent, TableEvent};
@@ -139,7 +143,7 @@ pub trait PlayerAgent: Send + Sync {
         &'a self,
         wake: PlayerWake,
         briefing: &'a str,
-        tools: &'a PlayerTools,
+        tools: &'a Arc<PlayerTools>,
     ) -> BoxFuture<'a, WakeResult>;
     /// Ends the wake in flight, if any: its answer is no longer wanted.
     fn cancel(&self) {}
@@ -160,7 +164,7 @@ pub trait DmAgent: Send + Sync {
         &'a self,
         wake: DmWake,
         briefing: &'a str,
-        tools: &'a DmTools,
+        tools: &'a Arc<DmTools>,
     ) -> BoxFuture<'a, WakeResult>;
     /// A scene changed: start again from the summary (AGT-6).
     fn new_scene<'a>(&'a self, _summary: &'a str) -> BoxFuture<'a, ()> {
