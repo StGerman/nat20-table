@@ -112,9 +112,11 @@ export function serveArt(
   log: (line: string) => void = (line) => process.stderr.write(line + "\n"),
 ): void {
   // One stderr line per request (path, status, why), so a live bug with a missing picture shows in the
-  // log. Never the token: a URL that tried to carry one is logged without its query.
+  // log. Never the token: a URL that tried to carry one is logged without its path. The path is
+  // escaped, so a decoded newline cannot start a second line.
   const answer = (status: number, why: string, art?: string, headers: Record<string, string> = {}, body?: Buffer): void => {
-    log(`art ${status} ${art ?? (req.url ?? "/").split("?")[0]} ${why}`);
+    const shown = why === "token-in-url" ? "(path withheld)" : JSON.stringify(art ?? (req.url ?? "/").split("?")[0]).slice(1, -1);
+    log(`art ${status} ${shown} ${why}`);
     res.writeHead(status, headers).end(body);
   };
   let url: URL;
@@ -125,7 +127,7 @@ export function serveArt(
   }
   if (req.method !== "GET" && req.method !== "HEAD") return answer(405, "method", undefined, { allow: "GET, HEAD" });
   // The token goes in a header only: a URL that carries one is refused, so no address holds it.
-  if (url.searchParams.has("token") || url.search.includes(token)) return answer(400, "token-in-url", url.pathname);
+  if (url.searchParams.has("token") || url.search.includes(token) || url.pathname.includes(token) || safeDecode(url.pathname).includes(token)) return answer(400, "token-in-url");
   const auth = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "");
   if (!auth || !sameToken(auth[1]!, token)) return answer(401, "token", url.pathname, { "www-authenticate": "Bearer" });
   let art: string;
@@ -143,4 +145,13 @@ export function serveArt(
   if (req.headers["if-none-match"] === etag) return answer(304, "unchanged", art, headers);
   const body = readFileSync(file);
   answer(200, "ok", art, { ...headers, "content-length": String(body.length) }, req.method === "HEAD" ? undefined : body);
+}
+
+/** `decodeURIComponent`, or the text as it is when it does not decode. */
+function safeDecode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
 }

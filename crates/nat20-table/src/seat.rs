@@ -7,17 +7,23 @@
 //! window that drops comes back with `resume` and is sent what it missed (the log below). The
 //! table never waits for a window: what it shows while none is here is kept for the next.
 
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    fs::{File, OpenOptions},
+    io::Write,
+    path::PathBuf,
+};
 
 use nat20_seat_contract::{
     CLOSE_REPLACED, HostMessage, HumanPrompt, Language, PageCommand, PageMessage, PlayerIntent,
     SeatCommand, SuggestState, TableEvent,
 };
+use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
-use crate::wire;
+use crate::{art::ArtGate, wire};
 
 /// The largest frame a window may send: a bigger one drops the window, not the table.
 pub const MAX_FRAME: usize = 64 * 1024;
@@ -25,7 +31,7 @@ pub const MAX_FRAME: usize = 64 * 1024;
 /// The longest text intent, in UTF-16 units.
 const MAX_TEXT: usize = 2000;
 
-/// What the seat says in `hello` about its run.
+/// The seat's run: what it says in `hello`, and where it writes what it sent.
 #[derive(Debug, Clone)]
 pub struct SeatConfig {
     /// The run's id.
@@ -38,7 +44,16 @@ pub struct SeatConfig {
     pub title: String,
     /// How the seat names each party character, when known.
     pub names: Option<BTreeMap<String, String>>,
+    /// The run folder's `seat-wire.jsonl` (TS `SEAT_WIRE_JSONL`): every event as `{seq, seat, event}`
+    /// and every message the table says as `{seat, message}`, written before it is sent, so the audit
+    /// reads all the table told the window and a run's tape replays. Not `hello`, a `refused`, or a
+    /// resume's sending again, as in TS. `None` writes nothing. Written unbuffered, a line at a time,
+    /// as TS `appendFileSync` does: a crash loses no line already sent.
+    pub tape: Option<PathBuf>,
 }
+
+/// The run folder's tape of the seat wire.
+pub const SEAT_WIRE_JSONL: &str = "seat-wire.jsonl";
 
 /// How many messages may wait for one socket. A window that reads slower than that is dropped (its
 /// log stays for its resume), so a stalled reader cannot grow the server's memory.
@@ -103,6 +118,7 @@ enum SeatMsg {
 #[derive(Clone)]
 pub struct SeatHandle {
     tx: mpsc::Sender<SeatMsg>,
+    gate: ArtGate,
 }
 
 /// The intent a stopped seat answers every ask with.
@@ -116,8 +132,14 @@ impl SeatHandle {
     /// Starts the seat actor; it ends when `stop` is cancelled or every handle is dropped.
     pub fn spawn(config: SeatConfig, stop: CancellationToken) -> Self {
         let (tx, rx) = mpsc::channel(256);
-        tokio::spawn(Seat::new(config).run(rx, stop));
-        Self { tx }
+        let gate = ArtGate::default();
+        tokio::spawn(Seat::new(config, gate.clone()).run(rx, stop));
+        Self { tx, gate }
+    }
+
+    /// The art this seat's events have named, which `/art/` may serve it.
+    pub fn gate(&self) -> &ArtGate {
+        &self.gate
     }
 
     async fn send(&self, message: SeatMsg) {
@@ -215,10 +237,34 @@ struct OpenAsk {
     reply: oneshot::Sender<PlayerIntent>,
 }
 
+/// One line of `seat-wire.jsonl`, in the TS table's key order.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum TapeLine<'a> {
+    Event {
+        seq: u64,
+        seat: &'a str,
+        event: &'a TableEvent,
+    },
+    Message {
+        seat: &'a str,
+        message: &'a HostMessage,
+    },
+}
+
+/// The run's `seat-wire.jsonl`.
+enum Tape {
+    Unopened(PathBuf),
+    Open(File),
+}
+
 /// The actor's state.
 struct Seat {
     config: SeatConfig,
     log: SeatLog,
+    gate: ArtGate,
+    /// `seat-wire.jsonl`, opened at the first line; `None` once it failed, said once.
+    tape: Option<Tape>,
     client: Option<(u64, Outbox)>,
     /// The window at the seat already resumed: one resume per connection, so a window that
     /// repeats it cannot queue the log again and again.
@@ -231,10 +277,13 @@ struct Seat {
 }
 
 impl Seat {
-    fn new(config: SeatConfig) -> Self {
+    fn new(config: SeatConfig, gate: ArtGate) -> Self {
+        let tape = config.tape.clone().map(Tape::Unopened);
         Self {
             config,
             log: SeatLog::default(),
+            gate,
+            tape,
             client: None,
             resumed: false,
             ever_seated: false,
@@ -280,6 +329,13 @@ impl Seat {
             }
             SeatMsg::Show(event) => {
                 let seq = self.log.event(event.clone());
+                self.gate.see(&event);
+                let line = TapeLine::Event {
+                    seq,
+                    seat: &self.config.handle,
+                    event: &event,
+                };
+                write(&mut self.tape, &line);
                 self.send(&HostMessage::Event { seq, event });
             }
             SeatMsg::Ask { prompt, reply } => {
@@ -391,6 +447,11 @@ impl Seat {
     /// Keeps a message other than an event in the log, then sends it.
     fn emit(&mut self, message: HostMessage) {
         self.log.message(&message);
+        let line = TapeLine::Message {
+            seat: &self.config.handle,
+            message: &message,
+        };
+        write(&mut self.tape, &line);
         self.send(&message);
     }
 
@@ -405,6 +466,33 @@ impl Seat {
             // Too slow, or gone: the window is dropped and comes back with `resume`.
             self.client = None;
         }
+    }
+}
+
+/// Appends one line to `seat-wire.jsonl`. A tape that cannot be written is said once on stderr
+/// and then left: the table plays on, and the run's audit finds the tape short.
+fn write(tape: &mut Option<Tape>, line: &TapeLine<'_>) {
+    let Some(open) = tape.take() else {
+        return;
+    };
+    let file = match open {
+        Tape::Open(file) => Ok(file),
+        Tape::Unopened(path) => OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .map_err(|error| format!("{}: {error}", path.display())),
+    };
+    // Written straight from the types, never through a `Value`, which would widen an `f32`.
+    let text = serde_json::to_string(line).expect("seat messages serialize");
+    let written = file.and_then(|mut file| {
+        writeln!(file, "{text}")
+            .map(|()| file)
+            .map_err(|error| error.to_string())
+    });
+    match written {
+        Ok(file) => *tape = Some(Tape::Open(file)),
+        Err(error) => eprintln!("seat-wire.jsonl not written, the tape stops here: {error}"),
     }
 }
 
@@ -565,6 +653,7 @@ mod tests {
                 handle: "bren".into(),
                 title: String::new(),
                 names: None,
+                tape: None,
             },
             stop.clone(),
         );

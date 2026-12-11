@@ -9,13 +9,15 @@ publish.workspace = true
 
 [dependencies]
 axum = { workspace = true }
+form_urlencoded = "1.2.3"
 futures-util = { workspace = true }
 getrandom = { workspace = true }
 nat20-seat-contract = { workspace = true }
 qrcode = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true }
+sha2 = "0.10"
+tokio = { workspace = true, features = ["fs"] }
 tokio-util = { workspace = true }
 
 [dev-dependencies]

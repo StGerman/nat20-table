@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, the art route (2026-12-11; engine contract unchanged)
+- Docs only (CON-49): the Rust table serves a seat's pictures at `GET /table/{id}/art/<path>` (protocol.md §10); `SeatPicture.art` names both routes. No type, value or hash changes.
+
 ## Seat contract 1, Swift generated (2026-12-10; engine contract unchanged)
 - `xtask gen` also writes `generated/Wire.generated.swift` (CON-48): the app's types for the seat wire (`HostMessage`, `PageMessage` and every type they reach, engine views included; the relay's messages stay the app's own, since a call's body must pass byte for byte) all inside `public enum Wire` (so no generated name meets the app's or a framework's), with `Wire.version`, `Wire.hash`, `Wire.relayVersion`, `Wire.relayHash`. Tagged and unit enums carry `unknown(String)` for a tag or value the build does not know (Rule 2); payload structs are named `<Tag>Body`. Hashes and values unchanged.
 
