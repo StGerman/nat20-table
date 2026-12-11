@@ -209,7 +209,7 @@ pub fn sheet_data(sheet: &Sheet, names: &SeatNames) -> SeatSheet {
 }
 
 // DEPRECATED(AGT-164): drop with `card_data`: the cards go (F11 dropped by Stas, 2026-12-11;
-// decision 0109 as amended that day).
+// decision 0124).
 /// The card the seat read, in the run's language: its text and each choice's words by id.
 #[derive(Debug, Clone, Default)]
 pub struct CardWords {
