@@ -19,8 +19,12 @@ use crate::{DIGEST, Outcome, digest};
 pub const BATCHES: &str = "narration-batches.md";
 /// Dina's answers, in the run folder.
 pub const ANSWERS: &str = "judge-answers.json";
+/// Where answers to an earlier set of batches go when new batches are written.
+pub const ANSWERS_PREVIOUS: &str = "judge-answers.previous.json";
 /// The flags and untracked props, one a line, in the run folder.
 pub const CHECK: &str = "narration-check.jsonl";
+/// Where the last check goes when a new one is written.
+pub const CHECK_PREVIOUS: &str = "narration-check.previous.jsonl";
 
 /// Narration lines a batch.
 const BATCH_LINES: usize = 10;
@@ -208,10 +212,11 @@ fn read_run(run: &Path) -> Result<Run, String> {
     })
 }
 
-/// The digest, written first when the run folder has none; a run whose replay diverged can't be read.
-fn ensure_digest(pack: &Path, run: &Path) -> Result<Run, String> {
+/// The digest, written first when the run folder has none (the only use of the pack); a run whose
+/// replay diverged can't be read.
+fn ensure_digest(pack: Result<&Path, String>, run: &Path) -> Result<Run, String> {
     if !run.join(DIGEST).exists() {
-        digest(pack, run)?;
+        digest(pack?, run)?;
     }
     let read = read_run(run)?;
     match &read.diverged {
@@ -393,7 +398,15 @@ fn line_block(d: &Line, full: bool, before: Option<&Line>, carried: &[String]) -
         })
         .collect();
     if shown.is_empty() {
-        out.push("Equipment: unchanged.".to_owned());
+        // A batch's first line is the baseline: nothing shown there is nothing to rely on.
+        out.push(
+            if full {
+                "Equipment: none listed."
+            } else {
+                "Equipment: unchanged."
+            }
+            .to_owned(),
+        );
     } else {
         out.push(
             if full {
@@ -446,10 +459,14 @@ fn batches(run: &Run) -> Vec<Batch> {
 }
 
 /// Writes `narration-batches.md` for the run: the rules, then every batch under the key its answer
-/// takes. Writes the digest first when it is missing, and removes answers to an earlier set.
-pub fn write_batches(pack: &Path, run: &Path) -> Result<Outcome, String> {
-    let _ = fs::remove_file(run.join(ANSWERS));
+/// takes. Writes the digest first when it is missing, and moves answers to an earlier set aside
+/// (`judge-answers.previous.json`).
+pub fn write_batches(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, String> {
     let digest = ensure_digest(pack, run)?;
+    if run.join(ANSWERS).exists() {
+        fs::rename(run.join(ANSWERS), run.join(ANSWERS_PREVIOUS))
+            .map_err(|e| format!("cannot move {ANSWERS} aside: {e}"))?;
+    }
     let name = fs::canonicalize(run)
         .ok()
         .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
@@ -464,9 +481,7 @@ pub fn write_batches(pack: &Path, run: &Path) -> Result<Outcome, String> {
         format!("Write your answers to `{ANSWERS}` in this folder, one entry per key below:"),
         String::new(),
         "```json".to_owned(),
-        r#"{ "batches": { "b1": { "flags": [{ "line": 4, "claim": "…", "kind": "position", "evidence_seq": [212] }], "untracked": [{ "line": 5, "item": "lantern" }] } },"#.to_owned(),
-        r#"  "cards": { "c1": { "invented": false, "claim": "" } },"#.to_owned(),
-        r#"  "question": { "answer": "yes", "line": 7, "quote": "…" } }"#.to_owned(),
+        r#"{ "batches": { "b1": { "flags": [{ "line": 4, "claim": "…", "kind": "position", "evidence_seq": [212] }], "untracked": [{ "line": 5, "item": "lantern" }] } } }"#.to_owned(),
         "```".to_owned(),
         String::new(),
         r#"Every batch gets an entry, an empty `"flags": []` when nothing contradicts the engine. Where a rule says to call a tool, write that entry instead."#.to_owned(),
@@ -489,10 +504,7 @@ pub fn write_batches(pack: &Path, run: &Path) -> Result<Outcome, String> {
     fs::write(&path, out.join("\n") + "\n")
         .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     Ok(Outcome {
-        lines: vec![format!(
-            "Wrote {BATCHES}: {} batches, 0 card pairs.",
-            all.len()
-        )],
+        lines: vec![format!("Wrote {BATCHES}: {} batches.", all.len())],
         passed: true,
     })
 }
@@ -521,9 +533,9 @@ fn valid(report: &Report, key: &str) -> Result<(), String> {
 /// Reads Dina's answers for the run, keeps what each batch may hold (flags and props on its own
 /// lines; story-space only for a living-world run; unknown_person only where the batch listed
 /// the world's people), numbers them (`n<line>-<k>`, `u<line>-<k>`) and writes `narration-check.jsonl`.
-/// A missing or malformed answer stops the check and leaves no `narration-check.jsonl`.
-pub fn read_answers(pack: &Path, run: &Path) -> Result<Outcome, String> {
-    let _ = fs::remove_file(run.join(CHECK));
+/// A missing or malformed answer stops the check and leaves the last `narration-check.jsonl` as it
+/// was; a new one moves the last aside (`narration-check.previous.jsonl`), as TS does.
+pub fn read_answers(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, String> {
     let digest = ensure_digest(pack, run)?;
     let path = run.join(ANSWERS);
     let text = fs::read_to_string(&path)
@@ -544,7 +556,11 @@ pub fn read_answers(pack: &Path, run: &Path) -> Result<Outcome, String> {
         let report: Report = serde_json::from_value(answers["batches"][&key].clone())
             .map_err(|e| format!("{ANSWERS} has no valid {key}: {e}"))?;
         valid(&report, &key)?;
-        let people = batch.text.contains(PEOPLE_FULL);
+        // Dina was shown the world's people when any line of the batch listed them.
+        let people = digest
+            .lines
+            .iter()
+            .any(|d| batch.lines.contains(&d.line) && !d.people.is_empty());
         for f in report.flags.into_iter().filter(|f| {
             batch.lines.contains(&f.line)
                 && (space || f.kind != "story_space")
@@ -581,7 +597,13 @@ pub fn read_answers(pack: &Path, run: &Path) -> Result<Outcome, String> {
         file.push('\n');
     }
     let path = run.join(CHECK);
-    fs::write(&path, file).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    let fresh = run.join(format!("{CHECK}.new"));
+    fs::write(&fresh, file).map_err(|e| format!("cannot write {}: {e}", fresh.display()))?;
+    if path.exists() {
+        fs::rename(&path, run.join(CHECK_PREVIOUS))
+            .map_err(|e| format!("cannot move {CHECK} aside: {e}"))?;
+    }
+    fs::rename(&fresh, &path).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     let flags: Vec<_> = found
         .iter()
         .filter_map(|f| match f {
@@ -655,9 +677,10 @@ mod tests {
         let text: Vec<_> = digest.iter().map(Value::to_string).collect();
         fs::write(run.join(DIGEST), text.join("\n")).expect("digest");
         fs::write(run.join("run.json"), json!({"campaign": null}).to_string()).expect("run.json");
-        let pack = Path::new("/no/pack");
+        // The digest is there, so no pack is needed.
+        let pack = || Err::<&Path, String>("no pack".into());
 
-        write_batches(pack, &run).expect("batches");
+        write_batches(pack(), &run).expect("batches");
         let md = fs::read_to_string(run.join(BATCHES)).expect("batches file");
         assert!(md.contains("## b1 (lines 1 to 10)") && md.contains("## b2 (lines 11 to 12)"));
         assert!(!md.contains("story_space: a line that opens"));
@@ -672,7 +695,7 @@ mod tests {
                    "untracked": [{"line": 2, "item": "lantern"}]},
             "b2": {"flags": [flag(11, "invented_on_card")]}}});
         fs::write(run.join(ANSWERS), answers.to_string()).expect("answers");
-        let out = read_answers(pack, &run).expect("check");
+        let out = read_answers(pack(), &run).expect("check");
         assert_eq!(
             out.lines[0],
             "Narration check: 12 narration lines, 2 flags for Stas, 1 untracked props."
@@ -687,18 +710,38 @@ mod tests {
             r#"{"id":"n3-1","line":3,"claim":"c","kind":"hp","evidence_seq":[],"text":"line 3"}"#
         ));
 
-        // A batch with no answer stops the check and leaves no check file.
+        // A batch with no answer stops the check and leaves the last check as it was.
         fs::write(
             run.join(ANSWERS),
             json!({"batches": {"b1": {"flags": []}}}).to_string(),
         )
         .expect("answers");
         assert!(
-            read_answers(pack, &run)
+            read_answers(pack(), &run)
                 .expect_err("b2 missing")
                 .contains("no valid b2")
         );
-        assert!(!run.join(CHECK).exists());
+        assert_eq!(
+            fs::read_to_string(run.join(CHECK)).ok(),
+            Some(check.clone())
+        );
+        // New batches move the answers aside; a new check moves the last one aside.
+        write_batches(pack(), &run).expect("batches");
+        assert!(!run.join(ANSWERS).exists() && run.join(ANSWERS_PREVIOUS).exists());
+        fs::write(
+            run.join(ANSWERS),
+            json!({"batches": {"b1": {"flags": []}, "b2": {"flags": []}}}).to_string(),
+        )
+        .expect("answers");
+        read_answers(pack(), &run).expect("check");
+        assert_eq!(
+            fs::read_to_string(run.join(CHECK_PREVIOUS)).ok(),
+            Some(check)
+        );
+        assert_eq!(
+            fs::read_to_string(run.join(CHECK)).ok(),
+            Some(String::new())
+        );
         let _ = fs::remove_dir_all(&run);
     }
 }

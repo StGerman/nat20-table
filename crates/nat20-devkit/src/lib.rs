@@ -36,13 +36,18 @@ fn read(run: &Path, name: &str) -> Result<String, String> {
 
 /// The pack a run played: `pack` when given, else the one its `run.json` names when that path is
 /// on this machine, else the checkout's `scenarios/<adventure>` of the same name (a run from the
-/// Mac read elsewhere).
+/// Mac read elsewhere). A TS card-bench run played a cut of its pack in a folder that is gone and
+/// whose name is the whole pack's: it needs `--pack`, since the whole pack replays differently.
 pub fn pack_of(run: &Path, pack: Option<&Path>, repo: &Path) -> Result<PathBuf, String> {
     if let Some(pack) = pack {
         return Ok(pack.to_path_buf());
     }
     let record: Value =
-        serde_json::from_str(&read(run, "run.json")?).map_err(|e| format!("run.json: {e}"))?;
+        serde_json::from_str(&read(run, "run.json").map_err(|e| format!("{e}: give --pack"))?)
+            .map_err(|e| format!("run.json: {e}"))?;
+    if !record["bench"].is_null() {
+        return Err("a card-bench run played a cut of its pack: give --pack".into());
+    }
     let named = record["settings"]["pack"]["value"]
         .as_str()
         .ok_or("run.json names no pack: give --pack")?;
@@ -64,8 +69,10 @@ pub fn pack_of(run: &Path, pack: Option<&Path>, repo: &Path) -> Result<PathBuf, 
 
 /// The roll audit and the leak scan (decision 0033): every roll in the engine's log cited, every
 /// channel true to the log as its listener hears it, and nothing a player was given that they may
-/// not know, the seat wire included when the run had a window.
-pub fn audit(pack: &Path, run: &Path) -> Result<Outcome, String> {
+/// not know, the seat wire included when the run had a window. The roll audit needs no pack: a
+/// pack that can't be found, or a leak scan that can't read its input, fails the check with the
+/// roll audit's lines kept.
+pub fn audit(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, String> {
     let transcript = read_transcript(&read(run, "transcript.jsonl")?)?;
     let log = read_session_log(&read(run, "session-log.jsonl")?)?;
     let audit = audit_game(&transcript, &log, true);
@@ -77,8 +84,30 @@ pub fn audit(pack: &Path, run: &Path) -> Result<Outcome, String> {
         audit.problems.len()
     )];
     lines.extend(audit.problems.iter().map(|p| format!("  audit: {p}")));
+    match pack.and_then(|pack| leak_scan(pack, run, &mut lines)) {
+        Ok(scanned) => Ok(Outcome {
+            lines,
+            passed: audit.passed() && scanned,
+        }),
+        Err(e) => {
+            lines.push(format!("Leak scan not run: {e}"));
+            Ok(Outcome {
+                lines,
+                passed: false,
+            })
+        }
+    }
+}
+
+/// The leak scan's lines; whether nothing leaked.
+fn leak_scan(pack: &Path, run: &Path, lines: &mut Vec<String>) -> Result<bool, String> {
     let secrets = Secrets::of_pack(pack)?;
-    let scan = scan_inputs(&read(run, "inputs.jsonl")?, &secrets)?;
+    // The table writes inputs.jsonl at the first input: a run that ended before any has none.
+    let inputs = match fs::read_to_string(run.join("inputs.jsonl")) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        _ => read(run, "inputs.jsonl")?,
+    };
+    let scan = scan_inputs(&inputs, &secrets)?;
     lines.push(format!(
         "Leak scan: {} inputs to {}, {} typed by the human and skipped, {} DM-only ids, {} leaks.",
         scan.inputs,
@@ -92,9 +121,18 @@ pub fn audit(pack: &Path, run: &Path) -> Result<Outcome, String> {
         lines.push(format!("  not scanned (plain words): {}", words.join(", ")));
     }
     lines.extend(scan.leaks.iter().map(|l| format!("  leak: {l}")));
-    let mut passed = audit.passed() && scan.passed();
-    // A run played with a window: everything the window was sent, scanned the same way.
-    if run.join("seat-wire.jsonl").exists() {
+    let mut passed = scan.passed();
+    // A run played with a window: everything the window was sent, scanned the same way. A run
+    // with a human whose tape is missing says so: its window was not scanned.
+    if !run.join("seat-wire.jsonl").exists() {
+        let human = read(run, "run.json")
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .is_some_and(|record| record["seats"]["human"].is_string());
+        if human {
+            lines.push("Seat-wire scan: no seat-wire.jsonl, the window was not scanned.".into());
+        }
+    } else {
         let wire = scan_seat_wire(&read(run, "seat-wire.jsonl")?, &secrets)?;
         lines.push(format!(
             "Seat-wire scan: {} lines to {}, {} echoes of the human's input skipped, {} leaks.",
@@ -106,7 +144,7 @@ pub fn audit(pack: &Path, run: &Path) -> Result<Outcome, String> {
         lines.extend(wire.leaks.iter().map(|l| format!("  leak: {l}")));
         passed &= wire.passed();
     }
-    Ok(Outcome { lines, passed })
+    Ok(passed)
 }
 
 /// Dina's digest: replays the run's engine log on the pack and writes, for each Narrator line,
@@ -178,8 +216,51 @@ mod tests {
             pack_of(&run, Some(Path::new("/elsewhere")), &repo()),
             Ok(PathBuf::from("/elsewhere"))
         );
+        let here = repo().join("scenarios/fair_in_wend");
+        write(json!({"settings": {"pack": {"value": here.display().to_string()}}}));
+        assert_eq!(pack_of(&run, None, Path::new("/nowhere")), Ok(here));
         write(json!({"settings": {}}));
         assert!(pack_of(&run, None, &repo()).is_err());
+        write(
+            json!({"bench": {"card": "x"}, "settings": {"pack": {"value": "/tmp/card-bench-1/fair_in_wend"}}}),
+        );
+        let bench = pack_of(&run, None, &repo()).expect_err("a bench run needs --pack");
+        assert!(bench.contains("--pack"), "{bench}");
+        fs::remove_file(run.join("run.json")).expect("removed");
+        let none = pack_of(&run, None, &repo()).expect_err("no run.json");
+        assert!(none.ends_with("give --pack"), "{none}");
+        let _ = fs::remove_dir_all(&run);
+    }
+
+    /// The roll audit runs without a pack and without inputs: a run that ended before any input
+    /// still shows its rolls, and a pack that can't be found fails the check with a line.
+    #[test]
+    fn the_roll_audit_needs_no_pack() {
+        let run = std::env::temp_dir().join(format!("nat20-devkit-audit-{}", std::process::id()));
+        fs::create_dir_all(&run).expect("the folder");
+        fs::write(run.join("transcript.jsonl"), "").expect("transcript");
+        fs::write(run.join("session-log.jsonl"), "").expect("session log");
+        fs::write(
+            run.join("run.json"),
+            json!({"seats": {"human": "bren"}}).to_string(),
+        )
+        .expect("run.json");
+        let pack = repo().join("scenarios/the_silent_mill");
+        let scanned = audit(Ok(&pack), &run).expect("the audit");
+        assert!(scanned.passed, "{:?}", scanned.lines);
+        assert!(scanned.lines[0].starts_with("Audit: 0 transcript lines"));
+        assert!(
+            scanned
+                .lines
+                .iter()
+                .any(|l| l.contains("the window was not scanned"))
+        );
+        let unscanned = audit(Err("no pack".into()), &run).expect("the audit");
+        assert!(!unscanned.passed);
+        assert_eq!(
+            unscanned.lines.last().map(String::as_str),
+            Some("Leak scan not run: no pack")
+        );
         let _ = fs::remove_dir_all(&run);
     }
 }

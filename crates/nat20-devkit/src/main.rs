@@ -8,8 +8,9 @@
 //! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
 //!
 //! The pack is the one the run's `run.json` names, unless `--pack` gives another; a path not on
-//! this machine falls back to `scenarios/<name>` in `$NAT20_REPO` or the build's checkout. Exits 1 when a
-//! check fails, 2 when it can't read its input.
+//! this machine falls back to `scenarios/<name>` in `$NAT20_REPO` or the build's checkout. Only the
+//! pack follows `$NAT20_REPO`: the engine reads pregens, maps and worlds from the build's checkout.
+//! The roll audit needs no pack. Exits 1 when a check fails, 2 when it can't read its input.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -76,24 +77,33 @@ enum RunsCmd {
 
 fn main() -> ExitCode {
     // The checkout a run's pack is looked up in: `$NAT20_REPO`, else the build's, as the table does.
-    let repo = std::env::var_os("NAT20_REPO")
+    let repo = std::env::var("NAT20_REPO")
+        .ok()
+        .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
-    let (run, pack, check): (PathBuf, Option<PathBuf>, fn(&Path, &Path) -> _) =
-        match Cli::parse().command {
-            Cmd::Runs {
-                command: RunsCmd::Upload { runs, repo: to },
-            } => return upload(runs, to, &repo),
-            Cmd::Audit { run, pack } => (run, pack, audit),
-            Cmd::Digest { run, pack } => (run, pack, digest),
-            Cmd::Check { run, pack, batches } => (
-                run,
-                pack,
-                if batches { write_batches } else { read_answers },
-            ),
-        };
-    let outcome: Result<Outcome, String> =
-        pack_of(&run, pack.as_deref(), &repo).and_then(|pack| check(&pack, &run));
+    let outcome: Result<Outcome, String> = match Cli::parse().command {
+        Cmd::Runs {
+            command: RunsCmd::Upload { runs, repo: to },
+        } => return upload(runs, to, &repo),
+        Cmd::Audit { run, pack } => {
+            let pack = pack_of(&run, pack.as_deref(), &repo);
+            audit(pack.as_deref().map_err(Clone::clone), &run)
+        }
+        Cmd::Digest { run, pack } => {
+            pack_of(&run, pack.as_deref(), &repo).and_then(|pack| digest(&pack, &run))
+        }
+        // The pack only builds a missing digest: reading answers back needs none.
+        Cmd::Check { run, pack, batches } => {
+            let pack = pack_of(&run, pack.as_deref(), &repo);
+            let pack = pack.as_deref().map_err(Clone::clone);
+            if batches {
+                write_batches(pack, &run)
+            } else {
+                read_answers(pack, &run)
+            }
+        }
+    };
     match outcome {
         Ok(outcome) => {
             for line in &outcome.lines {
