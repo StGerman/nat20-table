@@ -26,6 +26,9 @@
 //!   these rules relied on it.
 //! - [`view`]: the text an agent reads of the options, the state, a sheet and the world, and
 //!   `/sheet`, `/where`, `/map` in English; [`seat_views`] the last three in Russian (CON-53).
+//! - The seat's data (CON-53): [`situation`], the stage the seat draws and the people it has
+//!   met; [`seat_data`], the names, sheet, card, road and positions events carry; [`seat_map`],
+//!   the party's map sheets.
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
 //! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
@@ -50,9 +53,12 @@ pub mod reactions;
 pub mod relay;
 pub mod replay;
 pub mod seat;
+pub mod seat_data;
 pub mod seat_lines;
+pub mod seat_map;
 pub mod seat_views;
 pub mod server;
+pub mod situation;
 pub mod token;
 pub mod tracing;
 pub mod usage;

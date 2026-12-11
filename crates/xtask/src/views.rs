@@ -4,16 +4,15 @@
 //! arguments by name; a Russian view's `names` are the seat's names (`ru`, `party`, `npcs`,
 //! `standing`, `learn`). The output is the list of their results, `null` for `undefined`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::io::Read;
 
-use indexmap::IndexMap;
 use nat20_api_contract::{
-    ActionOption, Event, Handle, OfferedCard, Sheet, State, TurnBudget, WorldDm, WorldPlayer,
+    ActionOption, Event, OfferedCard, Sheet, State, TurnBudget, WorldDm, WorldPlayer,
 };
-use nat20_seat_contract::Language;
-use nat20_table::seat_lines::{PackPerson, PartyPerson, PeopleBook, SeatNames};
 use nat20_table::{seat_views, view};
+
+use crate::names::Names;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -33,37 +32,6 @@ struct Listing {
     can_end_turn: bool,
     #[serde(default)]
     budget: Option<TurnBudget>,
-}
-
-/// The seat's names for a Russian view.
-#[derive(Deserialize)]
-struct Names {
-    #[serde(default)]
-    ru: IndexMap<String, String>,
-    #[serde(default)]
-    party: Vec<PartyPerson>,
-    #[serde(default)]
-    npcs: Vec<PackPerson>,
-    #[serde(default)]
-    standing: Vec<Handle>,
-    #[serde(default)]
-    learn: Vec<(String, String)>,
-}
-
-impl Names {
-    fn seat(self) -> SeatNames {
-        let people = PeopleBook {
-            lines: HashMap::new(),
-            party: self.party,
-            npcs: self.npcs,
-        };
-        let mut names = SeatNames::new(Language::Ru, self.ru, people);
-        names.seeing(&self.standing);
-        for (handle, name) in &self.learn {
-            names.learn(handle, name);
-        }
-        names
-    }
 }
 
 struct Args(Map<String, Value>);

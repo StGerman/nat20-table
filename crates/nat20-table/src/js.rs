@@ -1,6 +1,6 @@
 //! What JavaScript means by a few things the ported TS relies on, where Rust means something else:
-//! `\s` and `trim()`, a word standing whole between lookarounds, `Math.round`, and the number
-//! `JSON.parse` reads for an `f32` the engine wrote.
+//! `\s` and `trim()`, a word standing whole between lookarounds, `Math.round`, the number
+//! `JSON.parse` reads for an `f32` the engine wrote, and `localeCompare` on ids.
 
 use regex::Regex;
 
@@ -86,6 +86,30 @@ pub(crate) fn number(f: f32) -> f64 {
     f.to_string().parse().unwrap_or(f64::from(f))
 }
 
+/// ASCII in the order Node's `localeCompare` (ICU, root collation) puts it, a letter's two cases
+/// together.
+const COLLATED: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ";
+
+/// A character's place in the collation, and whether it is an upper-case letter. A character
+/// outside ASCII comes after them all, by code point: ids are ASCII.
+fn collation_key(c: char) -> (u32, bool) {
+    match COLLATED.find(c.to_ascii_lowercase()) {
+        Some(at) => (at as u32, c.is_ascii_uppercase()),
+        None => (COLLATED.len() as u32 + u32::from(c), false),
+    }
+}
+
+/// JavaScript's `a.localeCompare(b)` for ids: punctuation before digits before letters, a letter's
+/// cases equal until all else is, then lower case first.
+pub(crate) fn locale_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let primary = |s: &str| s.chars().map(|c| collation_key(c).0).collect::<Vec<_>>();
+    let tertiary = |s: &str| s.chars().map(|c| collation_key(c).1).collect::<Vec<_>>();
+    primary(a)
+        .cmp(&primary(b))
+        .then_with(|| tertiary(a).cmp(&tertiary(b)))
+        .then_with(|| a.cmp(b))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,5 +124,15 @@ mod tests {
             (3.0, -2.0, 0.0)
         );
         assert_eq!(number(0.1), 0.1);
+        let mut ids = [
+            "a1", "a_b", "a-b", "ab", "aB", "Ab", "a", "a10", "a2", "goblin1", "goblin_2",
+        ];
+        ids.sort_by(|a, b| locale_cmp(a, b));
+        assert_eq!(
+            ids,
+            [
+                "a", "a_b", "a-b", "a1", "a10", "a2", "ab", "aB", "Ab", "goblin_2", "goblin1"
+            ]
+        );
     }
 }

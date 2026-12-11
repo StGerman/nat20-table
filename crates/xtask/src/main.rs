@@ -16,11 +16,14 @@
 //! ([`trace`], for the parity test); `cargo run -p xtask -- words` writes the seat's words
 //! ([`words`], for the parity test), and `seat-lines` the seat's lines of engine events
 //! ([`seat_lines`], for the parity test); `rules` runs the table's small rules ([`rules`], for the
-//! parity test), and `views` writes the text views ([`views`], for the parity test).
+//! parity test), `views` writes the text views ([`views`], for the parity test), and `seat-data` makes the seat's data
+//! ([`seat_data`], for the parity test).
 
+mod names;
 mod pack;
 mod prompts;
 mod rules;
+mod seat_data;
 mod seat_lines;
 mod swift;
 mod trace;
@@ -68,9 +71,10 @@ fn main() {
         ["seat-lines"] => seat_lines::run(),
         ["rules"] => rules::run(),
         ["views"] => views::run(),
+        ["seat-data"] => seat_data::run(&root()),
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send | words | seat-lines | rules | views"
+                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send | words | seat-lines | rules | views | seat-data"
             );
             std::process::exit(2);
         }
