@@ -38,4 +38,12 @@ test("/art logs path, status and why for every request, never the token", () => 
   const leaked = ask(`/art/places/wend/mill-yard.jpg?token=${token}`);
   assert.equal(leaked.status(), 400);
   assert.ok(!leaked.lines.join("\n").includes(token));
+  // In the path, with no header: refused, and the path is not logged.
+  const inPath = ask(`/art/portraits/${token}.jpg`, "");
+  assert.equal(inPath.status(), 400);
+  assert.deepEqual(inPath.lines, ["art 400 (path withheld) token-in-url"]);
+  // A decoded newline in the path stays on its own line, escaped.
+  const forged = ask("/art/places/wend/x%0Aart%20200%20forged.jpg");
+  assert.equal(forged.lines.length, 1);
+  assert.ok(!forged.lines[0]!.includes("\n"), forged.lines[0]);
 });
