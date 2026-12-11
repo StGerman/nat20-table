@@ -709,7 +709,8 @@ impl TableLoop {
         });
     }
 
-    fn end(&self, reason: &str, stop: Option<StopKind>) {
+    /// Ends the run at its next decision; the first reason stands.
+    pub fn end(&self, reason: &str, stop: Option<StopKind>) {
         self.table(|s| s.end(reason, stop));
     }
 

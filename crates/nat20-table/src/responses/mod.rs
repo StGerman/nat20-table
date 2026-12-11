@@ -27,5 +27,6 @@ pub use session::{
 };
 pub use stream::{ReadResponse, read_response};
 pub use transport::{
-    CallEnd, FakeTransport, RelayTransport, ResponsesCall, ScriptedAnswer, Transport, ended_call,
+    CallEnd, FakeTransport, RelayTransport, ResponsesCall, ScriptedAnswer, SharedTransport,
+    Transport, ended_call,
 };

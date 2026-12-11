@@ -160,6 +160,9 @@ impl RelayTransport {
                     break;
                 }
             }
+            // The hub is gone (the table stopped): nothing holds a call any more, so a waiting
+            // turn goes on, finds no relay and ends, rather than wait for a phone forever.
+            held_tx.send_if_modified(|was| std::mem::replace(was, false));
         });
         RelayTransport { relay, held }
     }

@@ -9,6 +9,7 @@ use std::sync::{Mutex, PoisonError};
 
 use nat20_api_contract::{Command, CommandResult, Event, EventKind, Request, Response, V1, Viewer};
 use nat20_api_server::Engine;
+use serde_json::Value;
 
 use crate::state::{EngineFuture, TableEngine};
 
@@ -47,6 +48,27 @@ impl GameEngine {
         seed: Option<u32>,
         log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
+        Self::start_session(name, pack, seed, None, log).await
+    }
+
+    /// As [`GameEngine::start`], with the session at the pack's `site` (`new_session.site`,
+    /// ENG-44): deeds are kept, so a person the party killed stays dead in a later scene.
+    pub async fn start_at_site(
+        name: &str,
+        pack: &Path,
+        seed: Option<u32>,
+        site: Option<Value>,
+    ) -> Result<GameEngine, String> {
+        Self::start_session(name, pack, seed, site, None).await
+    }
+
+    async fn start_session(
+        name: &str,
+        pack: &Path,
+        seed: Option<u32>,
+        site: Option<Value>,
+        log: Option<EngineLog>,
+    ) -> Result<GameEngine, String> {
         let engine = Engine::spawn_with_data_dir(name, pack.to_path_buf())
             .map_err(|e| format!("the engine thread did not start: {e}"))?;
         let mut game = GameEngine {
@@ -60,9 +82,11 @@ impl GameEngine {
             seed: 0,
             rolls: Mutex::new(HashSet::new()),
         };
-        let command =
-            serde_json::from_value(serde_json::json!({"cmd": "new_session", "seed": seed}))
-                .map_err(|e| e.to_string())?;
+        let mut new_session = serde_json::json!({"cmd": "new_session", "seed": seed});
+        if let Some(site) = site {
+            new_session["site"] = site;
+        }
+        let command = serde_json::from_value(new_session).map_err(|e| e.to_string())?;
         let session = game.call("dm", command).await?;
         match session.result {
             Some(CommandResult::NewSession { seed, .. }) if session.ok => game.seed = seed,

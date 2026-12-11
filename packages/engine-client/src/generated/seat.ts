@@ -6,7 +6,7 @@
  * This interface was referenced by `Nat20Seat`'s JSON-Schema
  * via the `definition` "AdminErrorCode".
  */
-export type AdminErrorCode = "unauthorized" | "not_found" | "bad_request" | "bad_tape";
+export type AdminErrorCode = "unauthorized" | "not_found" | "bad_request" | "bad_tape" | "bad_adventure";
 /**
  * What the device sends.
  *
@@ -1857,21 +1857,40 @@ export type SuggestState = "waiting" | "rows" | "none";
  * This interface was referenced by `Nat20Seat`'s JSON-Schema
  * via the `definition` "TableSource".
  */
-export type TableSource = {
-  kind: "replay";
-  /**
-   * The language the window is told the run is in; the tape's own when absent.
-   */
-  language?: Language | null;
-  /**
-   * The pause between events, in milliseconds; 300 when absent.
-   */
-  pace_ms?: number | null;
-  /**
-   * The tape on the server's machine: a run's `seat-wire.jsonl` or a golden `*.tape.jsonl`.
-   */
-  tape: string;
-};
+export type TableSource =
+  | {
+      kind: "replay";
+      /**
+       * The language the window is told the run is in; the tape's own when absent.
+       */
+      language?: Language | null;
+      /**
+       * The pause between events, in milliseconds; 300 when absent.
+       */
+      pace_ms?: number | null;
+      /**
+       * The tape on the server's machine: a run's `seat-wire.jsonl` or a golden `*.tape.jsonl`.
+       */
+      tape: string;
+    }
+  | {
+      /**
+       * The adventure's folder under the checkout's `scenarios/`, e.g. `the_silent_mill`.
+       */
+      adventure: string;
+      kind: "adventure";
+      /**
+       * Who sits at the human's seat; `phone` when absent.
+       */
+      seat?: TableSeat | null;
+    };
+/**
+ * Who sits at a live game's human seat.
+ *
+ * This interface was referenced by `Nat20Seat`'s JSON-Schema
+ * via the `definition` "TableSeat".
+ */
+export type TableSeat = "phone" | "ai";
 /**
  * Messages from the window to the table. Input: anything else is refused.
  *
@@ -1947,7 +1966,7 @@ export type TableMessage =
  * This interface was referenced by `Nat20Seat`'s JSON-Schema
  * via the `definition` "TableKind".
  */
-export type TableKind = "replay";
+export type TableKind = "replay" | "adventure";
 /**
  * Where a table's game is.
  *
