@@ -418,8 +418,7 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
-    /// The Mill casts as its pack seats it: Bren the human's, the others AI players with a card
-    /// and a class; with no human, Bren is an AI player too. A bad name never reaches the disk.
+    /// An all-AI table plays on TS's unattended efforts, a phone's table on the defaults.
     #[test]
     fn an_all_ai_table_plays_on_the_unattended_efforts() {
         let ai = LiveOptions::for_seat(false);
@@ -432,6 +431,8 @@ mod tests {
         assert_eq!(ai.time_limit, phone.time_limit);
     }
 
+    /// The Mill casts as its pack seats it: Bren the human's, the others AI players with a card
+    /// and a class; with no human, Bren is an AI player too. A bad name never reaches the disk.
     #[test]
     fn the_mill_casts() {
         let seated = cast(&repo(), "the_silent_mill", true).expect("the cast");
