@@ -536,13 +536,18 @@ impl GameState {
         (Arc::new(game), emits)
     }
 
-    /// Waits until the writer has written out everything sent so far (seat events included), or
-    /// until it ended. Whoever holds the outbox's receiver must run [`write_out`] on it: a
-    /// receiver kept but never read makes this wait for good.
-    pub async fn delivered(&self) {
+    /// Waits until the writer has written out everything sent so far (seat events included).
+    /// Fails when the writer has stopped, as [`write_out`] does at a line it cannot write: what
+    /// was shown since then never reached the record or the seat. Whoever holds the outbox's
+    /// receiver must run [`write_out`] on it: a receiver kept but never read makes this wait for
+    /// good.
+    pub async fn delivered(&self) -> Result<(), String> {
         let (barrier, reached) = Barrier::new();
-        if self.with(|s| s.out.send(Emit::Barrier(barrier)).is_ok()) {
-            let _ = reached.await;
+        let sent = self.with(|s| s.out.send(Emit::Barrier(barrier)).is_ok());
+        if sent && reached.await.is_ok() {
+            Ok(())
+        } else {
+            Err("the table's writer has stopped: what it shows no longer reaches the record".into())
         }
     }
 
@@ -1589,6 +1594,20 @@ mod tests {
         assert!(written.is_err_and(|e| e.starts_with("could not write")));
         // The writer took nothing after the line it could not write: the outbox is closed.
         assert!(out.send(Emit::Transcript("two".into())).is_err());
+    }
+
+    /// Copilot on table #686: a table whose writer stopped must not wait on the seat as if
+    /// everything was out; `delivered` says the writer is gone.
+    #[tokio::test]
+    async fn delivered_fails_once_the_writer_has_stopped() {
+        let (game, emits) = table();
+        let nowhere = std::env::temp_dir()
+            .join("nat20-no-such-folder")
+            .join("transcript.jsonl");
+        game.narrate("one", None).await.expect("narrated");
+        let writer = tokio::spawn(write_out(emits, Some(nowhere), None, None));
+        assert!(game.delivered().await.is_err());
+        assert!(writer.await.expect("the writer").is_err());
     }
 
     fn table() -> (Arc<GameState>, mpsc::UnboundedReceiver<Emit>) {

@@ -729,16 +729,18 @@ impl TableLoop {
         let stop = self.table(|s| s.stop);
         let text = self.words().ended(&ended, stop.map(words_stop));
         self.show(TableEvent::End { text });
-        self.write_log().await;
+        let logged = self.write_log().await;
         self.dm.close().await;
         for agent in &self.agents {
             agent.close().await;
         }
         // Everything the table showed and wrote is out before the report comes back.
-        self.game.delivered().await;
+        let delivered = self.game.delivered().await;
         if let Some(failure) = failure {
             return Err(failure);
         }
+        logged?;
+        delivered?;
         let (fallbacks, human_rejections, fight_lines) =
             self.table(|s| (s.fallbacks, s.human_rejections, s.fight_lines));
         let book = self.book(|b| (b.scenes.clone(), b.passed.clone()));
@@ -779,19 +781,27 @@ impl TableLoop {
         }))
     }
 
-    /// The whole session log as the DM sees it, one event per line: what the audit checks.
-    async fn write_log(&self) {
-        let Some(dir) = &self.run_dir else { return };
+    /// The whole session log as the DM sees it, one event per line: what the audit checks. A
+    /// log it could not write fails the run, since the audit would have nothing to read.
+    async fn write_log(&self) -> Result<(), String> {
+        let Some(dir) = &self.run_dir else {
+            return Ok(());
+        };
         let Ok(events) = self.events_since(0).await else {
-            return;
+            return Ok(());
         };
         let text: String = events
             .iter()
             .map(|e| crate::js::stringify(e) + "\n")
             .collect();
-        if let Err(e) = std::fs::write(dir.join("session-log.jsonl"), text) {
-            eprintln!("could not write the session log: {e}");
-        }
+        std::fs::write(dir.join("session-log.jsonl"), text)
+            .map_err(|e| format!("could not write the session log: {e}"))
+    }
+
+    /// Waits until the seat and the record have everything shown so far; a writer that stopped
+    /// stops the run.
+    async fn delivered(&self) -> Result<(), WakeError> {
+        self.game.delivered().await.map_err(WakeError::Failed)
     }
 
     /// One decision: whatever the engine waits on next.

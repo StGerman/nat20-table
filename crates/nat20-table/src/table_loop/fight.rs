@@ -2,7 +2,6 @@
 //! narration part by part, a fight's end, and the AI players' lines between turns (party talk R1).
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Instant;
 
@@ -20,6 +19,7 @@ use crate::reactions::{doer_after, may_react, trigger_in};
 use crate::seat_data::event_names;
 use crate::seat_lines::event_line;
 use crate::state::About;
+use crate::state::StopKind;
 use crate::tools::{PlayerTools, ReactionFloor};
 use crate::transcript::{DmWake, RecordKind};
 use crate::view::reacting_to;
@@ -553,13 +553,16 @@ impl TableLoop {
             }
         }));
         let mut dones = Vec::new();
+        // Every cut is in the floor's list before any bark wakes: one that spoke at once would
+        // otherwise beat only the players registered before it.
+        let (go, gate) = watch::channel(false);
         for (handle, brief) in who.into_iter().zip(briefs) {
             let tools = Arc::new(PlayerTools::bark(
                 &handle.0,
                 self.game.clone(),
                 floor.clone(),
             ));
-            let (cut, done) = self.bark(&handle, brief, tools);
+            let (cut, done) = self.bark(&handle, brief, tools, gate.clone());
             cuts.lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .insert(handle.clone(), Arc::downgrade(&cut));
@@ -579,6 +582,7 @@ impl TableLoop {
                 }
             }));
         }
+        let _ = go.send(true);
         tokio::spawn(async move {
             for done in dones {
                 let _ = done.await;
@@ -592,41 +596,40 @@ impl TableLoop {
         self.barks.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// One AI player's `bark` wake, as a task of its own. It ends when the player answers, when
-    /// another's line is heard (`beaten`), or when its own next wake or the timeout cuts it
-    /// (`cut`); then any line of its own is refused. Gives back its cut and its end.
+    /// One AI player's `bark` wake, as a task of its own, started once `gate` opens. It ends
+    /// when the player answers, when another's line is heard (`beaten`), or when its own next wake
+    /// or the timeout cuts it (`cut`); then any line of its own is refused. A wake that panics
+    /// stops the run as a crash. Gives back its cut and its end.
     #[allow(clippy::type_complexity)]
     fn bark(
         self: &Arc<Self>,
         handle: &Handle,
         briefing: String,
         tools: Arc<PlayerTools>,
+        mut gate: watch::Receiver<bool>,
     ) -> (
         Arc<dyn Fn(&'static str) + Send + Sync>,
         tokio::sync::oneshot::Receiver<Option<&'static str>>,
     ) {
         let agent = self.agent(handle).expect("a seat");
-        let why: Arc<Mutex<Option<&'static str>>> = Arc::default();
-        let over = Arc::new(AtomicBool::new(false));
+        // Why it was cut, and whether it is over: both under one lock, so a cut either cancels
+        // this wake before its end is published or does nothing. A cut that let go between the
+        // two could cancel the player's next wake instead.
+        let why: Arc<Mutex<(Option<&'static str>, bool)>> = Arc::default();
         let stopped = Arc::new(Notify::new());
         let cut: Arc<dyn Fn(&'static str) + Send + Sync> = {
-            let (why, over, stopped, tools, agent) = (
-                why.clone(),
-                over.clone(),
-                stopped.clone(),
-                tools.clone(),
-                agent.clone(),
-            );
+            let (why, stopped, tools, agent) =
+                (why.clone(), stopped.clone(), tools.clone(), agent.clone());
             Arc::new(move |reason| {
-                {
-                    let mut why = why.lock().unwrap_or_else(PoisonError::into_inner);
-                    if why.is_some() || over.load(Ordering::SeqCst) {
-                        return;
-                    }
-                    *why = Some(reason);
+                let mut why = why.lock().unwrap_or_else(PoisonError::into_inner);
+                let (cut_for, over) = &mut *why;
+                if cut_for.is_some() || *over {
+                    return;
                 }
+                *cut_for = Some(reason);
                 tools.end();
                 agent.cancel();
+                drop(why);
                 stopped.notify_one();
             })
         };
@@ -646,31 +649,48 @@ impl TableLoop {
         let me = self.clone();
         let (h, timeout) = (handle.clone(), self.bark_timeout);
         let timer_cut = cut.clone();
-        let woke = {
-            let (me, h, tools) = (me.clone(), h.clone(), tools.clone());
-            tokio::spawn(async move {
-                match agent.wake(PlayerWake::Bark, &briefing, &tools).await {
-                    Err(e) if stops_the_run(&e) => me.end(e.message(), Some(stop_of(&e))),
-                    Err(WakeError::Timeout(_)) | Ok(_) => {}
-                    Err(e) => me.log(
-                        RecordKind::Error,
-                        &format!("{} (bark) failed: {}", h.0, e.message()),
-                        &h.0,
-                        About::default(),
-                    ),
-                }
-            })
-        };
         tokio::spawn(async move {
-            tokio::select! {
-                _ = woke => {}
-                _ = stopped.notified() => {}
-                _ = tokio::time::sleep(timeout) => timer_cut("cut"),
+            let _ = gate.wait_for(|open| *open).await;
+            let cut_early = why
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .0
+                .is_some();
+            if !cut_early {
+                let woke = {
+                    let (me, h, tools) = (me.clone(), h.clone(), tools.clone());
+                    tokio::spawn(async move {
+                        match agent.wake(PlayerWake::Bark, &briefing, &tools).await {
+                            Err(e) if stops_the_run(&e) => {
+                                me.end(e.message(), Some(stop_of(&e)));
+                            }
+                            Err(WakeError::Timeout(_)) | Ok(_) => {}
+                            Err(e) => me.log(
+                                RecordKind::Error,
+                                &format!("{} (bark) failed: {}", h.0, e.message()),
+                                &h.0,
+                                About::default(),
+                            ),
+                        }
+                    })
+                };
+                tokio::select! {
+                    woke = woke => {
+                        if let Err(e) = woke {
+                            me.end(&format!("{} (bark) panicked: {e}", h.0), Some(StopKind::Crash));
+                        }
+                    }
+                    _ = stopped.notified() => {}
+                    _ = tokio::time::sleep(timeout) => timer_cut("cut"),
+                }
             }
-            over.store(true, Ordering::SeqCst);
+            let why = {
+                let mut why = why.lock().unwrap_or_else(PoisonError::into_inner);
+                why.1 = true;
+                why.0
+            };
             tools.end();
             me.barks().remove(&h);
-            let why = *why.lock().unwrap_or_else(PoisonError::into_inner);
             let _ = watch_tx.send(true);
             let _ = finished.send(why);
         });

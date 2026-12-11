@@ -591,7 +591,7 @@ impl TableLoop {
                 return Ok(None);
             }
             // The seat has seen everything shown before it is asked.
-            self.game.delivered().await;
+            self.delivered().await?;
             let intent = seat.ask(prompt.clone()).await;
             self.table(|s| {
                 let ui = Ui(if s.names.language == Language::En {
@@ -621,10 +621,10 @@ impl TableLoop {
             if name == SeatCommand::Options && matches!(prompt, HumanPrompt::LevelUp {}) {
                 return Ok(Some(PlayerIntent::Command { name }));
             }
-            self.game.delivered().await;
+            self.delivered().await?;
             seat.answering(true).await;
             let answered = self.command(name).await;
-            self.game.delivered().await;
+            self.delivered().await?;
             seat.answering(false).await;
             answered?;
         }
