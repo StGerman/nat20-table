@@ -95,7 +95,7 @@ fn duplicates(ids: &[&str]) -> Vec<String> {
 }
 
 /// `path` with `.` and `..` worked out on the text alone, as Node's `path.resolve` does.
-fn lexical(path: &Path) -> PathBuf {
+pub(crate) fn lexical(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for part in path.components() {
         match part {
