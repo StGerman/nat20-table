@@ -8,20 +8,85 @@
 //! - [`relay`]: the relay hub actor and [`relay::RelayHandle`], through which a game hands model
 //!   calls to the phone (used from CON-50).
 //! - [`replay`]: a recorded seat wire played to a seat with no model.
-//! - [`server`]: the routes `/table/{id}/seat`, `/table/{id}/relay` and `/admin/...`, and the
-//!   registry.
+//! - [`server`]: the routes `/table/{id}/seat`, `/table/{id}/relay`, `/table/{id}/art/...` and
+//!   `/admin/...`, and the registry.
+//! - [`art`]: which pictures a seat may fetch, and where each lies.
+//! - [`pack`]: scenario packs, their text scenes and their world (CON-52).
+//! - [`prompts`]: the tunable prompt text, from the files or a Langfuse label; [`langfuse`] reads
+//!   the keys, [`http`] makes the HTTPS client (CON-51).
+//! - [`tracing`]: each agent turn as a Langfuse trace over OTLP; [`usage`]: each turn's record in
+//!   `usage.jsonl` and its API-equivalent price (CON-51).
+//! - [`words`]: the seat's own words in the run's language (CON-53).
+//! - [`seat_lines`]: an engine event as the seat reads it, in the run's language, and how the
+//!   seat names creatures, places and things (CON-53).
+//! - The table's small rules (CON-53): [`floor`], who takes the floor in a talk round;
+//!   [`mentions`], whom a DM line names; [`reactions`], who may react in a fight; [`fallen`],
+//!   fallen allies an AI player could lift; [`fight_words`], the words a fight's narration
+//!   repeats; [`guide`], the action card's own words. `js` keeps JavaScript's meaning where
+//!   these rules relied on it.
+//! - [`view`]: the text an agent reads of the options, the state, a sheet and the world, and
+//!   `/sheet`, `/where`, `/map` in English; [`seat_views`] the last three in Russian (CON-53).
+//! - [`choices`]: the human's numbered decisions: options, the road, a card, a level-up;
+//!   [`guards`]: the checks on what the DM and the AI players write, before anyone reads it
+//!   (CON-53).
+//! - The seat's data (CON-53): [`situation`], the stage the seat draws and the people it has
+//!   met; [`seat_data`], the names, sheet, card, road and positions events carry; [`seat_map`],
+//!   the party's map sheets.
+//! - [`engine`]: a game's handle on its engine thread, with a cursor per reader (CON-53).
+//! - [`state`]: what the table knows between engine calls, shared by a game's tasks behind one
+//!   lock, and the only way text moves between seats; [`transcript`]: the run's transcript
+//!   (CON-53, design §7.4); [`tools`]: what the agents may do at the table, each tool a
+//!   command to the engine or a line between seats (CON-53).
+//! - [`table_loop`]: the game loop, one task per game on the server's runtime that drives the
+//!   engine and wakes the agents, with the fight, the human's turn and the talk round in its
+//!   own modules (CON-54, design §7.4); [`agents`]: what the loop asks of an agent and of the
+//!   seat; [`scripted`]: the scripted players, Narrators and seat the parity harness plays.
+//! - [`live`]: a live game of an adventure, cast from its pack with the model as the Narrator
+//!   and the AI players (`nat20 new <adventure>`).
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
 //! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
 //!
 //! Wire types come from `nat20_seat_contract` (Rule 1); this crate defines none.
 
+pub mod agents;
+pub mod art;
+pub mod choices;
+pub mod engine;
+pub mod fallen;
+pub mod fight_words;
+pub mod floor;
+pub mod guards;
+pub mod guide;
 pub mod home;
+pub mod http;
+mod js;
+pub mod langfuse;
 pub mod link;
+pub mod live;
+pub mod mentions;
+pub mod pack;
+pub mod prompts;
 pub mod qr;
+pub mod reactions;
 pub mod relay;
 pub mod replay;
+pub mod responses;
+pub mod scripted;
 pub mod seat;
+pub mod seat_data;
+pub mod seat_lines;
+pub mod seat_map;
+pub mod seat_views;
 pub mod server;
+pub mod situation;
+pub mod state;
+pub mod table_loop;
 pub mod token;
+pub mod tools;
+pub mod tracing;
+pub mod transcript;
+pub mod usage;
+pub mod view;
 pub mod wire;
+pub mod words;

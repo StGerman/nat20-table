@@ -1,7 +1,6 @@
-//! The two wires' hashes. Until CON-48 makes the seat wire's hash from `nat20-seat-contract`, the
-//! TS table owns both hashes and writes them to `game/test/goldens/wire.json`, which the app is
-//! built against (`ci/pull-goldens.sh`) and `npm run screens:check` keeps fresh. The Rust server
-//! says the same pair, so a phone built for today's table sits at this one too.
+//! The two wires' versions and hashes, made from `nat20-seat-contract` by `xtask gen` into
+//! `generated/nat20-seat.wires.json` (CON-48). The TS table says the same pair, read from the same
+//! file, and the app is built against it (`game/test/goldens/wire.json`, `ci/pull-goldens.sh`).
 
 use std::sync::LazyLock;
 
@@ -17,26 +16,22 @@ pub struct WireId {
 }
 
 #[derive(Deserialize)]
-struct Goldens {
-    version: u32,
-    hash: String,
+struct Wires {
+    seat: WireId,
     relay: WireId,
 }
 
-static GOLDENS: LazyLock<Goldens> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../../game/test/goldens/wire.json"))
-        .expect("game/test/goldens/wire.json holds both wires")
+static WIRES: LazyLock<Wires> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../generated/nat20-seat.wires.json"))
+        .expect("generated/nat20-seat.wires.json holds both wires")
 });
 
 /// The seat wire this server speaks.
 pub fn seat() -> WireId {
-    WireId {
-        version: GOLDENS.version,
-        hash: GOLDENS.hash.clone(),
-    }
+    WIRES.seat.clone()
 }
 
 /// The relay wire this server speaks.
 pub fn relay() -> WireId {
-    GOLDENS.relay.clone()
+    WIRES.relay.clone()
 }

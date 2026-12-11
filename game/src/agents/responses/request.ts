@@ -23,8 +23,27 @@ interface RequestParts {
   tools: readonly FunctionTool[];
 }
 
+/** Code-point order (UTF-8 byte order), the order the Rust table's `serde_json` maps keep; not `sort()`'s UTF-16 order. */
+function byCodePoint(a: string, b: string): number {
+  return Buffer.compare(Buffer.from(a), Buffer.from(b));
+}
+
+/**
+ * A JSON value rebuilt with every object's keys in code-point order (Stas, 2026-12-11; design §7.3):
+ * a body goes out sorted on this table and the Rust table, so equal values are equal text up to how
+ * a number is written. No body key is integer-like: JS would put it first whatever the sort.
+ */
+export function sortedKeys(value: unknown): unknown {
+  return Array.isArray(value)
+    ? value.map(sortedKeys)
+    : value !== null && typeof value === "object"
+      ? Object.fromEntries(Object.keys(value).sort(byCodePoint).map((key) => [key, sortedKeys((value as Record<string, unknown>)[key])]))
+      : value;
+}
+
+/** The body, its keys sorted at every depth. */
 export function requestBody(parts: RequestParts): Record<string, unknown> {
-  return {
+  return sortedKeys({
     model: parts.model,
     instructions: parts.instructions,
     input: parts.history,
@@ -36,5 +55,5 @@ export function requestBody(parts: RequestParts): Record<string, unknown> {
     include: ["reasoning.encrypted_content"],
     stream: true,
     store: false,
-  };
+  }) as Record<string, unknown>;
 }

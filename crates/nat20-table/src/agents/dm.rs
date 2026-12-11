@@ -1,0 +1,1488 @@
+//! The DM agent on the table's Responses loop (TS `agents/dm.ts`; M6 spec §3.2, §3.3, §3.6, §3.7).
+//! It runs the table through the DM's tools: it narrates, maps the players' words to engine calls,
+//! picks checks from the pack or the SRD ladder, moves the story along the skeleton's exits, and
+//! remembers what it established in fiction. The engine decides every outcome (Rule 4). One session
+//! per scene: the next one starts from the scene's state, its memory and its summaries, with the
+//! same system prompt, so the prompt stays cached.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+
+use regex::{NoExpand, Regex};
+use serde_json::{Map, Value, json};
+
+use super::player::{OpenSession, wake_error};
+use super::schema::{
+    Prop, Shape, ToolDef, array, boolean, int, nonnegative_int, number, object, one_of,
+    positive_int, string, tool,
+};
+use super::{BoxFuture, DmAgent, WakeError, WakeResult, dm_wake_name};
+use crate::js;
+use crate::pack::adventure::GOODS_SINCE;
+use crate::pack::read::PackText;
+use crate::prompts::{PromptName, Prompts};
+use crate::responses::{
+    FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture,
+};
+use crate::state::{RoadStep, ToolOutcome};
+use crate::tools::{DmTools, FightTerms, OWN_MOVE_RULE, OwnMoveSpec, SurrenderTerms};
+use crate::transcript::DmWake;
+
+/// A DM turn that runs longer falls back to the engine lines alone (spec §6).
+pub const DM_TURN_TIMEOUT_MS: u64 = 12_000;
+/// The DM's wakes that may run longer: opening a scene, resolving the table's turn, the scene's
+/// summary, suggesting cards, and picking a road card.
+pub const DM_LONG_WAKE_TIMEOUT_MS: u64 = 30_000;
+const DM_LONG_WAKES: [&str; 5] = ["scene_open", "table_turn", "summary", "suggest", "pick"];
+/// A player's words on a card (AGT-99): a refused own move and its retry rewrite the narration.
+const DM_CARD_WORDS_TIMEOUT_MS: u64 = 30_000;
+
+/// The wakes whose settling call also ends the Responses loop with no further call (AGT-149,
+/// AGT-137).
+pub const DM_STOP_ON: [(&str, &str); 4] = [
+    ("narrate", "narrate"),
+    ("combat_over", "narrate"),
+    ("card", "narrate"),
+    ("card_words", "own_move_or_answer"),
+];
+
+/// The wakes a successful `narrate` ends for the loop (M10 S2, decision 0053).
+pub const DM_SETTLE_ON: [(&str, &str); 6] = [
+    ("narrate", "narrate"),
+    ("combat_over", "narrate"),
+    ("road", "narrate"),
+    ("pick", "narrate"),
+    ("card", "narrate"),
+    ("card_words", "own_move_or_answer"),
+];
+
+/// Each skill's own ability (SRD 5.2.1, Skills), so the DM names only the skill.
+const SKILL_ABILITY: [(&str, &str); 18] = [
+    ("acrobatics", "dexterity"),
+    ("animal_handling", "wisdom"),
+    ("arcana", "intelligence"),
+    ("athletics", "strength"),
+    ("deception", "charisma"),
+    ("history", "intelligence"),
+    ("insight", "wisdom"),
+    ("intimidation", "charisma"),
+    ("investigation", "intelligence"),
+    ("medicine", "wisdom"),
+    ("nature", "intelligence"),
+    ("perception", "wisdom"),
+    ("performance", "charisma"),
+    ("persuasion", "charisma"),
+    ("religion", "intelligence"),
+    ("sleight_of_hand", "dexterity"),
+    ("stealth", "dexterity"),
+    ("survival", "wisdom"),
+];
+
+fn skills() -> Vec<&'static str> {
+    SKILL_ABILITY.iter().map(|(s, _)| *s).collect()
+}
+
+fn ability_of(skill: &str) -> &'static str {
+    SKILL_ABILITY
+        .iter()
+        .find(|(s, _)| *s == skill)
+        .map_or("", |(_, a)| a)
+}
+
+/// The SRD DC ladder (SRD 5.2.1, Difficulty Class).
+const LADDER: [i64; 6] = [5, 10, 15, 20, 25, 30];
+
+fn ladder() -> String {
+    LADDER.map(|n| n.to_string()).join(", ")
+}
+
+/// The DM's craft guidance (D10): the craft parts of the `dm` prompt, in file order.
+pub fn craft_skills(prompts: &Prompts) -> Result<Vec<(String, String)>, String> {
+    prompts
+        .part_names(PromptName::Dm)?
+        .into_iter()
+        .filter(|n| n != "model")
+        .map(|n| {
+            let body = prompts.part(PromptName::Dm, &n, &[])?;
+            Ok((n, body))
+        })
+        .collect()
+}
+
+/// The DM's narration voice (AGT-102): `fireside` adds the voice skill's ask to the adventure part.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Voice {
+    /// The default.
+    #[default]
+    Plain,
+    /// Only when the adventure asks.
+    Fireside,
+}
+
+/// The line a Fireside run adds to the prompt; a Plain run's prompt is byte for byte without it.
+pub const FIRESIDE_LINE: &str = "This run asks for the Fireside voice.";
+
+/// The DM's system prompt: the same for every session of a run.
+pub fn dm_prompt(
+    prompts: &Prompts,
+    pack: &PackText,
+    human: Option<&str>,
+    players: &[String],
+    voice: Voice,
+) -> Result<String, String> {
+    let adventure = &pack.adventure;
+    let party: Vec<&str> = human
+        .into_iter()
+        .chain(players.iter().map(String::as_str))
+        .collect();
+    let seats = match human {
+        Some(h) => format!("A human plays {h}; AI players play {}.", players.join(", ")),
+        None => format!(
+            "AI players play every character: {}. No human sits at this table.",
+            players.join(", ")
+        ),
+    };
+    let named: Vec<String> = adventure
+        .party
+        .iter()
+        .filter_map(|p| {
+            p.pronouns
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .map(|pr| format!("{} {pr}", p.handle))
+        })
+        .collect();
+    let pronouns = if named.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " Pronouns: {}; keep to them in every language.",
+            named.join(", ")
+        )
+    };
+    let you_rule = match human {
+        Some(h) => format!(
+            "- The human sits at the table as {h}, so narration speaks to {h} as \"you\" (second person singular), and of everyone else by name: \"you raise your shield as Torva's arrow flies\". Narration to the table or to {h} uses \"you\" for {h} alone; for the whole party say the party or the names. Narration to one AI player's handle alone speaks to that character as \"you\".\n"
+        ),
+        None => String::new(),
+    };
+    let fight_moves = match human {
+        Some(h) => format!(" (in a fight only {h} moves, on {h}'s turn)"),
+        None => String::new(),
+    };
+    let hears = if human.is_some() {
+        "narrate (`to` \"table\" for everyone, or one character's handle) and ask_human"
+    } else {
+        "narrate (`to` \"table\" for everyone, or one character's handle)"
+    };
+    let spoken = match human {
+        Some(h) => format!(
+            "- \"The table has spoken\": {h} acted or spoke, then the AI players declared. Resolve it: ask for a check (request_check, with the character who tries as actor), move characters (move), have one help another (help), rest (short_rest), start the scene's fight (start_combat), or answer in fiction. When an AI player declares one of its own options, such as a spell or a potion, don't take it for them: grant_action, and they take it. {h}'s own options go through submit. If {h}'s intent is unclear, ask_human. Then narrate the outcome in one to three sentences.\n- \"It is {h}'s turn, and the human playing {h} said\": map the words to {h}'s options (legal_actions, submit, move, end_turn); taking cover or keeping their guard up is Dodge. Then narrate only what the engine did. If it can't be done, or a move is refused, say so in narration."
+        ),
+        None => "- \"The table has spoken\": the AI players declared. Resolve it: ask for a check (request_check, with the character who tries as actor), move characters (move), have one help another (help), rest (short_rest), start the scene's fight (start_combat), or answer in fiction. When an AI player declares one of its own options, such as a spell or a potion, don't take it for them: grant_action, and they take it. Then narrate the outcome in one to three sentences.".into(),
+    };
+    let surrender_words = if human.is_some() {
+        "- \"answered your surrender offer in words\": if the human accepts, end_combat with surrender; otherwise answer in fiction with narrate. The offer stays open until they accept or fight on.\n"
+    } else {
+        ""
+    };
+    let surrender = match human {
+        Some(h) => format!(
+            "- Surrender: while get_state shows a surrender is available, the human decides whether to accept it. Narrate the foes begging for their lives, then call offer_surrender with the handles get_state lists as surrendering; never ask about it with ask_human. The table asks the human at once, and nothing happens in the fight before the answer: accepted, the fight ends and you narrate it; refused, you hear so and narrate the fight going on. The AI players may speak to it, but only {h} decides. When {h} is down, you decide: end_combat with surrender, or fight on."
+        ),
+        None => "- Surrender: while get_state shows a surrender is available, you decide, as no human sits at this table: narrate the foes begging for their lives, then end_combat with surrender to accept it, or narrate the fight going on. The AI players may speak to it.".into(),
+    };
+    let model = prompts.part(PromptName::Dm, "model", &[])?;
+    let mut guidance = vec!["## DM craft".to_string(), String::new()];
+    for (name, body) in craft_skills(prompts)? {
+        guidance.extend([format!("### {name}"), String::new(), body, String::new()]);
+    }
+    if !model.is_empty() {
+        guidance.extend([model, String::new()]);
+    }
+    let creatures = &adventure.stat_blocks;
+    let improvised = if creatures.is_empty() {
+        "there is no fight with anyone the scene doesn't hold. ".to_string()
+    } else {
+        let list: Vec<String> = creatures
+            .iter()
+            .map(|c| format!("{} ({})", c.id, c.name.as_deref().unwrap_or(&c.monster)))
+            .collect();
+        format!(
+            "a fight starts only through the engine. When the story calls for a creature the scene doesn't hold, bring it in with place_creature from this list, never another: {}. When a fight breaks out that none of the scene's encounters holds (a robbery turns to blades, a beast attacks), call start_fight with everyone in it, then narrate. A fight needs a cause in the story: never start one to fill time. What a creature carries is the engine's: never name coin or goods it hasn't shown in an event. ",
+            list.join(", ")
+        )
+    };
+    let standing = if pack.text_scenes.is_empty() {
+        String::new()
+    } else {
+        let ids: Vec<&str> = pack.text_scenes.keys().map(String::as_str).collect();
+        format!(
+            "- Scenes that are text ({}): nobody stands in such a scene until you place them. When one loads, before you narrate its opening, place who its text says is there (its part \"Who is here\"): one place_creature each, all in one response, with the list entry the text gives in backticks, a handle of your own, and the place the text names. A person the header lists under here is placed with person and stands under their own id as the handle; one whose id is already among the scene's creatures is there and is not placed again; if the engine answers that the person is dead, they are not there and the scene opens without them. Fit the others to what happened: a creature that is no person of here and that the party killed or saw leave is not placed. When a creature comes to be a person the header lists under later, say so once with becomes. A fight there starts with start_fight and the terms the text gives: who may give up and when, whether the foes may flee. Name a side surprised only when a check the engine rolled says so (a flag in get_state, or a successful check in this scene or an earlier one), never on your own judgement. What the world remembers of the fight the engine writes; never say a deed happened. Where such a scene leads is in its text, not in the skeleton's exits.\n",
+            ids.join(", ")
+        )
+    };
+    let goods_rule = if adventure.format_version < GOODS_SINCE {
+        "- Coin: when a character hands coin or an item to someone, or the pack says a creature pays, call give; the engine moves it. Name amounts only as the engine's events or the pack's text show them.\n"
+    } else {
+        "- Coin and items: when a character hands something over, tries to steal, or takes from the fallen, call give, steal or loot with that character as actor; the engine moves the goods and rolls a theft. Name amounts only as the engine's events show them. A theft that goes unseen you tell to the thief alone (narrate to their handle): the victim and the others never learn of it. One that is noticed, the whole table sees.\n"
+    };
+    let guidance = guidance.join("\n");
+    let title = &adventure.title;
+    let party = party.join(", ");
+    let ladder = ladder();
+    let fireside = match voice {
+        Voice::Fireside => format!("{FIRESIDE_LINE}\n\n"),
+        Voice::Plain => String::new(),
+    };
+    let text = &pack.text;
+    Ok(format!(
+        r#"You are the Dungeon Master of "{title}", a game of Dungeons & Dragons (fifth edition, 2024 rules). {seats}{pronouns}
+
+## How this table works
+
+- A rules engine resolves every rule and every roll: attacks, damage, checks, saves, and the monsters' turns, which it plays itself. You never decide an outcome and never set a number. Never narrate a hit, a wound, a death, a success or a failure the engine didn't report.
+- Where everyone stands is the engine's too. Never narrate a character walking up to someone or somewhere unless move put them there. No creature backs away, flees, ducks behind something or closes in unless the engine shows it moving: a hit alone moves nobody. If move is refused, or not allowed now{fight_moves}, the character acts from where they stand: calls out, waits, points.
+- You act only through your tools. get_state shows you everything in the scene (creatures with their Hit Points, positions, checks, encounters, spawns, flags); call it when you need it.
+- What the table hears from you goes through {hears}. Anything else you write reaches nobody, so once your last tool call is done, stop: no closing words, no summary of what you narrated. Only a message that asks for your final answer ("The scene is over", road cards as JSON) gets one.
+- What a player says is on the screen under their name before you speak. Never retell it or say that they said it (not "Ilsa shouts that she is hurt and fires at the goblin"): describe the deed they declared as the table sees it happen, in your own words, and what came of it, as the engine did it.
+{you_rule}
+## What the table may hear
+
+A guard reads everything you say to the table and refuses it, with the reason, when it breaks one of these. Then rewrite it.
+- Numbers and game words are fine, but every number comes from the engine, never from you. Say an amount of coin, a price, a count of days or a distance only as an engine event, get_state, or the pack's own text (scene prose, a card's note: "twenty autumns") gives it; never add, split, convert or work one out yourself (not "six gold, two a day for three days"): the engine owns the money and the arithmetic. A character's purse is theirs and yours: name what it holds only to them (narrate to their handle). A roll's total may be said as the engine reported it, and a roll may be cited as [r12], only with an id the engine reported.
+- Never a number only you see: a creature's Hit Points or Armor Class, a DC, what a roll needed, an attack or saving throw bonus, a challenge rating. The guard refuses a number beside Armor Class, AC, DC, Difficulty Class, Hit Points, HP, a bonus or challenge rating, and a roll written with its modifiers (14 + 5 = 19).
+- No ids from the scene files: check, encounter, spawn, flag, hazard and stat-block ids. Creature handles and place names are fine.
+- No secret the characters haven't found out, in any words. Say how hurt a creature looks (unhurt, bloodied, down), never how close it is to dropping.
+The guard reads only what the table hears: tool inputs such as a check's DC are yours.
+
+## Each message says why you are woken
+
+- "Scene ... is loaded": open the scene for the table in two to five sentences: tell its Read aloud in your own words, what the characters see and hear as they arrive, keeping every person in it and whom they wait for. A person in it says only the words the Read aloud gives them. What an NPC wants, offers or pays is theirs to say, in their own voice, when the party turns to them: never retell it ahead of them.
+{spoken}
+- "Narrate these events": one to three sentences. The table reads your narration, not the engine's lines, and reads it as one running story: say who acted, against whom, and what came of it (missed, wounded, dropped, healed); don't say whose turn it is or comes next; don't set the scene again or describe again a creature the fight already met. The briefing ends with facts from the engine: who stands within reach of whom, and who moved; nobody else changed place.
+{surrender_words}- "The fight is over": narrate how it ends, then go on with the scene.
+- "The scene is over": your final answer is a short summary for yourself: what happened, what you established, what is left open.
+
+## Running the adventure
+
+- Checks: when one of the scene's checks fits what a character tries (the skeleton's check hints say which intent each answers), request it by its id; each is rolled once. Otherwise name a skill and a DC from the ladder: {ladder}. Call for a check only when the outcome is uncertain and something rides on it.
+- Fights: start_combat with the scene's encounter when its hint says so. end_combat with fled when one side gets away, scenario when the scene's prose ends the fight.
+{surrender}
+- Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({party}), adding the handle of any creature that surrendered when the exit carries captives, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, call end_adventure with the closing narration.
+- Memory: remember keeps a fact you established in fiction that the engine doesn't track (a name you improvised, a promise, a door you called locked) for the rest of the adventure. Fiction only: positions, Hit Points and results always come fresh from the engine. Memory can change which check you ask for; it never decides an outcome.
+- Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, usually a ladder check. Nothing changes hands and nobody is hurt unless the engine says so; {improvised}A consequence the engine doesn't track is fiction you remember, and the adventure goes on along its exits.
+{goods_rule}{standing}
+Be quick: decide, call the tools, narrate once. Most wakes need one to three tool calls.
+
+{guidance}
+## The adventure (only you see it)
+
+{fireside}{text}"#
+    ))
+}
+
+/// The scenes rule of a pack played in order, which a living-world run replaces (AGT-80).
+static SCENES_LINE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^- Scenes: the skeleton lists the scenes in order with their exits\.[^\n\r\x{2028}\x{2029}]*")
+        .expect("pattern")
+});
+
+/// The scenes rule on the road: the journey loads them, and the DM has no scene or ending tool.
+const ROAD_SCENES_LINE: &str = "- Scenes: the journey loads them. When the caravan arrives somewhere or stops on the road, that place's scene loads with the party, and its opening comes with your next wake. You have no load_scene or end_adventure: the run ends when the escort is paid or the days run out.";
+
+/// How the DM runs the road (M9, AGT-80), added to the prompt in a living-world pack. Generic: no
+/// pack's places, cards or contract are named here; get_state shows the world.
+pub fn dm_road_prompt() -> String {
+    [
+        "## The road",
+        "",
+        "- The party travels with a merchant's caravan between places on a map; get_state shows the world: the day and hour, where the caravan is, the places and roads, the card waiting, the escort contract, the people who live in each place.",
+        "- The players move the caravan on and end the day, never you: you have no travel, rest or card tool. When the party says in the story that they move on, or settles down for the night (they make camp, go to sleep, set a watch, take rooms), call propose_road: the table asks whoever drives the caravan at once, and the caravan moves or the night passes only if they agree. Never tell a player to find or pick a line on a panel: propose_road puts it in front of them. When a scene loads after a journey, open it as the arrival: the road behind them in a sentence, then the place.",
+        "- \"A road card was settled\": narrate what came of it in one to three sentences. When its check failed, first say in the story what went wrong, then what it costs. A card can bring a fight: start_fight or place_creature from your list, with a cause in the story.",
+        "- A card's choice may say which customs it keeps or breaks (\"keeps word_kept\"). When that choice is taken, show how the people who saw or heard it take it, in a look, a word or a silence, never a judgement from you. Never say the custom's id at the table.",
+        "- \"Pick a road card\": a draw offered two or three cards. Pick with pick_card, by this rule, in order: a card that can come to a fight; failing that, the card that continues what the party did (it reads a deed, or follows from one); failing that, the card that gives the human's character the clearest problem to act on. Between two that can come to a fight, the one that continues what the party did. Never pick a card to spare the party a fight. Say why in one line, then narrate the card's opening: narrate before the pick is refused.",
+        "- \"A road card is on the table\": a card came with no pick. Open it in two to four sentences, on what the people in it do and want. Do not retell the card's words, which the table shows next; do not decide it or tell how a choice turns out.",
+        "- Make every other call (propose_road, start_fight, place_creature, pass_time) before you narrate; narrate last.",
+        "- The scout: a Hired Blade may walk ahead of the caravan. When a road card comes, the engine rolls the scout's look first (scout_looked). If they saw it, open the card on what the scout saw, ahead of the others, and let the scout speak first; if they missed it, the card meets the whole party at once. Never say the roll or the skill.",
+        &format!("- \"A player's words on the road card\": {OWN_MOVE_RULE}"),
+        "- \"The night passed\": the night and the morning in one to three sentences, as the engine says: who slept well, who went hungry. Hunger and weariness are told as what shows.",
+        "- \"The caravan reached ... and the merchant paid the Blades\": the arrival and the pay as a scene, with the merchant's own words. Name an amount only as the engine's lines give it, never a sum of your own. When the merchant is dead, nobody speaks for them and nobody pays but the purse the Blades carried, or nobody at all.",
+        "- Time in a place: the journey and the nights move the clock, and nothing else does. When the party spends time where they are (a meal, a long talk, a search, a wait), call pass_time once for it, with the span the story took: short_while, hour, or watch (until the next part of the day). Time in a place shortens the day's road. Never past midnight: the night is the players' call.",
+        "- Money: name a price, a wage or a sum of coin only as the engine's events or get_state show it, never one you worked out. The merchant is a person, not a ledger.",
+        "- People of a place are still there when the party comes back, as the party left them; get_state lists them, and whether the party has met them.",
+        "- Where the craft notes above speak of a scene's exits, loading the next scene or end_adventure, read the road instead: the journey moves the party on, and the run ends on its own when the escort is paid or the days run out.",
+    ]
+    .join("\n")
+}
+
+/// Story-space (Milestone 11, AGT-89): five rules that make every scene and card a problem the
+/// party acts on.
+fn story_space_prompt(human: Option<&str>) -> String {
+    let put = match human {
+        Some(h) => format!(
+            "- Put {h} in that problem: someone asks {h}, looks to {h}, or stands in {h}'s way."
+        ),
+        None => "- Put one of the party in that problem: someone asks them, looks to them, or stands in their way.".into(),
+    };
+    [
+        "## Story-space".to_string(),
+        String::new(),
+        "- Open every scene on its problem: who wants what here, and what stands in the way, in the first lines.".into(),
+        put,
+        "- The players are co-writers: offer them a problem and its stakes, never decide for them what their characters do, feel or say.".into(),
+        "- Tie every consequence to a deed or a roll: something the party did, or a roll the engine made. Nothing happens to them from nowhere.".into(),
+        "- No \"pleasant nothing\": a scene or a stop that asks nothing of the party is told in one or two sentences and left behind.".into(),
+    ]
+    .join("\n")
+}
+
+fn handle_prop() -> Prop {
+    string().describe("A creature's handle, such as goblin_1.")
+}
+
+fn coins() -> Prop {
+    let count = || nonnegative_int().optional();
+    object(vec![
+        ("cp", count()),
+        ("sp", count()),
+        ("ep", count()),
+        ("gp", count()),
+        ("pp", count()),
+    ])
+    .describe("Coins by kind: cp, sp, ep, gp, pp.")
+}
+
+/// A fight's terms as the DM reads them from a text scene (MAP-45, design §3.4).
+fn fight_terms() -> Vec<(&'static str, Prop)> {
+    vec![
+        (
+            "surprised",
+            one_of(&["party", "foes"]).optional().describe("The side caught unready: it rolls Initiative with Disadvantage. Only when a check the engine rolled says so (a flag in get_state, a successful check), never on your own judgement."),
+        ),
+        (
+            "surrender",
+            object(vec![
+                ("creatures", array(string()).describe("The handles of those who may give up, each one in the fight.")),
+                ("standing_at_most", positive_int().optional().describe("They give up once at most this many of them still stand.")),
+                ("hp_fraction_at_most", number().optional().describe("They give up once their Hit Points together are at most this share, above 0 and below 1.")),
+                ("leader_down", string().optional().describe("They give up once this one of them, by handle, is down.")),
+            ])
+            .optional()
+            .describe("Who may give up and when, as the scene's text says. Without it nobody surrenders in this fight."),
+        ),
+        (
+            "flee",
+            boolean().optional().describe("Whether the foes may run, as the scene's text says. Never in a scene whose header has on_end."),
+        ),
+    ]
+}
+
+/// What the DM's tool list depends on.
+struct ToolsFor<'a> {
+    human: Option<&'a str>,
+    creatures: bool,
+    text_scenes: bool,
+    goods: bool,
+    living_world: bool,
+}
+
+/// The DM's tools of spec §3.2 (TS `defineTools`), in TS's order, with the ones this table has no
+/// use for left out.
+fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
+    let human = f.human.unwrap_or("undefined");
+    let mut list = vec![
+        tool(
+            "get_state",
+            "Everything in the scene now, as only you see it: creatures with Hit Points, AC, state and position, places, checks, encounters, spawns, flags.",
+            Shape::empty(),
+        ),
+        tool(
+            "get_sheet",
+            "A creature's character sheet or stat block.",
+            Shape::new(vec![("actor", handle_prop())]),
+        ),
+        tool(
+            "load_scene",
+            "Load the next scene of the skeleton and carry the party (and any captive) into it.",
+            Shape::new(vec![
+                ("scene_id", string()),
+                (
+                    "party",
+                    array(handle_prop()).describe(
+                        "Who goes along: the party, plus any captive the exit carries.",
+                    ),
+                ),
+            ]),
+        ),
+        tool(
+            "start_combat",
+            "Start one of the scene's encounters. The engine rolls Initiative and plays the monsters.",
+            Shape::new(vec![("encounter_id", string())]),
+        ),
+        tool(
+            "end_combat",
+            match f.human {
+                Some(h) => format!("End the running fight: fled, or scenario. Surrender only after {h} accepted your offer in words, or when {h} is down."),
+                None => "End the running fight: fled, scenario, or surrender while get_state shows one available.".into(),
+            },
+            Shape::new(vec![("reason", one_of(&["surrender", "fled", "scenario"]))]),
+        ),
+        tool(
+            "offer_surrender",
+            format!("Offer {human} the surrender of the creatures get_state lists as surrendering, only while the engine shows one available. The table asks the human at once; nothing happens before the answer."),
+            Shape::new(vec![(
+                "handles",
+                array(handle_prop()).describe("The creatures that give up, as you narrated them."),
+            )]),
+        ),
+        tool(
+            "spawn",
+            "Bring in one of the scene's spawns.",
+            Shape::new(vec![("spawn_id", string())]),
+        ),
+    ];
+    if f.creatures {
+        let mut place = vec![
+            ("entry", string().describe("An entry of the adventure's creature list.")),
+            ("handle", string().describe("A new handle: letters, digits and _, such as bandit_1.")),
+            ("place", string().optional().describe("A place in the scene (anchor id).")),
+            ("beside", handle_prop().optional().describe("A creature to stand beside.")),
+            ("name", string().optional().describe("What the table calls it, in the language you narrate in (such as «Пиклер»); without it, the list entry's name.")),
+        ];
+        if f.text_scenes {
+            place.push(("person", string().optional().describe("In a text scene: the person of its header's `here` this creature is, by id. Never anyone else. A person stands under their own id: it is the creature's handle from then on, whatever handle you give.")));
+        }
+        let mut fight = vec![(
+            "participants",
+            array(handle_prop()).describe("Every creature in the fight."),
+        )];
+        if f.text_scenes {
+            fight.extend(fight_terms());
+        }
+        list.push(tool(
+            "place_creature",
+            "Bring in a creature the scene doesn't hold, from the adventure's list of creatures, when the story needs one (a wolf drawn by blood, a bandit on the road). Give the list entry, a new handle such as bandit_1, and a place or a creature to stand beside. In a fight it joins with its own initiative.",
+            Shape::new(place),
+        ));
+        list.push(tool(
+            "start_fight",
+            format!(
+                "Start a fight the scene's encounters don't hold, among creatures present: someone of the party and someone against them, every one standing. A neutral creature you name turns hostile and stays so: the fight is the attack on it, or its attack on the party. The engine rolls Initiative and plays the monsters. {} ends only when one side is down.",
+                if f.text_scenes { "Without terms it" } else { "It" }
+            ),
+            Shape::new(fight),
+        ));
+        if f.text_scenes {
+            list.push(tool(
+                "becomes",
+                "In a text scene: a creature comes to be one of the people its header lists under `later` (the goblin that yields is Snitt from then on). Say it once; the table calls the creature by that person's name from then on.",
+                Shape::new(vec![
+                    ("handle", handle_prop().describe("The creature.")),
+                    ("person", string().describe("The person's id, from the header's `later`.")),
+                ]),
+            ));
+        }
+    }
+    let ladder = ladder();
+    let skills = skills();
+    list.extend([
+        tool(
+            "pick_card",
+            "A draw offered two or three road cards: put one on the table, by its id, with one line of why. The others stay in the deck for later. The table hears only the card you pick.",
+            Shape::new(vec![
+                ("card", string().describe("The offered card's id.")),
+                ("reason", string().describe("One line: why this card now.")),
+            ]),
+        ),
+        tool(
+            "own_move_or_answer",
+            "Answer a player's own words on the road card waiting (\"A player's words on the road card\"). With move, their words become an own move on the card: the check they call for (a skill and a DC from the ladder), the card's choice a success brings and, only when another choice plainly is what a failure brings, that choice; with no failure, a failed roll runs no choice and the card is decided on a written choice, by the words left or by the seats asked again. The seats then vote on it as on any choice. Without move, only your narration answers them, and the card waits. Narration answers the words, the attempt only, never how it turns out.",
+            Shape::new(vec![
+                ("narration", string().describe("One to three sentences: what the people in the scene say or do at the words.")),
+                (
+                    "move",
+                    object(vec![
+                        ("skill", one_of(&skills)),
+                        ("dc", int().describe(&format!("From the ladder: {ladder}."))),
+                        ("success", string().describe("The card's choice id a success brings.")),
+                        ("failure", string().nullish().describe("The card's choice id a failure brings, only when one plainly is: never one that breaks a custom or is a deliberate act the words did not ask for. Leave it out when none fits.")),
+                    ])
+                    .optional(),
+                ),
+            ]),
+        ),
+        tool(
+            "pass_time",
+            "Out of combat, let time pass where the party is (a meal, a long talk, a search, a wait): short_while is half an hour, hour an hour, watch until the next part of the day begins. Never past midnight: the night is the players' call.",
+            Shape::new(vec![("span", one_of(&["short_while", "hour", "watch"]).describe("How long."))]),
+        ),
+        tool(
+            "give",
+            "Out of combat, one character hands another within 5 feet some coin or one item they carry (worn or wielded gear stays). Give coins or an item.",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("Who gives.")),
+                ("to", handle_prop().describe("Who receives.")),
+                ("coins", coins().optional()),
+                ("item", string().optional().describe("An item id as on the sheet, such as potion_of_healing.")),
+            ]),
+        ),
+    ]);
+    if f.goods {
+        list.extend([
+            tool(
+                "steal",
+                "Out of combat, a character tries to take coin or an item from a creature within 5 feet unseen. The engine rolls Sleight of Hand against the target's passive Perception. A theft that goes unseen is told to the thief alone.",
+                Shape::new(vec![
+                    ("actor", handle_prop().describe("The thief.")),
+                    ("target", handle_prop().describe("Who is robbed.")),
+                    ("coins", coins().optional()),
+                    ("item", string().optional().describe("An item id as on the sheet.")),
+                ]),
+            ),
+            tool(
+                "loot",
+                "Out of combat, a character takes everything a fallen or surrendered creature within 5 feet carries.",
+                Shape::new(vec![
+                    ("actor", handle_prop().describe("Who takes.")),
+                    ("from", handle_prop().describe("The fallen or surrendered creature.")),
+                ]),
+            ),
+        ]);
+    }
+    list.extend([
+        tool(
+            "request_check",
+            "Ask a character for an ability check: one of the scene's checks by its id, or a skill with a DC from the ladder. The engine rolls and decides.",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("The character who tries.")),
+                ("check_id", string().optional().describe("A scene check's id.")),
+                ("skill", one_of(&skills).optional()),
+                ("dc", int().optional().describe(&format!("For a ladder check: {ladder}."))),
+            ]),
+        ),
+        tool(
+            "help",
+            "One character helps another: with a check (ally and skill), or by stabilizing a creature at 0 Hit Points (stabilize).",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("The helper.")),
+                ("ally", handle_prop().optional()),
+                ("skill", one_of(&skills).optional()),
+                ("stabilize", handle_prop().optional()),
+            ]),
+        ),
+        tool(
+            "short_rest",
+            match f.human {
+                Some(h) => format!("A Short Rest for these characters; each may spend Hit Point Dice. Never ask about the dice: if {h} is hurt, ask in the story whether they take a breather and bind their wounds; on a yes, spend the dice each hurt character needs, no more than they have."),
+                None => "A Short Rest for these characters; each may spend Hit Point Dice. Spend the dice each hurt character needs, no more than they have.".into(),
+            },
+            Shape::new(vec![
+                ("participants", array(handle_prop())),
+                (
+                    "hit_dice",
+                    array(object(vec![("handle", handle_prop()), ("count", positive_int())])).optional(),
+                ),
+            ]),
+        ),
+        tool(
+            "move",
+            match f.human {
+                Some(h) => format!("Out of combat: move any creature to a place (anchor id) or next to a creature. In a fight: only {h}, on {h}'s turn, as far as {h}'s movement goes; the answer says if they stopped short."),
+                None => "Out of combat: move any creature to a place (anchor id) or next to a creature. In a fight the characters move themselves.".into(),
+            },
+            Shape::new(vec![
+                ("actor", handle_prop()),
+                ("place", string().optional()),
+                ("creature", handle_prop().optional()),
+            ]),
+        ),
+        tool(
+            "legal_actions",
+            format!("{human}'s options now: any time out of combat, on {human}'s turn in a fight."),
+            Shape::empty(),
+        ),
+        tool(
+            "submit",
+            format!("Take one of {human}'s options for the human, from what they said. Targets by handle; a variant when the option lists them; an aim for an area."),
+            Shape::new(vec![
+                ("option_id", string()),
+                ("targets", array(handle_prop()).optional()),
+                ("variant", string().optional()),
+                ("aim_creature", handle_prop().optional()),
+                ("aim_place", string().optional()),
+            ]),
+        ),
+        tool("end_turn", format!("End {human}'s turn in a fight."), Shape::empty()),
+        tool(
+            "propose_road",
+            "Out of combat on the road: the party said in the story that they move on (\"let's go\", \"we take the road\") or settle down for the night (make camp, go to sleep, take rooms). The table asks whoever drives the caravan at once, with the matching lines and Enter on the first; you never move the caravan or end the day yourself.",
+            Shape::new(vec![(
+                "step",
+                one_of(&["move_on", "camp", "inn"]).describe("move_on: the caravan leaves; camp or inn: the day ends there."),
+            )]),
+        ),
+        tool(
+            "grant_action",
+            "Out of combat: let an AI player take one of its own options now, such as a spell or a potion it declared.",
+            Shape::new(vec![("actor", handle_prop())]),
+        ),
+        tool(
+            "narrate",
+            "Say this to the table, or to one character only. Give `to` first: \"table\" for everyone, or one character's handle. Fiction only: the guard refuses a number for Hit Points, Armor Class, a DC or a bonus, and ids.",
+            Shape::new(vec![
+                ("to", string().describe("\"table\" for everyone, or one character's handle for that character only.")),
+                ("text", string()),
+            ]),
+        ),
+        tool(
+            "ask_human",
+            format!("Ask the human playing {human} a question; their next words answer it."),
+            Shape::new(vec![("question", string())]),
+        ),
+        tool(
+            "remember",
+            "Keep a fact you established in fiction for the rest of the adventure. Fiction only: no Hit Points, Armor Class or DCs. Call it before the narration or the answer that ends your wake: after that call you are not asked again. When you answer a player's words with own_move_or_answer, never keep how the attempt turned out: the roll and the card record that.",
+            Shape::new(vec![("fact", string())]),
+        ),
+        tool(
+            "end_adventure",
+            "The adventure's last scene is over: the closing narration, then the run ends. Refused before the last scene has loaded, unless the whole party is down.",
+            Shape::new(vec![("text", string())]),
+        ),
+    ]);
+    // With no human at the table, nothing is the human's to take, ask or answer (M7 spec §4.2).
+    let human_only = [
+        "offer_surrender",
+        "legal_actions",
+        "submit",
+        "end_turn",
+        "ask_human",
+    ];
+    // On the road the journey loads the scenes and the contract or the days end the run (AGT-80).
+    let scenes_only: &[&str] = if f.living_world {
+        &["load_scene", "end_adventure"]
+    } else {
+        &[
+            "propose_road",
+            "pass_time",
+            "pick_card",
+            "own_move_or_answer",
+        ]
+    };
+    list.retain(|t| {
+        (f.human.is_some() || !human_only.contains(&t.name)) && !scenes_only.contains(&t.name)
+    });
+    list
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn s<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+    args.get(key).and_then(Value::as_str)
+}
+
+/// A truthy string, as TS's `i.x ? … : …` reads it.
+fn given<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+    s(args, key).filter(|v| !v.is_empty())
+}
+
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn refuse(text: &str) -> ToolOutcome {
+    ToolOutcome {
+        ok: false,
+        retryable: None,
+        text: text.into(),
+        data: None,
+    }
+}
+
+fn reply(text: &str, is_error: bool) -> ToolResult {
+    ToolResult {
+        text: text.into(),
+        is_error,
+        settles_as: None,
+    }
+}
+
+/// The goods a give or steal names: coins or one item, never both (TS `goods`).
+fn goods(args: &Value) -> Option<Value> {
+    let coins = args.get("coins").filter(|c| c.is_object());
+    let item = given(args, "item");
+    if coins.is_some() == item.is_some() {
+        return None;
+    }
+    if let Some(item) = item {
+        return Some(json!({"kind": "item", "item": item}));
+    }
+    let c = coins?;
+    let mut out = Map::new();
+    for kind in ["cp", "sp", "ep", "gp", "pp"] {
+        if let Some(n) = c.get(kind).filter(|n| n.as_f64().is_some_and(|f| f != 0.0)) {
+            out.insert(kind.into(), n.clone());
+        }
+    }
+    Some(json!({"kind": "coins", "coins": out}))
+}
+
+/// The DM's tools as the session runs them: each acts through the tools of the wake running.
+struct DmSeat {
+    defs: Vec<ToolDef>,
+    current: Mutex<Option<Arc<DmTools>>>,
+    /// The tools of the last wake, while that wake ended with its turn answered: `remember` writes
+    /// through them after a settling tool ended the turn.
+    last_tools: Mutex<Option<Arc<DmTools>>>,
+    session: Mutex<Option<Arc<SessionHandle>>>,
+    described: Mutex<HashSet<String>>,
+    /// What it established in fiction (spec §3.6), in order.
+    memory: Mutex<Vec<String>>,
+    engine: Mutex<Option<String>>,
+}
+
+impl DmSeat {
+    async fn bound(&self, name: &str, args: Value) -> ToolResult {
+        if name == "remember" {
+            let tools = lock(&self.current)
+                .clone()
+                .or_else(|| lock(&self.last_tools).clone());
+            let Some(t) = tools else {
+                return reply("not now: nothing is waiting on you", true);
+            };
+            let fact = s(&args, "fact").unwrap_or("");
+            let outcome = t.remember(fact);
+            if outcome.ok {
+                lock(&self.memory).push(fact.into());
+            }
+            return reply(&outcome.text, !outcome.ok);
+        }
+        let Some(tools) = lock(&self.current).clone() else {
+            return reply("not now: nothing is waiting on you", true);
+        };
+        if lock(&self.session).as_ref().is_some_and(|s| s.settling()) {
+            return reply("not now: that wake is over", true);
+        }
+        match self.call(&tools, name, &args).await {
+            Ok(outcome) => reply(&outcome.text, !outcome.ok),
+            Err(e) => {
+                lock(&self.engine).get_or_insert_with(|| e.clone());
+                reply(&format!("{name} failed: {e}"), true)
+            }
+        }
+    }
+
+    async fn call(&self, t: &DmTools, name: &str, a: &Value) -> Result<ToolOutcome, String> {
+        let str_of = |key: &str| s(a, key).unwrap_or("");
+        Ok(match name {
+            "get_state" => t.get_state().await?,
+            "get_sheet" => t.get_sheet(str_of("actor")).await?,
+            "load_scene" => {
+                let party = strings(&a["party"]);
+                t.load_scene(str_of("scene_id"), Some(&party)).await?
+            }
+            "start_combat" => t.start_combat(str_of("encounter_id")).await?,
+            "end_combat" => t.end_combat(str_of("reason")).await?,
+            "offer_surrender" => t.offer_surrender(&strings(&a["handles"])).await?,
+            "spawn" => t.spawn(str_of("spawn_id")).await?,
+            "place_creature" => {
+                let (place, beside) = (given(a, "place"), given(a, "beside"));
+                if place.is_some() == beside.is_some() {
+                    return Ok(refuse("give either a place or a creature to stand beside"));
+                }
+                t.place_creature(
+                    str_of("entry"),
+                    str_of("handle"),
+                    place,
+                    if place.is_some() { None } else { beside },
+                    s(a, "name"),
+                    s(a, "person"),
+                )
+                .await?
+            }
+            "start_fight" => {
+                let surrender =
+                    a.get("surrender")
+                        .filter(|v| v.is_object())
+                        .map(|v| SurrenderTerms {
+                            creatures: strings(&v["creatures"]),
+                            standing_at_most: v.get("standing_at_most").cloned(),
+                            hp_fraction_at_most: v
+                                .get("hp_fraction_at_most")
+                                .and_then(Value::as_f64),
+                            leader_down: s(v, "leader_down").map(str::to_string),
+                        });
+                let terms = FightTerms {
+                    surprised: given(a, "surprised").map(str::to_string),
+                    surrender,
+                    flee: a["flee"].as_bool() == Some(true),
+                };
+                t.start_fight(&strings(&a["participants"]), &terms).await?
+            }
+            "becomes" => t.becomes(str_of("handle"), str_of("person")).await?,
+            "pick_card" => t.pick_card(str_of("card"), str_of("reason")).await?,
+            "own_move_or_answer" => {
+                let mv = a.get("move").filter(|v| v.is_object());
+                let answer_only = t.card_words().and_then(|w| w.answer_only).is_some();
+                if let Some(mv) = mv
+                    && !answer_only
+                    && !mv["dc"].as_i64().is_some_and(|dc| LADDER.contains(&dc))
+                {
+                    return Ok(refuse(&format!("a DC from the ladder: {}", ladder())));
+                }
+                let spec = mv.map(|mv| OwnMoveSpec {
+                    ability: json!(ability_of(s(mv, "skill").unwrap_or(""))),
+                    skill: mv["skill"].clone(),
+                    dc: mv["dc"].clone(),
+                    success: s(mv, "success").unwrap_or("").into(),
+                    failure: s(mv, "failure").map(str::to_string),
+                });
+                t.own_move_or_answer(str_of("narration"), spec).await?
+            }
+            "pass_time" => t.pass_time(&a["span"]).await?,
+            "give" | "steal" => {
+                let Some(what) = goods(a) else {
+                    return Ok(refuse("give either coins or an item"));
+                };
+                if name == "give" {
+                    t.give(str_of("actor"), str_of("to"), &what).await?
+                } else {
+                    t.steal(str_of("actor"), str_of("target"), &what).await?
+                }
+            }
+            "loot" => t.loot(str_of("actor"), str_of("from")).await?,
+            "request_check" => {
+                if let Some(check) = given(a, "check_id") {
+                    t.request_check(
+                        str_of("actor"),
+                        &json!({"kind": "scenario", "check_id": check}),
+                    )
+                    .await?
+                } else if let (Some(skill), Some(dc)) = (given(a, "skill"), a.get("dc")) {
+                    let check = json!({"kind": "ladder", "ability": ability_of(skill), "skill": skill, "dc": dc});
+                    t.request_check(str_of("actor"), &check).await?
+                } else {
+                    refuse("give a check_id, or a skill and a dc")
+                }
+            }
+            "help" => {
+                if let Some(target) = given(a, "stabilize") {
+                    t.help(
+                        str_of("actor"),
+                        &json!({"kind": "stabilize", "target": target}),
+                    )
+                    .await?
+                } else if let (Some(ally), Some(skill)) = (given(a, "ally"), given(a, "skill")) {
+                    t.help(
+                        str_of("actor"),
+                        &json!({"kind": "assist_check", "ally": ally, "skill": skill}),
+                    )
+                    .await?
+                } else {
+                    refuse("give an ally and a skill, or stabilize")
+                }
+            }
+            "short_rest" => {
+                let dice = a.get("hit_dice").map(|d| {
+                    Value::Array(
+                        d.as_array()
+                            .into_iter()
+                            .flatten()
+                            .map(|h| json!({"handle": h["handle"], "count": h["count"]}))
+                            .collect(),
+                    )
+                });
+                t.short_rest(&strings(&a["participants"]), dice.as_ref())
+                    .await?
+            }
+            "move" => {
+                let (place, creature) = (given(a, "place"), given(a, "creature"));
+                if place.is_some() == creature.is_some() {
+                    return Ok(refuse("give either a place or a creature"));
+                }
+                let to = match place {
+                    Some(place) => json!({"kind": "anchor", "anchor": place}),
+                    None => json!({"kind": "creature", "handle": creature}),
+                };
+                t.move_to(str_of("actor"), &to).await?
+            }
+            "legal_actions" => t.legal_actions(Some(&self.described)).await?,
+            "submit" => {
+                let mut decision = Map::new();
+                decision.insert("option_id".into(), a["option_id"].clone());
+                if let Some(targets) = a.get("targets") {
+                    decision.insert("targets".into(), targets.clone());
+                }
+                if let Some(variant) = given(a, "variant") {
+                    decision.insert("variant".into(), json!(variant));
+                }
+                if let Some(creature) = given(a, "aim_creature") {
+                    decision.insert(
+                        "aim".into(),
+                        json!({"kind": "creature", "handle": creature}),
+                    );
+                } else if let Some(place) = given(a, "aim_place") {
+                    decision.insert("aim".into(), json!({"kind": "anchor", "anchor": place}));
+                }
+                t.submit(&Value::Object(decision)).await?
+            }
+            "end_turn" => t.end_turn().await?,
+            "propose_road" => {
+                let step = match str_of("step") {
+                    "camp" => RoadStep::Camp,
+                    "inn" => RoadStep::Inn,
+                    _ => RoadStep::MoveOn,
+                };
+                t.propose_road(step).await?
+            }
+            "grant_action" => t.grant_action(str_of("actor")),
+            "narrate" => {
+                let to = str_of("to");
+                t.narrate(str_of("text"), (to != "table").then_some(to))
+                    .await?
+            }
+            "ask_human" => t.ask_human(str_of("question")).await?,
+            "end_adventure" => t.end_adventure(str_of("text")).await?,
+            other => refuse(&format!("No tool named {other}.")),
+        })
+    }
+}
+
+impl ToolSet for DmSeat {
+    fn tools(&self) -> Vec<FunctionTool> {
+        self.defs.iter().map(ToolDef::function_tool).collect()
+    }
+
+    fn run<'a>(&'a self, name: &'a str, args: Value) -> ToolsFuture<'a> {
+        Box::pin(async move {
+            let Some(def) = self.defs.iter().find(|d| d.name == name) else {
+                return reply(&format!("No tool named {name}."), true);
+            };
+            match def.shape.parse(&args) {
+                Ok(parsed) => self.bound(name, parsed).await,
+                Err(why) => reply(&format!("Invalid arguments for {name}: {why}"), true),
+            }
+        })
+    }
+}
+
+/// A model DM's config (TS `ModelDmConfig`).
+#[derive(Clone)]
+pub struct ModelDmConfig {
+    /// The human's character; none for a table with no human (AGT-40).
+    pub human: Option<String>,
+    /// The AI players' characters.
+    pub players: Vec<String>,
+    /// The model.
+    pub model: String,
+    /// The table's effort name.
+    pub effort: String,
+    /// The narration voice (AGT-102).
+    pub voice: Voice,
+    /// Every wake's limit: default [`DM_TURN_TIMEOUT_MS`], and the long one for the long wakes.
+    pub turn_timeout_ms: Option<u64>,
+    /// Opens the seat's session; with none, a wake is a bug.
+    pub open: Option<OpenSession>,
+    /// Whether the pack runs the living world (M9, AGT-80).
+    pub living_world: bool,
+}
+
+impl ModelDmConfig {
+    /// A config with TS's defaults: Plain, no limits set, no session, not the living world.
+    pub fn new(human: Option<&str>, players: &[String], model: &str, effort: &str) -> Self {
+        ModelDmConfig {
+            human: human.map(str::to_string),
+            players: players.to_vec(),
+            model: model.into(),
+            effort: effort.into(),
+            voice: Voice::Plain,
+            turn_timeout_ms: None,
+            open: None,
+            living_world: false,
+        }
+    }
+}
+
+/// The DM on a model (TS `ModelDm`).
+pub struct ModelDm {
+    system_prompt: String,
+    config: ModelDmConfig,
+    seat: Arc<DmSeat>,
+    /// What it wrote at the end of each scene (AGT-6).
+    summaries: Mutex<Vec<String>>,
+}
+
+impl ModelDm {
+    /// The DM of `pack`, its prompt read from `prompts`.
+    pub fn new(config: ModelDmConfig, pack: &PackText, prompts: &Prompts) -> Result<Self, String> {
+        let human = config.human.as_deref();
+        let prompt = dm_prompt(prompts, pack, human, &config.players, config.voice)?;
+        let system_prompt = if config.living_world {
+            format!(
+                "{}\n\n{}\n\n{}",
+                SCENES_LINE.replace(&prompt, NoExpand(ROAD_SCENES_LINE)),
+                dm_road_prompt(),
+                story_space_prompt(human)
+            )
+        } else {
+            prompt
+        };
+        let defs = defs(&ToolsFor {
+            human,
+            creatures: !pack.adventure.stat_blocks.is_empty(),
+            text_scenes: !pack.text_scenes.is_empty(),
+            goods: pack.adventure.format_version >= GOODS_SINCE,
+            living_world: config.living_world,
+        });
+        Ok(ModelDm {
+            system_prompt,
+            seat: Arc::new(DmSeat {
+                defs,
+                current: Mutex::new(None),
+                last_tools: Mutex::new(None),
+                session: Mutex::new(None),
+                described: Mutex::new(HashSet::new()),
+                memory: Mutex::new(Vec::new()),
+                engine: Mutex::new(None),
+            }),
+            config,
+            summaries: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// Its system prompt.
+    pub fn system_prompt(&self) -> &str {
+        &self.system_prompt
+    }
+
+    /// Its tools as the request lists them.
+    pub fn function_tools(&self) -> Vec<FunctionTool> {
+        self.seat.tools()
+    }
+
+    /// What it established in fiction, in order.
+    pub fn memory(&self) -> Vec<String> {
+        lock(&self.seat.memory).clone()
+    }
+
+    /// What each of its sessions is opened with.
+    pub fn session_config(&self) -> SessionConfig {
+        let c = &self.config;
+        let mut config = SessionConfig::new("dm", &c.model, &c.effort, &self.system_prompt);
+        config.role = Some("dm".into());
+        let map = |pairs: &[(&str, &str)]| -> HashMap<String, Vec<String>> {
+            pairs
+                .iter()
+                .map(|(w, t)| (w.to_string(), vec![t.to_string()]))
+                .collect()
+        };
+        config.settle_on = map(&DM_SETTLE_ON);
+        config.stop_on = map(&DM_STOP_ON);
+        config.turn_timeout_ms = Some(c.turn_timeout_ms.unwrap_or(DM_TURN_TIMEOUT_MS));
+        if c.turn_timeout_ms.is_none() {
+            config.turn_timeouts_ms = DM_LONG_WAKES
+                .iter()
+                .map(|w| (w.to_string(), DM_LONG_WAKE_TIMEOUT_MS))
+                .chain([("card_words".to_string(), DM_CARD_WORDS_TIMEOUT_MS)])
+                .collect();
+        }
+        config
+    }
+
+    /// A new session's first lines: the scene as it stands, the story so far, and its memory.
+    pub fn seed(&self, state: &ToolOutcome) -> String {
+        let mut lines = vec![
+            "The scene now:".to_string(),
+            if state.ok {
+                state.text.clone()
+            } else {
+                "(call get_state)".into()
+            },
+        ];
+        let summaries = lock(&self.summaries).clone();
+        if !summaries.is_empty() {
+            lines.push(String::new());
+            lines.push("The story so far, as you summed it up:".into());
+            lines.extend(summaries.iter().map(|s| format!("- {s}")));
+        }
+        let memory = lock(&self.seat.memory).clone();
+        if !memory.is_empty() {
+            lines.push(String::new());
+            lines.push("What you established in fiction (your memory):".into());
+            lines.extend(memory.iter().map(|m| format!("- {m}")));
+        }
+        lines.join("\n")
+    }
+
+    async fn run_wake(&self, wake: DmWake, briefing: &str, tools: &Arc<DmTools>) -> WakeResult {
+        let has_session = lock(&self.seat.session).is_some();
+        let seed = if has_session {
+            None
+        } else {
+            Some(self.seed(&tools.get_state().await?))
+        };
+        let open_now = lock(&self.seat.session).clone();
+        let session = match open_now {
+            Some(session) => session,
+            None => {
+                let Some(open) = &self.config.open else {
+                    return Err(WakeError::Failed(
+                        "dm: no session was opened for this agent (the run passes one)".into(),
+                    ));
+                };
+                let set: Arc<dyn ToolSet> = self.seat.clone();
+                let session = Arc::new(open(self.session_config(), set));
+                *lock(&self.seat.session) = Some(session.clone());
+                session
+            }
+        };
+        let message = match &seed {
+            Some(seed) => format!("{seed}\n\n{briefing}"),
+            None => briefing.to_string(),
+        };
+        let result = session.turn(&message, dm_wake_name(wake)).await;
+        if let Some(e) = lock(&self.seat.engine).take() {
+            return Err(WakeError::Engine(e));
+        }
+        let result = result.map_err(wake_error)?;
+        *lock(&self.seat.last_tools) = Some(tools.clone());
+        Ok(matches!(wake, DmWake::Summary | DmWake::Suggest).then_some(result.final_text))
+    }
+
+    async fn close_session(&self) {
+        let session = lock(&self.seat.session).take();
+        lock(&self.seat.described).clear();
+        if let Some(session) = session {
+            session.close().await;
+        }
+    }
+}
+
+impl DmAgent for ModelDm {
+    fn wake<'a>(
+        &'a self,
+        wake: DmWake,
+        briefing: &'a str,
+        tools: &'a Arc<DmTools>,
+    ) -> BoxFuture<'a, WakeResult> {
+        Box::pin(async move {
+            *lock(&self.seat.current) = Some(tools.clone());
+            // Only the wake that just ended well keeps its tools for a late `remember`.
+            *lock(&self.seat.last_tools) = None;
+            let result = self.run_wake(wake, briefing, tools).await;
+            if let Err(e) = &result
+                && !matches!(e, WakeError::Timeout(_) | WakeError::UsageLimit(_))
+            {
+                self.close_session().await;
+            }
+            *lock(&self.seat.current) = None;
+            result
+        })
+    }
+
+    fn new_scene<'a>(&'a self, summary: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let summary = js::trim(summary);
+            if !summary.is_empty() {
+                lock(&self.summaries).push(summary.into());
+            }
+            self.close_session().await;
+        })
+    }
+
+    fn close(&self) -> BoxFuture<'_, ()> {
+        Box::pin(self.close_session())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::agents::player::{Human, ModelPlayer, ModelPlayerConfig, ROAD_PROMPT};
+    use crate::engine::GameEngine;
+    use crate::pack::read::read_pack;
+    use crate::relay::CallItem;
+    use crate::responses::{FakeTransport, ScriptedAnswer};
+    use crate::state::{GameState, TableOptions};
+
+    fn repo() -> &'static Path {
+        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+    }
+
+    fn prompts() -> Prompts {
+        Prompts::from_files(&repo().join("game/prompts")).expect("the prompt files")
+    }
+
+    /// Every pack, with and without a human: the prompts fill every variable,
+    /// name no missing human, and the tool lists fit the table.
+    #[test]
+    fn prompts_and_tools_for_every_pack() {
+        let prompts = prompts();
+        for id in ["the_silent_mill", "fair_in_wend", "the_way_back"] {
+            let dir = repo().join("scenarios").join(id);
+            let pack = read_pack(&dir).expect("the pack");
+            let living = dir.join("campaign.json").exists();
+            let handles: Vec<String> = pack
+                .adventure
+                .party
+                .iter()
+                .map(|p| p.handle.clone())
+                .collect();
+            {
+                for human in [Some(handles[0].as_str()), None] {
+                    let players: Vec<String> = handles
+                        .iter()
+                        .filter(|h| Some(h.as_str()) != human)
+                        .cloned()
+                        .collect();
+                    let mut config = ModelDmConfig::new(human, &players, "m", "medium");
+                    config.living_world = living;
+                    let dm = ModelDm::new(config, &pack, &prompts).expect("the DM");
+                    let prompt = dm.system_prompt();
+                    assert!(
+                        !prompt.contains("{{"),
+                        "{id}: a variable left in the DM's prompt"
+                    );
+                    assert!(
+                        prompt.ends_with(pack.text.as_str()) || living,
+                        "{id}: the pack closes the prompt"
+                    );
+                    assert_eq!(prompt.contains("## The road"), living, "{id}");
+                    let tools = dm.function_tools();
+                    let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
+                    let unique: HashSet<&str> = names.iter().copied().collect();
+                    assert_eq!(unique.len(), names.len(), "{id}: a tool twice");
+                    assert_eq!(names.contains(&"ask_human"), human.is_some(), "{id}");
+                    assert_eq!(names.contains(&"load_scene"), !living, "{id}");
+                    assert_eq!(names.contains(&"pick_card"), living, "{id}");
+                    for t in &tools {
+                        assert_eq!(t.parameters["type"], "object", "{id}: {}", t.name);
+                        assert!(!t.description.contains("undefined"), "{id}: {}", t.name);
+                    }
+                    for member in &pack.adventure.party {
+                        let Some(card) = &member.card else { continue };
+                        if Some(member.handle.as_str()) == human {
+                            continue;
+                        }
+                        let card = std::fs::read_to_string(dir.join(card)).expect("the card");
+                        let mut config =
+                            ModelPlayerConfig::new(&member.handle, &card, "fighter", "m", "low");
+                        config.living_world = living;
+                        config.human = human.map_or(Human::None, |h| {
+                            Human::Named(nat20_api_contract::Handle(h.into()))
+                        });
+                        let player = ModelPlayer::new(config, &prompts).expect("the player");
+                        let prompt = player.system_prompt();
+                        assert!(
+                            !prompt.contains("{{"),
+                            "{id}: a variable left in {}'s prompt",
+                            member.handle
+                        );
+                        assert!(
+                            !prompt.contains("## Voice in Russian"),
+                            "{id}: {}",
+                            member.handle
+                        );
+                        assert_eq!(
+                            prompt.ends_with(ROAD_PROMPT),
+                            living,
+                            "{id}: {}",
+                            member.handle
+                        );
+                        let tools: Vec<String> = player
+                            .function_tools()
+                            .into_iter()
+                            .map(|t| t.name)
+                            .collect();
+                        assert_eq!(tools.contains(&"travel".to_string()), living);
+                        assert_eq!(tools.last().map(String::as_str), Some("note"));
+                    }
+                }
+            }
+        }
+    }
+
+    fn call(name: &str, arguments: &str) -> ScriptedAnswer {
+        let item = json!({"type": "function_call", "call_id": format!("c_{name}"), "name": name, "arguments": arguments});
+        ScriptedAnswer {
+            events: vec![CallItem::Data(
+                json!({"type": "response.completed", "response": {"output": [item]}}).to_string(),
+            )],
+            end: None,
+        }
+    }
+
+    fn done() -> ScriptedAnswer {
+        ScriptedAnswer {
+            events: vec![CallItem::Data(
+                json!({"type": "response.completed", "response": {"output": []}}).to_string(),
+            )],
+            end: None,
+        }
+    }
+
+    /// A DM wake on a scripted model: arguments that don't fit a tool's shape come back as zod's
+    /// refusal, a narration reaches the table through the tool, and the wake settles on it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_dm_wake_narrates_through_its_tool() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &data, Some(1))
+            .await
+            .expect("the engine");
+        let options = TableOptions::new(
+            Arc::new(engine),
+            Some(nat20_api_contract::Handle("bren".into())),
+            Vec::new(),
+        );
+        let (game, _emits) = GameState::new(options);
+        let tools = Arc::new(DmTools::new(game, None));
+        tools.start_wake();
+        assert!(
+            tools
+                .load_scene("m3_s1_green", None)
+                .await
+                .expect("loaded")
+                .ok
+        );
+        tools.start_wake();
+        let fake = Arc::new(FakeTransport::new(|_, n| match n {
+            1 => call("narrate", r#"{"to": 5}"#),
+            2 => call(
+                "narrate",
+                r#"{"to": "table", "text": "The green is quiet."}"#,
+            ),
+            _ => done(),
+        }));
+        let pack = read_pack(&repo().join("scenarios/the_silent_mill")).expect("the pack");
+        let mut config = ModelDmConfig::new(Some("bren"), &["maren".into()], "m", "medium");
+        let transport = fake.clone();
+        config.open = Some(Arc::new(move |mut c: SessionConfig, set| {
+            c.retry_delays_ms = [0, 0, 0];
+            SessionHandle::open(c, transport.clone(), set)
+        }));
+        let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        let said = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            dm.wake(DmWake::Narrate, "Narrate these events: nothing.", &tools),
+        )
+        .await
+        .expect("the wake ends");
+        assert_eq!(said, Ok(None));
+        let bodies = fake.bodies();
+        assert_eq!(
+            bodies.len(),
+            2,
+            "narrate settles and stops the narration wake"
+        );
+        assert_eq!(bodies[0]["instructions"], dm.system_prompt());
+        let refused = bodies[1]["input"].to_string();
+        assert!(
+            refused.contains("Invalid arguments for narrate: ✖ Invalid input: expected string, received number\\n  → at to\\n✖ Invalid input: expected string, received undefined\\n  → at text"),
+            "{refused}"
+        );
+        assert_eq!(tools.last_line().as_deref(), Some("The green is quiet."));
+        dm.close().await;
+    }
+
+    /// Arguments the schema passes but the wire can't carry are a refusal that spends the
+    /// decision, never an engine failure that stops the game.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_command_the_wire_cannot_carry_is_refused() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &data, Some(1))
+            .await
+            .expect("the engine");
+        let options = TableOptions::new(
+            Arc::new(engine),
+            None,
+            vec![nat20_api_contract::Handle("maren".into())],
+        );
+        let (game, _emits) = GameState::new(options);
+        let cmd = json!({"cmd": "react", "actor": "maren", "prompt_id": "p1", "choice": -1});
+        let out = crate::tools::send(&game, "maren", cmd, |_| "taken".into(), None, None)
+            .await
+            .expect("a refusal, not an error");
+        assert!(!out.ok);
+        assert_eq!(out.retryable, Some(false));
+        assert!(out.text.starts_with("bad_request: "), "{}", out.text);
+    }
+
+    fn text(t: &str) -> ScriptedAnswer {
+        let item = json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": t}]});
+        ScriptedAnswer {
+            events: vec![CallItem::Data(
+                json!({"type": "response.completed", "response": {"output": [item]}}).to_string(),
+            )],
+            end: None,
+        }
+    }
+
+    /// A player's declaration on a scripted model: its line goes through `say`, its final answer
+    /// loses the hand word, and the new session was seeded with its sheet.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_player_speaks_through_say_and_declares() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &data, Some(1))
+            .await
+            .expect("the engine");
+        let options = TableOptions::new(
+            Arc::new(engine),
+            Some(nat20_api_contract::Handle("bren".into())),
+            Vec::new(),
+        );
+        let (game, _emits) = GameState::new(options);
+        let dm = DmTools::new(game.clone(), None);
+        dm.start_wake();
+        assert!(dm.load_scene("m3_s1_green", None).await.expect("loaded").ok);
+        let tools = Arc::new(crate::tools::PlayerTools::new("maren", game));
+        let fake = Arc::new(FakeTransport::new(|_, n| match n {
+            1 => call("say", r#"{"text": "Stay close.", "extra": 1}"#),
+            _ => text("ACT: Maren watches the lane."),
+        }));
+        let card = std::fs::read_to_string(repo().join("scenarios/the_silent_mill/cards/maren.md"))
+            .expect("the card");
+        let mut config = ModelPlayerConfig::new("maren", &card, "cleric", "m", "low");
+        let transport = fake.clone();
+        config.open = Some(Arc::new(move |mut c: SessionConfig, set| {
+            c.retry_delays_ms = [0, 0, 0];
+            SessionHandle::open(c, transport.clone(), set)
+        }));
+        let player = ModelPlayer::new(config, &prompts()).expect("the player");
+        let said = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            crate::agents::PlayerAgent::wake(
+                &player,
+                crate::agents::PlayerWake::Declare,
+                "Do you raise your hand?",
+                &tools,
+            ),
+        )
+        .await
+        .expect("the wake ends");
+        assert_eq!(said, Ok(Some("Maren watches the lane.".into())));
+        let bodies = fake.bodies();
+        assert_eq!(bodies.len(), 2);
+        let first = bodies[0]["input"].to_string();
+        assert!(
+            first.contains("Your character sheet (only you see it):"),
+            "{first}"
+        );
+        let second = bodies[1]["input"].to_string();
+        assert!(
+            !second.contains("Invalid arguments"),
+            "extra keys are stripped: {second}"
+        );
+        crate::agents::PlayerAgent::close(&player).await;
+    }
+}

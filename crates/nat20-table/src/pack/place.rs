@@ -1,0 +1,448 @@
+//! What a skeleton scene says of its place (TS `game/src/pack/place-records.ts`, MAP-39): the
+//! place anchors it shows and the start points of its own. The place records themselves are read
+//! by the pack check.
+
+use serde::{Deserialize, Serialize};
+
+/// A point in feet, in a place's frame.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Feet {
+    /// East.
+    pub x_ft: f64,
+    /// North.
+    pub y_ft: f64,
+    /// Up.
+    pub z_ft: f64,
+}
+
+/// A place anchor a scene shows: a scene filters and renames, it never moves one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnchorUsed {
+    /// The place anchor's id.
+    pub anchor: String,
+    /// The id this scene knows it by, when that differs.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub id: Option<String>,
+    /// The scene's own name for it.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub name: Option<String>,
+}
+
+/// A start point of one scene's own, not a thing of the place.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Spot {
+    /// Its id.
+    pub id: String,
+    /// Its name: never a single letter.
+    pub name: String,
+    /// Where it is.
+    pub position_ft: Feet,
+}
+
+/// Whether `text` is a plain snake_case id, as a place's ids are.
+pub fn snake_id(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// Whether `text` is one line and not empty.
+pub fn one_line(text: &str) -> bool {
+    !text.is_empty() && !text.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
+}
+
+impl AnchorUsed {
+    /// What is wrong with it, each fault under `at`.
+    pub fn problems(&self, at: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        if !snake_id(&self.anchor) {
+            out.push(format!("{at}.anchor: a plain snake_case id"));
+        }
+        if self.id.as_deref().is_some_and(|id| !snake_id(id)) {
+            out.push(format!("{at}.id: a plain snake_case id"));
+        }
+        if self.name.as_deref().is_some_and(|name| !one_line(name)) {
+            out.push(format!("{at}.name: one line"));
+        }
+        out
+    }
+}
+
+impl Spot {
+    /// What is wrong with it, each fault under `at`.
+    pub fn problems(&self, at: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        if !snake_id(&self.id) {
+            out.push(format!("{at}.id: a plain snake_case id"));
+        }
+        if !one_line(&self.name) {
+            out.push(format!("{at}.name: one line"));
+        } else if self.name.trim().chars().count() == 1
+            && self.name.trim().chars().all(char::is_alphabetic)
+        {
+            out.push(format!("{at}.name: a spot is named, never lettered"));
+        }
+        out
+    }
+}
+
+/// What kind of thing a place anchor is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnchorKind {
+    /// A thing that stands.
+    Prop,
+    /// A way into another place.
+    Door,
+    /// A way off the plan.
+    Edge,
+    /// A named point.
+    Landmark,
+}
+
+/// The cover a prop gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cover {
+    /// Half cover.
+    Half,
+    /// Three-quarters cover.
+    ThreeQuarters,
+    /// Total cover.
+    Total,
+}
+
+/// One anchor of a place.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaceAnchor {
+    /// A note for people editing the file.
+    #[serde(
+        rename = "_comment",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub comment: Option<String>,
+    /// Its id.
+    pub id: String,
+    /// What the characters call it, as the engine sends it.
+    pub name: String,
+    /// The same in a Russian run.
+    pub name_ru: String,
+    /// What kind of thing it is.
+    pub kind: AnchorKind,
+    /// Where it is, in the place's frame.
+    pub position_ft: Feet,
+    /// A prop's outline on the ground, (x, y) in feet.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub footprint_ft: Option<Vec<(f64, f64)>>,
+    /// A prop: whether it blocks movement.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub solid: Option<bool>,
+    /// A prop: the cover it gives.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cover: Option<Cover>,
+    /// A prop: how tall it stands.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub height_ft: Option<f64>,
+    /// A door or an edge: the place on its far side.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub leads_to: Option<String>,
+}
+
+/// When a picture or a plan holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Time {
+    /// By day.
+    Day,
+    /// By night.
+    Night,
+    /// Either (pictures only).
+    Any,
+}
+
+/// Where the eye goes in a picture, for a crop.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Focus {
+    /// Across, 0 to 1.
+    pub x: f64,
+    /// Down, 0 to 1.
+    pub y: f64,
+}
+
+/// One picture of a place.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Picture {
+    /// The picture in `pictures/`.
+    pub file: String,
+    /// When it holds.
+    pub time: Time,
+    /// A scene flag the party must hold for it.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub when: Option<String>,
+    /// The person ids it draws: all must stand in the scene.
+    pub people: Vec<String>,
+    /// What it shows, told to the Narrator as fact.
+    pub shows: String,
+    /// The same in Russian.
+    pub shows_ru: String,
+    /// Where the eye goes.
+    pub focus: Focus,
+}
+
+/// The light or dark sheet of a plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    /// Light.
+    Light,
+    /// Dark.
+    Dark,
+}
+
+/// The ground a painted plan covers, in feet in the place's frame, north up (CON-30).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Frame {
+    /// West edge.
+    pub west_ft: f64,
+    /// East edge.
+    pub east_ft: f64,
+    /// South edge.
+    pub south_ft: f64,
+    /// North edge.
+    pub north_ft: f64,
+}
+
+/// One painted plan of a place.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Plan {
+    /// The painted plan in `plans/`.
+    pub file: String,
+    /// When it holds: day or night.
+    pub time: Time,
+    /// Light or dark sheet.
+    pub theme: Theme,
+    /// The ground it covers.
+    pub frame_ft: Frame,
+}
+
+/// The ground under a place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ground {
+    /// Open sky.
+    Open,
+    /// A yard.
+    Yard,
+    /// Indoors.
+    Indoors,
+    /// A cellar.
+    Cellar,
+}
+
+/// One place of a world (MAP-39), `worlds/<world>/places/<id>.json`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaceRecord {
+    /// A note for people editing the file.
+    #[serde(
+        rename = "_comment",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub comment: Option<String>,
+    /// Its id, the file's name.
+    pub id: String,
+    /// The place on the world's map it lies in; none for a stretch of road.
+    #[serde(
+        rename = "in",
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub inside: Option<String>,
+    /// Its name.
+    pub name: String,
+    /// Its Russian name.
+    pub name_ru: String,
+    /// The ground under it.
+    pub ground: Ground,
+    /// What you see on arrival.
+    pub look: String,
+    /// The same in Russian.
+    pub look_ru: String,
+    /// Its anchors.
+    pub anchors: Vec<PlaceAnchor>,
+    /// Its pictures, in pick order.
+    #[serde(default)]
+    pub pictures: Vec<Picture>,
+    /// Its painted plans.
+    #[serde(default)]
+    pub plans: Vec<Plan>,
+}
+
+/// Whether `text` is a picture's file name: `<name>.jpg`, lower-case letters, digits and `-`.
+fn jpg(text: &str) -> bool {
+    text.strip_suffix(".jpg").is_some_and(|stem| {
+        !stem.is_empty()
+            && stem
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    })
+}
+
+impl PlaceRecord {
+    /// The rules the TS schema adds to the record's shape, each `path: message`. Every rule is
+    /// checked even when an earlier one fails, as zod 4 runs an object's refinements after its
+    /// fields' failed checks (those failures go on, they don't abort).
+    pub fn problems(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut check = |ok: bool, at: String, message: &str| {
+            if !ok {
+                out.push(format!("{at}: {message}"));
+            }
+        };
+        let snake = "a plain snake_case id";
+        check(snake_id(&self.id), "id".into(), snake);
+        if let Some(inside) = &self.inside {
+            check(snake_id(inside), "in".into(), snake);
+        }
+        for (field, text) in [
+            ("name", &self.name),
+            ("name_ru", &self.name_ru),
+            ("look", &self.look),
+            ("look_ru", &self.look_ru),
+        ] {
+            check(one_line(text), field.into(), "one line");
+        }
+        check(
+            !self.anchors.is_empty(),
+            "anchors".into(),
+            "at least one anchor",
+        );
+        for (i, a) in self.anchors.iter().enumerate() {
+            let at = format!("anchors.{i}");
+            check(snake_id(&a.id), format!("{at}.id"), snake);
+            check(one_line(&a.name), format!("{at}.name"), "one line");
+            check(one_line(&a.name_ru), format!("{at}.name_ru"), "one line");
+            if let Some(footprint) = &a.footprint_ft {
+                check(
+                    footprint.len() >= 3,
+                    format!("{at}.footprint_ft"),
+                    "at least 3 points",
+                );
+            }
+            if let Some(height) = a.height_ft {
+                check(height > 0.0, format!("{at}.height_ft"), "more than 0");
+            }
+            if let Some(to) = &a.leads_to {
+                check(snake_id(to), format!("{at}.leads_to"), snake);
+            }
+            let prop = a.kind == AnchorKind::Prop;
+            check(
+                !prop || (a.footprint_ft.is_some() && a.solid.is_some() && a.height_ft.is_some()),
+                at.clone(),
+                "a prop needs footprint_ft, solid and height_ft",
+            );
+            check(
+                prop || (a.footprint_ft.is_none()
+                    && a.solid.is_none()
+                    && a.cover.is_none()
+                    && a.height_ft.is_none()),
+                at.clone(),
+                "only a prop has footprint_ft, solid, cover or height_ft",
+            );
+            check(
+                a.kind != AnchorKind::Door || a.leads_to.is_some(),
+                at.clone(),
+                "a door needs leads_to",
+            );
+            check(
+                a.leads_to.is_none() || matches!(a.kind, AnchorKind::Door | AnchorKind::Edge),
+                at.clone(),
+                "only a door or an edge leads to a place",
+            );
+        }
+        for (i, p) in self.pictures.iter().enumerate() {
+            let at = format!("pictures.{i}");
+            check(
+                jpg(&p.file),
+                format!("{at}.file"),
+                "<name>.jpg: lower-case letters, digits and -",
+            );
+            if let Some(when) = &p.when {
+                check(snake_id(when), format!("{at}.when"), snake);
+            }
+            for (j, who) in p.people.iter().enumerate() {
+                check(snake_id(who), format!("{at}.people.{j}"), snake);
+            }
+            check(one_line(&p.shows), format!("{at}.shows"), "one line");
+            check(one_line(&p.shows_ru), format!("{at}.shows_ru"), "one line");
+            let unit = |v: f64| (0.0..=1.0).contains(&v);
+            check(
+                unit(p.focus.x) && unit(p.focus.y),
+                format!("{at}.focus"),
+                "0 to 1",
+            );
+        }
+        for (i, p) in self.plans.iter().enumerate() {
+            let at = format!("plans.{i}");
+            check(
+                jpg(&p.file),
+                format!("{at}.file"),
+                "<name>.jpg: lower-case letters, digits and -",
+            );
+            check(p.time != Time::Any, format!("{at}.time"), "day or night");
+            let f = p.frame_ft;
+            check(
+                f.east_ft > f.west_ft && f.north_ft > f.south_ft,
+                format!("{at}.frame_ft"),
+                "east past west and north past south",
+            );
+        }
+        out
+    }
+}
