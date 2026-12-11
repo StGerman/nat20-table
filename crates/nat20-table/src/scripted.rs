@@ -1204,6 +1204,8 @@ struct SeatBook {
     leveled: bool,
     /// Lines typed at road cards before the policy answers them.
     card_lines: VecDeque<String>,
+    /// Lines typed at the road question before the policy answers it.
+    road_lines: VecDeque<String>,
 }
 
 /// A human seat that answers from a list of intents in order, then by its policy (TS
@@ -1240,6 +1242,14 @@ impl ScriptedSeat {
     #[must_use]
     pub fn with_card_lines(self, lines: Vec<String>) -> Self {
         self.book().card_lines = lines.into();
+        self
+    }
+
+    /// Types `lines` at the road question (`HumanPrompt::Road`), one a prompt, before its policy
+    /// answers it: a bare number is that line's number, `/options` the command.
+    #[must_use]
+    pub fn with_road_lines(self, lines: Vec<String>) -> Self {
+        self.book().road_lines = lines.into();
         self
     }
 
@@ -1473,12 +1483,16 @@ impl Seat for ScriptedSeat {
         let mut book = self.book();
         book.prompts.push(prompt.clone());
         let typed = |book: &mut SeatBook| {
-            if !matches!(prompt, HumanPrompt::Card { .. }) {
-                return None;
-            }
-            let line = book.card_lines.pop_front()?;
+            let line = match prompt {
+                HumanPrompt::Card { .. } => book.card_lines.pop_front()?,
+                HumanPrompt::Road {} => book.road_lines.pop_front()?,
+                _ => return None,
+            };
             Some(match line.parse::<u32>() {
                 Ok(number) if line.bytes().all(|b| b.is_ascii_digit()) => Self::option(number),
+                _ if line == "/options" => PlayerIntent::Command {
+                    name: SeatCommand::Options,
+                },
                 _ => PlayerIntent::Text {
                     text: line,
                     suggestion: None,

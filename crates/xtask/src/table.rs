@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use nat20_api_contract::Handle;
-use nat20_seat_contract::PlayerIntent;
+use nat20_seat_contract::{PlayerIntent, TableEvent};
 use nat20_table::agents::{
     BoxFuture, DmAgent, PlayerAgent, PlayerWake, Seat, WakeResult, dm_wake_name,
 };
@@ -90,6 +90,9 @@ struct SeatSetup {
     /// Lines typed at road cards, one a prompt, before the policy answers them.
     #[serde(default)]
     card_lines: Vec<String>,
+    /// Lines typed at the road question, one a prompt, before the policy answers it.
+    #[serde(default)]
+    road_lines: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -195,7 +198,7 @@ async fn play(setup: Setup, run_dir: &Path, root: &Path) -> String {
         scenes = chain_scenes(&adventure.scenes);
     }
     let (game, emits) = GameState::new(options);
-    let seat: Option<Arc<dyn Seat>> = (!setup.no_human).then(|| {
+    let scripted_seat: Option<Arc<ScriptedSeat>> = (!setup.no_human).then(|| {
         Arc::new(
             ScriptedSeat::new(
                 &setup.human,
@@ -203,9 +206,11 @@ async fn play(setup: Setup, run_dir: &Path, root: &Path) -> String {
                 setup.seat.policy,
                 &handles,
             )
-            .with_card_lines(setup.seat.card_lines),
-        ) as Arc<dyn Seat>
+            .with_card_lines(setup.seat.card_lines)
+            .with_road_lines(setup.seat.road_lines),
+        )
     });
+    let seat: Option<Arc<dyn Seat>> = scripted_seat.clone().map(|s| s as Arc<dyn Seat>);
     let writer = tokio::spawn(write_out(
         emits,
         Some(run_dir.join("transcript.jsonl")),
@@ -317,6 +322,21 @@ async fn play(setup: Setup, run_dir: &Path, root: &Path) -> String {
         serde_json::to_string_pretty(&heard).expect("json"),
     )
     .expect("briefings.json");
+    // The title of every list of options the seat was shown, in order.
+    let lists: Vec<Option<String>> = scripted_seat
+        .map(|seat| seat.shown())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|e| match e {
+            TableEvent::Options { title, .. } => Some(title),
+            _ => None,
+        })
+        .collect();
+    std::fs::write(
+        run_dir.join("seat-lists.json"),
+        serde_json::to_string(&lists).expect("json"),
+    )
+    .expect("seat-lists.json");
     match report {
         Ok(report) => serde_json::to_string(&report).expect("json"),
         Err(e) => {

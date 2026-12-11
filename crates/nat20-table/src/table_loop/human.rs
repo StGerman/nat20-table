@@ -624,7 +624,11 @@ impl TableLoop {
             let PlayerIntent::Command { name } = intent else {
                 return Ok(Some(intent));
             };
-            if name == SeatCommand::Options && matches!(prompt, HumanPrompt::LevelUp {}) {
+            // A level-up and the road question show their own lists: `/options` goes back to that
+            // list, never to the round's options, whose numbers the next answer would not mean.
+            if name == SeatCommand::Options
+                && matches!(prompt, HumanPrompt::LevelUp {} | HumanPrompt::Road {})
+            {
                 return Ok(Some(PlayerIntent::Command { name }));
             }
             self.delivered().await?;

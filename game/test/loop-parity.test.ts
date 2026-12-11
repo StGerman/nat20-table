@@ -91,12 +91,14 @@ function leveller(): (prompt: HumanPrompt, seat: ScriptedSeat) => PlayerIntent {
 }
 
 /** Types `lines` at road cards, one a prompt, then answers as `policy` does; a bare number is that choice's number. */
-function typing(lines: string[], policy: (prompt: HumanPrompt, seat: ScriptedSeat) => PlayerIntent): (prompt: HumanPrompt, seat: ScriptedSeat) => PlayerIntent {
-  let typed = 0;
+function typing(lines: string[], policy: (prompt: HumanPrompt, seat: ScriptedSeat) => PlayerIntent, roadLines: string[] = []): (prompt: HumanPrompt, seat: ScriptedSeat) => PlayerIntent {
+  let [typed, road] = [0, 0];
   return (prompt, seat) => {
-    const line = prompt.kind === "card" ? lines[typed] : undefined;
+    const line = prompt.kind === "card" ? lines[typed] : prompt.kind === "road" ? roadLines[road] : undefined;
     if (line === undefined) return policy(prompt, seat);
-    typed += 1;
+    if (prompt.kind === "card") typed += 1;
+    else road += 1;
+    if (line === "/options") return { kind: "command", name: "options" };
     return /^\d+$/.test(line) ? { kind: "option", number: Number(line) } : { kind: "text", text: line };
   };
 }
@@ -128,7 +130,7 @@ interface Setup {
   /** The human's character; bren by default. */
   human?: string;
   /** `card_lines`: typed at road cards, one a prompt, before the policy answers them. */
-  seat: { policy: "fight" | "caravan" | "leveller"; card_lines?: string[] };
+  seat: { policy: "fight" | "caravan" | "leveller"; card_lines?: string[]; road_lines?: string[] };
   dm: { kind: "yard" } | { kind: "trail" } | { kind: "walk_on"; order: string[]; fights: Record<string, string>; party: string[] } | { kind: "chain"; party: string[]; checker: string } | { kind: "road" } | { kind: "silent" } | { kind: "rout"; encounter: string; leaves_open?: string } | { kind: "card_words"; dc: number; falls?: boolean } | { kind: "propose"; steps: Array<"move_on" | "camp" | "inn"> };
   /** The living world's campaign (AGT-80), as `LoopOptions.campaign` takes it. */
   campaign?: { party: string[]; dayLimit?: number; keepsParty?: boolean; startDay?: number };
@@ -173,16 +175,17 @@ function scripted(setup: Setup, table: TableState): ScriptedDm {
 type Heard = Record<string, Array<{ wake: string; briefing: string } | { scene: string }>>;
 
 /** Plays `setup` on the TS loop, as `loop.test.ts` does: its run folder and what each agent was told. */
-async function playTs(setup: Setup): Promise<{ runDir: string; heard: Heard; report: unknown }> {
+async function playTs(setup: Setup): Promise<{ runDir: string; heard: Heard; report: unknown; lists: Array<string | null> }> {
   const handles = setup.players.map((p) => p.handle);
   const pack = setup.pack ? path.join(REPO, setup.pack) : undefined;
+  const seat = new ScriptedSeat(setup.human ?? "bren", [], typing(setup.seat.card_lines ?? [], setup.seat.policy === "caravan" ? caravanSeat() : setup.seat.policy === "leveller" ? leveller() : ScriptedSeat.fight, setup.seat.road_lines ?? []), handles);
   const t = await testTable({
     seed: setup.seed,
     pack,
     players: handles,
     noHuman: setup.no_human,
     human: setup.human ?? "bren",
-    seat: new ScriptedSeat(setup.human ?? "bren", [], typing(setup.seat.card_lines ?? [], setup.seat.policy === "caravan" ? caravanSeat() : setup.seat.policy === "leveller" ? leveller() : ScriptedSeat.fight), handles),
+    seat,
     ...(pack ? { guards: (engine: GameEngine) => guards(pack, engine) } : {}),
   });
   const heard: Heard = {};
@@ -201,7 +204,8 @@ async function playTs(setup: Setup): Promise<{ runDir: string; heard: Heard; rep
   const loop = new TableLoop({ table: t.table, dm, players, maxSteps: setup.max_steps ?? 400, situation: setup.situation, ...(names ? { names } : {}), ...(setup.campaign ? { campaign: setup.campaign } : {}) });
   try {
     const report = await loop.run(setup.scene);
-    return { runDir: t.runDir, heard, report: JSON.parse(JSON.stringify(report)) };
+    const lists = setup.no_human ? [] : seat.shown.flatMap((e) => (e.kind === "options" ? [e.title ?? null] : []));
+    return { runDir: t.runDir, heard, report: JSON.parse(JSON.stringify(report)), lists };
   } finally {
     t.close();
   }
@@ -269,6 +273,8 @@ const GAMES: Setup[] = [
   ...[3, 5, 6].map((seed): Setup => ({ seed, pack: FAIR, scene: "fw_highsteads", players: VOTERS, seat: { policy: "caravan", card_lines: ["We talk them round.", "We try again, louder.", "We bargain hard.", "Fine, one more go.", "We try a trick.", "We plead.", "1"] }, dm: { kind: "card_words", dc: 15, falls: true }, campaign: { party: WALKERS, dayLimit: 4, keepsParty: true }, max_steps: 1500 })),
   // The DM proposes the road: whoever drives takes it, the human with Enter or an AI player, with and without a human.
   ...[1, 2].map((seed): Setup => ({ seed, scene: "vale_town", players: [{ handle: "maren" }], seat: { policy: "fight" }, dm: { kind: "propose", steps: ["move_on", "camp"] }, campaign: { party: ["bren", "maren"], dayLimit: 2 }, max_steps: 300 })),
+  // `/options` at the road question shows the road's own list again, and the number typed next picks from it (Copilot on table #688).
+  { seed: 2, scene: "vale_town", players: [{ handle: "maren" }], seat: { policy: "fight", road_lines: ["/options", "2"] }, dm: { kind: "propose", steps: ["move_on", "camp"] }, campaign: { party: ["bren", "maren"], dayLimit: 2 }, max_steps: 300 },
   ...[1, 4].map((seed): Setup => ({ seed, no_human: true, scene: "vale_town", players: [{ handle: "maren" }], seat: { policy: "fight" }, dm: { kind: "propose", steps: ["move_on", "move_on", "camp"] }, campaign: { party: ["maren"], dayLimit: 2 }, max_steps: 300 })),
   ...[3].map((seed): Setup => ({ seed, pack: FAIR, no_human: true, scene: "fw_highsteads", players: WALKERS.map((handle) => ({ handle })), seat: { policy: "fight" }, dm: { kind: "propose", steps: ["move_on", "move_on", "camp"] }, campaign: { party: WALKERS, dayLimit: 4, keepsParty: true }, max_steps: 1500 })),
   // Level-ups: the human picks one choice at a time, and an AI player's open level-up takes the recommended.
@@ -281,10 +287,14 @@ test("the Rust table loop writes the same transcript, seat inputs, session log, 
   try {
     for (const [k, setup] of GAMES.entries()) {
       const name = `${setup.dm.kind}${setup.campaign ? ` ${setup.scene}` : ""} seed ${setup.seed}${setup.no_human ? " no human" : ""}${setup.players[0]?.combat ? " rescue" : ""}${setup.players.some((p) => p.declare || p.hand) ? " talk" : ""}${setup.situation ? " situation" : ""}`;
-      const { runDir: tsDir, heard, report } = await playTs(setup);
+      const { runDir: tsDir, heard, report, lists } = await playTs(setup);
       const rustDir = path.join(dir, `rust-${k}`);
       const rustReport = playRust(setup, path.join(dir, `setup-${k}.json`), rustDir);
       for (const file of FILES) sameFile(`${name}: ${file}`, readFileSync(path.join(rustDir, file), "utf8"), readFileSync(path.join(tsDir, file), "utf8"));
+      // The lists of options the human's seat was shown, by title.
+      assert.deepEqual(JSON.parse(readFileSync(path.join(rustDir, "seat-lists.json"), "utf8")), lists, `${name}: the lists the seat was shown`);
+      // `/options` at the road question shows the road's own list again (Copilot on table #688).
+      if (setup.seat.road_lines?.[0] === "/options") assert.ok(lists.some((title, i) => title === "The road" && lists[i + 1] === "The road"), `${name}: the road list after /options`);
       const told = JSON.parse(readFileSync(path.join(rustDir, "briefings.json"), "utf8")) as Heard;
       for (const seat of new Set([...Object.keys(heard), ...Object.keys(told)])) {
         (heard[seat] ?? []).forEach((entry, i) => assert.deepEqual(told[seat]?.[i], entry, `${name}: what ${seat} was told, entry ${i + 1}`));
