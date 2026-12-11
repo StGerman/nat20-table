@@ -32,9 +32,11 @@
 //! - The seat's data (CON-53): [`situation`], the stage the seat draws and the people it has
 //!   met; [`seat_data`], the names, sheet, card, road and positions events carry; [`seat_map`],
 //!   the party's map sheets.
+//! - [`engine`]: a game's handle on its engine thread, with a cursor per reader (CON-53).
 //! - [`state`]: what the table knows between engine calls, shared by a game's tasks behind one
 //!   lock, and the only way text moves between seats; [`transcript`]: the run's transcript
-//!   (CON-53, design §7.4).
+//!   (CON-53, design §7.4); [`tools`]: what the agents may do at the table, each tool a
+//!   command to the engine or a line between seats (CON-53).
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
 //! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
@@ -43,6 +45,7 @@
 
 pub mod art;
 pub mod choices;
+pub mod engine;
 pub mod fallen;
 pub mod fight_words;
 pub mod floor;
@@ -70,6 +73,7 @@ pub mod server;
 pub mod situation;
 pub mod state;
 pub mod token;
+pub mod tools;
 pub mod tracing;
 pub mod transcript;
 pub mod usage;
