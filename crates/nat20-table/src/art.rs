@@ -1,0 +1,369 @@
+//! The art a seat may fetch (TS `game/src/seat-wire/art.ts`, CON-42): `GET /table/{id}/art/<path>`
+//! with `Authorization: Bearer <seat token>`, served only once this seat's own events have named the
+//! file: a place's picture, plans and chapter drawing once a scene opened there with them, a portrait
+//! once the character has seen that creature or met that person, the party map's sheets and pieces
+//! once the seat's map names them. A guessed name, or one not named yet, gets the same 404 as a
+//! missing file, so the route says nothing a window was not told. The token never rides in the URL,
+//! so an address is the same across runs and caches; a URL that carries one is refused.
+
+use std::{
+    collections::{BTreeSet, HashMap},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::SystemTime,
+};
+
+use nat20_seat_contract::{PersonState, SeatMap, TableEvent};
+use sha2::{Digest, Sha256};
+
+/// Where each kind of art lies on this machine: a world's place pictures, plans, chapter drawings,
+/// map sheets and faces under `worlds/`, and the party's and the kinds' faces beside the page.
+#[derive(Debug, Clone)]
+pub struct ArtRoots {
+    /// `worlds/` of the table's checkout.
+    pub worlds: PathBuf,
+    /// The page's portraits, `game/src/page/portraits/`.
+    pub portraits: PathBuf,
+}
+
+impl ArtRoots {
+    /// The roots of a checkout of this repository.
+    pub fn of_repo(repo: &Path) -> Self {
+        Self {
+            worlds: repo.join("worlds"),
+            portraits: repo.join("game/src/page/portraits"),
+        }
+    }
+}
+
+/// The art a seat's events have named so far, as `places/<world>/<file>`, `portraits/<file>` and
+/// the like. Shared by the seat actor, which fills it, and the art route, which reads it.
+#[derive(Debug, Clone, Default)]
+pub struct ArtGate(Arc<Mutex<BTreeSet<String>>>);
+
+impl ArtGate {
+    /// Reads what an event shown to the seat names.
+    pub fn see(&self, event: &TableEvent) {
+        let TableEvent::Situation {
+            situation,
+            positions,
+            place,
+            map,
+            ..
+        } = event
+        else {
+            return;
+        };
+        let mut named = self.0.lock().expect("art gate lock");
+        if let Some(map) = map {
+            named.extend(map_art(map));
+        }
+        if let Some(place) = place {
+            named.extend(place.picture.as_ref().map(|p| p.art.clone()));
+            if let Some(plan) = &place.plan_art {
+                named.insert(plan.light.clone());
+                named.extend(plan.dark.clone());
+            }
+            if let Some(drawing) = &place.drawing {
+                named.insert(drawing.light.clone());
+                named.insert(drawing.dark.clone());
+            }
+        }
+        // The English seat sends the engine's name for a kind as the creature's `name`; only the
+        // Russian one adds `kind`.
+        let mut seen: Vec<(&str, Option<&str>)> = Vec::new();
+        if let Some(s) = situation {
+            seen.push((
+                &s.me.handle.0,
+                Some(s.me.kind.as_deref().unwrap_or(&s.me.name)),
+            ));
+            for c in &s.creatures {
+                seen.push((&c.handle.0, Some(c.kind.as_deref().unwrap_or(&c.name))));
+            }
+            for p in s.people.iter().flatten() {
+                if p.state != PersonState::Heard {
+                    seen.push((&p.id, None));
+                }
+            }
+        }
+        for handle in positions.iter().flat_map(|p| p.creatures.keys()) {
+            let kind = situation
+                .as_ref()
+                .and_then(|s| s.creatures.iter().find(|c| &c.handle.0 == handle))
+                .map(|c| c.kind.as_deref().unwrap_or(&c.name));
+            seen.push((handle, kind));
+        }
+        for (handle, kind) in seen {
+            for file in face_files(handle, kind) {
+                named.insert(format!("portraits/{file}"));
+            }
+        }
+    }
+
+    /// Whether the seat was told of this art.
+    pub fn has(&self, art: &str) -> bool {
+        self.0.lock().expect("art gate lock").contains(art)
+    }
+}
+
+/// Kinds that share a file's face: the living world's Goblin Warriors (not the Goblin Boss) and the
+/// Wend road's grey wolves (TS `page/portraits.ts`).
+fn same(kind: &str) -> Option<&'static str> {
+    match kind {
+        "goblin_warrior" => Some("goblin"),
+        "grey_wolf" => Some("wolf"),
+        _ => None,
+    }
+}
+
+/// Every file that could give this creature a face: by handle, by kind, and the files they share.
+fn face_files(handle: &str, kind: Option<&str>) -> Vec<String> {
+    let by_handle = strip_number(handle);
+    let by_kind = kind
+        .unwrap_or("")
+        .to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join("_");
+    let mut files: Vec<String> = Vec::new();
+    for name in [
+        Some(handle),
+        Some(by_handle),
+        same(by_handle),
+        Some(by_kind.as_str()),
+        same(&by_kind),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|name| !name.is_empty())
+    {
+        let file = format!("{name}.jpg");
+        if !files.contains(&file) {
+            files.push(file);
+        }
+    }
+    files
+}
+
+/// `wolf_2` → `wolf`; a handle with no trailing number stays.
+fn strip_number(handle: &str) -> &str {
+    match handle.rsplit_once('_') {
+        Some((head, tail)) if !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()) => head,
+        _ => handle,
+    }
+}
+
+/// The map's art: each sheet's bases and each piece in both themes.
+fn map_art(map: &SeatMap) -> Vec<String> {
+    map.sheets
+        .iter()
+        .flat_map(|s| {
+            [s.base.light.clone(), s.base.dark.clone()]
+                .into_iter()
+                .chain(s.pieces.iter().flat_map(|p| {
+                    [
+                        format!("{}/light/{}.webp", map.pieces_art, p.id),
+                        format!("{}/dark/{}.webp", map.pieces_art, p.id),
+                    ]
+                }))
+        })
+        .collect()
+}
+
+/// The parts of a path between `/`, each a name of the given characters.
+fn parts(path: &str) -> Vec<&str> {
+    path.split('/').collect()
+}
+
+fn name_of(part: &str, extra: &str) -> bool {
+    !part.is_empty()
+        && part
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || extra.contains(c))
+}
+
+/// `stem.ext` with a stem of the given characters.
+fn file_of_kind(part: &str, stem_extra: &str, ext: &str) -> bool {
+    part.strip_suffix(ext)
+        .is_some_and(|stem| name_of(stem, stem_extra))
+}
+
+/// The file on disk for an art path, or `None` for a path outside the kinds served.
+pub fn file_of(art: &str, roots: &ArtRoots) -> Option<PathBuf> {
+    let p = parts(art);
+    let world = |w: &str| name_of(w, "_-");
+    match p.as_slice() {
+        ["places", w, f] if world(w) && file_of_kind(f, "-", ".jpg") => {
+            Some(roots.worlds.join(w).join("places/pictures").join(f))
+        }
+        ["plans", w, f] if world(w) && file_of_kind(f, "-", ".jpg") => {
+            Some(roots.worlds.join(w).join("places/plans").join(f))
+        }
+        ["chapter", w, theme @ ("light" | "dark"), f]
+            if world(w) && file_of_kind(f, "_", ".webp") =>
+        {
+            Some(roots.worlds.join(w).join("chapter").join(theme).join(f))
+        }
+        ["map", w, f] if world(w) && sheet(f) => Some(roots.worlds.join(w).join("sheets").join(f)),
+        [
+            "map",
+            w,
+            "pieces",
+            lang @ ("en" | "ru"),
+            theme @ ("light" | "dark"),
+            f,
+        ] if world(w) && file_of_kind(f, "_.", ".webp") && !f.starts_with('.') => Some(
+            roots
+                .worlds
+                .join(w)
+                .join("sheets/pieces")
+                .join(lang)
+                .join(theme)
+                .join(f),
+        ),
+        ["portraits", f] if file_of_kind(f, "_", ".jpg") => {
+            Some(world_face(f, roots).unwrap_or_else(|| roots.portraits.join(f)))
+        }
+        _ => None,
+    }
+}
+
+/// `area-light.webp`, `region-dark.webp` and the like.
+fn sheet(file: &str) -> bool {
+    ["area", "region"].iter().any(|scale| {
+        ["light", "dark"]
+            .iter()
+            .any(|theme| file == format!("{scale}-{theme}.webp"))
+    })
+}
+
+/// A person's drawn face from a world's people (`worlds/<world>/portraits/`), which the app shows in
+/// place of the page's older one; the party and the kinds stay beside the page.
+fn world_face(file: &str, roots: &ArtRoots) -> Option<PathBuf> {
+    let mut worlds: Vec<PathBuf> = std::fs::read_dir(&roots.worlds)
+        .ok()?
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .collect();
+    worlds.sort();
+    worlds
+        .into_iter()
+        .map(|w| w.join("portraits").join(file))
+        .find(|candidate| candidate.is_file())
+}
+
+/// Each file's ETag, kept while its time and size stay.
+#[derive(Debug, Default)]
+pub struct Etags(Mutex<HashMap<PathBuf, (SystemTime, u64, String)>>);
+
+impl Etags {
+    /// The file's ETag: the first 32 hex digits of its sha256, quoted.
+    pub fn of(&self, file: &Path, body: &[u8], modified: SystemTime) -> String {
+        let size = body.len() as u64;
+        let mut known = self.0.lock().expect("etag lock");
+        if let Some((time, len, etag)) = known.get(file)
+            && *time == modified
+            && *len == size
+        {
+            return etag.clone();
+        }
+        let digest = Sha256::digest(body);
+        let hex: String = digest.iter().take(16).map(|b| format!("{b:02x}")).collect();
+        let etag = format!("\"{hex}\"");
+        known.insert(file.to_owned(), (modified, size, etag.clone()));
+        etag
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn roots() -> ArtRoots {
+        ArtRoots {
+            worlds: PathBuf::from("/w"),
+            portraits: PathBuf::from("/p"),
+        }
+    }
+
+    #[test]
+    fn each_kind_of_art_has_its_file_and_nothing_else_does() {
+        let r = roots();
+        for (art, file) in [
+            ("places/wend/green.jpg", "/w/wend/places/pictures/green.jpg"),
+            (
+                "plans/wend/green-day-dark.jpg",
+                "/w/wend/places/plans/green-day-dark.jpg",
+            ),
+            (
+                "chapter/wend/dark/mill_dog.webp",
+                "/w/wend/chapter/dark/mill_dog.webp",
+            ),
+            ("map/wend/area-light.webp", "/w/wend/sheets/area-light.webp"),
+            (
+                "map/wend/pieces/ru/dark/area.line.x.webp",
+                "/w/wend/sheets/pieces/ru/dark/area.line.x.webp",
+            ),
+            ("portraits/bren.jpg", "/p/bren.jpg"),
+        ] {
+            assert_eq!(file_of(art, &r), Some(PathBuf::from(file)), "{art}");
+        }
+        for art in [
+            "places/wend/../secret.jpg",
+            "places/wend/green.png",
+            "places/Wend/green.jpg",
+            "chapter/wend/grey/mill_dog.webp",
+            "map/wend/pieces/de/dark/x.webp",
+            "map/wend/pieces/ru/dark/.hidden.webp",
+            "map/wend/coast-light.webp",
+            "portraits/../bren.jpg",
+            "portraits/sub/bren.jpg",
+            "",
+        ] {
+            assert_eq!(file_of(art, &r), None, "{art}");
+        }
+    }
+
+    #[test]
+    fn a_face_is_found_by_handle_kind_and_the_files_they_share() {
+        assert_eq!(
+            face_files("wolf_2", Some("Grey Wolf")),
+            ["wolf_2.jpg", "wolf.jpg", "grey_wolf.jpg"]
+        );
+        assert_eq!(
+            face_files("goblin_warrior_1", None),
+            ["goblin_warrior_1.jpg", "goblin_warrior.jpg", "goblin.jpg"]
+        );
+        assert_eq!(face_files("bren", Some("Bren")), ["bren.jpg"]);
+    }
+
+    #[test]
+    fn the_gate_opens_on_what_a_situation_names() {
+        let event: TableEvent = serde_json::from_str(
+            r#"{"kind":"situation","place":{"name":"Yard","plate":"p","plan":"wend/yard",
+            "picture":{"art":"places/wend/mill-yard.jpg","focus":{"x":0.5,"y":0.5},"shows":"A yard."},
+            "plan_art":{"light":"plans/wend/yard.jpg"},
+            "drawing":{"light":"chapter/wend/light/mill_dog.webp","dark":"chapter/wend/dark/mill_dog.webp"}},
+            "positions":{"me":{"x_ft":0,"y_ft":0,"z_ft":0},"anchors":[],"creatures":{"wolf_2":{"x_ft":5,"y_ft":0,"z_ft":0}}},
+            "situation":{"creatures":[{"conditions":[],"distance_ft":5,"handle":"wolf_2","health":"unhurt",
+            "in_reach":true,"name":"Grey Wolf","side":"hostile"}],"down":[],"me":{"conditions":[],"effects":[],
+            "handle":"bren","hp":20,"hp_max":20,"life_state":"conscious","name":"Bren","temp_hp":0},
+            "mode":"explore","next":[]}}"#,
+        )
+        .expect("a situation");
+        let gate = ArtGate::default();
+        assert!(!gate.has("places/wend/mill-yard.jpg"));
+        gate.see(&event);
+        for art in [
+            "places/wend/mill-yard.jpg",
+            "plans/wend/yard.jpg",
+            "chapter/wend/light/mill_dog.webp",
+            "chapter/wend/dark/mill_dog.webp",
+            "portraits/bren.jpg",
+            "portraits/wolf.jpg",
+            "portraits/grey_wolf.jpg",
+        ] {
+            assert!(gate.has(art), "{art}");
+        }
+        assert!(!gate.has("portraits/goblin.jpg"));
+    }
+}

@@ -4,14 +4,19 @@
 //! `~/.nat20/server.json` and ask its `/admin` routes on `127.0.0.1`. The server builds each
 //! table's link; `new` and `qr` print it and its QR code as the server returned it.
 
-use std::{net::IpAddr, path::PathBuf, process::ExitCode, time::Duration};
+use std::{
+    net::IpAddr,
+    path::{Path, PathBuf},
+    process::ExitCode,
+    time::Duration,
+};
 
 use clap::{Parser, Subcommand};
 use nat20_seat_contract::{
     AdminError, Language, NewTable, ServerFile, TableInfo, TableList, TableOpened, TableSource,
     TableStopped,
 };
-use nat20_table::{home, link, qr, server, token};
+use nat20_table::{art::ArtRoots, home, link, qr, server, token};
 use reqwest::{Client, Method, StatusCode};
 use serde::de::DeserializeOwned;
 
@@ -35,6 +40,10 @@ enum Command {
         /// The host a table's link names; this machine's address on the home network by default.
         #[arg(long)]
         host: Option<String>,
+        /// The nat20-table checkout whose `worlds/` and portraits `/art/` serves; the one this
+        /// binary was built from by default.
+        #[arg(long)]
+        repo: Option<PathBuf>,
     },
     /// Open a new table and print its link and QR code.
     New {
@@ -69,7 +78,12 @@ enum Command {
 async fn main() -> ExitCode {
     let cli = Cli::parse();
     let outcome = match cli.command {
-        Command::Serve { port, local, host } => serve(port, local, host).await,
+        Command::Serve {
+            port,
+            local,
+            host,
+            repo,
+        } => serve(port, local, host, repo).await,
         Command::New {
             adventure,
             lang,
@@ -103,7 +117,12 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn serve(port: u16, local: bool, host: Option<String>) -> Result<(), String> {
+async fn serve(
+    port: u16,
+    local: bool,
+    host: Option<String>,
+    repo: Option<PathBuf>,
+) -> Result<(), String> {
     if let Ok(Some(file)) = home::read()
         && answers(&file).await
     {
@@ -130,6 +149,9 @@ async fn serve(port: u16, local: bool, host: Option<String>) -> Result<(), Strin
         port,
         link_host: link_host.clone(),
         admin_token: admin_token.clone(),
+        art: ArtRoots::of_repo(
+            &repo.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")),
+        ),
     })
     .await
     .map_err(|error| format!("cannot listen: {error}"))?;

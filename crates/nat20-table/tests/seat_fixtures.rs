@@ -98,6 +98,11 @@ async fn replay(path: &Path) {
         port: 0,
         link_host: "127.0.0.1".into(),
         admin_token: ADMIN.into(),
+        art: nat20_table::art::ArtRoots::of_repo(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .as_path(),
+        ),
     })
     .await
     .unwrap();
@@ -206,6 +211,11 @@ async fn a_second_window_replaces_the_first() {
         port: 0,
         link_host: "127.0.0.1".into(),
         admin_token: ADMIN.into(),
+        art: nat20_table::art::ArtRoots::of_repo(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .as_path(),
+        ),
     })
     .await
     .unwrap();

@@ -3,6 +3,8 @@
 //!
 //! - `GET /table/{id}/seat?token=…`: the seat wire, with the table's seat token.
 //! - `GET /table/{id}/relay?relay=…`: the relay wire, with the table's relay token.
+//! - `GET /table/{id}/art/<path>`: a picture the seat was told of, with the seat token in an
+//!   `Authorization: Bearer` header (never in the URL).
 //! - `/admin/tables[/{id}]`: what `nat20` asks; only from `127.0.0.1` with the admin token.
 //!
 //! Both WebSockets refuse a request that carries an `Origin` header: every browser sends one, the
@@ -27,7 +29,7 @@ use axum::{
         ConnectInfo, DefaultBodyLimit, Path as UrlPath, Query, State,
         ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
     },
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -41,6 +43,7 @@ use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
+    art::{self, ArtRoots, Etags},
     link, relay,
     relay::RelayHandle,
     replay::{self, Tape},
@@ -63,6 +66,8 @@ pub struct ServerConfig {
     pub link_host: String,
     /// The admin token `/admin` asks for.
     pub admin_token: String,
+    /// Where `/art/` finds the pictures.
+    pub art: ArtRoots,
 }
 
 /// A server that is running.
@@ -97,6 +102,7 @@ struct Shared {
     stop: CancellationToken,
     tables: Mutex<Registry>,
     connections: AtomicU64,
+    etags: Etags,
 }
 
 #[derive(Default)]
@@ -128,10 +134,12 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
         stop: stop.clone(),
         tables: Mutex::new(Registry::default()),
         connections: AtomicU64::new(0),
+        etags: Etags::default(),
     });
     let app = Router::new()
         .route("/table/{id}/seat", get(seat_socket))
         .route("/table/{id}/relay", get(relay_socket))
+        .route("/table/{id}/art/{*art}", get(art_file))
         .route("/admin/tables", get(list_tables).post(new_table))
         .route("/admin/tables/{id}", get(show_table).delete(stop_table))
         // An admin body is a few hundred bytes; read before its token is checked, it stays small.
@@ -315,6 +323,92 @@ async fn pump(socket: WebSocket, door: Door, conn: u64, stop: CancellationToken)
     {
         writer.abort();
     }
+}
+
+// --- /art ------------------------------------------------------------------------------------
+
+/// Answers one `/art/` request: one stderr line per request (path, status, why), never the token.
+async fn art_file(
+    State(shared): State<Arc<Shared>>,
+    UrlPath((id, art)): UrlPath<(String, String)>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    let (status, why, response) = art_answer(&shared, &id, &art, &uri, &headers).await;
+    eprintln!("art {} {id}/{art} {why}", status.as_u16());
+    response.unwrap_or_else(|| status.into_response())
+}
+
+async fn art_answer(
+    shared: &Shared,
+    id: &str,
+    art: &str,
+    uri: &Uri,
+    headers: &HeaderMap,
+) -> (StatusCode, &'static str, Option<Response>) {
+    let table = {
+        let tables = shared.tables.lock().expect("registry lock");
+        tables
+            .get(id)
+            .map(|t| (t.seat_token.clone(), t.seat.gate().clone()))
+    };
+    // The token goes in a header only: a URL that carries one is refused, so no address holds it.
+    let query = uri.query().unwrap_or("");
+    let in_url = query
+        .split('&')
+        .any(|pair| pair.split('=').next() == Some("token"))
+        || table
+            .as_ref()
+            .is_some_and(|(token, _)| query.contains(token.as_str()));
+    if in_url {
+        return (StatusCode::BAD_REQUEST, "token-in-url", None);
+    }
+    let given = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or("");
+    // An unknown table answers as a wrong token does.
+    let Some((_, gate)) = table.filter(|(token, _)| token::same(given, token)) else {
+        let mut response = StatusCode::UNAUTHORIZED.into_response();
+        response
+            .headers_mut()
+            .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        return (StatusCode::UNAUTHORIZED, "token", Some(response));
+    };
+    let Some(file) = art::file_of(art, &shared.config.art) else {
+        return (StatusCode::NOT_FOUND, "kind", None);
+    };
+    if !gate.has(art) {
+        return (StatusCode::NOT_FOUND, "gate", None);
+    }
+    let read = async {
+        let modified = tokio::fs::metadata(&file).await?.modified()?;
+        Ok::<_, io::Error>((tokio::fs::read(&file).await?, modified))
+    };
+    let Ok((body, modified)) = read.await else {
+        return (StatusCode::NOT_FOUND, "missing", None);
+    };
+    let etag = shared.etags.of(&file, &body, modified);
+    let kind = if art.ends_with(".webp") {
+        "image/webp"
+    } else {
+        "image/jpeg"
+    };
+    let fixed = [
+        (header::ETAG, etag.clone()),
+        (header::CACHE_CONTROL, "private, no-cache".to_owned()),
+        (header::CONTENT_TYPE, kind.to_owned()),
+    ];
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .is_some_and(|v| v.as_bytes() == etag.as_bytes())
+    {
+        let response = (StatusCode::NOT_MODIFIED, fixed).into_response();
+        return (StatusCode::NOT_MODIFIED, "unchanged", Some(response));
+    }
+    // axum answers HEAD from this GET without the body.
+    (StatusCode::OK, "ok", Some((fixed, body).into_response()))
 }
 
 // --- /admin ---------------------------------------------------------------------------------

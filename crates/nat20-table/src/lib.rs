@@ -8,14 +8,16 @@
 //! - [`relay`]: the relay hub actor and [`relay::RelayHandle`], through which a game hands model
 //!   calls to the phone (used from CON-50).
 //! - [`replay`]: a recorded seat wire played to a seat with no model.
-//! - [`server`]: the routes `/table/{id}/seat`, `/table/{id}/relay` and `/admin/...`, and the
-//!   registry.
+//! - [`server`]: the routes `/table/{id}/seat`, `/table/{id}/relay`, `/table/{id}/art/...` and
+//!   `/admin/...`, and the registry.
+//! - [`art`]: which pictures a seat may fetch, and where each lies.
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
 //! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
 //!
 //! Wire types come from `nat20_seat_contract` (Rule 1); this crate defines none.
 
+pub mod art;
 pub mod home;
 pub mod link;
 pub mod qr;
