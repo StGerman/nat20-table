@@ -537,9 +537,9 @@ fn valid(report: &Report, key: &str) -> Result<(), String> {
 /// anything is read, as TS does, so a missing or malformed answer leaves no current check; an
 /// attempt that failed already moved the last good check aside, and it stays there.
 pub fn read_answers(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, String> {
-    let path = run.join(CHECK);
-    if path.exists() {
-        fs::rename(&path, run.join(CHECK_PREVIOUS))
+    let current = run.join(CHECK);
+    if current.exists() {
+        fs::rename(&current, run.join(CHECK_PREVIOUS))
             .map_err(|e| format!("cannot move {CHECK} aside: {e}"))?;
     }
     let digest = ensure_digest(pack, run)?;
@@ -604,7 +604,7 @@ pub fn read_answers(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, 
     }
     let fresh = run.join(format!("{CHECK}.new"));
     fs::write(&fresh, file).map_err(|e| format!("cannot write {}: {e}", fresh.display()))?;
-    fs::rename(&fresh, &path).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    fs::rename(&fresh, &current).map_err(|e| format!("cannot write {}: {e}", current.display()))?;
     let flags: Vec<_> = found
         .iter()
         .filter_map(|f| match f {
