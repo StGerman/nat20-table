@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. ENG-48's table of wagon fights; nothing reads it after the cutover (deletion audit 2026-12-11).
 // The wagon fights' death and wound table (ENG-48, design `allies-in-fights-system-design.md`
 // §15 and §16 item 1): `npm run play:wagon-table [-- --seeds N]`. For each wagon card it plays the
 // card's fight N times on seeds 1 to N, with the monsters arriving at the wagon and at `ahead`, and

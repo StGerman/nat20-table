@@ -372,6 +372,7 @@ export function phaseTable(usage: UsageRecord[]): string[] {
   ];
 }
 
+// DEPRECATED(CON-56): port only the p95 numbers (N14 narrowed by Stas, 2026-12-11); the other report sections go with the dev tools (F22).
 /** The report's Markdown sections on the run, the usage and the audit. */
 export function reportSections(options: {
   run: RunReport | undefined;

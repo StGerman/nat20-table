@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): port to crate nat20-devkit as `nat20-dev runs upload` (Stas's card 2026-12-11).
 // Runs upload themselves (M7 spec §4.9, design §3.8, TASKS.md AGT-41): after the audit, a play command
 // pushes its run folder to the private runs repo (`StGerman/nat20-runs`, decided by Stas 2026-10-27),
 // at `runs/<run-id>/`, with plain git and Stas's own login, from a clone kept at `~/.nat20/runs-repo`.

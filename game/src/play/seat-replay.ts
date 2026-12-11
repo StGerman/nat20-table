@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. The table no longer writes the seat's sentences (N22 dropped by Stas, 2026-12-11).
 // The seat replay (AGT-103): what a seat would have drawn in an all-AI run, for the Vera read of
 // a run with no human. A pure function of the run folder, like the verdict.
 import path from "node:path";

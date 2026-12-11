@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): port to crate nat20-devkit (bin `nat20-dev`), not to the table (Stas's card 2026-12-11).
 // The narration check over a run folder (M7 spec §4.3, design §3.3 and §3.4, TASKS.md AGT-9): the
 // digest stage (`nat20-digest` writes `narration-digest.jsonl`), then the judge stage, which
 // writes `narration-check.jsonl`: one line per flag for Stas to confirm or dismiss, and one per

@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. The browser page seat goes (F23 dropped by Stas, 2026-12-11); the app reads its own input.
 // What the human typed, as the loop takes it (M6 spec §3.4, TASKS.md AGT-7): a slash command, an
 // option number, a reaction answer, or free text the DM maps. Pure, so the page and its
 // tests read input the same way.

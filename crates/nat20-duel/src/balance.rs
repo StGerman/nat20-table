@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): drop. The fight-balance sweep goes with the dev tools (F22 dropped by Stas, 2026-12-11; MON-10 is closed).
 //! The fight-balance sweep (M7 design §3.6, TASKS.md MON-10): a competent scripted party plays
 //! The Silent Mill's chain of fights through the engine API, seed after seed, and the sweep counts
 //! how often it reaches Scene 6 standing.

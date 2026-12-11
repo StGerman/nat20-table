@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): port to crate nat20-devkit (bin `nat20-dev`), not to the table (Stas's card 2026-12-11).
 // Dina's narration check (decision 0110, design `judge-agent-design.md` §5): the run's questions
 // written out for her (`narration-batches.md`), and her answers (`judge-answers.json`) read back
 // through the `Judge` interface, so `narrationCheck` numbers, keeps and reports them as it always

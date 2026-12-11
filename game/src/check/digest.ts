@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. `nat20-dev` calls the digest in process (crate nat20-devkit, Stas's card 2026-12-11).
 // The narration check's digest as the TS side reads it (M7 design §3.4, TASKS.md AGT-9): runs
 // `nat20-digest` over a run folder, and reads the `narration-digest.jsonl` it writes.
 import { existsSync, readFileSync } from "node:fs";

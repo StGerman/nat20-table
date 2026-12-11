@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): do not port. The one `nat20` binary needs no Node or engine checks.
 // Checks that a Mac is ready for live runs (runbook Part 1) without calling a model: `npm run preflight`.
 // Each line is one Part 1 item, with what to do when it fails. The one thing it changes is the engine
 // build: it builds the binary the runs start, so that binary matches the checkout. It runs the same in

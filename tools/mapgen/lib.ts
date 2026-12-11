@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): the whole of `tools/mapgen/` moves, as it is, to the new repository nat20-studio (Stas's card 2026-12-11); no Rust port.
 // Shared helpers for the map bake (MAP-40): paths, JSON, Playwright. Run with `npm run map:bake`.
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";

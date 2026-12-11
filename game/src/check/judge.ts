@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): port to crate nat20-devkit (bin `nat20-dev`), not to the table (Stas's card 2026-12-11).
 // The narration check's judge (M7 spec §4.3, design §3.4, TASKS.md AGT-9): it reads the DM's
 // narration lines with the engine state the digest laid out for each, and reports the lines that
 // contradict it. It is neither the DM nor a player: its output reaches no agent, and it changes

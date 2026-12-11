@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): moves to crate nat20-devkit, beside Dina's check (Stas's card 2026-12-11).
 //! The narration check's state digest (M7 design §3.4, TASKS.md AGT-9): what the engine held each
 //! time the DM narrated, for a judge that reads narration against it.
 //!

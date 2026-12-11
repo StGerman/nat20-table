@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): port to crate nat20-devkit as `nat20-dev check` (Stas's card 2026-12-11).
 // `npm run audit:narration -- <run-dir> [--pack DIR] [--batches | --judge answers|scripted]`:
 // the narration check over a finished run folder (narration.ts), then the verdict again.
 //   --batches         writes `narration-batches.md`, the questions Dina answers (`/dina check`), and stops;
