@@ -6,7 +6,7 @@
 #            ├─ rust-test ─┬─ visibility            deny
 #            │             └─ ts                    advisories (not gating)
 #            └─ rust-test-arm64
-#   every gating job ── ci-ok   (the one required check)
+#   every gating job ── ci-ok   (required, with green-review and stas-gate from merge-gate.yml)
 #
 # Only real data dependencies are edges: visibility and ts run the binaries rust-test built.
 # `changes` skips the build jobs on a PR that touches only Markdown and docs/.
