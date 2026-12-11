@@ -1908,6 +1908,8 @@ export class TableLoop {
         this.table.show({ kind: "options", title: rest ? this.words.theNight : this.words.theRoad, lines, choices, preset });
         const intent = await this.ask({ kind: "road" });
         if (!intent) return;
+        // `/options` shows the road's own list again.
+        if (intent.kind === "command") continue;
         // A line's own text typed out is that line, as in the round's options.
         const typed = intent.kind === "text" ? choices.find((c) => c.label.toLowerCase() === intent.text.trim().replace(/[.!]+$/, "").toLowerCase()) : undefined;
         const picked = intent.kind === "option" ? choices.find((c) => c.number === intent.number) : typed;
@@ -2319,8 +2321,9 @@ export class TableLoop {
           this.table.recordInput(this.human, JSON.stringify(intent), true);
         }
         if (intent.kind !== "command") return intent;
-        // A level-up shows its own list: `/options` goes back to it, never to the round's options.
-        if (intent.name === "options" && prompt.kind === "level_up") return intent;
+        // A level-up and the road question show their own lists: `/options` goes back to that list,
+        // never to the round's options, whose numbers the next answer would not mean.
+        if (intent.name === "options" && (prompt.kind === "level_up" || prompt.kind === "road")) return intent;
         this.seat.answering?.(true);
         try {
           await this.command(intent.name);

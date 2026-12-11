@@ -57,6 +57,10 @@ pub struct ScriptedPlayerPolicy {
     /// What it does with the floor (TS `declare`): says `say`, if any, and sets out to do `act`.
     #[serde(default)]
     pub declare: Option<Declare>,
+    /// On a road card it votes for the own move when one is among the choices, else the first
+    /// choice (TS `votesOwnMove`, AGT-123). Default: the first choice.
+    #[serde(default)]
+    pub votes_own_move: bool,
 }
 
 /// A scripted player's turn with the floor.
@@ -311,17 +315,23 @@ impl ScriptedPlayer {
                 Ok(None)
             }
             PlayerWake::Card => {
-                // The first choice the briefing lists.
-                let first = briefing.lines().find_map(|line| {
-                    let rest = line.strip_prefix("Choices: ")?;
-                    let id: String = rest
-                        .chars()
-                        .take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '_')
-                        .collect();
-                    (!id.is_empty() && rest[id.len()..].starts_with(':')).then_some(id)
-                });
-                if let Some(first) = first {
-                    tools.choose_card(&first).await?;
+                // The first choice the briefing lists, or the own move when it votes for one.
+                let listed = briefing.lines().find_map(|l| l.strip_prefix("Choices: "));
+                let ids = listed.map(card_ids).unwrap_or_default();
+                let choice = if self.policy.votes_own_move {
+                    ids.iter()
+                        .find(|id| *id == crate::choices::OWN_MOVE)
+                        .or(ids.first())
+                        .cloned()
+                } else {
+                    // TS reads only an id that starts the list.
+                    let rest = listed.unwrap_or("");
+                    ids.into_iter()
+                        .next()
+                        .filter(|id| rest.starts_with(&format!("{id}:")))
+                };
+                if let Some(choice) = choice {
+                    tools.choose_card(&choice).await?;
                 }
                 Ok(None)
             }
@@ -451,6 +461,195 @@ impl DmAgent for YardDm {
                 }
                 _ => {}
             }
+            Ok(None)
+        })
+    }
+}
+
+/// The level-up table test's DM (TS `level-up-table.test.ts`): it opens the scene with a fight
+/// whose bosses flee at once, so the party earns their XP, and `leaves_open` starts a level-up
+/// and leaves it open, as a failed wake would.
+pub struct RoutDm {
+    /// The table, to send the open level-up on.
+    pub game: std::sync::Arc<crate::state::GameState>,
+    /// The fight.
+    pub encounter: String,
+    /// The AI player whose level-up is left open.
+    pub leaves_open: Option<String>,
+}
+
+impl DmAgent for RoutDm {
+    fn wake<'a>(
+        &'a self,
+        wake: DmWake,
+        _: &'a str,
+        tools: &'a DmTools,
+    ) -> BoxFuture<'a, WakeResult> {
+        Box::pin(async move {
+            if wake == DmWake::SceneOpen {
+                tools.start_combat(&self.encounter).await?;
+                tools.end_combat("fled").await?;
+                if let Some(h) = &self.leaves_open {
+                    let command = json!({"cmd": "level_up", "actor": h});
+                    crate::tools::send(&self.game, h, command, |_| "open".into(), None, None)
+                        .await?;
+                }
+            }
+            Ok(None)
+        })
+    }
+}
+
+/// The road DM that also answers a player's words on a card (TS `benchDm`, AGT-123): a question
+/// (words that end in `?`) is only answered; any other words become an own move, Persuasion at
+/// `dc`, the card's first choice on a success and its second on a failure, or no failure at all
+/// with `falls` (decision 0079: the move then falls on a failed roll). The engine rolls it.
+pub struct CardWordsDm {
+    /// The own move's DC.
+    pub dc: i64,
+    /// The own move has no failure.
+    pub falls: bool,
+}
+
+impl DmAgent for CardWordsDm {
+    fn wake<'a>(
+        &'a self,
+        wake: DmWake,
+        briefing: &'a str,
+        tools: &'a DmTools,
+    ) -> BoxFuture<'a, WakeResult> {
+        if wake != DmWake::CardWords {
+            return RoadDm.wake(wake, briefing, tools);
+        }
+        Box::pin(async move {
+            static QUESTION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+                regex::Regex::new(r#"(?m)says or does: ".*\?"$"#).expect("question")
+            });
+            let question = QUESTION.is_match(briefing);
+            let listed = briefing
+                .lines()
+                .find_map(|l| l.strip_prefix("Its choices: "))
+                .unwrap_or("");
+            let ids = card_ids(listed);
+            // While an own move waits for the table's word, the loop asks for an answer only.
+            if question || ids.len() < 2 || briefing.contains("These words make no move") {
+                tools
+                    .own_move_or_answer("The road gives its answer.", None)
+                    .await?;
+                return Ok(None);
+            }
+            let spec = crate::tools::OwnMoveSpec {
+                ability: json!("charisma"),
+                skill: json!("persuasion"),
+                dc: json!(self.dc),
+                success: ids[0].clone(),
+                failure: (!self.falls).then(|| ids[1].clone()),
+            };
+            tools
+                .own_move_or_answer("The road hears the plan.", Some(spec))
+                .await?;
+            tools.remember("The road heard a plan.");
+            Ok(None)
+        })
+    }
+}
+
+/// The road DM that proposes the road (AGT-80): at each table turn it proposes the next of
+/// `steps`, round and round, then narrates as the road DM does; whoever drives takes it or not.
+pub struct ProposingDm {
+    /// The steps, in turn.
+    pub steps: Vec<crate::state::RoadStep>,
+    /// Table turns so far.
+    pub turns: std::sync::atomic::AtomicUsize,
+}
+
+impl DmAgent for ProposingDm {
+    fn wake<'a>(
+        &'a self,
+        wake: DmWake,
+        briefing: &'a str,
+        tools: &'a DmTools,
+    ) -> BoxFuture<'a, WakeResult> {
+        Box::pin(async move {
+            if wake == DmWake::TableTurn && !self.steps.is_empty() {
+                let turn = self
+                    .turns
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                tools
+                    .propose_road(self.steps[turn % self.steps.len()])
+                    .await?;
+            }
+            RoadDm.wake(wake, briefing, tools).await
+        })
+    }
+}
+
+/// The card choice ids a briefing's choices line lists (`id: text | id: text`).
+fn card_ids(listed: &str) -> Vec<String> {
+    static ID: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"(?:^|\| )([a-z0-9_]+): ").expect("id"));
+    ID.captures_iter(listed).map(|c| c[1].to_string()).collect()
+}
+
+/// A DM that does nothing at any wake (TS `new ScriptedDm({})`).
+pub struct SilentDm;
+
+impl DmAgent for SilentDm {
+    fn wake<'a>(&'a self, _: DmWake, _: &'a str, _: &'a DmTools) -> BoxFuture<'a, WakeResult> {
+        Box::pin(async { Ok(None) })
+    }
+}
+
+/// A DM for a campaign without a model (TS `roadDm`, AGT-80): the journey loads the scenes and
+/// the players move the caravan, so it narrates every wake with one plain line and starts
+/// nothing; it picks the first card rolled and suggests one fixed card.
+pub struct RoadDm;
+
+/// The road DM's one fixed suggestion (AGT-91), in TS `JSON.stringify`'s key order.
+const ROAD_SUGGESTION: &str = r#"{"cards":[{"id":"scripted_suggestion","zone":"road","when":"road","target":"blades","text":"A scripted card the DM suggests.","choices":[{"id":"one","text":"Take it."},{"id":"two","text":"Leave it."}]}],"why":["a scripted run suggests one fixed card"]}"#;
+
+impl DmAgent for RoadDm {
+    fn wake<'a>(
+        &'a self,
+        wake: DmWake,
+        briefing: &'a str,
+        tools: &'a DmTools,
+    ) -> BoxFuture<'a, WakeResult> {
+        Box::pin(async move {
+            let line = match wake {
+                DmWake::SceneOpen => "The caravan comes to a new place.",
+                DmWake::TableTurn => "The road waits for the party's next move.",
+                DmWake::Narrate => "The moment passes as the engine says.",
+                DmWake::CombatOver => "The fight is over.",
+                DmWake::Road => "The caravan moves on along the road.",
+                DmWake::Card => "A road card meets the caravan.",
+                DmWake::Suggest => return Ok(Some(ROAD_SUGGESTION.into())),
+                DmWake::Summary => return Ok(Some("The caravan went on along the road.".into())),
+                DmWake::Pick => {
+                    // The first card rolled, as the briefing lists them (AGT-88).
+                    let first = briefing.lines().find_map(|l| {
+                        let rest = l.strip_prefix("Offered card 1: ")?;
+                        let id: String = rest
+                            .chars()
+                            .take_while(|c| {
+                                c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '_'
+                            })
+                            .collect();
+                        (!id.is_empty() && rest[id.len()..].starts_with(' ')).then_some(id)
+                    });
+                    if let Some(first) = first {
+                        tools.pick_card(&first, "The first card rolled.").await?;
+                    }
+                    // The pick wake opens the card it picked (AGT-100).
+                    tools
+                        .narrate("A road card meets the caravan.", None)
+                        .await?;
+                    return Ok(None);
+                }
+                _ => return Ok(None),
+            };
+            offer_any_surrender(tools, |_| true).await?;
+            tools.narrate(line, None).await?;
             Ok(None)
         })
     }
@@ -970,6 +1169,15 @@ pub enum SeatPolicy {
     Pass,
     /// Fights by rule, as the Milestone 3 trail driver does.
     Fight,
+    /// A Hired Blade who moves the caravan (TS `caravanSeat`, AGT-80): out of a fight it lists
+    /// the options, then moves the caravan on along the merchant's route whenever it may, and
+    /// makes camp once a move was refused or none is offered. It fights by rule and passes every
+    /// other prompt.
+    Caravan,
+    /// A human who lists the options once, levels up when offered, asks for `/options` at the
+    /// first level-up choice, takes each recommended pick with Enter, then quits (TS `leveller`
+    /// in `level-up-table.test.ts`).
+    Leveller,
 }
 
 /// The fight policy's place in its turn plan.
@@ -986,6 +1194,18 @@ struct SeatBook {
     choices: Vec<Choice>,
     plan: Plan,
     answers: VecDeque<PlayerIntent>,
+    /// The caravan policy listed the options at its last explore prompt.
+    listed: bool,
+    /// What the caravan policy had been shown at its last pick.
+    seen: usize,
+    /// The leveller asked for `/options` at a level-up choice.
+    relisted: bool,
+    /// The leveller took a level-up pick.
+    leveled: bool,
+    /// Lines typed at road cards before the policy answers them.
+    card_lines: VecDeque<String>,
+    /// Lines typed at the road question before the policy answers it.
+    road_lines: VecDeque<String>,
 }
 
 /// A human seat that answers from a list of intents in order, then by its policy (TS
@@ -1015,6 +1235,22 @@ impl ScriptedSeat {
                 ..SeatBook::default()
             }),
         }
+    }
+
+    /// Types `lines` at road card prompts, one a prompt, before its policy answers them; a line
+    /// that is a bare number is that choice's number.
+    #[must_use]
+    pub fn with_card_lines(self, lines: Vec<String>) -> Self {
+        self.book().card_lines = lines.into();
+        self
+    }
+
+    /// Types `lines` at the road question (`HumanPrompt::Road`), one a prompt, before its policy
+    /// answers it: a bare number is that line's number, `/options` the command.
+    #[must_use]
+    pub fn with_road_lines(self, lines: Vec<String>) -> Self {
+        self.book().road_lines = lines.into();
+        self
     }
 
     /// Everything it was shown, in order.
@@ -1125,6 +1361,96 @@ impl ScriptedSeat {
     }
 }
 
+impl ScriptedSeat {
+    /// TS `leveller`.
+    fn leveller(&self, prompt: &HumanPrompt, book: &mut SeatBook) -> PlayerIntent {
+        if matches!(prompt, HumanPrompt::LevelUp {}) {
+            if !book.relisted {
+                book.relisted = true;
+                return PlayerIntent::Command {
+                    name: SeatCommand::Options,
+                };
+            }
+            book.leveled = true;
+            return Self::option(1);
+        }
+        if !matches!(prompt, HumanPrompt::Explore {}) {
+            return self.pass(prompt, book);
+        }
+        if book.leveled {
+            return PlayerIntent::Command {
+                name: SeatCommand::Quit,
+            };
+        }
+        if !book.listed {
+            book.listed = true;
+            return PlayerIntent::Command {
+                name: SeatCommand::Options,
+            };
+        }
+        book.listed = false;
+        match book
+            .choices
+            .iter()
+            .find(|c| matches!(c.act, Some(ChoiceAct::LevelUp {})))
+        {
+            Some(up) => Self::option(up.number),
+            None => PlayerIntent::Text {
+                text: "I wait.".into(),
+                suggestion: None,
+            },
+        }
+    }
+
+    /// TS `caravanSeat`. It picks a line by what the line does, so it plays in either language.
+    fn caravan(&self, prompt: &HumanPrompt, book: &mut SeatBook) -> PlayerIntent {
+        if !matches!(prompt, HumanPrompt::Explore {}) {
+            return self.fight(prompt, book);
+        }
+        if !book.listed {
+            book.listed = true;
+            return PlayerIntent::Command {
+                name: SeatCommand::Options,
+            };
+        }
+        book.listed = false;
+        // A refused move since the last pick: the day's travel is spent, so the night comes.
+        let refused_titles = [
+            crate::words::Seat(nat20_seat_contract::Language::En).not_accepted(),
+            crate::words::Seat(nat20_seat_contract::Language::Ru).not_accepted(),
+        ];
+        let refused = book.shown[book.seen.min(book.shown.len())..].iter().any(
+            |e| matches!(e, TableEvent::Info { title, .. } if refused_titles.contains(&title.as_str())),
+        );
+        book.seen = book.shown.len();
+        let move_on = if refused {
+            None
+        } else {
+            book.choices.iter().find(|c| {
+                matches!(&c.act, Some(ChoiceAct::Travel { pace, to: None })
+                    if *pace == nat20_api_contract::Pace::Normal)
+            })
+        };
+        let choice = move_on.or_else(|| {
+            book.choices.iter().find(|c| {
+                matches!(
+                    &c.act,
+                    Some(ChoiceAct::RestNight {
+                        at: nat20_api_contract::Lodging::Camp
+                    })
+                )
+            })
+        });
+        match choice {
+            Some(c) => Self::option(c.number),
+            None => PlayerIntent::Text {
+                text: "I keep watch.".into(),
+                suggestion: None,
+            },
+        }
+    }
+}
+
 /// A line whose target is hostile.
 fn hostile(choice: &Choice) -> bool {
     choice
@@ -1156,11 +1482,30 @@ impl Seat for ScriptedSeat {
     fn ask(&self, prompt: HumanPrompt) -> BoxFuture<'_, PlayerIntent> {
         let mut book = self.book();
         book.prompts.push(prompt.clone());
-        let answer = match book.answers.pop_front() {
+        let typed = |book: &mut SeatBook| {
+            let line = match prompt {
+                HumanPrompt::Card { .. } => book.card_lines.pop_front()?,
+                HumanPrompt::Road {} => book.road_lines.pop_front()?,
+                _ => return None,
+            };
+            Some(match line.parse::<u32>() {
+                Ok(number) if line.bytes().all(|b| b.is_ascii_digit()) => Self::option(number),
+                _ if line == "/options" => PlayerIntent::Command {
+                    name: SeatCommand::Options,
+                },
+                _ => PlayerIntent::Text {
+                    text: line,
+                    suggestion: None,
+                },
+            })
+        };
+        let answer = match book.answers.pop_front().or_else(|| typed(&mut book)) {
             Some(answer) => answer,
             None => match self.policy {
                 SeatPolicy::Pass => self.pass(&prompt, &book),
                 SeatPolicy::Fight => self.fight(&prompt, &mut book),
+                SeatPolicy::Caravan => self.caravan(&prompt, &mut book),
+                SeatPolicy::Leveller => self.leveller(&prompt, &mut book),
             },
         };
         Box::pin(async move { answer })
