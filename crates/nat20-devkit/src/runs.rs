@@ -1,0 +1,398 @@
+//! `nat20-dev runs upload`: a run folder goes to the private runs repo (`StGerman/nat20-runs`,
+//! Stas 2026-10-27) at `runs/<run-id>/`, with plain git and the developer's own login, from a
+//! clone kept at `~/.nat20/runs-repo`. Run records never go into nat20-table or nat20.
+//!
+//! It is idempotent: it copies the folder over the clone's copy (adding and replacing, never
+//! deleting), commits only if a file changed, and pushes whenever the clone is ahead. So it retries
+//! a failed push, sends older runs, and does nothing for a run already up to date.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::LazyLock;
+
+use regex::Regex;
+use serde_json::Value;
+
+/// Names the destination when no `--repo` is given: `owner/repo`, a git URL, or a path.
+pub const RUNS_REPO_ENV: &str = "NAT20_RUNS_REPO";
+/// Where the clone lives; `~/.nat20/runs-repo` by default.
+pub const RUNS_CLONE_ENV: &str = "NAT20_RUNS_CLONE";
+
+/// What would leak a credential: Anthropic, OpenAI and GitHub tokens, AWS keys, private keys, an
+/// API key assignment.
+static SECRETS: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
+    [
+        ("an Anthropic API key", r"sk-ant-[A-Za-z0-9_-]{20,}"),
+        (
+            "a GitHub token",
+            r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})",
+        ),
+        ("an AWS access key", r"\bAKIA[0-9A-Z]{16}\b"),
+        ("a private key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+        // Quotes around the name or the value may be JSON-escaped, once or more.
+        (
+            "an API key assignment",
+            r#"\b[A-Z_]*API_KEY(?:\\*["'])?\s*[=:]\s*(?:\\*["'])?[A-Za-z0-9_-]{16,}"#,
+        ),
+        // A ChatGPT sign-in's tokens are JWTs; one in a run folder is the token file's.
+        (
+            "a sign-in token",
+            r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
+        ),
+    ]
+    .into_iter()
+    .map(|(what, re)| (what, Regex::new(re).expect("a secret pattern")))
+    .collect()
+});
+
+/// What an upload did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Uploaded {
+    /// The run is in the repo: whether a commit was made, whether it was pushed, the head.
+    Done {
+        changed: bool,
+        pushed: bool,
+        commit: String,
+        at: String,
+    },
+    /// A folder with no `run.json`: the run stopped before it started, nothing to send.
+    Skipped(String),
+}
+
+/// Every file under `dir`, relative to it, in name order.
+fn files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut out = Vec::new();
+    let mut stack = vec![PathBuf::new()];
+    while let Some(under) = stack.pop() {
+        let mut entries: Vec<_> = fs::read_dir(dir.join(&under))
+            .map_err(|e| format!("cannot read {}: {e}", dir.join(&under).display()))?
+            .filter_map(Result::ok)
+            .collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let rel = under.join(entry.file_name());
+            if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                stack.push(rel);
+            } else {
+                out.push(rel);
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// The first credential in the folder, if any: the file and what it looks like.
+pub fn find_secret(dir: &Path) -> Result<Option<(PathBuf, &'static str)>, String> {
+    for file in files(dir)? {
+        let bytes = fs::read(dir.join(&file))
+            .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        let text = String::from_utf8_lossy(&bytes);
+        if let Some((what, _)) = SECRETS.iter().find(|(_, re)| re.is_match(&text)) {
+            return Ok(Some((file, what)));
+        }
+    }
+    Ok(None)
+}
+
+fn git(cwd: &Path, args: &[&str]) -> Result<Output, String> {
+    Command::new("git")
+        .args(args)
+        .current_dir(cwd)
+        .output()
+        .map_err(|e| format!("git didn't run: {e}"))
+}
+
+fn ok(out: &Output) -> bool {
+    out.status.success()
+}
+
+fn stdout(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stderr).trim().to_owned()
+}
+
+/// `owner/repo` is a GitHub repo, unless a folder of that name exists here.
+fn on_github(repo: &str) -> bool {
+    static NAME: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^[\w.-]+/[\w.-]+$").expect("a repo pattern"));
+    NAME.is_match(repo) && !Path::new(repo).exists()
+}
+
+/// The git URL for `repo`: a path that exists made absolute, `owner/repo` on GitHub, else as given.
+pub fn remote_url(repo: &str) -> String {
+    match fs::canonicalize(repo) {
+        Ok(path) => path.display().to_string(),
+        Err(_) if on_github(repo) => format!("https://github.com/{repo}.git"),
+        Err(_) => repo.to_owned(),
+    }
+}
+
+/// Clones the runs repo on first use, or brings the clone up to date. A clone of another repo is
+/// refused rather than send runs to the wrong place.
+fn ensure_clone(remote: &str, clone: &Path) -> Result<(), String> {
+    if !clone.join(".git").exists() {
+        let parent = clone.parent().unwrap_or(Path::new("."));
+        fs::create_dir_all(parent).map_err(|e| format!("cannot make {}: {e}", parent.display()))?;
+        let clone_arg = clone.display().to_string();
+        let cloned = git(parent, &["clone", "--quiet", remote, &clone_arg])?;
+        if !ok(&cloned) {
+            return Err(format!("git clone {remote} failed: {}", stderr(&cloned)));
+        }
+    }
+    let fetch = stdout(&git(clone, &["config", "--get", "remote.origin.url"])?);
+    let push = stdout(&git(clone, &["config", "--get", "remote.origin.pushurl"])?);
+    let push = if push.is_empty() { fetch.clone() } else { push };
+    for url in [&fetch, &push] {
+        if url != remote {
+            let url = if url.is_empty() { "no remote" } else { url };
+            return Err(format!(
+                "the clone {} belongs to {url}, not {remote}: point {RUNS_CLONE_ENV} at another folder for this repo",
+                clone.display()
+            ));
+        }
+    }
+    // An empty repo has no branch yet: the first commit makes main.
+    if !ok(&git(clone, &["rev-parse", "--verify", "--quiet", "HEAD"])?) {
+        git(clone, &["symbolic-ref", "HEAD", "refs/heads/main"])?;
+        return Ok(());
+    }
+    if !ok(&git(clone, &["rev-parse", "--abbrev-ref", "@{u}"])?) {
+        return Ok(());
+    }
+    let pulled = git(clone, &["pull", "--rebase", "--quiet"])?;
+    if ok(&pulled) {
+        Ok(())
+    } else {
+        Err(format!(
+            "git pull --rebase in {} failed: {}",
+            clone.display(),
+            stderr(&pulled)
+        ))
+    }
+}
+
+/// Pushes the clone if it is ahead of its remote; on a rejection, pulls with rebase and tries once more.
+fn push_if_ahead(clone: &Path) -> Result<bool, String> {
+    let upstream = ok(&git(clone, &["rev-parse", "--abbrev-ref", "@{u}"])?);
+    let ahead = !upstream
+        || stdout(&git(clone, &["rev-list", "--count", "@{u}..HEAD"])?)
+            .parse::<u64>()
+            .unwrap_or(0)
+            > 0;
+    if !ahead {
+        return Ok(false);
+    }
+    let push = || git(clone, &["push", "--quiet", "-u", "origin", "HEAD"]);
+    let mut pushed = push()?;
+    if !ok(&pushed) && upstream && ok(&git(clone, &["pull", "--rebase", "--quiet"])?) {
+        pushed = push()?;
+    }
+    if ok(&pushed) {
+        Ok(true)
+    } else {
+        Err(format!("git push failed: {}", stderr(&pushed)))
+    }
+}
+
+/// The clone to upload through: `$NAT20_RUNS_CLONE`, else `~/.nat20/runs-repo`.
+pub fn default_clone() -> Result<PathBuf, String> {
+    if let Some(clone) = std::env::var_os(RUNS_CLONE_ENV) {
+        return Ok(PathBuf::from(clone));
+    }
+    let home = std::env::var_os("HOME").ok_or("no HOME to keep the runs clone in")?;
+    Ok(PathBuf::from(home).join(".nat20").join("runs-repo"))
+}
+
+/// The commit's subject: the run, its build and seed.
+fn subject(run_id: &str, run: &Path) -> String {
+    let record: Value = fs::read_to_string(run.join("run.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(Value::Null);
+    let commit = record["build"]["table_commit"]
+        .as_str()
+        .unwrap_or("unknown");
+    let dirty = if record["build"]["dirty"].as_bool() == Some(true) {
+        " (dirty)"
+    } else {
+        ""
+    };
+    format!(
+        "{run_id}: table {}{dirty}, seed {}",
+        &commit[..commit.len().min(7)],
+        record["seed"]
+    )
+}
+
+/// Uploads one run folder to `repo` through `clone`.
+pub fn upload(run: &Path, repo: &str, clone: &Path) -> Result<Uploaded, String> {
+    if !run.is_dir() {
+        return Err(format!("{} is not a run folder", run.display()));
+    }
+    let run = fs::canonicalize(run).map_err(|e| format!("{}: {e}", run.display()))?;
+    let run_id = run
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .ok_or("a run folder has a name")?;
+    if !run.join("run.json").exists() {
+        return Ok(Uploaded::Skipped(format!(
+            "{run_id} has no run.json, so the run stopped before it started; nothing is uploaded"
+        )));
+    }
+    if let Some((file, what)) = find_secret(&run)? {
+        return Err(format!(
+            "refused: {} holds what looks like {what}; remove it and upload again",
+            file.display()
+        ));
+    }
+    ensure_clone(&remote_url(repo), clone)?;
+    let target = clone.join("runs").join(&run_id);
+    for file in files(&run)? {
+        let to = target.join(&file);
+        if let Some(dir) = to.parent() {
+            fs::create_dir_all(dir).map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
+        }
+        fs::copy(run.join(&file), &to)
+            .map_err(|e| format!("cannot copy {}: {e}", file.display()))?;
+    }
+    let rel = format!("runs/{run_id}");
+    git(clone, &["add", "--", &rel])?;
+    let changed = !ok(&git(clone, &["diff", "--cached", "--quiet"])?);
+    if changed {
+        let committed = git(clone, &["commit", "--quiet", "-m", &subject(&run_id, &run)])?;
+        if !ok(&committed) {
+            return Err(format!(
+                "git commit failed: {} {}",
+                stderr(&committed),
+                stdout(&committed)
+            ));
+        }
+    }
+    let pushed = push_if_ahead(clone).map_err(|why| {
+        format!(
+            "{why}; the commit is in {}, nat20-dev runs upload sends it",
+            clone.display()
+        )
+    })?;
+    let at = if on_github(repo) {
+        format!("https://github.com/{repo}/tree/main/runs/{run_id}")
+    } else {
+        format!("{repo} runs/{run_id}")
+    };
+    Ok(Uploaded::Done {
+        changed,
+        pushed,
+        commit: stdout(&git(clone, &["rev-parse", "--short", "HEAD"])?),
+        at,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run_git(cwd: &Path, args: &[&str]) {
+        let out = git(cwd, args).expect("git");
+        assert!(ok(&out), "git {args:?}: {}", stderr(&out));
+    }
+
+    /// A run goes up once, a second upload changes nothing, a new file goes up with a commit, a
+    /// folder with no run.json is skipped, a folder holding a token is refused, and a clone of
+    /// another repo is refused.
+    #[test]
+    fn a_run_goes_to_the_runs_repo_once() {
+        let root = std::env::temp_dir().join(format!("nat20-devkit-runs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let bare = root.join("runs.git");
+        fs::create_dir_all(&bare).expect("bare");
+        run_git(&bare, &["init", "--quiet", "--bare", "-b", "main"]);
+        // The clone is made here, so the test's commits have an author whatever the machine's git says.
+        let clone = root.join("clone");
+        let remote = remote_url(&bare.display().to_string());
+        run_git(&root, &["clone", "--quiet", &remote, "clone"]);
+        run_git(&clone, &["config", "user.name", "t"]);
+        run_git(&clone, &["config", "user.email", "t@example.invalid"]);
+        let run = root.join("the_silent_mill-2026-12-11T00-00-00-000Z");
+        fs::create_dir_all(&run).expect("run");
+        let repo = remote.clone();
+
+        fs::write(run.join("transcript.jsonl"), "{}\n").expect("transcript");
+        assert!(matches!(
+            upload(&run, &repo, &clone),
+            Ok(Uploaded::Skipped(_))
+        ));
+
+        let record = r#"{"seed": 7, "build": {"table_commit": "abcdef0123", "dirty": false}}"#;
+        fs::write(run.join("run.json"), record).expect("run.json");
+        let first = upload(&run, &repo, &clone).expect("first upload");
+        assert!(matches!(
+            first,
+            Uploaded::Done {
+                changed: true,
+                pushed: true,
+                ..
+            }
+        ));
+        let log = stdout(&git(&bare, &["log", "-1", "--format=%s", "main"]).expect("log"));
+        assert_eq!(
+            log,
+            "the_silent_mill-2026-12-11T00-00-00-000Z: table abcdef0, seed 7"
+        );
+
+        let again = upload(&run, &repo, &clone).expect("second upload");
+        assert!(matches!(
+            again,
+            Uploaded::Done {
+                changed: false,
+                pushed: false,
+                ..
+            }
+        ));
+
+        fs::write(run.join("narration-check.jsonl"), "").expect("check");
+        let more = upload(&run, &repo, &clone).expect("third upload");
+        assert!(matches!(
+            more,
+            Uploaded::Done {
+                changed: true,
+                pushed: true,
+                ..
+            }
+        ));
+
+        fs::write(
+            run.join("inputs.jsonl"),
+            r#"{"text":"OPENAI_API_KEY=\"sk-abcdefghijklmnopqrstuvwxyz\""}"#,
+        )
+        .expect("inputs");
+        let refused = upload(&run, &repo, &clone).expect_err("a key is refused");
+        assert!(refused.contains("inputs.jsonl") && refused.contains("API key"));
+        fs::remove_file(run.join("inputs.jsonl")).expect("cleaned");
+
+        let other = root.join("other.git");
+        fs::create_dir_all(&other).expect("other");
+        run_git(&other, &["init", "--quiet", "--bare"]);
+        let wrong = upload(&run, &other.display().to_string(), &clone).expect_err("wrong clone");
+        assert!(wrong.contains("belongs to"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_sign_in_token_is_a_secret() {
+        let root = std::env::temp_dir().join(format!("nat20-devkit-jwt-{}", std::process::id()));
+        fs::create_dir_all(&root).expect("folder");
+        fs::write(
+            root.join("log.txt"),
+            "token eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlLXZhbHVl",
+        )
+        .expect("log");
+        let found = find_secret(&root).expect("read");
+        assert_eq!(found.map(|(_, what)| what), Some("a sign-in token"));
+        let _ = fs::remove_dir_all(&root);
+    }
+}

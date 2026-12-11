@@ -5,6 +5,7 @@
 //! - `nat20-dev check <run> [--pack <dir>] [--batches]`: Dina's narration check. `--batches`
 //!   writes her questions (`narration-batches.md`); without it her answers (`judge-answers.json`)
 //!   are read back into `narration-check.jsonl`.
+//! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
 //!
 //! The pack is the one the run's `run.json` names, unless `--pack` gives another; a path not on
 //! this machine falls back to `scenarios/<name>` in `$NAT20_REPO` or the build's checkout. Exits 1 when a
@@ -15,6 +16,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use nat20_devkit::check::{read_answers, write_batches};
+use nat20_devkit::runs::{RUNS_REPO_ENV, Uploaded, default_clone};
 use nat20_devkit::{Outcome, audit, digest, pack_of};
 
 #[derive(Parser)]
@@ -53,6 +55,23 @@ enum Cmd {
         #[arg(long)]
         batches: bool,
     },
+    /// The runs repo.
+    Runs {
+        #[command(subcommand)]
+        command: RunsCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum RunsCmd {
+    /// Upload run folders to the runs repo: the ones named, else every folder in runs/.
+    Upload {
+        /// The run folders; none uploads every folder in the checkout's runs/.
+        runs: Vec<PathBuf>,
+        /// The runs repo: owner/repo, a git URL or a path; by default $NAT20_RUNS_REPO.
+        #[arg(long)]
+        repo: Option<String>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -62,6 +81,9 @@ fn main() -> ExitCode {
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
     let (run, pack, check): (PathBuf, Option<PathBuf>, fn(&Path, &Path) -> _) =
         match Cli::parse().command {
+            Cmd::Runs {
+                command: RunsCmd::Upload { runs, repo: to },
+            } => return upload(runs, to, &repo),
             Cmd::Audit { run, pack } => (run, pack, audit),
             Cmd::Digest { run, pack } => (run, pack, digest),
             Cmd::Check { run, pack, batches } => (
@@ -87,5 +109,70 @@ fn main() -> ExitCode {
             eprintln!("nat20-dev: {e}");
             ExitCode::from(2)
         }
+    }
+}
+
+/// `nat20-dev runs upload`: every run named, else every folder in `runs/`; a folder that can't go
+/// up fails the command (exit 1), one with no `run.json` is skipped.
+fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
+    let Some(to) = to.or_else(|| std::env::var(RUNS_REPO_ENV).ok().filter(|r| !r.is_empty()))
+    else {
+        eprintln!(
+            "nat20-dev: no runs repo is set: pass --repo StGerman/nat20-runs or export {RUNS_REPO_ENV}=StGerman/nat20-runs"
+        );
+        return ExitCode::from(2);
+    };
+    let clone = match default_clone() {
+        Ok(clone) => clone,
+        Err(e) => {
+            eprintln!("nat20-dev: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let runs = if runs.is_empty() {
+        let mut all: Vec<_> = std::fs::read_dir(repo.join("runs"))
+            .map(|dir| {
+                dir.filter_map(Result::ok)
+                    .map(|e| e.path())
+                    .filter(|p| p.is_dir())
+                    .collect()
+            })
+            .unwrap_or_default();
+        all.sort();
+        all
+    } else {
+        runs
+    };
+    let mut failed = 0;
+    for run in &runs {
+        let name = run.file_name().map_or(run.display().to_string(), |n| {
+            n.to_string_lossy().into_owned()
+        });
+        match nat20_devkit::runs::upload(run, &to, &clone) {
+            Ok(Uploaded::Done {
+                changed,
+                pushed,
+                commit,
+                at,
+            }) => {
+                let what = if changed {
+                    format!("commit {commit}")
+                } else {
+                    "up to date".to_owned()
+                };
+                let pushed = if pushed { ", pushed" } else { "" };
+                println!("{name}: {what}{pushed}. {at}");
+            }
+            Ok(Uploaded::Skipped(why)) => println!("{name}: skipped: {why}"),
+            Err(why) => {
+                failed += 1;
+                println!("{name}: {why}");
+            }
+        }
+    }
+    if failed == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
     }
 }
