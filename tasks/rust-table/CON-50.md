@@ -9,7 +9,7 @@ state: todo
 area: "8. Agents, game loop, interface (all new)"
 ---
 
-Done: request bodies composed as `game/src/agents/responses/` composes them (whole history, `store: false`, streamed, function tools), the SSE reader, the tool loop, and the relay, direct and fake transports; every request equal to the TS table's on CON-46's recordings by design §7.2 (strings exact, tool-schema key order kept).
+Done: request bodies composed as `game/src/agents/responses/` composes them (whole history, `store: false`, streamed, function tools), the SSE reader, the tool loop, and the relay, direct and fake transports; every request equal to the TS table's on CON-46's recordings by design §7.2 (values, strings exact).
 
 ## Status
 
