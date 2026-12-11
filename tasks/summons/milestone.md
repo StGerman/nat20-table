@@ -7,10 +7,10 @@ state: open
 
 # Goal
 
-A called creature takes its turns under the engine and answers to whoever called it: Find Familiar, Find Steed, Spiritual Weapon, Flaming Sphere, the druid's Wild Companion, and the items that call. Count of 2026-12-11 (`tier1-classification-2026-12-11.csv`): the rule touches 13 missing items, 7 spells, 4 magic items, 1 class feature and 1 monster.
+A called creature takes its turns under the engine and answers to whoever called it: Find Familiar, Find Steed, Spiritual Weapon, Flaming Sphere, the druid's Wild Companion, and the items that call. Count of 2026-12-11 (<https://claude.ai/artifact/2wPSW5KQkWmdSDGCZH9jc5>): the rule touches 13 missing items, 7 spells, 4 magic items, 1 class feature and 1 monster.
 
 - **Its own design with a table side:** who directs the summon at the seat, and what the page shows.
-- Spiritual Weapon is left out of the Godmother's Cultist Fanatic for this reason (it is a summon).
+- Spiritual Weapon on the Godmother's Cultist Fanatic: proposed to wait for this box (a summon), for Lev's pass on the Godmother scope; see `docs/roadmap.md`, "Waiting on Stas".
 - Was called «Чужая воля»; forced action moved to the Godmother (Stas, 2026-12-11).
 
 # Exit criterion

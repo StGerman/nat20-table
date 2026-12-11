@@ -1,13 +1,13 @@
 ---
 type: Milestone
 title: "SRD bestiary («Бестиарий SRD»)"
-description: "Every SRD 5.2.1 monster up to CR 4 the engine can run without flight or water, with the conditions they lay and swarms: the SRD road (KR B4) and the SRD tier 1 slice for monsters (KR B9); no number until Stas gives one"
+description: "The SRD 5.2.1 monsters up to CR 4 that need no rule beyond this box and the earlier ones, with the conditions they lay and swarms: the SRD road (KR B4) and the SRD tier 1 slice for monsters (KR B9); no number until Stas gives one"
 state: open
 ---
 
 # Goal
 
-The SRD road (KR B4): the monsters of CR 0 to 4 come into core (Rule 6) through a content factory with auto-approval, beside the other milestones. Count of 2026-12-11 (`tier1-classification-2026-12-11.csv`): 206 monsters missing.
+The SRD road (KR B4): the monsters of CR 0 to 4 come into core (Rule 6) through a content factory with auto-approval, beside the other milestones. Count of 2026-12-11 (<https://claude.ai/artifact/2wPSW5KQkWmdSDGCZH9jc5>): 206 monsters missing.
 
 - **88 data:** stat blocks only. Senses, speeds other than walking and condition immunities are dropped with a note until their rule exists.
 - **The rules here:** Grappled, Charmed, Frightened, Unconscious, Petrified, Deafened, condition immunity, and swarms. With them 24 more monsters land, and 6 spells, 6 magic items and 2 class features in other boxes.

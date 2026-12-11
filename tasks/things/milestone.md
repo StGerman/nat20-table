@@ -7,12 +7,12 @@ state: open
 
 # Goal
 
-Every common and uncommon SRD 5.2.1 magic item works at the table: in the bag, used from it, and on the engine's record. Count of 2026-12-11 (`tier1-classification-2026-12-11.csv`): 79 items missing.
+Every common and uncommon SRD 5.2.1 magic item works at the table: in the bag, used from it, and on the engine's record. Count of 2026-12-11 (<https://claude.ai/artifact/2wPSW5KQkWmdSDGCZH9jc5>): 79 items missing.
 
 - **33 data:** registry JSON in core (Rule 6), no new rule.
 - **16 narrated:** the engine records the use and the Narrator tells it; needs the narrated-spell shell from Own hero and prologue.
 - **30 need a rule** and land after it: 3 with Own hero (vision, Blinded, Invisible), 6 with SRD bestiary (conditions), 5 with Wings (flight, zones), 4 with Summons, 4 with water (after Rooms you can enter), 8 with the long tail in the backlog (climb and jump, size change, create item, illusion).
-- **Waits on** the bag: CON-58, CON-59 and API-69 (in `tasks/backlog/`, P2 today).
+- **Waits on** the bag: CON-58, CON-59 and API-69 (in `tasks/backlog/`, P2 today), and the narrated-spell shell from Own hero and prologue.
 
 # Exit criterion
 

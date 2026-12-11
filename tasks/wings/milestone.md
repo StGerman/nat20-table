@@ -7,7 +7,7 @@ state: open
 
 # Goal
 
-A creature can fly, and an area can stay where it was cast. Count of 2026-12-11 (`tier1-classification-2026-12-11.csv`):
+A creature can fly, and an area can stay where it was cast. Count of 2026-12-11 (<https://claude.ai/artifact/2wPSW5KQkWmdSDGCZH9jc5>):
 
 - **Flight** touches 56 missing items, the biggest single rule: size L, and it needs its own design (three dimensions on the navmesh, falling, hover).
 - **Zones and auras that persist**, difficult terrain among them: zones touch 12 items, auras 5.

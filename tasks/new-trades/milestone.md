@@ -7,7 +7,7 @@ state: open
 
 # Goal
 
-The clerk offers each new class as a trade. Bard, Druid, Monk, Paladin, Ranger, Rogue, Sorcerer and Warlock play to level 3 with their SRD subclass, and every class reaches level 4 before v1.0 (Stas, 2026-12-11). Count of 2026-12-11 (`tier1-classification-2026-12-11.csv`):
+The clerk offers each new class as a trade. Bard, Druid, Monk, Paladin, Ranger, Rogue, Sorcerer and Warlock play to level 3 with their SRD subclass, and every class reaches level 4 before v1.0 (Stas, 2026-12-11). Count of 2026-12-11 (<https://claude.ai/artifact/2wPSW5KQkWmdSDGCZH9jc5>):
 
 - **Class features, 63 missing:** 44 data, 6 narrated, 13 need a rule. Here: Weapon Mastery (5: Barbarian, Fighter, Paladin, Ranger, Rogue at level 1) and Wild Shape (1). With other boxes: 2 with the Godmother (forced action), 2 with SRD bestiary (Frightened, Charmed), 1 with Summons (Wild Companion), 2 with the long tail (Second-Story Work, Metamagic).
 - **Spells of levels 0 to 2, 112 missing:** 39 data and 38 narrated land here (the narrated ones on Own hero's shell); 35 need a rule and land with its box (3 Own hero, 4 Godmother, 6 SRD bestiary, 10 Wings, 7 Summons, 5 long tail).
