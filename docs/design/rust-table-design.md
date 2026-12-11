@@ -181,7 +181,7 @@ Byte-for-byte comparison of the seat wire is not needed and is expensive: `JSON.
 
 ### 7.3 CON-50: the Responses session in Rust
 
-Proposed, 2026-12-11, for Stas's OK before code (Stas 2026-12-11 00:02Z: a design page for CON-50 and CON-54 only). The source is `game/src/agents/responses/` (1,260 lines). Nothing in it changes behaviour: same bodies, same retries, same settle and stop rules, same usage records.
+Accepted by Stas, 2026-12-11 07:11Z, with his changes of 07:05Z to 07:10Z (keys sorted everywhere, below). The source is `game/src/agents/responses/` (1,260 lines). Nothing changes behaviour but that key sort, which both tables take: same retries, same settle and stop rules, same usage records.
 
 **Shape.** One module `nat20_table::responses`, one task per agent session.
 
@@ -223,9 +223,7 @@ All our keys are ASCII, where JS's sort, Rust's and Foundation's agree. What it 
 
 **What I'd revisit.** If the JS number form ever misses a body (a float such as `1e21` in a schema), the key falls back to a parsed-value compare in the oracle only. If a model is ever seen to answer worse on a sorted tool, its fields are renamed to sort in the order wanted.
 
-**Questions for Stas.**
-1. The synthetic recording in CI (made-up prompts, never a scene): OK?
-2. Two PRs as above, with `DirectTransport` second: OK?
+**Decided by Stas, 2026-12-11 07:11Z («все да»).** The synthetic recording runs in CI (made-up prompts, never a scene), and the work goes in the two PRs above, `DirectTransport` second.
 
 ## 8. Price (Yan, cloud fallback, calibrated on 565 merged PRs)
 
