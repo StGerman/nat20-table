@@ -110,11 +110,17 @@ pub struct CampaignRecord {
 }
 
 impl RunRecord {
-    /// Writes it to `<run_dir>/run.json`.
+    /// Writes it to `<run_dir>/run.json` through a sibling file renamed over it, so a write that
+    /// fails (a full disk) keeps the record already there whole.
     pub fn write(&self, run_dir: &Path) -> Result<(), String> {
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(run_dir.join("run.json"), text + "\n")
-            .map_err(|e| format!("could not write run.json: {e}"))
+        let fresh = run_dir.join("run.json.new");
+        std::fs::write(&fresh, text + "\n")
+            .and_then(|()| std::fs::rename(&fresh, run_dir.join("run.json")))
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&fresh);
+                format!("could not write run.json: {e}")
+            })
     }
 }
 
@@ -214,5 +220,62 @@ impl EngineLogFile {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(run_id: &str) -> RunRecord {
+        RunRecord {
+            run_format: RUN_FORMAT,
+            run_id: run_id.into(),
+            command: "nat20 new".into(),
+            profile: None,
+            settings: Value::Null,
+            build: Build {
+                table_commit: String::new(),
+                dirty: false,
+                engine_rev: String::new(),
+                contract: String::new(),
+                schema_sha256: String::new(),
+                table: String::new(),
+                os: String::new(),
+            },
+            seed: 1,
+            seats: Seats {
+                human: None,
+                ai: Vec::new(),
+            },
+            plan: Vec::new(),
+            adventure: Vec::new(),
+            time_limit_min: 0,
+            scenes: Vec::new(),
+            started_at: String::new(),
+            ended_at: None,
+            ended: None,
+            stop: None,
+            campaign: None,
+        }
+    }
+
+    /// A write replaces run.json whole and leaves nothing beside it; a write that fails keeps
+    /// the record already there.
+    #[test]
+    fn a_failed_write_keeps_the_record_there() {
+        let dir = std::env::temp_dir().join(format!("nat20-run-record-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("the folder");
+        record("first").write(&dir).expect("the first write");
+        record("second").write(&dir).expect("the second write");
+        let read = || std::fs::read_to_string(dir.join("run.json")).expect("run.json");
+        assert!(read().contains("\"second\""));
+        assert!(!dir.join("run.json.new").exists());
+        // A folder where the new file goes makes the write fail before run.json is touched.
+        std::fs::create_dir(dir.join("run.json.new")).expect("the blocker");
+        assert!(record("third").write(&dir).is_err());
+        assert!(read().contains("\"second\""));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
