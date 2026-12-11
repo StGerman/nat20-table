@@ -5,6 +5,7 @@
 //! - `nat20-dev check <run> [--pack <dir>] [--batches]`: Dina's narration check. `--batches`
 //!   writes her questions (`narration-batches.md`); without it her answers (`judge-answers.json`)
 //!   are read back into `narration-check.jsonl`.
+//! - `nat20-dev seat <id> [--from <seq>]`: a seat in the terminal at a running table.
 //! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
 //!
 //! The pack is the one the run's `run.json` names, unless `--pack` gives another; a path not on
@@ -55,6 +56,15 @@ enum Cmd {
         #[arg(long)]
         batches: bool,
     },
+    /// Sit at a table of the running `nat20 serve` in this terminal: its messages printed raw,
+    /// moves typed (a number, words, /back, /take, /pass, /sheet and the other seat commands, /quit).
+    Seat {
+        /// The table's id, as `nat20 ls` shows it.
+        id: String,
+        /// Resume after this event; 0 replays the whole run.
+        #[arg(long, default_value_t = 0)]
+        from: u64,
+    },
     /// The runs repo.
     Runs {
         #[command(subcommand)]
@@ -84,6 +94,7 @@ fn main() -> ExitCode {
             Cmd::Runs {
                 command: RunsCmd::Upload { runs, repo: to },
             } => return upload(runs, to, &repo),
+            Cmd::Seat { id, from } => return seat(&id, from),
             Cmd::Audit { run, pack } => (run, pack, audit),
             Cmd::Digest { run, pack } => (run, pack, digest),
             Cmd::Check { run, pack, batches } => (
@@ -174,5 +185,28 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
+    }
+}
+
+/// `nat20-dev seat`: sits at the table until it closes the seat or the input ends (Ctrl+D).
+fn seat(id: &str, from: u64) -> ExitCode {
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(e) => {
+            eprintln!("nat20-dev: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let sat = runtime.block_on(async {
+        let url = nat20_devkit::seat::seat_url(id).await?;
+        let input = tokio::io::BufReader::new(tokio::io::stdin());
+        nat20_devkit::seat::sit(&url, from, input, |line| println!("{line}")).await
+    });
+    match sat {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("nat20-dev: {e}");
+            ExitCode::from(2)
+        }
     }
 }

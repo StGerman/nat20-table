@@ -5,6 +5,7 @@
 
 pub mod check;
 pub mod runs;
+pub mod seat;
 
 use std::fs;
 use std::path::{Path, PathBuf};

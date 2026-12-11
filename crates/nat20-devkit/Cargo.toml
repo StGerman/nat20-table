@@ -9,11 +9,16 @@ publish.workspace = true
 
 [dependencies]
 clap = { workspace = true }
+futures-util = { workspace = true }
 nat20-api-server = { workspace = true }
 nat20-duel = { path = "../nat20-duel" }
+nat20-seat-contract = { workspace = true }
+nat20-table = { workspace = true }
 regex = "1.13.2"
 serde = { workspace = true }
 serde_json = { workspace = true }
+tokio = { workspace = true, features = ["io-std", "io-util"] }
+tokio-tungstenite = "0.30"
 
 [[bin]]
 name = "nat20-dev"
