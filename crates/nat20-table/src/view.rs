@@ -526,8 +526,7 @@ fn arrival_words(arrives: &ClockView, today: u32) -> String {
 }
 
 /// The form of a map sketch: `/map`'s, or the side pane's, which fits 49 columns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MapForm {
     /// `/map`.
     #[default]

@@ -111,10 +111,7 @@ fn call(call: Call) -> Value {
         "dmWorldLines" => json!(view::dm_world_lines(&a.get::<WorldDm>("world"))),
         "dayLine" => json!(view::day_line(&a.get::<WorldPlayer>("world"))),
         "caravanAt" => json!(view::caravan_at(&a.get::<WorldPlayer>("world"))),
-        "mapLines" => json!(view::map_lines(
-            &a.get::<WorldPlayer>("world"),
-            a.get::<Option<view::MapForm>>("form").unwrap_or_default(),
-        )),
+        "mapLines" => json!(view::map_lines(&a.get::<WorldPlayer>("world"), form(&a),)),
         "reactingTo" => json!(view::reacting_to(&a.get::<String>("summary"))),
         "tellable" => {
             let mut deaths = view::Deaths::default();
@@ -149,9 +146,18 @@ fn call(call: Call) -> Value {
         "mapLinesRu" => json!(seat_views::map_lines_ru(
             &a.get::<WorldPlayer>("world"),
             &a.get::<Names>("names").seat(),
-            a.get::<Option<view::MapForm>>("form").unwrap_or_default(),
+            form(&a),
         )),
         other => fail(&format!("no view {other}")),
+    }
+}
+
+/// The TS's `form`, `"wide"` when left out.
+fn form(a: &Args) -> view::MapForm {
+    match a.get::<Option<String>>("form").as_deref() {
+        Some("pane") => view::MapForm::Pane,
+        None | Some("wide") => view::MapForm::Wide,
+        Some(other) => fail(&format!("no map form {other}")),
     }
 }
 
