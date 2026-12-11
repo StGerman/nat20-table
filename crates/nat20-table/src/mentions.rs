@@ -37,10 +37,15 @@ pub fn named_in(text: &str, roster: &[RosterNames]) -> Vec<String> {
         .collect()
 }
 
-/// TS `wholeWord(form).test(text)`.
+/// TS `wholeWord(form).test(text)`: the form is a literal in its own case, so a plain search
+/// finds it.
 fn whole_word(form: &str, text: &str) -> bool {
-    Regex::new(&regex::escape(form))
-        .is_ok_and(|word| js::find_whole(&word, text, |c| js::is_in(&LETTER_OR_DIGIT, c)).is_some())
+    let find = |from: usize| {
+        text[from..]
+            .find(form)
+            .map(|at| (from + at, from + at + form.len()))
+    };
+    js::find_whole(text, find, |c| js::is_in(&LETTER_OR_DIGIT, c)).is_some()
 }
 
 #[cfg(test)]

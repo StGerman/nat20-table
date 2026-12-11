@@ -46,19 +46,24 @@ pub(crate) fn one_space(s: &str) -> String {
     out
 }
 
-/// Where `word` first matches in `text` with no character on either side for which `inside` is
-/// true: JavaScript's `(?<!X)word(?!X)`, which `regex` has no lookarounds for. Every match start is
-/// tried, so an overlapping later one is found when an earlier one fails its sides.
-pub(crate) fn find_whole(word: &Regex, text: &str, inside: impl Fn(char) -> bool) -> Option<usize> {
+/// Where a word first stands in `text` with no character on either side for which `inside` is
+/// true: JavaScript's `(?<!X)word(?!X)`, which `regex` has no lookarounds for. `find(from)` gives
+/// the word's first match at or after byte `from`, as `(start, end)`; every match start is tried,
+/// so an overlapping later one is found when an earlier one fails its sides.
+pub(crate) fn find_whole(
+    text: &str,
+    find: impl Fn(usize) -> Option<(usize, usize)>,
+    inside: impl Fn(char) -> bool,
+) -> Option<usize> {
     let mut from = 0;
     while from <= text.len() {
-        let m = word.find_at(text, from)?;
-        let before = text[..m.start()].chars().next_back();
-        let after = text[m.end()..].chars().next();
+        let (start, end) = find(from)?;
+        let before = text[..start].chars().next_back();
+        let after = text[end..].chars().next();
         if !before.is_some_and(&inside) && !after.is_some_and(&inside) {
-            return Some(m.start());
+            return Some(start);
         }
-        from = m.start() + text[m.start()..].chars().next().map_or(1, char::len_utf8);
+        from = start + text[start..].chars().next().map_or(1, char::len_utf8);
     }
     None
 }

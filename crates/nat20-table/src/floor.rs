@@ -6,7 +6,7 @@
 //! case-insensitive Unicode matching, which is simple case folding as in `regex`.
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use nat20_api_contract::Handle;
 use regex::Regex;
@@ -194,7 +194,8 @@ static SENTENCE: LazyLock<Regex> =
 fn find_name(text: &str, form: &str, address_only: bool) -> Option<usize> {
     let pattern = name_pattern(form, address_only)?;
     if !address_only {
-        return js::find_whole(&pattern, text, |c| js::is_in(&WORD_CHAR, c));
+        let find = |from| pattern.find_at(text, from).map(|m| (m.start(), m.end()));
+        return js::find_whole(text, find, |c| js::is_in(&WORD_CHAR, c));
     }
     SENTENCE.find_iter(text).find_map(|sentence| {
         if !SPOKEN_TO.is_match(sentence.as_str()) {
@@ -207,12 +208,16 @@ fn find_name(text: &str, form: &str, address_only: bool) -> Option<usize> {
 }
 
 /// A name's pattern: the form alone, or as spoken to. Each is made once per form and kept, since
-/// the loop asks for the same few names every talk round.
+/// the loop asks for the same few names every talk round; past `KEPT` patterns the kept ones are
+/// dropped and made again as asked, so a server that hosts many packs over weeks stays small.
 fn name_pattern(form: &str, address_only: bool) -> Option<Regex> {
+    const KEPT: usize = 4096;
     static MADE: LazyLock<Mutex<HashMap<(String, bool), Regex>>> = LazyLock::new(Mutex::default);
+    // A panic elsewhere while the lock was held leaves the patterns as good as they were.
+    let made = || MADE.lock().unwrap_or_else(PoisonError::into_inner);
     let key = (form.to_owned(), address_only);
-    if let Some(made) = MADE.lock().ok()?.get(&key) {
-        return Some(made.clone());
+    if let Some(pattern) = made().get(&key) {
+        return Some(pattern.clone());
     }
     let name = regex::escape(form);
     let s = js::SPACE;
@@ -223,9 +228,13 @@ fn name_pattern(form: &str, address_only: bool) -> Option<Regex> {
     } else {
         format!("(?i:{name})")
     };
-    let made = Regex::new(&pattern).ok()?;
-    MADE.lock().ok()?.insert(key, made.clone());
-    Some(made)
+    let pattern = Regex::new(&pattern).ok()?;
+    let mut kept = made();
+    if kept.len() >= KEPT {
+        kept.clear();
+    }
+    kept.insert(key, pattern.clone());
+    Some(pattern)
 }
 
 /// The AI players named in `lines` (the human's line, then the DM's last narration), in the order
