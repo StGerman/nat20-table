@@ -1,4 +1,4 @@
-// DEPRECATED(CON-56): do not port. The card bench goes with the cards (F11, F22 dropped by Stas, 2026-12-11; decision 0109 as amended that day).
+// DEPRECATED(CON-56): do not port. The card bench goes with the cards (F11, F22 dropped by Stas, 2026-12-11; decision 0124).
 // The card bench (AGT-123, decision 0084, `docs/design/card-bench.md`): `npm run play:card -- --card
 // ID --pack PACK --lines FILE` puts one card of a campaign pack on the table of a real contract,
 // hands it to the live DM and types the file's lines at the human's seat, one for each time the
