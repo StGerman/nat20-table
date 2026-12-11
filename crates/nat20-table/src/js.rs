@@ -1,0 +1,104 @@
+//! What JavaScript means by a few things the ported TS relies on, where Rust means something else:
+//! `\s` and `trim()`, a word standing whole between lookarounds, `Math.round`, and the number
+//! `JSON.parse` reads for an `f32` the engine wrote.
+
+use regex::Regex;
+
+/// JavaScript's `\s` as a regex class: its WhiteSpace and LineTerminator, which has U+FEFF and
+/// not U+0085, unlike Rust's `\s`.
+pub(crate) const SPACE: &str = r"[\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]";
+
+/// Whether `c` is in JavaScript's `\s`.
+pub(crate) fn is_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\x0B' | '\x0C' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200A}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
+    )
+}
+
+/// JavaScript's `String.prototype.trim`.
+pub(crate) fn trim(s: &str) -> &str {
+    s.trim_matches(is_space)
+}
+
+/// JavaScript's `s.replace(/\s+/g, " ")`: every run of white space as one space.
+pub(crate) fn one_space(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut space = false;
+    for c in s.chars() {
+        if is_space(c) {
+            if !space {
+                out.push(' ');
+            }
+            space = true;
+        } else {
+            out.push(c);
+            space = false;
+        }
+    }
+    out
+}
+
+/// Where a word first stands in `text` with no character on either side for which `inside` is
+/// true: JavaScript's `(?<!X)word(?!X)`, which `regex` has no lookarounds for. `find(from)` gives
+/// the word's first match at or after byte `from`, as `(start, end)`; every match start is tried,
+/// so an overlapping later one is found when an earlier one fails its sides.
+pub(crate) fn find_whole(
+    text: &str,
+    find: impl Fn(usize) -> Option<(usize, usize)>,
+    inside: impl Fn(char) -> bool,
+) -> Option<usize> {
+    let mut from = 0;
+    while from <= text.len() {
+        let (start, end) = find(from)?;
+        let before = text[..start].chars().next_back();
+        let after = text[end..].chars().next();
+        if !before.is_some_and(&inside) && !after.is_some_and(&inside) {
+            return Some(start);
+        }
+        from = start + text[start..].chars().next().map_or(1, char::len_utf8);
+    }
+    None
+}
+
+/// Whether `c` is in `class`, a regex that matches one character.
+pub(crate) fn is_in(class: &Regex, c: char) -> bool {
+    class.is_match(c.encode_utf8(&mut [0; 4]))
+}
+
+/// JavaScript's `Math.round`: halves go up, toward +∞.
+pub(crate) fn round(x: f64) -> f64 {
+    let floor = x.floor();
+    if x - floor >= 0.5 { floor + 1.0 } else { floor }
+}
+
+/// The number the TS table reads for an `f32` the engine wrote: `serde_json` writes an `f32` as
+/// its shortest decimal, and `JSON.parse` reads that decimal as an `f64`, which is not
+/// `f64::from` of the `f32` (`0.1f32` is `0.100000001490116…` as an `f64`).
+pub(crate) fn number(f: f32) -> f64 {
+    f.to_string().parse().unwrap_or(f64::from(f))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn javascript_semantics() {
+        assert!(is_space('\u{FEFF}') && !is_space('\u{85}'));
+        assert_eq!(trim("\u{FEFF} a \u{3000}"), "a");
+        assert_eq!(one_space("a \n\t b  c"), "a b c");
+        assert_eq!(
+            (round(2.5), round(-2.5), round(0.49999999999999994)),
+            (3.0, -2.0, 0.0)
+        );
+        assert_eq!(number(0.1), 0.1);
+    }
+}

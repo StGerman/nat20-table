@@ -506,19 +506,19 @@ pub fn event_line(event: &Event) -> String {
 }
 
 /// What a roll shows the seat, from either view.
-struct Roll<'a> {
-    id: &'a str,
-    kind: RollKind,
-    label: &'a str,
-    roller: &'a str,
-    target: Option<&'a str>,
-    dice: &'a [DiceRolled],
-    total: i32,
-    outcome: RollOutcome,
+pub(crate) struct Roll<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) kind: RollKind,
+    pub(crate) label: &'a str,
+    pub(crate) roller: &'a str,
+    pub(crate) target: Option<&'a str>,
+    pub(crate) dice: &'a [DiceRolled],
+    pub(crate) total: i32,
+    pub(crate) outcome: RollOutcome,
 }
 
 impl<'a> Roll<'a> {
-    fn of(roll: &'a RollView) -> Self {
+    pub(crate) fn of(roll: &'a RollView) -> Self {
         match roll {
             RollView::Full {
                 id,

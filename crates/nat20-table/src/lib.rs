@@ -19,6 +19,11 @@
 //! - [`words`]: the seat's own words in the run's language (CON-53).
 //! - [`seat_lines`]: an engine event as the seat reads it, in the run's language, and how the
 //!   seat names creatures, places and things (CON-53).
+//! - The table's small rules (CON-53): [`floor`], who takes the floor in a talk round;
+//!   [`mentions`], whom a DM line names; [`reactions`], who may react in a fight; [`fallen`],
+//!   fallen allies an AI player could lift; [`fight_words`], the words a fight's narration
+//!   repeats; [`guide`], the action card's own words. `js` keeps JavaScript's meaning where
+//!   these rules relied on it.
 //! - [`link`], [`qr`]: the `fineprint://` link and its QR code.
 //! - [`home`] reads and writes `~/.nat20/server.json`.
 //! - [`token`] makes and compares tokens; [`wire`] gives the two wires' versions and hashes.
@@ -26,13 +31,20 @@
 //! Wire types come from `nat20_seat_contract` (Rule 1); this crate defines none.
 
 pub mod art;
+pub mod fallen;
+pub mod fight_words;
+pub mod floor;
+pub mod guide;
 pub mod home;
 pub mod http;
+mod js;
 pub mod langfuse;
 pub mod link;
+pub mod mentions;
 pub mod pack;
 pub mod prompts;
 pub mod qr;
+pub mod reactions;
 pub mod relay;
 pub mod replay;
 pub mod seat;

@@ -1,0 +1,438 @@
+//! Who takes the floor in a talk round out of combat (party talk §4.2 to §4.4, decisions 0039,
+//! 0040 and 0049; TS `game/src/table/floor.ts`, CON-53). Pure functions: the loop reads the
+//! human's and the DM's lines, wakes the players, and asks these who goes first, what each raised
+//! hand says, in which order the speakers go, and whom a line spoken to a companion hands the
+//! floor to. The patterns keep JavaScript's meaning: its `\s` (`js`), and its
+//! case-insensitive Unicode matching, which is simple case folding as in `regex`.
+
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, PoisonError};
+
+use nat20_api_contract::Handle;
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+
+use crate::js;
+
+/// What a player answers a hand wake with: speak, speak and act, act without a word, or pass.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Hand {
+    /// Speak.
+    Speak {
+        /// Half a sentence of why.
+        why: String,
+    },
+    /// Speak and act.
+    Both {
+        /// Half a sentence of why.
+        why: String,
+    },
+    /// Act without a word.
+    Act {
+        /// What the character does: the first sentence after the word.
+        intent: String,
+        /// The rest, which is never declared.
+        why: String,
+    },
+    /// Pass.
+    Pass {
+        /// Half a sentence of why.
+        why: String,
+    },
+    /// An answer that isn't one of the four: the player passes.
+    Unread {
+        /// The answer, trimmed.
+        text: String,
+    },
+}
+
+impl Hand {
+    /// Whether the hand is raised to speak: SPEAK or BOTH.
+    pub fn speaks(&self) -> bool {
+        matches!(self, Hand::Speak { .. } | Hand::Both { .. })
+    }
+}
+
+/// Reads a hand wake's answer: `SPEAK`, `BOTH`, `ACT: <what the character does>` or `PASS`, in
+/// Latin letters, then if the player likes half a sentence of why. For ACT the intent is the first
+/// sentence after the word, and the rest is the why, which is never declared («ACT: Марен
+/// перевязывает Снитта. — Пусть будет должен.»); for the others everything after the word is the
+/// why (TS `handAnswer`).
+pub fn hand_answer(text: &str) -> Hand {
+    let unread = || Hand::Unread {
+        text: js::trim(text).to_owned(),
+    };
+    let Some((word, rest)) = answer(text) else {
+        return unread();
+    };
+    let rest = js::trim(closing_quotes_cut(rest));
+    if word == "ACT" {
+        let mut lines = rest.split('\n');
+        let first = js::trim(lines.next().unwrap_or(""));
+        let (intent, said) = match first_sentence(first) {
+            Some((sentence, said)) => (sentence, Some(said)),
+            None => (first, None),
+        };
+        let intent = js::trim(intent);
+        let why: Vec<&str> = said
+            .into_iter()
+            .chain(lines)
+            .filter(|s| !s.is_empty())
+            .collect();
+        let why = js::trim(&js::one_space(&why.join(" "))).to_owned();
+        return if intent.is_empty() {
+            unread()
+        } else {
+            Hand::Act {
+                intent: intent.to_owned(),
+                why,
+            }
+        };
+    }
+    let why = js::one_space(rest);
+    match word {
+        "SPEAK" => Hand::Speak { why },
+        "BOTH" => Hand::Both { why },
+        _ => Hand::Pass { why },
+    }
+}
+
+/// TS `ANSWER`, `/^\s*["“*]*\s*(SPEAK|BOTH|ACT|PASS)\b["”*]*\s*[:.,\-–—]?\s*(.*)$/is`: the word
+/// and what follows it. Every part before `(.*)` is greedy and nothing after it can fail, so the
+/// first way through is the match.
+fn answer(text: &str) -> Option<(&'static str, &str)> {
+    let s = text.trim_start_matches(js::is_space);
+    let s = s.trim_start_matches(['"', '“', '*']);
+    let s = s.trim_start_matches(js::is_space);
+    let word = ["SPEAK", "BOTH", "ACT", "PASS"]
+        .into_iter()
+        .find(|w| s.get(..w.len()).is_some_and(|h| h.eq_ignore_ascii_case(w)))?;
+    let after = &s[word.len()..];
+    // `\b` with no `u` flag: an ASCII word character may not follow.
+    if after
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        return None;
+    }
+    let after = after.trim_start_matches(['"', '”', '*']);
+    let after = after.trim_start_matches(js::is_space);
+    let after = after
+        .strip_prefix([':', '.', ',', '-', '–', '—'])
+        .unwrap_or(after);
+    Some((word, after.trim_start_matches(js::is_space)))
+}
+
+/// TS `.replace(/["”*]+\s*$/, "")`: closing quotes or stars at the end, and the space after them, cut.
+fn closing_quotes_cut(s: &str) -> &str {
+    let spaced = s.trim_end_matches(js::is_space);
+    let cut = spaced.trim_end_matches(['"', '”', '*']);
+    if cut.len() < spaced.len() { cut } else { s }
+}
+
+/// TS `/^(.+?[.!?…]+)\s+(.+)$/s` on a trimmed line: the shortest start that ends a sentence and is
+/// followed by space and more, and that more.
+fn first_sentence(s: &str) -> Option<(&str, &str)> {
+    let stop = |c: char| matches!(c, '.' | '!' | '?' | '…');
+    for (at, c) in s.char_indices().skip(1) {
+        if !stop(c) {
+            continue;
+        }
+        let end = s[at..].find(|c| !stop(c)).map_or(s.len(), |n| at + n);
+        let after = &s[end..];
+        let more = after.trim_start_matches(js::is_space);
+        if more.len() < after.len() && !more.is_empty() {
+            return Some((&s[..end], more));
+        }
+    }
+    None
+}
+
+/// A line the loop reads for names: the human's names anyone it mentions; the DM's only those it
+/// speaks to.
+#[derive(Debug, Clone, Default)]
+pub struct NamingLine {
+    /// The line.
+    pub text: String,
+    /// Only a name the line speaks to counts («Ильса, что скажешь?»), not one it tells about
+    /// («Ильса читает»).
+    pub address_only: bool,
+}
+
+/// JavaScript's `[\p{L}\p{N}_]` (TS `NOT_WORD`, which names what may not stand beside a name).
+const WORD: &str = r"\p{L}\p{N}_";
+
+/// A sentence that speaks to someone: a question or an exclamation, a second-person word (ты,
+/// твой, вы, you), or a Russian verb in the second person singular («скажешь», «видишь»). The
+/// verb needs two letters before its ending, so «лишь» and «тишь» don't count (TS `SPOKEN_TO`;
+/// only whether it matches is asked, so a lookaround can become a character or an end).
+static SPOKEN_TO: LazyLock<Regex> = LazyLock::new(|| {
+    let pronouns = "ты|тебе|тебя|тобой|твой|твоя|твоё|твое|твои|твоего|твоей|твоих|вы|вам|вас|ваш|ваша|ваши|you|your|yours";
+    Regex::new(&format!(
+        r"(?i)[?!]|(?:^|[^{WORD}])(?:{pronouns})(?:[^{WORD}]|$)|\p{{L}}{{2}}(?:ешь|ёшь|ишь)(?:[^{WORD}]|$)"
+    ))
+    .expect("SPOKEN_TO compiles")
+});
+
+/// One character of `WORD`, under `i` as the TS's `iu` reads a class: any character whose case
+/// fold is in it.
+static WORD_CHAR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(&format!("(?i)^[{WORD}]$")).expect("WORD_CHAR compiles"));
+
+/// A sentence: TS `/[^.!?…]+[.!?…]*["»”]*/gu`.
+static SENTENCE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"[^.!?…]+[.!?…]*["»”]*"#).expect("SENTENCE compiles"));
+
+/// Where `form` first stands in `text` as a whole word, ignoring case («Торве» in «скажи Торве»,
+/// not inside «Торвеля»), or `None`. With `address_only`, only where it is spoken to: after the
+/// start of a sentence, a quote, a dash or a comma and followed by a comma, `!` or `?` («Ильса,
+/// твой ход», «Брен, Торва, за мной!»), or closing a sentence after a comma («Что скажешь,
+/// Ильса.»), and only in a sentence that speaks to someone (`SPOKEN_TO`). The place is a byte
+/// offset, which orders as the TS's UTF-16 index does (TS `findName`).
+fn find_name(text: &str, form: &str, address_only: bool) -> Option<usize> {
+    let pattern = name_pattern(form, address_only)?;
+    if !address_only {
+        let find = |from| pattern.find_at(text, from).map(|m| (m.start(), m.end()));
+        return js::find_whole(text, find, |c| js::is_in(&WORD_CHAR, c));
+    }
+    SENTENCE.find_iter(text).find_map(|sentence| {
+        if !SPOKEN_TO.is_match(sentence.as_str()) {
+            return None;
+        }
+        pattern
+            .find(sentence.as_str())
+            .map(|m| sentence.start() + m.start())
+    })
+}
+
+/// A name's pattern: the form alone, or as spoken to. Each is made once per form and kept, since
+/// the loop asks for the same few names every talk round; past `KEPT` patterns the kept ones are
+/// dropped and made again as asked, so a server that hosts many packs over weeks stays small.
+fn name_pattern(form: &str, address_only: bool) -> Option<Regex> {
+    const KEPT: usize = 4096;
+    static MADE: LazyLock<Mutex<HashMap<(String, bool), Regex>>> = LazyLock::new(Mutex::default);
+    // A panic elsewhere while the lock was held leaves the patterns as good as they were.
+    let made = || MADE.lock().unwrap_or_else(PoisonError::into_inner);
+    let key = (form.to_owned(), address_only);
+    if let Some(pattern) = made().get(&key) {
+        return Some(pattern.clone());
+    }
+    let name = regex::escape(form);
+    let s = js::SPACE;
+    let pattern = if address_only {
+        format!(
+            r#"(?:^|[,.!?…:;—–«"“(]){s}*(?i:{name}){s}*[,!?]|,{s}*(?i:{name}){s}*(?:[.!?…»”"]|$)"#
+        )
+    } else {
+        format!("(?i:{name})")
+    };
+    let pattern = Regex::new(&pattern).ok()?;
+    let mut kept = made();
+    if kept.len() >= KEPT {
+        kept.clear();
+    }
+    kept.insert(key, pattern.clone());
+    Some(pattern)
+}
+
+/// The AI players named in `lines` (the human's line, then the DM's last narration), in the order
+/// they are first named: earlier lines first, then by position. `names` gives each player's forms
+/// (its handle, its card's name, and the pack's `names`, Russian cases included); a player missing
+/// from `names` is matched by its handle (TS `namedIn`).
+pub fn named_in(
+    lines: &[NamingLine],
+    players: &[Handle],
+    names: &HashMap<Handle, Vec<String>>,
+) -> Vec<Handle> {
+    let mut found: Vec<(usize, usize, &Handle)> = Vec::new();
+    for handle in players {
+        let own = [handle.0.clone()];
+        let forms = names.get(handle).map_or(&own[..], Vec::as_slice);
+        for (i, line) in lines.iter().enumerate() {
+            let at = forms
+                .iter()
+                .filter_map(|form| find_name(&line.text, form, line.address_only))
+                .min();
+            if let Some(at) = at {
+                found.push((i, at, handle));
+                break;
+            }
+        }
+    }
+    found.sort_by_key(|&(line, at, _)| (line, at));
+    found.into_iter().map(|(_, _, h)| h.clone()).collect()
+}
+
+/// The players who raised a hand to speak (SPEAK or BOTH), in seat order shifted by one each talk
+/// round: the shift only breaks ties, it never decides who talks (party talk §4.2.6; TS
+/// `speakingOrder`).
+pub fn speaking_order(hands: &HashMap<Handle, Hand>, seats: &[Handle], round: i64) -> Vec<Handle> {
+    let n = seats.len();
+    let shift = if n == 0 {
+        0
+    } else {
+        round.rem_euclid(n as i64) as usize
+    };
+    seats[shift..]
+        .iter()
+        .chain(&seats[..shift])
+        .filter(|h| hands.get(*h).is_some_and(Hand::speaks))
+        .cloned()
+        .collect()
+}
+
+/// A line an AI player spoke to a companion with `say`'s `to` (party talk §4.4, decision 0040).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Address {
+    /// Who spoke.
+    pub from: Handle,
+    /// To whom.
+    pub to: Handle,
+}
+
+/// The address that made a round's hand-off; `raised` when its addressee still had a hand up.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct HandedOff {
+    /// Who spoke.
+    pub from: Handle,
+    /// To whom.
+    pub to: Handle,
+    /// Whether the addressee still had a hand up.
+    pub raised: bool,
+}
+
+/// The rest of a talk round after a floor wake's addresses ([`hand_off`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AfterAddresses {
+    /// The raised hands still to speak, in order; a moved addressee is first.
+    pub queue: Vec<Handle>,
+    /// The round's one hand-off, when these addresses made it: its addressee has the floor next.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handed_to: Option<HandedOff>,
+    /// Addressees the hand-off didn't reach and who don't speak this round: they have the floor
+    /// first next round.
+    pub carried: Vec<Handle>,
+}
+
+/// What the addresses made in one floor wake do to the rest of the round (party talk §4.4,
+/// decision 0040). Only an AI player in `players` is ever handed the floor; the human's character
+/// hears its line and nobody waits for it. The round has one hand-off, made by its first address,
+/// whatever its form: an addressee whose hand is still up moves to the front of `queue`, and one
+/// with no hand up goes to the front for a floor wake of its own. An address after the hand-off is
+/// used is carried to the next round, unless its addressee still speaks in this one (TS
+/// `handOff`).
+pub fn hand_off(
+    addresses: &[Address],
+    queue: &[Handle],
+    players: &[Handle],
+    mut used: bool,
+) -> AfterAddresses {
+    let mut rest = queue.to_vec();
+    let mut carried: Vec<Handle> = Vec::new();
+    let mut handed_to = None;
+    for address in addresses {
+        if !players.contains(&address.to) || address.to == address.from {
+            continue;
+        }
+        let raised = rest.contains(&address.to);
+        if !used {
+            used = true;
+            handed_to = Some(HandedOff {
+                from: address.from.clone(),
+                to: address.to.clone(),
+                raised,
+            });
+            if let Some(at) = rest.iter().position(|h| h == &address.to) {
+                rest.remove(at);
+            }
+            rest.insert(0, address.to.clone());
+        } else if !raised && !carried.contains(&address.to) {
+            carried.push(address.to.clone());
+        }
+    }
+    AfterAddresses {
+        queue: rest,
+        handed_to,
+        carried,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn h(s: &str) -> Handle {
+        Handle(s.into())
+    }
+
+    #[test]
+    fn hands_read_as_the_ts_does() {
+        assert_eq!(
+            hand_answer("ACT: Марен перевязывает Снитта. — Пусть будет должен."),
+            Hand::Act {
+                intent: "Марен перевязывает Снитта.".into(),
+                why: "— Пусть будет должен.".into()
+            }
+        );
+        assert_eq!(
+            hand_answer("  **speak** — хочу  спросить"),
+            Hand::Speak {
+                why: "хочу спросить".into()
+            }
+        );
+        assert_eq!(
+            hand_answer("PASSED"),
+            Hand::Unread {
+                text: "PASSED".into()
+            }
+        );
+    }
+
+    #[test]
+    fn a_name_counts_when_spoken_to() {
+        let names = HashMap::from([(h("ilsa"), vec!["Ильса".to_owned()])]);
+        let dm = |text: &str| NamingLine {
+            text: text.into(),
+            address_only: true,
+        };
+        let players = [h("ilsa")];
+        assert_eq!(
+            named_in(&[dm("Ильса, твой ход.")], &players, &names),
+            [h("ilsa")]
+        );
+        assert!(named_in(&[dm("Ильса читает табличку.")], &players, &names).is_empty());
+        assert!(
+            named_in(
+                &[dm("Ильса, присев у двери, читает табличку.")],
+                &players,
+                &names
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn the_first_address_hands_the_floor_off() {
+        let after = hand_off(
+            &[
+                Address {
+                    from: h("a"),
+                    to: h("c"),
+                },
+                Address {
+                    from: h("a"),
+                    to: h("b"),
+                },
+            ],
+            &[h("b")],
+            &[h("a"), h("b"), h("c")],
+            false,
+        );
+        assert_eq!(after.queue, [h("c"), h("b")]);
+        assert!(after.handed_to.is_some_and(|t| !t.raised));
+        assert!(after.carried.is_empty());
+    }
+}
