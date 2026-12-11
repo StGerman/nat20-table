@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop; the TS parity test it serves goes with the TS table, and byte-equal
+// output with it (N02 dropped by Stas, 2026-12-11).
 //! `cargo run -p xtask -- responses replay <case.json> <responses.jsonl>`: plays a session case on
 //! the Rust Responses session (CON-50, design rust-table-design §7.3) over a recording the TS table
 //! made of the same case, and prints what came of it as JSON. `game/test/responses-parity.test.ts`

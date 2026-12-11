@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop; the TS parity test it serves goes with the TS table, and byte-equal
+// output with it (N02 dropped by Stas, 2026-12-11).
 //! `cargo run -p xtask -- table <setup.json> <run-dir>`: plays one table with scripted agents and
 //! a scripted seat on a seeded engine, as `game/test/loop.test.ts`'s `play` does in TS. It writes
 //! the run's files (`transcript.jsonl`, `inputs.jsonl`, `session-log.jsonl`) and what each agent

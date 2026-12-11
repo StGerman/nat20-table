@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop; the TS parity test it serves goes with the TS table, and byte-equal
+// output with it (N02 dropped by Stas, 2026-12-11).
 //! `cargo run -p xtask -- state < scripts.json`: plays scripts on `nat20_table::state`, for
 //! `game/test/state-parity.test.ts` (CON-53). A script sets up a table (the language, the human,
 //! the AI players, guards that refuse lines naming a listed word, the roster, the Russian cards)

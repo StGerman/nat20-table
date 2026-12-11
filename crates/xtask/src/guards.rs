@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop; the TS parity test it serves goes with the TS table, and byte-equal
+// output with it (N02 dropped by Stas, 2026-12-11).
 //! `cargo run -p xtask -- guards < calls.json`: the text guards as `nat20_table::guards` runs
 //! them, for `game/test/guards-parity.test.ts` (CON-53). Each call is
 //! `{"fn": "packIds", "args": {"pack": <dir>}}`, `{"fn": "hasNumber", "args": {"texts": [...]}}`,

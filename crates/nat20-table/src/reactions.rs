@@ -44,6 +44,8 @@ pub struct Trigger {
     pub by: Option<Handle>,
 }
 
+// DEPRECATED(CON-56): drop down to `may_react`: background reactions of AI players go to the agents
+// (F35, Stas, 2026-12-11; decision 0123).
 /// Who last acted after `events`: the actor of the latest `action` or `turn_start`, starting from
 /// `doer`, the one who last acted before them. A fight's end leaves nobody (TS `doerAfter`).
 pub fn doer_after(events: &[Event], mut doer: Option<Handle>) -> Option<Handle> {

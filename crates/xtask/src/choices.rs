@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop; the TS parity test it serves goes with the TS table, and byte-equal
+// output with it (N02 dropped by Stas, 2026-12-11).
 //! `cargo run -p xtask -- choices < calls.json`: the human's numbered decisions as
 //! `nat20_table::choices` makes them, for `game/test/choices-parity.test.ts` (CON-53). The input
 //! is a list of calls, each `{"fn": <the TS function's name>, "args": {...}}`; `names` are the

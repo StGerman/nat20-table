@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop; the TS parity test it serves goes with the TS table, and byte-equal
+// output with it (N02 dropped by Stas, 2026-12-11).
 //! `cargo run -p xtask -- words < calls.json`: the seat's words as `nat20_table::words` writes
 //! them, for `game/test/words-parity.test.ts` (CON-53). The input is a list of calls, each
 //! `{"lang": "en"|"ru", "of": "seat"|"ui"|"panel"|"line", "name": <the TS key>, "args": [...]}`,

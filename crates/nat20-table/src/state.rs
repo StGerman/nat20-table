@@ -1102,6 +1102,8 @@ impl TableState {
         }
     }
 
+    // DEPRECATED(AGT-164): drop with `card_on_seat`: the cards go (F11 dropped by Stas, 2026-12-11;
+    // decision 0109 as amended that day).
     /// Keeps the card a screen event belongs to (design §4).
     fn read_card(&mut self, event: &Event) {
         match &event.kind {

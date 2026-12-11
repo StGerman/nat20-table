@@ -609,6 +609,8 @@ impl Faults {
     }
 }
 
+// DEPRECATED(CON-56): drop: a pack that does not load fails at load (F21 dropped by Stas,
+// 2026-12-11).
 /// The rules the TS schema adds to the fields' shape: plain ids, strings that may not be empty,
 /// numbers in range, and the NPC rules.
 pub fn problems(a: &Adventure) -> Vec<String> {
@@ -741,6 +743,8 @@ pub fn problems(a: &Adventure) -> Vec<String> {
     f.0
 }
 
+// DEPRECATED(CON-56): drop `whole` and `count`: JavaScript's Number.isInteger rule only kept TS's
+// answers (N02 dropped by Stas, 2026-12-11).
 /// A whole number, written as an integer or as a float with nothing after the point
 /// (`Number.isInteger` counts `2.0` as whole, and so does zod's `.int()`).
 pub(crate) fn whole<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<i64, D::Error> {
@@ -774,6 +778,8 @@ pub(crate) fn whole_or_none<'de, D: serde::Deserializer<'de>>(
     whole(reader).map(Some)
 }
 
+// DEPRECATED(CON-56): drop with `russian_names`: one language in the table's code (F08 dropped by
+// Stas, 2026-12-11).
 /// The declined forms of a Russian name among `names` (AGT-85), as ` (Брена, Брену, Бреном)`:
 /// the forms that share the name's stem and are Cyrillic only. Empty when there are none.
 fn declined(name: &str, names: &[String]) -> String {

@@ -1,3 +1,4 @@
+// DEPRECATED(CON-56): drop. Old recordings stop being replayable (N01 dropped by Stas, 2026-12-11).
 //! `cargo run -p xtask -- responses-oracle <responses.jsonl[.gz]>` (CON-50, design
 //! rust-table-design §7.3, "session replay"): plays a recorded run's model calls again on the Rust
 //! Responses session, with no model and no game. The recording is split into each agent's chain of

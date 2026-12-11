@@ -500,6 +500,8 @@ impl DmAgent for RoutDm {
     }
 }
 
+// DEPRECATED(AGT-164): drop with `card_ids` and `ROAD_SUGGESTION`: scripted cards; the cards go
+// (F11 dropped by Stas, 2026-12-11; decision 0109 as amended that day).
 /// The road DM that also answers a player's words on a card (TS `benchDm`, AGT-123): a question
 /// (words that end in `?`) is only answered; any other words become an own move, Persuasion at
 /// `dc`, the card's first choice on a success and its second on a failure, or no failure at all
@@ -1237,6 +1239,8 @@ impl ScriptedSeat {
         }
     }
 
+    // DEPRECATED(AGT-164): drop: scripted card lines; the cards go (F11 dropped by Stas,
+    // 2026-12-11; decision 0109 as amended that day).
     /// Types `lines` at road card prompts, one a prompt, before its policy answers them; a line
     /// that is a bare number is that choice's number.
     #[must_use]

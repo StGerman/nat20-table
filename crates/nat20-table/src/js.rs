@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): replace with plain Rust and serde_json: JavaScript's number, trim, regex and
+// sort rules only kept output byte-equal to TS (N02 dropped by Stas, 2026-12-11).
 //! What JavaScript means by a few things the ported TS relies on, where Rust means something else:
 //! `\s` and `trim()`, a word standing whole between lookarounds, `Math.round`, the number
 //! `JSON.parse` reads for an `f32` the engine wrote, and `localeCompare` on ids.

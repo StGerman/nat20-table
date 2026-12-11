@@ -8,6 +8,8 @@ use nat20_seat_contract::Language;
 
 use crate::words::Ui;
 
+// DEPRECATED(CON-56): drop with `card_text`: the seat's sentences (N22 dropped by Stas,
+// 2026-12-11).
 /// The seat's own line ids.
 pub const SEAT_LINE_IDS: [&str; 2] = ["move", "end_turn"];
 

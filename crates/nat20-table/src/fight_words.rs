@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop: the no-repeats hint for fight narration goes into the Narrator's prompt
+// (F33, Stas, 2026-12-11; decision 0123).
 //! What a fight's narration has already said (AGT-166; TS `game/src/table/fight-words.ts`,
 //! CON-53). The rule in the Narrator's prompt alone ("no verb, picture or opening twice in a
 //! fight") didn't hold over a fight's forty wakes on terra: «падает замертво» six times in one,

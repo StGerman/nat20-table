@@ -53,6 +53,8 @@ pub fn run(args: &[&str]) {
     }
 }
 
+// DEPRECATED(CON-56): drop; `parts` serves the TS prompt test only. `pull`/`push` (F19) wait for
+// their own triage.
 /// Prints each prompt file as the Rust table reads it, for `game/test/prompts-parity.test.ts`:
 /// its version and label, and its parts in order.
 fn parts() {

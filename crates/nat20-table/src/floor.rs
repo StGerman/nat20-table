@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop: who speaks next in talk goes into the agents' prompts (F34, Stas,
+// 2026-12-11; decision 0123).
 //! Who takes the floor in a talk round out of combat (party talk §4.2 to §4.4, decisions 0039,
 //! 0040 and 0049; TS `game/src/table/floor.ts`, CON-53). Pure functions: the loop reads the
 //! human's and the DM's lines, wakes the players, and asks these who goes first, what each raised

@@ -57,6 +57,7 @@ fn feet_ru(n: i64) -> String {
     plural(n, "фут", "фута", "футов")
 }
 
+// DEPRECATED(CON-56): drop: Russian views (F08 dropped by Stas, 2026-12-11).
 /// The human's own sheet for `/sheet`, in Russian, from the fields `format_sheet` reads (TS
 /// `sheetRu`).
 pub fn sheet_ru(sheet: &Sheet, names: &SeatNames) -> String {
@@ -301,6 +302,7 @@ pub fn sheet_ru(sheet: &Sheet, names: &SeatNames) -> String {
     lines.join("\n")
 }
 
+// DEPRECATED(CON-56): drop: Russian views (F08 dropped by Stas, 2026-12-11).
 /// `/where` in Russian: who is around, how they are, how far, and the places of the scene (TS
 /// `stateRu`).
 pub fn state_ru(state: &State, names: &SeatNames) -> String {
@@ -423,6 +425,7 @@ fn nights_ru(nights: u32) -> String {
     }
 }
 
+// DEPRECATED(CON-56): drop: Russian views (F08 dropped by Stas, 2026-12-11).
 /// `/map` in Russian: the way ahead in travel order, as [`crate::view::map_lines`] gives it in
 /// English (TS `mapLinesRu`).
 pub fn map_lines_ru(world: &WorldPlayer, names: &SeatNames, form: MapForm) -> Vec<String> {

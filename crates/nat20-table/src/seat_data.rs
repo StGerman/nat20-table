@@ -45,6 +45,8 @@ const HANDLE_KEYS: [&str; 17] = [
 /// Values under those keys that name no creature: a road card's `target` (who decides).
 const NOT_CREATURES: [&str; 2] = ["caravan", "blades"];
 
+// DEPRECATED(CON-56): drop with `unavailable_of`: names for the seat's sentences (N22 dropped by
+// Stas, 2026-12-11).
 /// The seat's name for every creature an event names (its handles under the keys above), by
 /// handle (TS `eventNames`).
 pub fn event_names(event: &Event, names: &SeatNames) -> BTreeMap<String, String> {
@@ -206,6 +208,8 @@ pub fn sheet_data(sheet: &Sheet, names: &SeatNames) -> SeatSheet {
     }
 }
 
+// DEPRECATED(AGT-164): drop with `card_data`: the cards go (F11 dropped by Stas, 2026-12-11;
+// decision 0109 as amended that day).
 /// The card the seat read, in the run's language: its text and each choice's words by id.
 #[derive(Debug, Clone, Default)]
 pub struct CardWords {
@@ -343,6 +347,8 @@ pub fn positions_of(state: &State, names: &SeatNames) -> Option<SeatPositions> {
     })
 }
 
+// DEPRECATED(CON-56): drop: kept only to compare with TS's text (N01, N02 dropped by Stas,
+// 2026-12-11).
 /// The event as a terminal reads it: its text, with none of the data fields beside it (`event`,
 /// `names`, `rolls`, `unavailable`, `uses`, `card`, `sheet`, `positions`, `road`, `death_saves`,
 /// `place`, `map`; TS `textOnly`).

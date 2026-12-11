@@ -41,6 +41,8 @@ type Item = Choice;
 /// Rule summaries' and healing's option ids.
 const SECOND_WIND: &str = "fighter/second_wind";
 
+// DEPRECATED(CON-56): drop: numbered choices go into the agents' and the app's hands (F36, Stas,
+// 2026-12-11; decision 0123).
 /// The numbered list for the human's options. In a fight it ends with a move pick (anchors and
 /// the creatures the human can see) and End turn; out of combat moving is the DM's call, made in
 /// words. `rested` is out of a fight with the human's character at full Hit Points (their own
@@ -366,6 +368,8 @@ pub fn road_choices(
         .collect()
 }
 
+// DEPRECATED(AGT-164): drop down to `card_choices`: the cards go (F11 dropped by Stas, 2026-12-11;
+// decision 0109 as amended that day).
 /// A road card as [`card_choices`] reads it: the player's own view or the DM's.
 pub struct CardSeen<'a> {
     /// Each choice's id and text.
@@ -529,6 +533,8 @@ pub fn level_up_choices(
     out
 }
 
+// DEPRECATED(CON-56): drop: numbered choices go into the agents' and the app's hands (F36, Stas,
+// 2026-12-11; decision 0123).
 /// One line per choice, as the human reads them (TS `choiceLines`).
 pub fn choice_lines(choices: &[Choice]) -> Vec<String> {
     choices

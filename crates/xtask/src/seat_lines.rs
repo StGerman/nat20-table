@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop; the TS parity test it serves goes with the TS table, and byte-equal
+// output with it (N02 dropped by Stas, 2026-12-11).
 //! `cargo run -p xtask -- seat-lines < cases.json`: engine events as `nat20_table::seat_lines`
 //! writes them for the seat, for `game/test/seat-lines-parity.test.ts` (CON-53). The input is a
 //! list of setups, each the run's names (`lang`, the pack's Russian names `ru`, the people book,

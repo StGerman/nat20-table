@@ -1,3 +1,5 @@
+// DEPRECATED(CON-56): drop; the TS parity test it serves goes with the TS table, and byte-equal
+// output with it (N02 dropped by Stas, 2026-12-11).
 //! `cargo run -p xtask -- trace send < turns.json`: sends turns to Langfuse as the Rust table's
 //! tracer does ([`nat20_table::tracing`], CON-51), with the `LANGFUSE_*` keys of the shell or
 //! `.env`, then waits for them to go. `game/test/tracing-parity.test.ts` points the keys at its own
