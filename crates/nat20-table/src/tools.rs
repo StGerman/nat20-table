@@ -1508,26 +1508,28 @@ impl DmTools {
             cmd["party"] = json!(party);
         }
         // The reminder is read in the DM's turn, so a start_combat sent in parallel still follows the load.
+        // The load is written down inside that turn too (`ok_text` runs before the DM's permit is
+        // given back), so a narrate queued behind it sees the new scene.
         let loaded = send(
             &self.game,
             "dm",
             cmd,
-            |r| match &r.result {
-                Some(CommandResult::LoadScene { state }) => format_dm_state(state),
-                _ => "loaded".into(),
+            |r| {
+                self.with(|d| {
+                    d.loaded = Some(target.clone());
+                    d.loaded_this_wake = true;
+                    scene_begins(d, party.unwrap_or_default());
+                    d.own_load = true;
+                });
+                match &r.result {
+                    Some(CommandResult::LoadScene { state }) => format_dm_state(state),
+                    _ => "loaded".into(),
+                }
             },
             Some(Box::pin(self.rest_reminder())),
             None,
         )
         .await?;
-        if loaded.ok {
-            self.with(|d| {
-                d.loaded = Some(target.clone());
-                d.loaded_this_wake = true;
-                scene_begins(d, party.unwrap_or_default());
-                d.own_load = true;
-            });
-        }
         let Some(instead) = instead.filter(|_| loaded.ok) else {
             return Ok(loaded);
         };
@@ -2382,11 +2384,16 @@ impl DmTools {
         if let Some(dice) = hit_dice.filter(|d| !d.is_null()) {
             cmd["hit_dice"] = dice.clone();
         }
+        // The rest is written down inside the DM's turn (`ok_text` runs before the permit is given
+        // back), so a load_scene queued behind it sees that the party rested.
         let rested = send(
             &self.game,
             "dm",
             cmd,
             |r| {
+                if let Some(scene) = scene {
+                    self.with(|d| d.rested_in.insert(scene));
+                }
                 let res = result(r);
                 if res["cmd"] != "short_rest" {
                     return "rested".into();
@@ -2403,11 +2410,6 @@ impl DmTools {
             None,
         )
         .await?;
-        if rested.ok
-            && let Some(scene) = scene
-        {
-            self.with(|d| d.rested_in.insert(scene));
-        }
         Ok(rested)
     }
 
@@ -2805,4 +2807,89 @@ fn human_down(state: &Value, human: &str) -> bool {
         .flatten()
         .find(|c| c["handle"] == human);
     me.is_none_or(|c| c["life_state"] != "conscious")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use nat20_api_contract::Event;
+    use tokio::sync::Notify;
+
+    use super::*;
+    use crate::engine::GameEngine;
+    use crate::state::{EngineFuture, TableEngine, TableOptions};
+
+    /// The real engine, with each `load_scene` held until the test lets it through.
+    struct Gated {
+        engine: GameEngine,
+        arrived: Notify,
+        open: Notify,
+    }
+
+    impl TableEngine for Gated {
+        fn new_events<'a>(
+            &'a self,
+            viewer: &'a str,
+            reader: &'a str,
+        ) -> EngineFuture<'a, Result<Vec<Event>, String>> {
+            self.engine.new_events(viewer, reader)
+        }
+
+        fn request<'a>(
+            &'a self,
+            viewer: &'a str,
+            command: Command,
+        ) -> EngineFuture<'a, Result<Response, String>> {
+            Box::pin(async move {
+                if matches!(command, Command::LoadScene { .. }) {
+                    self.arrived.notify_one();
+                    self.open.notified().await;
+                }
+                self.engine.request(viewer, command).await
+            })
+        }
+
+        fn log_head(&self) -> u64 {
+            self.engine.log_head()
+        }
+    }
+
+    /// A narrate queued behind a load in the same DM wake waits for the next wake: the load is
+    /// written down before the DM's permit is given back, so no worker thread can narrate in
+    /// between (Copilot on table #685). The test holds the load in the engine until the narrate
+    /// is queued; it guards that answer, not the moment itself, which no test can force.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_narrate_queued_behind_a_load_sees_the_load() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("gated", &pack, Some(1))
+            .await
+            .expect("the engine");
+        let gated = Arc::new(Gated {
+            engine,
+            arrived: Notify::new(),
+            open: Notify::new(),
+        });
+        let options = TableOptions::new(gated.clone(), Some(Handle("bren".into())), Vec::new());
+        let (game, _emits) = GameState::new(options);
+        let dm = Arc::new(DmTools::new(game, None));
+        for _ in 0..5 {
+            dm.start_wake();
+            let loading = tokio::spawn({
+                let dm = dm.clone();
+                async move { dm.load_scene("m3_s1_green", None).await }
+            });
+            gated.arrived.notified().await;
+            let narrating = tokio::spawn({
+                let dm = dm.clone();
+                async move { dm.narrate("The green opens.", None).await }
+            });
+            tokio::task::yield_now().await;
+            gated.open.notify_one();
+            assert!(loading.await.expect("joined").expect("loaded").ok);
+            let said = narrating.await.expect("joined").expect("answered");
+            assert!(!said.ok, "narrated over a fresh load: {}", said.text);
+            assert!(said.text.contains("next wake"), "{}", said.text);
+        }
+    }
 }
