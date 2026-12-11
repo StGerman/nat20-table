@@ -4,10 +4,10 @@
 # with write access since the PR's base last changed, starts with 🟢. A push moves the head,
 # so a new head needs a new verdict (CLAUDE.md Rule 8).
 #
-# stas-gate: holds a PR that touches a design path, or that has had five 🟠 verdicts since
-# its last 🟢 (review cycles without 🟢), until Stas has read it. Any other PR passes at
-# once. A held PR passes only while it carries the label `stas-ok`, and the last time that
-# label was added, a person added it in GitHub rather than the Claude app (every call the
+# stas-gate: holds a PR that touches a design path, or that has had five 🟠 verdicts (five
+# failed review cycles), until Stas has read it. Any other PR passes at once. A held PR
+# passes only while it carries the label `stas-ok`, and the last time that label was added,
+# the repository's owner added it in GitHub rather than the Claude app (every call the
 # app makes carries `performed_via_github_app`), after the head was pushed and after the
 # base last changed. A stale label is taken off.
 #
@@ -36,15 +36,17 @@ env:
   # Paths that need Stas: designs, decisions, scope, the rules, the agents, CI and this gate.
   DESIGN_PATHS: '^(docs/(design|decisions|scope)/|CLAUDE\.md$|\.claude/|\.github/)'
   LABEL: stas-ok
-  # After this many 🟠 verdicts since the last 🟢, a person decides (Stas, 2026-12-11).
+  # After this many 🟠 verdicts on a PR, a person decides (Stas, 2026-12-11).
   MAX_ORANGE: 5
   # Shell helpers both jobs load with eval.
   HELPERS: |
-    # true when Dependabot opened the PR and wrote every commit on it.
+    # true when Dependabot opened the PR and wrote every commit on it, each signed by GitHub.
     only_dependabot() {
       [ "$AUTHOR" = "dependabot[bot]" ] || { echo false; return; }
-      gh api "repos/$REPO/pulls/$PR/commits?per_page=100" \
-        --jq 'all(.[]; .author.login == "dependabot[bot]")'
+      local each
+      each=$(gh api "repos/$REPO/pulls/$PR/commits?per_page=100" --paginate \
+        --jq '.[] | (.author.login == "dependabot[bot]" and .commit.verification.verified)')
+      if [ -n "$each" ] && ! grep -qv '^true$' <<<"$each"; then echo true; else echo false; fi
     }
     # When the PR's base last changed, or "" if it never did.
     base_changed_at() {
@@ -112,6 +114,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           eval "$HELPERS"
@@ -140,16 +143,19 @@ jobs:
             has_label=false
           fi
 
-          design=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate \
-            --jq '.[] | .filename, (.previous_filename // empty)' | grep -E "$DESIGN_PATHS" | sort -u || true)
+          # Fetched on its own line, so a failed call fails the job instead of reading as no files.
+          files=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          design=$(printf '%s\n' "$files" | grep -E "$DESIGN_PATHS" | sort -u || true)
           # Dependabot's Action bumps touch .github/ and merge by Rule 9 without Stas.
           if [ -n "$design" ] && [ "$(only_dependabot)" = "true" ]; then
             design=$(printf '%s\n' "$design" | grep -v '^\.github/' || true)
           fi
-          orange=$(verdicts | awk '$3 == "🟢" { n = 0 } $3 == "🟠" { n++ } END { print n + 0 }')
+          all_verdicts=$(verdicts)
+          orange=$(awk '$3 == "🟠" { n++ } END { print n + 0 }' <<<"$all_verdicts")
 
           if [ -z "$design" ] && [ "$orange" -lt "$MAX_ORANGE" ]; then
-            echo "No design path changed and $orange 🟠 verdicts since the last 🟢: nothing for Stas to read."
+            echo "No design path changed and $orange 🟠 verdicts: nothing for Stas to read."
             exit 0
           fi
           why=""
@@ -159,12 +165,12 @@ jobs:
             why="it changes a design path."
           fi
           if [ "$orange" -ge "$MAX_ORANGE" ]; then
-            echo "$orange 🟠 verdicts since the last 🟢: a person decides now."
-            why+="${why:+ }It has $orange 🟠 verdicts since the last 🟢."
+            echo "$orange 🟠 verdicts on this PR: a person decides now."
+            why+="${why:+ }It has $orange 🟠 verdicts."
           fi
 
           [ "$has_label" = "true" ] || wait_for_stas "$why"
-          if [ "$type" != "User" ] || [ "$app" != "-" ]; then
-            wait_for_stas "'$LABEL' was last added by $login through app '$app'; only a person's label counts."
+          if [ "$type" != "User" ] || [ "$app" != "-" ] || [ "$login" != "$OWNER" ]; then
+            wait_for_stas "'$LABEL' was last added by $login through app '$app'; only $OWNER's own label counts."
           fi
           echo "'$LABEL' added by $login in GitHub at $at, after the head and the base: passes."
