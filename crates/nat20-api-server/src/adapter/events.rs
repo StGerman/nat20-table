@@ -175,13 +175,11 @@ pub struct ConcentrationBatch {
 }
 
 impl LogWriter<'_> {
-    // UPSTREAM(CON-57): upstream 90ab64f drops the name from EntityIdentifier;
-    // read it from EngineState::entity_name.
     fn who(&self, id: &EntityIdentifier) -> String {
         self.handles
             .get(&id.id())
             .cloned()
-            .unwrap_or_else(|| id.name().as_str().to_string())
+            .unwrap_or_else(|| self.engine.entity_name(id).as_str().to_string())
     }
 
     /// The spell `entity` concentrates on once the whole batch has run.
@@ -491,6 +489,16 @@ impl LogWriter<'_> {
             EngineKind::LifeStateChanged {
                 entity, new_state, ..
             } => {
+                // Core nests a change an action result caused under that result, which
+                // already logged it from its damage or healing component.
+                if event
+                    .parent
+                    .as_ref()
+                    .and_then(|parent| self.engine.event_log.get(parent))
+                    .is_some_and(|parent| matches!(parent.kind, EngineKind::ActionResult { .. }))
+                {
+                    return Vec::new();
+                }
                 let handle = self.who(entity);
                 let mut entries = Vec::new();
                 // Back up from 0 HP with no healing logged before it: a natural 20 on a Death
