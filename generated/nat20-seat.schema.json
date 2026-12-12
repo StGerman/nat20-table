@@ -220,7 +220,7 @@
           "const": "bad_tape"
         },
         {
-          "description": "No such adventure, or a game the server cannot play: its pack does not read, or an\nall-AI seat with no ChatGPT sign-in (HTTP 422).",
+          "description": "No such adventure, or a game the server cannot play: its pack does not read, its saved\nparty cannot be read or started, or an all-AI seat with no ChatGPT sign-in (HTTP 422).",
           "type": "string",
           "const": "bad_adventure"
         }
@@ -4043,6 +4043,26 @@
         }
       ]
     },
+    "PartyStart": {
+      "description": "How a live game starts its saved party.",
+      "oneOf": [
+        {
+          "description": "The saved party plays on; with nothing saved yet, the pack's characters start it.",
+          "type": "string",
+          "const": "continue"
+        },
+        {
+          "description": "The pack's characters start, and replace the saved party at the end.",
+          "type": "string",
+          "const": "new"
+        },
+        {
+          "description": "The saved party's last journey again from where it began, with the party and the world\nas they stood then (API-51).",
+          "type": "string",
+          "const": "again"
+        }
+      ]
+    },
     "Person": {
       "description": "One person the viewer knows, in the run's language (AGT-107).",
       "type": "object",
@@ -7147,6 +7167,31 @@
         "link"
       ]
     },
+    "TableParty": {
+      "description": "The saved party a live game plays: `rosters/<roster>.json` in the server's checkout.",
+      "type": "object",
+      "properties": {
+        "roster": {
+          "description": "The roster's name: lowercase letters, digits and dashes.",
+          "type": "string"
+        },
+        "start": {
+          "description": "How the game starts it; `continue` when absent.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartyStart"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "roster"
+      ]
+    },
     "TableSeat": {
       "description": "Who sits at a live game's human seat.",
       "oneOf": [
@@ -7215,6 +7260,17 @@
             "kind": {
               "type": "string",
               "const": "adventure"
+            },
+            "party": {
+              "description": "The saved party the game plays and saves on every exit (API-45); the pack's own\ncharacters, saved nowhere, when absent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TableParty"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "seat": {
               "description": "Who sits at the human's seat; `phone` when absent.",

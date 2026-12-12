@@ -23,6 +23,7 @@ use std::{
     time::Duration,
 };
 
+use crate::roster::{Party, PartyChoice};
 use axum::{
     Json, Router,
     extract::{
@@ -35,8 +36,8 @@ use axum::{
 };
 use futures_util::{SinkExt, StreamExt};
 use nat20_seat_contract::{
-    AdminError, AdminErrorCode, Language, NewTable, TableInfo, TableKind, TableList, TableOpened,
-    TableSeat, TableSource, TableState, TableStopped,
+    AdminError, AdminErrorCode, Language, NewTable, PartyStart, TableInfo, TableKind, TableList,
+    TableOpened, TableParty, TableSeat, TableSource, TableState, TableStopped,
 };
 use serde::Deserialize;
 use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
@@ -603,9 +604,11 @@ async fn new_table(
             pace_ms,
             language,
         } => replay_game(&tape, pace_ms, language, &stop),
-        TableSource::Adventure { adventure, seat } => {
-            live_game(&shared, &adventure, seat, &relay, &stop)
-        }
+        TableSource::Adventure {
+            adventure,
+            seat,
+            party,
+        } => live_game(&shared, &adventure, seat, party.as_ref(), &relay, &stop),
     };
     let game = match opened_game {
         Ok(game) => game,
@@ -704,6 +707,7 @@ fn live_game(
     shared: &Shared,
     adventure: &str,
     seat: Option<TableSeat>,
+    party: Option<&TableParty>,
     relay: &RelayHandle,
     stop: &CancellationToken,
 ) -> Result<Game, (StatusCode, Json<AdminError>)> {
@@ -716,6 +720,18 @@ fn live_game(
     };
     let phone = seat.unwrap_or(TableSeat::Phone) == TableSeat::Phone;
     let cast = live::cast(&shared.config.repo, adventure, phone).map_err(bad)?;
+    // The saved party is read and checked before anything starts: a bad one costs nothing.
+    let party = party
+        .map(|p| {
+            let start = match p.start.unwrap_or(PartyStart::Continue) {
+                PartyStart::Continue => PartyChoice::Continue,
+                PartyStart::New => PartyChoice::New,
+                PartyStart::Again => PartyChoice::Again,
+            };
+            Party::open(&shared.config.repo.join("rosters"), &p.roster, start)
+        })
+        .transpose()
+        .map_err(bad)?;
     let transport: SharedTransport = if phone {
         Arc::new(RelayTransport::new(relay.clone()))
     } else {
@@ -746,7 +762,10 @@ fn live_game(
         },
         stop.clone(),
     );
-    let options = live::LiveOptions::for_seat(phone);
+    let options = live::LiveOptions {
+        party,
+        ..live::LiveOptions::for_seat(phone)
+    };
     let task = tokio::spawn({
         let (seat, stop) = (seat.clone(), stop.clone());
         async move {

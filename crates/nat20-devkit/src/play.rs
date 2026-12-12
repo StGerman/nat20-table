@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use nat20_seat_contract::{AdminError, NewTable, TableOpened, TableSeat, TableSource, TableState};
+use nat20_seat_contract::{
+    AdminError, NewTable, TableOpened, TableParty, TableSeat, TableSource, TableState,
+};
 use nat20_table::{art::ArtRoots, link, qr, server, token};
 use reqwest::Method;
 use serde::de::DeserializeOwned;
@@ -46,6 +48,8 @@ pub struct PlayOptions {
     pub adventure: String,
     /// Who sits at the human's seat.
     pub seat: TableSeat,
+    /// The saved party the game plays and saves (API-45), in the checkout's `rosters/`.
+    pub party: Option<TableParty>,
     /// Listen on this machine only (an all-AI table always does: nobody needs to reach it).
     pub local: bool,
     /// The checkout: its adventures, prompts and art.
@@ -149,6 +153,7 @@ async fn drive(
         source: TableSource::Adventure {
             adventure: options.adventure.clone(),
             seat: Some(options.seat),
+            party: options.party.clone(),
         },
     };
     let opened: TableOpened = admin(port, token, Method::POST, "/admin/tables", Some(&new)).await?;
@@ -432,6 +437,7 @@ mod tests {
         PlayOptions {
             adventure: "the_silent_mill".into(),
             seat,
+            party: None,
             local: true,
             repo: Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
             runs: runs.to_path_buf(),

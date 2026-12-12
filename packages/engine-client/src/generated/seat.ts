@@ -1880,10 +1880,22 @@ export type TableSource =
       adventure: string;
       kind: "adventure";
       /**
+       * The saved party the game plays and saves on every exit (API-45); the pack's own
+       * characters, saved nowhere, when absent.
+       */
+      party?: TableParty | null;
+      /**
        * Who sits at the human's seat; `phone` when absent.
        */
       seat?: TableSeat | null;
     };
+/**
+ * How a live game starts its saved party.
+ *
+ * This interface was referenced by `Nat20Seat`'s JSON-Schema
+ * via the `definition` "PartyStart".
+ */
+export type PartyStart = "continue" | "new" | "again";
 /**
  * Who sits at a live game's human seat.
  *
@@ -3900,6 +3912,22 @@ export interface NewTable {
    * What the table plays.
    */
   source: TableSource;
+}
+/**
+ * The saved party a live game plays: `rosters/<roster>.json` in the server's checkout.
+ *
+ * This interface was referenced by `Nat20Seat`'s JSON-Schema
+ * via the `definition` "TableParty".
+ */
+export interface TableParty {
+  /**
+   * The roster's name: lowercase letters, digits and dashes.
+   */
+  roster: string;
+  /**
+   * How the game starts it; `continue` when absent.
+   */
+  start?: PartyStart | null;
 }
 /**
  * The file `nat20 serve` writes at `~/.nat20/server.json`, readable only by the user (mode

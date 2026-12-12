@@ -48,7 +48,7 @@ impl GameEngine {
         seed: Option<u32>,
         log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
-        Self::start_session(name, pack, seed, None, log).await
+        Self::start_session(name, pack, seed, None, None, log).await
     }
 
     /// As [`GameEngine::start_with_log`], with the session at the pack's `site`
@@ -61,7 +61,24 @@ impl GameEngine {
         site: Option<Value>,
         log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
-        Self::start_session(name, pack, seed, site, log).await
+        Self::start_session(name, pack, seed, site, None, log).await
+    }
+
+    /// As [`GameEngine::start_at_site`], with the party a saved roster carries
+    /// (`new_session.roster`, API-45) in place of the pack's own characters.
+    pub async fn start_with_roster(
+        name: &str,
+        pack: &Path,
+        seed: Option<u32>,
+        site: Option<Value>,
+        roster: Option<&nat20_api_contract::Roster>,
+        log: Option<EngineLog>,
+    ) -> Result<GameEngine, String> {
+        let roster = roster
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(|e| e.to_string())?;
+        Self::start_session(name, pack, seed, site, roster, log).await
     }
 
     async fn start_session(
@@ -69,6 +86,7 @@ impl GameEngine {
         pack: &Path,
         seed: Option<u32>,
         site: Option<Value>,
+        roster: Option<Value>,
         log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
         let engine = Engine::spawn_with_data_dir(name, pack.to_path_buf())
@@ -87,6 +105,9 @@ impl GameEngine {
         let mut new_session = serde_json::json!({"cmd": "new_session", "seed": seed});
         if let Some(site) = site {
             new_session["site"] = site;
+        }
+        if let Some(roster) = roster {
+            new_session["roster"] = roster;
         }
         let command = serde_json::from_value(new_session).map_err(|e| e.to_string())?;
         let session = game.call("dm", command).await?;

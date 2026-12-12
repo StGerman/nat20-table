@@ -1,0 +1,460 @@
+//! The party between runs (API-45, TS `game/src/play/roster.ts`): `rosters/<name>.json` holds
+//! what the engine's `save_roster` returned, as is, and `new_session{roster}` reads it back.
+//! Rosters stay out of the repo, like run folders (`rosters/` is gitignored).
+//!
+//! The hash chain: each save appends `{run_id, sha256, at}` to `rosters/<name>.chain.jsonl`, and
+//! `run.json` records the roster's sha256 when the run loaded it and when it saved it. A roster
+//! whose file has neither of the last two logged hashes was changed by hand: the run says so and
+//! plays on.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use nat20_api_contract::{Command, CommandResult, ROSTER_FORMAT, Roster};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+use crate::engine::GameEngine;
+use crate::state::TableEngine;
+
+/// How a run starts its saved party.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PartyChoice {
+    /// The saved party plays on.
+    Continue,
+    /// The pack's characters start, and replace the saved party at the end.
+    New,
+    /// The saved party's last journey again from where it began, with the party and the world as
+    /// the engine kept them then (API-51).
+    Again,
+}
+
+/// Whether the roster file is the one its last save wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Chain {
+    /// Its hash is one of the last two logged.
+    Held,
+    /// It differs from both: a hand edit.
+    Broken,
+    /// No save was logged for it.
+    Unlogged,
+}
+
+/// `run.json`'s `roster`: which roster the run used, and its hash in and out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RosterRecord {
+    /// Its name.
+    pub name: String,
+    /// How the run started it.
+    pub party: PartyChoice,
+    /// The sha256 of the file the run loaded; null for a new party.
+    pub loaded_sha256: Option<String>,
+    /// The chain of the file loaded; null for a new party.
+    pub chain: Option<Chain>,
+    /// The sha256 of the file the run saved; null when nothing was saved.
+    pub saved_sha256: Option<String>,
+    /// Why nothing was saved, when nothing was.
+    pub not_saved: Option<String>,
+}
+
+/// A saved roster read back.
+#[derive(Debug, Clone)]
+pub struct SavedRoster {
+    /// The party as the engine saved it.
+    pub roster: Roster,
+    /// Its file's sha256.
+    pub sha256: String,
+    /// Whether its last save wrote that file.
+    pub chain: Chain,
+}
+
+/// The party a run plays and saves: read and checked before anything starts.
+#[derive(Debug, Clone)]
+pub struct Party {
+    /// Where the roster lives: `rosters/`.
+    pub dir: PathBuf,
+    /// Its name.
+    pub name: String,
+    /// How the run starts it.
+    pub choice: PartyChoice,
+    /// What the engine's session starts from; none for a new party.
+    pub loaded: Option<SavedRoster>,
+}
+
+impl Party {
+    /// Reads the roster called `name` in `dir` and checks it can start as `asked` (`continue`
+    /// unless said otherwise). A `continue` with no saved file starts a new party.
+    pub fn open(dir: &Path, name: &str, asked: PartyChoice) -> Result<Party, String> {
+        if !is_roster_name(name) {
+            return Err(format!(
+                "{name}: a roster's name is lowercase letters, digits and dashes"
+            ));
+        }
+        let saved = if asked == PartyChoice::New {
+            None
+        } else {
+            read_roster(dir, name)?
+        };
+        let (choice, loaded) = match (asked, saved) {
+            (PartyChoice::New, _) | (PartyChoice::Continue, None) => (PartyChoice::New, None),
+            (PartyChoice::Again, None) => {
+                return Err(format!(
+                    "{name}: this party has no journey to play again yet."
+                ));
+            }
+            (asked, Some(saved)) => {
+                if let Some(refused) = refusal(&saved.roster) {
+                    return Err(format!("{name}: {refused}"));
+                }
+                if asked == PartyChoice::Again {
+                    let Some(roster) = replay_roster(&saved.roster) else {
+                        return Err(format!(
+                            "{name}: this party has no journey to play again yet."
+                        ));
+                    };
+                    (asked, Some(SavedRoster { roster, ..saved }))
+                } else {
+                    (asked, Some(saved))
+                }
+            }
+        };
+        Ok(Party {
+            dir: dir.to_path_buf(),
+            name: name.to_owned(),
+            choice,
+            loaded,
+        })
+    }
+
+    /// The run's record of it, before anything was saved.
+    pub fn record(&self) -> RosterRecord {
+        RosterRecord {
+            name: self.name.clone(),
+            party: self.choice,
+            loaded_sha256: self.loaded.as_ref().map(|l| l.sha256.clone()),
+            chain: self.loaded.as_ref().map(|l| l.chain),
+            saved_sha256: None,
+            not_saved: None,
+        }
+    }
+
+    /// The transcript's line for it, as TS logs it at the start.
+    pub fn line(&self) -> String {
+        match &self.loaded {
+            None => format!("a new party, saved as {} when the run ends", self.name),
+            Some(loaded) => format!(
+                "the party saved as {}{}: {}{}",
+                self.name,
+                if self.choice == PartyChoice::Again {
+                    ", playing its last journey again from where it began"
+                } else {
+                    ""
+                },
+                roster_line(&loaded.roster),
+                if loaded.chain == Chain::Broken {
+                    "; its file was changed after its last save"
+                } else {
+                    ""
+                },
+            ),
+        }
+    }
+
+    /// Asks the engine for the party and writes it: the sha256, or why nothing was saved.
+    pub async fn save(&self, engine: &GameEngine, run_id: &str) -> Result<String, String> {
+        save_roster(engine, &self.dir, &self.name, run_id).await
+    }
+}
+
+/// A roster's name: lowercase letters, digits and dashes, not starting with a dash.
+pub fn is_roster_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+fn roster_file(dir: &Path, name: &str) -> PathBuf {
+    dir.join(format!("{name}.json"))
+}
+
+fn chain_file(dir: &Path, name: &str) -> PathBuf {
+    dir.join(format!("{name}.chain.jsonl"))
+}
+
+fn sha256(text: &str) -> String {
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The saved roster called `name`, or none when there is none.
+pub fn read_roster(dir: &Path, name: &str) -> Result<Option<SavedRoster>, String> {
+    let file = roster_file(dir, name);
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("{}: {e}", file.display())),
+    };
+    let hash = sha256(&text);
+    let log = match std::fs::read_to_string(chain_file(dir, name)) {
+        Ok(log) => log,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("{}: {e}", chain_file(dir, name).display())),
+    };
+    let logged: Vec<Option<String>> = log
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|line| {
+            serde_json::from_str::<serde_json::Value>(line)
+                .ok()
+                .and_then(|v| v.get("sha256")?.as_str().map(str::to_owned))
+        })
+        .collect();
+    // A save logs its hash before it replaces the file, so a crash in between leaves the file the
+    // save before it wrote: either of the last two logged hashes is a file a save wrote.
+    let chain = if logged.is_empty() {
+        Chain::Unlogged
+    } else if logged[logged.len().saturating_sub(2)..]
+        .iter()
+        .any(|h| h.as_deref() == Some(hash.as_str()))
+    {
+        Chain::Held
+    } else {
+        Chain::Broken
+    };
+    let roster: Roster = serde_json::from_str(&text).map_err(|e| {
+        format!(
+            "{} is not a saved party: it needs a characters list, each with a handle, a pregen and a level ({e})",
+            file.display()
+        )
+    })?;
+    Ok(Some(SavedRoster {
+        roster,
+        sha256: hash,
+        chain,
+    }))
+}
+
+/// Writes `roster` as `name` and logs its hash for `run_id`. The file is written whole, its hash
+/// logged, and only then renamed over the old one: a crash at any point leaves a roster a save
+/// wrote, and a failed log leaves the old roster in place. Returns the sha256.
+pub fn write_roster(
+    dir: &Path,
+    name: &str,
+    roster: &Roster,
+    run_id: &str,
+) -> Result<String, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let text = serde_json::to_string_pretty(roster).map_err(|e| e.to_string())? + "\n";
+    let file = roster_file(dir, name);
+    let hash = sha256(&text);
+    let tmp = dir.join(format!("{name}.json.tmp"));
+    std::fs::write(&tmp, &text).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    let entry =
+        serde_json::json!({"run_id": run_id, "sha256": hash, "at": crate::transcript::now_iso()});
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(chain_file(dir, name))
+        .and_then(|mut log| writeln!(log, "{entry}"))
+        .map_err(|e| format!("{}: {e}", chain_file(dir, name).display()))?;
+    std::fs::rename(&tmp, &file).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(hash)
+}
+
+/// Asks the engine for the party and writes it as `name`. A party with nobody in it (no scene was
+/// loaded) is not written, so the saved roster stays as it was. Returns the sha256, or why
+/// nothing was saved.
+pub async fn save_roster(
+    engine: &GameEngine,
+    dir: &Path,
+    name: &str,
+    run_id: &str,
+) -> Result<String, String> {
+    let answer = engine.request("dm", Command::SaveRoster).await?;
+    let roster = match answer.result {
+        Some(CommandResult::SaveRoster { roster }) if answer.ok => roster,
+        _ => {
+            let why = answer.error.map(|e| e.message).unwrap_or_default();
+            return Err(format!("the engine refused save_roster: {why}"));
+        }
+    };
+    if roster.characters.is_empty() {
+        return Err("the party never reached a scene".into());
+    }
+    write_roster(dir, name, &roster, run_id)
+}
+
+/// Why a saved party can't be carried on, in one plain line; none when it can.
+pub fn refusal(roster: &Roster) -> Option<&'static str> {
+    use std::cmp::Ordering;
+    match roster.format.cmp(&ROSTER_FORMAT) {
+        Ordering::Equal => None,
+        Ordering::Greater => Some(
+            "this party was saved by a newer version of the game, which this version can't read. Its file stays as it is. To play it, update the game; to play now, start a new party.",
+        ),
+        Ordering::Less => Some(
+            "this party was saved by an older version of the game, which this version can't read. Its file stays as it is. To play now, start a new party.",
+        ),
+    }
+}
+
+/// The roster that plays the last journey again from where it began (API-51): the party and the
+/// world as the engine kept them at the contract's start. None when the saved party has no
+/// journey behind it.
+pub fn replay_roster(roster: &Roster) -> Option<Roster> {
+    let start = roster.contract_start.as_ref()?;
+    roster.world.as_ref()?;
+    // The start goes along too, so a replay saved before its contract begins can be played again.
+    Some(Roster {
+        format: roster.format,
+        characters: start.characters.clone(),
+        world: start.world.clone(),
+        contract_start: Some(start.clone()),
+    })
+}
+
+/// The saved party in one line: "torva (level 3), maren (level 2)".
+pub fn roster_line(roster: &Roster) -> String {
+    roster
+        .characters
+        .iter()
+        .map(|c| format!("{} (level {})", c.handle.0, c.level))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nat20_api_contract::{Handle, RosterCharacter};
+
+    fn roster(format: u32) -> Roster {
+        serde_json::from_value(serde_json::json!({
+            "format": format,
+            "characters": [],
+        }))
+        .expect("a roster")
+    }
+
+    fn dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("nat20-roster-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn a_roster_name_is_lowercase_letters_digits_and_dashes() {
+        for good in ["allies", "mill-2", "9lives"] {
+            assert!(is_roster_name(good), "{good}");
+        }
+        for bad in ["", "-x", "Our Party", "a/b", "../x", "x.json", "ф"] {
+            assert!(!is_roster_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_chain_tells_a_saved_file_from_a_hand_edit() {
+        let dir = dir("chain");
+        assert!(read_roster(&dir, "p").expect("reads").is_none());
+        let first = write_roster(&dir, "p", &roster(ROSTER_FORMAT), "run1").expect("written");
+        let read = read_roster(&dir, "p").expect("reads").expect("saved");
+        assert_eq!(
+            (read.sha256.as_str(), read.chain),
+            (first.as_str(), Chain::Held)
+        );
+        // The save before the last still counts: a crash between the log and the rename leaves it.
+        let mut next = roster(ROSTER_FORMAT);
+        next.characters = Vec::new();
+        next.world = None;
+        write_roster(&dir, "p", &next, "run2").expect("written");
+        std::fs::write(
+            dir.join("p.json"),
+            serde_json::to_string_pretty(&roster(ROSTER_FORMAT)).expect("json") + "\n",
+        )
+        .expect("written");
+        assert_eq!(
+            read_roster(&dir, "p").expect("reads").expect("saved").chain,
+            Chain::Held
+        );
+        std::fs::write(dir.join("p.json"), "{\"format\": 2, \"characters\": []}").expect("edited");
+        assert_eq!(
+            read_roster(&dir, "p").expect("reads").expect("saved").chain,
+            Chain::Broken
+        );
+        std::fs::remove_file(dir.join("p.chain.jsonl")).expect("removed");
+        assert_eq!(
+            read_roster(&dir, "p").expect("reads").expect("saved").chain,
+            Chain::Unlogged
+        );
+        std::fs::write(dir.join("p.json"), "{\"characters\": 3}").expect("broken");
+        assert!(read_roster(&dir, "p").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_party_opens_as_asked_or_says_why_not() {
+        let dir = dir("open");
+        // Nothing saved: continue starts a new party, again has no journey.
+        let party = Party::open(&dir, "p", PartyChoice::Continue).expect("opens");
+        assert_eq!(
+            (party.choice, party.loaded.is_none()),
+            (PartyChoice::New, true)
+        );
+        assert_eq!(party.line(), "a new party, saved as p when the run ends");
+        assert!(Party::open(&dir, "p", PartyChoice::Again).is_err());
+        assert!(Party::open(&dir, "Bad Name", PartyChoice::New).is_err());
+        // A party saved by another format is refused, unless the run starts it over.
+        write_roster(&dir, "old", &roster(1), "run1").expect("written");
+        let refused = Party::open(&dir, "old", PartyChoice::Continue).expect_err("refused");
+        assert!(refused.contains("older version"), "{refused}");
+        assert_eq!(
+            Party::open(&dir, "old", PartyChoice::New)
+                .expect("opens")
+                .choice,
+            PartyChoice::New
+        );
+        // A saved party with no journey behind it can't play one again.
+        write_roster(&dir, "p", &roster(ROSTER_FORMAT), "run1").expect("written");
+        let party = Party::open(&dir, "p", PartyChoice::Continue).expect("opens");
+        assert_eq!(
+            (party.choice, party.record().chain),
+            (PartyChoice::Continue, Some(Chain::Held))
+        );
+        assert!(Party::open(&dir, "p", PartyChoice::Again).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn again_plays_the_party_and_world_of_the_journey_start() {
+        let character = |level: u8| -> RosterCharacter {
+            serde_json::from_value(serde_json::json!({
+                "handle": "torva", "pregen": "torva", "level": level, "xp": 0,
+                "equipment": [], "purse": {},
+            }))
+            .expect("a character")
+        };
+        let world: nat20_api_contract::RosterWorld =
+            serde_json::from_value(serde_json::json!({"map": "wend", "state": {}}))
+                .expect("a world");
+        let mut saved = roster(ROSTER_FORMAT);
+        saved.characters = vec![character(3)];
+        saved.world = Some(world.clone());
+        assert!(replay_roster(&saved).is_none(), "no journey behind it");
+        saved.contract_start = Some(nat20_api_contract::RosterStart {
+            characters: vec![character(2)],
+            world: None,
+        });
+        let again = replay_roster(&saved).expect("a journey to play again");
+        assert_eq!(again.characters[0].level, 2);
+        assert_eq!(again.world, None);
+        assert_eq!(again.contract_start, saved.contract_start);
+        assert_eq!(roster_line(&saved), "torva (level 3)");
+        assert_eq!(saved.characters[0].handle, Handle("torva".into()));
+    }
+}
