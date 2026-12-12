@@ -1,6 +1,6 @@
 # 0011. Content licensing boundary: CC-BY SRD, permissive data and our own words only
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [0127](0127-writers-content-in-nat20-studio.md) on its acceptance (our own content's licence and home)
 - **Date:** 2026-10-16
 - **Decided by:** Stas (project goal: "No WotC book or D&D Beyond text, ever"), refined across the research threads
 
