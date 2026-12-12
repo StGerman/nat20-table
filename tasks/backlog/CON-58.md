@@ -2,7 +2,7 @@
 type: Task
 id: CON-58
 title: "The hero's things at the seat: three groups, a line for each, the search and found lines"
-pri: P2
+pri: P1
 dest: Ours
 size: S
 state: todo
@@ -16,3 +16,5 @@ Done, as that design's §4 (variant C, Stas 2026-12-06) and §9 PR 3: `SeatSheet
 ## Status
 
 todo, after API-69 for things taken from a foe. Written 2026-12-10. `game/src/seat-wire/` is frozen since CON-49's first merge, so this is built in Rust with the seat (CON-49, CON-53) or after the cutover.
+
+2026-12-12: P1, Stas 2026-12-11 18:32Z («CON-58 и CON-59 = P1»), as part of the own hero; API-69 and AGT-171 not included.
