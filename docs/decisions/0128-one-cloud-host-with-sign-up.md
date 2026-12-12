@@ -22,7 +22,7 @@ The Rust table already holds many tables by id in one process (rust-table design
 - C. Invite codes, no accounts (the first draft). Con: no idea who plays.
 
 ### How a merge reaches the host
-- **A. Generations: the new build takes new tables at once, old builds keep theirs until they end; tables routed by a generation prefix in their id.** Pro: every merge is live within minutes and no game is ended by it. Con: several processes for a while after busy days; per-player rules are checked by the newest generation only.
+- **A. Generations: the new build takes new tables at once, old builds keep theirs until they end; tables routed by a generation prefix in their id through a Caddy config that never changes.** Pro: every merge is live within minutes and no game is ended or disconnected by it. Con: several processes for a while after busy days; a port handover on each deploy.
 - B. One process, nightly drain. Con: new tables refused for hours; not what Stas asked.
 - C. In-process code reload. Con: needs the game's state to survive a code swap, which is a save system; out of scope.
 
@@ -36,7 +36,7 @@ A, A and A: one EC2 host set up by Terraform and cloud-init, Caddy for TLS in fr
 - The table is reachable from the internet for the first time, and holds personal data for the first time: an account record and its id in run folders and Langfuse.
 - Strangers' run folders go to the private runs repo, as ours do.
 - The cloud profile refuses `NAT20_CHATGPT_TOKEN_FILE`.
-- Rows CON-a to CON-h in `tasks/cloud-deploy/` follow only after Stas accepts this record and the design.
+- Rows CON-a to CON-i in `tasks/cloud-deploy/` follow only after Stas accepts this record and the design.
 
 ## Revisit when
 

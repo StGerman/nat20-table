@@ -17,9 +17,10 @@ iPhone (Fine Print app: Sign in with Apple for the table, ChatGPT for the model)
    │  wss://<host>/table/{id}/seat     seat token
    │  wss://<host>/table/{id}/relay    relay token  ◄── model calls composed by the table
    ▼
-Caddy (TLS) ── /signup, /open ─────────────► newest generation   (nat20 serve, gen N)
-            └─ /table/g{N}-{id}/… by prefix ─► generation that holds the table (N, N-1, …)
-                                               each: /admin on its own loopback port, never proxied
+Caddy (TLS, one static config, never reloaded on deploy)
+   ├─ /signup, /open, /account ──► 127.0.0.1:7020, held by the newest generation
+   └─ /table/g{P}-t{k}/…        ──► 127.0.0.1:{P}, the generation that holds the table (P in 7100-7199)
+                                    each generation: /admin on its own loopback port (7200 + n), never proxied
                                                      per table: loop task + engine OS thread
 accounts.json (owned by the newest generation) · runs/ (host volume) ──► upload queue ──► nat20-runs (private)
 Stas ── ssh ──► nat20 ls | stop | accounts
@@ -37,27 +38,28 @@ What does not change: the table, the engine, the seat wire's play messages and t
 | B. Email with a one-time code | Works anywhere | We send mail (a provider, deliverability, a bounce path), and a code screen Vera may stumble on |
 | C. Invite codes, no account (the first draft) | No personal data | Does not tell us who plays, which is what Stas wants |
 
-- The app signs in with Apple once and posts Apple's identity token to `POST /signup`. The server checks it against Apple's public keys (audience = the app's bundle id, issuer Apple, not expired; one new crate, `jsonwebtoken`, MIT, under `cargo deny`), creates or finds the account by Apple's `sub`, and answers an **account token** (`token::fresh()`), which the app keeps in the Keychain. Later calls carry only the account token.
+- The app signs in with Apple once, with a nonce whose SHA-256 it puts in the Apple request, and posts Apple's identity token and the nonce to `POST /signup`. The server checks it against Apple's public keys (audience = one of the app's bundle ids, iPhone and Mac, listed in the server's config; issuer Apple; not expired; the token's nonce equal to the hash of the one sent, so a captured token cannot be replayed without it; one new crate, `jsonwebtoken`, MIT, under `cargo deny`), creates or finds the account by Apple's `sub`, and answers an **account token** (`token::fresh()`), which the app keeps in the Keychain. Later calls carry only the account token.
 - An account is `{ id, apple_sub, email, display_name, created, last_seen, tables_opened }` in `~/.nat20/accounts.json`, mode 0600. No password, no ChatGPT detail, no plan name (0105).
 - **Telemetry** is the account id, written into each run's `run.json` (new optional `account`) and sent to Langfuse as the trace's user id; `last_seen` and `tables_opened` on the account. Nothing else is collected. `nat20 accounts` over SSH lists them for Stas.
-- **Deleting the account** is in the app's Settings (App Store guideline 5.1.1(v) requires it for any app that creates accounts): `DELETE /account` removes the record and its token; run folders keep only the opaque id.
-- Who may sign up: anyone who has the app. The cap is per host, not per person: no allow-list, as Stas said traffic is a later problem. One open table per account at a time keeps one person from filling the host by accident.
+- **Deleting the account** is in the app's Settings (App Store guideline 5.1.1(v) requires it for any app that creates accounts): `DELETE /account` (with the account token) removes the record and its token; run folders keep only the opaque id. Caddy forwards `/account` with `/signup` and `/open`.
+- Who may sign up: anyone who has the app. The cap is per host, not per person: no allow-list, as Stas said traffic is a later problem. One open table per account at a time keeps one person from filling the host by accident; asking again gives back that table (§2.2), so a reinstalled app or a second device rejoins it.
 - A privacy policy page is required for the store listing; it is the store-readiness owner's, not this milestone's, and the design's data list above is its input.
 
 ### 2.2 The open-table route
 
 - `POST /open` with `Authorization: Bearer <account token>`, body `OpenTable { adventure, language }`, answer the existing `TableOpened` (its link names the TLS host). `language` is `en` or `ru` at the exit (scope §2); Korean is a prompt language the table does not have yet.
+- An account that already has an open table gets **that table** back (the same `TableOpened`, its link and tokens; the account token already proves who asks), so a reinstalled app or a second device rejoins instead of being shut out.
 - Two refusal codes, so the app never blames the player for a busy host:
-  - `no_table`: an unknown or deleted account token, or one open table already. The app says which in plain words ("You already have a table open; go back to it").
+  - `no_account`: an unknown or deleted account token. The app signs in with Apple again, without a word to the player unless that fails.
   - `host_busy`: the host's table cap or a full disk. The app says the table is busy and to try again in a while.
 - Wire types under Rule 1, all in `nat20-seat-contract`, one fixture each in `contract/seat/` and one `CHANGELOG.md` line:
-  - new: `SignUp { apple_identity_token, display_name }` and `SignedUp { account_token }`; `OpenTable`; `AccountList` for `/admin`;
-  - `AdminErrorCode` gains `no_table`, `host_busy` and `bad_sign_in`;
+  - new: `SignUp { apple_identity_token, nonce, display_name }` and `SignedUp { account_token }`; `OpenTable`; `AccountDeleted` for `DELETE /account`; `AccountList` for `/admin`; `Drain` and its answer `Draining { open_tables }` for `/admin`;
+  - `AdminErrorCode` gains `no_account`, `host_busy` and `bad_sign_in`;
   - `TableList` gains an optional `held`, the run folders a secret scan refused (§2.7), and each `TableInfo` an optional `generation`;
   - `ServerFile` gains optional `admin_port` and `generation`; each generation writes `server-<gen>.json` and the CLI talks to the newest unless given `--gen`;
   - `TableOpened` and `AdminError` are reused.
   These are additions only, so `WIRE_VERSION` stays 1 (Rule 2); the app's Swift types are regenerated in its sign-up PR, and an older app that meets an unknown code shows its generic "the table did not open" line rather than failing to decode (the app PR adds that fallback and its test).
-- Rate limit, per player address: Caddy's `reverse_proxy` replaces any incoming `X-Forwarded-For` with the address it saw (its default when `trusted_proxies` is unset), and the server, started with `--behind-proxy`, reads that header only on connections from loopback. 10 tries a minute per address on `/signup` and `/open`, a fixed window in process, no crate.
+- Rate limit, per player address: Caddy's `reverse_proxy` replaces any incoming `X-Forwarded-For` with the address it saw (its default when `trusted_proxies` is unset), and the server, started with `--behind-proxy`, reads that header only on connections from loopback. 10 tries a minute per address on `/signup`, `/open` and `/account`, a fixed window in process, no crate.
 - `/admin` behind a proxy: every proxied request arrives from loopback, so today's loopback check alone would let the internet through a careless Caddy config. The cloud profile therefore serves `/admin` on its **own listener** (`--admin-port`, bound to `127.0.0.1`, never named in the Caddy config), and the public listener has no `/admin` routes at all. It also refuses any `/admin` request that carries `X-Forwarded-For`. Scope row 5 tests `/admin` through Caddy as well as directly.
 
 ### 2.3 The link says TLS
@@ -105,10 +107,12 @@ The deploy image holds the binary and the content of the **same commit**: `scena
 Stas wants every merge on the host, with no open game ended by it. A running Rust process cannot swap its code under a live game: the loop, the agents' histories and the engine session are in its memory, and there is no save to move them (Demo scope). So "hot" is done by **generations**: the new build takes every new table at once, and the old build keeps its own tables until they end.
 
 - **Build.** A GitHub Actions workflow on every push to main after `ci-ok` builds the image and pushes it to GHCR (public like the repo; no secret in it), tagged by commit.
-- **Start the new generation.** The workflow reaches the host over SSH (one secret) and runs `deploy.sh <tag>`: start a container `nat20-g<N>` from the new tag on two free loopback ports, wait for its health route, then rewrite Caddy's routes through Caddy's admin API on loopback (no reload of the whole config, so open WebSockets stay up) so that `/signup` and `/open` go to generation N.
-- **Route by table id.** A table's id carries its generation, `g<N>-t<k>`, so its link and every reconnect (a phone that locked, a dropped relay) reach the process that holds it. Caddy keeps one route per live generation, `/table/g<N>-*` to that generation's port. Nothing else changes in the link.
-- **Old generations drain by themselves.** Generation N-1 is told `nat20 drain` over its own `/admin`: it opens no new tables (it gets no `/open` anyway) and exits when its last table ends, by the game's end, a stop or the 30-minute idle limit. Then `deploy.sh`'s reaper removes its container and its Caddy route. Several generations may be draining at once after a busy day; each costs only its open tables.
-- **Shared files have one owner each.** `accounts.json` is read and written only by the newest generation, which serves `/signup` and `/open`; a draining one never touches it. Each generation writes its own `server-<gen>.json`. The runs clone is shared, serialised by the `flock` of §2.7. The one-open-table rule is checked by the newest generation only, so a player may briefly hold one table on each side of a deploy: accepted.
+- **Caddy never changes on a deploy.** Any change to Caddy's config, through its admin API too, loads a new config and closes proxied WebSockets. So its config is static: `/signup`, `/open`, `/account` go to `127.0.0.1:7020`; `/table/g{P}-…` goes to `127.0.0.1:{P}`, where the path matcher accepts only `P` in 7100 to 7199, so no path can reach an admin port or anything else on the host. Caddy retries a refused connection on 7020 for a few seconds (`lb_try_duration`), which covers the handover below.
+- **A generation is its port.** `nat20 serve --generation <P>` listens for tables on `127.0.0.1:P` and for `/admin` on `127.0.0.1:(P + 100)`, and mints table ids `g<P>-t<k>` instead of today's `t<k>` (`server.rs` mints and parses `t<n>` in `number()`; CON-e changes both, with their test). A table's link and every reconnect (a phone that locked, a dropped relay) reach the process that holds it. Nothing else changes in the link.
+- **Start the new generation.** The workflow reaches the host over SSH (one secret) and runs `deploy.sh <tag>`: start a container from the new tag with the next free `P`, wait for its health route on its own port, then send `nat20 drain` to the generation holding 7020.
+- **Hand over 7020 and the accounts.** On `drain`, the old generation closes its 7020 listener, stops writing `accounts.json` (it has flushed every write already: each write is a write to a temporary file and a rename), and answers `Draining`. The new generation, which has been trying to bind 7020 every 200 ms, binds it and only then loads `accounts.json`. At no moment do two processes write the file, and `/open` is refused for well under a second, which Caddy's retry hides.
+- **Old generations drain by themselves.** A draining generation exits when its last table ends, by the game's end, a stop or the 30-minute idle limit. Several may be draining after a busy day; each costs only its open tables. Its `server-<P>.json` is its own; the runs clone is shared, serialised by the `flock` of §2.7.
+- **Supervision.** Every generation runs with Docker's `--restart unless-stopped`, and the newest one's `P` is written to `/srv/nat20/current`. A reaper (a systemd timer, every minute) asks each other generation over its `/admin` for its open tables and removes its container at zero. After a crash the newest comes back on its own port and takes 7020 again; after a host reboot every generation comes back empty, the reaper removes all but the one in `current`, and Caddy, whose config is a file, needs nothing.
 - **Content-only changes** (a scene's text, a prompt) take the same path: every new table reads the content of its own generation's commit, so a writer's merge is live for the next table within minutes, and a table in play never sees its scene change under it.
 - **Rollback** = deploy the previous tag as a new generation; the bad one drains like any other.
 - **Hard limits.** A generation older than 24 hours with tables still open ends them as operator stops, with their run folders written and queued, and their players see: "The table had to close for an update. This game ends here; open a new one." That line goes to Vera with the others. At a 2-hour Mill it should never fire.
@@ -133,10 +137,10 @@ Stas prefers what he already has: AWS or Vercel. Vercel runs functions and edge 
 
 ## 4. Rows this implies
 
-As scope §9 lists (CON-a to CON-h); written after Stas accepts this page. Order: CON-a and CON-c first (they carry the contract), then CON-b, CON-d, CON-e; the app's two in parallel after CON-a merges; the exit last.
+As scope §9 lists (CON-a to CON-i); written after Stas accepts this page. Order: CON-a and CON-c first (they carry the contract), then CON-b, CON-d, CON-e and CON-i (the host) side by side; the app's two in parallel after CON-a merges; the exit, CON-h, last.
 
 ## 5. Questions for Stas
 
 1. Sign in with Apple as the sign-up (recommended), or email with a one-time code?
 2. Anyone with the app may sign up, one open table each, with only a host cap (recommended), or an allow-list of friends and family?
-3. Generations for hot deploys (recommended), accepting that a player may hold two tables for a moment across a deploy?
+3. Hot deploys by generations (recommended): every merge is live for new tables within minutes, and open games finish on the build they started on?
