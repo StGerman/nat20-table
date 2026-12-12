@@ -5,7 +5,7 @@ title: "Alert and Magic Initiate in core, so Criminal, Acolyte and Sage work (ow
 pri: P1
 dest: Fork
 size: M
-state: todo
+state: done
 ---
 
 Design `docs/design/creation-and-prologue-design.md` §7 E5 and §4.8: Criminal, Acolyte and Sage need Alert and Magic Initiate in core, "a must"; nine of the twelve origins rest on them. On fork `master` 8e7a26e `assets/registries/backgrounds/` holds Acolyte, Criminal, Sage and Soldier; Acolyte, Criminal and Sage each carry `"_comment": "Placeholder feat"` and grant `feat.fighting_style.archery`, and `docs/PROGRESS.md` notes the placeholder in place of Magic Initiate (Acolyte, Sage) and Alert (Criminal). `assets/registries/feats/` has no Alert and no Magic Initiate.
@@ -14,4 +14,4 @@ Done: Alert and Magic Initiate as SRD 5.2.1 words them, and the three background
 
 ## Status
 
-todo. Written 2026-12-12 on Stas's go (08:21Z, «Ok for all recommendation», ask 1: write the tasks for the hero's core half) in the thread "Plan the road to v1.0". Size M is the design's (§7 E5). Priority P1: own hero and prologue is Stas's priority 1 for v1.0 (2026-12-11 18:18Z, `docs/roadmap.md` "Order now"), and the design's exit rows 1 and 10 need it. Runs in the fork in parallel with the SRD bestiary, beside the cutover (Stas, 2026-12-12 07:45Z, «Оба паралельно»). Waits on nothing named in the design.
+done 2026-12-12: core #106 (merged): Alert (Initiative Proficiency; Initiative Swap left out, the engine starts turn 1 at the roll) and Magic Initiate with the Cleric and Wizard lists (Mending, Thaumaturgy added), one free cast per Long Rest; the spellcasting ability is the highest of Intelligence, Wisdom and Charisma, not chosen. Earlier note: todo. Written 2026-12-12 on Stas's go (08:21Z, «Ok for all recommendation», ask 1: write the tasks for the hero's core half) in the thread "Plan the road to v1.0". Size M is the design's (§7 E5). Priority P1: own hero and prologue is Stas's priority 1 for v1.0 (2026-12-11 18:18Z, `docs/roadmap.md` "Order now"), and the design's exit rows 1 and 10 need it. Runs in the fork in parallel with the SRD bestiary, beside the cutover (Stas, 2026-12-12 07:45Z, «Оба паралельно»). Waits on nothing named in the design.
