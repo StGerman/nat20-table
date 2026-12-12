@@ -92,8 +92,8 @@ cargo test --locked -p nat20-api-server --test conformance -- <fixture_name>   #
 npm run check:ts                          # tsc + client tests; needs `cargo build -p nat20-api-server` first
 cargo run -p nat20-api-server             # the engine alone: JSON-lines on stdin/stdout, logs on stderr (the table runs it in process)
 cargo run -p nat20-cli -- serve           # the table server; `nat20 new|ls|qr|stop` talk to it
-cargo run --release -p nat20-devkit -- play [<adventure>] [--seat phone]   # one live game, all AI or you in the Fine Print app, then its checks
-cargo run -p nat20-devkit -- audit|digest|check <run>   # the roll audit and leak scan, Dina's digest and check; `runs upload` sends runs
+cargo run --release --locked -p nat20-devkit -- play [<adventure>] [--seat phone]   # one live game, all AI or you in the Fine Print app, then its checks
+cargo run --release --locked -p nat20-devkit -- audit|digest|check <run>   # the roll audit and leak scan, Dina's digest and check; `runs upload` sends runs
 cargo run -p nat20-api-contract --bin export-schema   # step 1 of `npm run gen`
 cargo run -p nat20-duel -- --seed 1 --fixture contract/fixtures/duel.jsonl    # re-record the seeded duel fixture after a deliberate behaviour change
 ```

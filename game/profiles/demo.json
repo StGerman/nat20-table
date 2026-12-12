@@ -1,5 +1,5 @@
 {
-  "_comment": "The demo run profile (M7 spec D4, decision 0045): DM and AI players on gpt-6.1-terra (AGT-149, Stas 2026-11-28; the model mix later), DM at medium effort, players at low, in Russian, you in the human's seat in a browser window on this Mac. For Stas's M7 run and for showing the game: npm run play:demo.",
+  "_comment": "The demo run profile (M7 spec D4, decision 0045): DM and AI players on gpt-6.1-terra (AGT-149, Stas 2026-11-28; the model mix later), DM at medium effort, players at low, in Russian, you in the human's seat in a browser window on this Mac. For Stas's M7 run and for showing the game: node --experimental-strip-types --no-warnings game/src/play/full.ts --profile demo.",
   "dm-model": "gpt-6.1-terra",
   "dm-effort": "medium",
   "player-model": "gpt-6.1-terra",
