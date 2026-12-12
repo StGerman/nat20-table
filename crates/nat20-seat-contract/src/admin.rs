@@ -47,7 +47,35 @@ pub enum TableSource {
         /// Who sits at the human's seat; `phone` when absent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seat: Option<TableSeat>,
+        /// The saved party the game plays and saves on every exit (API-45); the pack's own
+        /// characters, saved nowhere, when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        party: Option<TableParty>,
     },
+}
+
+/// The saved party a live game plays: `rosters/<roster>.json` in the server's checkout.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TableParty {
+    /// The roster's name: lowercase letters, digits and dashes, not starting with a dash.
+    pub roster: String,
+    /// How the game starts it; `continue` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<PartyStart>,
+}
+
+/// How a live game starts its saved party.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PartyStart {
+    /// The saved party plays on; with nothing saved yet, the pack's characters start it.
+    Continue,
+    /// The pack's characters start, and replace the saved party at the end.
+    New,
+    /// The saved party's last journey again from where it began, with the party and the world
+    /// as they stood then (API-51).
+    Again,
 }
 
 /// Who sits at a live game's human seat.
@@ -143,8 +171,8 @@ pub enum AdminErrorCode {
     BadRequest,
     /// The tape cannot be read, or holds no seat-wire line (HTTP 422).
     BadTape,
-    /// No such adventure, or a game the server cannot play: its pack does not read, or an
-    /// all-AI seat with no ChatGPT sign-in (HTTP 422).
+    /// No such adventure, or a game the server cannot play: its pack does not read, its saved
+    /// party cannot be read or started, or an all-AI seat with no ChatGPT sign-in (HTTP 422).
     BadAdventure,
 }
 

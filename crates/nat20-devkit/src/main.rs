@@ -5,7 +5,8 @@
 //! - `nat20-dev check <run> [--pack <dir>] [--batches]`: Dina's narration check. `--batches`
 //!   writes her questions (`narration-batches.md`); without it her answers (`judge-answers.json`)
 //!   are read back into `narration-check.jsonl`.
-//! - `nat20-dev play [<adventure>] [--seat ai|phone] [--local] [--upload <repo> | --no-upload]`: one
+//! - `nat20-dev play [<adventure>] [--seat ai|phone] [--roster <name> [--new-party |
+//!   --replay-journey]] [--local] [--upload <repo> | --no-upload]`: one
 //!   live game on the Rust table (The Silent Mill unless another is named), then the audit, the
 //!   digest and the upload of its run folder.
 //! - `nat20-dev seat <id> [--from <seq>]`: a seat in the terminal at a running table.
@@ -25,7 +26,7 @@ use nat20_devkit::check::{read_answers, write_batches};
 use nat20_devkit::play::{PlayOptions, STAY_OPEN, UploadTo};
 use nat20_devkit::runs::{RUNS_REPO_ENV, Uploaded, default_clone};
 use nat20_devkit::{Outcome, audit, digest, pack_of};
-use nat20_seat_contract::TableSeat;
+use nat20_seat_contract::{PartyStart, TableParty, TableSeat};
 
 #[derive(Parser)]
 #[command(name = "nat20-dev", about = "Checks over the Rust table's runs.")]
@@ -72,6 +73,16 @@ enum Cmd {
         /// `NAT20_CHATGPT_TOKEN_FILE`) or `phone` (Fine Print; the link and QR code are printed).
         #[arg(long, value_parser = parse_seat, default_value = "ai")]
         seat: TableSeat,
+        /// Play the party saved as `rosters/<NAME>.json` of the checkout, and save it there on
+        /// every exit.
+        #[arg(long, value_name = "NAME")]
+        roster: Option<String>,
+        /// Start the saved party over with the adventure's own characters.
+        #[arg(long, requires = "roster", conflicts_with = "replay_journey")]
+        new_party: bool,
+        /// Play the saved party's last journey again from where it began.
+        #[arg(long, requires = "roster")]
+        replay_journey: bool,
         /// Listen on this machine only: no phone can reach it.
         #[arg(long)]
         local: bool,
@@ -129,6 +140,9 @@ fn main() -> ExitCode {
         Cmd::Play {
             adventure,
             seat,
+            roster,
+            new_party,
+            replay_journey,
             local,
             upload,
             no_upload,
@@ -143,6 +157,16 @@ fn main() -> ExitCode {
             let options = PlayOptions {
                 adventure,
                 seat,
+                party: roster.map(|roster| TableParty {
+                    roster,
+                    start: if new_party {
+                        Some(PartyStart::New)
+                    } else if replay_journey {
+                        Some(PartyStart::Again)
+                    } else {
+                        None
+                    },
+                }),
                 local,
                 runs: repo.join("runs"),
                 repo: repo.clone(),

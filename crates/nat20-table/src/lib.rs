@@ -72,6 +72,7 @@ pub mod reactions;
 pub mod relay;
 pub mod replay;
 pub mod responses;
+pub mod roster;
 pub mod run_record;
 pub mod scripted;
 pub mod seat;

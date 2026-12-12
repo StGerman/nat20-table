@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use nat20_seat_contract::{AdminError, NewTable, TableOpened, TableSeat, TableSource, TableState};
+use nat20_seat_contract::{
+    AdminError, NewTable, TableOpened, TableParty, TableSeat, TableSource, TableState,
+};
 use nat20_table::{art::ArtRoots, link, qr, server, token};
 use reqwest::Method;
 use serde::de::DeserializeOwned;
@@ -46,6 +48,8 @@ pub struct PlayOptions {
     pub adventure: String,
     /// Who sits at the human's seat.
     pub seat: TableSeat,
+    /// The saved party the game plays and saves (API-45), in the checkout's `rosters/`.
+    pub party: Option<TableParty>,
     /// Listen on this machine only (an all-AI table always does: nobody needs to reach it).
     pub local: bool,
     /// The checkout: its adventures, prompts and art.
@@ -149,6 +153,7 @@ async fn drive(
         source: TableSource::Adventure {
             adventure: options.adventure.clone(),
             seat: Some(options.seat),
+            party: options.party.clone(),
         },
     };
     let opened: TableOpened = admin(port, token, Method::POST, "/admin/tables", Some(&new)).await?;
@@ -355,6 +360,27 @@ async fn play_on(
     Ok(Played { run, passed })
 }
 
+/// Whether the run saved its party, as TS's run end said it; none for a run with no roster.
+fn party_line(record: &Value) -> Option<String> {
+    let roster = record.get("roster").filter(|r| r.is_object())?;
+    let name = roster["name"].as_str().unwrap_or("?");
+    Some(
+        match (
+            roster["saved_sha256"].as_str(),
+            roster["not_saved"].as_str(),
+        ) {
+            (_, Some(why)) if roster["night_sha256"].is_string() => format!(
+                "The party was not saved as {name} at the end ({why}); the last night's save stands: --roster {name} plays on from it."
+            ),
+            (_, Some(why)) => format!("The party was not saved as {name}: {why}"),
+            (Some(_), None) => {
+                format!("Your party is saved as {name}: --roster {name} plays it again.")
+            }
+            (None, None) => format!("The party was not saved as {name}: the run wrote no save."),
+        },
+    )
+}
+
 /// Waits for the run's record to say it ended, then audits, digests and uploads it: whether it
 /// ended without a crash and its checks passed.
 async fn check(
@@ -381,6 +407,9 @@ async fn check(
             record["ended"].as_str().unwrap_or("no reason written")
         ));
         passed = false;
+    }
+    if let Some(line) = party_line(&record) {
+        say(&line);
     }
     let pack = options.repo.join("scenarios").join(&options.adventure);
     for outcome in [audit(Ok(&pack), run), digest(&pack, run)] {
@@ -435,6 +464,7 @@ mod tests {
         PlayOptions {
             adventure: "the_silent_mill".into(),
             seat,
+            party: None,
             local: true,
             repo: Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
             runs: runs.to_path_buf(),
@@ -470,6 +500,28 @@ mod tests {
         fs::create_dir_all(dir.join("the_silent_mill-2")).expect("run");
         assert_eq!(only_folder(&dir), None);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The play says whether a roster run saved its party, and says nothing without a roster.
+    #[test]
+    fn the_play_says_whether_the_party_was_saved() {
+        let record = |roster: Value| serde_json::json!({ "roster": roster });
+        assert_eq!(party_line(&serde_json::json!({})), None);
+        assert_eq!(
+            party_line(&record(
+                serde_json::json!({"name": "crew", "saved_sha256": "ab", "not_saved": null})
+            ))
+            .as_deref(),
+            Some("Your party is saved as crew: --roster crew plays it again.")
+        );
+        assert_eq!(
+            party_line(&record(serde_json::json!({"name": "crew", "saved_sha256": null, "not_saved": "the party never reached a scene"}))).as_deref(),
+            Some("The party was not saved as crew: the party never reached a scene")
+        );
+        assert_eq!(
+            party_line(&record(serde_json::json!({"name": "crew", "saved_sha256": null, "not_saved": "the engine is gone", "night_sha256": "cd"}))).as_deref(),
+            Some("The party was not saved as crew at the end (the engine is gone); the last night's save stands: --roster crew plays on from it.")
+        );
     }
 
     /// The play follows the transcript as it grows: each scene once, only whole lines.
