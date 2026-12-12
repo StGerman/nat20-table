@@ -27,7 +27,7 @@ Everything in this folder is for the DM. Players see only what the DM narrates, 
 ```bash
 cargo build --release -p nat20-api-server
 npm run pack:check -- scenarios/the_way_back
-# A saved party (--roster) plays on the TS table until rosters reach the Rust table:
+# DEPRECATED(CON-56): a saved party (--roster) plays on the TS table until rosters reach the Rust table.
 node --experimental-strip-types --no-warnings game/src/play/full.ts --pack scenarios/fair_in_wend --roster <name>
 node --experimental-strip-types --no-warnings game/src/play/full.ts --pack scenarios/the_way_back --roster <name>
 ```
