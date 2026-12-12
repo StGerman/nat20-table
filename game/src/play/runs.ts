@@ -4,7 +4,6 @@
 //   npm run runs:verdict -- <run-dir>   recomputes verdict.json and the verdict block in report.md
 //   npm run runs:finish -- <run-dir>    runs the stages whose files are missing (the audit, the
 //                                       narration digest, the report), then the verdict
-//   npm run runs:upload [-- <run-dir>]  uploads the folder to the runs repo, or every folder in runs/
 //   npm run runs:seat -- <run-dir>      prints what a seat would have drawn in an all-AI run, from
 //                                       the opening to its first own-move card (AGT-103: run 1's Vera read)
 // The verdict needs nothing but the folder, so a thread can recompute it once Stas has answered the
@@ -43,7 +42,7 @@ if (stage === "seat" && dir && existsSync(dir)) {
   process.exit(0);
 }
 if (!dir || !["verdict", "finish"].includes(stage) || !existsSync(dir)) {
-  console.error("usage: npm run runs:verdict -- <run-dir>, npm run runs:finish -- <run-dir>, npm run runs:seat -- <run-dir>, or npm run runs:upload [-- <run-dir>]");
+  console.error("usage: npm run runs:verdict -- <run-dir>, npm run runs:finish -- <run-dir>, or npm run runs:seat -- <run-dir> (uploads: cargo run --release --locked -p nat20-devkit -- runs upload [<run-dir>])");
   process.exit(2);
 }
 const pack = packOfRun(dir);

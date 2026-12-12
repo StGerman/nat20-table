@@ -1,6 +1,6 @@
 //! A live game of an adventure (CON-54, design §7.4): the pack read whole, its engine, the model
 //! Narrator and model AI players, and the human's seat, played to its end on the table loop. What
-//! `npm run play:full` does in TS, less what the Rust table leaves out: Russian seat names, the
+//! the TS table's `game/src/play/full.ts` does, less what the Rust table leaves out: Russian seat names, the
 //! people book, the move suggestions and the person card's look, Langfuse tracing, and the run
 //! record's profile and the settings past the pack, seed, models and efforts. A phone at the human's seat sees the place's picture, painted plan
 //! and chapter page, and the party's map, as the TS table's web seat does.
@@ -39,7 +39,7 @@ use crate::tools::TextSceneTerms;
 /// The model and effort each seat plays on (TS `settings.ts` defaults).
 pub const MODEL: &str = "gpt-6.1-terra";
 
-/// How a live game is played: TS `play:full`'s defaults.
+/// How a live game is played: the TS table's `full.ts` defaults.
 #[derive(Debug, Clone)]
 pub struct LiveOptions {
     /// The Narrator's model and effort.
