@@ -256,8 +256,8 @@ pub async fn play(options: PlayOptions, mut say: impl FnMut(&str)) -> Result<Pla
                 let first = Instant::now();
                 stop.notify_one();
                 while tokio::signal::ctrl_c().await.is_ok() {
-                    // One key press can arrive twice: npm passes the signal its process group got on
-                    // to the command it runs. Only a press after that echo leaves.
+                    // One key press can arrive twice: a launcher (npm, a shell script) passes the
+                    // signal its process group got on to us. Only a press after that echo leaves.
                     if first.elapsed() >= ECHO {
                         std::process::exit(130);
                     }
