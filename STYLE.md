@@ -20,7 +20,7 @@ Each rule is Stas's, with the day he gave it. A rule without a date here is writ
 
 | Say | Not | Since |
 |---|---|---|
-| Merchant; Hired Blades; escort contract | Guards, Security | 2026-11-02 |
+| Merchant; Hired Blades (the guards of an escort contract) | | 2026-11-02 |
 | «торговец» | «купец» | 2026-11-02 |
 | «наёмник», «сопровождающий» | «охранник», «охрана» | 2026-11-02 |
 | «Рассказчик», for the one who tells the story at the table | «Ведущий», «Мастер игры» | 2026-11-12 |
