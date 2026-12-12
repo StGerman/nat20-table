@@ -12,7 +12,7 @@ This page is for someone who writes scenes, people, places or lore for the game 
 | `scenarios/<pack>/adventure.json` or `campaign.json` | The pack's skeleton: scenes in order, exits, people |
 | `worlds/wend/` | The shared world: its people (`npcs.json`), places (`places/`), customs, goods and map, with their pictures |
 | `lore/` | The setting, in prose |
-| `.claude/skills/zoya/references/` | The storytelling bible: Commandments, Examples, the compass of the current world, the reference narration |
+| `bible/` | The storytelling bible: Commandments, Examples, the compass of the current world, the reference narration |
 
 The task list (`tasks/`), the designs (`docs/design/`) and the decision records (`docs/decisions/`) are the engineers' side. Read them when a rule sends you there. You rarely edit them. Two cases come from CLAUDE.md Rule 8: a pull request that closes, opens or changes a task edits that task's file, and one that makes or changes a decision adds or updates its record.
 
@@ -20,7 +20,7 @@ The task list (`tasks/`), the designs (`docs/design/`) and the decision records 
 
 CLAUDE.md wins over every page here. A writer meets four of its rules: how a pull request is made (Rule 8, below), only the engine rolls (Rule 4), hidden values never reach a player (Rule 3), and content and licences (Rule 7: the rules and monsters come from the SRD 5.2.1, everything else is our own text; never copy from a published adventure, a rulebook or another game). Under it, the writers' own pages, in order:
 
-1. **The storytelling bible**, `.claude/skills/zoya/references/commandments.md`: the thesis, how a people, a person and a story are built, the voice, and the lines no story crosses. Its last section, "Building with them", is a checklist for a person, a place and a story.
+1. **The storytelling bible**, `bible/commandments.md`: the thesis, how a people, a person and a story are built, the voice, and the lines no story crosses. Its last section, "Building with them", is a checklist for a person, a place and a story.
 2. **[STYLE.md](STYLE.md)**: words, names and the form of address.
 3. **The scene format**, `docs/design/text-scenes-design.md` §3, and the four rules below.
 
@@ -52,7 +52,8 @@ Road cards are being turned into scenes (decisions 0109 and 0124): write a scene
 
 - One concern per pull request, on a branch named `table/<milestone>-<task-id>-<short-description>` (leave out the milestone and task id when the work has none), titled `table: …` in plain English, described as Before / After / How (CLAUDE.md Rule 8).
 - A pull request that changes only Markdown skips the code checks. Every pull request gets a Claude review, and merges by itself once that review is 🟢 and the checks are green.
-- A change to the bible, or to anything under `.claude/`, `docs/design/`, `docs/decisions/` or `docs/scope/`, also waits for Stas to read it.
+- A change to the bible (`bible/`) needs Zoya's read of it in the pull request (`/zoya amend <rule>`, with the diff of your change), quoted there, and then merges like any other (decision 0127).
+- A change to anything under `.claude/`, `docs/design/`, `docs/decisions/` or `docs/scope/` also waits for Stas to read it.
 
 ## Licence
 
