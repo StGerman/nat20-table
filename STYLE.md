@@ -2,7 +2,7 @@
 
 Rules for every line a player reads and every content file. The storytelling bible (`.claude/skills/zoya/references/commandments.md`) says how a story is built and told; this page holds the words. Where the two differ, the bible wins and this page gets fixed.
 
-A rule with a date is Stas's, given that day. A rule with a file or a bible section beside it is written there. The few with neither are standing rules of the project.
+A rule with a date is Stas's, given that day. A rule with a file or a bible section beside it is written there or follows from it. The few with neither are standing rules of the project.
 
 ## Who we write for
 

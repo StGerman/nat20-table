@@ -18,7 +18,7 @@ The task list (`tasks/`), the designs (`docs/design/`) and the decision records 
 
 ## The rules, in the order they win
 
-CLAUDE.md wins over every page here. A writer meets three of its rules: only the engine rolls (Rule 4), hidden values never reach a player (Rule 3), and content and licences (Rule 7: the rules and monsters come from the SRD 5.2.1, everything else is our own text; never copy from a published adventure, a rulebook or another game). Under it, the writers' own pages, in order:
+CLAUDE.md wins over every page here. A writer meets four of its rules: how a pull request is made (Rule 8, below), only the engine rolls (Rule 4), hidden values never reach a player (Rule 3), and content and licences (Rule 7: the rules and monsters come from the SRD 5.2.1, everything else is our own text; never copy from a published adventure, a rulebook or another game). Under it, the writers' own pages, in order:
 
 1. **The storytelling bible**, `.claude/skills/zoya/references/commandments.md`: the thesis, how a people, a person and a story are built, the voice, and the lines no story crosses. Its last section, "Building with them", is a checklist for a person, a place and a story.
 2. **[STYLE.md](STYLE.md)**: words, names and the form of address.
@@ -36,11 +36,11 @@ A scene is one text file. Four rules, all prose:
 And four things a scene never does:
 
 - It never orders a creature's target or move in a fight. The engine moves the creatures; the scene says how the Narrator tells what the engine did.
-- It never rules a success or says a roll happened: only the engine rolls (CLAUDE.md Rule 4). How hard a check is and what a thing pays are yours to write in the file; nothing is worked out in play.
+- It never rules a success or says a roll happened: only the engine rolls (CLAUDE.md Rule 4). How hard a check is and what a thing pays are yours to write in the file. For an act the file did not foresee, the Narrator picks the check from the SRD's ladder; no amount is worked out in play (bible, Guardrails 1).
 - It never puts a person's spoken line in their Voice. A line lives in Running it, under the moment it answers, and plays once. Voice says how a person talks, never what they say.
-- It never counts a deed nothing reads. A deed matters only if the engine writes it from the header, or the scene's sentence names it for a fact a player earns without a roll, and a later scene reads it back (bible, Consequence 5).
+- It never counts a deed nothing reads. A deed matters only if the engine writes it from the header, or the scene's sentence names it for a fact a player earns without a roll, and a later scene reads it back (bible, Consequence 2 and 5).
 
-Road cards are being turned into scenes (decisions 0109 and 0124): write a scene, not a new road card. Such a scene's decision is shown with its choices, and the party votes, the human first (decision 0062).
+Road cards are being turned into scenes (decisions 0109 and 0124): write a scene, not a new road card. Such a scene's decision is shown with its choices, and the party votes: the human first as a Hired Blade, last as the owner of the caravan (decision 0062).
 
 ## Before you open a pull request
 
