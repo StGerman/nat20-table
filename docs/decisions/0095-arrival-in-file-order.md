@@ -1,6 +1,6 @@
 # 0095. An arrival puts the first eligible card on the table, in file order
 
-- **Status:** Retired on 2026-12-12 by its author, never accepted; replaced by [0128](0128-a-certain-reader-at-an-arrival.md). It ordered deck piles by their file, and decision 0124 leaves no deck files; its review also found that file order lets a recurring card stand in front of a pile at every arrival. The text below is kept as written.
+- **Status:** Retired on 2026-12-12 by its author, never accepted; replaced by [0130](0130-a-certain-reader-at-an-arrival.md). It ordered deck piles by their file, and decision 0124 leaves no deck files; its review also found that file order lets a recurring card stand in front of a pile at every arrival. The text below is kept as written.
 - **Date:** 2026-11-23
 - **Decided by:** Stas put "arrival without a draw" into the scope on 2026-11-23 21:10Z (`docs/scope/the-godmother-scope.md` §10 answer 1) and left the rule to the system design. Lev Neiman proposes option A in `docs/design/the-godmother-system-design.md` §5.1. Stas decides; the merge is his yes.
 - **Narrows, if accepted:** [0063](0063-m11-the-road-remembers.md) (draw three, the DM picks) and [0089](0089-card-pick-fight-first.md) (the pick order), both to road and night piles only. Neither is superseded.

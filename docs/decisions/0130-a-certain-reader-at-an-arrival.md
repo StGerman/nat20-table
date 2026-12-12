@@ -1,4 +1,4 @@
-# 0128. A drawn scene marked certain loads at an arrival without a draw
+# 0130. A drawn scene marked certain loads at an arrival without a draw
 
 - **Status:** Proposed
 - **Date:** 2026-12-12

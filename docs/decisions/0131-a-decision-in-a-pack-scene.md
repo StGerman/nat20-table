@@ -1,4 +1,4 @@
-# 0129. A pack scene may carry a decision, in a pack with or without a campaign
+# 0131. A pack scene may carry a decision, in a pack with or without a campaign
 
 - **Status:** Proposed
 - **Date:** 2026-12-12

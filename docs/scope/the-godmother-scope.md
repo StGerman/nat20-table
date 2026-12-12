@@ -40,7 +40,7 @@ A third quest on the Wend map, at the Barrow Oak, in which what the party did on
 - Allies in the pack's fights (allies join only a road fight with a wagon).
 - Any item that is not in the SRD.
 - Restrained as a condition: ENG-53, in the SRD bestiary (Stas 2026-12-12 07:45Z). This scope needs it on `master` and pinned before the Giant Spider's PR; it does not build it.
-- «Камень A»'s farm deed: off the road to v1.0 (Stas 2026-12-11 18:18Z). A fifth farm state is a later line once that quest exists (design §9).
+- «Камень A»'s farm deed: off the road to v1.0 (Stas 2026-12-11 18:18Z). A fifth farm state is a later line once that quest exists.
 - Deck files, the card bench and `pack:check` (decision 0124; `pack:check` was dropped 2026-12-11 and its rows became load refusals). They are still in `package.json` on main and leave with the TypeScript at CON-56; no row here is built on them.
 
 ## 4. Exit criterion
@@ -68,7 +68,7 @@ Each row names its lowest layer (decision 0080). Rows 1, 4 and 8 were restated o
 - **Lev** (design and play read of the concept, 2026-11-16): the spine holds; version 1 was written against a repo that no longer existed and three of its five choices did not come back to the player. His 15 findings are in the approved list.
 - **Zoya** (continuity read, 2026-11-16): the spine works; five foundations were wrong (the Mill's deeds, Nell's age, the Hollow King as fact, the free fate of the children, the map's 12 miles). Her board of paid and unpaid setups is in the approved list.
 - No Vera read: there is no player-facing line yet.
-- Since (2026-11-24): the design's §17 holds Zoya's board check and Vera's read of its five lines; §17.1 lists what they change, unanswered until Lev's redraw.
+- Since (2026-11-24): the design of that date held Zoya's board check and Vera's read of its five lines (git history, table #492). Since 2026-12-12 the redrawn design's §17 holds both again, on its seven lines.
 
 ## 6. Questions for the system design (Lev, decision 0069)
 
@@ -97,7 +97,7 @@ Not priced (2026-12-12). No dollars, review hours or days until Lev's redraw nam
 
 | Field | Count, 2026-12-12 |
 | --- | --- |
-| Docs PRs for Stas | 3: this redraw, Lev's design redraw (with 0095 to 0097 settled, §6 question 15), the rows. The first scope and design were table #492, merged 2026-12-03 |
+| Docs PRs for Stas | 2: this redraw with Lev's design redraw in one PR (0095 to 0097 settled, §6 question 15), and the rows. The first scope and design were table #492, merged 2026-12-03 |
 | Core PRs (fork) | 3 to 4: Recharge (dice) with the Giant Spider and its Web; monster spellcasting with the Cultist Fanatic; forced action with Command; the Cultist and the Giant Wolf Spider ride in one of these or in a data PR of their own. Not counted: ENG-53, Restrained (the bestiary's) |
 | Pin PRs | 1 to 3: one per core PR, or one after the last |
 | Table PRs (Rust, after the cutover) | 6 to 9: scene reads; the dawn decision and the promise (0 if Cards become scenes already carries a decision in a pack scene); the held count; Wendford's reader met first (0 if the draw already allows it); the slot rename with Nell's age; the pregens and offer (0 if §11 question 1 drops them); the pack; the Wendford reader's content; the exit record |
@@ -160,7 +160,7 @@ Three better of six: not a question for Stas (decision 0109 design §16 question
 
 ### 11.3 Questions for Stas
 
-1. **The level 3 pregens and the offer (§2 item 8, exit row 7).** Under decision 0119 (the own hero and a prologue to level 3; Proposed in the index), every Chapter 1 company ends the Mill at level 3, including the ready-made hero's. So a company below level 3 at the Godmother is only a saved party from the Wend runs of Milestones 9 to 13. Vera did not get through the offer line (design §17.1 item 12). Options: (a) keep the pregens and the offer; (b) drop both: the Godmother's way in is the Mill's level 3, and the exit pair's saved party is levelled by the engine's level-up, which exists since Milestone 9. Recommended: (b). It saves one table PR, one Vera read and one design question, and it makes Chapter 1 the only road in.
+1. **The level 3 pregens and the offer (§2 item 8, exit row 7).** Under decision 0119 (the own hero and a prologue to level 3; Proposed in the index), every Chapter 1 company ends the Mill at level 3, including the ready-made hero's. So a company below level 3 at the Godmother is only a saved party from the Wend runs of Milestones 9 to 13. Vera did not get through the offer line (the design of 2026-11-24, §17.1 item 12, in git history). Options: (a) keep the pregens and the offer; (b) drop both: the Godmother's way in is the Mill's level 3, and the exit pair's saved party is levelled by the engine's level-up, which exists since Milestone 9. Recommended: (b). It saves one table PR, one Vera read and one design question, and it makes Chapter 1 the only road in.
 2. **The Cultist Fanatic's spells that need another box.** On the tier 1 count, Spiritual Weapon needs Summons, and Light and Thaumaturgy need the narrated-spell shell (Own hero). The proposal from the thread of 2026-12-11 is that the Fanatic ships without Spiritual Weapon until Summons lands. Recommended: yes, and Light and Thaumaturgy are left out with a note until the shell lands. The Fanatic keeps Command and Hold Person, the two spells that take turns from the party. Each is said trait by trait in the core PR (design §7). Not verified here: the Fanatic's SRD 5.2.1 block, which is not in either repo. The list comes from the design and the tier 1 count.
 
 ### 11.4 Amendments (proposed; rules silent, followed here)
@@ -172,9 +172,10 @@ Three better of six: not a question for Stas (decision 0109 design §16 question
 
 Lev's redraw followed this one. Where the two differ, the design is the later word and the difference is listed in its §16 and §17.1 for Stas; this scope is corrected only where it stated a fact wrongly.
 
-- §7 counted the dawn decision and the promise as "0 PRs if Cards become scenes already carries a decision in a pack scene". It does not: a decision is a campaign's today and the rows that would carry it are todo, so the count is one PR (design §5.1, decision 0129).
+- §7 counted the dawn decision and the promise as "0 PRs if Cards become scenes already carries a decision in a pack scene". It does not: a decision is a campaign's today and the rows that would carry it are todo, so the count is one PR (design §5.1, decision 0131).
 - "Every table PR waits on the cutover" is too wide: contract and server PRs need not wait (design §13).
 - §2 item 9 gains a registry record for the Godmother and a fourth sleeper (design §16 items 11 and 12).
 - Exit row 7 goes with the pregens if Stas takes §11.3 question 1 (b); the design proposes rows 12 to 14 beside the rest (design §15).
 - §1 says "the human's own decision about Nell" and item 7 says the seats vote: the human can be outvoted (design §16 item 8, recommended: keep the vote, reword the goal).
+- §7's totals: the design counts up to 18 PRs with both redraws in one docs PR (design §13); its list is the one to price.
 - Litmus phrase 6: the design holds Command to one human turn under four rules, and Vera read its lines without becoming a passenger (design §17.3).

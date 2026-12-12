@@ -2,7 +2,7 @@
 
 Status: Proposed. Lev Neiman. First drawn 2026-11-24 (table #492, merged 2026-12-03); redrawn 2026-12-12 on main 5cecc6a at Stas's word (2026-12-12 08:21Z, "Ok for all recommendation", number 3), and Proposed again until his `/lgtm`. Scope: `docs/scope/the-godmother-scope.md` as redrawn by Yan on the same day (in the same PR); its sixteen questions are answered by number in §3. If Stas rejects the scope's redraw, answers 13 to 16 fall with it. Author's read: this page carries no verdict on itself, and Zoya's board check and Vera's read of §11 were made on this redraw on 2026-12-12 and are quoted in §17 (decision 0069); Lev has not answered them.
 
-Decision drafts: 0097 stands, edited for this redraw. 0095 and 0096 were written for deck cards and are retired without ever being accepted; 0128 (a certain reader at an arrival) and 0129 (a decision in a pack scene) replace them.
+Decision drafts: 0097 stands, edited for this redraw. 0095 and 0096 were written for deck cards and are retired without ever being accepted; 0130 (a certain reader at an arrival) and 0131 (a decision in a pack scene) replace them.
 
 Naming (Stas, 2026-11-23): the hill folk call the spider the Godmother («Крёстная»), which is also the pack's name; the pack id is `the_godmother`. Her true name, Arachta («Арахта»), is the Narrator's, and only Nell says it; no mechanism reads it. She is a beast: she never speaks and never yields. The map's `pack_slot` for `barrow_oak` is still `lair_of_arachas` (`worlds/wend/map.json`, checked today); the first content PR renames it with the assertion in `crates/nat20-world/tests/worlds.rs`.
 
@@ -20,7 +20,7 @@ One new system: a scene reads a deed (§4). Beside it: one block in a fight (§6
 
 Said early, to Stas, two things:
 
-1. The scope counts the dawn decision as a need with no engine work if "Cards become scenes already carries a decision in a pack scene". It does not: `put_decision` (API-64, todo) moves a campaign's drawn entry to pending, and this pack has no campaign. The cheapest moment to fix that is now, while ENG-52 is unwritten (§5.1, decision 0129). The cut, if it is too much: the decision moves to Wendford on the next contract and dawn ends without it.
+1. The scope counts the dawn decision as a need with no engine work if "Cards become scenes already carries a decision in a pack scene". It does not: `put_decision` (API-64, todo) moves a campaign's drawn entry to pending, and this pack has no campaign. The cheapest moment to fix that is now, while ENG-52 is unwritten (§5.1, decision 0131). The cut, if it is too much: the decision moves to Wendford on the next contract and dawn ends without it.
 2. Command takes a turn from the human. That is a real cost and I keep it, with three rules: no menu on a turn that is not theirs, the word said before it lands, and a count in the exit trace (§7.3).
 
 ## 2. Records
@@ -51,17 +51,17 @@ Not kept: who saw a deed; the round a sleeper died in; a marker for the Godmothe
 2. **The promise in scene 4.** A decision the seats vote on (§5.1), with a typed check under each choice: the vote picks the promise and writes its deed; the roll writes `nell_doubts` or `signal_fire_lit`. A check alone would leave "which promise" to the Narrator's reading of the table.
 3. **Sleepers.** People of the scene's `here`, placed by the Narrator like anyone, neutral, in no initiative. From Initiative each is Restrained in a web of the Godmother's (§6). Cut loose: one attack against that web, the act that frees a webbed friend in fight 1. Lost: one at the end of each round from a round the header names, while she is conscious; a lost sleeper is dead. A player view shows a sleeper as a named creature with a position, a health band and the Restrained condition; never the round, the order or who is next.
 4. **Fight 2.** The round-3 arrival is a read (`if: signal_fire_lit`, `unless: back_way`) that carries an arrival; the table sends it with the fight and the engine places it (§4, §8). `standing_at_most` cannot watch one creature and yield another; `leader_down {godmother}` can, and she is down when it holds, so she never yields. An arrival's creatures join the fight's surrender list, so a surrender leaves no hostile spider behind (the November draft left two).
-5. **The Web, Recharge, spellcasting, forced action.** Stat blocks are registry JSON. Recharge (dice) is code: a new recharge rule beside the five core has, rolled at the start of the creature's turn by core, surfaced by the adapter as a roll with an id (`rN`), DM view only. The web is a thing that can be attacked and holds ENG-53's Restrained until it is destroyed; probably code. Monster spellcasting is mostly JSON: a per-spell resource on core's existing `daily` recharge. Forced action is code. What a player sees when Command takes a turn: §7.3.
+5. **The Web, Recharge, spellcasting, forced action.** Stat blocks are registry JSON. Recharge (dice) is code: a new recharge rule beside those core has (four variants, five registry strings; §7.1), rolled at the start of the creature's turn by core, surfaced by the adapter as a roll with an id (`rN`), DM view only. The web is a thing that can be attacked and holds ENG-53's Restrained until it is destroyed; probably code. Monster spellcasting is mostly JSON: a per-spell resource on core's existing `daily` recharge. Forced action is code. What a player sees when Command takes a turn: §7.3.
 6. **The Bald Hill farm.** Four states, three reads. Both brothers alive: the scene's base text, no read. Col dead, or Dunn dead: one person read each, the survivor standing in one Cultist's place under his own record, so his death is recorded. Both dead: one line read. Two states are prose only.
 7. **Level 3 pregens.** Not built: I design Yan's recommended branch (b). The other branch's cost is in §16 item 5.
 8. **Which records outlive the contract.** Every deed does, mechanically. Meant for later readers: the dawn decision, fight 2's end, `killed_nell_hale`, the two sleeper outcomes, each dead sleeper in the people. Read only inside the pack: the rest of §2.
 9. **Nell after the pack.** Zoya's answer, on this design's carrier: `the_fair_price` keeps coming, Nell leaves its `cast` (so her death never removes the scene), and she stands in it by a person read with only an `unless` (`nell_yielded`, `roots_to_the_end`, `killed_nell_hale`); one line read per outcome says who sits at the well now. The text is Zoya's. Her record's `monster` and `attitude` do not change: the attitude step is out of scope.
 10. **The roster for the exit pair.** A saved party that reads on the exit build and holds a Mill deed and a road deed, both halves from copies of it; under branch (b) the engine's own level-up brings it to level 3. It waits on `--roster` (table #715, open; not on main today). Fallback: a committed roster written by a scripted run with no model on the exit build. A deed's `by` keeps its meaning, because no pregen replaces anyone.
 11. **Fight 2 without a win.** The count writes its outcome only at a party win. A fight that carries `on_end` takes no flight (API-65), so the party wins or falls. A fall writes nothing and scene 6 is not played: §16 item 9. The chamber has no way on but through the fight; that is a content rule Zoya's read holds.
-12. **Arrival without a draw.** Decision 0128 and §5.2: an eligible drawn scene marked `certain` loads at an arrival with no roll and no pick. The Narrator's draw by zone and moment is untouched for everything else. 0095's file order is withdrawn: there are no deck files to order. Real competitors exist only at Saltmouth; the rule does not depend on that count.
+12. **Arrival without a draw.** Decision 0130 and §5.2: an eligible drawn scene marked `certain` loads at an arrival with no roll and no pick. The Narrator's draw by zone and moment is untouched for everything else. 0095's file order is withdrawn: there are no deck files to order. Real competitors exist only at Saltmouth; the rule does not depend on that count.
 13. **The layer for exit rows 4b and 4c.** A named gap: nothing on the Rust table plays one scene. Proposed: `nat20-dev play <adventure> --scene <id>` with `--roster` (§13 PR T6), a live Narrator and seats on one scene, on a saved party whose world holds the deeds the scene reads.
 14. **The old `pack:check` rows.** Load refusals, in the Rust table's pack load (`crates/nat20-table/src/pack/`): every rule of §4.2 rule 9 and §5 that one pack and its world can show. A `cargo test` loads the pack and asserts no refusal and that slot and adventure id are equal (exit rows 1 and 8). Creature counts and XP budgets are prose in a text scene and no test can read them: the scripted fixtures of exit row 2 hold them.
-15. **Decisions 0095, 0096, 0097.** 0095: retired, replaced by 0128. 0096: retired, replaced by 0129 (the promise and the dawn are decisions in pack scenes). 0097: stands, edited (the block travels with `start_fight`; a lost sleeper is dead).
+15. **Decisions 0095, 0096, 0097.** 0095: retired, replaced by 0130. 0096: retired, replaced by 0131 (the promise and the dawn are decisions in pack scenes). 0097: stands, edited (the block travels with `start_fight`; a lost sleeper is dead).
 16. **Fight terms and the count.** Data the engine holds. The header's `held` block and a read's arrival go from the header through the table with `start_fight`, never from the Narrator's words, exactly as `on_end` does today. Surprise and the surrender condition stay the Narrator's terms (0115), with one exception a read may make (§4.2 rule 4) and one challenge (§16 item 10).
 
 ## 4. A scene reads a deed (the one new system)
@@ -115,7 +115,7 @@ Reads of flags; reads re-evaluated inside a scene; a whole scene chosen by a dee
 
 ## 5. A decision in a pack scene, and a certain reader
 
-### 5.1 A decision in a pack scene (decision 0129, replaces 0096)
+### 5.1 A decision in a pack scene (decision 0131, replaces 0096)
 
 Rules:
 
@@ -131,7 +131,7 @@ Uses: scene 2 (the ewe, going round, or the back way for coin), scene 4 (the pro
 
 Engine work: API-64 and ENG-52 are both todo. If ENG-52 is written with the open question held by the session and not by the campaign, this is a few lines of it; written after, it is a PR of its own (§13 T3).
 
-### 5.2 A certain reader at an arrival (decision 0128, replaces 0095)
+### 5.2 A certain reader at an arrival (decision 0130, replaces 0095)
 
 Rules:
 
@@ -303,7 +303,7 @@ Eighteen at most; fifteen if the pins are one and T3 folds into ENG-52. Rows, si
 
 | PR | What it lands | Waits on |
 | --- | --- | --- |
-| D1 | This redraw with 0097, 0128, 0129, the scope's redraw, Zoya's board and Vera's read quoted | Stas's `/lgtm` |
+| D1 | This redraw with 0097, 0130, 0131, the scope's redraw, Zoya's board and Vera's read quoted | Stas's `/lgtm` |
 | D2 | Rows (Yan) | D1 |
 | C1 | core: Recharge (dice); Giant Spider with its Web on Restrained; Giant Wolf Spider | ENG-53 on `master` |
 | C2 | core: monster spellcasting; Cultist; Cultist Fanatic with Hold Person | - |
@@ -311,8 +311,8 @@ Eighteen at most; fifteen if the pins are one and T3 folds into ENG-52. Rows, si
 | P | table: the pin, once or after each core PR | C1 to C3, full suite green |
 | T1 | table: scene reads (§4, §8): contract, fixture, server, the header reader, the lines handed over, the load refusals | D1 |
 | T2 | table: `held` and `arrivals` on `start_fight`, `held_lost`, the dead mark (§6) | P (the web), T1 |
-| T3 | table: a decision in a pack scene in a site session (0129) | API-64, ENG-52; nothing of its own if ENG-52 takes the goal |
-| T4 | table: `certain` at an arrival (0128) | MAP-41, ENG-52 |
+| T3 | table: a decision in a pack scene in a site session (0131) | API-64, ENG-52; nothing of its own if ENG-52 takes the goal |
+| T4 | table: `certain` at an arrival (0130) | MAP-41, ENG-52 |
 | T5 | table: the forced turn at the seat, the web's lines and option (§7.3, §11) | P (Command), CON-55; Vera on §11 |
 | T6 | devkit: `nat20-dev play --scene`, with `--roster` | CON-55, table #715 |
 | T7 | content: the slot rename, Nell's age (scope item 11) with exit row 11's test, Zoya's lore line | - |
@@ -350,8 +350,8 @@ The scope's eleven rows stand with their layers. Proposed refinements, for the s
 
 ## 16. Decisions for Stas
 
-1. **A reader that is certain at an arrival** (decision 0128). An eligible drawn scene marked `certain` loads at an arrival with no roll and no pick; everything else is drawn as today. Recommended: yes (option A).
-2. **A decision in a pack scene, in a pack with no campaign** (decision 0129). The promise and the dawn are decisions in the pack's own scenes, voted with the human first. Recommended: yes (option A), and tell Yan to put its goal into ENG-52 now, while that row is unwritten. The cut is option C: the decision waits at Wendford.
+1. **A reader that is certain at an arrival** (decision 0130). An eligible drawn scene marked `certain` loads at an arrival with no roll and no pick; everything else is drawn as today. Recommended: yes (option A).
+2. **A decision in a pack scene, in a pack with no campaign** (decision 0131). The promise and the dawn are decisions in the pack's own scenes, voted with the human first. Recommended: yes (option A), and tell Yan to put its goal into ENG-52 now, while that row is unwritten. The cut is option C: the decision waits at Wendford.
 3. **A sleeper is lost by the round, and a lost sleeper is dead** (decision 0097, edited). One dies at the end of each round from round 3 while the Godmother stands; the engine records the death, and the table says so in the fight. Recommended: yes.
 4. **The scope's Out line "an attackable web outside the Giant Spider's stat block".** I read it narrowly: a sleeper's web is her own web, laid at the fight's start, and cutting it is her block's rule. Recommended: accept the narrow reading; without it the sleepers have no carrier.
 5. **The level 3 pregens and the offer** (scope §11.3 question 1). Recommended: drop both, as Yan recommends. The other branch costs one table PR, the pregens built by the engine's level-up with a test, two lines rewritten to Vera's read (the story and the purse stay, the price is on the button) and read to her again, and a rule for what a deed's `by` means when a pregen replaces its writer.
@@ -368,7 +368,7 @@ The scope's eleven rows stand with their layers. Proposed refinements, for the s
 
 ## 17. Zoya and Vera on this redraw
 
-Both read it on 2026-12-12 (decision 0069): Zoya the board of `wend` with this draft, 0097, 0128 and 0129 among her files; Vera the Russian lines of §11 alone, with names in place of the blanks. Lev has not answered either page, so §1 to §16 stand as he wrote them. Their pages of 2026-11-24, and the five review findings against that draft, are in `git log -- docs/design/the-godmother-system-design.md` (table #492).
+Both read it on 2026-12-12 (decision 0069): Zoya the board of `wend` with this draft, 0097, 0130 and 0131 among her files; Vera the Russian lines of §11 alone, with names in place of the blanks. Lev has not answered either page, so §1 to §16 stand as he wrote them. Their pages of 2026-11-24, and the five review findings against that draft, are in `git log -- docs/design/the-godmother-system-design.md` (table #492).
 
 Would Vera get through this alone? Yes: she was a passenger nowhere and understood every choice, Command included. Three lines need another pass before the content PR (items 16 to 18 below).
 
@@ -389,7 +389,7 @@ What the redraw itself did with the November pages:
 
 - **Vera, the offer:** gone with the offer. **The cocoon:** the line says death and says cutting is too late (§11 line 3). **Who cuts:** anyone who can reach, and the held one (line 1); the option names whom it frees (line 2).
 - **Zoya's board:** §9, and §16 items 8, 9 and 12.
-- **Review finding 1** (a recurring arrival card starves the pile): dies with 0095; 0128 rule 2 keeps a `certain` entry from recurring.
+- **Review finding 1** (a recurring arrival card starves the pile): dies with 0095; 0130 rule 2 keeps a `certain` entry from recurring.
 - **Finding 2** (a `chained` scene card nothing adds): dies with 0096 and the deck.
 - **Finding 3** (spawned spiders hostile after a surrender): fixed, §3 question 4 and exit row 2.
 - **Finding 4** (`bad_scene` outside a site session): fixed; a pack scene's decision works in a campaign and in a site session (§5.1 rule 2), and exit row 3's no-deed case needs neither.
@@ -484,10 +484,22 @@ The lines as she saw them: «Марен» and «Тэм» in the web, Nell saying
 > - «Ильса стряхивает его». Я не вижу тела. Как человек стряхивает с себя слово? Мотает головой, застывает, делает шаг и останавливается? Глагол есть, а движения нет.
 > - Паутина и кокон, но кто их сплёл, нигде не видно. Если там паук или что-то похожее, он ни разу не шевельнулся. Сцена держится на одних состояниях, а тел в ней нет.
 
+### 17.4 Review findings open against this redraw
+
+One `/code-review high` round on the PR's first head (table #721). Facts were corrected in place: the two new records are 0130 and 0131 (0128 and 0129 are taken by open PRs), the recharge count, and the scope's stale pointers to the November design. Five design defects were checked against main and stay open for Lev's answer pass, with §17.1:
+
+1. **A sleeper the count kills, and the Godmother herself, get a `killed_<npc>` deed.** Main's death rule writes one for every creature placed with `npc` and names whoever acted last; §6, §7.4 and 0097 say no such deed is kept. Fix: say what the death rule does for a count death, and accept or exempt `killed_godmother`.
+2. **The dawn decision can be skipped.** It sits in the last scene, and the Narrator may call `end_adventure` there with no `load_scene`. Fix: `end_adventure` is refused while a decision is open, the table puts the decision first, and §10 names the case.
+3. **§8's wire shape for a read cannot carry rule 4's refusal.** `reads: [{id, if, unless}]` never tells the engine which person a read selects, so it cannot refuse placing him. Fix: the selected people ride on the wire, or the refusal is the table's.
+4. **The fourth sleeper and the `held` list.** The child exists only when `went_round` holds, and `held` is one fixed list. Fix: the table drops from `held` anyone whose read does not hold, with a no-model row for three and for four sleepers.
+5. **T8 cannot load before T9.** The pack writes the dawn deeds; their only readers are T9's Wendford scenes; rule 9 refuses the load. Fix: the four Wendford scenes ride in T8.
+
+Three smaller ones go with the same pass: `certain` loads after `soon`, so a `soon` entry in the zone makes it wait (0130); "can start now: T1" although half of T1 is table-crate work that waits on the cutover; scope exit row 11's bare stem "eight" would fail "eighteen".
+
 ## Sources
 
 - `docs/scope/the-godmother-scope.md` as redrawn 2026-12-12; `docs/roadmap.md` (Order now, SRD tier 1); `tasks/srd-bestiary/ENG-53.md`; `tasks/cards-become-scenes/` (API-64, API-65, ENG-52, MAP-41, MAP-42, MAP-45).
 - `docs/design/text-scenes-design.md`; `docs/design/cards-become-scenes-design.md` §3, §6, §8, §11; `docs/design/rust-table-design.md`; `docs/design/creation-and-prologue-design.md`.
-- Decisions 0043, 0057, 0062, 0069, 0070, 0075, 0080, 0083, 0109, 0110, 0115, 0119, 0124; Proposed 0097, 0128, 0129; retired 0095, 0096.
+- Decisions 0043, 0057, 0062, 0069, 0070, 0075, 0080, 0083, 0109, 0110, 0115, 0119, 0124; Proposed 0097, 0130, 0131; retired 0095, 0096.
 - `crates/nat20-api-contract/src/scene.rs`, `envelope.rs` (`StartFight`); `crates/nat20-world/src/deck.rs` (the `soon` queue); `crates/nat20-table/src/pack/`, `seat_lines.rs`; `crates/nat20-devkit/src/main.rs`; `scenarios/the_silent_mill/scenes/s3_mill_yard.md`; `worlds/wend/map.json`, `npcs.json`, `deck/wendford.json`.
 - The fork at 8e7a26e: `assets/registries/` (monsters, conditions, spells), `core/src/components/resource.rs`.
