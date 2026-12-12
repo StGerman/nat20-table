@@ -486,13 +486,14 @@ The lines as she saw them: «Марен» and «Тэм» in the web, Nell saying
 
 ### 17.4 Review findings open against this redraw
 
-One `/code-review high` round on the PR's first head (table #721). Facts were corrected in place: the two new records are 0130 and 0131 (0128 and 0129 are taken by open PRs), the recharge count, and the scope's stale pointers to the November design. Five design defects were checked against main and stay open for Lev's answer pass, with §17.1:
+One `/code-review high` round on the PR's first head (table #721). Facts were corrected in place: the two new records are 0130 and 0131 (0128 and 0129 are taken by open PRs), the recharge count, and the scope's stale pointers to the November design. Six design defects stay open (five from the review, one from Copilot) for Lev's answer pass, with §17.1:
 
 1. **A sleeper the count kills, and the Godmother herself, get a `killed_<npc>` deed.** Main's death rule writes one for every creature placed with `npc` and names whoever acted last; §6, §7.4 and 0097 say no such deed is kept. Fix: say what the death rule does for a count death, and accept or exempt `killed_godmother`.
 2. **The dawn decision can be skipped.** It sits in the last scene, and the Narrator may call `end_adventure` there with no `load_scene`. Fix: `end_adventure` is refused while a decision is open, the table puts the decision first, and §10 names the case.
 3. **§8's wire shape for a read cannot carry rule 4's refusal.** `reads: [{id, if, unless}]` never tells the engine which person a read selects, so it cannot refuse placing him. Fix: the selected people ride on the wire, or the refusal is the table's.
 4. **The fourth sleeper and the `held` list.** The child exists only when `went_round` holds, and `held` is one fixed list. Fix: the table drops from `held` anyone whose read does not hold, with a no-model row for three and for four sleepers.
 5. **T8 cannot load before T9.** The pack writes the dawn deeds; their only readers are T9's Wendford scenes; rule 9 refuses the load. Fix: the four Wendford scenes ride in T8.
+6. **Reads reach the engine only through `load_scene`, and a drawn scene is loaded by the draw itself** (Copilot, on §4.2). `the_fair_price` and the Wendford readers are drawn scenes, so their reads need a path at campaign start beside `draw` and `decision`. Fix: name that path in §8 and in T1.
 
 Three smaller ones go with the same pass: `certain` loads after `soon`, so a `soon` entry in the zone makes it wait (0130); "can start now: T1" although half of T1 is table-crate work that waits on the cutover; scope exit row 11's bare stem "eight" would fail "eighteen".
 
