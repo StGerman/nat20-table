@@ -230,11 +230,10 @@ pub fn file_of(art: &str, roots: &ArtRoots) -> Option<PathBuf> {
 
 /// `area-light.webp`, `region-dark.webp` and the like.
 fn sheet(file: &str) -> bool {
-    ["area", "region"].iter().any(|scale| {
-        ["light", "dark"]
-            .iter()
-            .any(|theme| file == format!("{scale}-{theme}.webp"))
-    })
+    matches!(
+        file,
+        "area-light.webp" | "area-dark.webp" | "region-light.webp" | "region-dark.webp"
+    )
 }
 
 /// A person's drawn face from a world's people (`worlds/<world>/portraits/`), which the app shows in

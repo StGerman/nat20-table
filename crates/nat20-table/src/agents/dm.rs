@@ -6,12 +6,15 @@
 //! same system prompt, so the prompt stays cached.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use regex::{NoExpand, Regex};
 use serde_json::{Map, Value, json};
 
-use super::player::{OpenSession, wake_error};
+use super::player::{
+    OpenSession, close_session, decision, engine_failed, given, handle_prop, lock, refused, reply,
+    run_tool, str_arg, strings, wake_error,
+};
 use super::schema::{
     Prop, Shape, ToolDef, array, boolean, int, nonnegative_int, number, object, one_of,
     positive_int, string, tool,
@@ -335,10 +338,6 @@ fn story_space_prompt(human: Option<&str>) -> String {
         "- No \"pleasant nothing\": a scene or a stop that asks nothing of the party is told in one or two sentences and left behind.".into(),
     ]
     .join("\n")
-}
-
-fn handle_prop() -> Prop {
-    string().describe("A creature's handle, such as goblin_1.")
 }
 
 fn coins() -> Prop {
@@ -676,46 +675,6 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
     list
 }
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn s<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
-    args.get(key).and_then(Value::as_str)
-}
-
-/// A truthy string, as TS's `i.x ? … : …` reads it.
-fn given<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
-    s(args, key).filter(|v| !v.is_empty())
-}
-
-fn strings(v: &Value) -> Vec<String> {
-    v.as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| x.as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn refuse(text: &str) -> ToolOutcome {
-    ToolOutcome {
-        ok: false,
-        retryable: None,
-        text: text.into(),
-        data: None,
-    }
-}
-
-fn reply(text: &str, is_error: bool) -> ToolResult {
-    ToolResult {
-        text: text.into(),
-        is_error,
-        settles_as: None,
-    }
-}
-
 /// The goods a give or steal names: coins or one item, never both (TS `goods`).
 fn goods(args: &Value) -> Option<Value> {
     let coins = args.get("coins").filter(|c| c.is_object());
@@ -759,7 +718,7 @@ impl DmSeat {
             let Some(t) = tools else {
                 return reply("not now: nothing is waiting on you", true);
             };
-            let fact = s(&args, "fact").unwrap_or("");
+            let fact = str_arg(&args, "fact").unwrap_or("");
             let outcome = t.remember(fact);
             if outcome.ok {
                 lock(&self.memory).push(fact.into());
@@ -774,15 +733,12 @@ impl DmSeat {
         }
         match self.call(&tools, name, &args).await {
             Ok(outcome) => reply(&outcome.text, !outcome.ok),
-            Err(e) => {
-                lock(&self.engine).get_or_insert_with(|| e.clone());
-                reply(&format!("{name} failed: {e}"), true)
-            }
+            Err(e) => engine_failed(&self.engine, name, e),
         }
     }
 
     async fn call(&self, t: &DmTools, name: &str, a: &Value) -> Result<ToolOutcome, String> {
-        let str_of = |key: &str| s(a, key).unwrap_or("");
+        let str_of = |key: &str| str_arg(a, key).unwrap_or("");
         Ok(match name {
             "get_state" => t.get_state().await?,
             "get_sheet" => t.get_sheet(str_of("actor")).await?,
@@ -797,15 +753,15 @@ impl DmSeat {
             "place_creature" => {
                 let (place, beside) = (given(a, "place"), given(a, "beside"));
                 if place.is_some() == beside.is_some() {
-                    return Ok(refuse("give either a place or a creature to stand beside"));
+                    return Ok(refused("give either a place or a creature to stand beside"));
                 }
                 t.place_creature(
                     str_of("entry"),
                     str_of("handle"),
                     place,
                     if place.is_some() { None } else { beside },
-                    s(a, "name"),
-                    s(a, "person"),
+                    str_arg(a, "name"),
+                    str_arg(a, "person"),
                 )
                 .await?
             }
@@ -819,7 +775,7 @@ impl DmSeat {
                             hp_fraction_at_most: v
                                 .get("hp_fraction_at_most")
                                 .and_then(Value::as_f64),
-                            leader_down: s(v, "leader_down").map(str::to_string),
+                            leader_down: str_arg(v, "leader_down").map(str::to_string),
                         });
                 let terms = FightTerms {
                     surprised: given(a, "surprised").map(str::to_string),
@@ -837,21 +793,21 @@ impl DmSeat {
                     && !answer_only
                     && !mv["dc"].as_i64().is_some_and(|dc| LADDER.contains(&dc))
                 {
-                    return Ok(refuse(&format!("a DC from the ladder: {}", ladder())));
+                    return Ok(refused(&format!("a DC from the ladder: {}", ladder())));
                 }
                 let spec = mv.map(|mv| OwnMoveSpec {
-                    ability: json!(ability_of(s(mv, "skill").unwrap_or(""))),
+                    ability: json!(ability_of(str_arg(mv, "skill").unwrap_or(""))),
                     skill: mv["skill"].clone(),
                     dc: mv["dc"].clone(),
-                    success: s(mv, "success").unwrap_or("").into(),
-                    failure: s(mv, "failure").map(str::to_string),
+                    success: str_arg(mv, "success").unwrap_or("").into(),
+                    failure: str_arg(mv, "failure").map(str::to_string),
                 });
                 t.own_move_or_answer(str_of("narration"), spec).await?
             }
             "pass_time" => t.pass_time(&a["span"]).await?,
             "give" | "steal" => {
                 let Some(what) = goods(a) else {
-                    return Ok(refuse("give either coins or an item"));
+                    return Ok(refused("give either coins or an item"));
                 };
                 if name == "give" {
                     t.give(str_of("actor"), str_of("to"), &what).await?
@@ -871,7 +827,7 @@ impl DmSeat {
                     let check = json!({"kind": "ladder", "ability": ability_of(skill), "skill": skill, "dc": dc});
                     t.request_check(str_of("actor"), &check).await?
                 } else {
-                    refuse("give a check_id, or a skill and a dc")
+                    refused("give a check_id, or a skill and a dc")
                 }
             }
             "help" => {
@@ -888,7 +844,7 @@ impl DmSeat {
                     )
                     .await?
                 } else {
-                    refuse("give an ally and a skill, or stabilize")
+                    refused("give an ally and a skill, or stabilize")
                 }
             }
             "short_rest" => {
@@ -907,7 +863,7 @@ impl DmSeat {
             "move" => {
                 let (place, creature) = (given(a, "place"), given(a, "creature"));
                 if place.is_some() == creature.is_some() {
-                    return Ok(refuse("give either a place or a creature"));
+                    return Ok(refused("give either a place or a creature"));
                 }
                 let to = match place {
                     Some(place) => json!({"kind": "anchor", "anchor": place}),
@@ -916,25 +872,7 @@ impl DmSeat {
                 t.move_to(str_of("actor"), &to).await?
             }
             "legal_actions" => t.legal_actions(Some(&self.described)).await?,
-            "submit" => {
-                let mut decision = Map::new();
-                decision.insert("option_id".into(), a["option_id"].clone());
-                if let Some(targets) = a.get("targets") {
-                    decision.insert("targets".into(), targets.clone());
-                }
-                if let Some(variant) = given(a, "variant") {
-                    decision.insert("variant".into(), json!(variant));
-                }
-                if let Some(creature) = given(a, "aim_creature") {
-                    decision.insert(
-                        "aim".into(),
-                        json!({"kind": "creature", "handle": creature}),
-                    );
-                } else if let Some(place) = given(a, "aim_place") {
-                    decision.insert("aim".into(), json!({"kind": "anchor", "anchor": place}));
-                }
-                t.submit(&Value::Object(decision)).await?
-            }
+            "submit" => t.submit(&decision(a)).await?,
             "end_turn" => t.end_turn().await?,
             "propose_road" => {
                 let step = match str_of("step") {
@@ -952,7 +890,7 @@ impl DmSeat {
             }
             "ask_human" => t.ask_human(str_of("question")).await?,
             "end_adventure" => t.end_adventure(str_of("text")).await?,
-            other => refuse(&format!("No tool named {other}.")),
+            other => refused(&format!("No tool named {other}.")),
         })
     }
 }
@@ -963,15 +901,9 @@ impl ToolSet for DmSeat {
     }
 
     fn run<'a>(&'a self, name: &'a str, args: Value) -> ToolsFuture<'a> {
-        Box::pin(async move {
-            let Some(def) = self.defs.iter().find(|d| d.name == name) else {
-                return reply(&format!("No tool named {name}."), true);
-            };
-            match def.shape.parse(&args) {
-                Ok(parsed) => self.bound(name, parsed).await,
-                Err(why) => reply(&format!("Invalid arguments for {name}: {why}"), true),
-            }
-        })
+        Box::pin(run_tool(&self.defs, name, args, |parsed| {
+            self.bound(name, parsed)
+        }))
     }
 }
 
@@ -1159,11 +1091,7 @@ impl ModelDm {
     }
 
     async fn close_session(&self) {
-        let session = lock(&self.seat.session).take();
-        lock(&self.seat.described).clear();
-        if let Some(session) = session {
-            session.close().await;
-        }
+        close_session(&self.seat.session, &self.seat.described).await;
     }
 }
 

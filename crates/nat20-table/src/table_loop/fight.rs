@@ -145,7 +145,7 @@ impl TableLoop {
         }
         Ok(Some(LiftChance {
             handle: handle.clone(),
-            at: super::now(),
+            at: crate::transcript::now_iso(),
             scene: self.book(|b| b.scenes.last().cloned()).unwrap_or_default(),
             fallen,
             lifts: reach,
@@ -216,19 +216,10 @@ impl TableLoop {
         if !self.table(|s| s.party().contains(&about)) || (&about == handle && !own) {
             return Ok(false);
         }
-        let r = self
-            .observed(
-                &handle.0,
-                json!({"cmd": "react", "actor": handle, "prompt_id": prompt_id, "choice": null}),
-            )
-            .await?;
-        if !r.ok {
-            let why = r.error.map(|e| e.message).unwrap_or_default();
-            return Err(WakeError::Failed(format!(
-                "declining {}'s reaction to {} was refused: {why}",
-                handle.0, about.0
-            )));
-        }
+        let request =
+            json!({"cmd": "react", "actor": handle, "prompt_id": prompt_id, "choice": null});
+        let what = format!("declining {}'s reaction to {}", handle.0, about.0);
+        self.insist(handle, request, &what).await?;
         Ok(true)
     }
 
@@ -241,14 +232,7 @@ impl TableLoop {
         } else {
             format!("{} lets the reaction pass", handle.0)
         };
-        self.table(|s| {
-            s.fallbacks += 1;
-            let about = About {
-                cause: Some(cause),
-                ..About::default()
-            };
-            s.log(RecordKind::Fallback, &text, &handle.0, about);
-        });
+        self.fell_back(cause, &text, &handle.0);
         let request = match a {
             Awaiting::Action { actor, prompt_id } if end_turn && &actor == handle => {
                 json!({"cmd": "end_turn", "actor": handle, "prompt_id": prompt_id})
@@ -260,13 +244,21 @@ impl TableLoop {
             }
             _ => return Ok(()),
         };
+        let what = format!("the fallback for {}", handle.0);
+        self.insist(handle, request, &what).await
+    }
+
+    /// Sends `request` as `handle`'s viewer; a refusal of `what` fails the wake.
+    async fn insist(
+        &self,
+        handle: &Handle,
+        request: serde_json::Value,
+        what: &str,
+    ) -> Result<(), WakeError> {
         let r = self.observed(&handle.0, request).await?;
         if !r.ok {
             let why = r.error.map(|e| e.message).unwrap_or_default();
-            return Err(WakeError::Failed(format!(
-                "the fallback for {} was refused: {why}",
-                handle.0
-            )));
+            return Err(WakeError::Failed(format!("{what} was refused: {why}")));
         }
         Ok(())
     }
@@ -459,10 +451,10 @@ impl TableLoop {
             return Ok(());
         }
         let r = self.observed("dm", json!({"cmd": "get_state"})).await?;
-        let Some(CommandResult::GetState { state }) = r.result else {
-            return Ok(());
-        };
-        let State::Dm { creatures, .. } = state else {
+        let Some(CommandResult::GetState {
+            state: State::Dm { creatures, .. },
+        }) = r.result
+        else {
             return Ok(());
         };
         let party: Vec<Handle> = creatures

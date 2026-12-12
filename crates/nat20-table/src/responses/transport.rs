@@ -67,6 +67,29 @@ pub fn ended_call(end: CallEnd) -> ResponsesCall {
     call
 }
 
+/// A call that hands on `events` one by one, stopping once `cancel` is cancelled, then ends as
+/// `end` resolves.
+pub(crate) fn streamed(
+    events: Vec<CallItem>,
+    cancel: CancellationToken,
+    end: impl Future<Output = CallEnd> + Send + 'static,
+) -> ResponsesCall {
+    let (items, done, call) = call_pair();
+    tokio::spawn(async move {
+        for item in events {
+            if cancel.is_cancelled() {
+                break;
+            }
+            tokio::task::yield_now().await;
+            let _ = items.send(item);
+        }
+        let end = end.await;
+        drop(items);
+        let _ = done.send(end);
+    });
+    call
+}
+
 /// Where a session's calls go.
 pub trait Transport: Send + Sync {
     /// Posts one body as it is; `cancel` aborts the call. Called inside a tokio runtime.
@@ -123,19 +146,8 @@ impl Transport for FakeTransport {
             bodies.len()
         };
         let scripted = (self.answer)(body, n);
-        let (items, done, call) = call_pair();
-        tokio::spawn(async move {
-            for item in scripted.events {
-                if cancel.is_cancelled() {
-                    break;
-                }
-                tokio::task::yield_now().await;
-                let _ = items.send(item);
-            }
-            drop(items);
-            let _ = done.send(scripted.end.unwrap_or_else(|| CallEnd::of(200, None)));
-        });
-        call
+        let end = scripted.end.unwrap_or_else(|| CallEnd::of(200, None));
+        streamed(scripted.events, cancel, std::future::ready(end))
     }
 }
 

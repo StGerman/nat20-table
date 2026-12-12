@@ -126,7 +126,7 @@ const fightAtOnce: DmScript = {
 
 test("the party, scripted, plays the yard fight to its end, and the transcript replays exactly", async () => {
   // With the situation panel on, so the leak scan over the fixture reads every situation the human got.
-  const { t, report, players, seat } = await play({ seed: 23, dm: yardDm(), situation: true });
+  const { t, report, players, seat } = await play({ seed: 5, dm: yardDm(), situation: true });
   assert.equal(report.ended, "the adventure is over");
   assert.deepEqual(report.scenes, ["m5_s3_yard"]);
   assert.equal(report.fallbacks, 0);
@@ -241,15 +241,15 @@ test("the scripted table plays The Silent Mill from Scene 1 to 6, and the transc
 
 test("a table with no human plays The Silent Mill from Scene 1 to 6, and the transcript replays exactly (AGT-40)", async () => {
   // `--seat ai`: all four characters are AI players, so nothing is shown to a human, nobody is
-  // asked, and the scripted DM accepts the yard's surrender itself (M7 spec §4.2). Seed 190 is one
-  // where the party gets through the cellar and the yard surrenders (MON-10); 150 was, before the green's reeve and miller
-  // stood in the scene as creatures and moved the dice.
+  // asked, and the scripted DM accepts the yard's surrender itself (M7 spec §4.2). Seed 195 is one
+  // where the party gets through the cellar and the yard surrenders (MON-10); 190 was until the upstream
+  // sync (CON-57) moved the dice, and 150 before the green's reeve and miller stood in the scene as creatures.
   const pack = path.join(REPO, "scenarios/the_silent_mill");
   const scenes = readPack(pack).adventure.scenes;
   const party = castParty(pack, "none");
   assert.equal(party.human, undefined);
   assert.deepEqual(party.ai, ["bren", "torva", "maren", "ilsa"]);
-  const t = await testTable({ seed: 190, pack, noHuman: true, players: party.ai, guards: (engine) => guards(pack, engine) });
+  const t = await testTable({ seed: 195, pack, noHuman: true, players: party.ai, guards: (engine) => guards(pack, engine) });
   try {
     const dm = chainDm(chainScenes(scenes), party.ai, party.ai[0]);
     const players = party.ai.map((h) => new ScriptedPlayer(h, { combat: rescueThenAttack }));
@@ -409,7 +409,7 @@ test("a turn stopped at a reaction window is narrated only once it goes on, with
     },
     combat_over: async (tools) => void (await tools.endAdventure("The yard falls quiet.")),
   });
-  const { t, report } = await play({ seed: 23, dm, onTable: (x) => (table = x) });
+  const { t, report } = await play({ seed: 5, dm, onTable: (x) => (table = x) });
   assert.equal(report.ended, "the adventure is over");
   assert.ok(t.requests().some((r) => r.cmd === "react"), "reaction windows opened in this fight");
   assert.ok(duringWindows > 0, "turns that ended before a window were narrated while it was open");
@@ -1064,7 +1064,7 @@ test("the engine dying stops the run, with the transcript written", async () => 
 
 test("a reaction the agent doesn't take is declined; one against an ally is declined without a wake", async () => {
   const ignore = { reaction: async () => {} };
-  const { t, players } = await play({ seed: 23, players: { torva: ignore, maren: ignore, ilsa: ignore }, dm: yardDm() });
+  const { t, players } = await play({ seed: 5, players: { torva: ignore, maren: ignore, ilsa: ignore }, dm: yardDm() });
   const party = new Set(["bren", ...players.keys()]);
   let asked = 0;
   let declinedUnasked = 0;
@@ -1958,14 +1958,14 @@ test("a scene between two played ones is passed over: the party goes on to the n
 });
 
 test("a surrender ends the fight and still gets its reactions, as the fight's last blow does", async () => {
-  // Seed 26: the goblins yield in a round nobody has reacted in yet (one trigger a round).
+  // Seed 13: the goblins yield in a round nobody has reacted in yet (one trigger a round).
   const pack = path.join(REPO, "scenarios/the_silent_mill");
   const scenes = readPack(pack).adventure.scenes;
   const plan = scenePlan(pack, ["s1_village_green", "s3_mill_yard"]);
   const party = ["bren", "torva", "maren", "ilsa"];
   const bark = (line: string) => async (tools: PlayerTools) => void (await tools.say(line));
   const { t, report } = await play({
-    seed: 26,
+    seed: 13,
     pack,
     guards: (engine) => guards(pack, engine),
     scene: plan.first,

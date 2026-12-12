@@ -56,7 +56,7 @@ test("the narration check digests the planted run, and writes the judge's flags 
   assert.equal(judge.batches.length, Math.ceil(run.digests.length / 10));
   for (const batch of judge.batches) {
     assert.match(batch, /^# The party\n\n- bren: called bren, Bren, .*; coins 54 GP\n- torva: called .*; pronouns she\/her/);
-    assert.match(batch, /\nEquipment:\n- bren: Chainmail \(equipped\), Longsword \(equipped\), Shield \(equipped\), Potion of Healing/);
+    assert.match(batch, /\nEquipment:\n- bren: Chain mail \(equipped\), Longsword \(equipped\), Shield \(equipped\), Potion of Healing/);
   }
   assert.match(judge.batches[0], /Equipment: unchanged\./);
   const block = judge.batches.find((b) => b.includes("toe to toe"))!;

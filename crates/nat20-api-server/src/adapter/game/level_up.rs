@@ -52,8 +52,8 @@ impl Game {
         if winner != Some(Side::Party) {
             return Vec::new();
         }
-        // UPSTREAM(CON-57): upstream 2bea6ab awards XP itself when a monster is defeated
-        // (experience::award_for_defeat); keeping this award too would pay twice.
+        // Core's own award on defeat skips monsters: `monster::spawn` marks them
+        // `ExperienceAwarded`.
         let foes: u32 = participants
             .iter()
             .filter(|e| self.side_of(**e) == Some(Side::Hostile))
@@ -129,10 +129,11 @@ impl Game {
         if !ready {
             return Err(rejected(
                 RejectReason::NotEnoughXp,
-                if level > 20 {
-                    format!("{handle} is level 20, the highest level.")
-                } else {
-                    format!("{handle} has {points} XP; level {level} needs {next}.")
+                match next {
+                    None => format!("{handle} is level 20, the highest level."),
+                    Some(next) => {
+                        format!("{handle} has {points} XP; level {level} needs {next}.")
+                    }
                 },
             ));
         }

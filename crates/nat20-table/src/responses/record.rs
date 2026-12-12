@@ -17,7 +17,9 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
-use super::transport::{CallEnd, ResponsesCall, SharedTransport, Transport, call_pair, ended_call};
+use super::transport::{
+    CallEnd, ResponsesCall, SharedTransport, Transport, call_pair, ended_call, streamed,
+};
 use crate::relay::CallItem;
 
 /// One recorded call: what was posted and what came back.
@@ -112,29 +114,16 @@ impl Transport for RecordingTransport {
         tokio::spawn(async move {
             let mut events = Vec::new();
             let mut restarts = 0;
-            let line = |events: Vec<String>, restarts, end: CallEnd| RecordedCall {
-                n,
-                body: sent.clone(),
-                events,
-                restarts,
-                aborted: cancel.is_cancelled(),
-                end,
-            };
-            loop {
+            // `Some(code)` when the call was cut: by a cancel, or by its reader going away.
+            let cut = loop {
                 let item = tokio::select! {
                     biased;
-                    () = cancel.cancelled() => {
-                        append_line(&file, &line(events, restarts, CallEnd::of(0, Some("aborted"))), &lock);
-                        drop(writing);
-                        let end = inner.done.await.unwrap_or_else(|_| CallEnd::of(0, None));
-                        let _ = done.send(end);
-                        return;
-                    }
+                    () = cancel.cancelled() => break Some("aborted"),
                     item = inner.items.recv() => item,
                 };
                 // Written once handed on, as TS writes what its reader pulled.
                 let sent = match item {
-                    None => break,
+                    None => break None,
                     Some(CallItem::Restart) => items.send(CallItem::Restart).map(|()| {
                         events.clear();
                         restarts += 1;
@@ -145,13 +134,28 @@ impl Transport for RecordingTransport {
                 };
                 // The reader went away with no cancel: written as TS writes it, never as an answer.
                 if sent.is_err() {
-                    let cut = CallEnd::of(0, Some("broken_off"));
-                    append_line(&file, &line(events, restarts, cut), &lock);
-                    drop(writing);
-                    let end = inner.done.await.unwrap_or_else(|_| CallEnd::of(0, None));
-                    let _ = done.send(end);
-                    return;
+                    break Some("broken_off");
                 }
+            };
+            let line = |events: Vec<String>, restarts, end: CallEnd| RecordedCall {
+                n,
+                body: sent.clone(),
+                events,
+                restarts,
+                aborted: cancel.is_cancelled(),
+                end,
+            };
+            // A cut call's line goes out at once; an answer's once its end is known.
+            if let Some(code) = cut {
+                append_line(
+                    &file,
+                    &line(events, restarts, CallEnd::of(0, Some(code))),
+                    &lock,
+                );
+                drop(writing);
+                let end = inner.done.await.unwrap_or_else(|_| CallEnd::of(0, None));
+                let _ = done.send(end);
+                return;
             }
             drop(items);
             let end = inner.done.await.unwrap_or_else(|_| CallEnd::of(0, None));
@@ -400,27 +404,18 @@ impl Transport for ReplayTransport {
 /// A recorded answer, payload by payload, then its end; with no end, a call the recorded run cut:
 /// what it streamed, then nothing until the table cuts it.
 fn answered(events: Vec<String>, end: Option<CallEnd>, cancel: CancellationToken) -> ResponsesCall {
-    let (items, done, call) = call_pair();
-    tokio::spawn(async move {
-        for event in events {
-            if cancel.is_cancelled() {
-                break;
-            }
-            tokio::task::yield_now().await;
-            let _ = items.send(CallItem::Data(event));
-        }
-        let end = match end {
-            Some(end) if !cancel.is_cancelled() => end,
+    let events = events.into_iter().map(CallItem::Data).collect();
+    let cut = cancel.clone();
+    streamed(events, cancel, async move {
+        match end {
+            Some(end) if !cut.is_cancelled() => end,
             Some(_) => CallEnd::of(0, Some("aborted")),
             None => {
-                cancel.cancelled().await;
+                cut.cancelled().await;
                 CallEnd::of(0, Some("aborted"))
             }
-        };
-        drop(items);
-        let _ = done.send(end);
-    });
-    call
+        }
+    })
 }
 
 #[cfg(test)]
