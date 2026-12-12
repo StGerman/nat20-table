@@ -280,6 +280,15 @@ pub async fn check_party(cast: &Cast, party: &Party) -> Result<(), String> {
     .map_err(|why| format!("{}: {why}", party.name))
 }
 
+/// Aborts a task when dropped: on every way out of `play`, a panic's too.
+struct AbortOnDrop(tokio::task::AbortHandle);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// The pack's site as `new_session.site` takes it (ENG-44).
 fn site_of(adventure: &Adventure) -> Result<Option<Value>, String> {
     adventure
@@ -498,9 +507,13 @@ pub async fn play(
     record.write(run_dir)?;
     // The time limit and an operator stop end the run at its next decision; a wake in flight
     // finishes or times out first.
-    let watcher = tokio::spawn({
+    // Set once the watcher ends the run: it then finishes, so the time limit's word reaches the
+    // phone's open ask.
+    let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut watcher = tokio::spawn({
         let table = table.clone();
         let limit = options.time_limit;
+        let fired = fired.clone();
         async move {
             let time_up = async {
                 if limit.is_zero() {
@@ -509,8 +522,12 @@ pub async fn play(
                 tokio::time::sleep(limit).await;
             };
             tokio::select! {
-                () = stop.cancelled() => table.end("the table was stopped", Some(StopKind::Operator)),
+                () = stop.cancelled() => {
+                    fired.store(true, std::sync::atomic::Ordering::SeqCst);
+                    table.end("the table was stopped", Some(StopKind::Operator));
+                }
                 () = time_up => {
+                    fired.store(true, std::sync::atomic::Ordering::SeqCst);
                     let minutes = limit.as_secs() / 60;
                     table.end(&format!("the {minutes}-minute time limit"), Some(StopKind::TimeLimit));
                     // An open ask ends now, as TS's `stopAsking` ends it: nobody need answer it
@@ -523,10 +540,27 @@ pub async fn play(
             }
         }
     });
+    // A run that panics stops the watcher too, and with it the watcher's copy of the table, which
+    // holds the night save's party and so its lock.
+    let _abort = AbortOnDrop(watcher.abort_handle());
     let report = table.run(&first, None).await;
-    watcher.abort();
-    // Its copy of the table, and so the night save's hold on the party, goes before the run ends.
-    let _ = watcher.await;
+    // The watcher goes before the run ends, and its copy of the table with it: one that ended the
+    // run first tells an open ask why (for a few seconds at most), one that didn't is stopped.
+    if !fired.load(std::sync::atomic::Ordering::SeqCst) {
+        watcher.abort();
+    }
+    let joined = match tokio::time::timeout(Duration::from_secs(10), &mut watcher).await {
+        Ok(joined) => joined,
+        Err(_) => {
+            watcher.abort();
+            watcher.await
+        }
+    };
+    if let Err(e) = joined
+        && e.is_panic()
+    {
+        eprintln!("{}: the stop watcher panicked: {e}", run_dir.display());
+    }
     // The party is saved on every exit (API-45): the end, the time limit, a stop, a crash the
     // engine lived through. One that took the engine down leaves the saved roster as it was, and
     // so does a run that never began (its first scene or its campaign refused): the engine would

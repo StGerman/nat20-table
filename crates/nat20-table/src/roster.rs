@@ -204,7 +204,7 @@ fn lock(dir: &Path, name: &str) -> Result<File, String> {
     match file.try_lock() {
         Ok(()) => Ok(file),
         Err(TryLockError::WouldBlock) => Err(format!(
-            "{name}: another table is playing this party, or a stopped one is still saving it: one of `nat20 serve` (`nat20 ls` lists it, `nat20 stop` ends it) or a `nat20-dev play` (Ctrl+C ends it); stop it or try again shortly."
+            "{name}: another table is playing this party, or a stopped one is still saving it: a `nat20 serve` table (`nat20 ls` lists it, `nat20 stop` ends it; a stopped one leaves the list while it saves) or a `nat20-dev play` (Ctrl+C ends it). Stop it, or try again shortly."
         )),
         Err(TryLockError::Error(e)) => Err(format!("{name}: cannot lock {}: {e}", path.display())),
     }
