@@ -13,8 +13,8 @@ use std::{
 
 use clap::{Parser, Subcommand};
 use nat20_seat_contract::{
-    AdminError, Language, NewTable, ServerFile, TableInfo, TableList, TableOpened, TableSeat,
-    TableSource, TableStopped,
+    AdminError, Language, NewTable, PartyStart, ServerFile, TableInfo, TableList, TableOpened,
+    TableParty, TableSeat, TableSource, TableStopped,
 };
 use nat20_table::{art::ArtRoots, home, link, qr, server, token};
 use reqwest::{Method, StatusCode};
@@ -63,6 +63,16 @@ enum Command {
         /// (every character an AI player, the calls made with the server's ChatGPT sign-in).
         #[arg(long, value_parser = parse_seat, conflicts_with = "replay")]
         seat: Option<TableSeat>,
+        /// Play the party saved as `rosters/<NAME>.json` of the server's checkout, and save it
+        /// there on every exit.
+        #[arg(long, value_name = "NAME", conflicts_with = "replay")]
+        roster: Option<String>,
+        /// Start the saved party over with the adventure's own characters.
+        #[arg(long, requires = "roster", conflicts_with = "replay_journey")]
+        new_party: bool,
+        /// Play the saved party's last journey again from where it began.
+        #[arg(long, requires = "roster")]
+        replay_journey: bool,
         /// Play this recorded seat wire to the phone instead, with no model.
         #[arg(long, value_name = "SEAT-WIRE.JSONL")]
         replay: Option<PathBuf>,
@@ -98,11 +108,20 @@ async fn main() -> ExitCode {
             adventure,
             lang,
             seat,
+            roster,
+            new_party,
+            replay_journey,
             replay,
             pace,
         } => match (replay, adventure) {
             (Some(tape), _) => new_replay(tape, pace, lang).await,
-            (None, Some(adventure)) => new_game(adventure, seat).await,
+            (None, Some(adventure)) => {
+                let party = roster.map(|roster| TableParty {
+                    roster,
+                    start: party_start(new_party, replay_journey),
+                });
+                new_game(adventure, seat, party).await
+            }
             (None, None) => Err("name an adventure, or a tape with --replay.".to_owned()),
         },
         Command::Ls => ls().await,
@@ -237,8 +256,28 @@ async fn new_replay(
     Ok(())
 }
 
-async fn new_game(adventure: String, seat: Option<TableSeat>) -> Result<(), String> {
-    let opened = open(TableSource::Adventure { adventure, seat }).await?;
+/// How `--new-party` and `--replay-journey` start a saved party; `continue` when neither is given.
+fn party_start(new_party: bool, replay_journey: bool) -> Option<PartyStart> {
+    if new_party {
+        Some(PartyStart::New)
+    } else if replay_journey {
+        Some(PartyStart::Again)
+    } else {
+        None
+    }
+}
+
+async fn new_game(
+    adventure: String,
+    seat: Option<TableSeat>,
+    party: Option<TableParty>,
+) -> Result<(), String> {
+    let opened = open(TableSource::Adventure {
+        adventure,
+        seat,
+        party,
+    })
+    .await?;
     if seat == Some(TableSeat::Ai) {
         println!(
             "Table {} ({}) plays with no phone; `nat20 ls` shows it, `nat20 stop {}` ends it.",

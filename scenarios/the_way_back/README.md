@@ -25,11 +25,10 @@ Everything in this folder is for the DM. Players see only what the DM narrates, 
 ## Play and check it
 
 ```bash
-cargo build --release -p nat20-api-server
+cargo build --release -p nat20-api-server   # the engine binary pack:check starts
 npm run pack:check -- scenarios/the_way_back
-# DEPRECATED(CON-56): a saved party (--roster) plays on the TS table until rosters reach the Rust table.
-node --experimental-strip-types --no-warnings game/src/play/full.ts --pack scenarios/fair_in_wend --roster <name>
-node --experimental-strip-types --no-warnings game/src/play/full.ts --pack scenarios/the_way_back --roster <name>
+cargo run --release --locked -p nat20-devkit -- play fair_in_wend --roster <name>
+cargo run --release --locked -p nat20-devkit -- play the_way_back --roster <name>
 ```
 
 Our own text, CC-BY-4.0, credit "nat20-table contributors".
