@@ -1,7 +1,7 @@
 # Cloud deploy, with several tables in parallel: scope
 
 Status: Proposed. Drafted 2026-12-12 on main 5cecc6a by Yan at Stas's ask (2026-12-12 08:21Z, in the dependency-map thread: «Ok for all recommendation»). No number (decision 0085). No rows until this scope and the system design are both merged.
-Inputs: `docs/roadmap.md` ("Order now", v1.0 needs; "Later": cloud deploy, no doc, no folder); the OKR draft's objectives Play (a stranger can play it) and Scale; `docs/design/rust-table-design.md` §5.3 and §5.4; decision 0105. The system design is `docs/design/cloud-deploy-design.md` with decision 0128, both Proposed, written in parallel by another thread; §7 lists what it must answer.
+Inputs: `docs/roadmap.md` ("Order now", v1.0 needs; "Later": cloud deploy, no doc, no folder); the OKR draft's objectives Play (a stranger can play it) and Scale; `docs/design/rust-table-design.md` §5.3 and §5.4; decision 0105. The system design is `docs/design/cloud-deploy-design.md` with decision 0128, both Proposed, in the same PR as this scope (one concern: the milestone's design pass); §7 lists what it must answer.
 Order: after the cutover. CON-55 (table #713, open) and CON-56 gate every change to table code; this milestone builds on the Rust table only.
 
 ## 1. Goal
@@ -15,7 +15,7 @@ Checked on main 5cecc6a. What exists:
 - `nat20 serve` is one `axum` process holding many tables by id (`/table/{id}/seat`, `/relay`, `/art`), each game's engine on its own OS thread (rust-table design §5.3; `crates/nat20-table/src/server.rs`).
 - A table is opened only by `nat20 new` on the same machine: `/admin` answers loopback only, with the token in `~/.nat20/server.json` (server.rs line 524).
 - The server reads adventures, prompts and pregens from a checkout (`--repo`) and writes run folders to `<repo>/runs` (server.rs lines 74 to 76; `crates/nat20-cli/src/main.rs` lines 155 to 171).
-- The server holds no ChatGPT token: the phone relays every model call (decision 0105). `DirectTransport` is Stas's Mac only.
+- A table seated by a phone holds no ChatGPT token: the phone relays every model call (decision 0105). The server can still read one for all-AI tables (`NAT20_CHATGPT_TOKEN_FILE`, `DirectTransport`), which stays on Stas's Mac; the cloud profile refuses it (row 5).
 - The app speaks `ws://` only (nat20-app `Packages/TableKit/Sources/TableLink/TableLink.swift` lines 45 and 69; `NSAllowsLocalNetworking` in `ios/FinePrint/project.yml`). The link is `fineprint://table?host=…&port=…&token=…[&relay=…]&table=…` (`crates/nat20-table/src/link.rs`) and names no scheme.
 - A relay drop pauses a table with no time limit (0105). A server restart ends every table; there is no save.
 - `nat20-dev runs upload` sends run folders to the private runs repo (table #702).
@@ -45,16 +45,16 @@ What ships:
 
 Each row names its lowest layer (decision 0080). The order of the last three rows is the pair rule: nothing costs the friend an evening before the cheaper rows passed on the same build.
 
-1. An invite opens a table and gets a TLS link; an unknown, revoked or spent invite gets no table and no hint whether it exists; the per-invite and per-host caps refuse the next table: test, no model.
-2. Two tables replayed in parallel in one process from two seat tapes (`nat20 new --replay`) each match their own tape exactly, with no shared dice or state: test, no model.
+1. An invite opens a table and gets a TLS link; an unknown, revoked or capped invite gets no table and no hint whether it exists; the per-invite and per-host caps refuse the next table: test, no model.
+2. Two live tables in parallel in one process, each on recorded model answers (the CON-46 baseline's, no model), each give the same roll log as a single-table run of the same seed and recording: no shared dice or state. A seat-tape replay starts no engine, so it cannot show this: test, no model.
 3. A table with no seat and no relay past the idle limit ends, writes its run folder and uploads it; a relay drop inside the limit still pauses with no end: test, no model.
 4. The app's `TableLink` builds `wss://` for a TLS link and `ws://` for a home-network one; a home-network table still works with `NSAllowsLocalNetworking`: Swift test, no model.
-5. The host process holds no ChatGPT token: `serve` on the cloud profile refuses `NAT20_CHATGPT_TOKEN_FILE`; no `Bearer`, token or JWT in run folders or logs; `/admin` refuses every non-loopback caller: test, no model.
+5. The host process holds no ChatGPT token: `serve` on the cloud profile refuses `NAT20_CHATGPT_TOKEN_FILE`; no `Bearer`, token or JWT in run folders or logs; `/admin` is not reachable through the proxy (its own loopback listener) and refuses any request carrying `X-Forwarded-For`: test, no model, plus one check through Caddy on the host in row 8.
 6. A deploy while a table is open does not end it before the idle limit; a deploy with no table open restarts at once: test, no model (the drain logic), then seen once on the host in row 8.
 7. Vera (fallback) reads the invite screen, its error lines and the idle-end line, and stops nowhere: a person.
 8. Stas, on his own phone away from his home network, opens a table with an invite on the cloud build and plays Mill scene 1; audit passes; the run folder is in the runs repo: a live run smaller than the exit run.
 9. All-AI half: an all-AI full *Silent Mill* on `DirectTransport` on Stas's Mac at the same commit as the cloud build, within 120 minutes, every roll cited (rust-table exit row 4 at this commit): a full run. Played only if Stas keeps the pair rule here (§8 question 5).
-10. A person who is not Stas and not a developer, given only the app and an invite, opens a table and plays Mill scenes 1 and 3 on the cloud build, while a second table runs on the same host (Stas's phone or a replay tape); the audit passes on both; both run folders are off the host: a person. Played only after rows 1 to 8 (and 9 if kept) passed on the same build.
+10. A person who is not Stas and not a developer, given only the app and an invite, opens a table and plays Mill scenes 1 and 3 on the cloud build, while a second live table runs on the same host (Stas on his phone); the audit passes on both; both run folders are off the host: a person. Played only after rows 1 to 8 (and 9 if kept) passed on the same build.
 
 ## 5. Scope litmus
 
@@ -76,8 +76,8 @@ Calibration, from GitHub only: the Rust port merged about 40 PRs from 2026-12-06
 
 | | Price |
 |---|---|
-| PRs | 9 to 12: this scope; design and 0128; rows; table 4 to 5 (invite route and caps with the seat contract, idle limit, TLS link, runs off host, deploy workflow with drain); app 2 (`wss://`, the invite screen) |
-| PRs waiting on his `/lgtm` | 4: scope, design, rows (`tasks/` is not a held path, so 3 if rows ride with the design), the deploy workflow (`.github/`) |
+| PRs | 8 to 11: this scope with the design and 0128 (one PR, table #718); rows; table 4 to 5 (invite route and caps with the seat contract, idle limit, TLS link, runs off host, deploy workflow with drain); app 2 (`wss://`, the invite screen) |
+| PRs waiting on his `/lgtm` | 2 or 3: scope with design (table #718), the deploy workflow (`.github/`), and rows only if they ride a held path (`tasks/` is not one) |
 | Claude thread-days | 5 to 8 (Claude's estimate) |
 | Stas's review | 3 to 6 h |
 | Stas at the host | about 1 to 2 h once: the provider account, a domain, DNS, the deploy secret; his money and his name on the account |

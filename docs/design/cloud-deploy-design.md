@@ -12,7 +12,8 @@ iPhone (Fine Print app, signed in with ChatGPT)
    │  wss://<host>/table/{id}/seat     seat token
    │  wss://<host>/table/{id}/relay    relay token  ◄── model calls composed by the table
    ▼
-Caddy (TLS, certificate renewal)  ── 127.0.0.1:7020 ──►  nat20 serve --cloud   (one process, many tables)
+Caddy (TLS, certificate renewal)  ── 127.0.0.1:7020 ──►  nat20 serve --cloud   (one process at a time, many tables)
+   forwards /open and /table/ only                        └─ /admin on its own listener, 127.0.0.1:7021, never proxied
                                                          ├─ per table: loop task + engine OS thread
                                                          ├─ invites.json (0600)
                                                          └─ runs/  ──► nat20-dev runs upload ──► nat20-runs (private)
@@ -32,10 +33,17 @@ What does not change: the table, the engine, the seat wire's play messages and t
 
 ### 2.2 The open-table route
 
-- New route `POST /open` on the public listener, body `OpenTable { invite, adventure }`, answer the existing `TableOpened` (its link names the TLS host). Refusals answer `AdminError` with one code, `no_table`, for an unknown, revoked or capped invite alike: no hint whether an invite exists (scope row 1).
-- Types go into `nat20-seat-contract` under Rule 1: `OpenTable` new, `TableOpened` and `AdminError` reused, fixture in `contract/seat/`, a `CHANGELOG.md` line, Swift types regenerated in nat20-app in its second PR.
-- The route is rate-limited per address (a fixed window in process, no crate): 10 tries a minute, so guessing a 128-bit code is not the worry; log noise is.
-- `/admin` is unchanged and still loopback only: the cloud profile binds the server to `127.0.0.1` behind the proxy, so `/admin` checks `ConnectInfo` exactly as today. The proxy forwards only `/open` and `/table/`.
+- New route `POST /open` on the public listener, body `OpenTable { invite, adventure }`, answer the existing `TableOpened` (its link names the TLS host).
+- Two refusal codes, so the app never blames the player for a busy host:
+  - `no_table`: an unknown, revoked or capped invite, alike: no hint whether an invite exists (scope row 1). The app says the invitation did not open a table and to ask the person who sent it.
+  - `host_busy`: the host's table cap, a drain (§2.9) or a full disk. The app says the table is busy and to try again in a while.
+- Wire types under Rule 1, all in `nat20-seat-contract`, one fixture each in `contract/seat/` and one `CHANGELOG.md` line:
+  - new: `OpenTable`; `InviteNew { label, tables }`, `InviteIssued { label, link }`, `InviteList`, `InviteRevoked`; `Drain` and its answer `Draining { open_tables }`;
+  - `AdminErrorCode` gains `no_table` and `host_busy`;
+  - `TableOpened` and `AdminError` are reused.
+  These are additions only, so `WIRE_VERSION` stays 1 (Rule 2); the app's Swift types are regenerated in its invite PR, and an older app that meets an unknown code shows its generic "the table did not open" line rather than failing to decode (the app PR adds that fallback and its test).
+- Rate limit, per player address: Caddy's `reverse_proxy` replaces any incoming `X-Forwarded-For` with the address it saw (its default when `trusted_proxies` is unset), and the server, started with `--behind-proxy`, reads that header only on connections from loopback. 10 tries a minute per address, a fixed window in process, no crate. Guessing a 128-bit code is not the worry; log noise is.
+- `/admin` behind a proxy: every proxied request arrives from loopback, so today's loopback check alone would let the internet through a careless Caddy config. The cloud profile therefore serves `/admin` on its **own listener** (`--admin-port`, bound to `127.0.0.1`, never named in the Caddy config), and the public listener has no `/admin` routes at all. It also refuses any `/admin` request that carries `X-Forwarded-For`. Scope row 5 tests `/admin` through Caddy as well as directly.
 
 ### 2.3 The link says TLS
 
@@ -54,20 +62,22 @@ A, because nothing in the server changes and nothing new crosses `cargo deny`.
 
 ### 2.5 The idle limit
 
-- A table with neither a seat nor a relay connected for **30 minutes** ends as an operator stop: the run folder is written as today and uploaded (§2.7). The number is a flag, `--idle-limit 30m`; home `nat20 serve` keeps no limit, as 0105 says.
-- Activity is a connected socket, not traffic: a phone on the seat while a model call waits is not idle. A held relay call counts as connected only while the relay socket is open; a locked phone closes it, so the 30 minutes run from the lock.
+- A table with neither a seat nor a relay connected for **30 continuous minutes** ends as an operator stop: the run folder is written as today and uploaded (§2.7). The number is a flag, `--idle-limit 30m`; home `nat20 serve` keeps no limit, as 0105 says.
+- Activity is a connected socket, not traffic: a phone on the seat while a model call waits is not idle. A locked phone closes both sockets, so the 30 minutes run from the lock. Any reconnect, seat or relay, resets the clock to zero; a flaky link that reconnects every few minutes never idles out, which is right: someone is there.
+- A model call in flight when the relay closed is held, as 0105 says, and resent with the same id and body when a relay is back; if the idle limit ends the table first, the call is cancelled with the table and the run folder records it as aborted, as an operator stop does today.
 - The player sees, on the next open of the app, one line from the table link screen: "This table was put away after half an hour without you. Open a new one with your invitation." The words go to Vera with the invite screen (scope row 7). No save: the game is gone, and the line says so plainly.
 
 ### 2.6 Capacity
 
-- Each table costs one engine OS thread, its loop tasks, its histories and its run folder buffers. Not measured. CON-e adds a test with no model that opens N replay tables in one process and records resident memory per table; that number sets the per-host cap.
+- Each table costs one engine OS thread, its loop tasks, its histories and its run folder buffers. Not measured. A seat-tape replay (`nat20 new --replay`) starts no engine and no agents, so it cannot measure this. CON-e adds a test with no model that runs N **live** tables in one process on the recorded model answers of the CON-46 baseline (`ReplayTransport`, `responses/record.rs`) and records resident memory per table at the end of scene 1; that number sets the per-host cap. The same test checks isolation: each table's roll log matches a single-table run of the same seed and recording.
 - Until measured: cap **8 open tables per host** (`--max-tables 8`), the VM 2 vCPU and 4 GB. Each table spends almost all its time waiting on a phone's model call, so CPU is not the expected limit; memory is.
 - The model limit is each player's own ChatGPT plan (0105), so tables never compete for model quota.
 
 ### 2.7 Runs off the host
 
-- When a table ends (any way), the server runs the upload of that one folder in the background: the same code as `nat20-dev runs upload` (secret scan first), to the private `nat20-runs` with a deploy key that can write only that repository.
-- A failed upload keeps the folder on the host's volume and retries on the next table end and at start. A full disk refuses new tables with `no_table`, never ends an open one.
+- When a table ends (any way), its folder joins an **upload queue**: one task in the server that uploads one folder at a time with the same code as `nat20-dev runs upload` (secret scan first), to the private `nat20-runs` with a deploy key that can write only that repository. One task means two tables ending together never touch the runs clone at once; the queue also takes the clone's lock file, so a manual `nat20-dev runs upload` over SSH waits instead of colliding.
+- The queue is the folders under `runs/` with no `uploaded` marker, so it survives a restart. A failed upload is retried on a timer (15 minutes, doubling to 4 hours), independent of table activity. A secret-scan refusal is never retried: it is listed by `nat20 ls` and in the log for Stas.
+- A full disk refuses new tables with `host_busy`, never ends an open one.
 - Langfuse: keys on the host as environment, like the Mac. If Stas prefers no third party for strangers' games, tracing is off with one flag; the run folder already holds what the audit needs.
 
 ### 2.8 Content on the host
@@ -78,7 +88,8 @@ The deploy image holds the binary and the content of the **same commit**: `scena
 
 - A container image built in a GitHub Actions workflow on a push to main after `ci-ok`, pushed to GHCR (the image is public like the repo; no secret is in it).
 - The host pulls and restarts by a workflow step over SSH with one secret, the deploy key. Rollback = redeploy the previous image tag.
-- **Drain**: the new process waits while the old one has open tables. The old one, told to drain (`nat20 drain` over `/admin`), refuses new tables with `no_table` and exits when its last table ends or the idle limit ends it. A deploy with no open table restarts at once. Two processes never share a port: Caddy switches upstream when the new one is up (two upstream ports, health check on `/open` answering 405 to GET).
+- **Drain, one process at a time**: the deploy step tells the running server to drain (`nat20 drain` over `/admin`). It refuses new tables with `host_busy` and exits when its last table ends or the idle limit ends it; the step waits for that exit, then starts the new image on the same ports. A deploy with no open table restarts at once. Two servers never run together, so `server.json`, `invites.json` and the runs clone always have one owner, and Caddy is never reloaded under an open WebSocket.
+- The cost is that nobody can open a new table while a drain waits: at most one Mill (two hours) plus the idle limit. Deploys therefore run at a quiet hour: the workflow builds on every merge but deploys on a nightly schedule or by hand, not on every push.
 
 ### 2.10 What a stranger's run folder holds
 
@@ -107,3 +118,4 @@ Scope §8's seven stand. This page adds two:
 
 1. The idle limit: 30 minutes, or another number?
 2. Caddy in front (recommended) rather than TLS inside the server?
+3. Deploys nightly or by hand, with new tables refused while a drain waits (recommended), rather than on every merge?

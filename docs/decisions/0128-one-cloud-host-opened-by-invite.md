@@ -6,13 +6,13 @@
 
 ## Context
 
-The Rust table already holds many tables by id in one process (rust-table design §5.3), but it runs on Stas's Mac, on his home network, and only `nat20 new` on that Mac opens a table. A stranger with an iPhone cannot play. The table holds no ChatGPT token (0105): the phone carries every model call, so a hosted table needs no hosted sign-in.
+The Rust table already holds many tables by id in one process (rust-table design §5.3), but it runs on Stas's Mac, on his home network, and only `nat20 new` on that Mac opens a table. A stranger with an iPhone cannot play. A table seated by a phone holds no ChatGPT token (0105): the phone carries every model call, so a hosted table needs no hosted sign-in. The server can still read one for all-AI tables (`NAT20_CHATGPT_TOKEN_FILE`, `DirectTransport`); the cloud profile must refuse it.
 
 ## Options
 
 ### A. One always-on host, tables opened by invite, no accounts
 - Pro: the smallest change: a public open-table route, a TLS link, an idle limit, a deploy. No player data beyond the run folder.
-- Con: a restart under an open table ends it (no save), so deploys must drain; one host is one failure point.
+- Con: a restart under an open table ends it (no save), so deploys drain and no one opens a table while they wait; one host is one failure point.
 
 ### B. One host per table (a machine started per game)
 - Pro: tables never share a process; a crash ends one game.
@@ -28,14 +28,15 @@ The Rust table already holds many tables by id in one process (rust-table design
 
 ## Decision
 
-A. It is the only option that lets a stranger play when Stas's Mac is off without adding a system v1.0 does not need. TLS is terminated by Caddy in front of the unchanged server, `/admin` stays loopback and is reached over SSH.
+A. It is the only option that lets a stranger play when Stas's Mac is off without adding a system v1.0 does not need. TLS is terminated by Caddy in front of the server; `/admin` moves to its own loopback listener that Caddy never forwards, and is reached over SSH.
 
 ## Consequences
 
 - The seat contract gains `OpenTable` and `POST /open` (Rule 1); the link gains `tls=1`; nat20-app builds `wss://` for it.
 - The table is reachable from the internet for the first time: the open route answers one refusal for every bad invite and is rate-limited.
 - Strangers' run folders go to the private runs repo, as ours do.
-- Deploys from main wait for open tables to end.
+- Deploys run nightly or by hand and wait for open tables to end; one server process at a time.
+- The cloud profile refuses `NAT20_CHATGPT_TOKEN_FILE`.
 - Rows CON-a to CON-h in `tasks/cloud-deploy/` follow only after Stas accepts this record and the design.
 
 ## Revisit when
