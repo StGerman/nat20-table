@@ -31,7 +31,6 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::agents::{DmAgent, PlayerAgent, PlayerWake, Seat, WakeError};
-use crate::fallen::LiftChance;
 use crate::floor::Hand;
 use crate::reactions::TriggerKind;
 use crate::seat_lines::event_line;
@@ -160,8 +159,9 @@ impl LoopOptions {
     }
 }
 
-// DEPRECATED(CON-56): keep only the p95 numbers: `RunReport`'s other records (scene times,
-// reactions, talk rounds, turns, fights) go (N14 narrowed by Stas, 2026-12-11).
+// DEPRECATED(CON-56): keep only the p95 numbers: `RunReport`'s other records (reactions, talk
+// rounds, fights) go (N14 narrowed by Stas, 2026-12-11). Scene times stay for `run.json`'s
+// scene record and the 120-minute exit row, and each AI combat turn's time for the AI turn p95.
 /// One scene as the run played it (TS `SceneTime`).
 #[derive(Debug, Clone, Serialize)]
 pub struct SceneTime {
@@ -273,8 +273,6 @@ pub struct RunReport {
     pub talk_rounds: Vec<TalkRound>,
     /// Each fight trigger the AI players were woken to react to.
     pub reactions: Vec<FightReaction>,
-    /// Each AI combat turn that began with a fallen ally to lift.
-    pub lift_chances: Vec<LiftChance>,
     /// Combat rounds and lines.
     pub fight: FightCount,
     /// Which stop ended the run early.
@@ -374,7 +372,6 @@ struct LoopState {
     list_data: ListData,
     dm_backlog: Vec<Event>,
     player_turns: Vec<PlayerTurn>,
-    lift_chances: Vec<LiftChance>,
     talk_rounds: Vec<TalkRound>,
     carried: Vec<(Handle, Vec<Handle>)>,
     busy: HashSet<Handle>,
@@ -928,7 +925,6 @@ impl TableLoop {
                     .iter()
                     .map(|r| r.lock().unwrap_or_else(PoisonError::into_inner).clone())
                     .collect(),
-                lift_chances: st.lift_chances.clone(),
                 fight: FightCount {
                     rounds: st.fight_rounds.len(),
                     lines: fight_lines,

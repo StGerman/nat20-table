@@ -333,38 +333,6 @@ const DM_ONLY_KINDS: [&str; 9] = [
     "any_party_bloodied",
 ];
 
-static LETTERS_THEN_CYRILLIC: LazyLock<Regex> = LazyLock::new(|| re(r"^\p{L}*\p{Script=Cyrillic}"));
-static LETTERS_THEN_LATIN: LazyLock<Regex> = LazyLock::new(|| re(r"^\p{L}*\p{Script=Latin}"));
-static CYRILLIC: LazyLock<Regex> = LazyLock::new(|| re(r"\p{Script=Cyrillic}"));
-static ANY_LETTER: LazyLock<Regex> = LazyLock::new(|| re(r"\p{L}"));
-static LATIN: LazyLock<Regex> = LazyLock::new(|| re(r"^\p{Script=Latin}$"));
-static LETTER_DIGIT_MARK: LazyLock<Regex> = LazyLock::new(|| re(r"^[\p{L}0-9_:]$"));
-
-// DEPRECATED(CON-56): drop: a guard for a second language (F08 dropped by Stas, 2026-12-11).
-/// A word that mixes Cyrillic and Latin letters, such as «Бранnок» (AGT-38): a model's slip
-/// between scripts. JS `(?<!\p{L})(?=\p{L}*Cyrillic)(?=\p{L}*Latin)\p{L}+(?!\p{L})`: the first
-/// run of letters whose letters, or the character after them, reach both scripts.
-fn mixed_script_in(text: &str) -> Option<String> {
-    let letter = |c: char| crate::text::is_in(&LETTER, c);
-    let mut prev: Option<char> = None;
-    for (i, c) in text.char_indices() {
-        let starts = letter(c) && !prev.is_some_and(letter);
-        prev = Some(c);
-        if !starts {
-            continue;
-        }
-        let rest = &text[i..];
-        if LETTERS_THEN_CYRILLIC.is_match(rest) && LETTERS_THEN_LATIN.is_match(rest) {
-            let end = rest.find(|c: char| !letter(c)).unwrap_or(rest.len());
-            return Some(format!(
-                "it mixes Russian and Latin letters in one word ({}): write it in one alphabet",
-                &rest[..end]
-            ));
-        }
-    }
-    None
-}
-
 /// A run of letters, digits, `_` and `:`: an id, a handle or a word, as the leak scan reads them.
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| re("[A-Za-z0-9_:]+"));
 
@@ -408,6 +376,33 @@ fn without_shown(text: &str, shown: &HashSet<String>) -> String {
     without(text, |t| shown.contains(bare_token(t)))
 }
 
+static LETTERS_THEN_CYRILLIC: LazyLock<Regex> = LazyLock::new(|| re(r"^\p{L}*\p{Script=Cyrillic}"));
+static LETTERS_THEN_LATIN: LazyLock<Regex> = LazyLock::new(|| re(r"^\p{L}*\p{Script=Latin}"));
+
+/// A word that mixes Cyrillic and Latin letters, such as «Brannоk» with a Cyrillic «о» (AGT-38):
+/// a model's slip between scripts, which would also hide an id from the DM-only scan. JS `(?<!\p{L})(?=\p{L}*Cyrillic)(?=\p{L}*Latin)\p{L}+(?!\p{L})`: the first
+/// run of letters whose letters, or the character after them, reach both scripts.
+fn mixed_script_in(text: &str) -> Option<String> {
+    let letter = |c: char| crate::text::is_in(&LETTER, c);
+    let mut prev: Option<char> = None;
+    for (i, c) in text.char_indices() {
+        let starts = letter(c) && !prev.is_some_and(letter);
+        prev = Some(c);
+        if !starts {
+            continue;
+        }
+        let rest = &text[i..];
+        if LETTERS_THEN_CYRILLIC.is_match(rest) && LETTERS_THEN_LATIN.is_match(rest) {
+            let end = rest.find(|c: char| !letter(c)).unwrap_or(rest.len());
+            return Some(format!(
+                "it mixes Russian and Latin letters in one word ({}): write it in one alphabet",
+                &rest[..end]
+            ));
+        }
+    }
+    None
+}
+
 /// A pack's ids, split by who may hear them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PackIds {
@@ -418,12 +413,10 @@ pub struct PackIds {
 }
 
 /// The DM's text guard: refuses a number given for a game statistic, a roll's modifiers,
-/// mixed-script words, DM-only ids and unknown roll ids, and in a Russian run a word in Latin
-/// letters (AGT-73; TS `narrationGuard`).
+/// mixed-script words, DM-only ids and unknown roll ids (AGT-73).
 pub fn narration_guard(
     ids: PackIds,
     known_roll: impl Fn(&str) -> bool + Send + Sync + 'static,
-    russian: bool,
 ) -> TextGuard {
     Box::new(move |text| {
         for cited in CITATION.captures_iter(text) {
@@ -438,58 +431,7 @@ pub fn narration_guard(
             .or_else(|| roll_modifiers_in(text))
             .or_else(|| mixed_script_in(&bare))
             .or_else(|| secret.map(|s| format!("it names {s}, which only the DM knows")))
-            .or_else(|| russian.then(|| latin_word_in(&bare, &ids.shown)).flatten())
     })
-}
-
-// DEPRECATED(CON-56): drop with `latin_word_in`: guards for a second language (F08 dropped by Stas,
-// 2026-12-11).
-/// In a Russian run, a line with letters and not one Cyrillic letter (AGT-38): an AI player
-/// slipped into English. Shown ids (goblin_1) don't count.
-fn english_in(text: &str, shown: &HashSet<String>) -> Option<String> {
-    let words = without_shown(text, shown);
-    (ANY_LETTER.is_match(&words) && !CYRILLIC.is_match(&words))
-        .then(|| "it is in English: say it in Russian".to_owned())
-}
-
-/// An id (with an `_`, a digit or a `:`) every player is shown, such as goblin_1: a name, in any
-/// alphabet.
-fn shown_id(token: &str, shown: &HashSet<String>) -> bool {
-    token.contains(|c: char| c == '_' || c == ':' || c.is_ascii_digit()) && shown.contains(token)
-}
-
-/// The answer words a player writes in Latin letters by its prompt (party talk §4.3).
-const HAND_WORDS: [&str; 4] = ["SPEAK", "BOTH", "ACT", "PASS"];
-
-/// In a Russian run, a word in Latin letters beside Russian ones (AGT-73, decision 0060 F7). Ids
-/// every player is shown are names and pass. JS
-/// `(?<![\p{L}\d_:])\p{Script=Latin}{2,}(?![\p{L}\d_:])`: the first start not after a letter,
-/// digit, `_` or `:`, whose run of Latin-script characters, cut back as far as two, is not
-/// followed by one.
-fn latin_word_in(text: &str, shown: &HashSet<String>) -> Option<String> {
-    let words = without(text, |t| {
-        shown_id(bare_token(t), shown) || HAND_WORDS.contains(&t)
-    });
-    let edge = |c: char| crate::text::is_in(&LETTER_DIGIT_MARK, c);
-    let latin = |c: char| crate::text::is_in(&LATIN, c);
-    let chars: Vec<(usize, char)> = words.char_indices().collect();
-    for (k, &(start, c)) in chars.iter().enumerate() {
-        if !latin(c) || (k > 0 && edge(chars[k - 1].1)) {
-            continue;
-        }
-        let run = chars[k..].iter().take_while(|(_, c)| latin(*c)).count();
-        for len in (2..=run).rev() {
-            let after = chars.get(k + len).map(|&(_, c)| c);
-            if !after.is_some_and(edge) {
-                let end = chars.get(k + len).map_or(words.len(), |&(i, _)| i);
-                return Some(format!(
-                    "it has a word in Latin letters ({}): write it in Russian",
-                    &words[start..end]
-                ));
-            }
-        }
-    }
-    None
 }
 
 /// A handle as the engine and the pack write one: lowercase letters, digits and `_`, starting
@@ -501,13 +443,8 @@ fn is_handle(text: &str) -> bool {
 }
 
 /// An AI player's text guard: refuses a number given for a game statistic, a roll's modifiers
-/// and mixed-script words, and in a Russian run a line with no Russian in it or a word in Latin
-/// letters (TS `speechGuard`).
-pub fn speech_guard(
-    shown: HashSet<String>,
-    russian: bool,
-    dm_only: Option<HashSet<String>>,
-) -> TextGuard {
+/// and mixed-script words, and a lone handle only the DM knows.
+pub fn speech_guard(shown: HashSet<String>, dm_only: Option<HashSet<String>>) -> TextGuard {
     Box::new(move |text| {
         // A lone handle is whom a line is said to (AGT-84), not words: it passes unless it is an
         // id only the DM knows.
@@ -520,13 +457,6 @@ pub fn speech_guard(
         hidden_number_in(&without_shown(&CITATION.replace_all(text, ""), &shown))
             .or_else(|| roll_modifiers_in(text))
             .or_else(|| mixed_script_in(text))
-            .or_else(|| {
-                if russian {
-                    english_in(text, &shown).or_else(|| latin_word_in(text, &shown))
-                } else {
-                    None
-                }
-            })
     })
 }
 
