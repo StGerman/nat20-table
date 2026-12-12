@@ -430,7 +430,8 @@ async fn check(
             "The run was not uploaded: no runs repo is set (--upload StGerman/nat20-runs, or export {RUNS_REPO_ENV}=StGerman/nat20-runs)."
         )),
         UploadTo::Repo(repo) => {
-            // A failed upload never fails the run: `nat20-dev runs upload` sends it later.
+            // A failed upload never fails the run: `cargo run --release --locked -p nat20-devkit --
+            // runs upload` sends it later.
             let line = match default_clone().and_then(|clone| upload(run, repo, &clone)) {
                 Ok(Uploaded::Done {
                     changed,
