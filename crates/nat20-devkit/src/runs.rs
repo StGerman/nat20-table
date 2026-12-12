@@ -375,17 +375,6 @@ fn push_if_ahead(clone: &Path) -> Result<bool, String> {
     }
 }
 
-/// Whether the Rust table wrote this run: its `run.json` reads and says `"table": "rust"` under
-/// `build`. Any other run with a `run.json` (the TS table's, or one cut off while it was written)
-/// stays out of this uploader: the TS table's goes up with `runs.ts upload`, which recomputes its
-/// verdict in the clone, where a copy from here would put a stale one over a confirmed one.
-pub fn rust_run(run: &Path) -> bool {
-    fs::read_to_string(run.join("run.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .is_some_and(|v| v["build"]["table"] == "rust")
-}
-
 /// The clone to upload through: `$NAT20_RUNS_CLONE`, else `~/.nat20/runs-repo`.
 pub fn default_clone() -> Result<PathBuf, String> {
     if let Some(clone) = std::env::var(RUNS_CLONE_ENV).ok().filter(|c| !c.is_empty()) {
@@ -429,6 +418,19 @@ pub fn upload(run: &Path, repo: &str, clone: &Path) -> Result<Uploaded, String> 
     if !run.join("run.json").exists() {
         return Ok(Uploaded::Skipped(format!(
             "{run_id} has no run.json, so the run stopped before it started; nothing is uploaded"
+        )));
+    }
+    // Only the Rust table's runs go up here. The TS table's goes up with `runs.ts upload`, which
+    // recomputes its verdict in the clone, where a copy from here would put a stale one over a
+    // confirmed one; a run.json cut off while it was written says neither, and fails.
+    let record: Value = fs::read_to_string(run.join("run.json"))
+        .map_err(|e| e.to_string())
+        .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+        .map_err(|e| format!("{run_id}: its run.json doesn't read ({e}); nothing is uploaded"))?;
+    if record["build"]["table"] != "rust" {
+        return Ok(Uploaded::Skipped(format!(
+            "{run_id} is the TS table's run: `node --experimental-strip-types --no-warnings game/src/play/runs.ts upload '{}'`, from the checkout, sends it and recomputes its verdict",
+            run.display()
         )));
     }
     let files = read_all(&run)?;
@@ -529,8 +531,20 @@ mod tests {
             upload(&run, &repo, &clone),
             Ok(Uploaded::Skipped(_))
         ));
+        // The TS table's run is left to runs.ts; a run.json cut off while written fails.
+        fs::write(
+            run.join("run.json"),
+            r#"{"build": {"table_commit": "abc"}}"#,
+        )
+        .expect("ts");
+        assert!(matches!(
+            upload(&run, &repo, &clone),
+            Ok(Uploaded::Skipped(why)) if why.contains("TS table's run")
+        ));
+        fs::write(run.join("run.json"), r#"{"build": {"tab"#).expect("cut off");
+        assert!(upload(&run, &repo, &clone).is_err());
 
-        let record = r#"{"seed": 7, "build": {"table_commit": "abcdef0123", "dirty": false}}"#;
+        let record = r#"{"seed": 7, "build": {"table_commit": "abcdef0123", "dirty": false, "table": "rust"}}"#;
         fs::write(run.join("run.json"), record).expect("run.json");
         let first = upload(&run, &repo, &clone).expect("first upload");
         assert!(matches!(
@@ -670,33 +684,6 @@ mod tests {
         let wrong = upload(&run, &other.display().to_string(), &clone).expect_err("wrong clone");
         assert!(wrong.contains("belongs to"));
         let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn only_a_run_json_from_the_rust_table_makes_a_rust_run() {
-        let root =
-            std::env::temp_dir().join(format!("nat20-devkit-rust-run-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
-        let run = |name: &str, json: Option<&str>| {
-            let run = root.join(name);
-            fs::create_dir(&run).unwrap();
-            if let Some(json) = json {
-                fs::write(run.join("run.json"), json).unwrap();
-            }
-            run
-        };
-        assert!(rust_run(&run(
-            "rust",
-            Some(r#"{"build":{"table":"rust"}}"#)
-        )));
-        assert!(!rust_run(&run(
-            "ts",
-            Some(r#"{"build":{"table_commit":"abc"}}"#)
-        )));
-        assert!(!rust_run(&run("none", None)));
-        assert!(!rust_run(&run("broken", Some("{"))));
-        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

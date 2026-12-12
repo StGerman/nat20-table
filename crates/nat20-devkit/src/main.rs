@@ -24,7 +24,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use nat20_devkit::check::{read_answers, write_batches};
 use nat20_devkit::play::{PlayOptions, STAY_OPEN, UploadTo};
-use nat20_devkit::runs::{RUNS_REPO_ENV, Uploaded, default_clone, rust_run};
+use nat20_devkit::runs::{RUNS_REPO_ENV, Uploaded, default_clone};
 use nat20_devkit::{Outcome, audit, digest, pack_of};
 use nat20_seat_contract::{PartyStart, TableParty, TableSeat};
 
@@ -215,9 +215,8 @@ fn main() -> ExitCode {
 }
 
 /// `nat20-dev runs upload`: every run named, else every folder in `runs/`; a folder that can't go
-/// up fails the command (exit 1), one with no `run.json` is skipped, and so is one whose `run.json`
-/// is not the Rust table's (`runs.ts upload` sends the TS table's, recomputing its verdict), which
-/// fails the command when it was named.
+/// up fails the command (exit 1). One with no `run.json`, or the TS table's (`runs.ts upload` sends
+/// it), is skipped, which fails the command only when it was named.
 fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
     let Some(to) = to.or_else(|| std::env::var(RUNS_REPO_ENV).ok().filter(|r| !r.is_empty()))
     else {
@@ -260,15 +259,6 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
         let name = run.file_name().map_or(run.display().to_string(), |n| {
             n.to_string_lossy().into_owned()
         });
-        if run.join("run.json").exists() && !rust_run(run) {
-            println!(
-                "{name}: skipped: not the Rust table's run (the TS table's, or a run.json that doesn't read); `node --experimental-strip-types --no-warnings {} upload {}` sends a TS one",
-                repo.join("game/src/play/runs.ts").display(),
-                run.display()
-            );
-            failed += usize::from(named);
-            continue;
-        }
         match nat20_devkit::runs::upload(run, &to, &clone) {
             Ok(Uploaded::Done {
                 changed,
@@ -284,7 +274,10 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
                 let pushed = if pushed { ", pushed" } else { "" };
                 println!("{name}: {what}{pushed}. {at}");
             }
-            Ok(Uploaded::Skipped(why)) => println!("{name}: skipped: {why}"),
+            Ok(Uploaded::Skipped(why)) => {
+                println!("{name}: skipped: {why}");
+                failed += usize::from(named);
+            }
             Err(why) => {
                 failed += 1;
                 println!("{name}: {why}");
