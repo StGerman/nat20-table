@@ -1,9 +1,9 @@
 // DEPRECATED(CON-56): do not port. MAP-46's proof is done; text scenes play through the table.
 // The Mill yard as a text scene, played live (MAP-46, design `docs/design/text-scenes-design.md`
 // §6 rows 2 and 3):
-//   npm run play:text-yard -- [play:scene flags]   builds the copy of the Mill whose yard is text
+//   node --experimental-strip-types --no-warnings game/src/play/text-yard.ts [play:scene flags]   builds the copy of the Mill whose yard is text
 //                                                  under runs/text-yard-pack/ and plays its yard
-//   npm run play:text-yard -- read <run folder>…   says what each run shows of rows 2 and 3
+//   node --experimental-strip-types --no-warnings game/src/play/text-yard.ts read <run folder>…   says what each run shows of rows 2 and 3
 // An opening alone is `--max-steps 1`: the run stops after the Narrator's first wake (it ends as
 // `stalled`, and its folder holds what the proof reads). Run on Stas's Mac, one run at a time.
 import path from "node:path";
