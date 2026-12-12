@@ -48,7 +48,9 @@ nat20-world = { path = "crates/nat20-world" }
 # 3220a7f = the head of core's `core/m9-api-48-restore-hit-points` stack, now in `demo`.
 # 1b3c9fb = demo aa636b0 plus core #81 (every Move ends on the last free spot along its path,
 # ENG-21), core #81's head until it merges.
-nat20_core = { git = "https://github.com/StGerman/nat20", rev = "6590f11a760f6e4c0cccf78131e17aae66e1bad1" }
+# 4dcbab9 = fork `master` after core #103 (Restrained, ENG-53), with core #97 to #102 (the
+# upstream sync and its follow-ups) below it.
+nat20_core = { git = "https://github.com/StGerman/nat20", rev = "4dcbab9adbda580e178330f2741d0748b299cb43" }
 schemars = "1.2.1"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
