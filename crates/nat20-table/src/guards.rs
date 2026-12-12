@@ -25,8 +25,13 @@ use crate::pack::read_json;
 /// A text guard: why a line is refused, or `None` when it passes.
 pub type TextGuard = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
+/// A guard pattern: `\d` is `[0-9]`, and `\s` also takes U+FEFF, which `regex`'s Unicode white
+/// space leaves out, so an invisible byte-order mark can't split a modifier from its roll.
 fn re(pattern: &str) -> Regex {
-    Regex::new(&pattern.replace(r"\d", "[0-9]")).unwrap_or_else(|e| panic!("{pattern}: {e}"))
+    let pattern = pattern
+        .replace(r"\d", "[0-9]")
+        .replace(r"\s", r"[\s\x{FEFF}]");
+    Regex::new(&pattern).unwrap_or_else(|e| panic!("{pattern}: {e}"))
 }
 
 /// A roll citation, `[r12]`: it must name a roll the log has.
@@ -719,4 +724,15 @@ pub fn pack_ids(pack: &Path) -> Result<PackIds, String> {
         })
         .collect();
     Ok(PackIds { dm_only, shown })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_byte_order_mark_does_not_hide_a_roll_modifier() {
+        assert!(roll_modifiers_in("[r1] +5.").is_some());
+        assert!(roll_modifiers_in("[r1]\u{FEFF}+5.").is_some());
+    }
 }
