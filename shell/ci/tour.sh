@@ -22,7 +22,7 @@ xcrun simctl ui "$DEVICE" appearance light
 
 LINKFILE="$(mktemp)"
 rm -f "$LINKFILE"
-node --experimental-strip-types --no-warnings "$HERE/replay-host.ts" "$HERE/../../game/test/fixtures/yard.seat-wire.jsonl" "$LINKFILE" ru "did=$OUT/tour-host.jsonl" > "$OUT/tour-host.log" 2>&1 &
+node --experimental-strip-types --no-warnings "$HERE/replay-host.ts" "$HERE/../../crates/nat20-duel/tests/fixtures/yard.seat-wire.jsonl" "$LINKFILE" ru "did=$OUT/tour-host.jsonl" > "$OUT/tour-host.log" 2>&1 &
 HOST=$!
 for _ in $(seq 1 30); do [ -s "$LINKFILE" ] && break; sleep 1; done
 LINK="$(cat "$LINKFILE")"

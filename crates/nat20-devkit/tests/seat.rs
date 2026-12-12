@@ -44,7 +44,7 @@ async fn the_terminal_seat_prints_the_table_raw() {
     .unwrap();
     let port = running.addr.port();
     let tape = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../game/test/goldens/place-pictures-ru.tape.jsonl");
+        .join("../../contract/seat/goldens/place-pictures-ru.tape.jsonl");
     let _opened: Value = nat20_table::http::builder()
         .no_proxy()
         .build()

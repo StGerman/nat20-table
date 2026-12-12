@@ -1,4 +1,4 @@
-// `npm run prompts:pull` and `npm run prompts:push` (AGT-152): the prompt files in `game/prompts/`
+// `npm run prompts:pull` and `npm run prompts:push` (AGT-152): the prompt files in `prompts/`
 // and their Langfuse text prompts of the same name. Push saves each file that differs from what the
 // label holds as a new version with that label (default `staging`; `--label staging,production`
 // gives a new version both), for a bench to try with

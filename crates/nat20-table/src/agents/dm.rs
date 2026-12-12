@@ -1149,7 +1149,7 @@ mod tests {
     }
 
     fn prompts() -> Prompts {
-        Prompts::from_files(&repo().join("game/prompts")).expect("the prompt files")
+        Prompts::from_files(&repo().join("prompts")).expect("the prompt files")
     }
 
     /// Every pack, with and without a human: the prompts fill every variable,

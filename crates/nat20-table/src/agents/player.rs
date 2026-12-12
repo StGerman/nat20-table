@@ -58,7 +58,7 @@ impl Human {
 pub fn rules_primer(prompts: &Prompts, class: &str) -> Result<String, String> {
     if !CLASS_PARTS.contains(&class) {
         return Err(format!(
-            "no rules primer block for class {}: add a \"# {class}\" part to game/prompts/player.md and to CLASS_PARTS",
+            "no rules primer block for class {}: add a \"# {class}\" part to prompts/player.md and to CLASS_PARTS",
             js::stringify(&class)
         ));
     }

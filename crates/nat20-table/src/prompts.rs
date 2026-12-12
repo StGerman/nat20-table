@@ -1,6 +1,6 @@
 //! The tunable prompt text (TS `game/src/agents/prompts.ts`; AGT-152, sign-in design §5.6): the
 //! Narrator's craft and voice, the AI players' rules primer and table manners, and a `model` part
-//! for the lines the model at the table needs. One file per role in `game/prompts/` (`dm.md`,
+//! for the lines the model at the table needs. One file per role in `prompts/` (`dm.md`,
 //! `player.md`), each one Langfuse text prompt of the same name. A file is split into parts by
 //! `# <part>` headings; the code picks the parts and fills `{{variables}}`. A run reads the files;
 //! a bench run with `PROMPTS=langfuse:<label>` reads that label's versions instead, and
@@ -75,9 +75,9 @@ pub struct Prompt {
     pub label: Option<String>,
 }
 
-/// Where the prompt files live: `game/prompts/` in the repository.
+/// Where the prompt files live: `prompts/` in the repository.
 pub fn prompts_dir() -> PathBuf {
-    crate::pack::repo().join("game/prompts")
+    crate::pack::repo().join("prompts")
 }
 
 /// The first 16 hex digits of the text's sha256.
@@ -218,7 +218,7 @@ pub fn check_prompt(prompt: &Prompt) -> Result<(), String> {
 /// Where a run reads its prompts: the files, or a Langfuse label (bench runs only).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PromptSource {
-    /// `game/prompts/`.
+    /// `prompts/`.
     Files,
     /// That label's versions in Langfuse.
     Langfuse(String),

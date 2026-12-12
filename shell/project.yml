@@ -35,11 +35,11 @@ targets:
         type: folder
         buildPhase: resources
       # Recorded runs, for a table with no host.
-      - path: ../game/test/fixtures/yard.seat-wire.jsonl
+      - path: ../crates/nat20-duel/tests/fixtures/yard.seat-wire.jsonl
         buildPhase: resources
-      - path: ../game/test/fixtures/the-way-back-ru.seat-wire.jsonl
+      - path: ../crates/nat20-duel/tests/fixtures/the-way-back-ru.seat-wire.jsonl
         buildPhase: resources
-      - path: ../game/test/fixtures/green.seat-wire.jsonl
+      - path: ../crates/nat20-duel/tests/fixtures/green.seat-wire.jsonl
         buildPhase: resources
     info:
       path: iOS/Info.plist
@@ -85,11 +85,11 @@ targets:
       - path: ../game/dist/page
         type: folder
         buildPhase: resources
-      - path: ../game/test/fixtures/yard.seat-wire.jsonl
+      - path: ../crates/nat20-duel/tests/fixtures/yard.seat-wire.jsonl
         buildPhase: resources
-      - path: ../game/test/fixtures/the-way-back-ru.seat-wire.jsonl
+      - path: ../crates/nat20-duel/tests/fixtures/the-way-back-ru.seat-wire.jsonl
         buildPhase: resources
-      - path: ../game/test/fixtures/green.seat-wire.jsonl
+      - path: ../crates/nat20-duel/tests/fixtures/green.seat-wire.jsonl
         buildPhase: resources
     info:
       path: Mac/Info.plist

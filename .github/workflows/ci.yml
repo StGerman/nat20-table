@@ -54,7 +54,9 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           # --no-renames: a moved file counts at both paths, so moving code into docs/ still builds.
-          code=$(git diff --name-only --no-renames "origin/$BASE...HEAD" | grep -vE '^docs/|\.md$' || true)
+          # The table reads the Markdown under prompts/, scenarios/ and worlds/, so it counts as code.
+          files=$(git diff --name-only --no-renames "origin/$BASE...HEAD")
+          code=$({ grep -E '^(prompts|scenarios|worlds)/' <<<"$files"; grep -vE '^docs/|\.md$' <<<"$files"; } || true)
           if [ -n "$code" ]; then echo "code=true"; else echo "code=false"; fi >> "$GITHUB_OUTPUT"
           echo "Files outside Markdown and docs/:"; echo "${code:-(none)}"
 

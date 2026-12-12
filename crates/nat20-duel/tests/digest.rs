@@ -15,7 +15,9 @@ fn repo() -> PathBuf {
 }
 
 fn fixture(file: &str) -> String {
-    let path = repo().join(format!("game/test/fixtures/m7_narration.{file}"));
+    let path = repo().join(format!(
+        "crates/nat20-duel/tests/fixtures/m7_narration.{file}"
+    ));
     fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 

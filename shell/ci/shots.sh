@@ -63,7 +63,7 @@ shot 11-road-card-dark -replay the-way-back-ru.seat-wire.jsonl -to 17
 xcrun simctl ui "$DEVICE" appearance light
 LINKFILE="$(mktemp)"
 rm -f "$LINKFILE"
-node --experimental-strip-types --no-warnings "$HERE/replay-host.ts" "$HERE/../../game/test/fixtures/yard.seat-wire.jsonl" "$LINKFILE" ru > "$OUT/replay-host.log" 2>&1 &
+node --experimental-strip-types --no-warnings "$HERE/replay-host.ts" "$HERE/../../crates/nat20-duel/tests/fixtures/yard.seat-wire.jsonl" "$LINKFILE" ru > "$OUT/replay-host.log" 2>&1 &
 HOST=$!
 for _ in $(seq 1 30); do [ -s "$LINKFILE" ] && break; sleep 1; done
 if [ -s "$LINKFILE" ]; then

@@ -1,4 +1,4 @@
-// The table's words as the app reads them (game/test/goldens/words.json, CON-42): each word function,
+// The table's words as the app reads them (contract/seat/goldens/words.json, CON-42): each word function,
 // filled from its entry the way the app fills it, gives what the function gives, for a run of numbers
 // that takes every plural form, each value of a closed set and a missing value. No engine, no model.
 import assert from "node:assert/strict";

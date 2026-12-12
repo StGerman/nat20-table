@@ -49,7 +49,7 @@ The open-source SIWC flow returns the browser to `http://127.0.0.1:<port>/auth/c
 | Phone token and port, Bonjour name | the server, when «Play on a phone» is turned on | the phone, after the code is confirmed on the Mac | the data folder; the phone keeps its token | the Mac's name and the four-digit code, once per phone |
 | Saved party | the loop, after every night and on every exit (API-45) | the lobby, `start` | the data folder | the lobby's saved-party line |
 | Run folder | the loop | audit, judge on Stas's Mac, `runs:upload` | the data folder | nothing |
-| Prompts | `npm run prompts:pull` | the loop | `game/prompts/`, in the app's resources | nothing |
+| Prompts | `npm run prompts:pull` | the loop | `prompts/`, in the app's resources | nothing |
 
 ## 5. The parts (option B)
 
@@ -110,7 +110,7 @@ Replaces `AgentSession` behind `TurnSession` (`game/src/agents/sdk-session.ts`) 
 
 ### 5.6 Prompts (AGT-152)
 
-As the row says: tunable text in files under `game/prompts/`, picked by code; `PROMPTS=langfuse:<label>` only in bench runs on Stas's Mac; `npm run prompts:pull` back to the repo. The app reads files only. The accepted design named `game/prompts/<provider>/`; with one provider that folder level adds nothing, so this design drops it.
+As the row says: tunable text in files under `prompts/` (`game/prompts/` until CON-56), picked by code; `PROMPTS=langfuse:<label>` only in bench runs on Stas's Mac; `npm run prompts:pull` back to the repo. The app reads files only. The accepted design named `game/prompts/<provider>/`; with one provider that folder level adds nothing, so this design drops it.
 
 ## 6. The biggest risk, tested first
 

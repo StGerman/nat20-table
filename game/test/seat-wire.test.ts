@@ -275,7 +275,7 @@ test("the host stops the table (Ctrl+C, the time limit): the open ask ends as qu
 
 /** The page's fixtures (design §9): checked against a fresh run, and rewritten by `RECORD_FIXTURES=1`. */
 function sameAsFixture(name: string, wire: string): void {
-  const file = path.join(REPO, "game/test/fixtures", `${name}.seat-wire.jsonl`);
+  const file = path.join(REPO, "crates/nat20-duel/tests/fixtures", `${name}.seat-wire.jsonl`);
   if (process.env.RECORD_FIXTURES || !existsSync(file)) writeFileSync(file, wire);
   assert.equal(wire, readFileSync(file, "utf8"), `${name}.seat-wire.jsonl changed; RECORD_FIXTURES=1 rewrites it`);
 }

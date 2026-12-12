@@ -10,7 +10,7 @@ import { HostMessageSchema, type HostMessage } from "../src/seat-wire/messages.t
 import { EMPTY, reduce, settle, type PageView } from "../src/page/reduce.ts";
 import { NAMES_RU, NARRATION, narratedFight } from "../test/page-wires.ts";
 
-const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../test/fixtures");
+const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../crates/nat20-duel/tests/fixtures");
 
 interface Wire {
   file: string;
