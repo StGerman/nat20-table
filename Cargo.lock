@@ -2067,6 +2067,7 @@ dependencies = [
  "clap",
  "nat20-api-server",
  "nat20-duel",
+ "serde",
  "serde_json",
 ]
 

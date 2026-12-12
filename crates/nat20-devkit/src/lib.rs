@@ -3,6 +3,8 @@
 //! wrote (`transcript.jsonl`, `session-log.jsonl`, `inputs.jsonl`, `engine-log.jsonl`, `run.json`).
 //! Nothing here plays: the table plays, this reads what it wrote.
 
+pub mod check;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 

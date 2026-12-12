@@ -2,6 +2,9 @@
 //!
 //! - `nat20-dev audit <run> [--pack <dir>]`: the roll audit and the leak scan.
 //! - `nat20-dev digest <run> [--pack <dir>]`: Dina's digest, `narration-digest.jsonl`.
+//! - `nat20-dev check <run> [--pack <dir>] [--batches]`: Dina's narration check. `--batches`
+//!   writes her questions (`narration-batches.md`); without it her answers (`judge-answers.json`)
+//!   are read back into `narration-check.jsonl`.
 //!
 //! The pack is the one the run's `run.json` names, unless `--pack` gives another; a path not on
 //! this machine falls back to `scenarios/<name>` in `$NAT20_REPO` or the build's checkout. Only the
@@ -12,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use nat20_devkit::check::{read_answers, write_batches};
 use nat20_devkit::{Outcome, audit, digest, pack_of};
 
 #[derive(Parser)]
@@ -39,6 +43,17 @@ enum Cmd {
         #[arg(long)]
         pack: Option<PathBuf>,
     },
+    /// Dina's narration check: her questions with --batches, else her answers read back.
+    Check {
+        /// The run folder.
+        run: PathBuf,
+        /// The scenario pack it played; by default the one its run.json names.
+        #[arg(long)]
+        pack: Option<PathBuf>,
+        /// Write narration-batches.md, the questions Dina answers, and stop.
+        #[arg(long)]
+        batches: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -55,6 +70,16 @@ fn main() -> ExitCode {
         }
         Cmd::Digest { run, pack } => {
             pack_of(&run, pack.as_deref(), &repo).and_then(|pack| digest(&pack, &run))
+        }
+        // The pack only builds a missing digest: reading answers back needs none.
+        Cmd::Check { run, pack, batches } => {
+            let pack = pack_of(&run, pack.as_deref(), &repo);
+            let pack = pack.as_deref().map_err(Clone::clone);
+            if batches {
+                write_batches(pack, &run)
+            } else {
+                read_answers(pack, &run)
+            }
         }
     };
     match outcome {
