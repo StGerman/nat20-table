@@ -138,6 +138,8 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0126](0126-lgtm-comment-instead-of-label.md) | Stas lets a held PR through by commenting `/lgtm`, not by adding the `stas-ok` label; `lgtm.yml` re-runs merge-gate; supersedes 0125's label in part | Accepted | 2026-12-12 | Stas (thread, 2026-12-11 22:02Z and 2026-12-12 05:43Z) |
 | [0130](0130-a-certain-reader-at-an-arrival.md) | A drawn scene whose `draw` is marked `certain` loads at an arrival in its zone with no roll and no pick, once, and only with its deed; every other entry keeps the Narrator's draw; replaces the retired 0095 (0127 is held by table #717) | Proposed | 2026-12-12 | Lev proposed; Stas on merge |
 | [0131](0131-a-decision-in-a-pack-scene.md) | A pack scene may carry one decision, open from its load and put in a campaign or a site session, voted with the human first; in a site pack it may only remember, check and pay; replaces the retired 0096 | Proposed | 2026-12-12 | Lev proposed; Stas on merge |
+| [0134](0134-surrender-condition-in-a-scene-header.md) | Where a scene header's `on_end` has a surrender rule, the header may also carry the surrender condition, and the table sends it with `start_fight` in place of the Narrator's; a header without it plays as 0115; refines 0115 | Proposed | 2026-12-12 | Stas (thread, 2026-12-12 17:53Z); on `/lgtm` |
+| [0135](0135-a-lost-fight-closes-the-pack.md) | A lost fight writes its loss deed (`on_loss`) and the pack is closed in that world (`closed_by`, `pack_closed`); the next company is told the cause at Wendford; no reopening for a second company | Proposed | 2026-12-12 | Stas (thread, 2026-12-12 17:53Z, «след и закрыт»); on `/lgtm` |
 
 ## Open questions to watch
 
