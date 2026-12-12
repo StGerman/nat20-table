@@ -12,7 +12,7 @@ The SRD bestiary (`docs/scope/srd-bestiary-scope.md`) brings 108 to 120 SRD 5.2.
 
 ### 1. Where a block's numbers come from
 - A. A seed: a numbers-only excerpt scripted once from the SRD 5.2.1 export, checked once against 5e-bits, which block authors never edit; a test compares every block with it. Pro: a wrong number fails CI, with no human read; 5e-bits is only the one-time check, so its known bug (Rule 7) cannot enter. Con: one seed PR first; disagreements wait for someone to read the official page.
-- B. Each author types numbers from the SRD per block, and the review checks them. Pro: no seed PR. Con: the review is the only guard against typing errors and the three SRD blocks Rule 7 names as garbled.
+- B. Each author types numbers from the SRD per block, and the review checks them. Pro: no seed PR. Con: the review is the only guard against typing errors in 120 blocks written by agents.
 
 ### 2. Who laid a condition
 - A. An additive `by` on `condition_added` and `condition_sources` in state, public, for Grappled, Frightened and Charmed. Pro: the record says who holds whom at any round, so the Narrator never has to remember it. Con: one contract PR under Rule 1.
