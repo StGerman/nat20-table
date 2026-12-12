@@ -89,13 +89,13 @@ impl Party {
     pub fn open(dir: &Path, name: &str, asked: PartyChoice) -> Result<Party, String> {
         if !is_roster_name(name) {
             return Err(format!(
-                "{name}: a roster's name is lowercase letters, digits and dashes"
+                "{name}: a roster's name is lowercase letters, digits and dashes, not starting with a dash"
             ));
         }
         let saved = if asked == PartyChoice::New {
             None
         } else {
-            read_roster(dir, name)?
+            read_roster(dir, name).map_err(|why| format!("{name}: {why}"))?
         };
         let (choice, loaded) = match (asked, saved) {
             (PartyChoice::New, _) | (PartyChoice::Continue, None) => (PartyChoice::New, None),
@@ -105,9 +105,6 @@ impl Party {
                 ));
             }
             (asked, Some(saved)) => {
-                if let Some(refused) = refusal(&saved.roster) {
-                    return Err(format!("{name}: {refused}"));
-                }
                 if asked == PartyChoice::Again {
                     let Some(roster) = replay_roster(&saved.roster) else {
                         return Err(format!(
@@ -177,6 +174,9 @@ pub fn is_roster_name(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
+/// Saves made by this process, for their temp files' names.
+static SAVES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn roster_file(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{name}.json"))
 }
@@ -227,7 +227,18 @@ pub fn read_roster(dir: &Path, name: &str) -> Result<Option<SavedRoster>, String
     } else {
         Chain::Broken
     };
-    let roster: Roster = serde_json::from_str(&text).map_err(|e| {
+    // The format first: a party saved by another version may hold fields this one doesn't know,
+    // and its refusal says so rather than that the file is not a party.
+    let value: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|e| format!("{} is not a saved party: {e}", file.display()))?;
+    if let Some(refused) = value
+        .get("format")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(refusal)
+    {
+        return Err(refused.to_owned());
+    }
+    let roster: Roster = serde_json::from_value(value).map_err(|e| {
         format!(
             "{} is not a saved party: it needs a characters list, each with a handle, a pregen and a level ({e})",
             file.display()
@@ -253,7 +264,12 @@ pub fn write_roster(
     let text = serde_json::to_string_pretty(roster).map_err(|e| e.to_string())? + "\n";
     let file = roster_file(dir, name);
     let hash = sha256(&text);
-    let tmp = dir.join(format!("{name}.json.tmp"));
+    // A temp file of its own, so two saves never write into one.
+    let tmp = dir.join(format!(
+        "{name}.json.{}-{}.tmp",
+        std::process::id(),
+        SAVES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     std::fs::write(&tmp, &text).map_err(|e| format!("{}: {e}", tmp.display()))?;
     let entry =
         serde_json::json!({"run_id": run_id, "sha256": hash, "at": crate::transcript::now_iso()});
@@ -290,10 +306,10 @@ pub async fn save_roster(
     write_roster(dir, name, &roster, run_id)
 }
 
-/// Why a saved party can't be carried on, in one plain line; none when it can.
-pub fn refusal(roster: &Roster) -> Option<&'static str> {
+/// Why a party saved in roster `format` can't be carried on, in one plain line; none when it can.
+pub fn refusal(format: u64) -> Option<&'static str> {
     use std::cmp::Ordering;
-    match roster.format.cmp(&ROSTER_FORMAT) {
+    match format.cmp(&u64::from(ROSTER_FORMAT)) {
         Ordering::Equal => None,
         Ordering::Greater => Some(
             "this party was saved by a newer version of the game, which this version can't read. Its file stays as it is. To play it, update the game; to play now, start a new party.",
@@ -370,9 +386,12 @@ mod tests {
         );
         // The save before the last still counts: a crash between the log and the rename leaves it.
         let mut next = roster(ROSTER_FORMAT);
-        next.characters = Vec::new();
-        next.world = None;
-        write_roster(&dir, "p", &next, "run2").expect("written");
+        next.contract_start = Some(nat20_api_contract::RosterStart {
+            characters: Vec::new(),
+            world: None,
+        });
+        let second = write_roster(&dir, "p", &next, "run2").expect("written");
+        assert_ne!(first, second, "the second save differs from the first");
         std::fs::write(
             dir.join("p.json"),
             serde_json::to_string_pretty(&roster(ROSTER_FORMAT)).expect("json") + "\n",
@@ -413,6 +432,14 @@ mod tests {
         write_roster(&dir, "old", &roster(1), "run1").expect("written");
         let refused = Party::open(&dir, "old", PartyChoice::Continue).expect_err("refused");
         assert!(refused.contains("older version"), "{refused}");
+        // A newer party is refused as newer even with fields this version doesn't know.
+        std::fs::write(
+            dir.join("new.json"),
+            "{\"format\": 3, \"characters\": [], \"reputation\": {}}",
+        )
+        .expect("written");
+        let refused = Party::open(&dir, "new", PartyChoice::Continue).expect_err("refused");
+        assert!(refused.contains("newer version"), "{refused}");
         assert_eq!(
             Party::open(&dir, "old", PartyChoice::New)
                 .expect("opens")

@@ -58,7 +58,7 @@ pub enum TableSource {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TableParty {
-    /// The roster's name: lowercase letters, digits and dashes.
+    /// The roster's name: lowercase letters, digits and dashes, not starting with a dash.
     pub roster: String,
     /// How the game starts it; `continue` when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]

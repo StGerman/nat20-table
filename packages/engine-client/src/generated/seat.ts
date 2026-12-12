@@ -3921,7 +3921,7 @@ export interface NewTable {
  */
 export interface TableParty {
   /**
-   * The roster's name: lowercase letters, digits and dashes.
+   * The roster's name: lowercase letters, digits and dashes, not starting with a dash.
    */
   roster: string;
   /**

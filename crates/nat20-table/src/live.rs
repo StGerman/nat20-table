@@ -259,6 +259,37 @@ fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, Strin
     Ok(out)
 }
 
+/// Checks that the engine starts a session from `party`'s saved roster on `cast`'s pack, as the
+/// game's own start will (`bad_roster` for a pregen this build lacks, a handle twice, a contract
+/// under way at a site): a refusal before the table opens, not a dead table after.
+pub async fn check_party(cast: &Cast, party: &Party) -> Result<(), String> {
+    let Some(loaded) = &party.loaded else {
+        return Ok(());
+    };
+    let site = site_of(&cast.pack.adventure)?;
+    GameEngine::start_with_roster(
+        "party-check",
+        &cast.dir,
+        Some(1),
+        site,
+        Some(&loaded.roster),
+        None,
+    )
+    .await
+    .map(drop)
+    .map_err(|why| format!("{}: {why}", party.name))
+}
+
+/// The pack's site as `new_session.site` takes it (ENG-44).
+fn site_of(adventure: &Adventure) -> Result<Option<Value>, String> {
+    adventure
+        .site
+        .as_ref()
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|e| e.to_string())
+}
+
 /// Plays `cast` to its end with the run's files in `run_dir`, its model calls through `transport`
 /// and the human at `seat` (none at an all-AI table). `stop` ends the run as an operator stop at
 /// its next decision; the run folder is written either way.
@@ -275,12 +306,7 @@ pub async fn play(
     let language = Language::En;
     let adventure = &cast.pack.adventure;
     // The pack's site keeps its deeds (ENG-44): a person killed in one scene stays dead later.
-    let site = adventure
-        .site
-        .as_ref()
-        .map(serde_json::to_value)
-        .transpose()
-        .map_err(|e| e.to_string())?;
+    let site = site_of(adventure)?;
     let started_at = crate::transcript::now_iso();
     let engine_log = EngineLogFile::create(run_dir)?;
     // Both tapes exist from the start, empty until their first line: a folder without one is
@@ -333,6 +359,8 @@ pub async fn play(
         false,
     ));
     let (game, emits) = GameState::new(table);
+    // The last night's save: what the roster file holds if the save on exit fails.
+    let night_save: Arc<std::sync::Mutex<Option<String>>> = Arc::default();
     if let Some(party) = &options.party {
         game.with(|s| s.log(RecordKind::System, &party.line(), "table", About::default()));
     }
@@ -419,19 +447,32 @@ pub async fn play(
         // The party is saved after every night too, so a crash loses at most one day (API-45).
         on_night: options.party.clone().map(|party| {
             let (engine, game, run_id) = (engine.clone(), game.clone(), record.run_id.clone());
+            let night_save = night_save.clone();
             let on_night: crate::table_loop::OnNight = Arc::new(move || {
-                let (party, engine, game, run_id) =
-                    (party.clone(), engine.clone(), game.clone(), run_id.clone());
+                let (party, engine, game, run_id, night_save) = (
+                    party.clone(),
+                    engine.clone(),
+                    game.clone(),
+                    run_id.clone(),
+                    night_save.clone(),
+                );
                 Box::pin(async move {
-                    let line = match party.save(&engine, &run_id).await {
-                        Ok(sha) => format!(
-                            "the party saved as {} after the night: {}",
-                            party.name,
-                            &sha[..12]
+                    let (kind, line) = match party.save(&engine, &run_id).await {
+                        Ok(sha) => {
+                            let line = format!(
+                                "the party saved as {} after the night: {}",
+                                party.name,
+                                &sha[..12]
+                            );
+                            *night_save.lock().unwrap_or_else(PoisonError::into_inner) = Some(sha);
+                            (RecordKind::System, line)
+                        }
+                        Err(why) => (
+                            RecordKind::Error,
+                            format!("the party was not saved after the night: {why}"),
                         ),
-                        Err(why) => format!("the party was not saved after the night: {why}"),
                     };
-                    game.with(|s| s.log(RecordKind::System, &line, "table", About::default()));
+                    game.with(|s| s.log(kind, &line, "table", About::default()));
                 })
             });
             on_night
@@ -489,7 +530,20 @@ pub async fn play(
     if let (Some(party), Some(roster)) = (&options.party, &mut record.roster) {
         match party.save(&engine, &record.run_id).await {
             Ok(sha) => roster.saved_sha256 = Some(sha),
-            Err(why) => roster.not_saved = Some(why),
+            Err(why) => {
+                // A night's save still stands in the file: the record names it, and why the
+                // exit's didn't happen.
+                roster.saved_sha256 = night_save
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
+                roster.not_saved = Some(match &roster.saved_sha256 {
+                    Some(_) => {
+                        format!("not saved on exit, so the file holds the last night's save: {why}")
+                    }
+                    None => why,
+                });
+            }
         }
     }
     drop(table);

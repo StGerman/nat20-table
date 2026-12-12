@@ -12,18 +12,17 @@
 //! table). A table's tokens are its own, so a link for one table opens no other.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     io,
     net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
 };
 
-use crate::roster::{Party, PartyChoice};
 use axum::{
     Json, Router,
     extract::{
@@ -43,6 +42,7 @@ use serde::Deserialize;
 use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
+use crate::roster::{Party, PartyChoice};
 use crate::{
     art::{self, ArtRoots, Etags},
     link, live, relay,
@@ -122,6 +122,38 @@ struct Shared {
     /// Every game's task, a stopped table's too: the server waits for them as it stops, so each
     /// live game writes its run folder.
     games: Mutex<Vec<JoinHandle<()>>>,
+    /// The saved parties a live game is playing: one game at a time saves over a roster.
+    parties: Mutex<HashSet<String>>,
+}
+
+/// A live game's hold on its roster's name, let go when the game ends or never opens.
+struct PartyClaim {
+    shared: Arc<Shared>,
+    name: String,
+}
+
+impl PartyClaim {
+    /// Takes `name` for one game; none while another game plays it.
+    fn take(shared: &Arc<Shared>, name: &str) -> Option<PartyClaim> {
+        let mut parties = shared
+            .parties
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        parties.insert(name.to_owned()).then(|| PartyClaim {
+            shared: shared.clone(),
+            name: name.to_owned(),
+        })
+    }
+}
+
+impl Drop for PartyClaim {
+    fn drop(&mut self) {
+        self.shared
+            .parties
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.name);
+    }
 }
 
 /// How long a stopping server waits for its games to write their run folders.
@@ -165,6 +197,7 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
         etags: Etags::default(),
         direct,
         games: Mutex::new(Vec::new()),
+        parties: Mutex::new(HashSet::new()),
     });
     let waiting = shared.clone();
     let app = Router::new()
@@ -608,7 +641,7 @@ async fn new_table(
             adventure,
             seat,
             party,
-        } => live_game(&shared, &adventure, seat, party.as_ref(), &relay, &stop),
+        } => live_game(&shared, &adventure, seat, party.as_ref(), &relay, &stop).await,
     };
     let game = match opened_game {
         Ok(game) => game,
@@ -703,8 +736,8 @@ fn replay_game(
 /// A live game of an adventure (CON-54): the phone at the human's seat makes the model calls, or
 /// nobody sits there and the server makes them with its ChatGPT sign-in. Its run folder is
 /// `<adventure>-<time>/` in the server's runs folder.
-fn live_game(
-    shared: &Shared,
+async fn live_game(
+    shared: &Arc<Shared>,
     adventure: &str,
     seat: Option<TableSeat>,
     party: Option<&TableParty>,
@@ -732,6 +765,20 @@ fn live_game(
         })
         .transpose()
         .map_err(bad)?;
+    // One game at a time plays a party, or two would save over each other's.
+    let claim = match &party {
+        None => None,
+        Some(party) => Some(PartyClaim::take(shared, &party.name).ok_or_else(|| {
+            bad(format!(
+                "{}: another table is playing this party; stop it first (`nat20 ls`).",
+                party.name
+            ))
+        })?),
+    };
+    if let Some(party) = &party {
+        // The engine's own checks of the saved party, before the table opens.
+        live::check_party(&cast, party).await.map_err(bad)?;
+    }
     let transport: SharedTransport = if phone {
         Arc::new(RelayTransport::new(relay.clone()))
     } else {
@@ -769,6 +816,7 @@ fn live_game(
     let task = tokio::spawn({
         let (seat, stop) = (seat.clone(), stop.clone());
         async move {
+            let _claim = claim;
             let at = phone.then_some(seat);
             match live::play(cast, options, &run_dir, transport, at, stop).await {
                 Ok(report) => eprintln!("{}: the run ended: {}", run_dir.display(), report.ended),

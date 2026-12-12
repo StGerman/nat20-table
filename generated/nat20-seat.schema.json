@@ -7172,7 +7172,7 @@
       "type": "object",
       "properties": {
         "roster": {
-          "description": "The roster's name: lowercase letters, digits and dashes.",
+          "description": "The roster's name: lowercase letters, digits and dashes, not starting with a dash.",
           "type": "string"
         },
         "start": {
