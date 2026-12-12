@@ -1,10 +1,11 @@
-//! The developer's commands over the Rust table's runs (`nat20-dev`, CON-55): what `nat20-audit`,
-//! `nat20-digest` and the npm scripts around them did for TS runs, for a run folder the table
-//! wrote (`transcript.jsonl`, `session-log.jsonl`, `inputs.jsonl`, `engine-log.jsonl`, `run.json`).
+//! The developer's commands over the Rust table's runs (`nat20-dev`, CON-55): the roll audit and
+//! leak scan, Dina's digest and check, for a run folder the table wrote (`transcript.jsonl`,
+//! `session-log.jsonl`, `inputs.jsonl`, `engine-log.jsonl`, `run.json`).
 //! Nothing here plays: the table plays, this reads what it wrote, and `seat` sits at a live table
 //! in the terminal (it can send moves and stop the table).
 
 pub mod check;
+pub mod digest;
 pub mod pack;
 pub mod play;
 pub mod prompts;
@@ -14,9 +15,9 @@ pub mod seat;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use digest::{digest_run, pack_party};
 use nat20_api_server::paths::pregens_dir;
 use nat20_duel::{
-    digest::{digest_run, pack_party},
     game_audit::{audit_game, read_session_log, read_transcript},
     leak_scan::{Secrets, scan_inputs, scan_seat_wire},
 };

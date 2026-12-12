@@ -1,4 +1,3 @@
-// DEPRECATED(CON-56): moves to crate nat20-devkit, beside Dina's check (Stas's card 2026-12-11).
 //! The narration check's state digest (M7 design §3.4, TASKS.md AGT-9): what the engine held each
 //! time the DM narrated, for a judge that reads narration against it.
 //!
@@ -18,7 +17,7 @@ use nat20_api_server::Server;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::game_audit::TranscriptRecord;
+use nat20_duel::game_audit::TranscriptRecord;
 
 /// Two creatures no farther apart than this on every axis, centre to centre, are next to each
 /// other: the 8 grid squares round a creature, diagonals included (5 ft, with slack for rounding).

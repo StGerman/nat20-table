@@ -1,5 +1,5 @@
 //! The run's transcript (TS `transcript.ts`): every line any seat received or wrote, with its
-//! channel and the roll ids it cites (M6 spec §3.5, §3.6). `nat20-audit`
+//! channel and the roll ids it cites (M6 spec §3.5, §3.6). `nat20-dev audit`
 //! (`crates/nat20-duel/src/game_audit.rs`) checks it against the session log.
 
 use std::sync::LazyLock;

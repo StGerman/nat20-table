@@ -910,7 +910,7 @@ mod tests {
         ] {
             assert!(dir.join(file).is_file(), "{file}");
         }
-        checked(&dir, "the_silent_mill");
+        checked(&dir);
         let bodies = fake.bodies();
         assert!(
             bodies.iter().any(|b| b["instructions"]
@@ -979,11 +979,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// What Dina and the audit read of a run folder: `run.json` names the seats and the end, the
-    /// roll audit finds no problem, and the engine log replays in the digest without diverging.
-    /// DEPRECATED(CON-56): reads nat20_duel's audit and digest, which move to nat20-devkit; this
-    /// check moves with them.
-    fn checked(dir: &Path, adventure: &str) {
+    /// What a run folder's `run.json` says: the seats, the end, the build and the pack. The roll
+    /// audit and Dina's digest of the same folder are nat20-devkit's tests (`tests/live_run.rs`).
+    fn checked(dir: &Path) {
         let read = |name: &str| std::fs::read_to_string(dir.join(name)).expect(name);
         let record: Value = serde_json::from_str(&read("run.json")).expect("run.json");
         assert_eq!(record["run_format"], 1);
@@ -1003,20 +1001,6 @@ mod tests {
             )
             .is_absolute()
         );
-        let transcript =
-            nat20_duel::game_audit::read_transcript(&read("transcript.jsonl")).expect("transcript");
-        let log = nat20_duel::game_audit::read_session_log(&read("session-log.jsonl"))
-            .expect("session log");
-        let audit = nat20_duel::game_audit::audit_game(&transcript, &log, true);
-        assert!(audit.problems.is_empty(), "{:?}", audit.problems);
-        let pack = repo().join("scenarios").join(adventure);
-        let party = nat20_duel::digest::pack_party(&pack, &nat20_api_server::paths::pregens_dir())
-            .expect("the party");
-        let digest =
-            nat20_duel::digest::digest_run(&pack, party, &read("engine-log.jsonl"), &transcript)
-                .expect("the digest");
-        assert_eq!(digest.diverged, None);
-        assert!(digest.requests_replayed > 1, "the engine log replays");
     }
 
     /// An all-AI Fair in Wend on the same quiet model: the run starts the campaign at its start
@@ -1061,7 +1045,7 @@ mod tests {
         .expect("the run ends")
         .expect("the run");
         assert_eq!(report.stop, Some(StopKind::Stalled), "{}", report.ended);
-        checked(&dir, "fair_in_wend");
+        checked(&dir);
         let transcript =
             std::fs::read_to_string(dir.join("transcript.jsonl")).expect("the transcript");
         assert!(
