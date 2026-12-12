@@ -1,0 +1,51 @@
+# Re-runs merge-gate when the repository's owner comments /lgtm on a pull request
+# (decision 0126). A comment's own run attaches to the default branch, not to the PR's head,
+# so it can't pass a required check itself; it re-runs the PR's latest merge-gate run, whose
+# stas-gate then finds the /lgtm. issue_comment always runs this file from the default branch.
+name: lgtm
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  rerun-merge-gate:
+    name: rerun-merge-gate
+    # Only the owner's own /lgtm on a pull request; a comment the Claude app posts never counts.
+    if: >-
+      github.event.issue.pull_request
+      && github.event.comment.user.login == github.repository_owner
+      && github.event.comment.user.type == 'User'
+      && !github.event.comment.performed_via_github_app
+      && startsWith(github.event.comment.body, '/lgtm')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - name: Re-run the PR's latest merge-gate run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
+          run=$(gh api "repos/$REPO/actions/workflows/merge-gate.yml/runs?head_sha=$head&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')
+          if [ -z "$run" ]; then
+            echo "::error::No merge-gate run on $head yet; push or re-open the PR, then comment /lgtm again."
+            exit 1
+          fi
+          # A run still going can't be re-run; wait for it, it may already see the /lgtm.
+          for _ in $(seq 1 30); do
+            status=$(gh api "repos/$REPO/actions/runs/$run" --jq '.status')
+            [ "$status" = "completed" ] && break
+            sleep 10
+          done
+          gh api -X POST "repos/$REPO/actions/runs/$run/rerun" >/dev/null
+          echo "Re-ran merge-gate run $run on $head."
