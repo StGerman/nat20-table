@@ -1,6 +1,6 @@
 # The Godmother (the lair under the Barrow Oak): system design
 
-Status: Proposed. Decided by Stas on 2026-12-12 (17:28Z and 17:53Z, in the pack's thread, table #721), and Proposed until his `/lgtm`. Lev Neiman. First drawn 2026-11-24 (table #492, merged 2026-12-03); redrawn 2026-12-12 on main 5cecc6a at Stas's word (08:21Z); an answer pass the same day took Zoya's board, Vera's read and the review's findings; this pass folds Stas's decisions into the body. A line that ends "(Stas, 2026-12-12)" is one of those decisions and is no longer a question; §16 holds the three things that are still his. Scope: `docs/scope/the-godmother-scope.md`, redrawn by Yan in the same PR; its sixteen questions are answered by number in §3. Author's read: this page carries no verdict on itself. Zoya's board and Vera's two reads are quoted in §17 as they were given (decision 0069). §11 lines 2, 3 and 6 changed in this pass and Vera has not read them yet.
+Status: Proposed. Decided by Stas on 2026-12-12 (17:28Z and 17:53Z, in the pack's thread, table #721), and Proposed until his `/lgtm`. Lev Neiman. First drawn 2026-11-24 (table #492, merged 2026-12-03); redrawn 2026-12-12 on main 5cecc6a at Stas's word (08:21Z); an answer pass the same day took Zoya's board, Vera's read and the review's findings; this pass folds Stas's decisions into the body. A line that ends "(Stas, 2026-12-12)" is one of those decisions and is no longer a question; §16 holds the three things that are still his. Scope: `docs/scope/the-godmother-scope.md`, redrawn by Yan in the same PR; its sixteen questions are answered by number in §3. Author's read: this page carries no verdict on itself. Zoya's board and Vera's two reads are quoted in §17 as they were given (decision 0069). §11 lines 2, 3 and 6 changed in this pass and Vera read them a third time (§17.7): she gets through, lines 2 and 6 pass, and she stops believing at the two death lines of line 3. A third review round is open in §17.8.
 
 Decision drafts: 0097 (with the guarantee of §6 rule 13), 0130 and 0131 were each answered "ok" by Stas on 2026-12-12 and stay Proposed until the merge. 0095 and 0096 were written for deck cards and are retired without ever being accepted.
 
@@ -466,7 +466,7 @@ Everything this section held before 2026-12-12 is decided and is in the body, ea
 
 Both read it on 2026-12-12 (decision 0069): Zoya the board of `wend` with the redraw, 0097, 0130 and 0131 among her files; Vera the Russian lines of §11 alone, with names in place of the blanks, twice. Their pages of 2026-11-24, the five review findings against that draft, and the two review rounds of 2026-12-12 as the reviews wrote them, are in `git log -- docs/design/the-godmother-system-design.md` (table #492, table #721).
 
-Would Vera get through this alone? On the lines she read: yes, both times, the second time less easily. Lines 2 and 6 failed her second read as worded and are rewritten in §11; line 3 now has main's death line after it. She has read none of the three as they stand; they go to her a third time, alone, before the content PR, and her answer is quoted here when it is given.
+Would Vera get through this alone? On the lines she read: yes, both times, the second time less easily. Lines 2 and 6 failed her second read as worded and are rewritten in §11; line 3 now has main's death line after it. She read all three a third time: §17.7.
 
 §17.2, §17.3 and §17.5 are quoted as they were given and are not edited. Where a quote names a section, a line or a §16 item, it means the draft it was written on; where it says Арахта it means the name Thrum replaced on 2026-12-12; and §17.5's own introduction was written before this pass, so where it says a point is open, §17.1 says where it went.
 
@@ -498,7 +498,7 @@ Nothing in this table is open except the last three rows.
 | §4.2 rule 9 states the death rule narrower than main | second review, finding 4 | §4.2 rule 9, rewritten: it binds packs that carry reads, and says what main writes beyond it; row N11 |
 | Who Nell is, how a body shakes off a word, that no spider moves, the cocoon that jerks | Vera, both reads | not mechanisms: scene text and the Narrator's, Zoya's (§12) |
 | The stress in the name, the glossary, the lore line | Zoya | hers, at T7; the stress falls away with the one-syllable name |
-| Open: Vera's third read of §11 lines 2, 3 and 6 | this pass | before the content PR |
+| Vera's third read of §11 lines 2, 3 and 6 | §17.7 | lines 2 and 6 pass; the pair of death lines is open as seat text for T5 and is decision 0097's "revisit when" signal, named in §17.8 |
 | Open: the children at dawn, and the children in the web at a loss | Stas, 2026-12-12 | §16 items 1 and 2 |
 | Open: a record for the refinement of 0115 | Stas's "ok", 2026-12-12 | owed by the calling thread (§13, D1) |
 
@@ -655,6 +655,21 @@ Would Vera get through this alone? Yes. The two lines that failed her second rea
 > - «Брен роняет то, что держит в руках: так велит слово, которое говорит Нелл»: слово было произнесено в прошлый ход, а здесь «говорит» в настоящем времени, будто она повторяет его. И «то, что держит в руках» хотя потом выясняется, что это меч. Человек роняет меч, а не «то, что держит». Я представила себе вещь без названия, а через ход оказалось, что это меч, и картинка сломалась.
 > - «Нелл говорит Брену одно слово: «Брось»»: кавычки в кавычках, на экране это глаз спотыкает. Тут дело не в жесте, а в слухе.
 > Больше ни одно движение меня из истории не выбило. Да и движений тут почти нет, Марен в паутине даже не дёргается.
+
+### 17.8 Third review round, on the pass that folded Stas's answers (open)
+
+`/code-review high` on that pass. Corrected in the commit that adds this section: the scope's exit rows 12 and 13 now sit below row 11, so the rendered numbers match; the status of Vera's third read. The rest is open. None of it reopens a decision of Stas's; each is a rule the named PR has to settle, and the calling thread's recommendation is to carry them into those PRs' rows rather than redraw this page a fourth time, since three rounds have each found as many new points as they closed.
+
+1. **§4.2 rule 9 and older packs, again.** Once T9 puts reads on `the_fair_price`, The Way Back becomes "a pack that carries reads" and its unread deeds refuse its load. Bind the rule to deeds written by a header that itself carries reads. (T1)
+2. **T8 and T9 if the children's decision is accepted** (§16 item 1): its deeds' only reader is in T9. Move that slot into T8. (T8)
+3. **Exit row 10.** The human can be outvoted in scenes 2 and 4 exactly as at dawn, and a voted deed's `by` names only the winning seats. Name a carrier a vote cannot take away: a check he rolls. (exit row 10)
+4. **The pair of death lines** (§11 line 3 and main's «{Имя} гибнет.»): Vera reads "a body, then a certificate", and became a passenger at the death when the lines stood alone. Decision 0097 names this as its signal to come back. Stas's decision that the death is said at once stands; what is open is how the seat says it and that the opening warning of scene 5 must survive. (T5, Zoya)
+5. **Loss readers and the next company.** A `certain` scene is `once`, so the second company at Wendford hears why the oak is closed and the third does not; and a party can kill Nell and then fall, a pair §5.2 says cannot happen. Say what a loss reader does after its first telling. (0130, T9)
+6. **The dawn's open-or-not is told once, at load.** If the captive dies inside the scene the table refuses `end_adventure` on a stale "open". Let the table ask again before it refuses. (T3)
+7. **The arithmetic behind `from_round` 4** leaves out what slows cutting: the web's damage immunities (the pregens' mace and quarterstaff may not cut it at all), Disadvantage for a Restrained cutter, Hold Person lasting several turns. Redo the sum when C1 quotes the SRD block, and name who cuts in row 12's policy. Stas's guarantee is the constraint; the round is the variable. (C1, row 12)
+8. **A closed pack needs a line.** The mechanism is a refusal (`pack_closed`), so a player who walks to the oak needs words for it, read by Vera; and something must save the world after a lost fight, or an old save reopens the pack. (T5, T8)
+9. **Two changes still owe a record** (Rule 8): the surrender condition in the scene header (a refinement of 0115) and the pack closed after a lost fight. Both are Stas's decisions of 2026-12-12 and need a Proposed record each before this PR can be green.
+10. Smaller: C2 names Light and Thaumaturgy while core refuses an empty-payload spell today, with no PR named for adding them after the shell; `docs/roadmap.md` does not yet say The Way Back is on the Chapter 1 road or that this pack waits on the shell (Yan's page); after a loss on Bald Hill nobody is marked dead while the scope says the children are lost (§16 item 2).
 
 ## Sources
 

@@ -60,10 +60,10 @@ Each row names its lowest layer (decision 0080). Rows 1, 4 and 8 were restated o
 7. Removed with §2 item 8 (Stas 2026-12-12 17:28Z).
 8. Each deed the pack writes has a reader (§2 item 6), and each person and place of item 9 has a registry record: test, no model, as a load refusal or a test over the pack's files (which one is Lev's, §6 question 14).
 9. Core tests in `core/tests/`, one per clause, against each SRD block: the four monsters; Recharge (dice), with the Web recharging only on its roll; the Web laying Restrained (ENG-53's condition) and the web destroyed as its block says; monster spellcasting with the Fanatic's uses per day; forced action with Command's commands; Spiritual Weapon as an effect with a position, not a creature: core test. Light and Thaumaturgy are tested where the own-hero milestone builds the narrated-spell shell; this row checks only that the Fanatic's block lists them.
-12. The guarantee of §2 item 4: a scripted fight 2, a level 3 party of four that also fights, ends with every sleeper alive and `all_sleepers_woke` written: test, no model.
-13. A lost fight writes the loss deed, and the pack is closed in that world: it is not offered again, and the next contract's Wendford holds the deed: test, no model.
 10. In Stas's half, the human's character writes one deed in scenes 1 to 4 and hears it read back in scene 5 or 6 (the M13 design's §12 item 6). Lev's `trace` of that run shows where: full run, read by a person.
 11. Nell's record and the `the_fair_price` note hold none of the whole word "eight" or the stems "girl", «девочк» or "a year on", case ignored, and her `look` says "young woman": test on those two entries, no model.
+12. The guarantee of §2 item 4: a scripted fight 2, a level 3 party of four that also fights, ends with every sleeper alive and `all_sleepers_woke` written: test, no model.
+13. A lost fight writes the loss deed, and the pack is closed in that world: it is not offered again, and the next contract's Wendford holds the deed: test, no model.
 
 ## 5. Reads already made
 
