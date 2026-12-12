@@ -27,3 +27,5 @@ ENG-53, Restrained, named by Stas ahead of the scope (2026-12-12 07:45Z). The re
 open, no number. Opened 2026-12-11 at Stas's ask («Давай каждый из этих слайсов найдет свой домик в roadmap - новый или уже существующий milestone»; names approved: «Названия новых коробок - Ок»). Runs in parallel (Stas's brief). Place in the order: `docs/roadmap.md`, section "SRD tier 1".
 
 2026-12-12 07:45Z, Stas in the thread "Map dependencies between milestones": Restrained is the first core PR (ENG-53), and in the fork the hero's core half and this bestiary run in parallel («Оба паралельно»), beside the Rust table's cutover.
+
+2026-12-12 08:21Z, in the same thread (renamed "Plan the road to v1.0"): Stas's go for this milestone's scope, by Yan, and its system design, by Lev (ask 2, «Ok for all recommendation»); both are drafted in their own thread, and nothing is drafted yet.
