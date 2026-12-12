@@ -11,20 +11,20 @@ The SRD bestiary (`docs/scope/srd-bestiary-scope.md`) brings 108 to 120 SRD 5.2.
 ## Options
 
 ### 1. Where a block's numbers come from
-- A. A seed: a numbers-only excerpt scripted once from the SRD 5.2.1 export, checked once against 5e-bits, which block authors never edit; a test compares every block with it. Pro: a wrong number fails CI, with no human read. Con: one seed PR first; disagreements wait for someone to read the official page.
-- B. Each author types numbers from the SRD per block, and the review checks them. Pro: no seed PR. Con: the review is the only guard; Rule 7 already names one 5e-bits bug.
+- A. A seed: a numbers-only excerpt scripted once from the SRD 5.2.1 export, checked once against 5e-bits, which block authors never edit; a test compares every block with it. Pro: a wrong number fails CI, with no human read; 5e-bits is only the one-time check, so its known bug (Rule 7) cannot enter. Con: one seed PR first; disagreements wait for someone to read the official page.
+- B. Each author types numbers from the SRD per block, and the review checks them. Pro: no seed PR. Con: the review is the only guard against typing errors and the three SRD blocks Rule 7 names as garbled.
 
 ### 2. Who laid a condition
 - A. An additive `by` on `condition_added` and `condition_sources` in state, public, for Grappled, Frightened and Charmed. Pro: the record says who holds whom at any round, so the Narrator never has to remember it. Con: one contract PR under Rule 1.
 - B. Nothing on the wire; the Narrator reads the event log. Pro: no contract change. Con: memory in a prompt; Escape and the refusals can't name the source.
 
 ### 3. Monster policy
-- A. Rule T1: a scripted monster uses a listed action that lays a §5 condition or carries Recharge, when it helps (target not already affected, held or immune), then attacks as today. Pro: grapplers grapple and roarers roar. Con: one server PR and its tests.
+- A. Rule T1: a scripted monster uses, once a turn, a listed action that lays a §5 condition or carries Recharge, when a target fits (not already affected, held or immune), then attacks with what the engine still offers. Pro: grapplers grapple and roarers roar. Con: one server PR and its tests.
 - B. Leave the policy as it is (weapon attacks only). Pro: no change. Con: 7 of the 20 rule-bound monsters and every Recharge action land and are never used.
 
 ## Decision
 
-Proposed: 1A, 2A, 3A, for the reasons in the design's §15 questions 2, 6 and 7.
+Proposed: 1A (design §6), 2A (design §7 and §15 question 6), 3A (design §5 rule T1 and §15 question 2).
 
 ## Consequences
 
