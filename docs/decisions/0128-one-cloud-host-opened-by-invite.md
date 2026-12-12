@@ -11,7 +11,7 @@ The Rust table already holds many tables by id in one process (rust-table design
 ## Options
 
 ### A. One always-on host, tables opened by invite, no accounts
-- Pro: the smallest change: a public open-table route, a TLS link, an idle limit, a deploy. No player data beyond the run folder.
+- Pro: the smallest change: a public open-table route, a TLS link, an admin listener apart from it, an idle limit, an upload queue, a deploy. No player data beyond the run folder.
 - Con: a restart under an open table ends it (no save), so deploys drain and no one opens a table while they wait; one host is one failure point.
 
 ### B. One host per table (a machine started per game)

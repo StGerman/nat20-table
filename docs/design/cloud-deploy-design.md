@@ -13,10 +13,10 @@ iPhone (Fine Print app, signed in with ChatGPT)
    │  wss://<host>/table/{id}/relay    relay token  ◄── model calls composed by the table
    ▼
 Caddy (TLS, certificate renewal)  ── 127.0.0.1:7020 ──►  nat20 serve --cloud   (one process at a time, many tables)
-   forwards /open and /table/ only                        └─ /admin on its own listener, 127.0.0.1:7021, never proxied
+   forwards /open and /table/ only                        ├─ /admin on its own listener, 127.0.0.1:7021, never proxied
                                                          ├─ per table: loop task + engine OS thread
                                                          ├─ invites.json (0600)
-                                                         └─ runs/  ──► nat20-dev runs upload ──► nat20-runs (private)
+                                                         └─ runs/ (host volume)  ──► upload queue ──► nat20-runs (private)
 Stas ── ssh ──► nat20 ls | stop | invite add/revoke   (/admin stays loopback)
 ```
 
@@ -40,6 +40,7 @@ What does not change: the table, the engine, the seat wire's play messages and t
 - Wire types under Rule 1, all in `nat20-seat-contract`, one fixture each in `contract/seat/` and one `CHANGELOG.md` line:
   - new: `OpenTable`; `InviteNew { label, tables }`, `InviteIssued { label, link }`, `InviteList`, `InviteRevoked`; `Drain` and its answer `Draining { open_tables }`;
   - `AdminErrorCode` gains `no_table` and `host_busy`;
+  - `ServerFile` (`~/.nat20/server.json`) gains an optional `admin_port`; the CLI sends `/admin` there when it is set, else to `port` as today;
   - `TableOpened` and `AdminError` are reused.
   These are additions only, so `WIRE_VERSION` stays 1 (Rule 2); the app's Swift types are regenerated in its invite PR, and an older app that meets an unknown code shows its generic "the table did not open" line rather than failing to decode (the app PR adds that fallback and its test).
 - Rate limit, per player address: Caddy's `reverse_proxy` replaces any incoming `X-Forwarded-For` with the address it saw (its default when `trusted_proxies` is unset), and the server, started with `--behind-proxy`, reads that header only on connections from loopback. 10 tries a minute per address, a fixed window in process, no crate. Guessing a 128-bit code is not the worry; log noise is.
@@ -58,7 +59,7 @@ What does not change: the table, the engine, the seat wire's play messages and t
 | B. rustls in `axum` (`axum-server`, `rustls-acme`) | One binary | New dependencies on the gate, renewal code we own, the binary binds 443 as root or with a capability |
 | C. The provider's load balancer | Nothing on the host | Ties the design to one provider; costs more than the VM at this size |
 
-A, because nothing in the server changes and nothing new crosses `cargo deny`.
+A, because the server gets no TLS code and no new crate crosses `cargo deny`. The server still changes for the proxy (§2.2: `--behind-proxy`, the admin listener), as it would under B.
 
 ### 2.5 The idle limit
 
@@ -69,27 +70,27 @@ A, because nothing in the server changes and nothing new crosses `cargo deny`.
 
 ### 2.6 Capacity
 
-- Each table costs one engine OS thread, its loop tasks, its histories and its run folder buffers. Not measured. A seat-tape replay (`nat20 new --replay`) starts no engine and no agents, so it cannot measure this. CON-e adds a test with no model that runs N **live** tables in one process on the recorded model answers of the CON-46 baseline (`ReplayTransport`, `responses/record.rs`) and records resident memory per table at the end of scene 1; that number sets the per-host cap. The same test checks isolation: each table's roll log matches a single-table run of the same seed and recording.
+- Each table costs one engine OS thread, its loop tasks, its histories and its run folder buffers. Not measured. A seat-tape replay (`nat20 new --replay`) starts no engine and no agents, so it cannot measure this. CON-e adds a test with no model that runs N **live** tables in one process on recorded model answers (`ReplayTransport`, `responses/record.rs`) made fresh at the same commit by the CON-54 harness's stand-in model, as Stas decided for CI on 2026-12-11; the CON-46 baseline no longer replays on today's prompts and records resident memory per table at the end of scene 1; that number sets the per-host cap. The same test checks isolation: each table's roll log matches a single-table run of the same seed and recording.
 - Until measured: cap **8 open tables per host** (`--max-tables 8`), the VM 2 vCPU and 4 GB. Each table spends almost all its time waiting on a phone's model call, so CPU is not the expected limit; memory is.
 - The model limit is each player's own ChatGPT plan (0105), so tables never compete for model quota.
 
 ### 2.7 Runs off the host
 
-- When a table ends (any way), its folder joins an **upload queue**: one task in the server that uploads one folder at a time with the same code as `nat20-dev runs upload` (secret scan first), to the private `nat20-runs` with a deploy key that can write only that repository. One task means two tables ending together never touch the runs clone at once; the queue also takes the clone's lock file, so a manual `nat20-dev runs upload` over SSH waits instead of colliding.
-- The queue is the folders under `runs/` with no `uploaded` marker, so it survives a restart. A failed upload is retried on a timer (15 minutes, doubling to 4 hours), independent of table activity. A secret-scan refusal is never retried: it is listed by `nat20 ls` and in the log for Stas.
+- When a table ends (any way), its folder joins an **upload queue**: one task in the server that uploads one folder at a time with the same code as `nat20-dev runs upload` (secret scan first), to the private `nat20-runs` with a deploy key that can write only that repository. One task means two tables ending together never touch the runs clone at once; the queue also takes a new lock, an `flock` on `runs-repo.lock` beside the clone, which CON-d adds to `nat20-dev runs upload` too, so a manual upload over SSH waits instead of colliding (today's uploader takes no lock).
+- The queue is the folders under `runs/` with neither an `uploaded` nor a `held` marker, so it survives a restart. A failed upload is retried on a timer (15 minutes, doubling to 4 hours), independent of table activity. A secret-scan refusal writes `held` and is never retried: `nat20 ls` lists held folders for Stas.
 - A full disk refuses new tables with `host_busy`, never ends an open one.
 - Langfuse: keys on the host as environment, like the Mac. If Stas prefers no third party for strangers' games, tracing is off with one flag; the run folder already holds what the audit needs.
 
 ### 2.8 Content on the host
 
-The deploy image holds the binary and the content of the **same commit**: `scenarios/`, `pregens/`, `game/prompts/` (what CON-56 leaves of it), `worlds/`, `content/registries/`, laid out as a checkout so `--repo` points at it. One build, one commit: `run.json`'s `build.table_commit` names what the player actually played.
+The deploy image holds the binary and the content of the **same commit**: `scenarios/`, `pregens/`, `game/prompts/` (what CON-56 leaves of it), `worlds/`, `content/registries/`, laid out as a checkout so `--repo` points at it. What must outlive an image is not in it: `runs/` (a new `--runs-dir`) and `~/.nat20` (`NAT20_HOME`: `server.json`, `invites.json`, the runs clone) are host volumes mounted into the container. One build, one commit: `run.json`'s `build.table_commit` names what the player actually played.
 
 ### 2.9 The deploy
 
-- A container image built in a GitHub Actions workflow on a push to main after `ci-ok`, pushed to GHCR (the image is public like the repo; no secret is in it).
-- The host pulls and restarts by a workflow step over SSH with one secret, the deploy key. Rollback = redeploy the previous image tag.
-- **Drain, one process at a time**: the deploy step tells the running server to drain (`nat20 drain` over `/admin`). It refuses new tables with `host_busy` and exits when its last table ends or the idle limit ends it; the step waits for that exit, then starts the new image on the same ports. A deploy with no open table restarts at once. Two servers never run together, so `server.json`, `invites.json` and the runs clone always have one owner, and Caddy is never reloaded under an open WebSocket.
-- The cost is that nobody can open a new table while a drain waits: at most one Mill (two hours) plus the idle limit. Deploys therefore run at a quiet hour: the workflow builds on every merge but deploys on a nightly schedule or by hand, not on every push.
+- A container image built in a GitHub Actions workflow on a push to main after `ci-ok`, pushed to GHCR (the image is public like the repo; no secret is in it). Built on every merge, deployed nightly or by hand.
+- On the host, a systemd unit runs the image named in `/srv/nat20/current-tag` and restarts it whenever it exits. A deploy, over SSH with one secret, writes the new tag and sends `nat20 drain`; it does not wait. Rollback = write the previous tag and drain again.
+- **Drain, one process at a time**: a draining server refuses new tables with `host_busy` and exits when its last table ends or the idle limit ends it, or at a hard deadline of **3 hours** after the drain, when any table still open ends as an operator stop with its run folder written and queued. systemd then starts the new tag. A deploy with no open table restarts at once. Two servers never run together, so `server.json`, `invites.json` and the runs clone always have one owner, and Caddy is never reloaded under an open WebSocket.
+- The cost is that nobody can open a new table while a drain waits, up to the 3-hour deadline. Deploys therefore run at a quiet hour: nightly on a schedule or by hand, never on every push.
 
 ### 2.10 What a stranger's run folder holds
 
@@ -114,7 +115,7 @@ As scope §9 lists (CON-a to CON-h); written after Stas accepts this page. Order
 
 ## 5. Questions for Stas
 
-Scope §8's seven stand. This page adds two:
+Scope §8's seven stand. This page adds three:
 
 1. The idle limit: 30 minutes, or another number?
 2. Caddy in front (recommended) rather than TLS inside the server?

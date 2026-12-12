@@ -27,7 +27,7 @@ What ships:
 3. **A table opened by invite, from the app**: the player enters an invite once; the app asks the host for a new table and sits down at it. No accounts, no sign-in on the server. Invites are issued by Stas from his machine. A cap on open tables per invite and per host.
 4. **Idle limit**: a table with no seat and no relay for longer than the limit ends as an operator stop, and its run folder is written as today. A locked phone inside the limit is still a pause (0105).
 5. **Runs kept off the host**: every ended table's run folder goes to the private runs repo, with the upload's secret scan; nothing a run needs stays only on the host.
-6. **Deploy from main by CI**: a merge to main builds and deploys; a deploy never ends an open table before the idle limit would have.
+6. **Deploy from main by CI**: a merge to main builds; deploys run nightly or by hand and drain first; a deploy never ends an open table before the idle limit or the drain's deadline would have.
 7. **The admin stays loopback**: Stas reaches `nat20 ls`, `stop` and the invite list over SSH, not over the internet.
 
 ## 3. Out
@@ -46,13 +46,13 @@ What ships:
 Each row names its lowest layer (decision 0080). The order of the last three rows is the pair rule: nothing costs the friend an evening before the cheaper rows passed on the same build.
 
 1. An invite opens a table and gets a TLS link; an unknown, revoked or capped invite gets no table and no hint whether it exists; the per-invite and per-host caps refuse the next table: test, no model.
-2. Two live tables in parallel in one process, each on recorded model answers (the CON-46 baseline's, no model), each give the same roll log as a single-table run of the same seed and recording: no shared dice or state. A seat-tape replay starts no engine, so it cannot show this: test, no model.
+2. Two live tables in parallel in one process, each on recorded model answers made fresh at the same commit (no model), each give the same roll log as a single-table run of the same seed and recording: no shared dice or state. A seat-tape replay starts no engine, so it cannot show this: test, no model.
 3. A table with no seat and no relay past the idle limit ends, writes its run folder and uploads it; a relay drop inside the limit still pauses with no end: test, no model.
 4. The app's `TableLink` builds `wss://` for a TLS link and `ws://` for a home-network one; a home-network table still works with `NSAllowsLocalNetworking`: Swift test, no model.
 5. The host process holds no ChatGPT token: `serve` on the cloud profile refuses `NAT20_CHATGPT_TOKEN_FILE`; no `Bearer`, token or JWT in run folders or logs; `/admin` is not reachable through the proxy (its own loopback listener) and refuses any request carrying `X-Forwarded-For`: test, no model, plus one check through Caddy on the host in row 8.
 6. A deploy while a table is open does not end it before the idle limit; a deploy with no table open restarts at once: test, no model (the drain logic), then seen once on the host in row 8.
 7. Vera (fallback) reads the invite screen, its error lines and the idle-end line, and stops nowhere: a person.
-8. Stas, on his own phone away from his home network, opens a table with an invite on the cloud build and plays Mill scene 1; audit passes; the run folder is in the runs repo: a live run smaller than the exit run.
+8. Stas, on his own phone away from his home network, opens a table with an invite on the cloud build and plays Mill scene 1; audit passes; the run folder is in the runs repo; `/admin` answers nothing through Caddy: a live run smaller than the exit run.
 9. All-AI half: an all-AI full *Silent Mill* on `DirectTransport` on Stas's Mac at the same commit as the cloud build, within 120 minutes, every roll cited (rust-table exit row 4 at this commit): a full run. Played only if Stas keeps the pair rule here (§8 question 5).
 10. A person who is not Stas and not a developer, given only the app and an invite, opens a table and plays Mill scenes 1 and 3 on the cloud build, while a second live table runs on the same host (Stas on his phone); the audit passes on both; both run folders are off the host: a person. Played only after rows 1 to 8 (and 9 if kept) passed on the same build.
 
@@ -76,7 +76,7 @@ Calibration, from GitHub only: the Rust port merged about 40 PRs from 2026-12-06
 
 | | Price |
 |---|---|
-| PRs | 8 to 11: this scope with the design and 0128 (one PR, table #718); rows; table 4 to 5 (invite route and caps with the seat contract, idle limit, TLS link, runs off host, deploy workflow with drain); app 2 (`wss://`, the invite screen) |
+| PRs | 8 to 9: this scope with the design and 0128 (one PR, table #718); rows; table 4 to 5 (invite route and caps with the seat contract, idle limit, TLS link, runs off host, deploy workflow with drain); app 2 (`wss://`, the invite screen) |
 | PRs waiting on his `/lgtm` | 2 or 3: scope with design (table #718), the deploy workflow (`.github/`), and rows only if they ride a held path (`tasks/` is not one) |
 | Claude thread-days | 5 to 8 (Claude's estimate) |
 | Stas's review | 3 to 6 h |
@@ -123,7 +123,7 @@ After spec and design merge, in `tasks/cloud-deploy/` (the folder is made by the
 - CON-b: the idle limit and its stop (row 3).
 - CON-c: the TLS link from the server (rows 1, 4).
 - CON-d: run folders uploaded off the host when a table ends (row 3).
-- CON-e: the host, the deploy workflow and the drain (rows 6, 8).
+- CON-e: the host, the deploy workflow, the drain and the live-table capacity and isolation test (rows 2, 6, 8).
 - CON-f (nat20-app): `TableLink` over `wss://` (row 4).
 - CON-g (nat20-app): the invite screen and its lines, Vera's read (row 7).
 - CON-h: the exit, rows 8 to 10.
