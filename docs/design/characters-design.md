@@ -24,7 +24,7 @@ A character is joined by one id (a party handle such as `torva`, a person id suc
 | 10 | `worlds/wend/company.json` | who rides with the wagon (Gwyn's dog, Tam) and when | engine |
 | 11 | deck cards `cast[]` | who a road card brings (25 of 39 cards) | engine, Narrator |
 | 12 | pack `glyphs` | turn-order glyph per party handle | table |
-| 13 | portraits: `worlds/wend/portraits/` (18 people) and `game/src/page/portraits/` (party, goblin, wolf, three Mill people again) | faces | app through `/art`; the face is found by guessing a file name from handle or kind (`faceFiles`) |
+| 13 | portraits: `worlds/wend/portraits/` (18 people) and `portraits/` (was `game/src/page/portraits/` until CON-56; party, goblin, wolf, three Mill people again) | faces | app through `/art`; the face is found by guessing a file name from handle or kind (`faceFiles`) |
 | 14 | run time: engine session, world memory, player notes, transcript | HP, conditions, the dead, what a person remembers, an AI player's notes | engine, Narrator, players |
 
 Text scenes (table #599, accepted in thread, not merged) add a fifteenth: a scene's "Who is here" sentences and its header's `here` / `later` person ids.

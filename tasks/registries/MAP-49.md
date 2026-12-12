@@ -9,10 +9,10 @@ state: todo
 area: "7. Maps and scenario (E7)"
 ---
 
-Characters design §5 A, §6.1, §6.5 and §6.9 step 2 (decision 0116). Today faces sit in two folders: the 18 people in `worlds/wend/portraits/`, the party, the kinds and Gwyn's dog in `game/src/page/portraits/`, with Osric, Bertil and Wenna in both. Every record's `portrait` repeats its id, and no reader needs it: the art route already finds a face by name, world folder first.
+Characters design §5 A, §6.1, §6.5 and §6.9 step 2 (decision 0116). Today faces sit in two folders: the 18 people in `worlds/wend/portraits/`, the party, the kinds and Gwyn's dog in `portraits/` (`game/src/page/portraits/` until CON-56), with Osric, Bertil and Wenna in both. Every record's `portrait` repeats its id, and no reader needs it: the art route already finds a face by name, world folder first.
 
 Done means:
-- A person's face in `worlds/wend/portraits/<id>.jpg`, a kind's by kind (`goblin.jpg`, `wolf.jpg`, `giant_rat.jpg`); a character's in `characters/<id>/face.jpg` (MAP-47's folder). The four characters and the goblin from the drawn set at 512 px, as MAP-38 cut the people; the others as they are. `game/src/page/portraits/` goes, and a README says what is where.
+- A person's face in `worlds/wend/portraits/<id>.jpg`, a kind's by kind (`goblin.jpg`, `wolf.jpg`, `giant_rat.jpg`); a character's in `characters/<id>/face.jpg` (MAP-47's folder). The four characters and the goblin from the drawn set at 512 px, as MAP-38 cut the people; the others as they are. `portraits/` goes, and a README says what is where.
 - The art route finds a person's or kind's face in the world's folder and a character's in its own folder; its fallback to the page's folder goes with the folder.
 - `portrait` goes from `npcs.json`, from the table's person reader and `pack:check`, and from `nat20-world`'s `NpcDef` with its check and test, since nothing else reads it (the crate loses a field and gains no dependency: `world-pure` holds).
 - The page's build reads both folders (the page is otherwise frozen, decision 0113).
