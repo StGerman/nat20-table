@@ -26,7 +26,8 @@ B. Any unedited `/lgtm` of Stas's own in the PR's conversation passes `stas-gate
 
 - `merge-gate.yml` drops the head, push and base-change times from `stas-gate` in nat20-table, nat20-app and the fork.
 - A thread that pushes to a held PR after his `/lgtm` says in the PR what changed. That note is for the record: the PR usually merges on its 🟢 before he reads it.
-- The gate runs from the base branch, and a re-run keeps its run's workflow file. PRs stacked on a branch cut before this merged, and runs started before it, keep the old rule until their base takes main or they get a new push.
+- The gate runs from the base branch, and a re-run keeps its run's workflow file. A PR stacked on a branch cut before this merged keeps the old rule until its base branch has main's `merge-gate.yml`. A PR on main whose last gate run predates this needs a fresh run (a push, or a title or body edit) before one older `/lgtm` counts.
+- Accepted with it: a `/lgtm` posted for five 🟠 on a code-only PR also lifts a design hold that a later push or base change brings; and one `/lgtm` after the fifth 🟠 lets any number of further rounds go on. Both follow from "one is enough"; the gate does not track why a `/lgtm` was given.
 - CLAUDE.md Rule 8 and design §5.3 say one `/lgtm` holds.
 
 ## Revisit when
