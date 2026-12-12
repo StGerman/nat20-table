@@ -31,7 +31,6 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::agents::{DmAgent, PlayerAgent, PlayerWake, Seat, WakeError};
-use crate::fallen::LiftChance;
 use crate::floor::Hand;
 use crate::reactions::TriggerKind;
 use crate::seat_lines::event_line;
@@ -231,17 +230,6 @@ pub struct TalkRound {
     pub wall_ms: u64,
 }
 
-/// An AI player's combat turn as the table waited for it.
-#[derive(Debug, Clone, Serialize)]
-pub struct PlayerTurn {
-    /// The player.
-    pub handle: Handle,
-    /// From its first wake to the end of its last.
-    pub wall_ms: u64,
-    /// Its wakes, the nudge included.
-    pub wakes: u32,
-}
-
 /// Combat rounds played, and the AI players' lines in them.
 #[derive(Debug, Clone, Serialize)]
 pub struct FightCount {
@@ -267,14 +255,10 @@ pub struct RunReport {
     pub fallbacks: u64,
     /// The human's rejected decisions.
     pub human_rejections: u64,
-    /// Each AI player's combat turn.
-    pub player_turns: Vec<PlayerTurn>,
     /// Each talk round out of combat.
     pub talk_rounds: Vec<TalkRound>,
     /// Each fight trigger the AI players were woken to react to.
     pub reactions: Vec<FightReaction>,
-    /// Each AI combat turn that began with a fallen ally to lift.
-    pub lift_chances: Vec<LiftChance>,
     /// Combat rounds and lines.
     pub fight: FightCount,
     /// Which stop ended the run early.
@@ -373,8 +357,6 @@ struct LoopState {
     suggest_off: bool,
     list_data: ListData,
     dm_backlog: Vec<Event>,
-    player_turns: Vec<PlayerTurn>,
-    lift_chances: Vec<LiftChance>,
     talk_rounds: Vec<TalkRound>,
     carried: Vec<(Handle, Vec<Handle>)>,
     busy: HashSet<Handle>,
@@ -921,14 +903,12 @@ impl TableLoop {
                 passed_over: book.1,
                 fallbacks,
                 human_rejections,
-                player_turns: st.player_turns.clone(),
                 talk_rounds: st.talk_rounds.clone(),
                 reactions: st
                     .reactions
                     .iter()
                     .map(|r| r.lock().unwrap_or_else(PoisonError::into_inner).clone())
                     .collect(),
-                lift_chances: st.lift_chances.clone(),
                 fight: FightCount {
                     rounds: st.fight_rounds.len(),
                     lines: fight_lines,

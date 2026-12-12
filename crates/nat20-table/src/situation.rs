@@ -4,21 +4,18 @@
 //! projected for the human's viewer (Rule 3). Nothing here comes from the DM's view or the
 //! scenario, so the panel can't show anything `/where`, `/options` and `/sheet` don't.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use nat20_api_contract::{
     ActionOption, CreatureObserved, Handle, HealthBand, Mode, Side, State, WorldPlayer,
-    WorldPosition,
 };
 use nat20_seat_contract::{
     Language, Person, PersonState, Situation, SituationCreature, SituationMe, SituationMode,
     SituationRoad,
 };
 
-use crate::seat_lines::{PeopleBook, SeatNames, line_key, watch_ru};
-use crate::seat_views::map_lines_ru;
+use crate::seat_lines::{PeopleBook, SeatNames, line_key};
 use crate::view::{MapForm, caravan_at, day_line, feet, map_lines};
-use crate::words::{plural, titled};
 
 fn side_order(side: Side) -> u8 {
     match side {
@@ -135,66 +132,7 @@ pub fn situation_of(
     if !people.is_empty() {
         situation.people = Some(people);
     }
-    if names.language == Language::Ru {
-        russian(&mut situation, state, names);
-    }
     Some(situation)
-}
-
-// DEPRECATED(CON-56): drop: Russian views (F08 dropped by Stas, 2026-12-11).
-/// The same situation at a Russian seat (AGT-98): names as the seat says them, effects and the
-/// concentration spell in Russian, and the road's day and place in Russian words.
-fn russian(situation: &mut Situation, state: &State, names: &SeatNames) {
-    let State::Player {
-        initiative,
-        me,
-        world,
-        ..
-    } = state
-    else {
-        return;
-    };
-    let handles = std::iter::once(&situation.me.handle)
-        .chain(situation.creatures.iter().map(|c| &c.handle))
-        .chain(&situation.down)
-        .chain(initiative);
-    let shown: BTreeMap<String, String> =
-        handles.map(|h| (h.0.clone(), names.person(&h.0))).collect();
-    let named = |h: &Handle| shown.get(&h.0).cloned().unwrap_or_default();
-    situation.me.kind = Some(std::mem::replace(&mut situation.me.name, named(&me.handle)));
-    situation.me.effects = me
-        .effects
-        .iter()
-        .map(|e| names.thing(&e.id, &e.name))
-        .collect();
-    for c in &mut situation.creatures {
-        c.kind = Some(std::mem::replace(&mut c.name, named(&c.handle)));
-    }
-    if let Some(c) = &me.concentration {
-        situation.concentration_name = Some(names.thing(&c.spell, &titled(&c.spell)));
-    }
-    if let (Some(world), Some(road)) = (world, situation.road.as_mut()) {
-        let scout = world.scout.as_ref().map(|s| {
-            if *s == me.handle {
-                "ты идёшь впереди".to_owned()
-            } else {
-                format!("{} идёт впереди", names.person(&s.0))
-            }
-        });
-        let day = format!("День {}, {}", world.clock.day, watch_ru(world.clock.watch));
-        let at = match &world.at {
-            WorldPosition::At { place } => names.place(place, None),
-            WorldPosition::OnRoad { miles_left, .. } => format!(
-                "в пути, до конца дороги {}",
-                plural((*miles_left).into(), "миля", "мили", "миль")
-            ),
-        };
-        let scout = scout.map_or(String::new(), |s| format!(" · {s}"));
-        road.at = format!("{day} · {at}{scout}");
-        road.day = day;
-        road.map = map_lines_ru(world, names, MapForm::Pane);
-    }
-    situation.shown = Some(shown);
 }
 
 /// The bar's road: the day, where the caravan is, and who walks ahead as the scout (AGT-90), in
