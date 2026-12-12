@@ -465,7 +465,7 @@ impl Worker {
                 .output
                 .iter()
                 .map(text_of)
-                .filter(|t| !crate::js::trim(t).is_empty());
+                .filter(|t| !str::trim(t).is_empty());
             run.texts.extend(texts);
             let calls: Vec<&Value> = response
                 .output
@@ -562,7 +562,7 @@ impl Worker {
                 refused(format!("No tool named {name}.")),
             );
         }
-        let raw = if crate::js::trim(json).is_empty() {
+        let raw = if str::trim(json).is_empty() {
             json!({})
         } else {
             match serde_json::from_str::<Value>(json) {
@@ -632,11 +632,11 @@ impl Worker {
 
     /// The turn's answer as it stands; its usage record waits for the end of its loop.
     fn result(&self, run: &TurnRun, outcome: Outcome) -> TurnResult {
-        let text = crate::js::trim(&run.texts.join("\n")).to_string();
+        let text = str::trim(&run.texts.join("\n")).to_string();
         let final_text = run
             .texts
             .last()
-            .map(|t| crate::js::trim(t).to_string())
+            .map(|t| str::trim(t).to_string())
             .unwrap_or_default();
         TurnResult {
             text,
@@ -703,7 +703,7 @@ impl TurnRun {
 
     /// `Math.round` of a time offset, as a whole number of ms.
     fn at(&self, t: Instant) -> u64 {
-        crate::js::round(self.ms(t)) as u64
+        f64::round(self.ms(t)) as u64
     }
 
     /// When the next call goes out: the message, or the last call's last tool answer.
@@ -792,7 +792,7 @@ impl TurnRun {
                 },
                 ended_ms: self.at(call.ended),
                 tools: call.tools.clone(),
-                tool_ms: crate::js::round(call.tool_ms) as u64,
+                tool_ms: f64::round(call.tool_ms) as u64,
             })
             .collect();
         let tool_ms: f64 = self.calls.iter().map(|c| c.tool_ms).sum();
@@ -813,7 +813,7 @@ impl TurnRun {
             api_equivalent_usd: api_equivalent_usd(&self.model, input, cache_read, 0, output),
             tools: self.tools.clone(),
             calls: Some(calls),
-            tool_ms: Some(crate::js::round(tool_ms) as u64),
+            tool_ms: Some(f64::round(tool_ms) as u64),
             settled_early: self.settled_at.map(|_| true),
             waited_ms: self.settled_at.map(|t| self.at(t)),
             at: crate::transcript::now_iso(),

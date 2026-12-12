@@ -11,7 +11,6 @@ use nat20_api_contract::{
 };
 use nat20_seat_contract::{Choice, ChoiceAbout, ChoiceAct, ChoiceTarget, DecisionInput, Language};
 
-use crate::js;
 use crate::seat_lines::SeatNames;
 use crate::view::feet;
 use crate::words::Seat;
@@ -573,9 +572,9 @@ fn submit(
 fn by_distance(targets: &[TargetCandidate]) -> Vec<&TargetCandidate> {
     let mut sorted: Vec<&TargetCandidate> = targets.iter().collect();
     sorted.sort_by(|a, b| {
-        js::number(a.distance_ft)
-            .total_cmp(&js::number(b.distance_ft))
-            .then_with(|| js::locale_cmp(&a.handle.0, &b.handle.0))
+        f64::from(a.distance_ft)
+            .total_cmp(&f64::from(b.distance_ft))
+            .then_with(|| str::cmp(&a.handle.0, &b.handle.0))
     });
     sorted
 }
@@ -784,7 +783,7 @@ fn reach_of(result: &Listing<'_>, state: &State) -> Option<Reach> {
     // the Dashes.
     let dashes = me.effects.iter().filter(|e| e.id == "dash").count();
     let dash = result.options.iter().any(|o| o.option_id.0 == "dash");
-    let speed = js::round(f64::from(me.speed_ft) / (1 + dashes) as f64);
+    let speed = f64::round(f64::from(me.speed_ft) / (1 + dashes) as f64);
     Some(Reach {
         movement_ft: f64::from(budget.movement_ft),
         dash_ft: dash.then_some(speed),
@@ -816,14 +815,14 @@ fn move_items(state: &State, reach: Option<&Reach>, talk: SeatTalk<'_>) -> Vec<I
     creatures.sort_by(|a, b| {
         side_order(a.side)
             .cmp(&side_order(b.side))
-            .then(js::number(a.distance_ft).total_cmp(&js::number(b.distance_ft)))
-            .then_with(|| js::locale_cmp(&a.handle.0, &b.handle.0))
+            .then(f64::from(a.distance_ft).total_cmp(&f64::from(b.distance_ft)))
+            .then_with(|| str::cmp(&a.handle.0, &b.handle.0))
     });
     let mut places: Vec<_> = anchors.iter().collect();
     places.sort_by(|a, b| {
-        js::number(a.distance_ft)
-            .total_cmp(&js::number(b.distance_ft))
-            .then_with(|| js::locale_cmp(&a.id, &b.id))
+        f64::from(a.distance_ft)
+            .total_cmp(&f64::from(b.distance_ft))
+            .then_with(|| str::cmp(&a.id, &b.id))
     });
     let mut items = Vec::new();
     for c in creatures {
@@ -838,7 +837,7 @@ fn move_items(state: &State, reach: Option<&Reach>, talk: SeatTalk<'_>) -> Vec<I
         items.extend(walk_items(
             &w.next_to(&who),
             &about,
-            (js::number(c.distance_ft) - 5.0).max(0.0),
+            (f64::from(c.distance_ft) - 5.0).max(0.0),
             &MoveTarget::Creature {
                 handle: c.handle.clone(),
             },
@@ -851,7 +850,7 @@ fn move_items(state: &State, reach: Option<&Reach>, talk: SeatTalk<'_>) -> Vec<I
         items.extend(walk_items(
             &w.to_place(&talk.names.anchor(&a.id, &a.name)),
             &w.feet(feet(a.distance_ft)),
-            js::number(a.distance_ft),
+            f64::from(a.distance_ft),
             &MoveTarget::Anchor {
                 anchor: a.id.clone(),
             },

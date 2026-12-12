@@ -72,9 +72,7 @@ impl TableLoop {
         let PlayerIntent::Text { text, .. } = &intent else {
             return intent;
         };
-        let text = crate::js::trim(text)
-            .trim_end_matches(['.', '!'])
-            .to_lowercase();
+        let text = str::trim(text).trim_end_matches(['.', '!']).to_lowercase();
         let question = self.table(|s| s.question.is_some());
         let line = self.st(|st| {
             let by_number =
@@ -373,7 +371,7 @@ impl TableLoop {
     async fn declare_for(&self, handle: &Handle, mut intent: Woke) -> Result<(), WakeError> {
         while let Some(text) = intent
             .text()
-            .map(|t| crate::js::trim(t).to_string())
+            .map(|t| str::trim(t).to_string())
             .filter(|t| !t.is_empty())
         {
             if self.ended() {

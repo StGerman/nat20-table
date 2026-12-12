@@ -14,8 +14,6 @@ use nat20_api_contract::Handle;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::js;
-
 /// What a player answers a hand wake with: speak, speak and act, act without a word, or pass.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -63,26 +61,26 @@ impl Hand {
 /// why (TS `handAnswer`).
 pub fn hand_answer(text: &str) -> Hand {
     let unread = || Hand::Unread {
-        text: js::trim(text).to_owned(),
+        text: str::trim(text).to_owned(),
     };
     let Some((word, rest)) = answer(text) else {
         return unread();
     };
-    let rest = js::trim(closing_quotes_cut(rest));
+    let rest = str::trim(closing_quotes_cut(rest));
     if word == "ACT" {
         let mut lines = rest.split('\n');
-        let first = js::trim(lines.next().unwrap_or(""));
+        let first = str::trim(lines.next().unwrap_or(""));
         let (intent, said) = match first_sentence(first) {
             Some((sentence, said)) => (sentence, Some(said)),
             None => (first, None),
         };
-        let intent = js::trim(intent);
+        let intent = str::trim(intent);
         let why: Vec<&str> = said
             .into_iter()
             .chain(lines)
             .filter(|s| !s.is_empty())
             .collect();
-        let why = js::trim(&js::one_space(&why.join(" "))).to_owned();
+        let why = str::trim(&crate::text::one_space(&why.join(" "))).to_owned();
         return if intent.is_empty() {
             unread()
         } else {
@@ -92,7 +90,7 @@ pub fn hand_answer(text: &str) -> Hand {
             }
         };
     }
-    let why = js::one_space(rest);
+    let why = crate::text::one_space(rest);
     match word {
         "SPEAK" => Hand::Speak { why },
         "BOTH" => Hand::Both { why },
@@ -104,9 +102,9 @@ pub fn hand_answer(text: &str) -> Hand {
 /// and what follows it. Every part before `(.*)` is greedy and nothing after it can fail, so the
 /// first way through is the match.
 fn answer(text: &str) -> Option<(&'static str, &str)> {
-    let s = text.trim_start_matches(js::is_space);
+    let s = text.trim_start_matches(char::is_whitespace);
     let s = s.trim_start_matches(['"', '“', '*']);
-    let s = s.trim_start_matches(js::is_space);
+    let s = s.trim_start_matches(char::is_whitespace);
     let word = ["SPEAK", "BOTH", "ACT", "PASS"]
         .into_iter()
         .find(|w| s.get(..w.len()).is_some_and(|h| h.eq_ignore_ascii_case(w)))?;
@@ -120,16 +118,16 @@ fn answer(text: &str) -> Option<(&'static str, &str)> {
         return None;
     }
     let after = after.trim_start_matches(['"', '”', '*']);
-    let after = after.trim_start_matches(js::is_space);
+    let after = after.trim_start_matches(char::is_whitespace);
     let after = after
         .strip_prefix([':', '.', ',', '-', '–', '—'])
         .unwrap_or(after);
-    Some((word, after.trim_start_matches(js::is_space)))
+    Some((word, after.trim_start_matches(char::is_whitespace)))
 }
 
 /// TS `.replace(/["”*]+\s*$/, "")`: closing quotes or stars at the end, and the space after them, cut.
 fn closing_quotes_cut(s: &str) -> &str {
-    let spaced = s.trim_end_matches(js::is_space);
+    let spaced = s.trim_end_matches(char::is_whitespace);
     let cut = spaced.trim_end_matches(['"', '”', '*']);
     if cut.len() < spaced.len() { cut } else { s }
 }
@@ -144,7 +142,7 @@ fn first_sentence(s: &str) -> Option<(&str, &str)> {
         }
         let end = s[at..].find(|c| !stop(c)).map_or(s.len(), |n| at + n);
         let after = &s[end..];
-        let more = after.trim_start_matches(js::is_space);
+        let more = after.trim_start_matches(char::is_whitespace);
         if more.len() < after.len() && !more.is_empty() {
             return Some((&s[..end], more));
         }
@@ -197,7 +195,7 @@ fn find_name(text: &str, form: &str, address_only: bool) -> Option<usize> {
     let pattern = name_pattern(form, address_only)?;
     if !address_only {
         let find = |from| pattern.find_at(text, from).map(|m| (m.start(), m.end()));
-        return js::find_whole(text, find, |c| js::is_in(&WORD_CHAR, c));
+        return crate::text::find_whole(text, find, |c| crate::text::is_in(&WORD_CHAR, c));
     }
     SENTENCE.find_iter(text).find_map(|sentence| {
         if !SPOKEN_TO.is_match(sentence.as_str()) {
@@ -222,7 +220,7 @@ fn name_pattern(form: &str, address_only: bool) -> Option<Regex> {
         return Some(pattern.clone());
     }
     let name = regex::escape(form);
-    let s = js::SPACE;
+    let s = r"\s";
     let pattern = if address_only {
         format!(
             r#"(?:^|[,.!?…:;—–«"“(]){s}*(?i:{name}){s}*[,!?]|,{s}*(?i:{name}){s}*(?:[.!?…»”"]|$)"#

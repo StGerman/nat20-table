@@ -70,7 +70,7 @@ pub enum SuggestedCards {
 pub fn read_suggested(answer: &str) -> SuggestedCards {
     static FENCE: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^```(?:json)?[ \t\r\n]*\n((?s:.*?))\n```$").expect("fence"));
-    let trimmed = crate::js::trim(answer);
+    let trimmed = str::trim(answer);
     let body = FENCE
         .captures(trimmed)
         .and_then(|c| c.get(1))
@@ -115,7 +115,7 @@ fn js_string(v: &Value) -> String {
             .collect::<Vec<_>>()
             .join(","),
         Value::Object(_) => "[object Object]".into(),
-        other => crate::js::stringify(other),
+        other => other.to_string(),
     }
 }
 
@@ -136,7 +136,7 @@ pub fn road_card_ahead(world: Option<&WorldDm>) -> bool {
 /// Words cut at a word to `max` characters (design §1.1): the transcript keeps them whole (TS
 /// `cutAtWord`).
 pub fn cut_at_word(words: &str, max: usize) -> String {
-    let chars: Vec<char> = crate::js::trim(words).chars().collect();
+    let chars: Vec<char> = str::trim(words).chars().collect();
     if chars.len() <= max {
         return chars.into_iter().collect();
     }
@@ -145,7 +145,7 @@ pub fn cut_at_word(words: &str, max: usize) -> String {
         Some(at) if at > 0 => cut[..at].to_string(),
         _ => chars[..max].iter().collect(),
     };
-    kept.trim_end_matches(crate::js::is_space).to_string()
+    kept.trim_end_matches(char::is_whitespace).to_string()
 }
 
 /// A skill or another engine word as its wire string.
@@ -384,7 +384,7 @@ impl TableLoop {
                 return None;
             }
         };
-        let answer = answer.filter(|a| !crate::js::trim(a).is_empty())?;
+        let answer = answer.filter(|a| !str::trim(a).is_empty())?;
         let suggested = read_suggested(&answer);
         let line = match &suggested {
             SuggestedCards::Unread { .. } => {
@@ -1708,9 +1708,7 @@ impl TableLoop {
                 let picked = match &intent {
                     PlayerIntent::Option { number } => choices.iter().find(|c| c.number == *number),
                     PlayerIntent::Text { text, .. } => {
-                        let typed = crate::js::trim(text)
-                            .trim_end_matches(['.', '!'])
-                            .to_lowercase();
+                        let typed = str::trim(text).trim_end_matches(['.', '!']).to_lowercase();
                         choices.iter().find(|c| c.label.to_lowercase() == typed)
                     }
                     _ => None,
