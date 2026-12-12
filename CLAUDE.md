@@ -37,7 +37,7 @@ Run the Vera test in the `vera` subagent (`.claude/agents/vera.md`; `/vera <file
 
 ## Dramaturg: Zoya Katz
 
-Zoya keeps the quests connected and on the storytelling bible (`.claude/agents/zoya.md`; `/zoya board <world> | read <pack> | cards <pack> | …`). Run her before a new or changed pack, scene or card goes to Stas, and quote her board check in the PR or thread. Her bible is `.claude/skills/zoya/references/`, changed only by PR. Cloud threads: use the fallback described for Vera, with the body of `zoya.md`.
+Zoya keeps the quests connected and on the storytelling bible (`.claude/agents/zoya.md`; `/zoya board <world> | read <pack> | cards <pack> | …`). Run her before a new or changed pack, scene or card goes to Stas, and quote her board check in the PR or thread. Her bible is `bible/`, changed only by PR, which merges on her read and the 🟢 review (decision 0127). Cloud threads: use the fallback described for Vera, with the body of `zoya.md`.
 
 ## Supply and tenders: Yan Metsuyan
 
@@ -117,6 +117,7 @@ Run `check:contract`, the cargo checks above (fmt, clippy, test, doc, deny) and 
 | `scenarios/`, `pregens/`, `maps/` | Our adventure content, CC-BY-4.0 | Yes |
 | `worlds/` | Shared world maps and goods for the living world (`<id>/map.json`, `goods.json`), CC-BY-4.0; a pack fills a `pack_slot` and never redraws the map | Yes |
 | `lore/` | Original setting and lore, kept apart from rules content | Yes |
+| `bible/` | The storytelling bible: Commandments, Examples, the current world's compass, the reference narration | Yes, by PR with Zoya's read (decision 0127) |
 | `tools/codegen/` | `gen-ts.mjs`, `check-breaking.mjs` | Yes |
 | `tools/data-pipeline/` | Foundry → registry JSON translator, 5e-bits monster import | Yes |
 | `docs/design/` | System design | Yes |
