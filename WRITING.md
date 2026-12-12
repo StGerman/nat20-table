@@ -6,7 +6,7 @@ This page is for someone who writes scenes, people, places or lore for the game 
 
 | Path | What it holds |
 |---|---|
-| `scenarios/<pack>/scenes/` | One file per scene. A text scene is `<id>.md`: a short header, then **Read aloud**, **What the characters can notice**, **Who is here** and **Running it** (decision 0115; `the_silent_mill/scenes/s3_mill_yard.md` is a worked example). Older scenes are `<id>.json` |
+| `scenarios/<pack>/scenes/` | One file per scene. A text scene is `<id>.md`: a short header, then **Read aloud**, **What the characters can notice**, **Who is here** and **Running it** (decision 0115). `scenarios/the_silent_mill/scenes/s3_mill_yard.md` shows the header and the four parts; it is older than the four rules below, which `scenarios/the_silent_mill/prose/s3_mill_yard.md` shows. Older scenes are `<id>.json` |
 | `scenarios/<pack>/prose/` | What the Narrator reads for a scene, and one file per named person in `prose/npcs/` |
 | `scenarios/<pack>/cards/` | Personality cards: one per party member an AI may play (`scenarios/README.md` lists the sections) |
 | `scenarios/<pack>/adventure.json` or `campaign.json` | The pack's skeleton: scenes in order, exits, people |
@@ -18,10 +18,11 @@ The task list (`tasks/`), the designs (`docs/design/`) and the decision records 
 
 ## The rules, in the order they win
 
+CLAUDE.md wins over every page here. A writer meets three of its rules: only the engine rolls (Rule 4), hidden values never reach a player (Rule 3), and content and licences (Rule 7: the rules and monsters come from the SRD 5.2.1, everything else is our own text; never copy from a published adventure, a rulebook or another game). Under it, the writers' own pages, in order:
+
 1. **The storytelling bible**, `.claude/skills/zoya/references/commandments.md`: the thesis, how a people, a person and a story are built, the voice, and the lines no story crosses. Its last section, "Building with them", is a checklist for a person, a place and a story.
 2. **[STYLE.md](STYLE.md)**: words, names and the form of address.
 3. **The scene format**, `docs/design/text-scenes-design.md` §3, and the four rules below.
-4. **Content and licences**, CLAUDE.md Rule 7: the rules and monsters come from the SRD 5.2.1; everything else is our own text. Never copy from a published adventure, a rulebook or another game.
 
 ## Writing a scene
 
@@ -32,15 +33,14 @@ A scene is one text file. Four rules, all prose:
 3. **What the characters can notice names at least two things of the place** that a character can use: cover, height, a door, water.
 4. **Ends before middles.** Every way the scene can end is one `The scene ends when …` line in Running it, with the next scene's id, and it says what the party carries out: seen or unseen, hurt, warned, a prisoner. A loss is an end. An end that is the same whatever the player did makes their choices decoration.
 
-And five things a scene never does:
+And four things a scene never does:
 
-- It never reads a choice out as a menu. The player's own words reach one of the written choices.
 - It never orders a creature's target or move in a fight. The engine moves the creatures; the scene says how the Narrator tells what the engine did.
-- It never rules a success, sets a number or says a roll happened. Only the engine rolls (CLAUDE.md Rule 4).
+- It never rules a success or says a roll happened: only the engine rolls (CLAUDE.md Rule 4). How hard a check is and what a thing pays are yours to write in the file; nothing is worked out in play.
 - It never puts a person's spoken line in their Voice. A line lives in Running it, under the moment it answers, and plays once. Voice says how a person talks, never what they say.
-- It never counts a deed nothing reads. A deed matters only if the header writes it and a later scene reads it back.
+- It never counts a deed nothing reads. A deed matters only if the engine writes it from the header, or the scene's sentence names it for a fact a player earns without a roll, and a later scene reads it back (bible, Consequence 5).
 
-Road cards are being turned into scenes (decisions 0109 and 0124): write a scene, not a new road card.
+Road cards are being turned into scenes (decisions 0109 and 0124): write a scene, not a new road card. Such a scene's decision is shown with its choices, and the party votes, the human first (decision 0062).
 
 ## Before you open a pull request
 
@@ -60,4 +60,4 @@ Our adventure content is CC-BY-4.0, with the credit and the SRD notice in `NOTIC
 
 ## Where this is going
 
-The writers' files are planned to move to a repository of their own, nat20-studio, together with the map generator (`tasks/rust-table/CON-56.md`). This page will become that repository's front page.
+The writers' files are planned to move to a repository of their own, nat20-studio, together with the map generator, which `tasks/rust-table/CON-56.md` already sends there. This page will become that repository's front page.
