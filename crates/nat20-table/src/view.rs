@@ -11,8 +11,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use nat20_api_contract::{
-    ActionOption, CheckTest, ClockView, Event, EventKind, Handle, LifeState, ProficiencyLevel,
-    RoadKnown, Sheet, SkillLine, State, TurnBudget, WorldDm, WorldPlayer, WorldPosition,
+    ActionOption, CaravanView, CardTarget, CheckTest, ClockView, Event, EventKind, Handle,
+    LifeState, ProficiencyLevel, RoadKnown, Sheet, SkillLine, State, Targeting, TurnBudget,
+    WorldDm, WorldPlayer, WorldPosition,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -133,12 +134,12 @@ fn format_option(option: &ActionOption) -> String {
     let area = option
         .area
         .as_ref()
-        .filter(|_| wire(&option.targeting) == "area");
+        .filter(|_| option.targeting == Targeting::Area);
     if let Some(area) = area {
         parts.push(format!(
             "area {} {} ft; aim at a creature or anchor",
             wire(&area.shape),
-            js_number_text(js::number(area.size_ft))
+            crate::pack::places::js_float(js::number(area.size_ft))
         ));
     } else if !option.targets.is_empty() {
         let most = if option.max_targets > 1 {
@@ -161,11 +162,6 @@ fn format_option(option: &ActionOption) -> String {
         parts.push(format!("variant one of {}", variants.join(", ")));
     }
     parts.join("; ")
-}
-
-/// A number as JavaScript writes it in a template.
-fn js_number_text(f: f64) -> String {
-    crate::pack::places::js_float(f)
 }
 
 /// What the viewer perceives: round, anchors and creatures with distance and health band (TS
@@ -283,6 +279,25 @@ fn clock_time(clock: &ClockView) -> String {
     format!("{:02}:{:02}", clock.hour, clock.minute)
 }
 
+/// A place id with its name, "Vale Town (vale_town)", or the id alone for a place not listed.
+fn namer<'a>(places: impl Iterator<Item = (&'a str, &'a str)>) -> impl Fn(&str) -> String + 'a {
+    let names: HashMap<&str, &str> = places.collect();
+    move |id| match names.get(id) {
+        Some(name) => format!("{name} ({id})"),
+        None => id.to_owned(),
+    }
+}
+
+/// Every wagon's cargo, "3 salt, 2 rope", or `None` for an empty caravan.
+fn cargo(caravan: &CaravanView) -> Option<String> {
+    let cargo: Vec<String> = caravan
+        .wagons
+        .iter()
+        .flat_map(|w| w.cargo.iter().map(|c| format!("{} {}", c.quantity, c.name)))
+        .collect();
+    (!cargo.is_empty()).then(|| cargo.join(", "))
+}
+
 /// "s" after a count other than one.
 fn s(n: impl Into<u64>) -> &'static str {
     if n.into() == 1 { "" } else { "s" }
@@ -293,15 +308,12 @@ fn s(n: impl Into<u64>) -> &'static str {
 /// the escort contract, and the townsfolk met. Only what the player view carries (TS
 /// `worldLines`).
 fn world_lines(world: &WorldPlayer) -> Vec<String> {
-    let place_name: HashMap<&str, &str> = world
-        .places
-        .iter()
-        .map(|p| (p.id.as_str(), p.name.as_str()))
-        .collect();
-    let named = |id: &str| match place_name.get(id) {
-        Some(name) => format!("{name} ({id})"),
-        None => id.to_owned(),
-    };
+    let named = namer(
+        world
+            .places
+            .iter()
+            .map(|p| (p.id.as_str(), p.name.as_str())),
+    );
     let clock = &world.clock;
     let where_ = match &world.at {
         WorldPosition::At { place } => format!("The caravan is at {}.", named(place)),
@@ -370,15 +382,7 @@ fn world_lines(world: &WorldPlayer) -> Vec<String> {
         ));
     }
     let wagons = &world.caravan.wagons;
-    let cargo: Vec<String> = wagons
-        .iter()
-        .flat_map(|w| w.cargo.iter().map(|c| format!("{} {}", c.quantity, c.name)))
-        .collect();
-    let carrying = if cargo.is_empty() {
-        String::new()
-    } else {
-        format!(", carrying {}", cargo.join(", "))
-    };
+    let carrying = cargo(&world.caravan).map_or(String::new(), |c| format!(", carrying {c}"));
     lines.push(format!(
         "The caravan ({}'s): {} wagon{}{carrying}.",
         world.caravan.owner,
@@ -386,7 +390,7 @@ fn world_lines(world: &WorldPlayer) -> Vec<String> {
         s(wagons.len() as u64)
     ));
     if let Some(card) = &world.card {
-        let call = if wire(&card.target) == "caravan" {
+        let call = if card.target == CardTarget::Caravan {
             "the caravan's call"
         } else {
             "the Blades decide"
@@ -1149,15 +1153,12 @@ pub fn format_dm_state(state: &State) -> String {
 /// The world as the DM reads it (AGT-80): the player's lines plus the card's id and zone, the
 /// route, the merchant's purse and every place NPC with their notes (TS `dmWorldLines`).
 pub fn dm_world_lines(world: &WorldDm) -> Vec<String> {
-    let place_name: HashMap<&str, &str> = world
-        .places
-        .iter()
-        .map(|p| (p.id.as_str(), p.name.as_str()))
-        .collect();
-    let named = |id: &str| match place_name.get(id) {
-        Some(name) => format!("{name} ({id})"),
-        None => id.to_owned(),
-    };
+    let named = namer(
+        world
+            .places
+            .iter()
+            .map(|p| (p.id.as_str(), p.name.as_str())),
+    );
     let clock = &world.clock;
     let where_ = match &world.at {
         WorldPosition::At { place } => format!("at {}", named(place)),
@@ -1193,15 +1194,7 @@ pub fn dm_world_lines(world: &WorldDm) -> Vec<String> {
         lines.push(format!("The merchant's route: {}.", route.join(", ")));
     }
     let wagons = &world.caravan.wagons;
-    let cargo: Vec<String> = wagons
-        .iter()
-        .flat_map(|w| w.cargo.iter().map(|c| format!("{} {}", c.quantity, c.name)))
-        .collect();
-    let carrying = if cargo.is_empty() {
-        String::new()
-    } else {
-        format!(", {}", cargo.join(", "))
-    };
+    let carrying = cargo(&world.caravan).map_or(String::new(), |c| format!(", {c}"));
     lines.push(format!(
         "Caravan ({}): {} wagon{}{carrying}.",
         world.caravan.owner,

@@ -8,13 +8,15 @@ use nat20_api_contract::{
     ActionOption, Awaiting, CommandResult, Event, EventKind, Handle, Sheet, State, TurnBudget,
 };
 use nat20_seat_contract::{
-    Choice, ChoiceAbout, ChoiceAct, HumanPrompt, Language, PlayerIntent, SeatCommand, TableEvent,
+    Choice, ChoiceAct, HumanPrompt, Language, PlayerIntent, SeatCommand, TableEvent,
 };
 use serde_json::{Value, json};
 
-use super::{ListData, TableLoop};
+use super::{ListData, LoopState, TableLoop};
 use crate::agents::WakeError;
-use crate::choices::{Listing, SeatTalk, build_choices, choice_lines, road_choices};
+use crate::choices::{
+    Listing, SeatTalk, about_id, blank, build_choices, choice_lines, road_choices,
+};
 use crate::seat_data::{positions_of, road_data, sheet_data, unavailable_of, uses_of};
 use crate::seat_views::{map_lines_ru, sheet_ru, state_ru};
 use crate::situation::situation_of;
@@ -121,22 +123,10 @@ impl TableLoop {
                 st.shown = next.clone();
                 st.on_top = false;
             });
-            self.show(TableEvent::Options {
-                title: Some(choice.label),
-                lines: choice_lines(&next),
-                choices: next,
-                budget: None,
-                preset: None,
-                unavailable: None,
-                uses: None,
-                card: None,
-            });
+            self.show(pick_list(choice.label, next));
             return None;
         }
-        self.st(|st| {
-            st.shown = st.top.clone();
-            st.on_top = true;
-        });
+        self.st(LoopState::back_on_top);
         choice.act.map(|act| (act, choice.label))
     }
 
@@ -161,8 +151,7 @@ impl TableLoop {
             return;
         }
         let budget = self.st(|st| {
-            st.shown = st.top.clone();
-            st.on_top = true;
+            st.back_on_top();
             st.last_options.as_ref().and_then(|o| o.budget.clone())
         });
         self.show(self.top_options(budget.filter(|_| combat)));
@@ -259,19 +248,7 @@ impl TableLoop {
                 }
                 outcome
             }
-            ChoiceAct::AcceptSurrender { handles } => {
-                let names: Vec<&str> = handles.iter().map(|h| h.0.as_str()).collect();
-                self.table(|s| {
-                    s.surrender = None;
-                    let line = format!("{h} accepts the surrender of {}", names.join(", "));
-                    s.log(RecordKind::System, &line, h, About::default());
-                    // The human's own decision: a Narrator wake that spent its retries must not stop it.
-                    s.reset_retries("dm");
-                });
-                let v = json!({"cmd": "end_combat", "reason": "surrender"});
-                let text = "the fight ended (surrender)";
-                send(game, "dm", v, |_| text.into(), None, None).await?
-            }
+            ChoiceAct::AcceptSurrender { handles } => self.accept_surrender(h, handles).await?,
         };
         // The human sees their own action's lines at once. What follows their turn waits for the
         // DM to narrate the turn first.
@@ -294,6 +271,24 @@ impl TableLoop {
             self.info(self.words().stopped_short(), &text);
         }
         Ok(outcome)
+    }
+
+    /// The human accepts the surrender of `handles`: the fight ends.
+    async fn accept_surrender(
+        &self,
+        h: &str,
+        handles: &[Handle],
+    ) -> Result<ToolOutcome, WakeError> {
+        self.table(|s| {
+            s.surrender = None;
+            let line = format!("{h} accepts the surrender of {}", joined(handles));
+            s.log(RecordKind::System, &line, h, About::default());
+            // The human's own decision: a Narrator wake that spent its retries must not stop it.
+            s.reset_retries("dm");
+        });
+        let v = json!({"cmd": "end_combat", "reason": "surrender"});
+        let text = "the fight ended (surrender)";
+        Ok(send(&self.game, "dm", v, |_| text.into(), None, None).await?)
     }
 
     /// The human's choice was refused: counted, logged and shown.
@@ -508,42 +503,25 @@ impl TableLoop {
                 choice(1, w.accept_surrender(&list)),
                 choice(2, w.fight_on().into()),
             ];
-            self.show(TableEvent::Options {
-                title: Some(w.surrender().into()),
-                lines: choice_lines(&choices),
-                choices,
-                budget: None,
-                preset: None,
-                unavailable: None,
-                uses: None,
-                card: None,
-            });
+            self.show(pick_list(w.surrender().into(), choices));
             let Some(intent) = self.ask(HumanPrompt::Surrender {}).await? else {
                 return Ok(());
             };
-            let named: Vec<&str> = handles.iter().map(|h| h.0.as_str()).collect();
-            let named = named.join(", ");
+            let named = joined(&handles);
             let h = &human.0;
             match intent {
                 PlayerIntent::Option {
                     number: number @ (1 | 2),
                 } => {
-                    self.table(|s| s.surrender = None);
                     if number == 2 {
                         self.table(|s| {
+                            s.surrender = None;
                             s.log(RecordKind::System, &format!("{h} fights on"), h, About::default());
                             s.tell_dm(&format!("{h} refused the surrender of {named}: the fight goes on. Narrate the refusal with what happens next."));
                         });
                         return Ok(());
                     }
-                    self.table(|s| {
-                        let line = format!("{h} accepts the surrender of {named}");
-                        s.log(RecordKind::System, &line, h, About::default());
-                        s.reset_retries("dm");
-                    });
-                    let v = json!({"cmd": "end_combat", "reason": "surrender"});
-                    let text = "the fight ended (surrender)";
-                    let outcome = send(&self.game, "dm", v, |_| text.into(), None, None).await?;
+                    let outcome = self.accept_surrender(h, &handles).await?;
                     if !outcome.ok {
                         self.human_rejected(&outcome);
                     }
@@ -650,10 +628,7 @@ impl TableLoop {
                 let r = self
                     .observed(&human.0, json!({"cmd": "get_sheet", "actor": human}))
                     .await?;
-                let sheet = match r.result {
-                    Some(CommandResult::GetSheet { sheet }) => Some(sheet),
-                    _ => None,
-                };
+                let sheet = sheet_of(r.result);
                 let (text, data) = self.table(|s| match &sheet {
                     Some(sheet) => {
                         let text = if en {
@@ -710,10 +685,7 @@ impl TableLoop {
                 if let Some(list) = self.st(|st| st.card_list.clone()) {
                     self.show(list);
                 } else if self.is_turn_of(&human) {
-                    self.st(|st| {
-                        st.shown = st.top.clone();
-                        st.on_top = true;
-                    });
+                    self.st(LoopState::back_on_top);
                     self.show(self.top_options(None));
                 } else if self.in_combat() {
                     self.info(w.options(), w.not_your_turn());
@@ -835,10 +807,7 @@ impl TableLoop {
         let r = self
             .request(&human.0, json!({"cmd": "get_sheet", "actor": human}))
             .await?;
-        Ok(match r.result {
-            Some(CommandResult::GetSheet { sheet }) => Some(sheet),
-            _ => None,
-        })
+        Ok(sheet_of(r.result))
     }
 
     /// Shows the human's numbered options: their own `legal_actions` and state, projected for them.
@@ -854,12 +823,7 @@ impl TableLoop {
         };
         let error = listed.error.clone();
         let Some(listing) = Listed::of(listed.result).filter(|_| listed.ok) else {
-            self.st(|st| {
-                st.top.clear();
-                st.shown.clear();
-                st.on_top = true;
-                st.list_data = ListData::default();
-            });
+            self.st(LoopState::clear_lists);
             let w = self.words();
             let text = match error {
                 Some(e) if self.language() == Language::En => e.message,
@@ -900,10 +864,7 @@ impl TableLoop {
         let read = self
             .observed(&human.0, json!({"cmd": "get_sheet", "actor": human}))
             .await?;
-        let sheet = match read.result {
-            Some(CommandResult::GetSheet { sheet }) => Some(sheet),
-            _ => None,
-        };
+        let sheet = sheet_of(read.result);
         // Foes ready to give up are the human's to spare, as a move of the turn (AGT-30).
         if combat {
             let handles = self.surrendering().await?;
@@ -911,7 +872,7 @@ impl TableLoop {
                 let list = self.table(|s| s.names.list(&handles));
                 let spare = Choice {
                     act: Some(ChoiceAct::AcceptSurrender { handles }),
-                    about: Some(about("accept_surrender")),
+                    about: Some(about_id("accept_surrender")),
                     ..choice(0, w.accept_surrender(&list))
                 };
                 top.insert(0, spare);
@@ -927,7 +888,7 @@ impl TableLoop {
             let level = i64::from(sheet.as_ref().and_then(|s| s.level).unwrap_or(0)) + 1;
             let line = Choice {
                 act: Some(ChoiceAct::LevelUp {}),
-                about: Some(about("level_up")),
+                about: Some(about_id("level_up")),
                 ..choice(
                     u32::try_from(top.len() + 1).unwrap_or(u32::MAX),
                     w.level_up_line(level),
@@ -981,21 +942,54 @@ fn choice(number: u32, label: String) -> Choice {
     Choice {
         number,
         label,
-        act: None,
-        next: None,
-        name: None,
-        target: None,
-        about: None,
+        ..blank()
     }
 }
 
-/// A list line's `about` with only its id.
-fn about(id: &str) -> ChoiceAbout {
-    ChoiceAbout {
-        id: id.into(),
-        cost: None,
-        summary: None,
-        heals: None,
+/// A follow-up pick: `choices` under `title`, with nothing else.
+fn pick_list(title: String, choices: Vec<Choice>) -> TableEvent {
+    TableEvent::Options {
+        title: Some(title),
+        lines: choice_lines(&choices),
+        choices,
+        budget: None,
+        preset: None,
+        unavailable: None,
+        uses: None,
+        card: None,
+    }
+}
+
+/// The sheet in a `get_sheet` result.
+fn sheet_of(result: Option<CommandResult>) -> Option<Sheet> {
+    match result {
+        Some(CommandResult::GetSheet { sheet }) => Some(sheet),
+        _ => None,
+    }
+}
+
+/// Handles as one comma-separated line.
+fn joined(handles: &[Handle]) -> String {
+    handles
+        .iter()
+        .map(|h| h.0.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+impl LoopState {
+    /// Shows the turn's own list again.
+    fn back_on_top(&mut self) {
+        self.shown = self.top.clone();
+        self.on_top = true;
+    }
+
+    /// Forgets the human's lists.
+    pub(super) fn clear_lists(&mut self) {
+        self.top.clear();
+        self.shown.clear();
+        self.on_top = true;
+        self.list_data = ListData::default();
     }
 }
 

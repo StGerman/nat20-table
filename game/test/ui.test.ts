@@ -155,7 +155,7 @@ test("/sheet reads as a sheet, in words the leak scan doesn't take for a target 
     assert.match(text, /^Skills you are trained in: Acrobatics \+4, Athletics \+5, /m);
     assert.match(text, /Sleight of Hand \+2/);
     assert.match(text, /^Limited uses: Action Surge 1 of 1 \(short rest\), Second Wind 2 of 2 \(long rest; a short rest gives back 1\)$/m);
-    assert.match(text, /^Equipment: Chainmail \(equipped\), Longsword \(equipped\), Shield \(equipped\), Potion of Healing$/m);
+    assert.match(text, /^Equipment: Chain mail \(equipped\), Longsword \(equipped\), Shield \(equipped\), Potion of Healing$/m);
     // crates/nat20-duel leak_scan: "AC 15" or "DC 12" in the human's stream reads as a leaked target number.
     assert.doesNotMatch(text, /(^|[^A-Za-z0-9])(AC|DC) \d/);
     assert.ok(!text.trimStart().startsWith("{"), "not JSON");

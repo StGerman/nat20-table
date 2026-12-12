@@ -23,6 +23,7 @@ use crate::guards;
 use crate::pack::adventure::{Adventure, SeatKind};
 use crate::pack::campaign::{CampaignPack, read_campaign};
 use crate::pack::read::{PackText, read_pack};
+use crate::pack::read_json;
 use crate::pack::text_scene;
 use crate::prompts::Prompts;
 use crate::responses::{SessionHandle, SharedTransport};
@@ -64,6 +65,25 @@ impl Default for LiveOptions {
             stall_rounds: 12,
             max_steps: 50_000,
             seed: None,
+        }
+    }
+}
+
+impl LiveOptions {
+    /// The efforts of TS's run profile for this seat, on the default models: a phone at the table
+    /// plays on `phone.json` (Narrator medium, players low, the defaults); an all-AI table on
+    /// `unattended.json` (Narrator low, decision 0046; players medium, decision 0047). TS's
+    /// all-AI runs played on `unattended` or `cheap` (players high); the live table has no
+    /// profile flag, so an all-AI table takes `unattended`'s.
+    pub fn for_seat(phone: bool) -> Self {
+        let options = LiveOptions::default();
+        if phone {
+            return options;
+        }
+        LiveOptions {
+            dm: (options.dm.0.clone(), "low".into()),
+            players: (options.players.0.clone(), "medium".into()),
+            ..options
         }
     }
 }
@@ -210,9 +230,7 @@ fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, Strin
         return Err("the adventure has no scene".into());
     };
     let file = dir.join("scenes").join(format!("{}.json", first.id));
-    let scene: Value = std::fs::read_to_string(&file)
-        .map_err(|e| format!("{}: {e}", file.display()))
-        .and_then(|t| serde_json::from_str(&t).map_err(|e| format!("{}: {e}", file.display())))?;
+    let scene: Value = read_json(&file)?;
     // Where the engine reads them, so the cast and the sheets agree.
     let pregens = nat20_api_server::paths::pregens_dir();
     let mut out = HashMap::new();
@@ -224,12 +242,7 @@ fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, Strin
             .find(|c| c["handle"] == json!(p.handle))
             .and_then(|c| c["pregen"].as_str());
         let Some(pregen) = pregen else { continue };
-        let file = pregens.join(format!("{pregen}.json"));
-        let sheet: Value = std::fs::read_to_string(&file)
-            .map_err(|e| format!("{}: {e}", file.display()))
-            .and_then(|t| {
-                serde_json::from_str(&t).map_err(|e| format!("{}: {e}", file.display()))
-            })?;
+        let sheet: Value = read_json(&pregens.join(format!("{pregen}.json")))?;
         if let Some(class) = sheet["class"].as_str() {
             out.insert(
                 p.handle.clone(),
@@ -579,6 +592,19 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
+    /// An all-AI table plays on TS's unattended efforts, a phone's table on the defaults.
+    #[test]
+    fn an_all_ai_table_plays_on_the_unattended_efforts() {
+        let ai = LiveOptions::for_seat(false);
+        assert_eq!((ai.dm.1.as_str(), ai.players.1.as_str()), ("low", "medium"));
+        let phone = LiveOptions::for_seat(true);
+        assert_eq!(
+            (phone.dm.1.as_str(), phone.players.1.as_str()),
+            ("medium", "low")
+        );
+        assert_eq!(ai.time_limit, phone.time_limit);
+    }
+
     /// The Mill casts as its pack seats it: Bren the human's, the others AI players with a card
     /// and a class; with no human, Bren is an AI player too. A bad name never reaches the disk.
     #[test]
@@ -644,7 +670,7 @@ mod tests {
             max_steps: 3,
             time_limit: Duration::ZERO,
             seed: Some(1),
-            ..LiveOptions::default()
+            ..LiveOptions::for_seat(false)
         };
         let report = tokio::time::timeout(
             Duration::from_secs(120),
@@ -680,6 +706,18 @@ mod tests {
             "the Narrator's prompt closes with the pack"
         );
         assert!(bodies.iter().all(|b| b["model"] == MODEL));
+        let effort = |b: &Value| b["reasoning"]["effort"].as_str().map(str::to_owned);
+        let (narrator, players): (Vec<_>, Vec<_>) = bodies.iter().partition(|b| {
+            b["instructions"]
+                .as_str()
+                .is_some_and(|i| i.ends_with(pack_text.as_str()))
+        });
+        assert!(narrator.iter().all(|b| effort(b).as_deref() == Some("low")));
+        assert!(
+            players
+                .iter()
+                .all(|b| effort(b).as_deref() == Some("medium"))
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -793,7 +831,7 @@ mod tests {
             max_steps: 3,
             time_limit: Duration::ZERO,
             seed: Some(1),
-            ..LiveOptions::default()
+            ..LiveOptions::for_seat(false)
         };
         let report = tokio::time::timeout(
             Duration::from_secs(120),

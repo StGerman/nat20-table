@@ -302,7 +302,8 @@ impl ModelPlayerConfig {
     }
 }
 
-fn handle_prop() -> Prop {
+/// A creature's handle, as both the DM's and the players' tools take it.
+pub(super) fn handle_prop() -> Prop {
     string().describe("A creature's handle, such as goblin_1.")
 }
 
@@ -460,17 +461,85 @@ fn defs(living_world: bool) -> Vec<ToolDef> {
     list
 }
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(super) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+pub(super) fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key).and_then(Value::as_str)
 }
 
 /// A truthy string, as TS's `input.x ? … : …` reads it.
-fn given<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+pub(super) fn given<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     str_arg(args, key).filter(|s| !s.is_empty())
+}
+
+/// The strings of an array argument; anything else is none.
+pub(super) fn strings(v: &Value) -> Vec<String> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The decision a `submit` names: its option, targets, variant and aim.
+pub(super) fn decision(args: &Value) -> Value {
+    let mut decision = Map::new();
+    decision.insert("option_id".into(), args["option_id"].clone());
+    if let Some(targets) = args.get("targets") {
+        decision.insert("targets".into(), targets.clone());
+    }
+    if let Some(variant) = given(args, "variant") {
+        decision.insert("variant".into(), json!(variant));
+    }
+    if let Some(creature) = given(args, "aim_creature") {
+        decision.insert(
+            "aim".into(),
+            json!({"kind": "creature", "handle": creature}),
+        );
+    } else if let Some(place) = given(args, "aim_place") {
+        decision.insert("aim".into(), json!({"kind": "anchor", "anchor": place}));
+    }
+    Value::Object(decision)
+}
+
+/// A seat's tool call: refused when no tool has the name or the arguments don't fit its shape,
+/// else `bound` runs it with the parsed arguments.
+pub(super) async fn run_tool<F: Future<Output = ToolResult>>(
+    defs: &[ToolDef],
+    name: &str,
+    args: Value,
+    bound: impl FnOnce(Value) -> F,
+) -> ToolResult {
+    let Some(def) = defs.iter().find(|d| d.name == name) else {
+        return reply(&format!("No tool named {name}."), true);
+    };
+    match def.shape.parse(&args) {
+        Ok(parsed) => bound(parsed).await,
+        Err(why) => reply(&format!("Invalid arguments for {name}: {why}"), true),
+    }
+}
+
+/// A tool met the engine's failure `e`: the wake fails with the first one, and the model reads it.
+pub(super) fn engine_failed(engine: &Mutex<Option<String>>, name: &str, e: String) -> ToolResult {
+    let text = format!("{name} failed: {e}");
+    lock(engine).get_or_insert(e);
+    reply(&text, true)
+}
+
+/// Closes a seat's session; the next one hasn't read any option's summary yet.
+pub(super) async fn close_session(
+    session: &Mutex<Option<Arc<SessionHandle>>>,
+    described: &Mutex<HashSet<String>>,
+) {
+    let session = lock(session).take();
+    lock(described).clear();
+    if let Some(session) = session {
+        session.close().await;
+    }
 }
 
 /// A tool's outcome, and whether the call ended the fight turn.
@@ -488,7 +557,7 @@ impl From<ToolOutcome> for Done {
     }
 }
 
-fn refused(text: &str) -> ToolOutcome {
+pub(super) fn refused(text: &str) -> ToolOutcome {
     ToolOutcome {
         ok: false,
         retryable: None,
@@ -527,10 +596,7 @@ impl PlayerSeat {
                 is_error: !done.outcome.ok,
                 settles_as: done.ended.then(|| "end_turn".to_string()),
             },
-            Err(e) => {
-                lock(&self.engine).get_or_insert_with(|| e.clone());
-                reply(&format!("{name} failed: {e}"), true)
-            }
+            Err(e) => engine_failed(&self.engine, name, e),
         }
     }
 
@@ -568,17 +634,7 @@ impl PlayerSeat {
             "choose_card" => t.choose_card(s("choice").unwrap_or("")).await?.into(),
             "own_move" => t.own_move(s("words").unwrap_or("")).await?.into(),
             "level_up" => t.level_up().await?.into(),
-            "answer_level_up" => {
-                let picks: Vec<String> = args["picks"]
-                    .as_array()
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|p| p.as_str().map(str::to_string))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                t.answer_level_up(&picks).await?.into()
-            }
+            "answer_level_up" => t.answer_level_up(&strings(&args["picks"])).await?.into(),
             "note" => {
                 let (kind, text) = (s("kind").unwrap_or(""), s("text").unwrap_or(""));
                 let outcome = t.note(kind, text);
@@ -592,7 +648,7 @@ impl PlayerSeat {
     }
 }
 
-fn reply(text: &str, is_error: bool) -> ToolResult {
+pub(super) fn reply(text: &str, is_error: bool) -> ToolResult {
     ToolResult {
         text: text.into(),
         is_error,
@@ -603,25 +659,9 @@ fn reply(text: &str, is_error: bool) -> ToolResult {
 /// One option, then a line and the turn's end if asked (M10 S3): one model call for a plain
 /// attack. A refused option stops there, so nothing is said and the turn stays open for a retry.
 async fn decide(t: &PlayerTools, args: &Value) -> Result<Done, String> {
-    let mut decision = Map::new();
-    decision.insert("option_id".into(), args["option_id"].clone());
-    if let Some(targets) = args.get("targets") {
-        decision.insert("targets".into(), targets.clone());
-    }
-    if let Some(variant) = given(args, "variant") {
-        decision.insert("variant".into(), json!(variant));
-    }
-    if let Some(creature) = given(args, "aim_creature") {
-        decision.insert(
-            "aim".into(),
-            json!({"kind": "creature", "handle": creature}),
-        );
-    } else if let Some(place) = given(args, "aim_place") {
-        decision.insert("aim".into(), json!({"kind": "anchor", "anchor": place}));
-    }
     let say = given(args, "say");
     let end = args["end_turn"].as_bool() == Some(true);
-    let submitted = t.submit_decision(&Value::Object(decision)).await?;
+    let submitted = t.submit_decision(&decision(args)).await?;
     if !submitted.ok || (say.is_none() && !end) {
         return Ok(submitted.into());
     }
@@ -656,12 +696,7 @@ async fn decide(t: &PlayerTools, args: &Value) -> Result<Done, String> {
         }
     }
     Ok(Done {
-        outcome: ToolOutcome {
-            ok: true,
-            retryable: None,
-            text: parts.join("\n"),
-            data: None,
-        },
+        outcome: ToolOutcome::ok(&parts.join("\n")),
         ended,
     })
 }
@@ -672,15 +707,9 @@ impl ToolSet for PlayerSeat {
     }
 
     fn run<'a>(&'a self, name: &'a str, args: Value) -> ToolsFuture<'a> {
-        Box::pin(async move {
-            let Some(def) = self.defs.iter().find(|d| d.name == name) else {
-                return reply(&format!("No tool named {name}."), true);
-            };
-            match def.shape.parse(&args) {
-                Ok(parsed) => self.bound(name, parsed).await,
-                Err(why) => reply(&format!("Invalid arguments for {name}: {why}"), true),
-            }
-        })
+        Box::pin(run_tool(&self.defs, name, args, |parsed| {
+            self.bound(name, parsed)
+        }))
     }
 }
 
@@ -879,12 +908,7 @@ impl ModelPlayer {
     }
 
     async fn close_session(&self) {
-        let session = lock(&self.seat.session).take();
-        // The next session hasn't read any option's summary yet.
-        lock(&self.seat.described).clear();
-        if let Some(session) = session {
-            session.close().await;
-        }
+        close_session(&self.seat.session, &self.seat.described).await;
     }
 }
 

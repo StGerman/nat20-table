@@ -116,7 +116,7 @@ test("a road card shows its choices, the table's word lands on them, and the dec
 
 test("a name in the story opens what the character knows of them, and «Люди» lists everyone with what they remember", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await replay(page, WIRES[1], 236);
+  await replay(page, WIRES[1], 240);
   // The shepherd is named in the story: her name is a token that opens her card.
   await page.locator('.story .name[data-person="shepherd_gwyn"]').first().click();
   await expect(page.locator('[data-test="person-card"] h2')).toHaveText("Гвин");

@@ -22,6 +22,7 @@ use serde::Deserialize;
 
 use crate::js;
 use crate::pack::read::skeleton_file;
+use crate::pack::read_json;
 
 /// A text guard: why a line is refused, or `None` when it passes.
 pub type TextGuard = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -652,28 +653,20 @@ pub fn pack_ids(pack: &Path) -> Result<PackIds, String> {
         .filter(|f| f.ends_with(".json"))
         .collect();
     files.sort();
-    let read = |file: &Path| -> Result<String, String> {
-        std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))
-    };
     let mut hidden: HashSet<String> = DM_ONLY_KINDS.iter().map(|k| (*k).to_owned()).collect();
     let mut shown: HashSet<String> = HashSet::new();
-    let mut creature = |c: &Creature, hidden: &mut HashSet<String>| {
+    let creature = |c: &Creature, shown: &mut HashSet<String>, hidden: &mut HashSet<String>| {
         shown.insert(c.handle.clone());
         if let Some(m) = &c.monster {
             hidden.insert(monster_id(m).to_owned());
         }
     };
-    let mut scene_ids = Vec::new();
     for file in files {
-        let path = dir.join(&file);
-        let scene: SceneIds =
-            serde_json::from_str(&read(&path)?).map_err(|e| format!("{}: {e}", path.display()))?;
-        scene_ids.push(scene.id.clone());
-        for a in &scene.anchors {
-            scene_ids.push(a.id.clone());
-        }
+        let scene: SceneIds = read_json(&dir.join(&file))?;
+        shown.insert(scene.id.clone());
+        shown.extend(scene.anchors.iter().map(|a| a.id.clone()));
         for c in &scene.creatures {
-            creature(c, &mut hidden);
+            creature(c, &mut shown, &mut hidden);
         }
         for test in scene.checks.iter().chain(&scene.hazards) {
             hidden.insert(test.id.clone());
@@ -709,16 +702,14 @@ pub fn pack_ids(pack: &Path) -> Result<PackIds, String> {
                 }
             }
             for c in &s.creatures {
-                creature(c, &mut hidden);
+                creature(c, &mut shown, &mut hidden);
             }
         }
     }
-    shown.extend(scene_ids);
     // The adventure's creature list (AGT-24): its entry ids and stat blocks are DM-only too.
     let skeleton = skeleton_file(pack);
     if skeleton.exists() {
-        let file: Skeleton = serde_json::from_str(&read(&skeleton)?)
-            .map_err(|e| format!("{}: {e}", skeleton.display()))?;
+        let file: Skeleton = read_json(&skeleton)?;
         for entry in &file.stat_blocks {
             hidden.insert(entry.id.clone());
             hidden.insert(monster_id(&entry.monster).to_owned());

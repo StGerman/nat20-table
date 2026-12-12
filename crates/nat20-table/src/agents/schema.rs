@@ -289,9 +289,6 @@ fn check_object(shape: &Shape, value: &Value, path: &str, issues: &mut Vec<Strin
         };
         match given.get(name) {
             None if prop.optional => {}
-            Some(Value::Null) if prop.nullable => {
-                out.insert(name.clone(), Value::Null);
-            }
             v => {
                 if let Some(checked) = check(prop, v, &at, issues) {
                     out.insert(name.clone(), checked);
