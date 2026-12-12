@@ -1,6 +1,6 @@
 # Roadmap
 
-As of 2026-12-12 11:13Z, main 5cecc6a5 (table #714 merged); open PRs as they stood at that minute. Kept by Yan (decision 0065); states from `git log origin/main`, `gh api` and the task files. Order, "Order now", "Waiting on Stas" are rewritten from Stas's decisions of 2026-12-11 and 2026-12-12; the November order, its calendar and the Glass Table waits are in `git log -- docs/roadmap.md` (the page of 2026-11-21, main d63e333, with its additions of 2026-11-28 and 2026-12-11). "SRD tier 1", Delivery and Amendments are kept, with notes where a fact changed.
+As of 2026-12-12 11:13Z, main 5cecc6a5 (table #714 merged); open PRs as they stood at that minute. Cloud deploy's lines updated 2026-12-12 18:20Z after tables #718, #733 and #735 merged (status only, table #736). Kept by Yan (decision 0065); states from `git log origin/main`, `gh api` and the task files. Order, "Order now", "Waiting on Stas" are rewritten from Stas's decisions of 2026-12-11 and 2026-12-12; the November order, its calendar and the Glass Table waits are in `git log -- docs/roadmap.md` (the page of 2026-11-21, main d63e333, with its additions of 2026-11-28 and 2026-12-11). "SRD tier 1", Delivery and Amendments are kept, with notes where a fact changed.
 
 ## Order now
 
