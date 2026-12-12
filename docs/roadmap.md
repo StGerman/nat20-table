@@ -23,7 +23,7 @@ Stas, 2026-12-12 08:21Z, in the thread "Plan the road to v1.0": «Ok for all rec
 2. CON-56, the TypeScript leaves. Gate: exit row 6. Waits on CON-55. Owed first: saved parties (`--roster`) on the Rust table (table #713's body; table #715, open), and the four `game/` reads in CON-56's Status.
 3. ENG-53, Restrained, the first core PR. Gate: a core test per clause, then the pin. Waits on nothing; core #103, open.
 4. In the fork, in parallel, beside the cutover: the hero's core half and the SRD bestiary.
-   - The hero's core half is creation design §7 E3, E4, E5, the core PR of E11 and the narrated-spell shell: CHR-13, CHR-14, CHR-15, ENG-54 and ENG-55 in `tasks/own-hero/`, all todo, written on his go of 08:21Z.
+   - The hero's core half is creation design §7 E3, E4, E5, the core PR of E11 and the narrated-spell shell: CHR-13, CHR-14, CHR-15, ENG-54 and ENG-55 in `tasks/own-hero/`, all todo, written on his go of 08:21Z; CHR-14 waits on ENG-55.
    - The SRD bestiary waits on ENG-53 and on its own scope and design ("regulate first"; ENG-53 is its only row; the scope and design have his go of 08:21Z and no PR yet).
 
 **Next** (after the cutover):
@@ -164,5 +164,5 @@ Cheapest saving for the cutover pair: Stas plays row 5 only after row 4's all-AI
 
 ## Amendments (proposed; not applied, wait on Stas)
 
-- "Waiting on Stas" lists only asks with no open PR of ours. Why: the section goes stale on every merge. Not applied: `references/roadmap.md` lists "PR to review"; this page lists table #713.
+- "Waiting on Stas" lists only asks with no open PR of ours. Why: the section goes stale on every merge. Not applied: `references/roadmap.md` lists "PR to review"; this page lists the open PRs that wait for his `/lgtm`.
 - A sweep re-asks an open row outside every milestone as dead stock only when a milestone closes, once Stas has kept it at a sweep. Why: asking again costs his review minutes for no new fact.
