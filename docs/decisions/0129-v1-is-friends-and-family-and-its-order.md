@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-12
-- **Decided by:** Stas, in the threads of 2026-12-11 (18:18Z to 20:47Z) and 2026-12-12 (07:45Z), quoted in `docs/roadmap.md` "Order now"; the record itself on his «Ok for all recommendation» (2026-12-12 08:21Z, thread "Plan the road to v1.0", ask 4: record what v1.0 is and its order, as Proposed, for his approval). Proposed until he comments `/lgtm` on its PR (decision 0126); not accepted before that.
+- **Decided by:** Stas, in the threads of 2026-12-11 (18:18Z to 20:47Z) and 2026-12-12 (07:45Z), quoted in `docs/roadmap.md` "Order now"; the record itself on his «Ok for all recommendation» (2026-12-12 08:21Z, thread "Plan the road to v1.0", ask 4: record what v1.0 is and its order, as Proposed, for his approval). Its PR, table #719, merges only after his `/lgtm` (decision 0126); on merge.
 
 ## Context
 
@@ -11,13 +11,13 @@ Until 2026-12-12 no decision record said what v1.0 is or in what order the work 
 ## Options
 
 ### A. The order before table #714, which did not say what v1.0 is
-`docs/roadmap.md` as it stood before table #714: the page of 2026-11-21 (main d63e333) with its additions of 2026-11-28 and 2026-12-11 (`git show c3be6d7d:docs/roadmap.md`). It names v1.0 once, in the heading of its SRD tier 1 section (table #710), and says neither what v1.0 is nor its order. Replaced by Stas's order of 2026-12-11 and 2026-12-12; he gave no pros and cons for it.
+`docs/roadmap.md` as it stood before table #714 (`git show c3be6d7d:docs/roadmap.md`). It names v1.0 once, in the heading of its SRD tier 1 section (table #710), and says neither what v1.0 is nor its order. Replaced by Stas's order of 2026-12-11 and 2026-12-12; he gave no pros and cons for it.
 - Pro (Claude's): nothing has to be decided.
 - Con (Claude's): it does not say when the game can be shared, which is the reason Stas gives under C.
 
 ### B. Friends and family test the Demo Run after Milestone 7
 CLAUDE.md Scope, acceptance 6 ("checked in friends-and-family testing after Milestone 7"); decision 0043 (Stas: "I will test them myself and give to friends and family"); `docs/milestones/milestone-7-demo-acceptance.md` §1. Not weighed by Stas on 2026-12-11; listed by Yan.
-- Pro (Claude's): the Demo Run's acceptance is closed (decision 0059).
+- Pro (Claude's): the Demo Run is closed (decision 0059).
 - Con (Yan's): the Demo Run plays the four pregens; making one's own hero, cloud deploy and SRD tier 1 are not in it.
 
 ### C. v1.0 = Friends and Family, on three objectives and four needs, in Stas's order (chosen)
@@ -38,7 +38,7 @@ C.
 **The order.** Priorities (2026-12-11 18:18Z): 1 own hero and prologue; 2 CON-56 and agent turns on rig (decision 0123); 3 nat20 content toward the whole SRD. «Камень» A and B are deprioritised. Levels 5 to 10 wait for Chapter 2 (20:24Z). On 2026-12-12 07:45Z («1. Да 2. Оба паралельно … 4. Отдавай яну и включи пожалуйста TS leave в ближайшую итерацию»): Restrained is the first core PR, on its own (ENG-53); the hero's core half and the SRD bestiary run in the fork in parallel, beside the Rust table's cutover; CON-56, the TypeScript leaves, is in the nearest iteration; the front door and the store-readiness check are owned by Stas or his PR and marketing colleague (answer 3), not a Claude thread.
 
 **Not decided here:**
-- whether several sessions in parallel are a v1.0 need: at 18:18Z he named them, with cloud deploy, as missing from the roadmap; his 18:38Z line on what v1.0 depends on names cloud deploy and not the sessions. `docs/roadmap.md`, from table #720 on, keeps them in the cloud deploy box (Claude's reading); main 5cecc6a5 still words the need "cloud deploy, with several sessions in parallel";
+- whether several sessions in parallel are a v1.0 need: at 18:18Z he named them, with cloud deploy, as missing from the roadmap; his 18:38Z line on what v1.0 depends on names cloud deploy and not the sessions. `docs/roadmap.md`, from table #720 on, keeps them in the cloud deploy box (Claude's reading); the page at main 5cecc6a5 (table #714) worded the need "cloud deploy, with several sessions in parallel";
 - whether v1.0 brings back decision 0043's repeatability bar and latency gate: its "Revisit when" is "Before anyone outside friends and family plays", and the Play objective is a stranger playing;
 - whether SRD tier 1 "whole" counts the rule-bound boxes (Wings, Summons, Water, the long tail): open until his PR and marketing colleague's buy-in (2026-12-11 20:47Z); until then they are not ordered before v1.0;
 - a date for v1.0;
@@ -46,7 +46,7 @@ C.
 
 ## Consequences
 
-- `docs/roadmap.md` "Order now" follows this record; a change to the order changes both. Table #720 replaces its "Waiting on Stas" ask for this record and adds to its line "No accepted decision record carries this order" that this record is Proposed; that line is rewritten when the record is accepted.
+- `docs/roadmap.md` "Order now" follows this record; a change to the order changes both. Table #720 replaces its "Waiting on Stas" ask for this record and adds to its line "No accepted decision record carries this order" that this record is Proposed; that line is rewritten by the next roadmap pass after this record's PR merges.
 - It supersedes no record. 0043 stays as written; whether v1.0 meets its "Revisit when" is listed above as not decided. 0059's "Revisit when" (friends-and-family testing finds a gating row failing on the build friends install) stays as written. 0099 is untouched.
 - Owed, not done here: CLAUDE.md's Milestones section lists the milestones to 12 and sends the order to `docs/roadmap.md`; a line pointing to this record, once accepted, is a CLAUDE.md change for Stas. Its "Work one milestone at a time, in order, unless the task list says a row is independent" is met by `tasks/own-hero/milestone.md` (landed with table #720) and `tasks/srd-bestiary/milestone.md`, which say their rows run in parallel on Stas's 07:45Z answer.
 
@@ -56,7 +56,7 @@ The PR and marketing colleague's buy-in answers whether the rule-bound boxes gat
 
 ## Sources
 
-- `docs/roadmap.md`, "Order now" and "SRD tier 1" (main 5cecc6a5, table #714).
+- `docs/roadmap.md`, "Order now" and "SRD tier 1" (main cf9eb4af, table #720).
 - Threads: 2026-12-11 (Stas's lines from 18:18Z to 20:47Z, quoted in `docs/roadmap.md`); "Plan the road to v1.0", named "Map dependencies between milestones" until 2026-12-12 (07:45Z and 08:21Z).
 - Dependency map: <https://claude.ai/artifact/Bxb6tbGe9thQps3Dm3L6qw>. OKR draft: <https://claude.ai/artifact/7mRrq8pVynHy1KCDDHUTnq>.
 - The order before table #714: `git show c3be6d7d:docs/roadmap.md`.
