@@ -5,12 +5,13 @@
 //   npm run runs:finish -- <run-dir>    runs the stages whose files are missing (the audit, the
 //                                       narration digest, the report), then the verdict
 //   runs.ts upload [<run-dir>]          uploads the folder to the runs repo, or every folder in runs/,
-//                                       recomputing the verdict there (a Rust run: nat20-dev runs upload)
+//                                       recomputing the verdict there; Rust runs are left to
+//                                       cargo run --release --locked -p nat20-devkit -- runs upload
 //   npm run runs:seat -- <run-dir>      prints what a seat would have drawn in an all-AI run, from
 //                                       the opening to its first own-move card (AGT-103: run 1's Vera read)
 // The verdict needs nothing but the folder, so a thread can recompute it once Stas has answered the
 // flags in confirmations.json.
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { REPO } from "../paths.ts";
 import { NARRATION_DIGEST } from "../check/digest.ts";
@@ -22,15 +23,25 @@ import { AUDIT_JSON, writeVerdict } from "./verdict.ts";
 import { seatReplay } from "./seat-replay.ts";
 
 const [stage, dir] = process.argv.slice(2);
+
+function rustRun(run: string): boolean {
+  try {
+    return JSON.parse(readFileSync(path.join(run, "run.json"), "utf8"))?.build?.table === "rust";
+  } catch {
+    return false;
+  }
+}
 if (stage === "upload") {
   const repo = uploadTarget({});
   if (!repo) {
     console.error(UPLOAD_SETUP);
     process.exit(2);
   }
-  // Every run folder in runs/ when none is named: old runs go up, runs already there are skipped.
+  // Every TS run folder in runs/ when none is named: old runs go up, runs already there are skipped.
+  // The Rust table's runs (build.table "rust" in run.json) have no verdict: `nat20-dev runs upload`
+  // sends them, and a verdict written here would be one they never had.
   const out = path.join(REPO, "runs");
-  const dirs = dir ? [dir] : existsSync(out) ? readdirSync(out, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(out, d.name)) : [];
+  const dirs = dir ? [dir] : existsSync(out) ? readdirSync(out, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(out, d.name)).filter((run) => !rustRun(run)) : [];
   let failed = 0;
   for (const run of dirs) {
     const result = uploadRun(run, { repo });
@@ -44,7 +55,7 @@ if (stage === "seat" && dir && existsSync(dir)) {
   process.exit(0);
 }
 if (!dir || !["verdict", "finish"].includes(stage) || !existsSync(dir)) {
-  console.error("usage: npm run runs:verdict -- <run-dir>, npm run runs:finish -- <run-dir>, or npm run runs:seat -- <run-dir> or node --experimental-strip-types --no-warnings game/src/play/runs.ts upload [<run-dir>]");
+  console.error("usage: npm run runs:verdict -- <run-dir>, npm run runs:finish -- <run-dir>, npm run runs:seat -- <run-dir>, or node --experimental-strip-types --no-warnings game/src/play/runs.ts upload [<run-dir>]");
   process.exit(2);
 }
 const pack = packOfRun(dir);
