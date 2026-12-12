@@ -701,7 +701,7 @@ impl TurnRun {
         (self.sent_epoch + self.ms(t)).trunc() as i64
     }
 
-    /// `Math.round` of a time offset, as a whole number of ms.
+    /// A time offset, rounded to whole ms.
     fn at(&self, t: Instant) -> u64 {
         f64::round(self.ms(t)) as u64
     }

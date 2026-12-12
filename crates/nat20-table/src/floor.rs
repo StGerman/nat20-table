@@ -4,8 +4,8 @@
 //! 0040 and 0049; TS `game/src/table/floor.ts`, CON-53). Pure functions: the loop reads the
 //! human's and the DM's lines, wakes the players, and asks these who goes first, what each raised
 //! hand says, in which order the speakers go, and whom a line spoken to a companion hands the
-//! floor to. The patterns keep JavaScript's meaning: its `\s` (`js`), and its
-//! case-insensitive Unicode matching, which is simple case folding as in `regex`.
+//! floor to. The patterns are `regex`'s, with its Unicode `\s` and simple case
+//! folding.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, PoisonError};
