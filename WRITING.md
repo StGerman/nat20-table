@@ -1,0 +1,63 @@
+# Writing for Fine Print
+
+This page is for someone who writes scenes, people, places or lore for the game and does not write code. It says which files are yours, which rules they follow, and how a change gets in.
+
+## What a writer touches
+
+| Path | What it holds |
+|---|---|
+| `scenarios/<pack>/scenes/` | One file per scene. A text scene is `<id>.md`: a short header, then **Read aloud**, **What the characters can notice**, **Who is here** and **Running it** (decision 0115). `scenarios/the_silent_mill/scenes/s3_mill_yard.md` shows the header and the four parts; it is older than the four rules below, which `scenarios/the_silent_mill/prose/s3_mill_yard.md` shows. Older scenes are `<id>.json` |
+| `scenarios/<pack>/prose/` | What the Narrator reads for a scene, and one file per named person in `prose/npcs/` |
+| `scenarios/<pack>/cards/` | Personality cards: one per party member an AI may play (`scenarios/README.md` lists the sections) |
+| `scenarios/<pack>/adventure.json` or `campaign.json` | The pack's skeleton: scenes in order, exits, people |
+| `worlds/wend/` | The shared world: its people (`npcs.json`), places (`places/`), customs, goods and map, with their pictures |
+| `lore/` | The setting, in prose |
+| `.claude/skills/zoya/references/` | The storytelling bible: Commandments, Examples, the compass of the current world, the reference narration |
+
+The task list (`tasks/`), the designs (`docs/design/`) and the decision records (`docs/decisions/`) are the engineers' side. Read them when a rule sends you there. You rarely edit them. Two cases come from CLAUDE.md Rule 8: a pull request that closes, opens or changes a task edits that task's file, and one that makes or changes a decision adds or updates its record.
+
+## The rules, in the order they win
+
+CLAUDE.md wins over every page here. A writer meets four of its rules: how a pull request is made (Rule 8, below), only the engine rolls (Rule 4), hidden values never reach a player (Rule 3), and content and licences (Rule 7: the rules and monsters come from the SRD 5.2.1, everything else is our own text; never copy from a published adventure, a rulebook or another game). Under it, the writers' own pages, in order:
+
+1. **The storytelling bible**, `.claude/skills/zoya/references/commandments.md`: the thesis, how a people, a person and a story are built, the voice, and the lines no story crosses. Its last section, "Building with them", is a checklist for a person, a place and a story.
+2. **[STYLE.md](STYLE.md)**: words, names and the form of address.
+3. **The scene format**, `docs/design/text-scenes-design.md` §3, and the four rules below.
+
+## Writing a scene
+
+A scene is one text file. Four rules, all prose:
+
+1. **The stake is in Read aloud.** What the party came for, or what it loses by waiting, is heard before anything else. In a fight scene, before the fight starts.
+2. **A fight scene opens Running it with two lines:** `**The fight asks:**`, one question the fight puts to the party every turn, and `**If the party falls:**`, one sentence on what a loss brings.
+3. **What the characters can notice names at least two things of the place** that a character can use: cover, height, a door, water.
+4. **Ends before middles.** Every way the scene can end is one `The scene ends when …` line in Running it, with the next scene's id, or `no next scene` where the quest ends there, and it says what the party carries out: seen or unseen, hurt, warned, a prisoner. A loss is an end. An end that is the same whatever the player did makes their choices decoration.
+
+And four things a scene never does:
+
+- It never orders a creature's target or move in a fight. The engine moves the creatures; the scene says how the Narrator tells what the engine did.
+- It never rules a success or says a roll happened: only the engine rolls (CLAUDE.md Rule 4). How hard a check is and what a thing pays are yours to write in the file. A check written as a sentence runs on the SRD's ladder, so give it DC 5, 10, 15, 20, 25 or 30; only a check in the header's `checks` list, the kind a deed or coin hangs on, keeps another number, and a check on a choice of the header's `decision` is on the ladder too. For an act the file did not foresee, the Narrator picks the check from the SRD's ladder; no amount is worked out in play (bible, Guardrails 1).
+- It never puts a person's spoken line in their Voice. A line lives in Running it, under the moment it answers, and plays once. Voice says how a person talks, never what they say.
+- It never counts a deed nothing reads. A deed matters only if the engine writes it from the header, or the scene's sentence names it for a fact a player earns without a roll, and a later scene reads it back (bible, Consequence 2 and 5).
+
+Road cards are being turned into scenes (decisions 0109 and 0124): write a scene, not a new road card. Such a scene's decision is shown with its choices, and the party votes: as a Hired Blade the human gives their word first; a human who owns the caravan makes the call last, after the Blades' advice (decision 0062).
+
+## Before you open a pull request
+
+- **Play it on paper.** Give a reader the party, then Read aloud, and answer each of their moves only from your file's sentences. Where the file is silent you have found a hole. A scene is ready when the reader chooses for themselves in every turn.
+- **Ask Zoya**, the dramaturg, for a read: `/zoya read <pack>` in Claude Code. She checks the scene against the bible and against the other quests, and her page goes in the pull request.
+- **Ask Vera**, the first-time player, to read every line a player will see: `/vera <file or text>`. Give her only the text a player would see. Quote her answer in the pull request as she wrote it.
+
+## How a change gets in
+
+- One concern per pull request, on a branch named `table/<milestone>-<task-id>-<short-description>` (leave out the milestone and task id when the work has none), titled `table: …` in plain English, described as Before / After / How (CLAUDE.md Rule 8).
+- A pull request that changes only Markdown skips the code checks. Every pull request gets a Claude review, and merges by itself once that review is 🟢 and the checks are green.
+- A change to the bible, or to anything under `.claude/`, `docs/design/`, `docs/decisions/` or `docs/scope/`, also waits for Stas to read it.
+
+## Licence
+
+Our adventure content is CC-BY-4.0, with the credit and the SRD notice in `NOTICE.md`.
+
+## Where this is going
+
+The writers' files are planned to move to a repository of their own, nat20-studio, together with the map generator, which `tasks/rust-table/CON-56.md` already sends there. This page will become that repository's front page.

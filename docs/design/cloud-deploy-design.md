@@ -47,7 +47,7 @@ What does not change: the table, the engine, the seat wire's play messages and t
 
 ### 2.2 The open-table route
 
-- `POST /open` with `Authorization: Bearer <account token>`, body `OpenTable { adventure, language }`, answer the existing `TableOpened` (its link names the TLS host). `language` is `en` or `ru` at the exit (scope §2); Korean is a prompt language the table does not have yet.
+- `POST /open` with `Authorization: Bearer <account token>`, body `OpenTable { adventure, language }`, answer the existing `TableOpened` (its link names the TLS host). `language` is `en` or `ru` at the exit (scope §2). The app picks it from the phone's preferred languages (Russian if Russian comes first, else English) and the player can switch it in Settings (Stas, 2026-12-12 17:58Z, on this PR); the choice holds for the next table, never the one in play. Korean is a prompt language the table does not have yet.
 - An account that already has an open table gets **that table** back (the same `TableOpened`, its link and tokens; the account token already proves who asks), so a reinstalled app or a second device rejoins instead of being shut out.
 - Two refusal codes, so the app never blames the player for a busy host:
   - `no_account`: an unknown or deleted account token. The app signs in with Apple again, without a word to the player unless that fails.

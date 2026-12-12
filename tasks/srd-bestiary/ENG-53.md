@@ -5,7 +5,7 @@ title: "Restrained in core, the first core PR of SRD tier 1"
 pri: P1
 dest: Fork
 size: S
-state: todo
+state: done
 area: "1. Engine (core fork)"
 ---
 
@@ -15,4 +15,6 @@ Done: Restrained as SRD 5.2.1 words it, in core's own registry tree on `master` 
 
 ## Status
 
-todo. Named by Stas 2026-12-12 07:45Z in the thread "Map dependencies between milestones", answer 1 («Да») to «Вынуть Restrained из Крёстной и сделать его первым core PR, чтобы бестиарий стартовал сразу?»: it leaves The Godmother's engine work and is the first core PR, so the SRD bestiary no longer waits on The Godmother. Filed here, in the box it unblocks; The Godmother has no folder. Waits on nothing. Priority from Stas 2026-12-11 20:42Z: SRD tier 1 (KR B9) is needed for v1.0.
+done 2026-12-12. core #103 (merge 4dcbab9) adds `effect.condition.restrained` to core's registry tree: a `x0` Speed multiplier, Disadvantage on its own attack rolls and Dexterity saving throws, and attacked-side Advantage under its own source (`restrained.target`, as Prone does) so a Restrained attacker against a Restrained target rolls straight; six tests in `core/tests/condition_restrained.rs`, its row in `docs/PROGRESS.md`. The table pin moves to 4dcbab9 in the PR that closes this file. Known limit, upstream's code: two Restrained instances share one modifier source, so ending one lifts the Speed and Disadvantage while the other stays (fork `KNOWN-UPSTREAM-BUGS.md`); the box that brings the first second source (a net, Web, a grapple) owns it.
+
+Named by Stas 2026-12-12 07:45Z in the thread "Map dependencies between milestones", answer 1 («Да») to «Вынуть Restrained из Крёстной и сделать его первым core PR, чтобы бестиарий стартовал сразу?». Priority from Stas 2026-12-11 20:42Z: SRD tier 1 (KR B9) is needed for v1.0.
