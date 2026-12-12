@@ -65,6 +65,25 @@ impl Default for LiveOptions {
     }
 }
 
+impl LiveOptions {
+    /// The efforts of TS's run profile for this seat, on the default models: a phone at the table
+    /// plays on `phone.json` (Narrator medium, players low, the defaults); an all-AI table on
+    /// `unattended.json` (Narrator low, decision 0046; players medium, decision 0047). TS's
+    /// all-AI runs played on `unattended` or `cheap` (players high); the live table has no
+    /// profile flag, so an all-AI table takes `unattended`'s.
+    pub fn for_seat(phone: bool) -> Self {
+        let options = LiveOptions::default();
+        if phone {
+            return options;
+        }
+        LiveOptions {
+            dm: (options.dm.0.clone(), "low".into()),
+            players: (options.players.0.clone(), "medium".into()),
+            ..options
+        }
+    }
+}
+
 /// An adventure read and cast, before anything starts: what the server checks a new table by.
 pub struct Cast {
     /// The pack's folder.
@@ -401,6 +420,19 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
+    /// An all-AI table plays on TS's unattended efforts, a phone's table on the defaults.
+    #[test]
+    fn an_all_ai_table_plays_on_the_unattended_efforts() {
+        let ai = LiveOptions::for_seat(false);
+        assert_eq!((ai.dm.1.as_str(), ai.players.1.as_str()), ("low", "medium"));
+        let phone = LiveOptions::for_seat(true);
+        assert_eq!(
+            (phone.dm.1.as_str(), phone.players.1.as_str()),
+            ("medium", "low")
+        );
+        assert_eq!(ai.time_limit, phone.time_limit);
+    }
+
     /// The Mill casts as its pack seats it: Bren the human's, the others AI players with a card
     /// and a class; with no human, Bren is an AI player too. A bad name never reaches the disk.
     #[test]
@@ -466,7 +498,7 @@ mod tests {
             max_steps: 3,
             time_limit: Duration::ZERO,
             seed: Some(1),
-            ..LiveOptions::default()
+            ..LiveOptions::for_seat(false)
         };
         let report = tokio::time::timeout(
             Duration::from_secs(120),
@@ -499,6 +531,18 @@ mod tests {
             "the Narrator's prompt closes with the pack"
         );
         assert!(bodies.iter().all(|b| b["model"] == MODEL));
+        let effort = |b: &Value| b["reasoning"]["effort"].as_str().map(str::to_owned);
+        let (narrator, players): (Vec<_>, Vec<_>) = bodies.iter().partition(|b| {
+            b["instructions"]
+                .as_str()
+                .is_some_and(|i| i.ends_with(pack_text.as_str()))
+        });
+        assert!(narrator.iter().all(|b| effort(b).as_deref() == Some("low")));
+        assert!(
+            players
+                .iter()
+                .all(|b| effort(b).as_deref() == Some("medium"))
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -527,7 +571,7 @@ mod tests {
             max_steps: 3,
             time_limit: Duration::ZERO,
             seed: Some(1),
-            ..LiveOptions::default()
+            ..LiveOptions::for_seat(false)
         };
         let report = tokio::time::timeout(
             Duration::from_secs(120),

@@ -746,7 +746,7 @@ fn live_game(
         },
         stop.clone(),
     );
-    let options = live::LiveOptions::default();
+    let options = live::LiveOptions::for_seat(phone);
     let task = tokio::spawn({
         let (seat, stop) = (seat.clone(), stop.clone());
         async move {
