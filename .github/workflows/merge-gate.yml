@@ -100,12 +100,8 @@ jobs:
             echo "Every commit is Dependabot's: merges on green CI by Rule 9, no verdict needed."
             exit 0
           fi
-          # Judge the head this run is for; if the PR has moved on, the newer push has its own run.
-          head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
-          if [ "$head" != "$EVENT_HEAD" ]; then
-            echo "::error::This run is for $EVENT_HEAD; the PR's head is now $head, whose own run decides."
-            exit 1
-          fi
+          # Judge the head this run is for (its check sits on that commit); a newer push has its own run.
+          head=$EVENT_HEAD
           since=$(base_changed_at)
           all_verdicts=$(verdicts)
           verdict=$(awk -v h="$head" -v s="$since" '$3 == h && $1 > s { v = $4 } END { print v }' <<<"$all_verdicts")
@@ -113,9 +109,10 @@ jobs:
           # merged the base in or resolved a conflict, so the PR's own diff is unchanged
           # (decision 0133). Own diff = each file's name, status and added and removed lines
           # against the base, context left out (so lines moved elsewhere in the same file would
-          # pass; accepted in 0133). Any doubt (a file without a patch, such as a mode change or
-          # binary; 300 files; a head that does not descend from the reviewed commit) needs a
-          # new review.
+          # pass, but only through a merge commit; accepted in 0133). Any doubt (a file without a
+          # patch other than a pure rename, such as a mode change or binary; 300 files; over 100
+          # commits; a head that does not descend from the reviewed commit; a plain commit of the
+          # PR's own after it) needs a new review.
           if [ -z "$verdict" ]; then
             last=$(awk -v s="$since" '$1 > s { c = $3; v = $4 } END { if (v == "🟢") print c }' <<<"$all_verdicts")
             if [ -n "$last" ]; then
@@ -123,15 +120,32 @@ jobs:
               base=$(gh api "repos/$REPO/branches/$BASE_REF" --jq '.commit.sha')
               own_diff() {
                 gh api "repos/$REPO/compare/$base...$1?per_page=1" --jq '
-                  if (.files | length) >= 300 or any(.files[]; .patch == null) then "unsure"
+                  if (.files | length) >= 300
+                     or any(.files[]; .patch == null and .status != "renamed") then "unsure"
                   else [.files[] | {f: .filename, s: .status, p: .previous_filename,
-                                    l: (.patch | split("\n") | map(select(test("^[-+]"))))}]
+                                    l: ((.patch // "") | split("\n") | map(select(test("^[-+]"))))}]
                        | sort_by(.f) | tojson end'
               }
+              # Every commit of the PR's own (not the base's) after the reviewed one must be a
+              # merge: a plain commit could move reviewed lines unseen.
+              own_commits() {
+                gh api "repos/$REPO/compare/$base...$1?per_page=100" \
+                  --jq 'if .total_commits > 100 then "unsure"
+                        else .commits[] | "\(.sha) \(.parents | length)" end'
+              }
+              own_then=$(own_commits "$last")
+              own_now=$(own_commits "$head")
+              only_merges=true
+              if grep -qx unsure <<<"$own_then$own_now"; then only_merges=false; fi
+              while read -r sha parents; do
+                [ -n "$sha" ] || continue
+                if ! grep -q "^$sha " <<<"$own_then" && [ "$parents" -lt 2 ]; then only_merges=false; fi
+              done <<<"$own_now"
               descends=$(gh api "repos/$REPO/compare/$last...$head?per_page=1" --jq '.status')
               then_diff=$(own_diff "$last")
               now_diff=$(own_diff "$head")
-              if [ "$descends" = "ahead" ] && [ "$then_diff" != "unsure" ] && [ "$then_diff" = "$now_diff" ]; then
+              if [ "$descends" = "ahead" ] && [ "$only_merges" = true ] && [ "$then_diff" != "unsure" ] \
+                 && [ "$then_diff" = "$now_diff" ]; then
                 echo "🟢 on $last carries over: $head only brings the base in; the PR's own diff is unchanged."
                 exit 0
               fi

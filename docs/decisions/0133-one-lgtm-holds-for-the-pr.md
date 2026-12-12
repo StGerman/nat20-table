@@ -33,7 +33,7 @@ For `green-review`: the latest 🟢 carries over to a later head when the head d
 - The gate runs from the base branch, and a re-run keeps its run's workflow file. A PR stacked on a branch cut before this merged keeps the old rule until its base branch has main's `merge-gate.yml`. A PR on main whose last gate run predates this needs a fresh run (a push, or a title or body edit) before one older `/lgtm` counts.
 - Accepted with it: a `/lgtm` posted for five 🟠 on a code-only PR also lifts a design hold that a later push or base change brings; and one `/lgtm` after the fifth 🟠 lets any number of further rounds go on. Both follow from "one is enough"; the gate does not track why a `/lgtm` was given.
 - CLAUDE.md Rule 8 and design §5.3 say one `/lgtm` holds and when a 🟢 carries over.
-- A conflict resolved by rewriting the PR's own lines, a file with no patch in GitHub's compare (binary or too large), or a PR of 300 files or more always needs a new review.
+- A conflict resolved by rewriting the PR's own lines, a plain (non-merge) commit of the PR's own after the 🟢, a file with no patch in GitHub's compare other than a pure rename (binary, mode change, too large), 300 files or more, or over 100 commits of the PR's own always needs a new review.
 
 ## Revisit when
 
