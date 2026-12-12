@@ -57,7 +57,7 @@ jobs:
           export PATH="$(echo "$PATH" | tr : '\n' | grep -v -e cargo -e rustup | paste -sd: -)"
           if command -v cargo >/dev/null; then echo "cargo is still on PATH"; exit 1; fi
           npm run engine:fetch -- --file "$RUNNER_TEMP/dist/$ASSET"
-          # DEPRECATED(CON-56): the TS table's scene runner; npm's play commands run the Rust table since CON-55,
+          # DEPRECATED(CON-56): the TS table's scene runner; play runs on the Rust table (`nat20-dev play`) since CON-55,
           # and this no-Rust release of the TS table goes with game/.
           node --experimental-strip-types --no-warnings game/src/play/scene.ts --dm scripted --players scripted --no-upload
           node -e 'const fs=require("fs");const d=fs.readdirSync("runs").map(n=>"runs/"+n)[0];const a=JSON.parse(fs.readFileSync(d+"/audit.json","utf8"));console.log(a.output);if(!a.passed)process.exit(1)'
@@ -89,4 +89,4 @@ jobs:
         run: |
           gh release create "$TAG" "dist/$ASSET" "dist/$ASSET.sha256" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "$TAG" \
-            --notes "Engine binaries for Apple Silicon Macs, built from $GITHUB_SHA. Check out this tag, then: npm ci && npm run engine:fetch, and play with that tag's README (Play it). Main's npm play commands run the Rust table, which needs Rust."
+            --notes "Engine binaries for Apple Silicon Macs, built from $GITHUB_SHA. Check out this tag, then: npm ci && npm run engine:fetch, and play with that tag's README (Play it). On main, play runs on the Rust table, which needs Rust."
