@@ -5,8 +5,9 @@
 //! - `nat20-dev check <run> [--pack <dir>] [--batches]`: Dina's narration check. `--batches`
 //!   writes her questions (`narration-batches.md`); without it her answers (`judge-answers.json`)
 //!   are read back into `narration-check.jsonl`.
-//! - `nat20-dev play <adventure> [--seat ai|phone] [--local] [--upload <repo> | --no-upload]`: one
-//!   live game on the Rust table, then the audit, the digest and the upload of its run folder.
+//! - `nat20-dev play [<adventure>] [--seat ai|phone] [--local] [--upload <repo> | --no-upload]`: one
+//!   live game on the Rust table (The Silent Mill unless another is named), then the audit, the
+//!   digest and the upload of its run folder.
 //! - `nat20-dev seat <id> [--from <seq>]`: a seat in the terminal at a running table.
 //! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
 //!
@@ -64,7 +65,8 @@ enum Cmd {
     },
     /// Play one live game on the Rust table, then audit, digest and upload its run folder.
     Play {
-        /// The adventure, a folder of the checkout's `scenarios/` (`the_silent_mill`).
+        /// The adventure, a folder of the checkout's `scenarios/`.
+        #[arg(default_value = "the_silent_mill")]
         adventure: String,
         /// Who sits at the human's seat: `ai` (every character an AI player, the calls made with
         /// `NAT20_CHATGPT_TOKEN_FILE`) or `phone` (Fine Print; the link and QR code are printed).

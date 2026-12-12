@@ -90,7 +90,10 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items   # doc 
 cargo deny check                          # licences (Rule 7), advisories, bans, sources; config in deny.toml
 cargo test --locked -p nat20-api-server --test conformance -- <fixture_name>   # one fixture
 npm run check:ts                          # tsc + client tests; needs `cargo build -p nat20-api-server` first
-cargo run -p nat20-api-server             # the engine: JSON-lines on stdin/stdout, logs on stderr
+cargo run -p nat20-api-server             # the engine alone: JSON-lines on stdin/stdout, logs on stderr (the table runs it in process)
+cargo run -p nat20-cli -- serve           # the table server; `nat20 new|ls|qr|stop` talk to it
+npm run play:phone                        # one live game (`nat20-dev play`), you in the Fine Print app; play:unattended is all AI
+cargo run -p nat20-devkit -- audit|digest|check <run>   # the roll audit and leak scan, Dina's digest and check; `runs upload` sends runs
 cargo run -p nat20-api-contract --bin export-schema   # step 1 of `npm run gen`
 cargo run -p nat20-duel -- --seed 1 --fixture contract/fixtures/duel.jsonl    # re-record the seeded duel fixture after a deliberate behaviour change
 ```
@@ -103,7 +106,9 @@ Run `check:contract`, the cargo checks above (fmt, clippy, test, doc, deny) and 
 |---|---|---|
 | `crates/nat20-api-contract/` | Engine API contract: wire types only (serde + schemars). **Source of truth for the wire** | Yes, under Rule 1 |
 | `crates/nat20-seat-contract/` | The table server's wires: seat, relay, `/admin` (CON-49). Wire types only, under `contract-pure`; fixtures in `contract/seat/` | Yes, under Rule 1 |
-| `crates/nat20-table/`, `crates/nat20-cli/` | The Rust table: the server of many tables by id, its actors, the link and QR; the `nat20` command line (design `rust-table-design.md` §5.3, §5.4) | Yes |
+| `crates/nat20-table/`, `crates/nat20-cli/` | The table: the server of many tables by id, the game loop, the DM and player agents and their tools, the Responses sessions, the link and QR; the `nat20` command line (design `rust-table-design.md` §5.3, §5.4) | Yes |
+| `crates/nat20-devkit/` | `nat20-dev`: one live game with its checks (`play`), the roll audit, Dina's digest and check, the runs upload, a terminal seat | Yes |
+| `crates/xtask/` | `gen`: the seat wire's hashes and Swift types; its other commands are TS parity checks that go with CON-56 | Yes |
 | `crates/nat20-ledger/` | Ledger for the living world: holders, entries, journal, trial balance against the owners' numbers. serde only, never the world (CI job `world-pure`, decision 0057) | Yes |
 | `contract/protocol.md` | What a schema can't say: ordering, idempotency, lifecycle, the visibility table | Yes |
 | `contract/fixtures/*.jsonl` | Seeded conformance transcripts: request line → exact response line | Yes |
@@ -111,9 +116,9 @@ Run `check:contract`, the cargo checks above (fmt, clippy, test, doc, deny) and 
 | `generated/`, `packages/engine-client/src/generated/` | Codegen output: schema bundle, schema sha256, TS types | **Never** |
 | `crates/nat20-api-server/src/adapter/` | The only code that imports `nat20_core` | Yes |
 | `crates/nat20-api-server/src/` (rest) | Session log, roll and prompt ids, idempotency, projection, stdio loop, monster stat blocks | Yes |
-| `packages/engine-client/` | Thin TS client that spawns the server; uses the generated types | Yes, outside `generated/` |
+| `packages/engine-client/` | Thin TS client that spawns the server, for the TS table; uses the generated types | Yes, outside `generated/` |
 | `content/registries/` | Our registry overlay, namespace `nat20_demo::` (needs U1, in fork `master`) | Yes |
-| `game/` | Game loop, DM and player agents, per-agent tool bindings, text UI, transcripts, audit | Yes |
+| `game/` | The TS table, replaced by the Rust one (CON-55) and removed by CON-56: game loop, agents, the browser page, transcripts, audit | Fixes only |
 | `scenarios/`, `pregens/`, `maps/` | Our adventure content, CC-BY-4.0 | Yes |
 | `worlds/` | Shared world maps and goods for the living world (`<id>/map.json`, `goods.json`), CC-BY-4.0; a pack fills a `pack_slot` and never redraws the map | Yes |
 | `lore/` | Original setting and lore, kept apart from rules content | Yes |
@@ -130,9 +135,9 @@ Run `check:contract`, the cargo checks above (fmt, clippy, test, doc, deny) and 
 ## Architecture
 
 ```
-text UI ⇄ game loop ⇄ AI DM agent, AI player agents
-              │  spawns; JSON-lines over stdio; types from packages/engine-client/src/generated
-              ▼
+Fine Print app ⇄ seat + relay wires ⇄ nat20-table: one game loop per table, AI DM agent, AI player agents
+                                           │  in process: nat20_api_server::Engine, one thread per game
+                                           ▼
        nat20-api-server ── uses ──► nat20-api-contract (wire types)  ──gen──► generated/ schema ──gen──► TS
               │ adapter/ only
               ▼
@@ -140,8 +145,8 @@ text UI ⇄ game loop ⇄ AI DM agent, AI player agents
 ```
 
 - Dependencies point down only. `nat20-api-contract` depends on serde, serde_json and schemars and nothing else. `nat20_core` depends on nothing of ours. Nothing depends on `game/`.
-- One engine process per game session. The core registry is a process-wide global.
-- The text UI reaches the game loop only through one boundary: player-facing events out, player intents in. The seat wire (decision 0090) carries that boundary to the Fine Print app (StGerman/nat20-app), a native SwiftUI table on the iPhone and the Mac that builds its own screen from the seat's events; the page here stays for the browser seat, frozen, as the oracle of the app's golden screens (decision 0113). A remote seat, a second human or a client in another language reopens the wire (protobuf + Connect or AG-UI; `docs/decisions/0016-client-contract-deferred.md`). No client ever talks to the engine.
+- One table process (`nat20 serve`, or `nat20-dev play` for one game) holds many games; each game's engine runs on its own thread, since core's dice are per thread. The core registry is a process-wide global.
+- The human's seat reaches the game loop only through one boundary: player-facing events out, player intents in. The seat wire (decision 0090) carries that boundary to the Fine Print app (StGerman/nat20-app), a native SwiftUI table on the iPhone and the Mac that builds its own screen from the seat's events; the page here stays for the browser seat, frozen, as the oracle of the app's golden screens (decision 0113). A remote seat, a second human or a client in another language reopens the wire (protobuf + Connect or AG-UI; `docs/decisions/0016-client-contract-deferred.md`). No client ever talks to the engine.
 
 ## Rule 1: contract first
 
