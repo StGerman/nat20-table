@@ -24,8 +24,9 @@ B. `stas-gate` passes a held PR when the repository owner's own latest `/lgtm` c
 
 ## Consequences
 
-- `merge-gate.yml` no longer listens to label events and no longer deletes anything; `lgtm.yml` needs `actions: write` to re-run a run.
-- CLAUDE.md Rule 8 and system design §5.3 say `/lgtm` instead of `stas-ok`; nat20-app and the fork get the same workflows. The `stas-ok` labels can be deleted.
+- `merge-gate.yml` no longer listens to label events and no longer deletes anything; `lgtm.yml` needs `actions: write` to re-run a run. It also runs when Stas edits or deletes a `/lgtm`, so taking one back holds the PR again. Only a conversation comment counts, not a review body.
+- A re-run keeps the workflow file of the run it repeats. A PR whose last merge-gate run predates this change is judged by the old label rule until a new push or edit starts a fresh run; its thread pushes or edits it once before asking for `/lgtm`.
+- CLAUDE.md Rule 8 and system design §5.3 say `/lgtm` instead of `stas-ok`; nat20-app and the fork get the same workflows (app #60, core #102); the `stas-ok` labels are deleted once all three are merged.
 - Like the label, it guards against mistakes, not malice; only the owner's own comment counts.
 
 ## Revisit when

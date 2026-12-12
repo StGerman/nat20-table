@@ -50,7 +50,7 @@ env:
       if [ -n "$each" ] && ! grep -qv '^true$' <<<"$each"; then echo true; else echo false; fi
     }
     # When the PR's base last changed or its branch was last force-pushed, or "".
-    # Verdicts and labels from before that moment speak about another diff.
+    # Verdicts and /lgtm comments from before that moment speak about another diff.
     base_changed_at() {
       gh api "repos/$REPO/issues/$PR/timeline?per_page=100" --paginate \
         --jq '.[] | select(.event == "base_ref_changed" or .event == "head_ref_force_pushed")
@@ -114,7 +114,7 @@ jobs:
       issues: read
       checks: read
     steps:
-      - name: Design paths and five 🟠 need Stas's label
+      - name: Design paths and five 🟠 need Stas's /lgtm
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -148,7 +148,7 @@ jobs:
           lgtm_at=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" --paginate \
             --jq ".[] | select(.user.login == \"$OWNER\" and .user.type == \"User\"
                                and .performed_via_github_app == null
-                               and ((.body // \"\") | test(\"^\\\\s*/lgtm\\\\b\")))
+                               and ((.body // \"\") | test(\"^\\\\s*/lgtm\\\\b\"; \"i\")))
                   | .created_at" | sort | tail -n 1)
 
           # Fetched on its own line, so a failed call fails the job instead of reading as no files.

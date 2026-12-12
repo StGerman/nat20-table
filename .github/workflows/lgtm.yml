@@ -1,12 +1,13 @@
-# Re-runs merge-gate when the repository's owner comments /lgtm on a pull request
-# (decision 0126). A comment's own run attaches to the default branch, not to the PR's head,
-# so it can't pass a required check itself; it re-runs the PR's latest merge-gate run, whose
-# stas-gate then finds the /lgtm. issue_comment always runs this file from the default branch.
+# Re-runs merge-gate when the repository's owner writes, edits or deletes a /lgtm comment on
+# a pull request (decision 0126), so both an approval and its withdrawal reach stas-gate. A
+# comment's own run attaches to the default branch, not to the PR's head, so it can't pass a
+# required check itself; it re-runs the PR's latest merge-gate run, whose stas-gate then reads
+# the comments. issue_comment always runs this file from the default branch.
 name: lgtm
 
 on:
   issue_comment:
-    types: [created]
+    types: [created, edited, deleted]
 
 permissions:
   contents: read
@@ -14,13 +15,12 @@ permissions:
 jobs:
   rerun-merge-gate:
     name: rerun-merge-gate
-    # Only the owner's own /lgtm on a pull request; a comment the Claude app posts never counts.
+    # Only the owner's own comments on a pull request; one the Claude app posts never counts.
     if: >-
       github.event.issue.pull_request
       && github.event.comment.user.login == github.repository_owner
       && github.event.comment.user.type == 'User'
       && !github.event.comment.performed_via_github_app
-      && startsWith(github.event.comment.body, '/lgtm')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -32,20 +32,34 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.issue.number }}
+          BODY: ${{ github.event.comment.body }}
+          OLD_BODY: ${{ github.event.changes.body.from }}
         run: |
           set -euo pipefail
-          head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
-          run=$(gh api "repos/$REPO/actions/workflows/merge-gate.yml/runs?head_sha=$head&per_page=1" \
-            --jq '.workflow_runs[0].id // empty')
-          if [ -z "$run" ]; then
-            echo "::error::No merge-gate run on $head yet; push or re-open the PR, then comment /lgtm again."
-            exit 1
+          # The same match as stas-gate: /lgtm at the start, any case, spaces before it allowed.
+          lgtm='^[[:space:]]*/[Ll][Gg][Tt][Mm]([^[:alnum:]_]|$)'
+          if [[ ! "$BODY" =~ $lgtm ]] && [[ ! "$OLD_BODY" =~ $lgtm ]]; then
+            echo "Not a /lgtm comment."
+            exit 0
           fi
-          # A run still going can't be re-run; wait for it, it may already see the /lgtm.
-          for _ in $(seq 1 30); do
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
+          # This PR's run on the head; another PR from the same commit has its own.
+          run=$(gh api "repos/$REPO/actions/workflows/merge-gate.yml/runs?head_sha=$head&per_page=20" \
+            --jq "[.workflow_runs[] | select(any(.pull_requests[]; .number == $PR))][0].id
+                  // .workflow_runs[0].id // empty")
+          if [ -z "$run" ]; then
+            echo "::warning::No merge-gate run on $head yet; its first run reads the comments itself."
+            exit 0
+          fi
+          # A run still going can't be re-run; wait for it, it may already see the comment.
+          for _ in $(seq 1 20); do
             status=$(gh api "repos/$REPO/actions/runs/$run" --jq '.status')
             [ "$status" = "completed" ] && break
             sleep 10
           done
+          if [ "$status" != "completed" ]; then
+            echo "::warning::merge-gate run $run is still $status; re-run it by hand once it ends."
+            exit 0
+          fi
           gh api -X POST "repos/$REPO/actions/runs/$run/rerun" >/dev/null
           echo "Re-ran merge-gate run $run on $head."
