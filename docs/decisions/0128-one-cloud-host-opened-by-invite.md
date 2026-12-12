@@ -35,7 +35,7 @@ A. It is the only option that lets a stranger play when Stas's Mac is off withou
 - The seat contract gains `OpenTable` and `POST /open` (Rule 1); the link gains `tls=1`; nat20-app builds `wss://` for it.
 - The table is reachable from the internet for the first time: the open route answers one refusal for every bad invite and is rate-limited.
 - Strangers' run folders go to the private runs repo, as ours do.
-- Deploys run nightly or by hand and wait for open tables to end; one server process at a time.
+- Deploys run nightly or by hand; a drain waits for open tables to end, up to a 3-hour deadline that ends any table still open; one server process at a time.
 - The cloud profile refuses `NAT20_CHATGPT_TOKEN_FILE`.
 - Rows CON-a to CON-h in `tasks/cloud-deploy/` follow only after Stas accepts this record and the design.
 

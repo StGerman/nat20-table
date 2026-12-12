@@ -40,6 +40,7 @@ What does not change: the table, the engine, the seat wire's play messages and t
 - Wire types under Rule 1, all in `nat20-seat-contract`, one fixture each in `contract/seat/` and one `CHANGELOG.md` line:
   - new: `OpenTable`; `InviteNew { label, tables }`, `InviteIssued { label, link }`, `InviteList`, `InviteRevoked`; `Drain` and its answer `Draining { open_tables }`;
   - `AdminErrorCode` gains `no_table` and `host_busy`;
+  - `TableList` gains an optional `held`, the run folders a secret scan refused (§2.7);
   - `ServerFile` (`~/.nat20/server.json`) gains an optional `admin_port`; the CLI sends `/admin` there when it is set, else to `port` as today;
   - `TableOpened` and `AdminError` are reused.
   These are additions only, so `WIRE_VERSION` stays 1 (Rule 2); the app's Swift types are regenerated in its invite PR, and an older app that meets an unknown code shows its generic "the table did not open" line rather than failing to decode (the app PR adds that fallback and its test).
@@ -59,7 +60,7 @@ What does not change: the table, the engine, the seat wire's play messages and t
 | B. rustls in `axum` (`axum-server`, `rustls-acme`) | One binary | New dependencies on the gate, renewal code we own, the binary binds 443 as root or with a capability |
 | C. The provider's load balancer | Nothing on the host | Ties the design to one provider; costs more than the VM at this size |
 
-A, because the server gets no TLS code and no new crate crosses `cargo deny`. The server still changes for the proxy (§2.2: `--behind-proxy`, the admin listener), as it would under B.
+A, because the server gets no TLS code and no new crate crosses `cargo deny`. The proxy costs A two server changes that B would not need (§2.2: `--behind-proxy` and the admin listener); both are small and add no crate.
 
 ### 2.5 The idle limit
 
@@ -70,7 +71,7 @@ A, because the server gets no TLS code and no new crate crosses `cargo deny`. Th
 
 ### 2.6 Capacity
 
-- Each table costs one engine OS thread, its loop tasks, its histories and its run folder buffers. Not measured. A seat-tape replay (`nat20 new --replay`) starts no engine and no agents, so it cannot measure this. CON-e adds a test with no model that runs N **live** tables in one process on recorded model answers (`ReplayTransport`, `responses/record.rs`) made fresh at the same commit by the CON-54 harness's stand-in model, as Stas decided for CI on 2026-12-11; the CON-46 baseline no longer replays on today's prompts and records resident memory per table at the end of scene 1; that number sets the per-host cap. The same test checks isolation: each table's roll log matches a single-table run of the same seed and recording.
+- Each table costs one engine OS thread, its loop tasks, its histories and its run folder buffers. Not measured. A seat-tape replay (`nat20 new --replay`) starts no engine and no agents, so it cannot measure this. CON-e adds a test with no model that runs N **live** tables in one process on recorded model answers (`ReplayTransport`, `responses/record.rs`) made fresh at the same commit by the CON-54 harness's stand-in model, as Stas decided for CI on 2026-12-11 (the CON-46 baseline no longer replays on today's prompts). The test records resident memory per table at the end of scene 1; that number sets the per-host cap. The same test checks isolation: each table's roll log matches a single-table run of the same seed and recording.
 - Until measured: cap **8 open tables per host** (`--max-tables 8`), the VM 2 vCPU and 4 GB. Each table spends almost all its time waiting on a phone's model call, so CPU is not the expected limit; memory is.
 - The model limit is each player's own ChatGPT plan (0105), so tables never compete for model quota.
 
@@ -83,13 +84,14 @@ A, because the server gets no TLS code and no new crate crosses `cargo deny`. Th
 
 ### 2.8 Content on the host
 
-The deploy image holds the binary and the content of the **same commit**: `scenarios/`, `pregens/`, `game/prompts/` (what CON-56 leaves of it), `worlds/`, `content/registries/`, laid out as a checkout so `--repo` points at it. What must outlive an image is not in it: `runs/` (a new `--runs-dir`) and `~/.nat20` (`NAT20_HOME`: `server.json`, `invites.json`, the runs clone) are host volumes mounted into the container. One build, one commit: `run.json`'s `build.table_commit` names what the player actually played.
+The deploy image holds the binary and the content of the **same commit**: `scenarios/`, `pregens/`, `game/prompts/` (what CON-56 leaves of it), `worlds/`, `content/registries/`, laid out as a checkout so `--repo` points at it. What must outlive an image is not in it: `runs/` (a new `--runs-dir`) and `~/.nat20` (`NAT20_HOME`: `server.json`, `invites.json`, and the runs clone with its lock, which the container names by `NAT20_RUNS_CLONE` since the uploader does not follow `NAT20_HOME`) are host volumes mounted into the container.
+- The container runs with host networking (`--network host`), so Caddy and Stas's SSH commands reach `127.0.0.1:7020` and `:7021` as true loopback and the server's loopback checks mean what they say. Stas's commands run as `docker exec nat20 nat20 …`; the host has no binary of its own. One build, one commit: `run.json`'s `build.table_commit` names what the player actually played.
 
 ### 2.9 The deploy
 
 - A container image built in a GitHub Actions workflow on a push to main after `ci-ok`, pushed to GHCR (the image is public like the repo; no secret is in it). Built on every merge, deployed nightly or by hand.
-- On the host, a systemd unit runs the image named in `/srv/nat20/current-tag` and restarts it whenever it exits. A deploy, over SSH with one secret, writes the new tag and sends `nat20 drain`; it does not wait. Rollback = write the previous tag and drain again.
-- **Drain, one process at a time**: a draining server refuses new tables with `host_busy` and exits when its last table ends or the idle limit ends it, or at a hard deadline of **3 hours** after the drain, when any table still open ends as an operator stop with its run folder written and queued. systemd then starts the new tag. A deploy with no open table restarts at once. Two servers never run together, so `server.json`, `invites.json` and the runs clone always have one owner, and Caddy is never reloaded under an open WebSocket.
+- On the host, a systemd unit runs the image named in `/srv/nat20/current-tag` and restarts it whenever it exits. A deploy, over SSH with one secret, writes the new tag and sends `nat20 drain`; it does not wait. When the new tag equals the current one, it does nothing: no drain for no change. Rollback = write the previous tag and drain again.
+- **Drain, one process at a time**: a draining server refuses new tables with `host_busy` and exits when its last table ends or the idle limit ends it, or at a hard deadline of **3 hours** after the drain, when any table still open ends as an operator stop with its run folder written and queued. Its player sees a line of its own, not the idle one: "The table had to close for an update. This game ends here; open a new one with your invitation." It goes to Vera with the other lines. systemd then starts the new tag. A deploy with no open table restarts at once. Two servers never run together, so `server.json`, `invites.json` and the runs clone always have one owner, and Caddy is never reloaded under an open WebSocket.
 - The cost is that nobody can open a new table while a drain waits, up to the 3-hour deadline. Deploys therefore run at a quiet hour: nightly on a schedule or by hand, never on every push.
 
 ### 2.10 What a stranger's run folder holds
