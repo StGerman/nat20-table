@@ -45,7 +45,8 @@ if (stage === "upload") {
   let failed = 0;
   for (const run of dirs) {
     if (rustRun(run)) {
-      console.log(`${path.basename(run)}: skipped: the Rust table's run; cargo run --release --locked -p nat20-devkit -- runs upload ${run} sends it`);
+      console.log(`${path.basename(run)}: skipped: the Rust table's run; cargo run --manifest-path ${path.join(REPO, "Cargo.toml")} --release --locked -p nat20-devkit -- runs upload ${run} sends it`);
+      if (dir) failed += 1;
       continue;
     }
     const result = uploadRun(run, { repo });
