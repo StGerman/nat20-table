@@ -90,7 +90,7 @@ Every play command then uploads its run folder to the private runs repo (AGT-41)
 
 ```bash
 npm run runs:upload -- runs/full-<time>   # one run: retries a failed push, or sends what runs:finish added
-npm run runs:upload                      # every folder in runs/; ones already up to date are skipped
+npm run runs:upload                      # every folder in runs/; ones already up to date, and the Rust table's, are skipped
 ```
 
 `--upload <owner/repo>` sends one run elsewhere, `--no-upload` skips it, and `--zip` also writes `<run-id>.zip` next to the folder and shows it in Finder.
