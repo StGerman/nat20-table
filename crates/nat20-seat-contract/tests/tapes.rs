@@ -106,6 +106,28 @@ fn the_frozen_goldens_carry_the_wires_the_contract_generates() {
         golden["relay"], wires["relay"],
         "contract/seat/goldens/wire.json against generated/nat20-seat.wires.json (relay)"
     );
+    let mut seen = 0;
+    for screens in std::fs::read_dir(root().join("contract/seat/goldens"))
+        .expect("goldens")
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.to_string_lossy().ends_with(".screens.jsonl"))
+    {
+        let text = std::fs::read_to_string(&screens).expect("screens");
+        for (n, line) in text.lines().enumerate() {
+            let at: Value = serde_json::from_str(line).expect("JSON");
+            if let Some(hello) = at["screen"]["view"].get("hello") {
+                assert_eq!(
+                    (&hello["hash"], &hello["wire"]),
+                    (&wires["seat"]["hash"], &wires["seat"]["version"]),
+                    "{} line {}'s hello against generated/nat20-seat.wires.json",
+                    screens.display(),
+                    n + 1
+                );
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen >= 7, "every screens file shows its hello");
     let mut opened = 0;
     for tape in tapes()
         .into_iter()

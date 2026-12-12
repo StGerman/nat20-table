@@ -74,13 +74,13 @@ jobs:
           shared-key: contract
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo run --locked -p xtask -- gen
-      - name: Generated files match the contract crates
+      - name: Generated files and the goldens' wire stamps match the contract crates
         run: |
-          changed=$(git status --porcelain -- generated)
+          changed=$(git status --porcelain -- generated contract/seat/goldens)
           if [ -n "$changed" ]; then
-            echo "::error::Generated files are stale or hand-edited. Run 'cargo run -p xtask -- gen' and commit the result."
+            echo "::error::Generated files or the goldens' wire stamps are stale or hand-edited. Run 'cargo run -p xtask -- gen' and commit the result."
             echo "$changed"
-            git diff -- generated
+            git diff -- generated contract/seat/goldens
             exit 1
           fi
 
