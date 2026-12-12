@@ -1,0 +1,18 @@
+[package]
+name = "nat20-devkit"
+version = "0.1.0"
+description = "`nat20-dev`: the developer's commands over the Rust table's runs: the roll audit and leak scan, Dina's digest (CON-55, Stas's card 2026-12-11)."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap = { workspace = true }
+nat20-api-server = { workspace = true }
+nat20-duel = { path = "../nat20-duel" }
+serde_json = { workspace = true }
+
+[[bin]]
+name = "nat20-dev"
+path = "src/main.rs"
