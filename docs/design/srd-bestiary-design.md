@@ -2,6 +2,17 @@
 
 Status: Proposed. Lev Neiman, 2026-12-12, branch `table/srd-bestiary-scope-and-design` at main 5cecc6a; fork `StGerman/nat20` `master` at 8e7a26e, `upstream` fetched the same day; table pin 6590f11; contract 1.0.0-dev.82. Scope: `docs/scope/srd-bestiary-scope.md` (Yan, Proposed, same branch, not yet accepted). Its §9 questions are Stas's and are not answered yet: this page is written for Yan's recommended answers (Recharge moves in; Petrified stays; Unconscious and Deafened go to New trades; the box is stock) and §15 says in one line each what changes the other way. It answers the six questions of the scope's §6 by number (§4). The choices with real alternatives are in decision 0132 (Proposed); §15 lists them as questions. Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §10 were made on 2026-12-12; §16 says what they changed.
 
+
+## Stas's answers (2026-12-12)
+
+Stas answered in the thread, 11:44Z: «Что входит в коробку - Все да», «Как это сделано - Да», and two changes to question 9:
+
+- The scope's §9: Recharge moves here, Unconscious and Deafened go to New trades, Petrified and the Basilisk are held (question 5, Lev's recommendation), the box is stock. PR 10 is dropped: 25 PRs, 119 to land, 1 held.
+- Questions 2 to 8: yes, as recommended.
+- Question 9 (a), changed: no service fields in registry files. A block's account lives in its own test file, `core/tests/data/monsters/<id>.test.json`, beside the seed, not in the block. It sits in the tests' tree, not next to the block, because core's registry loader reads every `.json` under `assets/registries/` as an entry.
+- Question 9 (e), changed: a batch is split after its fifth "Changes recommended" verdict, not its third.
+- Question 9 (b), (c), (d) and (f): yes.
+
 ## 1. Summary
 
 At this exit a player notices nothing: no scene places a new monster (scope §5, 0 of 5). The first time a scene names one, three things come back to the player that the table cannot do today: a foe holds a hero and the hero must spend a turn to break free or stay held; a roar leaves a hero unable to step closer; a swarm cannot be knocked down or pinned and bites more weakly once half of it is dead.
@@ -28,7 +39,7 @@ Said once, here; §15 asks Stas.
 | A grapple's escape DC and its holder | Core, on the effect instance, from the block's attack or action | The engine's escape check and its end rules (G5, G6) | Only the outcome; the DC is the roll's `against`, DM view |
 | Condition immunities of a block (a list of condition words) | The block's author | The engine, when an effect would be added; the monster policy (T1), server-side through the adapter, to skip an immune target | By absence only: the condition never appears. In this box the reachable cases are few (an ally's bite that fails to knock a swarm Prone); the event that says "it did not take" is Out (§11) |
 | The SRD seed: per monster, the numbers and the names of its entries (`core/tests/data/srd-5.2.1-monsters.json`). **New** | One PR, once, from the SRD export; never a block PR | The numbers test, the accounting test, Yan's sweep for the count | Never. It is why a wolf's bite hits as the book says |
-| A block's account of its SRD entries (`_srd` in the block). **New** | The block's author | The accounting test, the reviewer, a writer choosing a monster for a scene (through the PROGRESS.md note), the later box that restores a dropped entry | A monster never does at the table less than its note says |
+| A block's account of its SRD entries (its test file, `core/tests/data/monsters/<id>.test.json`). **New** | The block's author | The accounting test, the reviewer, a writer choosing a monster for a scene (through the PROGRESS.md note), the later box that restores a dropped entry | A monster never does at the table less than its note says |
 | The landed list: the Monsters table of the fork's `docs/PROGRESS.md`. Exists (decision 0037) | Each block PR, a row per block | Stas, Yan, a writer | Never |
 
 Cut: a list file of its own (the block and PROGRESS.md already hold it); a record of immunity in any player view (Rule 3: stat-block data); a per-block count in a test (the seed is the count).
@@ -39,7 +50,7 @@ Cut: a list file of its own (the block and PROGRESS.md already hold it); a recor
 2. **The factory.** §6. An agent is given the block's seed row, its SRD page, and the brief with one worked block per part. Two tests catch a wrong number before a green verdict: the seed checks itself (a garbled row fails its own arithmetic), and each block is compared with its seed row, which its author cannot edit. A source enters in one place, the seed PR, with its attribution file; a block without a seed row fails (rule B2), so no block PR can bring a source and none needs a licence check.
 3. **Grapple escape and swarms: no new command or event.** Escape is a core action with two variants, so it arrives in `legal_actions` and `submit` like any option with variants (`OptionVariant`, `needs_variant`); its roll is logged like any roll. A swarm is one creature with one handle. The contract changes for a different reason: who laid a condition (§7).
 4. **Views.** Condition immunity: no view. It is stat-block data (Rule 3), read only by the engine and, server-side through the adapter, by the monster policy (T1). Swarms: no new view; the DM already has the block id (`creature_placed`), players see a creature with a health band.
-5. **The landed list.** No new file. The machine side is each block's `_srd` field (an underscore field the engine ignores, as it ignores `_comment`) checked against the seed in `core/tests/data/`; the readable side is the Monsters table of `docs/PROGRESS.md`, which Rule 6 already asks for. Both are core tests and core's own notes, which `master` may hold.
+5. **The landed list.** No new file. The machine side is each block's account file in `core/tests/data/monsters/`, checked against the seed in `core/tests/data/`; the readable side is the Monsters table of `docs/PROGRESS.md`, which Rule 6 already asks for. Both are core tests and core's own notes, which `master` may hold.
 6. **Player-facing lines.** Five, in §10: two option labels, two refusals, one changed line. They land in the table's words after the cutover (PR 26), not in this box; Vera reads them now so the PR has her answer waiting.
 
 ## 5. Rules
@@ -68,16 +79,16 @@ Each is a statement a test with no model can check. SRD 5.2.1 wording is in the 
 | S3 | A swarm regains no Hit Points and gains no Temporary Hit Points. |
 | S4 | A swarm's attack deals its lower dice while the swarm is Bloodied. |
 | R1 | Recharge X–Y: after use the action is not offered; at the start of each of the monster's turns the engine rolls 1d6, a roll with an id (Rule 4), and offers it again on X or more. |
-| P1 | Petrified: Incapacitated, Speed 0, Advantage on attack rolls against it, automatic failure of Strength and Dexterity saves, Resistance to all damage, immunity to Poisoned. The tenfold weight and the end of ageing are a note. |
+| P1 | Held with the Basilisk until a box brings a way back from stone (Stas, 2026-12-12). Petrified: Incapacitated, Speed 0, Advantage on attack rolls against it, automatic failure of Strength and Dexterity saves, Resistance to all damage, immunity to Poisoned. The tenfold weight and the end of ageing are a note. |
 
 Left out on purpose, each with a PROGRESS.md note and its taker: G3 Movable, the holder dragging the held (no policy drags; the Bugbears' Abduct is dropped with it); G9 release at will; C2 Social Advantage (no monster rolls a social check against a hero; it goes to the box that lands Charm Person); S2 a swarm through a Tiny opening (Walls and cover); immunity to Exhaustion is accepted as a word and not enforced (no monster eats). §15 question 3.
 
 **Blocks (core tests and the review).**
 
 - B1. A block PR's diff holds only JSON under `assets/registries/monsters/`, `items/`, `actions/monster/` and `effects/monster/`, one new test file `core/tests/srd_bestiary_<batch>.rs`, and rows in the Monsters table of `docs/PROGRESS.md`. No `.lua`, nothing under `core/src/` or `.schemas/`, never the seed. A block that needs more is not a block PR: its part goes to the kit (PR 4) first, or the block is held.
-- B2. Every block under `monsters/` has `_srd.source` naming a seed row, or an entry in the test's fork-side map for upstream's blocks, or is on the test's short list of blocks that are not the SRD's (`goblin_tank` and `training_dummy` today). Upstream's own block files (`goblin_boss`, `goblin_minion`, `goblin_warrior` today) get no `_srd`: their account lives in a fork-side map in the test file, so this box adds no new difference from upstream to them.
-- B3. Every entry name in a block's seed row (each trait, action, bonus action and reaction) is in the block's `_srd.entries`, with the id of the item, effect or action that carries it, or in `_srd.dropped`, with the box that will bring it or `none`. Each carrier id exists and is reachable from the block.
-- B4. Every other speed, sense, damage resistance, immunity or vulnerability and condition immunity in the seed row is carried by the block or named in `_srd.dropped`. Today other speeds and senses are always dropped; condition immunities and damage modifiers are always carried.
+- B2. Every block under `monsters/` has an account file whose `source` names a seed row, or an entry in the test's fork-side map for upstream's blocks, or is on the test's short list of blocks that are not the SRD's (`goblin_tank` and `training_dummy` today). Upstream's own block files (`goblin_boss`, `goblin_minion`, `goblin_warrior` today) get no `_srd`: their account lives in a fork-side map in the test file, so this box adds no new difference from upstream to them.
+- B3. Every entry name in a block's seed row (each trait, action, bonus action and reaction) is in the account file's `entries`, with the id of the item, effect or action that carries it, or in its `dropped`, with the box that will bring it or `none`. Each carrier id exists and is reachable from the block.
+- B4. Every other speed, sense, damage resistance, immunity or vulnerability and condition immunity in the seed row is carried by the block or named in the account file's `dropped`. Today other speeds and senses are always dropped; condition immunities and damage modifiers are always carried.
 - B5. `stat_blocks_match_the_srd` compares each landed block, as the engine spawns it, with its seed row: AC, Hit Points and hit dice, walking Speed, CR, XP, PB, the six scores, each skill and save bonus, each attack's bonus, damage dice and type, each save's ability and DC, each escape DC.
 - B6. Each action or trait that lays a condition or uses a rule of §5 has its own test in the batch's file (scope exit row 2).
 - B7. A seed row is landed, or carries `held` with a reason; `held` changes only in a PR of its own.
@@ -98,10 +109,10 @@ A standing test checks the seed against itself: Hit Points are the average of th
 
 Known first failure: the SRD gives most CR 0 blocks XP 10 (the Rat, the Commoner) and a few XP 0, and core's `experience_by_challenge_rating` pays 0 at CR 0. The seed keeps the book's numbers; PR 1 gives a block an XP override for CR 0, so the Commoner row it moves onto the seed passes, and the rules table is not changed (Rule 5: fixed in core, not the row skipped).
 
-**A block** carries its own account, which the tests read as raw JSON (the ids here are examples):
+**A block's account** is its own test file, `core/tests/data/monsters/<id>.test.json`, which only the tests read; the block itself carries no extra field (Stas, 2026-12-12). The ids here are examples:
 
 ```json
-"_srd": {
+{
     "source": "constrictor-snake",
     "entries": { "Bite": "item.constrictor_snake_bite", "Constrict": "action.monster.constrictor_snake_constrict" },
     "dropped": { "Swim Speed": "water", "Blindsight": "own-hero" }
@@ -112,9 +123,9 @@ Known first failure: the SRD gives most CR 0 blocks XP 10 (the Rat, the Commoner
 
 **The brief** is a section of the fork's `CONTRIBUTING.md`, "Adding an SRD stat block": the three inputs (the seed row, the SRD page of that monster, the kit's worked blocks), rules B1 to B7, and the one rule for a sentence no part carries: drop it by name or stop and hold the block; never approximate it. Sources for this box are the SRD export and our own words only. Foundry is allowed by Rule 7 and not used, so there is no record tag to check.
 
-**The review** (`/code-review high`) reads each block beside its SRD page for what no test sees: that each carrier does what its sentence says, and that each dropped entry names the right box. A batch is one CR band, at most 18 blocks. A batch that gets its third "Changes recommended" verdict is split: the blocks with open findings move to a new PR, so no batch reaches the fifth and waits for Stas (decision 0125).
+**The review** (`/code-review high`) reads each block beside its SRD page for what no test sees: that each carrier does what its sentence says, and that each dropped entry names the right box. A batch is one CR band, at most 18 blocks. A batch that gets its fifth "Changes recommended" verdict is split: the blocks with open findings move to a new PR (Stas, 2026-12-12); the batch's fifth verdict also holds it for his `/lgtm` (decision 0125).
 
-**A rule lands with a block that proves it**: Grappled with Giant Crab (a rider on a hit) and Constrictor Snake (a save), Frightened with Lion, Charmed with Pirate, swarms with Swarm of Rats, Recharge with one monster that needs nothing else, Petrified with Basilisk.
+**A rule lands with a block that proves it**: Grappled with Giant Crab (a rider on a hit) and Constrictor Snake (a save), Frightened with Lion, Charmed with Pirate, swarms with Swarm of Rats, Recharge with one monster that needs nothing else.
 
 ## 7. Contract
 
@@ -203,7 +214,7 @@ You choose to strike the pirate. The table answers:
 
 | PR | Branch | Lands | Waits on |
 |---|---|---|---|
-| 1 | `core/srd-bestiary-<id>-srd-seed` | The seed with its attribution; the numbers test reads it (the 11 rows in Rust and Goblin Minion move to it); the seed's self-check; the accounting test (B2 to B4, B7), with `_srd` added to the fork's own SRD blocks and the map for upstream's; the CR 0 XP override (§6); the brief | scope and design accepted |
+| 1 | `core/srd-bestiary-<id>-srd-seed` | The seed with its attribution; the numbers test reads it (the 11 rows in Rust and Goblin Minion move to it); the seed's self-check; the accounting test (B2 to B4, B7), with an account file for each of the fork's own SRD blocks and the map for upstream's; the CR 0 XP override (§6); the brief | scope and design accepted |
 | 2 | `core/srd-bestiary-<id>-condition-immunity` | I1, I2 | 1 |
 | 3 | `core/srd-bestiary-<id>-pilot-blocks` | Six blocks, one per part: Rat, Skeleton, Brown Bear, Ghoul, Bandit Captain, Giant Wolf Spider; in the PR body, which of them merged as JSON only | 2 |
 | 4 | `core/srd-bestiary-<id>-monster-kit` | Each part the pilot could not express (expected: a Multiattack over two named attacks, a rider bound to one of several attacks); one PR per part if a part needs Rust | 3 |
@@ -212,7 +223,7 @@ You choose to strike the pirate. The table answers:
 | 7 | `core/srd-bestiary-<id>-charmed` | C1, Fr3; Pirate | 4 |
 | 8 | `core/srd-bestiary-<id>-swarms` | S1, S3, S4; Swarm of Rats | 2, 4 |
 | 9 | `core/srd-bestiary-<id>-recharge` | R1; one monster that needs only Recharge | 4 |
-| 10 | `core/srd-bestiary-<id>-petrified` | P1; Basilisk | 9, ENG-53 |
+| 10 | — | Dropped: Petrified and the Basilisk are held (Stas, 2026-12-12) | — |
 
 **Blocks (core, serial among themselves, beside the rules from PR 4 on).**
 
@@ -227,13 +238,13 @@ You choose to strike the pirate. The table answers:
 
 | PR | Branch | Lands | Waits on |
 |---|---|---|---|
-| 22 | `table/srd-bestiary-<id>-pin-rules` | The pin after the rules, and the two tests that prove it (rules T2, T3) | 2, 5 to 10 |
+| 22 | `table/srd-bestiary-<id>-pin-rules` | The pin after the rules, and the two tests that prove it (rules T2, T3) | 2, 5 to 9 |
 | 23 | `table/srd-bestiary-<id>-condition-by` | §7 under Rule 1: crate, protocol, the Giant Crab fixture, changelog, generated files, then the server | 22 |
 | 24 | `table/srd-bestiary-<id>-policy-block-actions` | Rule T1, with seeded fights as tests: a Constrictor Snake holds a hero; a Lion roars once, then rends a hero already Frightened; a Lion does not roar at a party-side block immune to Frightened; and the Mill's and the road's existing fights play as before (Zoya's ask) | 23 |
 | 25 | `table/srd-bestiary-<id>-pin-close` | The closing pin; rule T3's count floor set to the landed number | 11 to 21 |
 | 26 | `table/srd-bestiary-<id>-words-held-and-afraid` | §10's lines in the Rust table's words, with Vera's answer quoted | CON-55, 23; not an exit row |
 
-26 PRs: 21 core (10 rules and kit if the kit is one PR, 11 of blocks) and 5 table. 120 monsters accounted for; 119 blocks to write.
+25 PRs: 20 core (9 rules and kit if the kit is one PR, 11 of blocks) and 5 table. 120 monsters accounted for: 119 to land, the Basilisk held; 118 blocks to write.
 
 ## 13. Risks
 
@@ -271,7 +282,7 @@ Mine:
 6. **Who laid a condition, on the wire (§7)?** Recommendation: yes; additive, public, three conditions.
 7. **Who reads the official SRD page when the export and 5e-bits disagree on a number?** Recommendation: the row stays held and is listed for you; you or someone you name settles it with one look. Expected: few; 3 of 330 are known and none is in this box.
 8. **PR 26 stays on this list behind the cutover?** Recommendation: yes, as a row Yan files that is not an exit row; otherwise the first pack with a grappler shows the Escape option in English on a Russian seat and answers a frightened hero with "Твоё состояние сейчас не даёт это сделать."
-9. **Rules I follow where CLAUDE.md is silent; say no to any.** (a) A registry file may carry an underscore field only tests read (`_srd`), as `_comment` is carried. (b) The fork may hold a numbers-only SRD excerpt with its attribution under `core/tests/data/`. (c) The brief lives in the fork's `CONTRIBUTING.md`. (d) A rule PR lands with one block that proves it. (e) A batch is split at its third "Changes recommended" verdict. (f) The pin PR carries the two tests that prove the pin.
+9. **Rules I follow where CLAUDE.md is silent; say no to any.** (a) A block's account lives in its own test file under `core/tests/data/monsters/`, never as a field in the block (changed by Stas). (b) The fork may hold a numbers-only SRD excerpt with its attribution under `core/tests/data/`. (c) The brief lives in the fork's `CONTRIBUTING.md`. (d) A rule PR lands with one block that proves it. (e) A batch is split after its fifth "Changes recommended" verdict (changed by Stas). (f) The pin PR carries the two tests that prove the pin.
 
 ## 16. Zoya and Vera
 

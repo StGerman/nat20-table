@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-12
-- **Decided by:** not yet; Stas, by `/lgtm` on the PR that brings `docs/design/srd-bestiary-design.md`, with his answers to its §15
+- **Decided by:** Stas answered the design's §15 in the thread on 2026-12-12 11:44Z (yes to 1A, 2A, 3A); accepted by his `/lgtm` on the PR that brings it
 
 ## Context
 
@@ -28,7 +28,7 @@ Proposed: 1A (design §6), 2A (design §7 and §15 question 6), 3A (design §5 r
 
 ## Consequences
 
-The fork gains `core/tests/data/` with an attributed SRD excerpt and an `_srd` field in its own block files (upstream's files untouched). The contract gains two additive fields (and a DM-only `recharge` roll if Recharge moves in). The server's `scripted_action` changes for every scripted monster, guarded by a test that existing fights play as before.
+The fork gains `core/tests/data/` with an attributed SRD excerpt and an account file per block under `core/tests/data/monsters/`; block files carry no extra field (Stas, 2026-12-12). The contract gains two additive fields (and a DM-only `recharge` roll if Recharge moves in). The server's `scripted_action` changes for every scripted monster, guarded by a test that existing fights play as before.
 
 ## Revisit when
 

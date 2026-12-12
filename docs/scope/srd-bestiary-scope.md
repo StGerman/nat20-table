@@ -3,6 +3,11 @@
 Status: Proposed. Drafted 2026-12-12 on main 5cecc6a at Stas's ask (2026-12-12, thread "Map dependencies between milestones": «Ok for all recommendation»); accepted when Stas writes `/lgtm` and this PR merges. The system design is Lev's, after this page. No number (decision 0085).
 Inputs: `tasks/srd-bestiary/milestone.md`; `tasks/srd-bestiary/ENG-53.md`; `docs/roadmap.md` (table #714), sections "Order now" and "SRD tier 1"; the per-item list of 2026-12-11, `srd-coverage/tier1-classification-2026-12-11.csv` in the project's shared files (not in this repo); fork `StGerman/nat20` `master` at 8e7a26e.
 
+
+## Stas's answers (2026-12-12)
+
+Stas answered §9 in the thread, 11:44Z: «Что входит в коробку - Все да». So: (1) Recharge moves here; (2) Unconscious and Deafened go to New trades; (3) Petrified and the Basilisk are held until a box brings a way back from stone (design §15 question 5); (4) the box is stock. The box therefore carries Grappled with its escape, Frightened, Charmed, swarms, condition immunity and Recharge, and accounts for 120 monsters: 119 to land and the Basilisk held. Where the sections below still say 108 or list Unconscious, Petrified or Deafened, this section wins; the counts are redone when the rows are filed.
+
 ## 1. Goal
 
 The SRD 5.2.1 monsters of danger rating (CR) 4 and under that need no rule outside this box are in core, pinned by the table, so a scene file can name any of them.
