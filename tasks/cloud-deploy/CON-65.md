@@ -9,7 +9,7 @@ state: todo
 area: "8. Agents, game loop, interface (all new)"
 ---
 
-Done: Design §3: `deploy/terraform/` with one EC2 instance (Arm, 2 vCPU, 4 GB), an Elastic IP, a security group (443 and 80 open, 22 for Stas only), an EBS volume for `runs/` and `~/.nat20`, the DNS record; cloud-init installs Docker and Caddy, mounts the volume, writes `deploy.sh` and the Caddy config; secrets in SSM Parameter Store, none in state or the repo. Stas runs `terraform apply` once in his account (about 1 to 2 h with the domain and the Sign in with Apple service id).
+Done: Design §3: `deploy/terraform/` with one EC2 instance (Arm, 2 vCPU, 4 GB), an Elastic IP, a security group (443 and 80 open, 22 for Stas only), an EBS volume for `runs/` and `~/.nat20`, the DNS record; cloud-init installs Docker and Caddy, mounts the volume, and places CON-64's `deploy/host/` files (`deploy.sh`, the Caddyfile, the reaper units); secrets in SSM Parameter Store, none in state or the repo. Stas runs `terraform apply` once in his account (about 1 to 2 h with the domain and the Sign in with Apple service id).
 
 ## Status
 

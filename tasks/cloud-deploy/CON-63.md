@@ -9,7 +9,7 @@ state: todo
 area: "8. Agents, game loop, interface (all new)"
 ---
 
-Done: Design §2.7: one queue task uploads ended run folders one at a time with `nat20-dev runs upload`'s code (secret scan first) to the private runs repo with a deploy key; `uploaded` and `held` markers; retries on a timer, 15 minutes doubling to 4 hours; a `flock` on `runs-repo.lock`, also taken by `nat20-dev runs upload`; `--runs-dir`; a full disk answers `host_busy`.
+Done: Design §2.7: one queue task uploads ended run folders one at a time with `nat20-dev runs upload`'s code (secret scan first) to the private runs repo with a deploy key; `uploaded` and `held` markers; retries on a timer, 15 minutes doubling to 4 hours; a `flock` on `runs-repo.lock`, also taken by `nat20-dev runs upload`; `--runs-dir`; a full disk answers `host_busy`; held folders filled into `TableList.held` and listed by `nat20 ls`.
 
 ## Status
 

@@ -15,10 +15,10 @@ Cloud deploy: one of the four v1.0 needs in `docs/roadmap.md` "Order now" ("name
 
 # Tasks
 
-Scope §9's letters map to ids: CON-a CON-60, CON-b CON-61, CON-c CON-62, CON-d CON-63, CON-e CON-64, CON-i CON-65, CON-f CON-66 (nat20-app), CON-g CON-67 (nat20-app), CON-h CON-68 (the exit).
+Scope §9's letters map to ids: CON-a CON-60, CON-b CON-61, CON-c CON-62, CON-d CON-63, CON-e CON-64, CON-i CON-65, CON-f CON-66 (nat20-app), CON-g CON-67 (nat20-app), CON-h CON-68 (the exit). Added with the rows: CON-69 (Russian back at the Rust table), which no letter named but answer 3 needs.
 
-Order (design §4): CON-60 and CON-62 first (they carry the contract), then CON-61, CON-63, CON-64 and CON-65 side by side; CON-66 and CON-67 after CON-60 merges; CON-68 last. All wait on the cutover (CON-55, CON-56); CON-68 also on the store release and on Russian back on the Rust table.
+Order (design §4): CON-60 and CON-62 first (they carry the contract), then CON-61, CON-63, CON-64 and CON-65 side by side; CON-66 after CON-62 merges (it needs `tls=1`), CON-67 after CON-60; CON-69 any time after CON-56; CON-68 last. All wait on the cutover (CON-55, CON-56); CON-68 also on the store release, CON-69 and a read of OpenAI's terms (design §2.11).
 
 # Status
 
-open, no number. Scope, design and decision 0128 merged in table #718 on Stas's `/lgtm` (2026-12-12), with his answers of 11:27Z and 17:55Z and his review comment on the table's language. Rows written the same day. Place in the order: `docs/roadmap.md`, "Order now".
+open, no number. Scope, design and decision 0128 merged in table #718 on Stas's `/lgtm` (2026-12-12), with his answers of 11:27Z and 17:55Z and his review comment on the table's language. Rows written the same day. The three merged records still say Proposed in their headers and the decision index; 0128 says "Accepted on merge", and the flip to Accepted waits for a small docs PR with Stas's `/lgtm`. Place in the order: `docs/roadmap.md`, "Order now".
