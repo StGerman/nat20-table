@@ -21,26 +21,28 @@ Dependency map: <https://claude.ai/artifact/Bxb6tbGe9thQps3Dm3L6qw>. OKR draft: 
 2. CON-56, the TypeScript leaves. Gate: exit row 6. Waits on CON-55. Owed first: saved parties (`--roster`) on the Rust table (table #713's body), and the four `game/` reads in CON-56's Status.
 3. ENG-53, Restrained, the first core PR. Gate: a core test per clause, then the pin. Waits on nothing.
 4. In the fork, in parallel, beside the cutover: the hero's core half and the SRD bestiary.
-   - The hero's core half is creation design §7 E3, E4, E5, E11 and the narrated-spell shell. Waits on your go for its rows (Waiting on Stas).
-   - The SRD bestiary waits on its scope ("regulate first"; ENG-53 is its only row).
+   - The hero's core half is creation design §7 E3, E4, E5, E11 and the narrated-spell shell. E1 (story XP, contract and engine) and E2 (class templates, data) touch no frozen folder and can go with it. Waits on your go for its rows (Waiting on Stas).
+   - The SRD bestiary waits on ENG-53 and on its own scope ("regulate first"; ENG-53 is its only row, and nobody is drafting the scope: Waiting on Stas).
 
 **Next** (after the cutover):
 
 - Agent turns on rig (decision 0123, Proposed; no rows). The describer and suggester come back on it as side agents (CON-54).
-- Own hero and prologue, the table and app half (E7, E8, E15, E17, E18) and the prologue's content. Waits on rows and the cutover.
-- Things: CON-58, CON-59 (P1, Stas 2026-12-11 18:32Z) and API-69. Built in Rust after the cutover (the seat folder is frozen); the narrated-spell shell from the hero.
+- Own hero and prologue, the table and app half (E7, E8, E15, E17, E18) and the content (E9, E10, E12, E14). Waits on rows and the cutover. E6 and E13 (overlay species) and E16 (the drawn face, its own task) are placed when the rows are written.
+- Things: its bag is CON-58, CON-59 (P1, Stas 2026-12-11 18:32Z) and API-69. Their task files do not make them wait for the cutover's exit: API-69's contract and server are Rust and not frozen, CON-58 is built in the Rust seat, and CON-59 is app work on CON-58's goldens. They are listed here and not under Now because Stas named Now's lines himself; his word moves them up. The narrated-spell shell comes from the hero.
 - Cards become scenes: the code rows wait on the cutover and AGT-149.
-- Sign in with ChatGPT: what is left (CON-32, CON-36, AGT-149, the pair AGT-151) is built in Rust after the cutover.
+- Sign in with ChatGPT: nine rows are open (AGT-141, AGT-149, AGT-169, CON-32, CON-34, CON-35, CON-36, CON-38 and the pair AGT-151). What is left of them is built on the Rust table after the cutover; which of them the port already met is for the next sweep.
 
 **Later** (the rest of v1.0):
 
-- Chapter 1: The Godmother, whose scope and design are Proposed, and the glue, which has no doc. The Godmother waits on MAP-13 and the registries milestone.
+- Chapter 1: The Godmother, whose scope and design are Proposed, and the glue, which has no doc. The Godmother waits on MAP-13 and the registries milestone, and its farm's fourth state waits on «Камень A» (scope §7), which is off the road (Waiting on Stas).
 - Cloud deploy and several sessions in parallel: no doc, no folder (Waiting on Stas).
 - SRD tier 1 beyond the bestiary: New trades (on the own hero), Things, and the rule-bound boxes, which are open (see above).
 - The front door (a true README, CONTRIBUTING, how to pick a task) and the store-readiness check (Apple account, App Review, OpenAI's terms): owned by Stas or his PR and marketing colleague (2026-12-12 07:45Z answer 3), not a Claude thread; no rows.
 - A landing page: one simple page with what a newcomer needs to know about the project (his colleague's advice; Stas, 2026-12-12 07:47Z: not now, rate it against the objectives and place it here). Rated on the OKR draft's 0 to 3 scale, Claude's rating: Play 1, Build 2, Scale 1. It pays once a stranger has something to open from it: the front door for a builder, a playable v1.0 for a player, so it comes with the front door and no earlier. English first; a Russian first draft exists as the buy-in page of 2026-12-11. No rows, no owner named.
 
 Off the road to v1.0: «Камень A» (deprioritised 2026-12-11), Walls and cover and Rooms you can enter (until Wings or Water is ordered), the tech talk (Waiting on Stas), the backlog milestones below.
+
+No accepted decision record carries this order or what v1.0 is; both stand on Stas's words quoted above. The record is owed (Rule 8) and is a design path, so it comes as its own PR.
 
 ## Order
 
@@ -72,7 +74,7 @@ Off the road to v1.0: «Камень A» (deprioritised 2026-12-11), Walls and c
 | 1–5 | Fighter vs Goblin, repo split, exploration, the party, monsters | — | done 2026-10-16 to 2026-10-23; UPS-1 still open |
 | 8 | Upstream proposal | — | dropped 2026-10-18 (0023) |
 
-Not priced: nothing on the road to v1.0 has a price I can source except the rust-table rows (their task files) and Cards become scenes (Delivery). The port's own calendar price (7 to 9 weeks) is out of date: the port was rewritten over a weekend (Stas, 2026-12-11).
+Not priced here. The prices that exist are where they were written: the rust-table rows in their task files, Cards become scenes under Delivery, Sign in with ChatGPT in its scope §5 (9 to 12 thread-days, about 1.5 h of review, written for the TS table), and The Godmother's scope §7, which says it is not priced. The port's own calendar price (7 to 9 weeks, still in `tasks/rust-table/milestone.md`) is out of date: the port was rewritten over a weekend (Stas, 2026-12-11).
 
 ## Backlog milestones
 
@@ -99,7 +101,7 @@ The Rust port's freeze (row "The table in Rust") holds `game/src/` only. Core wo
 | The Godmother (existing; scope and design Proposed) | Recharge (dice), monster spellcasting, forced action (was «Чужая воля»; Command is already in the scope's Fanatic spells); Restrained until 2026-12-12, now ENG-53 | Cultist, Giant Wolf Spider | 21 (15 monsters with the Cultist Fanatic and Giant Spider, 4 spells, 2 class features) | its order |
 | Things (new) | none of its own | 33 data, 16 narrated magic items | 30 after their rules: 3 Own hero, 6 bestiary, 5 Wings, 4 Summons, 4 water, 8 long tail | the bag: CON-58, CON-59 (P1 since 2026-12-11), API-69 (P2), in the backlog; the narrated-spell shell from Own hero |
 | New trades (new) | Weapon Mastery (5 martial classes at level 1), Wild Shape (shape change); level 4 for all classes (ENG-50, ENG-51, ASI) | 8 new classes to level 3 with the SRD subclass; class features of all 12 classes, 44 data and 6 narrated; 39 data and 38 narrated spells | 10 (6 class features, 4 monsters) | Own hero: the clerk offers each new class as a trade |
-| SRD bestiary (new; the SRD road, KR B4) | Grappled, Charmed, Frightened, Unconscious, Petrified, Deafened, condition immunity, swarms; Restrained (ENG-53) | 88 monsters | 38 (24 monsters, 6 spells, 6 items, 2 features) | ENG-53 only; runs in parallel through a content factory and auto-approval |
+| SRD bestiary (new; the SRD road, KR B4) | Grappled, Charmed, Frightened, Unconscious, Petrified, Deafened, condition immunity, swarms; Restrained (ENG-53) | 88 monsters | 38 (24 monsters, 6 spells, 6 items, 2 features) | ENG-53, and its own scope before any other row; runs in parallel through a content factory and auto-approval |
 | Wings (new) | flight (56 items, the biggest rule, L, own design); zones and auras that persist, difficult terrain among them | none | 69 (54 monsters, 10 spells, 5 items) | Walls and cover (`tasks/walls-and-cover/`): navmesh and geometry, UPS-24 and UPS-25 first |
 | Summons (new) | summons with a table side, its own design: Find Familiar, Find Steed, Spiritual Weapon, Flaming Sphere, Wild Companion, items | none | 13 (7 spells, 4 items, 1 feature, 1 monster) | none named |
 | Water (no folder; after Rooms you can enter, `tasks/rooms-you-enter/`) | water in place layouts, swimming | none | 15 (11 monsters, 4 items) | Rooms you can enter |
@@ -116,8 +118,10 @@ Not priced: no box has a scope. The data counts assume senses, speeds other than
 - Rows for the hero's core half (creation design §7 E3, E4, E5, E11 and the narrated-spell shell): the design says no rows until you accept it, and 0119 and 0121 are Proposed in the index. Your go lets me write them, so the parallel core work you chose on 2026-12-12 has rows.
 - Cloud deploy and several sessions in parallel: in no doc. Who drafts its scope and design, and does it get a milestone folder now?
 - The tech talk: open with no date since 2026-11-21. Its stage segment runs `play:card` with `--seat ink`; table #713 drops `play:card` and CON-56 removes the TS. Close it, or give it a date and a stage command on the Rust table?
-- The Godmother's Proposed scope and design still carry Restrained (design §5 item 5 and its core PR 4), plus forced action and the four monsters' rules. All of it waits on Lev's next pass; neither doc is edited here. Proposed for that pass (thread, 2026-12-11): the Cultist Fanatic ships without Spiritual Weapon until Summons lands, said trait by trait as scope §3 asks.
+- The Godmother's Proposed scope and design still carry Restrained (design §3 item 5, §6 and its core PR 4), plus forced action and the four monsters' rules. All of it waits on Lev's next pass; neither doc is edited here. Proposed for that pass (thread, 2026-12-11): the Cultist Fanatic ships without Spiritual Weapon until Summons lands, said trait by trait as scope §3 asks.
 - SRD tier 1: whether the rule-bound boxes gate v1.0, after his colleague's buy-in (2026-12-11 20:47Z).
+- The Godmother's scope §7 makes the farm's fourth state wait on «Камень A», which you deprioritised on 2026-12-11. Does Chapter 1 drop that state, or does «Камень A» come back before it? For Lev's pass.
+- The SRD bestiary's scope: nobody is drafting it, and every row but ENG-53 waits on it. Who drafts it?
 - SRD tier 1: climb and jump (8 items) is in none of the boxes; Wings or the long tail? Listed with the long tail until you say.
 - The front door and the store-readiness check: yours or your colleague's (2026-12-12); nothing on the page moves them.
 - UPS-1 (P0, since 2026-10-19): squash merge is still on in the fork (`allow_squash_merge` true on 2026-12-12); Dependabot alerts are not readable from a session.
@@ -143,7 +147,7 @@ Not priced: no box has a scope. The data counts assume senses, speeds other than
 
 Against the baseline: Cards become scenes plan, PRs 0.30 to 0.33, Stas at the table 0.73 to 1.10, run dollars not comparable (play moves to ChatGPT Plus). M13 days 1.5, runs 0.51, Stas 0.37, pairs passed first time. Allies days 3.1 to 3.4, runs 0.62, Stas 0.61, its human half failed.
 
-Cheapest saving for the cutover pair: Stas plays row 5 only after row 4's all-AI Mill passed on the same build. A failed human half costs about 2 h of Stas and a day (baseline: Allies, its human half failed); a failed all-AI half costs none of his time.
+Cheapest saving for the cutover pair: Stas plays row 5 only after row 4's all-AI Mill passed on the same build. A failed human half costs Stas his time at the table again and a day (Allies, the last failed human half: 0.66 h; the rust-table milestone prices rows 4 and 5 at about 0.75 h); a failed all-AI half costs none of his time.
 
 ## Amendments (proposed; rules silent, followed here)
 

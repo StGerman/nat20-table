@@ -11,8 +11,8 @@ The SRD road (KR B4): the monsters of CR 0 to 4 come into core (Rule 6) through 
 
 - **88 data:** stat blocks only. Senses, speeds other than walking and condition immunities are dropped with a note until their rule exists.
 - **The rules here:** Grappled, Charmed, Frightened, Unconscious, Petrified, Deafened, condition immunity, and swarms. With them 24 more monsters land, and 6 spells, 6 magic items and 2 class features in other boxes.
-- **With other boxes:** 15 monsters with the Godmother (Restrained, Recharge, monster spellcasting), 54 with Wings, 11 with water, 4 with New trades (shape change), 1 with Summons, 9 with the long tail (ooze split, item damage, incorporeal, ethereal, engulf).
-- **Waits on** Restrained (ENG-53), now its own first core PR and no longer the Godmother's (Stas, 2026-12-12 07:45Z); nothing else.
+- **With other boxes:** 15 monsters with the Godmother (Restrained, Recharge, monster spellcasting; Restrained is ENG-53 since 2026-12-12 and the count is not redone), 54 with Wings, 11 with water, 4 with New trades (shape change), 1 with Summons, 9 with the long tail (ooze split, item damage, incorporeal, ethereal, engulf).
+- **Waits on** Restrained (ENG-53), now its own first core PR and no longer the Godmother's (Stas, 2026-12-12 07:45Z); no other rule. Every row but ENG-53 also waits on this milestone's scope and design (Tasks below).
 
 # Exit criterion
 
