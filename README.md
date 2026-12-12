@@ -11,25 +11,24 @@ An AI-run D&D 5e table (2024 rules, SRD 5.2.1): an AI DM and AI players, plus on
 
 ## Play it
 
-On an Apple Silicon Mac, with no Rust toolchain:
+On an Apple Silicon Mac:
 
-1. Install Node 22.6 or later (`brew install node`, or the installer from nodejs.org). The agents run on your own ChatGPT sign-in, carried by the phone app (`npm run play:phone`) or kept in the file `NAT20_CHATGPT_TOKEN_FILE` names; `npm run preflight` says which.
-2. Clone and fetch the engine from the latest release:
+1. Install the Apple command-line tools (`xcode-select --install`) and Rust through rustup (https://rustup.rs); the repo's `rust-toolchain.toml` picks the release. The agents run on your own ChatGPT sign-in: carried by the Fine Print app on your phone, or kept in the file `NAT20_CHATGPT_TOKEN_FILE` names when every character is an AI player.
+2. Clone it:
    ```bash
    git clone https://github.com/StGerman/nat20-table && cd nat20-table
-   git checkout "$(git tag --list 'play-*' | tail -1)"
-   npm ci && npm run engine:fetch && npm run preflight
    ```
-3. Play: `npm run page:build`, then `npm run play:scene -- --seat web` is one fight in the mill yard, with you as Bren in a browser window; `npm run play:demo` is the whole adventure, one to two hours. Add `--lang ru` for Russian. Every run writes its folder under `runs/`, with `audit.json`: each roll the table spoke of, checked against the engine's log.
+3. Play: `npm run play:phone` is *The Silent Mill* with you at the human's seat in the Fine Print app (scan the QR code it prints); `npm run play:unattended` is the same adventure with every character an AI player. Add another adventure's folder to play it (`npm run play:phone -- fair_in_wend`). The table plays in English. Every run writes its folder under `runs/`, then checks it: `audit.json` holds each roll the table spoke of, checked against the engine's log. With `NAT20_RUNS_REPO` set, the folder is uploaded to that repo.
 
-A run uses your ChatGPT plan's limits. With a Rust toolchain, a cargo build of this checkout wins over the fetched engine.
+Both are `nat20-dev play` (crate `nat20-devkit`); `cargo run --release -p nat20-devkit -- play --help` lists its flags. A run uses your ChatGPT plan's limits.
 
 ## Develop
 
 ```bash
 npm ci && npm run gen          # regenerate schema + TS types from the contract crate
 cargo test --locked            # unit tests and contract fixture replay
-cargo run -p nat20-api-server  # the engine on stdio
+cargo run -p nat20-cli -- serve   # the table server: many tables by id, the phone's link and QR
+cargo run -p nat20-api-server  # the engine alone, on stdio
 ```
 
 Licences: code MIT ([LICENSE](LICENSE)); our adventure content CC-BY-4.0. Rules data derives from the SRD 5.2.1 (CC-BY-4.0, Wizards of the Coast). Attribution and trademark notices: [NOTICE.md](NOTICE.md).

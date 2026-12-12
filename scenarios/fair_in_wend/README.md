@@ -25,9 +25,8 @@ Everything in this folder is for the DM. Players see only what the DM narrates, 
 ## Play and check it
 
 ```bash
-cargo build --release -p nat20-api-server
 npm run pack:check -- scenarios/fair_in_wend
-npm run play:full -- --pack scenarios/fair_in_wend
+npm run play:unattended -- fair_in_wend
 ```
 
 Our own text, CC-BY-4.0, credit "nat20-table contributors".
