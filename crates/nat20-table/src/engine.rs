@@ -51,15 +51,17 @@ impl GameEngine {
         Self::start_session(name, pack, seed, None, log).await
     }
 
-    /// As [`GameEngine::start`], with the session at the pack's `site` (`new_session.site`,
-    /// ENG-44): deeds are kept, so a person the party killed stays dead in a later scene.
+    /// As [`GameEngine::start_with_log`], with the session at the pack's `site`
+    /// (`new_session.site`, ENG-44): deeds are kept, so a person the party killed stays dead in a
+    /// later scene.
     pub async fn start_at_site(
         name: &str,
         pack: &Path,
         seed: Option<u32>,
         site: Option<Value>,
+        log: Option<EngineLog>,
     ) -> Result<GameEngine, String> {
-        Self::start_session(name, pack, seed, site, None).await
+        Self::start_session(name, pack, seed, site, log).await
     }
 
     async fn start_session(

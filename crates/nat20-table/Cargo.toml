@@ -40,4 +40,5 @@ yaml-rust2 = { version = "0.13.2", default-features = false }
 [dev-dependencies]
 rqrr = { version = "0.11.0", default-features = false }
 tokio-tungstenite = "0.30"
+nat20-duel = { path = "../nat20-duel" }
 tokio = { workspace = true, features = ["test-util"] }

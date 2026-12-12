@@ -474,7 +474,7 @@ mod tests {
             .transpose()
             .expect("the site");
         let engine = Arc::new(
-            GameEngine::start_at_site("table", &dir, Some(1), site)
+            GameEngine::start_at_site("table", &dir, Some(1), site, None)
                 .await
                 .expect("the engine"),
         );
