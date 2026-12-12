@@ -1,6 +1,6 @@
 # 0127. Writers' content moves to nat20-studio together with the map generator
 
-- **Status:** Proposed; supersedes in part [0011](0011-content-licensing.md), [0018](0018-original-scenario.md), [0104](0104-margin-notes-on-the-party-map.md) and [0106](0106-the-party-map.md) (our content, the map's doodles among it, under CC-BY-4.0; the content, the map's data and its generator kept in this repository)
+- **Status:** Proposed; supersedes in part [0011](0011-content-licensing.md), [0018](0018-original-scenario.md), [0104](0104-margin-notes-on-the-party-map.md) and [0106](0106-party-map-base-and-live-overlay.md) (our content, the map's doodles among it, under CC-BY-4.0; the content, the map's data and its generator kept in this repository)
 - **Date:** 2026-12-12
 - **Decided by:** Stas, thread "Evaluate a writers' repo for world content", 2026-12-12 08:08Z, four answers to the proposal's questions: "Move the writers' content together with mapgen at CON-56"; "Zoya's read plus the green review enough"; "Yes, they move with the text"; "Do not allow commercial usage! But public yes." Claude recommended the first three. Merging accepts those four answers and the direction in the Decision section; the mechanism is left to CON-60's design. The licence's name, the tools' licence and the contribution terms under "Open, for Stas" are Claude's proposals and stay open until he answers them.
 
