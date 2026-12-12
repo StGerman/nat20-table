@@ -1,8 +1,9 @@
 //! A live game of an adventure (CON-54, design §7.4): the pack read whole, its engine, the model
 //! Narrator and model AI players, and the human's seat, played to its end on the table loop. What
 //! `npm run play:full` does in TS, less what the Rust table leaves out: Russian seat names, the
-//! people book, pictures, the chapter page and the map, the move suggestions and the person card's
-//! look, Langfuse tracing and the run record's build and settings.
+//! people book, the move suggestions and the person card's look, Langfuse tracing and the run
+//! record's build and settings. A phone at the human's seat sees the place's picture, painted plan
+//! and chapter page, and the party's map, as the TS table's web seat does.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -101,6 +102,20 @@ pub struct Cast {
     /// The living world's campaign (AGT-80), when the pack has a `campaign.json`: the run goes
     /// wherever the road takes it, from its start place, and ends on the campaign's terms.
     pub campaign: Option<CampaignPack>,
+    /// Each scene's place pictures, the world's party map and its chapter drawings, for the
+    /// human's seat; empty at an all-AI table, as nobody looks.
+    pub art: CastArt,
+}
+
+/// What the human's seat draws of the pack's world (TS `driver.ts` with a web seat).
+#[derive(Default)]
+pub struct CastArt {
+    /// Each scene's place record and its pictures, by scene id (AGT-159).
+    pub pictures: indexmap::IndexMap<String, crate::pack::pick::ScenePictures>,
+    /// The world's baked party map (MAP-40).
+    pub map: Option<crate::seat_map::MapSource>,
+    /// The world's chapter drawings (MAP-52).
+    pub chapter: Option<crate::pack::chapter::ChapterBook>,
 }
 
 impl Cast {
@@ -184,6 +199,15 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
         ai.push((Handle(p.handle.clone()), card, class));
     }
     let prompts = Prompts::from_files(&repo.join("game/prompts"))?;
+    let art = if seated {
+        CastArt {
+            pictures: crate::pack::pick::read_scene_pictures(&dir, adv, false)?,
+            map: crate::seat_map::pack_map(&dir, adv)?,
+            chapter: crate::pack::chapter::pack_chapter(&dir, adv)?,
+        }
+    } else {
+        CastArt::default()
+    };
     Ok(Cast {
         dir,
         pack,
@@ -192,6 +216,7 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
         names,
         prompts,
         campaign,
+        art,
     })
 }
 
@@ -356,6 +381,9 @@ pub async fn play(
         keeps_party: false,
         start_day: Some(c.start_day),
     });
+    lo.pictures = cast.art.pictures.clone();
+    lo.map = cast.art.map.clone();
+    lo.chapter = cast.art.chapter.clone();
     let table = TableLoop::new(lo);
     // A campaign starts at its start place, with the party fresh in it.
     let first = match &cast.campaign {

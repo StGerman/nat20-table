@@ -12,6 +12,7 @@
 
 mod fight;
 mod human;
+mod place;
 mod road;
 mod talk;
 
@@ -99,6 +100,13 @@ pub struct LoopOptions {
     pub run_dir: Option<PathBuf>,
     /// The living world's campaign (AGT-80), when the run plays one.
     pub campaign: Option<CampaignLoop>,
+    /// Each scene's place record and its pictures, by scene id (CON-26, AGT-159): told with the
+    /// human's `situation` once the scene opens, its picture picked then. None by default.
+    pub pictures: indexmap::IndexMap<String, crate::pack::pick::ScenePictures>,
+    /// The world's baked party map (MAP-40): sent to the human's seat with its situation.
+    pub map: Option<crate::seat_map::MapSource>,
+    /// The world's chapter drawings (MAP-52): the drawing a new place's chapter page opens with.
+    pub chapter: Option<crate::pack::chapter::ChapterBook>,
 }
 
 /// What runs after each night (TS `onNight`): a save, a progress line.
@@ -145,6 +153,9 @@ impl LoopOptions {
             stall_rounds: 0,
             run_dir: None,
             campaign: None,
+            pictures: indexmap::IndexMap::new(),
+            map: None,
+            chapter: None,
         }
     }
 }
@@ -395,6 +406,7 @@ struct LoopState {
     fell_line: Option<(String, bool)>,
     card_asked: HashMap<String, u64>,
     level_choice: Option<nat20_api_contract::LevelUpChoice>,
+    places: place::PlaceBook,
 }
 
 /// The unavailable options and uses left of the human's last listing (AGT-140).
@@ -428,6 +440,9 @@ pub struct TableLoop {
     stall_rounds: u32,
     run_dir: Option<PathBuf>,
     campaign: Option<CampaignLoop>,
+    pictures: indexmap::IndexMap<String, crate::pack::pick::ScenePictures>,
+    map: Option<crate::seat_map::MapSource>,
+    chapter: Option<crate::pack::chapter::ChapterBook>,
     book: Arc<Mutex<Book>>,
     st: Mutex<LoopState>,
     barks: Mutex<HashMap<Handle, Bark>>,
@@ -659,6 +674,9 @@ impl TableLoop {
             stall_rounds: options.stall_rounds,
             run_dir: options.run_dir,
             campaign: options.campaign,
+            pictures: options.pictures,
+            map: options.map,
+            chapter: options.chapter,
             book,
             st: Mutex::new(LoopState {
                 on_top: true,
@@ -969,6 +987,10 @@ impl TableLoop {
                 if matches!(event.kind, EventKind::CombatOver { .. }) {
                     self.combat_over(event).await?;
                 }
+                let met = self.met_by(&event.kind);
+                if !met.is_empty() {
+                    self.meet(&met).await?;
+                }
                 if let EventKind::SceneLoaded { scene_id, .. } = &event.kind {
                     if Some(i) < last_scene {
                         self.system(&format!("scene {scene_id} left before it opened"));
@@ -1170,6 +1192,7 @@ impl TableLoop {
             self.dm_tools.last_line()
         };
         self.dm_tools.clear_last_line();
+        let shows = self.pick_place(scene_id).await?;
         let mut lines = Vec::new();
         if let Some(last) = last {
             lines.push(format!("Your last words to the table, on the way here: \"{last}\" Continue from them; don't tell the way here again."));
@@ -1178,6 +1201,9 @@ impl TableLoop {
             lines.push(format!("This run passes over {}: the party went through on the way here, and nothing in it happened at the table. Bridge it in a sentence at most, without its checks or what they would find.", passed.join(", ")));
         }
         lines.push(format!("Scene {scene_id} is loaded. Open it for the table: what the characters see and hear as they arrive."));
+        if let Some(shows) = shows {
+            lines.push(format!("The table shows the human a picture of this place as you open it. It shows, as fact: \"{shows}\" Your opening must agree with it."));
+        }
         if pay_later {
             lines.push("The merchant pays the Blades next, and you narrate that on its own: open the arrival here without the pay, the purse or any coin.".into());
         }
