@@ -1,10 +1,12 @@
 //! The developer's commands over the Rust table's runs (`nat20-dev`, CON-55): what `nat20-audit`,
 //! `nat20-digest` and the npm scripts around them did for TS runs, for a run folder the table
 //! wrote (`transcript.jsonl`, `session-log.jsonl`, `inputs.jsonl`, `engine-log.jsonl`, `run.json`).
-//! Nothing here plays: the table plays, this reads what it wrote.
+//! Nothing here plays: the table plays, this reads what it wrote, and `seat` sits at a live table
+//! in the terminal (it can send moves and stop the table).
 
 pub mod check;
 pub mod runs;
+pub mod seat;
 
 use std::fs;
 use std::path::{Path, PathBuf};

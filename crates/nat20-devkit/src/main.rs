@@ -5,6 +5,7 @@
 //! - `nat20-dev check <run> [--pack <dir>] [--batches]`: Dina's narration check. `--batches`
 //!   writes her questions (`narration-batches.md`); without it her answers (`judge-answers.json`)
 //!   are read back into `narration-check.jsonl`.
+//! - `nat20-dev seat <id> [--from <seq>]`: a seat in the terminal at a running table.
 //! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
 //!
 //! The pack is the one the run's `run.json` names, unless `--pack` gives another; a path not on
@@ -12,6 +13,7 @@
 //! pack follows `$NAT20_REPO`: the engine reads pregens, maps and worlds from the build's checkout.
 //! The roll audit needs no pack. Exits 1 when a check fails, 2 when it can't read its input.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -56,6 +58,18 @@ enum Cmd {
         #[arg(long)]
         batches: bool,
     },
+    /// Sit at a table of the running `nat20 serve` in this terminal: its messages printed raw,
+    /// moves typed (a number, words, /back, /take, /pass, /sheet and the other seat commands, /quit).
+    Seat {
+        /// The table's id, as `nat20 ls` shows it.
+        id: String,
+        /// Resume after this event; 0 replays the whole run.
+        #[arg(long, default_value_t = 0)]
+        from: u64,
+        /// Sit even where a window sits: it is closed for good and stops asking for the seat.
+        #[arg(long)]
+        take: bool,
+    },
     /// The runs repo.
     Runs {
         #[command(subcommand)]
@@ -86,6 +100,7 @@ fn main() -> ExitCode {
         Cmd::Runs {
             command: RunsCmd::Upload { runs, repo: to },
         } => return upload(runs, to, &repo),
+        Cmd::Seat { id, from, take } => return seat(&id, from, take),
         Cmd::Audit { run, pack } => {
             let pack = pack_of(&run, pack.as_deref(), &repo);
             audit(pack.as_deref().map_err(Clone::clone), &run)
@@ -191,5 +206,36 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
+    }
+}
+
+/// `nat20-dev seat`: sits at the table until it closes the seat or the input ends (Ctrl+D).
+fn seat(id: &str, from: u64, take: bool) -> ExitCode {
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(e) => {
+            eprintln!("nat20-dev: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let sat = runtime.block_on(async {
+        let url = nat20_devkit::seat::seat_url(id, take).await?;
+        let input = tokio::io::BufReader::new(tokio::io::stdin());
+        nat20_devkit::seat::sit(&url, from, input, |line| {
+            // A closed pipe (`| head`) ends the seat, not with a panic.
+            if writeln!(std::io::stdout().lock(), "{line}").is_err() {
+                std::process::exit(0);
+            }
+        })
+        .await
+    });
+    // The read of stdin waits on a thread nothing can cancel: don't wait for it.
+    runtime.shutdown_background();
+    match sat {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("nat20-dev: {e}");
+            ExitCode::from(2)
+        }
     }
 }

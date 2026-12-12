@@ -2065,11 +2065,16 @@ name = "nat20-devkit"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "futures-util",
  "nat20-api-server",
  "nat20-duel",
+ "nat20-seat-contract",
+ "nat20-table",
  "regex",
  "serde",
  "serde_json",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
 ]
 
 [[package]]
