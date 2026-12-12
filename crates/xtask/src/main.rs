@@ -1,49 +1,30 @@
 //! The repository's own tasks in Rust (design `docs/design/rust-table-design.md` §2, `xtask`).
-//! Until the cutover, `npm run gen` calls it after the engine contract's steps.
 //!
-//! `cargo run -p xtask -- gen` writes, from `nat20-seat-contract`:
-//! - `generated/nat20-seat.schema.json`: every message of the seat, relay and `/admin` wires;
-//! - `generated/nat20-seat.wires.json`: each wire's version and hash, which `hello` carries and
-//!   the app is built against (CON-48);
-//! - `generated/Wire.generated.swift`: the app's types for the seat wire, and both wires' versions
-//!   and hashes ([`swift`]).
+//! `cargo run -p xtask -- gen` writes everything generated from the contract crates (Rule 1):
+//! - from `nat20-api-contract`, the JSON Schema bundles of the engine wire, the scene file and the
+//!   pregen file (`generated/nat20-api.schema.json`, `nat20-scene.schema.json`,
+//!   `nat20-pregen.schema.json`) and the sha256 over the three (`nat20-api.schema.sha256`), which
+//!   `hello` carries;
+//! - from `nat20-seat-contract`, `generated/nat20-seat.schema.json` (every message of the seat,
+//!   relay and `/admin` wires), `generated/nat20-seat.wires.json` (each wire's version and hash,
+//!   which `hello` carries and the app is built against, CON-48) and
+//!   `generated/Wire.generated.swift` (the app's types for the seat wire, and both wires' versions
+//!   and hashes, [`swift`]).
 //!
-//! `cargo run -p xtask -- pack dump [pack ...]` prints what the Rust table reads of each pack
-//! ([`pack`], CON-52).
-//!
-//! `cargo run -p xtask -- prompts pull|push` syncs `prompts/` with Langfuse ([`prompts`],
-//! CON-51); `cargo run -p xtask -- trace send` sends turns as the Rust table's tracer does
-//! ([`trace`], for the parity test); `cargo run -p xtask -- words` writes the seat's words
-//! ([`words`], for the parity test), and `seat-lines` the seat's lines of engine events
-//! ([`seat_lines`], for the parity test); `rules` runs the table's small rules ([`rules`], for the
-//! parity test), `views` writes the text views ([`views`], for the parity test), `seat-data`
-//! makes the seat's data ([`seat_data`]), `choices` the human's numbered decisions
-//! ([`choices`]), `guards` runs the text guards ([`guards`]) and `state` plays scripts on the
-//! table's state ([`table_state`]), `tools` the agents' tool calls on a real engine ([`tools`]) and
-//! `table` one whole table with scripted agents ([`table`]), each for its parity test.
+//! `cargo run -p xtask -- check-breaking [--base <ref>]` holds the schemas against a base
+//! revision (Rule 2, [`breaking`]); `cargo run -p xtask -- tasks [list|check|next …]` reads the
+//! task list ([`tasks`]).
 
-// DEPRECATED(CON-56): every command but `gen` goes: the parity commands drop with their TS tests,
-// `responses-oracle` with old recordings (N01), `pack` and `prompts` move to crate nat20-devkit or
-// go (Stas's card 2026-12-11: xtask keeps only `gen`).
-mod choices;
-mod guards;
-mod names;
-mod oracle;
-mod pack;
-mod prompts;
-mod responses;
-mod rules;
-mod seat_data;
-mod seat_lines;
+mod breaking;
 mod swift;
-mod table;
-mod table_state;
-mod tools;
-mod trace;
-mod views;
-mod words;
+mod tasks;
 
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use nat20_api_contract::{
+    CONTRACT_VERSION, Nat20Api, PROTOCOL_MAJOR, PROTOCOL_NAME, PregenFile, SceneFile,
+};
 
 use nat20_seat_contract::{
     DeviceMessage, HostMessage, Nat20Seat, PageMessage, RELAY_VERSION, TableMessage, WIRE_VERSION,
@@ -68,37 +49,40 @@ struct RelayWire {
     table: TableMessage,
 }
 
-fn main() {
+fn main() -> ExitCode {
     let task: Vec<String> = std::env::args().skip(1).collect();
-    match task
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
-        ["gen"] => gen_all(&root()),
-        ["pack", rest @ ..] => pack::run(&root(), rest),
-        ["prompts", rest @ ..] => prompts::run(rest),
-        ["trace", rest @ ..] => trace::run(rest),
-        ["responses", rest @ ..] => responses::run(rest),
-        ["responses-oracle", rest @ ..] => oracle::run(rest),
-        ["words"] => words::run(),
-        ["seat-lines"] => seat_lines::run(),
-        ["rules"] => rules::run(),
-        ["views"] => views::run(),
-        ["seat-data"] => seat_data::run(&root()),
-        ["choices"] => choices::run(),
-        ["guards"] => guards::run(&root()),
-        ["state"] => table_state::run(),
-        ["tools"] => tools::run(),
-        ["table", setup, run_dir] => table::run(Path::new(setup), Path::new(run_dir), &root()),
+    let task: Vec<&str> = task.iter().map(String::as_str).collect();
+    match task.as_slice() {
+        ["gen"] => {
+            gen_all(&root());
+            ExitCode::SUCCESS
+        }
+        ["check-breaking"] => report(breaking::run(&root(), "origin/main")),
+        ["check-breaking", "--base", base] => report(breaking::run(&root(), base)),
+        ["tasks", rest @ ..] => {
+            let out = tasks::run(&root(), rest);
+            out.stdout.iter().for_each(|line| println!("{line}"));
+            out.stderr.iter().for_each(|line| eprintln!("{line}"));
+            ExitCode::from(out.code)
+        }
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- gen | pack dump|places|check [--json] [pack ...] | prompts pull|push [--label <labels>] | prompts parts | trace send | responses replay <case.json> <responses.jsonl> | responses-oracle <responses.jsonl[.gz]> | words | seat-lines | rules | views | seat-data | choices | guards | state | tools | table <setup.json> <run-dir>"
+                "usage: cargo run -p xtask -- gen | check-breaking [--base <ref>] | tasks [list [--all] [<folder>] | check | next <PREFIX>]"
             );
-            std::process::exit(2);
+            ExitCode::from(2)
         }
     }
+}
+
+fn report(verdict: breaking::Verdict) -> ExitCode {
+    for line in &verdict.lines {
+        if verdict.code == 0 {
+            println!("{line}");
+        } else {
+            eprintln!("{line}");
+        }
+    }
+    ExitCode::from(verdict.code)
 }
 
 fn root() -> PathBuf {
@@ -106,6 +90,38 @@ fn root() -> PathBuf {
 }
 
 fn gen_all(root: &Path) {
+    // The engine wire, the scene file and the pregen file: one hash covers all three, in that
+    // order, so `hello.schema_sha256` changes when any of them does.
+    let mut digest = Sha256::new();
+    for (file, title, mut schema) in [
+        ("nat20-api", "Nat20Api", schemars::schema_for!(Nat20Api)),
+        ("nat20-scene", "SceneFile", schemars::schema_for!(SceneFile)),
+        (
+            "nat20-pregen",
+            "PregenFile",
+            schemars::schema_for!(PregenFile),
+        ),
+    ] {
+        schema.insert("title".into(), title.into());
+        schema.insert(
+            "x-nat20-protocol".into(),
+            json!({ "name": PROTOCOL_NAME, "major": PROTOCOL_MAJOR, "version": CONTRACT_VERSION }),
+        );
+        let text = pretty(&schema);
+        digest.update(&text);
+        write(root, &format!("generated/{file}.schema.json"), &text);
+    }
+    let sha: String = digest
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    write(
+        root,
+        "generated/nat20-api.schema.sha256",
+        &format!("{sha}\n"),
+    );
+
     let mut bundle = schemars::schema_for!(Nat20Seat);
     bundle.insert("title".into(), "Nat20Seat".into());
     bundle.insert(
@@ -119,7 +135,7 @@ fn gen_all(root: &Path) {
     });
     write(root, "generated/nat20-seat.wires.json", &pretty(&wires));
     let header = [
-        "GENERATED by `npm run gen` (`cargo run -p xtask -- gen`) from crates/nat20-seat-contract.",
+        "GENERATED by `cargo run -p xtask -- gen` from crates/nat20-seat-contract.",
         "Never edit by hand (CLAUDE.md Rule 1). The relay wire's messages stay the app's own; its version and hash are here.",
     ];
     let hash = |wire: &str| wires[wire]["hash"].as_str().expect("hash").to_owned();
@@ -134,6 +150,97 @@ fn gen_all(root: &Path) {
     let swift = swift::emit(&bundle.to_value(), &header, &constants)
         .unwrap_or_else(|e| panic!("Swift: {e}"));
     write(root, "generated/Wire.generated.swift", &swift);
+    restamp_goldens(root, &wires);
+}
+
+/// The app's golden tapes and screens (`contract/seat/goldens/`) were written by the TS page,
+/// which left with CON-56, so nothing records them again. The wires `gen` just wrote are stamped
+/// into them instead: `wire.json`'s hashes and versions, and the seat hash and version of every
+/// `hello` in the tapes and screens. Whether the tapes' events and host messages still read under
+/// the new types is `nat20-seat-contract`'s tapes test; the page's and the relay's messages are in
+/// no tape, so a change there is stamped unchecked, and its PR says what it does to the app.
+fn restamp_goldens(root: &Path, wires: &Value) {
+    let dir = root.join("contract/seat/goldens");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .expect("contract/seat/goldens/")
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.is_file())
+        .collect();
+    files.sort();
+    let (seat_hash, seat_version) = (&wires["seat"]["hash"], &wires["seat"]["version"]);
+    for path in files {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+        let stamped = if name == "wire.json" {
+            let golden = json!({
+                "hash": seat_hash,
+                "version": seat_version,
+                "relay": { "hash": wires["relay"]["hash"], "version": wires["relay"]["version"] },
+            });
+            // The file's own key order: hash, version, relay.
+            format!(
+                "{{\n  \"hash\": {},\n  \"version\": {},\n  \"relay\": {{\n    \"hash\": {},\n    \"version\": {}\n  }}\n}}\n",
+                golden["hash"],
+                golden["version"],
+                golden["relay"]["hash"],
+                golden["relay"]["version"]
+            )
+        } else if name.ends_with(".jsonl") {
+            let mut stale = std::collections::BTreeSet::new();
+            for line in text.lines() {
+                if let Ok(value) = serde_json::from_str::<Value>(line) {
+                    hellos(&value, &mut stale);
+                }
+            }
+            let mut stamped = text.clone();
+            for (hash, version) in stale {
+                stamped = stamped
+                    .replace(
+                        &format!("\"hash\":\"{hash}\""),
+                        &format!("\"hash\":{seat_hash}"),
+                    )
+                    .replace(
+                        &format!("\"wire\":{version}"),
+                        &format!("\"wire\":{seat_version}"),
+                    );
+            }
+            stamped
+        } else {
+            continue;
+        };
+        if stamped != text {
+            println!(
+                "{}: stamped with the seat wire's new hash or version",
+                path.display()
+            );
+            std::fs::write(&path, stamped)
+                .unwrap_or_else(|e| panic!("cannot write {}: {e}", path.display()));
+        }
+    }
+}
+
+/// Every `hello` in a golden line (a tape's message, a screen's `hello`): its hash and wire version.
+fn hellos(value: &Value, out: &mut std::collections::BTreeSet<(String, String)>) {
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map {
+                let is_hello = key == "hello" || inner.get("type").is_some_and(|t| t == "hello");
+                if is_hello
+                    && let (Some(Value::String(hash)), Some(wire)) =
+                        (inner.get("hash"), inner.get("wire"))
+                {
+                    out.insert((hash.clone(), wire.to_string()));
+                }
+                hellos(inner, out);
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|v| hellos(v, out)),
+        _ => {}
+    }
 }
 
 fn pretty(value: &impl serde::Serialize) -> String {

@@ -15,7 +15,7 @@ Everything in this folder is for the DM. Players see only what the DM narrates, 
 
 ## What is where
 
-- `campaign.json`: the skeleton and the campaign in one file, the adventure.json format plus the engine's `world` block (map, start, route, caravan, escort, each place's scene) and the run's `day_limit`, which counts from the contract's first day. Its schema is `game/schema/adventure.schema.json`.
+- `campaign.json`: the skeleton and the campaign in one file, the adventure.json format plus the engine's `world` block (map, start, route, caravan, escort, each place's scene) and the run's `day_limit`, which counts from the contract's first day. Its schema is `scenarios/adventure.schema.json`.
 - `scenes/`: the engine's scene files: anchors and checks. Every place scene has a `by_the_wagon` anchor, where the world's place NPCs stand.
 - `prose/`: the premise and truth, one file per scene, and Fenn Lusk in `prose/npcs/`. Odda Vell's is a copy of *Fair in Wend*'s.
 - `deck/`: Fenn's three cards (*Wet salt*, *Men at the iron*, *Salt on credit*), *The fair price*, and *The bridge again*, an arrival card of the Millbeck bridge (MAP-14). They join the world's deck only while this contract runs.
@@ -25,8 +25,7 @@ Everything in this folder is for the DM. Players see only what the DM narrates, 
 ## Play and check it
 
 ```bash
-cargo build --release -p nat20-api-server   # the engine binary pack:check starts
-npm run pack:check -- scenarios/the_way_back
+cargo run --release --locked -p nat20-devkit -- pack check scenarios/the_way_back
 cargo run --release --locked -p nat20-devkit -- play fair_in_wend --roster <name>
 cargo run --release --locked -p nat20-devkit -- play the_way_back --roster <name>
 ```

@@ -1,9 +1,0 @@
-{
-  "_comment": "The cheap run profile (M7 spec D4, decision 0045): DM and AI players on gpt-6.1-terra (AGT-149, Stas 2026-11-28; the model mix later), DM at medium effort, players at high, in Russian. For the discovery run and every iteration run: node --experimental-strip-types --no-warnings game/src/play/full.ts --profile cheap. The unattended M7 run has its own profile (decision 0046). No human sits at the table: all four characters are AI players (seat ai, AGT-40).",
-  "dm-model": "gpt-6.1-terra",
-  "dm-effort": "medium",
-  "player-model": "gpt-6.1-terra",
-  "effort": "high",
-  "lang": "ru",
-  "seat": "ai"
-}

@@ -1,8 +1,9 @@
 //! Engine API contract: the wire types of the nat20-table engine protocol.
 //!
 //! This crate is the source of truth for the wire (CLAUDE.md Rule 1). It holds types and their
-//! doc comments only: no logic, no `nat20_core` types. `npm run gen` exports the JSON Schema
-//! bundle from [`Nat20Api`] and generates the TypeScript client types from it.
+//! doc comments only: no logic, no `nat20_core` types. `cargo run -p xtask -- gen` exports
+//! the JSON Schema bundle from [`Nat20Api`], and the sha256 over it and the scene and pregen
+//! bundles that `hello` returns.
 //!
 //! Transport: one JSON object per line on the engine's stdin (a [`Request`]) answered by one
 //! JSON object per line on its stdout (a [`Response`]). Ordering, idempotency, lifecycle and

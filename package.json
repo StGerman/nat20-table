@@ -1,51 +1,17 @@
 {
-  "name": "nat20-table",
+  "name": "nat20-table-mapgen",
   "private": true,
   "type": "module",
-  "workspaces": [
-    "packages/*",
-    "game"
-  ],
+  "description": "DEPRECATED(CON-60): only the map generator in tools/mapgen/ uses Node; it moves to nat20-studio with this file (decision 0127). The table is Rust.",
   "engines": {
     "node": ">=22.6"
   },
   "scripts": {
-    "gen": "node tools/codegen/gen.mjs",
-    "check:contract": "node tools/codegen/gen.mjs && git diff --exit-code -- generated packages/engine-client/src/generated && node tools/codegen/check-breaking.mjs --base origin/main",
-    "check:ts": "tsc -p packages/engine-client && tsc -p game && NAT20_ENGINE_BUILD=debug node --experimental-strip-types --no-warnings --test packages/engine-client/test/*.test.ts game/test/*.test.ts",
-    "page:build": "bun game/src/page/build.ts",
-    "screens:golden": "node --experimental-strip-types --no-warnings game/test/goldens.ts",
-    "screens:check": "node --experimental-strip-types --no-warnings game/test/goldens.ts check",
-    "check:page": "bun game/src/page/build.ts && playwright test -c game/playwright.config.ts",
-    "tasks": "node tools/tasks/tasks.mjs",
-    "check:tasks": "node tools/tasks/tasks.mjs check",
-    "preflight": "node --experimental-strip-types --no-warnings game/src/play/preflight.ts",
-    "engine:fetch": "node --experimental-strip-types --no-warnings game/src/play/engine-fetch.ts",
-    "pack:check": "node --experimental-strip-types --no-warnings game/src/pack/cli.ts check",
-    "pack:places": "node --experimental-strip-types --no-warnings game/src/pack/cli.ts places",
-    "pack:schema": "node --experimental-strip-types --no-warnings game/src/pack/cli.ts schema",
-    "audit:show": "node --experimental-strip-types --no-warnings game/src/check/show.ts",
-    "audit:narration": "node --experimental-strip-types --no-warnings game/src/check/cli.ts",
-    "runs:verdict": "node --experimental-strip-types --no-warnings game/src/play/runs.ts verdict",
-    "runs:finish": "node --experimental-strip-types --no-warnings game/src/play/runs.ts finish",
-    "runs:seat": "node --experimental-strip-types --no-warnings game/src/play/runs.ts seat",
-    "prompts:pull": "node --experimental-strip-types --no-warnings game/src/play/prompts.ts pull",
-    "prompts:push": "node --experimental-strip-types --no-warnings game/src/play/prompts.ts push",
     "map:bake": "sh tools/mapgen/bake.sh",
     "map:chapter": "node --experimental-strip-types --no-warnings tools/mapgen/chapter.ts",
     "map:pieces": "node --experimental-strip-types --no-warnings tools/mapgen/pieces.ts"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
-    "@types/node": "22.20.7",
-    "@types/react": "19.3.3",
-    "@types/react-dom": "19.3.0",
-    "@types/ws": "8.18.2",
-    "bun": "1.4.5",
-    "json-schema-to-typescript": "16.0.0",
-    "typescript": "7.0.2"
-  },
-  "allowScripts": {
-    "bun": true
+    "playwright": "1.65.2"
   }
 }

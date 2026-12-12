@@ -109,10 +109,9 @@ Start from `references/style.md`. On top of it:
 ## 9. Into the repo (nat20-table)
 - **Place pictures.** Files go in `worlds/<world>/places/pictures/<file>.jpg`, 1200x1600, at most 450 KB. Each gets an entry in `places/<id>.json` `pictures[]` with `file`, `time` (day|night|any), `when?`, `people[]`, `shows`, `shows_ru` and `focus{x,y}`. The pick is first-fit, so the version with people goes first. A new place needs its record before its picture.
 - **`when` reads a deed.** Only some outcomes may write that deed, and the row goes on Zoya's board. A person's picture must not appear after a deed that removes them; check the pick order against such deeds.
-- **Portraits.** Files go in `worlds/<world>/portraits/`, served first by `/art/portraits`. Page faces are 128px in `portraits/`, found by handle or by kind. If a kind gets a face, keep one e2e foe kind with no face.
+- **Portraits.** Files go in `worlds/<world>/portraits/`, served first by `/art/portraits`. Page faces are 128px in `portraits/`, found by handle or by kind. If a kind gets a face, keep one foe kind with no face, so the app's initial for a faceless foe stays tested.
 - **The PR.**
   - Branch `table/<...>`, title `table: ...`, Before/After/How.
   - A credit line in the folder's README.
-  - `game/test/place-pick.test.ts` updated.
-  - `npm run check:ts`, and the page e2e on chromium.
+  - The pick tests in `crates/nat20-table/src/pack/pick.rs` updated, and `cargo test --locked -p nat20-table` green.
   - A 🟢/🟠 Claude review comment. Stas merges.

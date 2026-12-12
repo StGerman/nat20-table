@@ -4127,16 +4127,12 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 name = "xtask"
 version = "0.1.0"
 dependencies = [
- "indexmap 2.14.2",
  "nat20-api-contract",
  "nat20-seat-contract",
- "nat20-table",
  "schemars 1.2.3",
  "serde",
  "serde_json",
  "sha2",
- "tokio",
- "tokio-util",
 ]
 
 [[package]]

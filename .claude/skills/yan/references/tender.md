@@ -4,7 +4,7 @@ Goal: Stas awards the next milestone by number, knowing what each bid costs him.
 
 ## Read
 
-- The open tasks (`npm run tasks`) and each milestone's `tasks/<folder>/milestone.md`; `docs/roadmap.md`.
+- The open tasks (`cargo run -p xtask -- tasks`) and each milestone's `tasks/<folder>/milestone.md`; `docs/roadmap.md`.
 - The latest run analyses and verdicts the caller names: findings without a row are open work too, marked "no row".
 - The Delivery table in `docs/roadmap.md`, for what the last milestone cost.
 

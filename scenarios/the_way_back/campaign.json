@@ -1,5 +1,5 @@
 {
-    "$schema": "../../game/schema/adventure.schema.json",
+    "$schema": "../adventure.schema.json",
     "_comment": "The Way Back's skeleton and campaign (MAP-12, Milestone 11, design \"The Way Back\"): the second contract in the Wend world, salt and iron from Saltmouth up to the Highsteads for Fenn Lusk. One file, the adventure.json format plus the engine's world block and the run's day limit, counted from the contract's first day. Our own text, CC-BY-4.0, credit 'nat20-table contributors'. The escort pays the SRD 5.2.1 skilled-hireling wage, 2 GP a day per Blade (decision 0058).",
     "format_version": 2,
     "id": "the_way_back",

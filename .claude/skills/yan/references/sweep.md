@@ -4,7 +4,7 @@ Goal: every task state in `tasks/` is true on main today, and nothing dead sits 
 
 ## Read
 
-- `tasks/` (decision 0085): `npm run tasks` lists the open tasks per folder; each file is `tasks/<folder>/<ID>.md`, and the legend is `TASKS.md`.
+- `tasks/` (decision 0085): `cargo run -p xtask -- tasks` lists the open tasks per folder; each file is `tasks/<folder>/<ID>.md`, and the legend is `TASKS.md`.
 - `git log origin/main --format='%h %ad %s' --date=short`: our squash-merged PR titles end in `(#N)`, so a row's PR is merged when its number appears here.
 - Open PRs: `gh api -X GET --paginate repos/StGerman/nat20-table/pulls -f state=open --jq '.[]|[.number,.title,.updated_at]'`, and the same for `StGerman/nat20` when a row's Dest is Fork.
 - A PR a row cites: `gh api -X GET repos/StGerman/<repo>/pulls/<n> --jq '[.state,.merged_at]'`.
@@ -25,7 +25,7 @@ Also list: open PRs with no row (Dependabot excepted), and milestones whose last
 
 ## Closed tasks
 
-A task that closes keeps its file: set `state: done` (with the PR in its Status note) or `state: wont-do` (with the reason). Nothing moves to `docs/tasks-done.md`, which is frozen, and there is no change log (decision 0085). Run `npm run check:tasks` before you report.
+A task that closes keeps its file: set `state: done` (with the PR in its Status note) or `state: wont-do` (with the reason). Nothing moves to `docs/tasks-done.md`, which is frozen, and there is no change log (decision 0085). Run `cargo run -p xtask -- tasks check` before you report.
 
 ## Page
 
