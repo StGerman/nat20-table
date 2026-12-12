@@ -82,6 +82,24 @@ test("a folder with no run.json is skipped, sends nothing and is not a failure (
   }
 });
 
+test("the Rust table's run is skipped for nat20-dev, and a run.json cut off while written fails", () => {
+  const { root, remote, clone } = setup();
+  try {
+    const rust = path.join(root, "runs", "the_silent_mill-2026-12-12T00-00-00-000Z");
+    mkdirSync(rust, { recursive: true });
+    writeFileSync(path.join(rust, "run.json"), JSON.stringify({ build: { table: "rust" } }));
+    const skipped = uploadRun(rust, { repo: remote, clone });
+    assert.ok(!skipped.ok && skipped.skipped, JSON.stringify(skipped));
+    assert.match(skipped.ok ? "" : skipped.why, /Rust table's run: cargo run --manifest-path .* runs upload /);
+    writeFileSync(path.join(rust, "run.json"), '{"build": {"tab');
+    const cut = uploadRun(rust, { repo: remote, clone });
+    assert.ok(!cut.ok && !cut.skipped, JSON.stringify(cut));
+    assert.equal(git(remote, "rev-parse", "--verify", "--quiet", "main").status === 0, false, "nothing was pushed");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("uploading again sends only what changed, never deletes, and keeps the repo's confirmations", () => {
   const { root, remote, runDir, clone } = setup();
   try {

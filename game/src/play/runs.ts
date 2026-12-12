@@ -4,7 +4,9 @@
 //   npm run runs:verdict -- <run-dir>   recomputes verdict.json and the verdict block in report.md
 //   npm run runs:finish -- <run-dir>    runs the stages whose files are missing (the audit, the
 //                                       narration digest, the report), then the verdict
-//   npm run runs:upload [-- <run-dir>]  uploads the folder to the runs repo, or every folder in runs/
+//   runs.ts upload [<run-dir>]          uploads the folder to the runs repo, or every folder in runs/,
+//                                       recomputing the verdict there; it skips the Rust table's
+//                                       runs, which nat20-dev runs upload sends
 //   npm run runs:seat -- <run-dir>      prints what a seat would have drawn in an all-AI run, from
 //                                       the opening to its first own-move card (AGT-103: run 1's Vera read)
 // The verdict needs nothing but the folder, so a thread can recompute it once Stas has answered the
@@ -21,6 +23,7 @@ import { AUDIT_JSON, writeVerdict } from "./verdict.ts";
 import { seatReplay } from "./seat-replay.ts";
 
 const [stage, dir] = process.argv.slice(2);
+
 if (stage === "upload") {
   const repo = uploadTarget({});
   if (!repo) {
@@ -28,12 +31,14 @@ if (stage === "upload") {
     process.exit(2);
   }
   // Every run folder in runs/ when none is named: old runs go up, runs already there are skipped.
+  // uploadRun leaves the Rust table's runs to `nat20-dev runs upload`. A run named that is not
+  // sent fails the command.
   const out = path.join(REPO, "runs");
   const dirs = dir ? [dir] : existsSync(out) ? readdirSync(out, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(out, d.name)) : [];
   let failed = 0;
   for (const run of dirs) {
     const result = uploadRun(run, { repo });
-    if (!result.ok && !result.skipped) failed += 1;
+    if (!result.ok && (!result.skipped || dir)) failed += 1;
     console.log(`${path.basename(run)}: ${result.ok ? `${result.changed ? `commit ${result.commit}` : "up to date"}${result.pushed ? ", pushed" : ""}. ${result.where}` : result.why}`);
   }
   process.exit(failed === 0 ? 0 : 1);
@@ -43,7 +48,7 @@ if (stage === "seat" && dir && existsSync(dir)) {
   process.exit(0);
 }
 if (!dir || !["verdict", "finish"].includes(stage) || !existsSync(dir)) {
-  console.error("usage: npm run runs:verdict -- <run-dir>, npm run runs:finish -- <run-dir>, npm run runs:seat -- <run-dir>, or npm run runs:upload [-- <run-dir>]");
+  console.error("usage: npm run runs:verdict -- <run-dir>, npm run runs:finish -- <run-dir>, npm run runs:seat -- <run-dir>, or node --experimental-strip-types --no-warnings game/src/play/runs.ts upload [<run-dir>]");
   process.exit(2);
 }
 const pack = packOfRun(dir);

@@ -420,6 +420,19 @@ pub fn upload(run: &Path, repo: &str, clone: &Path) -> Result<Uploaded, String> 
             "{run_id} has no run.json, so the run stopped before it started; nothing is uploaded"
         )));
     }
+    // Only the Rust table's runs go up here. The TS table's goes up with `runs.ts upload`, which
+    // recomputes its verdict in the clone, where a copy from here would put a stale one over a
+    // confirmed one; a run.json cut off while it was written says neither, and fails.
+    let record: Value = fs::read_to_string(run.join("run.json"))
+        .map_err(|e| e.to_string())
+        .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+        .map_err(|e| format!("{run_id}: its run.json doesn't read ({e}); nothing is uploaded"))?;
+    if record["build"]["table"] != "rust" {
+        return Ok(Uploaded::Skipped(format!(
+            "{run_id} is the TS table's run: `node --experimental-strip-types --no-warnings game/src/play/runs.ts upload '{}'`, from the checkout, sends it and recomputes its verdict",
+            run.display()
+        )));
+    }
     let files = read_all(&run)?;
     if let Some((file, what)) = secret_in(&files) {
         return Err(format!(
@@ -459,7 +472,7 @@ pub fn upload(run: &Path, repo: &str, clone: &Path) -> Result<Uploaded, String> 
     }
     let pushed = push_if_ahead(clone).map_err(|why| {
         format!(
-            "{why}; the commit is in {}, nat20-dev runs upload sends it",
+            "{why}; the commit is in {}, `cargo run --release --locked -p nat20-devkit -- runs upload` sends it",
             clone.display()
         )
     })?;
@@ -518,8 +531,20 @@ mod tests {
             upload(&run, &repo, &clone),
             Ok(Uploaded::Skipped(_))
         ));
+        // The TS table's run is left to runs.ts; a run.json cut off while written fails.
+        fs::write(
+            run.join("run.json"),
+            r#"{"build": {"table_commit": "abc"}}"#,
+        )
+        .expect("ts");
+        assert!(matches!(
+            upload(&run, &repo, &clone),
+            Ok(Uploaded::Skipped(why)) if why.contains("TS table's run")
+        ));
+        fs::write(run.join("run.json"), r#"{"build": {"tab"#).expect("cut off");
+        assert!(upload(&run, &repo, &clone).is_err());
 
-        let record = r#"{"seed": 7, "build": {"table_commit": "abcdef0123", "dirty": false}}"#;
+        let record = r#"{"seed": 7, "build": {"table_commit": "abcdef0123", "dirty": false, "table": "rust"}}"#;
         fs::write(run.join("run.json"), record).expect("run.json");
         let first = upload(&run, &repo, &clone).expect("first upload");
         assert!(matches!(
