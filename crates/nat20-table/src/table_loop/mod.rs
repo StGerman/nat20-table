@@ -159,8 +159,9 @@ impl LoopOptions {
     }
 }
 
-// DEPRECATED(CON-56): keep only the p95 numbers: `RunReport`'s other records (scene times,
-// reactions, talk rounds, turns, fights) go (N14 narrowed by Stas, 2026-12-11).
+// DEPRECATED(CON-56): keep only the p95 numbers: `RunReport`'s other records (reactions, talk
+// rounds, fights) go (N14 narrowed by Stas, 2026-12-11). Scene times stay for `run.json`'s
+// scene record and the 120-minute exit row, and each AI combat turn's time for the AI turn p95.
 /// One scene as the run played it (TS `SceneTime`).
 #[derive(Debug, Clone, Serialize)]
 pub struct SceneTime {
@@ -230,6 +231,17 @@ pub struct TalkRound {
     pub wall_ms: u64,
 }
 
+/// An AI player's combat turn as the table waited for it.
+#[derive(Debug, Clone, Serialize)]
+pub struct PlayerTurn {
+    /// The player.
+    pub handle: Handle,
+    /// From its first wake to the end of its last.
+    pub wall_ms: u64,
+    /// Its wakes, the nudge included.
+    pub wakes: u32,
+}
+
 /// Combat rounds played, and the AI players' lines in them.
 #[derive(Debug, Clone, Serialize)]
 pub struct FightCount {
@@ -255,6 +267,8 @@ pub struct RunReport {
     pub fallbacks: u64,
     /// The human's rejected decisions.
     pub human_rejections: u64,
+    /// Each AI player's combat turn.
+    pub player_turns: Vec<PlayerTurn>,
     /// Each talk round out of combat.
     pub talk_rounds: Vec<TalkRound>,
     /// Each fight trigger the AI players were woken to react to.
@@ -357,6 +371,7 @@ struct LoopState {
     suggest_off: bool,
     list_data: ListData,
     dm_backlog: Vec<Event>,
+    player_turns: Vec<PlayerTurn>,
     talk_rounds: Vec<TalkRound>,
     carried: Vec<(Handle, Vec<Handle>)>,
     busy: HashSet<Handle>,
@@ -903,6 +918,7 @@ impl TableLoop {
                 passed_over: book.1,
                 fallbacks,
                 human_rejections,
+                player_turns: st.player_turns.clone(),
                 talk_rounds: st.talk_rounds.clone(),
                 reactions: st
                     .reactions

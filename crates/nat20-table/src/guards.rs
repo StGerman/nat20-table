@@ -371,6 +371,33 @@ fn without_shown(text: &str, shown: &HashSet<String>) -> String {
     without(text, |t| shown.contains(bare_token(t)))
 }
 
+static LETTERS_THEN_CYRILLIC: LazyLock<Regex> = LazyLock::new(|| re(r"^\p{L}*\p{Script=Cyrillic}"));
+static LETTERS_THEN_LATIN: LazyLock<Regex> = LazyLock::new(|| re(r"^\p{L}*\p{Script=Latin}"));
+
+/// A word that mixes Cyrillic and Latin letters, such as «Brannоk» with a Cyrillic «о» (AGT-38):
+/// a model's slip between scripts, which would also hide an id from the DM-only scan. JS `(?<!\p{L})(?=\p{L}*Cyrillic)(?=\p{L}*Latin)\p{L}+(?!\p{L})`: the first
+/// run of letters whose letters, or the character after them, reach both scripts.
+fn mixed_script_in(text: &str) -> Option<String> {
+    let letter = |c: char| crate::text::is_in(&LETTER, c);
+    let mut prev: Option<char> = None;
+    for (i, c) in text.char_indices() {
+        let starts = letter(c) && !prev.is_some_and(letter);
+        prev = Some(c);
+        if !starts {
+            continue;
+        }
+        let rest = &text[i..];
+        if LETTERS_THEN_CYRILLIC.is_match(rest) && LETTERS_THEN_LATIN.is_match(rest) {
+            let end = rest.find(|c: char| !letter(c)).unwrap_or(rest.len());
+            return Some(format!(
+                "it mixes Russian and Latin letters in one word ({}): write it in one alphabet",
+                &rest[..end]
+            ));
+        }
+    }
+    None
+}
+
 /// A pack's ids, split by who may hear them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PackIds {
@@ -380,8 +407,8 @@ pub struct PackIds {
     pub shown: HashSet<String>,
 }
 
-/// The DM's text guard: refuses a number given for a game statistic, a roll's modifiers, DM-only
-/// ids and unknown roll ids (AGT-73).
+/// The DM's text guard: refuses a number given for a game statistic, a roll's modifiers,
+/// mixed-script words, DM-only ids and unknown roll ids (AGT-73).
 pub fn narration_guard(
     ids: PackIds,
     known_roll: impl Fn(&str) -> bool + Send + Sync + 'static,
@@ -397,6 +424,7 @@ pub fn narration_guard(
         let secret = tokens(&bare).into_iter().find(|t| ids.dm_only.contains(*t));
         hidden_number_in(&without_shown(&bare, &ids.shown))
             .or_else(|| roll_modifiers_in(text))
+            .or_else(|| mixed_script_in(&bare))
             .or_else(|| secret.map(|s| format!("it names {s}, which only the DM knows")))
     })
 }
@@ -409,8 +437,8 @@ fn is_handle(text: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
-/// An AI player's text guard: refuses a number given for a game statistic and a roll's
-/// modifiers.
+/// An AI player's text guard: refuses a number given for a game statistic, a roll's modifiers
+/// and mixed-script words, and a lone handle only the DM knows.
 pub fn speech_guard(shown: HashSet<String>, dm_only: Option<HashSet<String>>) -> TextGuard {
     Box::new(move |text| {
         // A lone handle is whom a line is said to (AGT-84), not words: it passes unless it is an
@@ -423,6 +451,7 @@ pub fn speech_guard(shown: HashSet<String>, dm_only: Option<HashSet<String>>) ->
         }
         hidden_number_in(&without_shown(&CITATION.replace_all(text, ""), &shown))
             .or_else(|| roll_modifiers_in(text))
+            .or_else(|| mixed_script_in(text))
     })
 }
 
