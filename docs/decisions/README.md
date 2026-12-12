@@ -138,6 +138,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0126](0126-lgtm-comment-instead-of-label.md) | Stas lets a held PR through by commenting `/lgtm`, not by adding the `stas-ok` label; `lgtm.yml` re-runs merge-gate; supersedes 0125's label in part | Accepted | 2026-12-12 | Stas (thread, 2026-12-11 22:02Z and 2026-12-12 05:43Z) |
 | [0128](0128-one-cloud-host-with-sign-up.md) | One cloud host (EC2) runs many tables behind Caddy; players sign up with Apple; every merge deploys as a new generation; no ChatGPT token on the host | Proposed | 2026-12-12 | Claude proposed; Stas answered the questions in the thread, 2026-12-12 |
 | [0129](0129-v1-is-friends-and-family-and-its-order.md) | v1.0 is Friends and Family on Play, Build and Scale, and needs the own hero and prologue, cloud deploy, Chapter 1 and SRD tier 1 (KR B9); the order is Stas's of 2026-12-11 and 2026-12-12; whether the rule-bound boxes and several sessions in parallel gate it, and a date, are not decided | Proposed | 2026-12-12 | Stas (threads, 2026-12-11 18:18Z to 20:47Z, 2026-12-12 07:45Z; record asked 08:21Z); on merge |
+| [0132](0132-srd-bestiary-factory.md) | SRD bestiary: blocks checked against a seeded SRD excerpt; `by` on `condition_added` for Grappled, Frightened, Charmed; scripted monsters use condition and Recharge actions (rule T1) | Proposed | 2026-12-12 | Stas (thread, 2026-12-12 11:44Z); accepted on `/lgtm` of the design PR |
 
 ## Open questions to watch
 
