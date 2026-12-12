@@ -25,7 +25,7 @@ export interface ArtRoots {
   portraits: string;
 }
 
-export const ART_ROOTS: ArtRoots = { worlds: path.join(REPO, "worlds"), portraits: path.join(REPO, "game/src/page/portraits") };
+export const ART_ROOTS: ArtRoots = { worlds: path.join(REPO, "worlds"), portraits: path.join(REPO, "portraits") };
 
 /** The art this seat's data has named so far, as `places/<world>/<file>` and `portraits/<file>`. */
 export class ArtGate {

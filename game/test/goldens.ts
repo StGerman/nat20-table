@@ -3,7 +3,7 @@
 // port is checked against the same screens. `npm run screens:golden` writes them;
 // `npm run screens:check` writes them to a scratch folder and fails on any difference.
 //
-// Written to game/test/goldens/:
+// Written to contract/seat/goldens/:
 // - `<tape>.tape.jsonl`: the tape the app replays, its `hello` first, the page's actions in place;
 // - `<tape>.screens.jsonl`: one `{step, seq, screen, storyFrom}` per checkpoint, `step` the tape line
 //   (0 is `hello`). The story and the rolls grow with the run, so each line holds only what changed
@@ -27,7 +27,7 @@ import { CONDITION_NAMES_RU, SEAT_WORDS, UI_WORDS } from "../src/table/words.ts"
 import { PEOPLE_WORDS } from "../src/ui/people.ts";
 import { helloOf, TAPES, tapeLines } from "./tapes.ts";
 
-export const GOLDENS = path.join(path.dirname(fileURLToPath(import.meta.url)), "goldens");
+export const GOLDENS = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../contract/seat/goldens");
 
 /**
  * Where a screen is written: after every `ask` and `unnarrated`, after the run's end and the tape's
@@ -164,7 +164,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const stale = [...new Set([...want, ...have])].filter((f) => !want.includes(f) || !have.includes(f) || readFileSync(path.join(scratch, f), "utf8") !== readFileSync(path.join(GOLDENS, f), "utf8"));
     rmSync(scratch, { recursive: true, force: true });
     if (stale.length > 0) {
-      console.error(`golden screens are stale: ${stale.join(", ")}. Run \`npm run screens:golden\` and commit game/test/goldens/, saying in the PR why they changed.`);
+      console.error(`golden screens are stale: ${stale.join(", ")}. Run \`npm run screens:golden\` and commit contract/seat/goldens/, saying in the PR why they changed.`);
       process.exit(1);
     }
     console.log(`golden screens: ${files.size} files fresh`);

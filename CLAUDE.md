@@ -119,6 +119,10 @@ Run `check:contract`, the cargo checks above (fmt, clippy, test, doc, deny) and 
 | `packages/engine-client/` | Thin TS client that spawns the server, for the TS table; uses the generated types | Yes, outside `generated/` |
 | `content/registries/` | Our registry overlay, namespace `nat20_demo::` (needs U1, in fork `master`) | Yes |
 | `game/` | The TS table, replaced by the Rust one (CON-55) and removed by CON-56: game loop, agents, the browser page, transcripts, audit | Fixes only |
+| `prompts/` | The DM's and the players' prompts (`dm.md`, `player.md`), one Langfuse text prompt each (AGT-152) | Yes |
+| `portraits/` | The party's and the creatures' faces the seat serves (CON-26); moves to nat20-studio with CON-60 | Yes |
+| `contract/seat/goldens/` | The seat's recorded tapes and the screens, words and wire the Fine Print app is checked against (`ci/pull-goldens.sh` there) | Regenerated, not by hand |
+| `crates/nat20-duel/tests/fixtures/` | Recorded games the roll audit and the leak scan are tested on | Regenerated, not by hand |
 | `scenarios/`, `pregens/`, `maps/` | Our adventure content, CC-BY-4.0 | Yes |
 | `worlds/` | Shared world maps and goods for the living world (`<id>/map.json`, `goods.json`), CC-BY-4.0; a pack fills a `pack_slot` and never redraws the map | Yes |
 | `lore/` | Original setting and lore, kept apart from rules content | Yes |
@@ -144,7 +148,7 @@ Fine Print app ⇄ seat + relay wires ⇄ nat20-table: one game loop per table, 
        nat20_core (git dep, pinned rev, StGerman/nat20 branch master)
 ```
 
-- Dependencies point down only. `nat20-api-contract` depends on serde, serde_json and schemars and nothing else. `nat20_core` depends on nothing of ours. Until CON-56 the Rust table still reads files under `game/` (`table/ru/options.json`, the portraits, test goldens and fixtures; CON-56 lists them); no code imports it.
+- Dependencies point down only. `nat20-api-contract` depends on serde, serde_json and schemars and nothing else. `nat20_core` depends on nothing of ours. Until CON-56 the Rust table still reads one file under `game/`, `table/ru/options.json`, for the Russian seat words that CON-56 removes; no code imports it.
 - One table process (`nat20 serve`, or `nat20-dev play` for one game) holds many games; each game's engine runs on its own thread, since core's dice are per thread. The core registry is a process-wide global.
 - The human's seat reaches the game loop only through one boundary: player-facing events out, player intents in. The seat wire (decision 0090) carries that boundary to the Fine Print app (StGerman/nat20-app), a native SwiftUI table on the iPhone and the Mac that builds its own screen from the seat's events; the page here stays for the TS table's browser seat, frozen, as the oracle of the app's golden screens (decision 0113), until CON-56. A remote seat, a second human or a client in another language reopens the wire (protobuf + Connect or AG-UI; `docs/decisions/0016-client-contract-deferred.md`). No client ever talks to the engine.
 

@@ -8,7 +8,7 @@ import { SeatRecord } from "../src/seat-wire/seat-record.ts";
 import { WIRE_HASH, WIRE_VERSION, type HostMessage } from "../src/seat-wire/schema.ts";
 import { narratedFight } from "./page-wires.ts";
 
-const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../crates/nat20-duel/tests/fixtures");
 
 export interface Tape {
   name: string;

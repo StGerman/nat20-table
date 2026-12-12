@@ -17,7 +17,7 @@ import { NAMES_RU, NARRATION, narratedFight, TALK } from "./page-wires.ts";
 import type { HumanPrompt, TableEvent } from "../src/table/types.ts";
 import { SeatRecord } from "../src/seat-wire/seat-record.ts";
 
-const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../crates/nat20-duel/tests/fixtures");
 
 interface Wire {
   name: string;
@@ -172,11 +172,11 @@ test("page reducer: its import chain is browser-safe (no node: module)", () => {
     for (const m of text.matchAll(/^import\s+(type\s+)?[^;]*?from\s+"([^"]+)";/gms)) {
       const [, typeOnly, spec] = m;
       if (typeOnly) continue;
-      assert.ok(!spec.startsWith("node:") && !["fs", "path", "os", "child_process"].includes(spec), `${path.relative(FIXTURES, file)} imports ${spec}`);
+      assert.ok(!spec.startsWith("node:") && !["fs", "path", "os", "child_process"].includes(spec), `${path.relative(import.meta.dirname, file)} imports ${spec}`);
       if (spec.startsWith(".")) walk(path.resolve(path.dirname(file), spec));
     }
   };
-  walk(path.join(FIXTURES, "../../src/page/reduce.ts"));
+  walk(path.join(import.meta.dirname, "../src/page/reduce.ts"));
   assert.ok(seen.size > 3);
 });
 

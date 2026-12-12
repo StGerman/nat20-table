@@ -75,7 +75,7 @@ It writes `runs/full-<time>/` with `run.json` (the commit and whether the checko
 The run end replays the engine log and lays out what the engine held at each DM narration line (`narration-digest.jsonl`). The narration check itself is Dina's, outside the run (decision 0110): in a Claude Code session, `/dina check runs/full-<time>` writes the questions (`npm run audit:narration -- <run> --batches`), answers them in `judge-answers.json` and reads them back into `narration-check.jsonl` (`npm run audit:narration -- <run>`). Each flag has an id (`n<line>-<k>`) you may confirm or dismiss in `confirmations.json` (a rerun keeps your answer only where the flag of that id is the same claim); props the engine doesn't track (Maren's bread) are listed with a `u` id. Row 3 only highlights: it never fails a run. To try her on the planted fixture:
 
 ```bash
-mkdir -p runs/planted && cp game/test/fixtures/m7_narration.transcript.jsonl runs/planted/transcript.jsonl && cp game/test/fixtures/m7_narration.engine-log.jsonl runs/planted/engine-log.jsonl
+mkdir -p runs/planted && cp crates/nat20-duel/tests/fixtures/m7_narration.transcript.jsonl runs/planted/transcript.jsonl && cp crates/nat20-duel/tests/fixtures/m7_narration.engine-log.jsonl runs/planted/engine-log.jsonl
 # then, in Claude Code: /dina check runs/planted
 ```
 
