@@ -26,7 +26,7 @@ From `docs/design/srd-bestiary-design.md` §14 (table #722, merged 2026-12-12 on
 5. T2 passes, and the Giant Crab fixture replays (T4): a test with no model (table).
 6. A scripted Constrictor Snake holds a hero, a scripted Lion frightens one and skips a party-side creature immune to Frightened, each in a seeded fight (T1): a test with no model (table).
 
-Count: 120 monsters accounted for (88 data, 20 rule-bound, 12 with Recharge), 119 to land, the Basilisk held with Petrified until a box brings a way back from stone; 118 blocks to write (Goblin Minion is already on `master`). Unconscious and Deafened went to New trades.
+Count: 120 monsters accounted for (88 data, 20 rule-bound, 12 with Recharge), 119 to land, the Basilisk held with Petrified until a box brings a way back from stone; 118 blocks to write (Goblin Minion is already on `master`). Unconscious and Deafened went to New trades. The Basilisk's `held` mark lands with the seed (DAT-5). Darkvision is carried on blocks, since core reads it (ENG-54); other senses and other speeds are dropped with a note.
 
 # Tasks
 
@@ -35,10 +35,10 @@ One row per design §12 PR; PR 10 is dropped. ENG-53 is its own row before them 
 - ENG-53, Restrained (done 2026-12-12: core #103, table pin in table #723).
 - Rules and kit (core, serial): DAT-5 seed, self-check, accounting test and brief (PR 1); ENG-56 condition immunity (PR 2); MON-13 pilot blocks (PR 3); ENG-57 monster kit (PR 4); ENG-58 Grappled and Escape (PR 5); ENG-59 Frightened (PR 6); ENG-60 Charmed (PR 7); ENG-61 swarms (PR 8); ENG-62 Recharge (PR 9).
 - Blocks (core, serial among themselves, from ENG-57 on): MON-14 to MON-21, the data blocks of CR 0, 1/8, 1/4, 1/2, 1, 2, 3, 4 (PRs 11 to 18, 81 blocks); MON-22 the other 11 grapplers (PR 19); MON-23 Mummy, Quasit and two swarms (PR 20); MON-24 the other 10 Recharge monsters (PR 21).
-- Table (serial): API-70 pin after the rules, T2 and T3 (PR 22); CON-60 `by` on the wire (PR 23); MON-25 the policy rule T1 (PR 24); API-71 closing pin (PR 25).
-- Not an exit row: CON-61, the held, afraid and charmed lines after the cutover (design PR 26), P2.
+- Table (serial): API-70 pin after the rules, T2 and T3 (PR 22); CON-71 `by` on the wire (PR 23); MON-25 the policy rule T1 (PR 24); API-71 closing pin (PR 25).
+- Not an exit row: CON-72, the held, afraid and charmed lines after the cutover (design PR 26), P2.
 
-25 rows for the 25 PRs (20 core, 5 table, CON-61 among them), plus ENG-53: 26 rows, 25 open, 1 done.
+25 rows for the 25 PRs (20 core, 5 table, CON-72 among them), plus ENG-53: 26 rows, 25 open, 1 done.
 
 # Status
 

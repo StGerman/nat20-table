@@ -15,4 +15,4 @@ Lowest layer (decision 0080): a test with no model (table); exit rows 3 and 4.
 
 ## Status
 
-todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 25, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: MON-14 to MON-24. Size: Yan's, from the design's list; the design gives none.
+todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 25, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: MON-14 to MON-24, API-70, CON-71, MON-25 (the table lane is serial). Size: Yan's, from the design's list; the design gives none.

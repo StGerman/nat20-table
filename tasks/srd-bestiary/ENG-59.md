@@ -11,7 +11,7 @@ area: "2. Engine correctness (core)"
 
 Core has no Frightened condition.
 
-Done (design §5 Fr1 to Fr3): Disadvantage on ability checks and attack rolls while the source is alive and in the same fight (stands in for line of sight until vision, PROGRESS.md says so); a willing move that comes closer to the source is refused with `condition_prevents` and spends nothing, forced movement is not; it ends at the boundary its source states or on the block's repeated save. Proved by the Lion (Roar). In core's own registry tree on `master` (Rule 6): registry JSON over code, a test in `core/tests/` per clause, regenerated `assets/registries/.schemas`, its rows in `docs/PROGRESS.md`, `cargo test --locked` green; the core PR merges with a merge commit.
+Done (design §5 Fr1 to Fr3): Disadvantage on ability checks and attack rolls while the source is within line of sight, read from core's vision (ENG-54, core #108, already pinned by table #730; design Fr1 named "in the same fight" only until vision landed); a willing move that comes closer to the source is refused with `condition_prevents` and spends nothing, forced movement is not; it ends at the boundary its source states or on the block's repeated save. Proved by the Lion (Roar). In core's own registry tree on `master` (Rule 6): registry JSON over code, a test in `core/tests/` per clause, regenerated `assets/registries/.schemas`, its rows in `docs/PROGRESS.md`, `cargo test --locked` green; the core PR merges with a merge commit.
 
 Lowest layer (decision 0080): a test with no model (core); exit row 1.
 
