@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-12
-- **Decided by:** Stas, in the threads of 2026-12-11 (18:18Z to 20:47Z) and 2026-12-12 (07:45Z), quoted in `docs/roadmap.md` "Order now"; the record itself on his «Ok for all recommendation» (2026-12-12 08:21Z, thread "Plan the road to v1.0", ask 4: record what v1.0 is and its order, as Proposed, for his approval). Accepted on his `/lgtm` (decision 0126).
+- **Decided by:** Stas, in the threads of 2026-12-11 (18:18Z to 20:47Z) and 2026-12-12 (07:45Z), quoted in `docs/roadmap.md` "Order now"; the record itself on his «Ok for all recommendation» (2026-12-12 08:21Z, thread "Plan the road to v1.0", ask 4: record what v1.0 is and its order, as Proposed, for his approval). Proposed until he comments `/lgtm` on its PR (decision 0126); not accepted before that.
 
 ## Context
 
@@ -48,7 +48,7 @@ C.
 
 - `docs/roadmap.md` "Order now" follows this record; a change to the order changes both. Table #720 replaces its "Waiting on Stas" ask for this record and adds to its line "No accepted decision record carries this order" that this record is Proposed; that line is rewritten when the record is accepted.
 - It supersedes no record. 0043 stays as written; whether v1.0 meets its "Revisit when" is listed above as not decided. 0059's "Revisit when" (friends-and-family testing finds a gating row failing on the build friends install) stays as written. 0099 is untouched.
-- Owed, not done here: CLAUDE.md's Milestones section lists the milestones to 12 and sends the order to `docs/roadmap.md`; a line pointing to this record, once accepted, is a CLAUDE.md change for Stas. Its "Work one milestone at a time, in order, unless the task list says a row is independent" is met by `tasks/own-hero/milestone.md` and `tasks/srd-bestiary/milestone.md`, which say their rows run in parallel on Stas's 07:45Z answer.
+- Owed, not done here: CLAUDE.md's Milestones section lists the milestones to 12 and sends the order to `docs/roadmap.md`; a line pointing to this record, once accepted, is a CLAUDE.md change for Stas. Its "Work one milestone at a time, in order, unless the task list says a row is independent" is met by `tasks/own-hero/milestone.md` (landed with table #720) and `tasks/srd-bestiary/milestone.md`, which say their rows run in parallel on Stas's 07:45Z answer.
 
 ## Revisit when
 
