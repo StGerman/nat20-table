@@ -236,8 +236,11 @@ fn keep_awake() {
     }
 }
 
-/// Plays one game to its end (or Ctrl+C), then checks and uploads its run folder. A second Ctrl+C
-/// leaves at once (exit 130).
+/// How soon after the first Ctrl+C another one counts as the same key press, passed on twice.
+const ECHO: Duration = Duration::from_secs(1);
+
+/// Plays one game to its end (or Ctrl+C), then checks and uploads its run folder. A second Ctrl+C,
+/// a second or more after the first, leaves at once (exit 130).
 pub async fn play(options: PlayOptions, mut say: impl FnMut(&str)) -> Result<Played, String> {
     if options.seat == TableSeat::Ai && options.token_file.is_none() {
         return Err(
@@ -250,9 +253,14 @@ pub async fn play(options: PlayOptions, mut say: impl FnMut(&str)) -> Result<Pla
         let stop = stop.clone();
         async move {
             if tokio::signal::ctrl_c().await.is_ok() {
+                let first = Instant::now();
                 stop.notify_one();
-                if tokio::signal::ctrl_c().await.is_ok() {
-                    std::process::exit(130);
+                while tokio::signal::ctrl_c().await.is_ok() {
+                    // One key press can arrive twice: npm passes the signal its process group got on
+                    // to the command it runs. Only a press after that echo leaves.
+                    if first.elapsed() >= ECHO {
+                        std::process::exit(130);
+                    }
                 }
             }
         }
