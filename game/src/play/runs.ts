@@ -5,13 +5,13 @@
 //   npm run runs:finish -- <run-dir>    runs the stages whose files are missing (the audit, the
 //                                       narration digest, the report), then the verdict
 //   runs.ts upload [<run-dir>]          uploads the folder to the runs repo, or every folder in runs/,
-//                                       recomputing the verdict there; Rust runs are left to
-//                                       cargo run --release --locked -p nat20-devkit -- runs upload
+//                                       recomputing the verdict there; it skips the Rust table's
+//                                       runs, which nat20-dev runs upload sends
 //   npm run runs:seat -- <run-dir>      prints what a seat would have drawn in an all-AI run, from
 //                                       the opening to its first own-move card (AGT-103: run 1's Vera read)
 // The verdict needs nothing but the folder, so a thread can recompute it once Stas has answered the
 // flags in confirmations.json.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { REPO } from "../paths.ts";
 import { NARRATION_DIGEST } from "../check/digest.ts";
@@ -24,13 +24,6 @@ import { seatReplay } from "./seat-replay.ts";
 
 const [stage, dir] = process.argv.slice(2);
 
-function rustRun(run: string): boolean {
-  try {
-    return JSON.parse(readFileSync(path.join(run, "run.json"), "utf8"))?.build?.table === "rust";
-  } catch {
-    return false;
-  }
-}
 if (stage === "upload") {
   const repo = uploadTarget({});
   if (!repo) {
@@ -38,19 +31,14 @@ if (stage === "upload") {
     process.exit(2);
   }
   // Every run folder in runs/ when none is named: old runs go up, runs already there are skipped.
-  // The Rust table's runs (build.table "rust" in run.json) have no verdict: `nat20-dev runs upload`
-  // sends them, and a verdict written here would be one they never had.
+  // uploadRun leaves the Rust table's runs to `nat20-dev runs upload`. A run named that is not
+  // sent fails the command.
   const out = path.join(REPO, "runs");
   const dirs = dir ? [dir] : existsSync(out) ? readdirSync(out, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(out, d.name)) : [];
   let failed = 0;
   for (const run of dirs) {
-    if (rustRun(run)) {
-      console.log(`${path.basename(run)}: skipped: the Rust table's run; cargo run --manifest-path ${path.join(REPO, "Cargo.toml")} --release --locked -p nat20-devkit -- runs upload ${run} sends it`);
-      if (dir) failed += 1;
-      continue;
-    }
     const result = uploadRun(run, { repo });
-    if (!result.ok && !result.skipped) failed += 1;
+    if (!result.ok && (!result.skipped || dir)) failed += 1;
     console.log(`${path.basename(run)}: ${result.ok ? `${result.changed ? `commit ${result.commit}` : "up to date"}${result.pushed ? ", pushed" : ""}. ${result.where}` : result.why}`);
   }
   process.exit(failed === 0 ? 0 : 1);
