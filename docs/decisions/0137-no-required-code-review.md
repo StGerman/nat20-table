@@ -2,7 +2,7 @@
 
 - **Status:** Accepted; supersedes [0125](0125-auto-merge-behind-green-review.md) in part (the `green-review` check and the per-PR `/code-review high`) and [0133](0133-one-lgtm-holds-for-the-pr.md) in part (the 🟢 carry-over)
 - **Date:** 2026-12-12
-- **Decided by:** Stas (project chat, 2026-12-12 18:37Z: «Отменям правило по code-review»)
+- **Decided by:** Stas (project chat, 2026-12-12 18:37Z: «Отменям правило по code-review»; «вообще перестань его делать без запроса»)
 
 ## Context
 
@@ -20,7 +20,7 @@ Under 0125 every PR needed a `/code-review high` verdict starting 🟢 on its cu
 
 ## Decision
 
-B. `green-review` leaves `merge-gate.yml` and the rulesets of nat20-table, nat20-app and the fork. A `/code-review` or a Copilot round stays optional; findings it raises are still fixed or answered. `stas-gate` is unchanged, including its hold after five 🟠 verdicts when reviews are posted.
+B. `green-review` leaves `merge-gate.yml` and the rulesets of nat20-table, nat20-app and the fork. No `/code-review` runs unless Stas asks for one; a Copilot round stays optional; findings either raises are still fixed or answered. `stas-gate` is unchanged, including its hold after five 🟠 verdicts when reviews are posted.
 
 ## Consequences
 
