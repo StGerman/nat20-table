@@ -113,6 +113,7 @@ jobs:
       pull-requests: read
       issues: read
       checks: read
+      actions: read
     steps:
       - name: Design paths and five 🟠 need Stas's /lgtm
         env:
@@ -139,8 +140,11 @@ jobs:
           pushed=$(gh api "repos/$REPO/commits/$head/check-suites?per_page=100" \
             --jq '[.check_suites[].created_at] | min // ""')
           changed=$(base_changed_at)
-          this_push=""
-          if [ "$ACTION" = "synchronize" ]; then this_push="$EVENT_AT"; fi
+          # When this PR first ran merge-gate on this head: its push here, whatever event this
+          # run (or the run lgtm.yml repeats) came from.
+          this_push=$(gh api "repos/$REPO/actions/workflows/merge-gate.yml/runs?head_sha=$head&per_page=100" \
+            --jq "[.workflow_runs[] | select(any(.pull_requests[]; .number == $PR)) | .created_at] | min // \"\"")
+          if [ "$ACTION" = "synchronize" ] && [[ "$EVENT_AT" > "$this_push" ]]; then this_push="$EVENT_AT"; fi
           fresh_after=$(printf '%s\n%s\n%s\n' "$pushed" "$changed" "$this_push" | sort | tail -n 1)
           # With no time to compare against, no /lgtm can be shown fresh.
           [ -n "$fresh_after" ] || fresh_after="9999"
@@ -150,7 +154,7 @@ jobs:
             --jq ".[] | select(.user.login == \"$OWNER\" and .user.type == \"User\"
                                and .performed_via_github_app == null
                                and .updated_at == .created_at
-                               and ((.body // \"\") | test(\"^\\\\s*/lgtm\\\\b\"; \"i\")))
+                               and ((.body // \"\") | test(\"^\\\\s*/lgtm(\\\\s|$)\"; \"i\")))
                   | .created_at" | sort | tail -n 1)
 
           # Fetched on its own line, so a failed call fails the job instead of reading as no files.

@@ -20,12 +20,12 @@ Under 0125, `stas-gate` held a PR that touched a design path, or had five 🟠 v
 
 ## Decision
 
-B. `stas-gate` passes a held PR when the repository owner's own latest `/lgtm` comment (written in GitHub, not through the Claude app) is newer than the head's push and the last base change or force-push. `lgtm.yml` re-runs merge-gate on such a comment. Everything else in 0125 stands.
+B. `stas-gate` passes a held PR when the repository owner's own latest `/lgtm` comment (written in GitHub, not through the Claude app) is newer than the head's push and the last base change or force-push. `lgtm.yml` re-runs merge-gate on any comment Stas writes, edits or deletes on a PR, and the gate decides what counts. A `/lgtm` is the word alone at the start of the comment, in any case; `/lgtm?` or `/lgtm-ish` is not one. Everything else in 0125 stands.
 
 ## Consequences
 
-- `merge-gate.yml` no longer listens to label events and no longer deletes anything; `lgtm.yml` needs `actions: write` to re-run a run. It also runs when Stas edits or deletes a `/lgtm`, so taking one back holds the PR again. Only a new, unedited conversation comment counts, not a review body, because anyone with write access can edit a comment; `lgtm.yml` also acts only on events Stas himself caused.
-- A re-run keeps the workflow file of the run it repeats. A PR whose last merge-gate run predates this change is judged by the old label rule until a new push or edit starts a fresh run; its thread pushes or edits it once before asking for `/lgtm`.
+- `merge-gate.yml` no longer listens to label events and no longer deletes anything; a head's push time is when this PR first ran merge-gate on it, so every later run, whatever its event, compares a `/lgtm` with that; `lgtm.yml` needs `actions: write` to re-run a run. It also runs when Stas edits or deletes a `/lgtm`, so taking one back holds the PR again. Only a new, unedited conversation comment counts, not a review body, because anyone with write access can edit a comment; `lgtm.yml` also acts only on events Stas himself caused.
+- A re-run keeps the workflow file of the run it repeats, and `pull_request_target` runs the base branch's copy, so a PR stacked on a branch cut before this change keeps the label rule until its base is updated from main. A PR whose last merge-gate run predates this change is judged by the old label rule until a new push or edit starts a fresh run; its thread pushes or edits it once before asking for `/lgtm`.
 - CLAUDE.md Rule 8 and system design §5.3 say `/lgtm` instead of `stas-ok`; nat20-app and the fork get the same workflows (app #60, core #102); the `stas-ok` labels are deleted once all three are merged.
 - Like the label, it guards against mistakes, not malice; only the owner's own comment counts.
 
