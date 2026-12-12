@@ -11,6 +11,7 @@ use std::{
 use indexmap::IndexMap;
 
 use super::{
+    deeds::json_files,
     from_json,
     json::Json,
     place::{AnchorKind, AnchorUsed, Feet, PlaceAnchor, PlaceRecord, Spot},
@@ -20,19 +21,15 @@ use super::{
 /// The world's place records by id, in file-name order, and each file's problems; none for a
 /// world with no `places/`.
 pub fn read_place_records(world: &Path) -> (IndexMap<String, PlaceRecord>, Vec<String>) {
-    let dir = world.join("places");
     let mut places = IndexMap::new();
     let mut problems = Vec::new();
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return (places, problems);
-    };
-    let mut names: Vec<String> = entries
-        .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
-        .filter(|n| n.ends_with(".json"))
-        .collect();
-    names.sort();
-    for name in names {
-        let raw: Json = match read_json(&dir.join(&name)) {
+    // A folder that does not read holds no records, as a missing one does.
+    for file in json_files(&world.join("places")).unwrap_or_default() {
+        let name = file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let raw: Json = match read_json(&file) {
             Ok(raw) => raw,
             Err(error) => {
                 problems.push(format!("places/{name} is not JSON: {error}"));

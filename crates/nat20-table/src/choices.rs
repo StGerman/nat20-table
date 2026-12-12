@@ -123,7 +123,8 @@ pub fn fight_only(id: &str) -> bool {
         })
 }
 
-fn blank() -> Item {
+/// A choice with nothing set: spread it under the fields a line has.
+pub(crate) fn blank() -> Item {
     Item {
         number: 0,
         label: String::new(),
@@ -135,7 +136,8 @@ fn blank() -> Item {
     }
 }
 
-fn about_id(id: &str) -> ChoiceAbout {
+/// A list line's `about` with only its id.
+pub(crate) fn about_id(id: &str) -> ChoiceAbout {
     ChoiceAbout {
         id: id.to_owned(),
         cost: None,

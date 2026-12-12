@@ -149,12 +149,12 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
     let listener = TcpListener::bind((config.bind, config.port)).await?;
     let addr = listener.local_addr()?;
     let stop = CancellationToken::new();
-    let direct = match &config.token_file {
-        Some(file) => {
-            Some(Arc::new(DirectTransport::new(file).map_err(io::Error::other)?) as SharedTransport)
-        }
-        None => None,
-    };
+    let direct = config
+        .token_file
+        .as_ref()
+        .map(|file| DirectTransport::new(file).map(|t| Arc::new(t) as SharedTransport))
+        .transpose()
+        .map_err(io::Error::other)?;
     let shared = Arc::new(Shared {
         config,
         port: addr.port(),
@@ -244,14 +244,9 @@ async fn seat_socket(
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
-    let door = {
-        let tables = shared.tables.lock().expect("registry lock");
-        tables
-            .get(&id)
-            .filter(|t| token::same(&query.token, &t.seat_token))
-            .map(|t| (Door::Seat(t.seat.clone()), t.stop.clone()))
-    };
-    open_socket(&shared, door, &headers, ws, seat::MAX_FRAME)
+    let door =
+        |t: &Table| token::same(&query.token, &t.seat_token).then(|| Door::Seat(t.seat.clone()));
+    open_socket(&shared, &id, door, &headers, ws, seat::MAX_FRAME)
 }
 
 async fn relay_socket(
@@ -261,26 +256,29 @@ async fn relay_socket(
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
-    let door = {
-        let tables = shared.tables.lock().expect("registry lock");
-        tables
-            .get(&id)
-            .filter(|t| token::same(&query.relay, &t.relay_token))
-            .map(|t| (Door::Relay(t.relay.clone()), t.stop.clone()))
-    };
-    open_socket(&shared, door, &headers, ws, relay::MAX_FRAME)
+    let door =
+        |t: &Table| token::same(&query.relay, &t.relay_token).then(|| Door::Relay(t.relay.clone()));
+    open_socket(&shared, &id, door, &headers, ws, relay::MAX_FRAME)
 }
 
-/// Upgrades a socket for a table found with a good token and no `Origin`; else 401, the same for
-/// an unknown table as for a wrong token, so the route says nothing a caller was not told.
+/// Upgrades a socket for table `id` when `door` finds a good token and there is no `Origin`; else
+/// 401, the same for an unknown table as for a wrong token, so the route says nothing a caller was
+/// not told.
 fn open_socket(
     shared: &Shared,
-    door: Option<(Door, CancellationToken)>,
+    id: &str,
+    door: impl FnOnce(&Table) -> Option<Door>,
     headers: &HeaderMap,
     ws: WebSocketUpgrade,
     max_frame: usize,
 ) -> Response {
-    let Some((door, stop)) = door.filter(|_| !headers.contains_key(header::ORIGIN)) else {
+    let found = {
+        let tables = shared.tables.lock().expect("registry lock");
+        tables
+            .get(id)
+            .and_then(|t| Some((door(t)?, t.stop.clone())))
+    };
+    let Some((door, stop)) = found.filter(|_| !headers.contains_key(header::ORIGIN)) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     let conn = shared.connections.fetch_add(1, Ordering::Relaxed) + 1;
@@ -418,11 +416,7 @@ async fn art_answer(
     if in_url {
         return (StatusCode::BAD_REQUEST, TOKEN_IN_URL, None);
     }
-    let given = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .unwrap_or("");
+    let given = bearer(headers);
     // An unknown table answers as a wrong token does.
     let Some((_, gate)) = table.filter(|(token, _)| token::same(given, token)) else {
         let mut response = StatusCode::UNAUTHORIZED.into_response();
@@ -511,17 +505,22 @@ fn refusal(
     )
 }
 
+/// The token in an `Authorization: Bearer` header; empty without one.
+fn bearer(headers: &HeaderMap) -> &str {
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or("")
+}
+
 /// `/admin` answers only this machine, with the admin token.
 fn authorize(
     shared: &Shared,
     from: SocketAddr,
     headers: &HeaderMap,
 ) -> Result<(), (StatusCode, Json<AdminError>)> {
-    let given = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .unwrap_or("");
+    let given = bearer(headers);
     if from.ip().is_loopback() && token::same(given, &shared.config.admin_token) {
         Ok(())
     } else {
@@ -747,7 +746,7 @@ fn live_game(
         },
         stop.clone(),
     );
-    let options = live::LiveOptions::default();
+    let options = live::LiveOptions::for_seat(phone);
     let task = tokio::spawn({
         let (seat, stop) = (seat.clone(), stop.clone());
         async move {

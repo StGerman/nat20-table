@@ -250,10 +250,10 @@ pub struct Prompts {
 impl Prompts {
     /// The prompt files in `dir`.
     pub fn from_files(dir: &Path) -> Result<Self, String> {
-        let mut prompts = HashMap::new();
-        for name in PromptName::ALL {
-            prompts.insert(name, read_prompt_file(name, dir)?);
-        }
+        let prompts = PromptName::ALL
+            .into_iter()
+            .map(|name| Ok((name, read_prompt_file(name, dir)?)))
+            .collect::<Result<_, String>>()?;
         Ok(Self { prompts })
     }
 
@@ -378,9 +378,29 @@ impl From<PromptError> for String {
     }
 }
 
-/// The first 200 characters of an error body.
-fn head(text: &str) -> String {
-    text.chars().take(200).collect()
+/// Sends a Langfuse prompt call: its status and body when the status is 2xx. `unreached` opens
+/// the message when no answer came, `refused` the one for another status, which carries the
+/// body's first 200 characters.
+async fn send(
+    request: reqwest::RequestBuilder,
+    unreached: &str,
+    refused: &str,
+) -> Result<(u16, String), PromptError> {
+    let failed = |e: reqwest::Error| PromptError {
+        status: None,
+        message: format!("{unreached}: {e}"),
+    };
+    let response = request.send().await.map_err(failed)?;
+    let status = response.status().as_u16();
+    let text = response.text().await.map_err(failed)?;
+    if !(200..300).contains(&status) {
+        let head: String = text.chars().take(200).collect();
+        return Err(PromptError {
+            status: Some(status),
+            message: format!("{refused} HTTP {status} {head}"),
+        });
+    }
+    Ok((status, text))
 }
 
 /// The version of `name` that carries `label` in Langfuse.
@@ -393,24 +413,11 @@ pub async fn fetch_prompt(
     let n = name.as_str();
     let label_part: String = form_urlencoded::byte_serialize(label.as_bytes()).collect();
     let url = keys.url(&format!("/api/public/v2/prompts/{n}?label={label_part}"));
-    let unreached = |e: reqwest::Error| PromptError {
-        status: None,
-        message: format!("Langfuse prompt {n}@{label}: {e}"),
-    };
-    let response = client
+    let what = format!("Langfuse prompt {n}@{label}");
+    let request = client
         .get(url)
-        .header("authorization", keys.authorization())
-        .send()
-        .await
-        .map_err(unreached)?;
-    let status = response.status().as_u16();
-    let text = response.text().await.map_err(unreached)?;
-    if !(200..300).contains(&status) {
-        return Err(PromptError {
-            status: Some(status),
-            message: format!("Langfuse prompt {n}@{label}: HTTP {status} {}", head(&text)),
-        });
-    }
+        .header("authorization", keys.authorization());
+    let (status, text) = send(request, &what, &format!("{what}:")).await?;
     let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     match (
         body["type"].as_str(),
@@ -439,10 +446,6 @@ pub async fn push_prompt(
     keys: &LangfuseKeys,
 ) -> Result<u64, PromptError> {
     let n = name.as_str();
-    let unreached = |e: reqwest::Error| PromptError {
-        status: None,
-        message: format!("Langfuse prompt {n}: push: {e}"),
-    };
     let body = json!({
         "name": n,
         "type": "text",
@@ -450,25 +453,17 @@ pub async fn push_prompt(
         "labels": labels,
         "commitMessage": "cargo run -p xtask -- prompts push",
     });
-    let response = client
+    let request = client
         .post(keys.url("/api/public/v2/prompts"))
         .header("authorization", keys.authorization())
         .header("content-type", "application/json")
-        .body(body.to_string())
-        .send()
-        .await
-        .map_err(unreached)?;
-    let status = response.status().as_u16();
-    let text = response.text().await.map_err(unreached)?;
-    if !(200..300).contains(&status) {
-        return Err(PromptError {
-            status: Some(status),
-            message: format!(
-                "Langfuse prompt {n}: push answered HTTP {status} {}",
-                head(&text)
-            ),
-        });
-    }
+        .body(body.to_string());
+    let (status, text) = send(
+        request,
+        &format!("Langfuse prompt {n}: push"),
+        &format!("Langfuse prompt {n}: push answered"),
+    )
+    .await?;
     serde_json::from_str::<Value>(&text)
         .ok()
         .and_then(|v| v["version"].as_u64())

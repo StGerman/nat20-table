@@ -26,7 +26,7 @@ pub struct CampaignPack {
 #[derive(Deserialize)]
 struct CampaignFile {
     /// Kept as written: `null` is there, and refused, as TS refuses it.
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "super::present")]
     day_limit: Option<Value>,
     world: WorldBlock,
 }
@@ -70,11 +70,6 @@ struct RosterWorld {
     caravan: Option<Caravan>,
 }
 
-/// A field that is there, `null` included: missing is `None`, `null` is `Some(Null)`.
-fn present<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<Option<Value>, D::Error> {
-    Value::deserialize(reader).map(Some)
-}
-
 #[derive(Deserialize)]
 struct Caravan {
     owner: Option<String>,
@@ -110,7 +105,7 @@ struct WorldNpc {
     names: Vec<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct NpcsFile {
     npcs: Vec<WorldNpc>,
     #[serde(default)]
@@ -130,6 +125,16 @@ fn ru(name: &Option<String>) -> Option<&str> {
 
 fn read<T: for<'de> Deserialize<'de>>(file: &Path) -> Result<T, String> {
     read_json(file)
+}
+
+/// The world's `npcs.json`; no one when it has none.
+fn world_npcs(world: &Path) -> Result<NpcsFile, String> {
+    let file = world.join("npcs.json");
+    if file.exists() {
+        read(&file)
+    } else {
+        Ok(NpcsFile::default())
+    }
 }
 
 /// The world folder of `map` for a pack: the pack's own `worlds/<map>`, else the shared one.
@@ -166,15 +171,7 @@ pub fn world_names(pack: &Path) -> Result<Vec<String>, String> {
     let Some((world, _)) = campaign_world(pack)? else {
         return Ok(vec![]);
     };
-    let npcs = world.join("npcs.json");
-    let file = if npcs.exists() {
-        read::<NpcsFile>(&npcs)?
-    } else {
-        NpcsFile {
-            npcs: vec![],
-            peoples: vec![],
-        }
-    };
+    let file = world_npcs(&world)?;
     #[derive(Deserialize)]
     struct Own {
         #[serde(default)]
@@ -214,8 +211,8 @@ fn place_names(world: &Path, keep: impl Fn(&MapPlace) -> bool) -> Result<Vec<Str
     Ok(map
         .places
         .iter()
-        .filter(|p| p.name_ru.as_deref().is_some_and(|n| !n.is_empty()) && keep(p))
-        .map(|p| format!("{}: {}", p.id, p.name_ru.as_deref().unwrap_or_default()))
+        .filter(|p| keep(p))
+        .filter_map(|p| ru(&p.name_ru).map(|ru| format!("{}: {ru}", p.id)))
         .collect())
 }
 
@@ -419,19 +416,16 @@ pub fn world_seat_names(pack: &Path) -> Result<IndexMap<String, String>, String>
             names.insert(format!("good:{}", g.id), ru);
         }
     }
-    let npcs = world.join("npcs.json");
-    if npcs.exists() {
-        let file: NpcsFile = read(&npcs)?;
-        for n in file.npcs {
-            if let Some(ru) = n.name_ru.filter(|r| !r.is_empty()) {
-                names.insert(format!("npc:{}", n.id), short_ru(&ru));
-                names.insert(n.id, short_ru(&ru));
-            }
+    let file = world_npcs(&world)?;
+    for n in file.npcs {
+        if let Some(ru) = n.name_ru.filter(|r| !r.is_empty()) {
+            names.insert(format!("npc:{}", n.id), short_ru(&ru));
+            names.insert(n.id, short_ru(&ru));
         }
-        for p in file.peoples {
-            if let Some(ru) = p.name_ru.filter(|r| !r.is_empty()) {
-                names.insert(format!("people:{}", p.id), ru);
-            }
+    }
+    for p in file.peoples {
+        if let Some(ru) = p.name_ru.filter(|r| !r.is_empty()) {
+            names.insert(format!("people:{}", p.id), ru);
         }
     }
     Ok(names)
