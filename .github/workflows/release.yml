@@ -57,7 +57,8 @@ jobs:
           export PATH="$(echo "$PATH" | tr : '\n' | grep -v -e cargo -e rustup | paste -sd: -)"
           if command -v cargo >/dev/null; then echo "cargo is still on PATH"; exit 1; fi
           npm run engine:fetch -- --file "$RUNNER_TEMP/dist/$ASSET"
-          npm run play:scene -- --dm scripted --players scripted --no-upload
+          # The TS table's scene runner: npm's play commands run the Rust table since CON-55.
+          node --experimental-strip-types --no-warnings game/src/play/scene.ts --dm scripted --players scripted --no-upload
           node -e 'const fs=require("fs");const d=fs.readdirSync("runs").map(n=>"runs/"+n)[0];const a=JSON.parse(fs.readFileSync(d+"/audit.json","utf8"));console.log(a.output);if(!a.passed)process.exit(1)'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: startsWith(github.ref, 'refs/tags/play-')
