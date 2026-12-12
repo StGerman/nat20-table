@@ -1123,10 +1123,8 @@ impl Game {
                     .get::<uom::si::length::meter>();
                 CreatureFull {
                     handle: Handle(c.handle.clone()),
-                    // UPSTREAM(CON-57): upstream 90ab64f drops the name from EntityIdentifier;
-                    // read it from EngineState::entity_name.
-                    name: EntityIdentifier::from_world(&engine.world, c.entity)
-                        .name()
+                    name: engine
+                        .entity_name(&EntityIdentifier::from_world(&engine.world, c.entity))
                         .as_str()
                         .to_string(),
                     side: c.side,
@@ -4914,7 +4912,7 @@ fn to_core_point(point: PointFt) -> Point3<f32> {
 }
 
 /// The inverse of [`to_core_point`], rounded to a tenth of a foot.
-fn from_core_point(point: Point3<f32>) -> PointFt {
+pub(crate) fn from_core_point(point: Point3<f32>) -> PointFt {
     PointFt {
         x_ft: round_ft(point.x),
         y_ft: round_ft(point.z),

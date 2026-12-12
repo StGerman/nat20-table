@@ -17,20 +17,20 @@ thread_local! {
 /// the cell while it runs, so a line it logs itself goes to stderr; a sink that panics is dropped
 /// and that line and the later ones go to stderr, so the engine thread lives on.
 pub fn line(text: &str) {
-    let Some(mut sink) = SINK.with(|s| s.borrow_mut().take()) else {
+    let Some(mut sink) = SINK.take() else {
         eprintln!("{text}");
         return;
     };
     let wrote = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sink(text)));
     match wrote {
-        Ok(()) => SINK.with(|s| *s.borrow_mut() = Some(sink)),
+        Ok(()) => SINK.set(Some(sink)),
         Err(_) => eprintln!("{text}"),
     }
 }
 
 /// Sends this thread's lines to `sink` from now on.
 pub(crate) fn set(sink: Sink) {
-    SINK.with(|s| *s.borrow_mut() = Some(sink));
+    SINK.set(Some(sink));
 }
 
 /// `eprintln!` for the engine's diagnostic lines: goes where this thread's lines go.

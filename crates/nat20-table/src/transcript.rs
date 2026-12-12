@@ -191,9 +191,7 @@ pub fn cited_rolls(text: &str) -> Vec<String> {
 
 /// The time now as JavaScript's `toISOString` writes it: milliseconds, UTC, `Z`.
 pub fn now_iso() -> String {
-    let now = jiff::Timestamp::now();
-    let ms = now.as_millisecond().rem_euclid(1000);
-    format!("{}.{ms:03}Z", now.strftime("%Y-%m-%dT%H:%M:%S"))
+    format!("{:.3}", jiff::Timestamp::now())
 }
 
 type Sink = Box<dyn FnMut(&str) + Send>;
