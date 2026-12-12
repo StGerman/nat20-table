@@ -6,9 +6,16 @@
 //! `run.json` records the roster's sha256 when the run loaded it and when it saved it. A roster
 //! whose file has neither of the last two logged hashes was changed by hand: the run says so and
 //! plays on.
+//!
+//! One game at a time plays a party: `Party::open` takes an exclusive lock on `<name>.lock` there
+//! before it reads the roster and holds it until the game's last save, across processes (two
+//! `nat20-dev play`, or one beside `nat20 serve`) as within one. The system lets go of it when
+//! the process ends, however it ends.
 
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use nat20_api_contract::{Command, CommandResult, ROSTER_FORMAT, Roster};
 use serde::Serialize;
@@ -84,17 +91,21 @@ pub struct Party {
     pub choice: PartyChoice,
     /// What the engine's session starts from; none for a new party.
     pub loaded: Option<SavedRoster>,
+    /// The lock on `<name>.lock`, shared by every copy: let go when the last one goes.
+    _lock: Arc<File>,
 }
 
 impl Party {
-    /// Reads the roster called `name` in `dir` and checks it can start as `asked` (`continue`
-    /// unless said otherwise). A `continue` with no saved file starts a new party.
+    /// Takes the party called `name` in `dir` for this game, then reads its roster and checks it
+    /// can start as `asked` (`continue` unless said otherwise). A `continue` with no saved file
+    /// starts a new party. Refused while another game, in any process, plays it.
     pub fn open(dir: &Path, name: &str, asked: PartyChoice) -> Result<Party, String> {
         if !is_roster_name(name) {
             return Err(format!(
                 "{name}: a roster's name is lowercase letters, digits and dashes, not starting with a dash"
             ));
         }
+        let lock = lock(dir, name)?;
         let saved = if asked == PartyChoice::New {
             None
         } else {
@@ -125,6 +136,7 @@ impl Party {
             name: name.to_owned(),
             choice,
             loaded,
+            _lock: Arc::new(lock),
         })
     }
 
@@ -176,6 +188,26 @@ pub fn is_roster_name(name: &str) -> bool {
         .next()
         .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// The lock on `<name>.lock` in `dir`, taken now or refused.
+fn lock(dir: &Path, name: &str) -> Result<File, String> {
+    std::fs::create_dir_all(dir)
+        .map_err(|e| format!("{name}: cannot make {}: {e}", dir.display()))?;
+    let path = dir.join(format!("{name}.lock"));
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .map_err(|e| format!("{name}: cannot open {}: {e}", path.display()))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(format!(
+            "{name}: another table is playing this party, or a stopped one is still saving it; stop it (`nat20 ls`) or try again shortly."
+        )),
+        Err(TryLockError::Error(e)) => Err(format!("{name}: cannot lock {}: {e}", path.display())),
+    }
 }
 
 /// Saves made by this process, for their temp files' names.
@@ -443,6 +475,26 @@ mod tests {
     }
 
     #[test]
+    fn one_game_at_a_time_plays_a_party() {
+        let dir = dir("lock");
+        let party = Party::open(&dir, "crew", PartyChoice::New).expect("opens");
+        let copy = party.clone();
+        // Refused before the roster is read, for any start, while a game holds it.
+        let refused = Party::open(&dir, "crew", PartyChoice::Continue).expect_err("refused");
+        assert!(
+            refused.contains("another table is playing this party"),
+            "{refused}"
+        );
+        // Another party is another lock.
+        Party::open(&dir, "other", PartyChoice::New).expect("opens");
+        // The game's copies hold it until the last one goes.
+        drop(party);
+        assert!(Party::open(&dir, "crew", PartyChoice::New).is_err());
+        drop(copy);
+        Party::open(&dir, "crew", PartyChoice::New).expect("free again");
+    }
+
+    #[test]
     fn a_party_opens_as_asked_or_says_why_not() {
         let dir = dir("open");
         // Nothing saved: continue starts a new party, again has no journey.
@@ -452,7 +504,9 @@ mod tests {
             (PartyChoice::New, true)
         );
         assert_eq!(party.line(), "a new party, saved as p when the run ends");
-        assert!(Party::open(&dir, "p", PartyChoice::Again).is_err());
+        drop(party);
+        let refused = Party::open(&dir, "p", PartyChoice::Again).expect_err("refused");
+        assert!(refused.contains("no journey"), "{refused}");
         assert!(Party::open(&dir, "Bad Name", PartyChoice::New).is_err());
         // A party saved by another format is refused, unless the run starts it over.
         write_roster(&dir, "old", &roster(1), "run1").expect("written");

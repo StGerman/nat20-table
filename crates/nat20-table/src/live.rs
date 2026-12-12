@@ -526,17 +526,24 @@ pub async fn play(
     let report = table.run(&first, None).await;
     watcher.abort();
     // The party is saved on every exit (API-45): the end, the time limit, a stop, a crash the
-    // engine lived through. One that took the engine down leaves the saved roster as it was.
+    // engine lived through. One that took the engine down leaves the saved roster as it was, and
+    // so does a run that never began (its first scene or its campaign refused): the engine would
+    // save the party without the journey it was loaded with.
     if let (Some(party), Some(roster)) = (&options.party, &mut record.roster) {
-        match party.save(&engine, &record.run_id).await {
-            Ok(sha) => roster.saved_sha256 = Some(sha),
-            Err(why) => {
-                roster.not_saved = Some(why);
-                // A night's save still stands in the file: the record names it apart.
-                roster.night_sha256 = night_save
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .clone();
+        if !table.started() {
+            roster.not_saved =
+                Some("the run ended before it began, so the saved party stays as it was".into());
+        } else {
+            match party.save(&engine, &record.run_id).await {
+                Ok(sha) => roster.saved_sha256 = Some(sha),
+                Err(why) => {
+                    roster.not_saved = Some(why);
+                    // A night's save still stands in the file: the record names it apart.
+                    roster.night_sha256 = night_save
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .clone();
+                }
             }
         }
     }
