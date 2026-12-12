@@ -18,7 +18,7 @@ Pick an iPhone simulator and press Run. The first screen offers two recorded run
 
 ```
 cargo build --release -p nat20-api-server
-npm run play:demo -- --seat web --seat-lan
+node --experimental-strip-types --no-warnings game/src/play/full.ts --profile demo --seat web --seat-lan
 ```
 
 It prints two links. Paste the `ws://127.0.0.1…` one into the simulator, or the `ws://192.168…` one into the phone (Mac and phone on the same Wi-Fi). Anyone on that network who has the link can sit at the table.

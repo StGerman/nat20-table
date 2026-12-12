@@ -18,7 +18,7 @@ export function sessionOpener(transport: () => ResponsesTransport): (config: Ses
 /** `DirectTransport` from `NAT20_CHATGPT_TOKEN_FILE`, refused before the run when it is not set or not readable. */
 export function directFromEnv(env: NodeJS.ProcessEnv = process.env): () => ResponsesTransport {
   const file = env.NAT20_CHATGPT_TOKEN_FILE;
-  if (!file) throw new Error("A run on this Mac with no phone needs NAT20_CHATGPT_TOKEN_FILE, the path of a ChatGPT sign-in; with a phone, use npm run play:phone.");
+  if (!file) throw new Error("A run on this Mac with no phone needs NAT20_CHATGPT_TOKEN_FILE, the path of a ChatGPT sign-in; with a phone, add --profile phone.");
   try {
     readTokenFile(file);
   } catch (error) {
