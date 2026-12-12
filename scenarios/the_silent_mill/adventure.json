@@ -74,7 +74,10 @@
                 { "check": "find_tracks", "intent": "Following the tracks, reading the ground, watching the path for traps." },
                 { "check": "spot_lookouts", "intent": "Scouting ahead, watching the mill, approaching so as to see before being seen." }
             ],
-            "exits": [{ "to": "s3_mill_yard", "when": "The party reaches the mill gate.", "carry": "party" }]
+            "exits": [
+                { "to": "s3_mill_yard", "when": "The party reaches the mill gate.", "carry": "party" },
+                { "to": "s5_mill_cellar", "when": "The party forces the millrace door and goes through: they come in by the back door, the cellar warned.", "carry": "party" }
+            ]
         },
         {
             "id": "s3_mill_yard",
@@ -92,6 +95,11 @@
                 {
                     "to": "s4_captured_goblin",
                     "when": "The fight is over with the party standing and the party goes in through the mill door.",
+                    "carry": "party_and_captives"
+                },
+                {
+                    "to": "s6_wrap_up",
+                    "when": "After the cellar: the fight is over with the party standing.",
                     "carry": "party_and_captives"
                 }
             ]
@@ -123,7 +131,10 @@
             "npcs": ["gritch", "wenna_thorne"],
             "encounters": [{ "encounter": "cellar_fight", "when": "The party reaches the foot of the stairs, or anyone attacks." }],
             "rest": "short",
-            "exits": [{ "to": "s6_wrap_up", "when": "The fight is over with the party standing and Wenna untied.", "carry": "party" }]
+            "exits": [
+                { "to": "s6_wrap_up", "when": "The party leaves with Wenna: the fight is over with the party standing, or Gritch is gone with the coin. By the millrace door, only once Gritch is gone with the coin.", "carry": "party" },
+                { "to": "s3_mill_yard", "when": "By the millrace door: the fight is over with the party standing and the party goes out with Wenna.", "carry": "party" }
+            ]
         },
         {
             "id": "s6_wrap_up",
