@@ -1,0 +1,496 @@
+//! `nat20-dev play <adventure>`: one live game on the Rust table, start to end, then what a run's
+//! end did in `npm run play:full`: the roll audit and leak scan, Dina's digest and the upload.
+//! It runs its own table server in this process, so it needs no `nat20 serve`, and leaves any
+//! running one alone: the game writes into a folder of its own under `runs/`, moved into `runs/`
+//! once the server stops, so another table writing there is never taken for this one.
+
+use std::fs;
+use std::io::{BufRead, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use nat20_seat_contract::{AdminError, NewTable, TableOpened, TableSeat, TableSource, TableState};
+use nat20_table::{art::ArtRoots, link, qr, server, token};
+use reqwest::Method;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use tokio::sync::Notify;
+
+use crate::runs::{RUNS_REPO_ENV, Uploaded, default_clone, upload};
+use crate::{audit, digest};
+
+/// How long a phone's table stays open after its game ends, so pages first opened then (the map,
+/// People) still draw their pictures, as the TS driver kept it (`STAY_OPEN_MS`).
+pub const STAY_OPEN: Duration = Duration::from_secs(30 * 60);
+/// How long a stopped game may take to write its run folder before the play says it is short.
+const WRITTEN_GRACE: Duration = Duration::from_secs(90);
+/// Status looks that fail in a row before the play says so.
+const LOOKS_BEFORE_A_WORD: u32 = 5;
+
+/// Where the run goes once it is checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UploadTo {
+    /// To this runs repo.
+    Repo(String),
+    /// Nowhere: `--no-upload`.
+    Declined,
+    /// Nowhere: no `--upload` and no `$NAT20_RUNS_REPO`.
+    NotSet,
+}
+
+/// How a play goes.
+#[derive(Debug, Clone)]
+pub struct PlayOptions {
+    /// The adventure, a folder of the checkout's `scenarios/`.
+    pub adventure: String,
+    /// Who sits at the human's seat.
+    pub seat: TableSeat,
+    /// Listen on this machine only (an all-AI table always does: nobody needs to reach it).
+    pub local: bool,
+    /// The checkout: its adventures, prompts and art.
+    pub repo: PathBuf,
+    /// Where run folders go: the checkout's `runs/`.
+    pub runs: PathBuf,
+    /// The ChatGPT sign-in an all-AI table calls the model with (`NAT20_CHATGPT_TOKEN_FILE`).
+    pub token_file: Option<PathBuf>,
+    /// Where the run goes once it is checked.
+    pub upload: UploadTo,
+    /// How long a phone's table stays open after its game ends.
+    pub stay_open: Duration,
+}
+
+/// What the play printed, and whether its checks passed.
+pub struct Played {
+    /// The run folder.
+    pub run: PathBuf,
+    /// Whether the run ended without a crash and the audit and the digest passed.
+    pub passed: bool,
+}
+
+async fn admin<T: DeserializeOwned>(
+    port: u16,
+    token: &str,
+    method: Method,
+    path: &str,
+    body: Option<&NewTable>,
+) -> Result<T, String> {
+    let mut call = nat20_table::http::builder()
+        .timeout(Duration::from_secs(30))
+        .no_proxy()
+        .build()
+        .map_err(|e| e.to_string())?
+        .request(method, format!("http://127.0.0.1:{port}{path}"))
+        .bearer_auth(token);
+    if let Some(body) = body {
+        call = call.json(body);
+    }
+    let reply = call.send().await.map_err(|e| e.to_string())?;
+    let status = reply.status();
+    let text = reply.text().await.map_err(|e| e.to_string())?;
+    if !status.is_success() {
+        return Err(serde_json::from_str::<AdminError>(&text).map_or_else(
+            |_| format!("the table server answered {status}: {text}"),
+            |e| e.message,
+        ));
+    }
+    serde_json::from_str(&text).map_err(|e| format!("the server's answer: {e}"))
+}
+
+/// The scenes a live run has opened so far, read from its transcript as it grows.
+struct Progress {
+    started: Instant,
+    read: u64,
+}
+
+impl Progress {
+    /// Says each scene the run opened since the last look, with the minutes since the play began.
+    fn follow(&mut self, run_dir: &Path, say: &mut impl FnMut(&str)) {
+        let Some(run) = only_folder(run_dir) else {
+            return;
+        };
+        let Ok(mut file) = fs::File::open(run.join("transcript.jsonl")) else {
+            return;
+        };
+        if file.seek(SeekFrom::Start(self.read)).is_err() {
+            return;
+        }
+        let mut reader = std::io::BufReader::new(file);
+        let mut line = String::new();
+        // Only whole lines: a line still being written is read on the next look.
+        while reader.read_line(&mut line).is_ok_and(|n| n > 0) && line.ends_with('\n') {
+            self.read += line.len() as u64;
+            let record: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+            if record["kind"] == "system"
+                && let Some(scene) = record["text"]
+                    .as_str()
+                    .and_then(|t| t.strip_prefix("scene "))
+            {
+                let minutes = self.started.elapsed().as_secs_f64() / 60.0;
+                say(&format!("[{minutes:5.1} min] {scene}"));
+            }
+            line.clear();
+        }
+    }
+}
+
+/// Opens the table and waits for its game to end, or for a stop (Ctrl+C) to end it. `Ok(true)`
+/// when the game ended on its own.
+async fn drive(
+    port: u16,
+    token: &str,
+    options: &PlayOptions,
+    run_dir: &Path,
+    stop: &Notify,
+    alive: impl Fn() -> bool,
+    say: &mut impl FnMut(&str),
+) -> Result<bool, String> {
+    let new = NewTable {
+        source: TableSource::Adventure {
+            adventure: options.adventure.clone(),
+            seat: Some(options.seat),
+        },
+    };
+    let opened: TableOpened = admin(port, token, Method::POST, "/admin/tables", Some(&new)).await?;
+    let id = opened.table.id.clone();
+    say(&format!("Table {id} ({}) is playing.", opened.table.title));
+    if options.seat == TableSeat::Phone {
+        say(&format!("Sit at it in Fine Print: {}", opened.link));
+        for line in qr::qr_lines(&opened.link) {
+            say(&line);
+        }
+    }
+    let path = format!("/admin/tables/{id}");
+    let mut progress = Progress {
+        started: Instant::now(),
+        read: 0,
+    };
+    let mut failed = 0;
+    loop {
+        tokio::select! {
+            () = stop.notified() => {
+                say("Stopping the table: its run folder is written as it stops. Ctrl+C again leaves at once.");
+                // The server's stop ends the table too: a refused delete is said, not fatal.
+                if let Err(why) = admin::<Value>(port, token, Method::DELETE, &path, None).await {
+                    say(&format!("The table did not answer the stop ({why}); the server stops it."));
+                }
+                return Ok(false);
+            }
+            () = tokio::time::sleep(Duration::from_secs(2)) => {
+                progress.follow(run_dir, say);
+                if !alive() {
+                    return Err("the table server stopped listening".into());
+                }
+                // A look that fails is tried again on the next tick: stopping here would stop the game.
+                match admin::<TableOpened>(port, token, Method::GET, &path, None).await {
+                    Ok(now) if now.table.state == TableState::Ended => {
+                        progress.follow(run_dir, say);
+                        return Ok(true);
+                    }
+                    Ok(_) => failed = 0,
+                    Err(why) => {
+                        failed += 1;
+                        if failed == LOOKS_BEFORE_A_WORD {
+                            say(&format!("The table server doesn't answer ({why}); still trying."));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The one folder under `dir`, if there is exactly one.
+fn only_folder(dir: &Path) -> Option<PathBuf> {
+    let mut found = fs::read_dir(dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_dir());
+    let one = found.next()?;
+    found.next().is_none().then_some(one)
+}
+
+/// The run's record once it says the run ended, waiting up to `grace` for it.
+async fn ended_record(run: &Path, grace: Duration) -> Option<Value> {
+    let deadline = Instant::now() + grace;
+    loop {
+        let record: Option<Value> = fs::read_to_string(run.join("run.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok());
+        if record.as_ref().is_some_and(|r| r["ended_at"].is_string()) || Instant::now() > deadline {
+            return record;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+/// Keeps a Mac awake for as long as this process runs, as the TS driver's `keepAwake` did: an
+/// unattended run lasts up to two hours, and a phone that sleeps finds the table where it was.
+fn keep_awake() {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("caffeinate")
+            .args(["-i", "-w", &std::process::id().to_string()])
+            .spawn();
+    }
+}
+
+/// Plays one game to its end (or Ctrl+C), then checks and uploads its run folder. A second Ctrl+C
+/// leaves at once (exit 130).
+pub async fn play(options: PlayOptions, mut say: impl FnMut(&str)) -> Result<Played, String> {
+    if options.seat == TableSeat::Ai && options.token_file.is_none() {
+        return Err(
+            "an all-AI game calls the model with your ChatGPT sign-in: export NAT20_CHATGPT_TOKEN_FILE=<its token file>, or play with --seat phone".into(),
+        );
+    }
+    keep_awake();
+    let stop = Arc::new(Notify::new());
+    let interrupts = tokio::spawn({
+        let stop = stop.clone();
+        async move {
+            if tokio::signal::ctrl_c().await.is_ok() {
+                stop.notify_one();
+                if tokio::signal::ctrl_c().await.is_ok() {
+                    std::process::exit(130);
+                }
+            }
+        }
+    });
+    let played = play_on(&options, &stop, &mut say).await;
+    interrupts.abort();
+    played
+}
+
+async fn play_on(
+    options: &PlayOptions,
+    stop: &Notify,
+    say: &mut impl FnMut(&str),
+) -> Result<Played, String> {
+    // The game's own folder: whatever else writes under runs/ meanwhile is never this run.
+    let run_dir = options
+        .runs
+        .join(format!(".nat20-dev-play-{}", std::process::id()));
+    fs::create_dir_all(&run_dir).map_err(|e| format!("cannot make {}: {e}", run_dir.display()))?;
+    let admin_token = token::fresh();
+    // Nobody needs to reach an all-AI table.
+    let local = options.local || options.seat == TableSeat::Ai;
+    let running = server::start(server::ServerConfig {
+        bind: if local {
+            [127, 0, 0, 1].into()
+        } else {
+            [0, 0, 0, 0].into()
+        },
+        port: 0,
+        link_host: if local {
+            "127.0.0.1".to_owned()
+        } else {
+            link::lan_address().to_string()
+        },
+        admin_token: admin_token.clone(),
+        art: ArtRoots::of_repo(&options.repo),
+        repo: options.repo.clone(),
+        runs: run_dir.clone(),
+        token_file: options.token_file.clone(),
+    })
+    .await
+    .map_err(|e| format!("cannot listen: {e}"))?;
+    let done = running.done;
+    let port = running.addr.port();
+    let drove = drive(
+        port,
+        &admin_token,
+        options,
+        &run_dir,
+        stop,
+        || !done.is_finished(),
+        say,
+    )
+    .await;
+    let checked = match only_folder(&run_dir) {
+        Some(run) if drove.is_ok() => Some(check(options, &run, say).await),
+        _ => None,
+    };
+    // A phone's table stays open a while after its game ends, so its pages still draw.
+    if options.seat == TableSeat::Phone && matches!(drove, Ok(true)) && !options.stay_open.is_zero()
+    {
+        say(&format!(
+            "The table stays open {} minutes for the phone's pages; Ctrl+C closes it now.",
+            options.stay_open.as_secs() / 60
+        ));
+        tokio::select! {
+            () = tokio::time::sleep(options.stay_open) => {}
+            () = stop.notified() => {}
+        }
+    }
+    running.stop.cancel();
+    let _ = done.await;
+    let found = only_folder(&run_dir);
+    // Into runs/ beside the others, under its own name.
+    let run = match &found {
+        Some(run) => {
+            let to = options
+                .runs
+                .join(run.file_name().ok_or("a run folder has a name")?);
+            fs::rename(run, &to).map_err(|e| format!("cannot move the run into runs/: {e}"))?;
+            Some(to)
+        }
+        None => None,
+    };
+    let _ = fs::remove_dir(&run_dir);
+    drove?;
+    let run = run.ok_or("the game wrote no run folder")?;
+    say(&format!("Run folder: {}", run.display()));
+    let passed = checked.ok_or("the run was not checked")??;
+    Ok(Played { run, passed })
+}
+
+/// Waits for the run's record to say it ended, then audits, digests and uploads it: whether it
+/// ended without a crash and its checks passed.
+async fn check(
+    options: &PlayOptions,
+    run: &Path,
+    say: &mut impl FnMut(&str),
+) -> Result<bool, String> {
+    let Some(record) = ended_record(run, WRITTEN_GRACE).await else {
+        return Err(format!(
+            "the game wrote no run.json in {}: it never started (the server's lines above say why)",
+            run.display()
+        ));
+    };
+    let mut passed = true;
+    if !record["ended_at"].is_string() {
+        say(
+            "The run's record says it has not ended: the game is still writing; the run is not uploaded.",
+        );
+        return Ok(false);
+    }
+    if record["stop"] == "crash" {
+        say(&format!(
+            "The run crashed: {}",
+            record["ended"].as_str().unwrap_or("no reason written")
+        ));
+        passed = false;
+    }
+    let pack = options.repo.join("scenarios").join(&options.adventure);
+    for outcome in [audit(Ok(&pack), run), digest(&pack, run)] {
+        match outcome {
+            Ok(outcome) => {
+                outcome.lines.iter().for_each(|l| say(l));
+                passed &= outcome.passed;
+            }
+            Err(why) => {
+                say(&format!("The check failed: {why}"));
+                passed = false;
+            }
+        }
+    }
+    match &options.upload {
+        UploadTo::Declined => say("The run stays on this machine (--no-upload)."),
+        UploadTo::NotSet => say(&format!(
+            "The run was not uploaded: no runs repo is set (--upload StGerman/nat20-runs, or export {RUNS_REPO_ENV}=StGerman/nat20-runs)."
+        )),
+        UploadTo::Repo(repo) => {
+            // A failed upload never fails the run: `nat20-dev runs upload` sends it later.
+            let line = match default_clone().and_then(|clone| upload(run, repo, &clone)) {
+                Ok(Uploaded::Done {
+                    changed,
+                    pushed,
+                    commit,
+                    at,
+                }) => format!(
+                    "Uploaded: {}{}. {at}",
+                    if changed {
+                        format!("commit {commit}")
+                    } else {
+                        "already up to date".into()
+                    },
+                    if pushed { ", pushed" } else { "" }
+                ),
+                Ok(Uploaded::Skipped(why)) => format!("Not uploaded: {why}"),
+                Err(why) => format!("The upload failed, and the run is kept in its folder: {why}"),
+            };
+            say(&line);
+        }
+    }
+    Ok(passed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn options(runs: &Path, seat: TableSeat) -> PlayOptions {
+        PlayOptions {
+            adventure: "the_silent_mill".into(),
+            seat,
+            local: true,
+            repo: Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+            runs: runs.to_path_buf(),
+            token_file: None,
+            upload: UploadTo::Declined,
+            stay_open: Duration::ZERO,
+        }
+    }
+
+    /// An all-AI game with no ChatGPT sign-in is refused before anything starts, and writes no
+    /// run folder.
+    #[tokio::test]
+    async fn an_all_ai_game_without_a_sign_in_is_refused() {
+        let runs = std::env::temp_dir().join(format!("nat20-devkit-play-{}", std::process::id()));
+        let refused = play(options(&runs, TableSeat::Ai), |_| {})
+            .await
+            .err()
+            .expect("refused");
+        assert!(refused.contains("NAT20_CHATGPT_TOKEN_FILE"), "{refused}");
+        assert!(!runs.exists());
+    }
+
+    /// A run's own folder is the one folder under the play's: none, or two, is no run of its own.
+    #[test]
+    fn the_run_is_the_only_folder_of_the_play() {
+        let dir = std::env::temp_dir().join(format!("nat20-devkit-only-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("dir");
+        assert_eq!(only_folder(&dir), None);
+        fs::create_dir_all(dir.join("the_silent_mill-1")).expect("run");
+        fs::write(dir.join("stray.txt"), "").expect("file");
+        assert_eq!(only_folder(&dir), Some(dir.join("the_silent_mill-1")));
+        fs::create_dir_all(dir.join("the_silent_mill-2")).expect("run");
+        assert_eq!(only_folder(&dir), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The play follows the transcript as it grows: each scene once, only whole lines.
+    #[test]
+    fn the_play_says_each_scene_once() {
+        let dir =
+            std::env::temp_dir().join(format!("nat20-devkit-progress-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let run = dir.join("the_silent_mill-1");
+        fs::create_dir_all(&run).expect("run");
+        let line = |text: &str| format!("{{\"kind\":\"system\",\"text\":\"{text}\"}}\n");
+        fs::write(
+            run.join("transcript.jsonl"),
+            line("scene s1_village_green") + "{\"kind\":\"sys",
+        )
+        .expect("t");
+        let mut progress = Progress {
+            started: Instant::now(),
+            read: 0,
+        };
+        let mut said = Vec::new();
+        progress.follow(&dir, &mut |l: &str| said.push(l.to_owned()));
+        progress.follow(&dir, &mut |l: &str| said.push(l.to_owned()));
+        assert_eq!(said.len(), 1);
+        assert!(said[0].ends_with("s1_village_green"), "{}", said[0]);
+        let mut text = fs::read_to_string(run.join("transcript.jsonl")).expect("t");
+        text.truncate(text.rfind('{').expect("the half line"));
+        text += &line("scene s2_mill_road");
+        fs::write(run.join("transcript.jsonl"), text).expect("t");
+        progress.follow(&dir, &mut |l: &str| said.push(l.to_owned()));
+        assert_eq!(said.len(), 2);
+        assert!(said[1].ends_with("s2_mill_road"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

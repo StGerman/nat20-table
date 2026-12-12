@@ -2071,6 +2071,7 @@ dependencies = [
  "nat20-seat-contract",
  "nat20-table",
  "regex",
+ "reqwest",
  "serde",
  "serde_json",
  "tokio",

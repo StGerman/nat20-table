@@ -15,6 +15,7 @@ nat20-duel = { path = "../nat20-duel" }
 nat20-seat-contract = { workspace = true }
 nat20-table = { workspace = true }
 regex = "1.13.2"
+reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["io-std", "io-util"] }

@@ -5,6 +5,7 @@
 //! in the terminal (it can send moves and stop the table).
 
 pub mod check;
+pub mod play;
 pub mod runs;
 pub mod seat;
 
