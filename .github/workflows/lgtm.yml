@@ -21,8 +21,14 @@ jobs:
       && github.event.comment.user.login == github.repository_owner
       && github.event.comment.user.type == 'User'
       && !github.event.comment.performed_via_github_app
+      && github.event.sender.login == github.repository_owner
+      && github.event.sender.type == 'User'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    # One re-run at a time per PR; a later comment waits for the earlier one.
+    concurrency:
+      group: lgtm-${{ github.event.issue.number }}
+      cancel-in-progress: false
     permissions:
       actions: write
       pull-requests: read
@@ -45,21 +51,24 @@ jobs:
           head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
           # This PR's run on the head; another PR from the same commit has its own.
           run=$(gh api "repos/$REPO/actions/workflows/merge-gate.yml/runs?head_sha=$head&per_page=20" \
-            --jq "[.workflow_runs[] | select(any(.pull_requests[]; .number == $PR))][0].id
-                  // .workflow_runs[0].id // empty")
+            --jq "[.workflow_runs[] | select(any(.pull_requests[]; .number == $PR))][0].id // empty")
           if [ -z "$run" ]; then
-            echo "::warning::No merge-gate run on $head yet; its first run reads the comments itself."
+            echo "::warning::No merge-gate run of PR $PR on $head yet; its first run reads the comments itself."
             exit 0
           fi
           # A run still going can't be re-run; wait for it, it may already see the comment.
-          for _ in $(seq 1 20); do
+          for _ in $(seq 1 50); do
             status=$(gh api "repos/$REPO/actions/runs/$run" --jq '.status')
             [ "$status" = "completed" ] && break
             sleep 10
           done
           if [ "$status" != "completed" ]; then
-            echo "::warning::merge-gate run $run is still $status; re-run it by hand once it ends."
-            exit 0
+            echo "::error::merge-gate run $run on PR $PR is still $status; re-run all its jobs once it ends."
+            exit 1
           fi
-          gh api -X POST "repos/$REPO/actions/runs/$run/rerun" >/dev/null
+          if ! gh api -X POST "repos/$REPO/actions/runs/$run/rerun" >/dev/null; then
+            # Someone else re-ran it in the meantime; that run reads the comments too.
+            status=$(gh api "repos/$REPO/actions/runs/$run" --jq '.status')
+            [ "$status" != "completed" ] || { echo "::error::Could not re-run merge-gate run $run."; exit 1; }
+          fi
           echo "Re-ran merge-gate run $run on $head."

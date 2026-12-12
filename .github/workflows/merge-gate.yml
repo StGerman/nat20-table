@@ -144,10 +144,12 @@ jobs:
           fresh_after=$(printf '%s\n%s\n%s\n' "$pushed" "$changed" "$this_push" | sort | tail -n 1)
           # With no time to compare against, no /lgtm can be shown fresh.
           [ -n "$fresh_after" ] || fresh_after="9999"
-          # The owner's own /lgtm comments, oldest first; the app's never count.
+          # The owner's own /lgtm comments, oldest first; the app's never count, nor does an
+          # edited comment, since anyone with write access can edit it.
           lgtm_at=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" --paginate \
             --jq ".[] | select(.user.login == \"$OWNER\" and .user.type == \"User\"
                                and .performed_via_github_app == null
+                               and .updated_at == .created_at
                                and ((.body // \"\") | test(\"^\\\\s*/lgtm\\\\b\"; \"i\")))
                   | .created_at" | sort | tail -n 1)
 
