@@ -1,7 +1,7 @@
 ---
 type: Milestone
 title: "Cloud deploy"
-description: "The table deployed in the cloud, a v1.0 need, with several sessions in parallel in the same box; no accepted scope yet and no number until Stas gives one"
+description: "The table on one AWS host, many tables in parallel, players signed up with Apple, every merge deployed as a new generation; a v1.0 need; no number until Stas gives one"
 state: open
 ---
 
@@ -11,12 +11,14 @@ Cloud deploy: one of the four v1.0 needs in `docs/roadmap.md` "Order now" ("name
 
 # Exit criterion
 
-Not written yet. It comes with the scope and the system design, each row naming its lowest layer (decision 0080).
+`docs/scope/cloud-deploy-scope.md` §4, rows 1 to 10, each naming its lowest layer (decision 0080); design `docs/design/cloud-deploy-design.md`; decision 0128. Rows 8 to 10 are played on one cloud build, the friend's evening last.
 
 # Tasks
 
-None yet; they come after the scope and design are accepted (regulate first).
+Scope §9's letters map to ids: CON-a CON-60, CON-b CON-61, CON-c CON-62, CON-d CON-63, CON-e CON-64, CON-i CON-65, CON-f CON-66 (nat20-app), CON-g CON-67 (nat20-app), CON-h CON-68 (the exit).
+
+Order (design §4): CON-60 and CON-62 first (they carry the contract), then CON-61, CON-63, CON-64 and CON-65 side by side; CON-66 and CON-67 after CON-60 merges; CON-68 last. All wait on the cutover (CON-55, CON-56); CON-68 also on the store release and on Russian back on the Rust table.
 
 # Status
 
-open, no number. Folder made 2026-12-12 on Stas's answer in the thread "Plan the road to v1.0", 08:21Z: «Ok for all recommendation», to six asks; ask 5 was who writes the cloud deploy scope and whether the folder is made now, recommendation a thread with Yan, and the folder now. The scope and the system design are Proposed in table #718, open on 2026-12-12, from that thread. Place in the order: `docs/roadmap.md`, "Order now".
+open, no number. Scope, design and decision 0128 merged in table #718 on Stas's `/lgtm` (2026-12-12), with his answers of 11:27Z and 17:55Z and his review comment on the table's language. Rows written the same day. Place in the order: `docs/roadmap.md`, "Order now".
