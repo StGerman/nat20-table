@@ -1,6 +1,6 @@
 # 0106. The party's map: a baked base, and baked pieces the client shows from the seat's data
 
-- **Status:** Accepted (2026-12-03)
+- **Status:** Accepted (2026-12-03); superseded in part by [0127](0127-writers-content-in-nat20-studio.md) on its acceptance (the map's data and its generator in this repository)
 - **Date:** 2026-11-28
 - **Decided by:** Stas. He asked for MAP-40 and a short design on 2026-11-28 (card «Сейчас: дизайн»: "where the map sits in the app, its layers, its data; for my review before any code"). Lev Neiman proposed option C in `docs/design/party-map-design.md` §4 and §10.1. Stas merged the design (table #533) and answered its §10 in the thread on 2026-11-28: C as proposed, the generator in the repo, the two hands through the design guide first. On 2026-12-03 he picked the client: native SwiftUI in nat20-app (design §10.9). That fired this record's own revisit line, so he was asked how the native client draws the overlay: B's pieces or C drawn in Swift (design §10.10). He chose the pieces on a card the same night («Печь кусочки»), and a dark sheet for the dark theme («Темный лист, выглядит топ!», design §10.5).
 
