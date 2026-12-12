@@ -14,7 +14,7 @@ The NPC portraits (2026-11-24, Stas approved the set on 2026-11-25) gave each of
 Done means:
 - `worlds/wend/npcs.json`: every person's `look` and `look_ru` names their one item, as in the portrait.
 - Col wears the striped knitted hat in every line a player reads: `millbeck_bridge`, `toll_man_stocks` and `what_agna_drew`, in both languages; Dunn's mittens are the same yarn.
-- The bible's examples (`.claude/skills/zoya/references/examples.md`) say the hat, not the helmet.
+- The bible's examples (`bible/examples.md`) say the hat, not the helmet.
 
 Not here, on purpose:
 - The Silent Mill's NPCs (Bertil, Snitt, Gritch, and the Mill's own Osric and Wenna) have no `look` field yet; their records come with this milestone's people rows.

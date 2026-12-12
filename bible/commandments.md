@@ -2,7 +2,7 @@
 
 The rules every place, person and story in a world of this game is built on. Each rule shown done, with what was cut, is in `examples.md` beside this file; the reasons behind them are in the tab Why of the producer's bible doc. Where this file and either of those differ, this file wins and the other gets fixed.
 
-This file is the repository copy of the bible's Commandments tab. The producer edits the bible; a changed bible reaches this file only through a pull request. It names nothing from `worlds/` or `scenarios/`, so it survives a full world swap: concrete names live in the world-specific references beside it (`examples.md`, `compass-<world>.md`, `reference-narration.md`), which are replaced with the world.
+This file is the repository copy of the bible's Commandments tab. A change reaches this file only through a pull request, which merges on Zoya's read and the 🟢 review (decision 0127). It names nothing from `worlds/` or `scenarios/`, so it survives a full world swap: concrete names live in the world-specific references beside it (`examples.md`, `compass-<world>.md`, `reference-narration.md`), which are replaced with the world.
 
 ## Thesis
 
