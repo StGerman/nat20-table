@@ -49,7 +49,7 @@ jobs:
           # skip, whatever comment started it. The gate itself decides what counts.
           head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
           # This PR's run on the head; another PR from the same commit has its own.
-          run=$(gh api "repos/$REPO/actions/workflows/merge-gate.yml/runs?head_sha=$head&per_page=20" \
+          run=$(gh api "repos/$REPO/actions/workflows/merge-gate.yml/runs?head_sha=$head&per_page=100" \
             --jq "[.workflow_runs[] | select(any(.pull_requests[]; .number == $PR))][0].id // empty")
           if [ -z "$run" ]; then
             echo "::warning::No merge-gate run of PR $PR on $head yet; its first run reads the comments itself."
