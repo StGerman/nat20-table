@@ -1,6 +1,6 @@
 # 0096. A scene of a site pack may put one deck card on the table
 
-- **Status:** Proposed
+- **Status:** Retired on 2026-12-12 by its author, never accepted; replaced by [0129](0129-a-decision-in-a-pack-scene.md). It put a deck card on the table in a site pack, and decisions 0109, 0115 and 0124 leave no deck cards: the need is now a decision in a pack scene. The text below is kept as written.
 - **Date:** 2026-11-23
 - **Decided by:** Lev Neiman proposes option A in `docs/design/the-godmother-system-design.md` §5.2. Stas decides; the merge is his yes.
 - **Touches:** [0075](0075-site-pack-joins-world-memory.md), whose "Revisit when" this is: a second pack with no campaign needs a card inside it.
