@@ -11,6 +11,7 @@ publish.workspace = true
 clap = { workspace = true }
 nat20-api-server = { workspace = true }
 nat20-duel = { path = "../nat20-duel" }
+regex = "1.13.2"
 serde = { workspace = true }
 serde_json = { workspace = true }
 
