@@ -139,8 +139,10 @@ Stas prefers what he already has: AWS or Vercel. Vercel runs functions and edge 
 
 As scope §9 lists (CON-a to CON-i); written after Stas accepts this page. Order: CON-a and CON-c first (they carry the contract), then CON-b, CON-d, CON-e and CON-i (the host) side by side; the app's two in parallel after CON-a merges; the exit, CON-h, last.
 
-## 5. Questions for Stas
+## 5. Stas's answers (2026-12-12 17:55Z)
 
-1. Sign in with Apple as the sign-up (recommended), or email with a one-time code?
-2. Anyone with the app may sign up, one open table each, with only a host cap (recommended), or an allow-list of friends and family?
-3. Hot deploys by generations (recommended): every merge is live for new tables within minutes, and open games finish on the build they started on?
+1. Sign-up by Sign in with Apple: **yes**.
+2. Anyone with the app may sign up, with only a host cap: **yes**.
+3. Hot deploys by generations: **"Yes, totally okay."**
+
+No questions remain open on this page.

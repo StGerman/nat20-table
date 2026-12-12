@@ -107,7 +107,7 @@ Answered in `docs/design/cloud-deploy-design.md` §2 and §3: sign-up and what a
 9. Caddy in front? **Yes.**
 10. Deploys? **Continuous deployment with hot reload.** Design §2.9: every merge deploys as a new generation; open games stay on the generation that holds them.
 
-Open after his answers: design §5's three questions (Sign in with Apple, no allow-list, generations).
+Design §5's three follow-ups (Sign in with Apple, no allow-list, generations): all yes, 2026-12-12 17:55Z.
 
 ## 9. Rows that would follow
 
