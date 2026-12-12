@@ -367,6 +367,9 @@ fn party_line(record: &Value) -> Option<String> {
             roster["saved_sha256"].as_str(),
             roster["not_saved"].as_str(),
         ) {
+            (_, Some(why)) if roster["night_sha256"].is_string() => format!(
+                "The party was not saved as {name} at the end ({why}); the last night's save stands: --roster {name} plays on from it."
+            ),
             (_, Some(why)) => format!("The party was not saved as {name}: {why}"),
             (Some(_), None) => {
                 format!("Your party is saved as {name}: --roster {name} plays it again.")
@@ -496,7 +499,6 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// The play follows the transcript as it grows: each scene once, only whole lines.
     /// The play says whether a roster run saved its party, and says nothing without a roster.
     #[test]
     fn the_play_says_whether_the_party_was_saved() {
@@ -513,8 +515,13 @@ mod tests {
             party_line(&record(serde_json::json!({"name": "crew", "saved_sha256": null, "not_saved": "the party never reached a scene"}))).as_deref(),
             Some("The party was not saved as crew: the party never reached a scene")
         );
+        assert_eq!(
+            party_line(&record(serde_json::json!({"name": "crew", "saved_sha256": null, "not_saved": "the engine is gone", "night_sha256": "cd"}))).as_deref(),
+            Some("The party was not saved as crew at the end (the engine is gone); the last night's save stands: --roster crew plays on from it.")
+        );
     }
 
+    /// The play follows the transcript as it grows: each scene once, only whole lines.
     #[test]
     fn the_play_says_each_scene_once() {
         let dir =

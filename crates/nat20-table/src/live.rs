@@ -531,18 +531,12 @@ pub async fn play(
         match party.save(&engine, &record.run_id).await {
             Ok(sha) => roster.saved_sha256 = Some(sha),
             Err(why) => {
-                // A night's save still stands in the file: the record names it, and why the
-                // exit's didn't happen.
-                roster.saved_sha256 = night_save
+                roster.not_saved = Some(why);
+                // A night's save still stands in the file: the record names it apart.
+                roster.night_sha256 = night_save
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .clone();
-                roster.not_saved = Some(match &roster.saved_sha256 {
-                    Some(_) => {
-                        format!("not saved on exit, so the file holds the last night's save: {why}")
-                    }
-                    None => why,
-                });
             }
         }
     }

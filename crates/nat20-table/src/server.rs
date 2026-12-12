@@ -630,6 +630,9 @@ async fn new_table(
         )
     })?;
     let stop = shared.stop.child_token();
+    // Cancelled unless the table opens: a refusal, or a request dropped while the party is
+    // checked, ends the relay with it.
+    let unopened = stop.clone().drop_guard();
     let relay = RelayHandle::spawn(stop.clone());
     let opened_game = match request.source {
         TableSource::Replay {
@@ -643,13 +646,8 @@ async fn new_table(
             party,
         } => live_game(&shared, &adventure, seat, party.as_ref(), &relay, &stop).await,
     };
-    let game = match opened_game {
-        Ok(game) => game,
-        Err(refused) => {
-            stop.cancel();
-            return Err(refused);
-        }
-    };
+    let game = opened_game?;
+    unopened.disarm();
     let (info, link) = {
         let mut registry = shared.tables.lock().expect("registry lock");
         registry.next += 1;
@@ -765,20 +763,21 @@ async fn live_game(
         })
         .transpose()
         .map_err(bad)?;
-    // One game at a time plays a party, or two would save over each other's.
-    let claim = match &party {
-        None => None,
-        Some(party) => Some(PartyClaim::take(shared, &party.name).ok_or_else(|| {
-            bad(format!(
-                "{}: another table is playing this party; stop it first (`nat20 ls`).",
-                party.name
-            ))
-        })?),
-    };
     if let Some(party) = &party {
         // The engine's own checks of the saved party, before the table opens.
         live::check_party(&cast, party).await.map_err(bad)?;
     }
+    // One game at a time plays a party, or two would save over each other's. A stopped table's
+    // game holds it until it has saved, at its next decision.
+    let claim = match &party {
+        None => None,
+        Some(party) => Some(PartyClaim::take(shared, &party.name).ok_or_else(|| {
+            bad(format!(
+                "{}: another table is playing this party, or a stopped one is still saving it; stop it (`nat20 ls`) or try again shortly.",
+                party.name
+            ))
+        })?),
+    };
     let transport: SharedTransport = if phone {
         Arc::new(RelayTransport::new(relay.clone()))
     } else {

@@ -55,8 +55,11 @@ pub struct RosterRecord {
     pub chain: Option<Chain>,
     /// The sha256 of the file the run saved; null when nothing was saved.
     pub saved_sha256: Option<String>,
-    /// Why nothing was saved, when nothing was.
+    /// Why nothing was saved on exit, when nothing was.
     pub not_saved: Option<String>,
+    /// When the save on exit failed: the last night's save, which the roster file still holds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub night_sha256: Option<String>,
 }
 
 /// A saved roster read back.
@@ -134,6 +137,7 @@ impl Party {
             chain: self.loaded.as_ref().map(|l| l.chain),
             saved_sha256: None,
             not_saved: None,
+            night_sha256: None,
         }
     }
 
@@ -270,17 +274,26 @@ pub fn write_roster(
         std::process::id(),
         SAVES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
-    std::fs::write(&tmp, &text).map_err(|e| format!("{}: {e}", tmp.display()))?;
     let entry =
         serde_json::json!({"run_id": run_id, "sha256": hash, "at": crate::transcript::now_iso()});
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(chain_file(dir, name))
-        .and_then(|mut log| writeln!(log, "{entry}"))
-        .map_err(|e| format!("{}: {e}", chain_file(dir, name).display()))?;
-    std::fs::rename(&tmp, &file).map_err(|e| format!("{}: {e}", file.display()))?;
-    Ok(hash)
+    let saved = std::fs::write(&tmp, &text)
+        .map_err(|e| format!("{}: {e}", tmp.display()))
+        .and_then(|()| {
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(chain_file(dir, name))
+                .and_then(|mut log| writeln!(log, "{entry}"))
+                .map_err(|e| format!("{}: {e}", chain_file(dir, name).display()))
+        })
+        .and_then(|()| {
+            std::fs::rename(&tmp, &file).map_err(|e| format!("{}: {e}", file.display()))
+        });
+    if saved.is_err() {
+        // A failed save leaves no temp file behind.
+        let _ = std::fs::remove_file(&tmp);
+    }
+    saved.map(|()| hash)
 }
 
 /// Asks the engine for the party and writes it as `name`. A party with nobody in it (no scene was
@@ -413,6 +426,19 @@ mod tests {
         );
         std::fs::write(dir.join("p.json"), "{\"characters\": 3}").expect("broken");
         assert!(read_roster(&dir, "p").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_save_leaves_no_temp_file() {
+        let dir = dir("tmp");
+        std::fs::create_dir_all(dir.join("p.chain.jsonl")).expect("a folder where the log goes");
+        assert!(write_roster(&dir, "p", &roster(ROSTER_FORMAT), "run1").is_err());
+        let left: Vec<_> = std::fs::read_dir(&dir)
+            .expect("the folder")
+            .map(|e| e.expect("an entry").file_name())
+            .collect();
+        assert_eq!(left, ["p.chain.jsonl"], "nothing but the log's folder");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
