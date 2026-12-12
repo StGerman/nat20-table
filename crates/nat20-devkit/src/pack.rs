@@ -3,7 +3,7 @@
 //! `nat20-dev pack check [--json] [pack ...]` checks each pack with the engine in this process;
 //! `--json` prints the reports as JSON. Both take every pack in `scenarios/` when none is named.
 
-// DEPRECATED(CON-56): `pack check` goes (F21, Stas 2026-12-11) once CON-60's design says whether
+// DEPRECATED(CON-60): `pack check` goes (F21, Stas 2026-12-11) once CON-60's design says whether
 // nat20-studio's CI keeps it (decision 0127); `pack places` stays.
 
 use std::path::{Path, PathBuf};
@@ -23,8 +23,8 @@ fn repo_packs(root: &Path) -> Vec<PathBuf> {
     packs
 }
 
-/// Writes each scene file's anchors from its place, and each text scene's whole file (TS
-/// `npm run pack:places`): nothing for a pack in no world.
+/// Writes each scene file's anchors from its place, and each text scene's whole file: nothing for
+/// a pack in no world.
 fn write_places(pack: &Path, root: &Path) -> Result<(), String> {
     let adventure = read::read_skeleton(pack)?;
     let Some(world) = read::pack_world(pack, &adventure) else {
@@ -73,7 +73,7 @@ fn relative(from: &Path, to: &Path) -> String {
     }
 }
 
-/// Prints each report as `npm run pack:check` does; true when any pack has a problem. Warnings
+/// Prints each report, as the TS `pack:check` did; true when any pack has a problem. Warnings
 /// never fail the check (MAP-11: fights are a recommendation).
 fn print_reports(reports: &[check::PackReport]) -> bool {
     let cwd = std::env::current_dir().unwrap_or_default();

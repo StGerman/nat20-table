@@ -151,6 +151,8 @@ If Stas prefers TypeSpec, every other part of this design stays the same: swap `
 
 ### 5.2 Build steps (`npm run gen`)
 
+Since CON-56 (2026-12-12) there is no TS: `cargo run -p xtask -- gen` writes the three engine bundles and their sha256 (steps 1 and 4), plus the seat contract's schema, wire hashes and Swift types; step 2 is gone. The steps below are the plan as first built.
+
 Rust contract crate (recommended):
 1. `cargo run -p nat20-api-contract --bin export-schema` → `generated/nat20-api.schema.json` (one bundle, root type = every wire type); `export-schema scene` → `generated/nat20-scene.schema.json` (root type `SceneFile`, the scene file format; Milestone 3 spec §4.1).
 2. `node tools/codegen/gen-ts.mjs` → `packages/engine-client/src/generated/api.ts` and `scene.ts` (discriminated unions; a request missing `prompt_id`, or a `CreaturePublic` with `hp`, fails `tsc`).
@@ -165,18 +167,17 @@ Pin exact versions of every generator. Generated files are committed, so a Rust-
 
 | Job | Runs | Fails when |
 |---|---|---|
-| `contract-fresh` | `npm ci && npm run gen && git diff --exit-code` | Someone edited generated code, or changed the contract without regenerating |
-| `contract-compat` | `tools/codegen/check-breaking.mjs base.json head.json` vs the PR base | Within a major version: a def, property, enum value or command removed; a property newly required; a type narrowed. Passes if `CHANGELOG.md` and `v` record a major bump |
+| `contract-fresh` | `cargo run -p xtask -- gen` then `git status --porcelain -- generated` (was `npm run gen` until CON-56) | Someone edited generated code, or changed the contract without regenerating |
+| `contract-compat` | `cargo run -p xtask -- check-breaking --base origin/<base>` (was `tools/codegen/check-breaking.mjs` until CON-56) | Within a major version: a def, property, enum value or command removed; a property newly required; a type narrowed. Passes if `CHANGELOG.md` and `v` record a major bump |
 | `contract-pure` (Rust contract only) | `cargo tree -p nat20-api-contract` + grep | The contract crate depends on anything but serde, serde_json, schemars |
 | `world-pure` (Milestone 9, decision 0057) | `cargo tree -p nat20-ledger` (and `nat20-world` once it exists) + grep | `nat20-ledger` depends on anything but serde; `nat20-world` on anything but serde and `nat20-ledger`; the ledger depends on the world |
 | `rust-lint` | `cargo fmt --check`, `cargo clippy --all-targets --all-features -D warnings`, `cargo doc` with warnings denied (check-only build) | Formatting, a lint, or a broken doc comment or link |
-| `rust-test` | `cargo test --locked`; the only job that builds binaries, and uploads the engine, the visibility scan and core's registries | Includes the conformance replay: every `contract/fixtures/*.jsonl` replayed against the server with its seed, byte-identical responses |
+| `rust-test` | `cargo test --locked`; the only job that builds binaries, and uploads the visibility scan and core's registries | Includes the conformance replay: every `contract/fixtures/*.jsonl` replayed against the server with its seed, byte-identical responses |
 | `rust-test-arm64` | `cargo test --locked` on GitHub-hosted `ubuntu-24.04-arm` (dev machines and production are arm64; decision 0029) | A seeded fixture or test that passes on x86-64 but not on arm64 |
 | `visibility` | `crates/nat20-api-server/tests/visibility.rs` (binary from `rust-test`): replays every fixture and, after each step, asks `get_state` and `events` as every party viewer; scans the responses | Another creature's `hp`, `hp_max`, `temp_hp` or `ac`; any `against`, `dc`, `dc_source` or roll modifiers; a DM-only or another owner's event; an AC or DC number in text |
-| `ts` | `tsc`, client tests spawning the server binary from `rust-test` (no Rust toolchain in the job) | Generated TS out of step with server behaviour |
-| `page` | Builds the Glass Table page with Bun and replays recorded seat wires on Playwright's WebKit: the story the reducer gives, the engine's d20 faces on the stage, three widths in light and dark (AGT-142) | The window drawing something the seat was not sent, or a die face the engine did not roll |
 | `deny` | `cargo deny check bans licenses sources` (`deny.toml`) | A dependency under a licence outside the permissive allow-list (Rule 7: no copyleft), a wildcard version, or a crate from an unlisted registry or git source |
 | `advisories` (not gating) | `cargo deny check advisories`, also daily on `main` | A RustSec advisory without a recorded ignore |
+| `tasks` | `cargo run -p xtask -- tasks check`, on every PR including docs-only ones (decision 0085) | A task file that is malformed, a duplicate id, or an id of a frozen closed row |
 | `core-drift` (weekly, non-blocking) | Weekly: clippy and tests against the fork's `demo` HEAD instead of the pinned rev | Upstream moved in a way that breaks `adapter/`; opens a bump task early |
 | `green-review` (`merge-gate.yml`, required, decision 0125) | Reads the PR's reviews from the base branch's copy of the workflow (`pull_request_target`) | The latest 🟢/🟠 verdict on the head since the last base change, from a reviewer with write access, is not 🟢. A PR of Dependabot's commits only passes |
 | `stas-gate` (`merge-gate.yml`, required, decision 0125) | Reads the PR's files, reviews, labels and label events; removes a `stas-ok` older than the head's push or the last base change | The PR touches a design path or has five 🟠 verdicts, and Stas has not added `stas-ok` by hand since the last push and base change |

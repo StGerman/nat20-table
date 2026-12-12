@@ -176,7 +176,7 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
-  # Full build: the only job that compiles the workspace to binaries. visibility and ts reuse them.
+  # Full build: the only job that compiles the workspace to binaries. visibility reuses its scan.
   rust-test:
     name: rust-test
     needs: changes

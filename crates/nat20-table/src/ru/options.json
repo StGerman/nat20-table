@@ -1,5 +1,5 @@
 {
-  "_comment": "What a Russian seat calls the engine's options, their variants, spells, items, features, resources, effects and creature kinds (AGT-98, design §4), keyed by the engine's id. `summaries` are the options' rule summaries for the action card; `level_up` is the line under each level-up choice (AGT-146), by the choice's id. Our own words (CC-BY-4.0); a missing id falls back to the engine's English name, and the coverage test in game/test/seat-lines.test.ts lists every id the pregens' recorded runs offer.",
+  "_comment": "What a Russian seat calls the engine's options, their variants, spells, items, features, resources, effects and creature kinds (AGT-98, design §4), keyed by the engine's id. `summaries` are the options' rule summaries for the action card; `level_up` is the line under each level-up choice (AGT-146), by the choice's id. Our own words (CC-BY-4.0); a missing id falls back to the engine's English name. Its coverage test left with the TS table, and the file goes with the Russian seat words in CON-56's third PR (F08).",
   "options": {
     "dash": "Рывок",
     "disengage": "Отступить без удара в спину",
