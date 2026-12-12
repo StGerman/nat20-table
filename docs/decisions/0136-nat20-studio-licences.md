@@ -41,15 +41,15 @@ A.
 ## Consequences
 
 - nat20-studio may be public from the day it is created: the three points decision 0127 waited for are answered.
-- CON-60 writes studio's licence files (which folder is under which licence), its `CONTRIBUTING.md` and pull request template, and keeps the SRD 5.2.1 attribution with the content.
+- CON-60 writes studio's licence files (which folder is under which licence), its `CONTRIBUTING.md` and pull request template, and keeps `NOTICE.md`'s SRD attributions (5.2.1 and 5.1) with the content.
 - This is the record decision 0011 asks for before a new source is used: an outside writer's contribution under these terms. CLAUDE.md Rule 7's list of sources gains that line in CON-60's PR.
-- Copies already published in this repository keep the terms they were published under. `NOTICE.md` names CC-BY-4.0 for `pregens/`, `maps/`, `worlds/`, `scenarios/` and `lore/`. The bible, the portraits and the map's drawings sit outside those folders and carry no licence note of their own in this public repository, whose `LICENSE` is MIT. The new terms bind only what is first published in studio.
+- Copies already published in this repository keep the terms they were published under. Most of the content is under CC-BY-4.0: `NOTICE.md` names it for `pregens/`, `maps/`, `worlds/` (the world's portraits and the baked copies of the map's drawings among it), `scenarios/` and `lore/`, and decision 0104 for the map's doodles. The bible, the portraits in `game/src/page/portraits/` and the drawings' source files in `tools/mapgen/input/drawings/` carry no licence note of their own in this public repository, whose `LICENSE` is MIT. The new terms bind only what is first published in studio.
 - Not done, and Stas's to order before Fine Print first takes money, with no task until then: a lawyer reads the contribution terms, which are our own wording; the terms of the models that made the pictures are checked for commercial use; and it is checked whether generated pictures and text are protected by copyright at all, since a licence restricts only what copyright covers.
 
 ## Revisit when
 
-Fine Print is about to take money, or the first outside writer objects to the grant: then the terms' wording is settled with a lawyer. Or a contributor asks for share-alike on their own work: then option B is weighed again for that work only.
+Fine Print is about to take money, or the first outside writer objects to the grant: then the terms' wording is settled with a lawyer. Or a contributor asks for share-alike on their own work: then option B is weighed again for that work only, and CLAUDE.md Rule 7 and decision 0011, which keep other people's share-alike data out of what we ship, would have to change first.
 
 ## Sources
 
-Decisions 0011 and 0127 (its open points and consequences); `NOTICE.md`; CLAUDE.md Rule 7; `tools/mapgen/fonts/` and `tools/mapgen/input/drawings/`; Creative Commons, Attribution-NonCommercial 4.0 International, https://creativecommons.org/licenses/by-nc/4.0/; SIL Open Font License 1.1, https://openfontlicense.org/.
+Decisions 0011, 0104 and 0127 (its open points and consequences); `NOTICE.md`; CLAUDE.md Rule 7; `tools/mapgen/fonts/` and `tools/mapgen/input/drawings/`; Creative Commons, Attribution-NonCommercial 4.0 International, https://creativecommons.org/licenses/by-nc/4.0/; SIL Open Font License 1.1, https://openfontlicense.org/.
