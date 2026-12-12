@@ -19,7 +19,6 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::langfuse::{LangfuseKeys, half_set_in_shell, langfuse_env, process_env};
 use crate::pack::json::Json;
-use crate::pack::places::js_float;
 use crate::usage::{Outcome, UsageRecord};
 
 /// The scope and version the TS exporter names its spans with.
@@ -285,7 +284,7 @@ pub fn turn_spans(
         ));
         a.push(attr(
             "langfuse.observation.cost_details",
-            string(&format!("{{\"total\":{}}}", js_float(c.usd))),
+            string(&json!({"total": c.usd}).to_string()),
         ));
         if let Some(first) = c.first_token {
             a.push(attr(

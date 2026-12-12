@@ -822,6 +822,21 @@ mod tests {
             )
         );
         assert!(faults.contains(&"npcs.0.person: person must equal the NPC's id".into()));
+        let empties: Json = serde_json::from_value(serde_json::json!({
+            "format_version": 2, "id": "p", "title": "P", "licence": "CC-BY-4.0", "credit": "us",
+            "prose": ["a.md"], "lore": [""], "party": [{"handle": "bren", "seat": "human", "name_ru": ""}],
+            "scenes": [{"id": "s1", "title": "S", "beat": "social", "prose": "s.md", "target_minutes": 10,
+                        "checks": [{"check": "c", "intent": ""}], "exits": []}]
+        }))
+        .unwrap();
+        assert_eq!(
+            parse(&empties).unwrap_err(),
+            [
+                "lore.0: empty",
+                "party.0.name_ru: empty",
+                "scenes.0.checks.0.intent: empty"
+            ]
+        );
         let floats: Json = serde_json::from_value(serde_json::json!({
             "format_version": 2.0, "id": "p", "title": "P", "licence": "CC-BY-4.0", "credit": "us",
             "prose": ["a.md"], "party": [{"handle": "bren", "seat": "human"}],

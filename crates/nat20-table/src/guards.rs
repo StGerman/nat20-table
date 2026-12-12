@@ -7,11 +7,10 @@
 //! (scenes, places, creature handles such as goblin_1) are names. What a filter can't catch, a
 //! secret told in plain prose, is the prompt's job and the leak scan's.
 //!
-//! The TS patterns lean on JavaScript's regex: lookarounds, which `regex` has none of, `\d` and
-//! `\s` as JavaScript reads them, and `i` without `u` folding ASCII only. Each pattern here keeps
-//! that meaning: a lookahead is matched as a group after the term and left out of the match, a
-//! lookbehind is a check on the character before it, `\d` is `[0-9]`, `\s` is JavaScript's white
-//! space, and an English term folds case with `(?i-u)`.
+//! The patterns were written for JavaScript's regex, with lookarounds, which `regex` has none of:
+//! a lookahead is matched as a group after the term and left out of the match, a lookbehind is a
+//! check on the character before it, `\d` is `[0-9]`, `\s` is `regex`'s Unicode white space, and
+//! an English term folds case with `(?i-u)`.
 
 use std::collections::HashSet;
 use std::path::Path;

@@ -34,7 +34,7 @@ pub(crate) fn spaced<T: Serialize>(value: &T) -> String {
     wire(value).replace('_', " ")
 }
 
-/// TS `Math.round` of a distance the engine wrote as an `f32`, as a whole number.
+/// A distance the engine wrote as an `f32`, rounded to whole feet.
 pub(crate) fn feet(distance: f32) -> i64 {
     f64::round(f64::from(distance)) as i64
 }
