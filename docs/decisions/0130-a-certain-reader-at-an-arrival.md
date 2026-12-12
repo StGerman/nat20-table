@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-12
-- **Decided by:** Stas put "arrival without a draw" into the Godmother's scope on 2026-11-23 21:10Z (`docs/scope/the-godmother-scope.md` §10 answer 1) and left the rule to the system design. Lev Neiman proposes option A in `docs/design/the-godmother-system-design.md` §5.2. Stas decides; the merge is his yes.
+- **Decided by:** Stas put "arrival without a draw" into the Godmother's scope on 2026-11-23 21:10Z (`docs/scope/the-godmother-scope.md` §10 answer 1) and left the rule to the system design. Lev Neiman proposes option A in `docs/design/the-godmother-system-design.md` §5.2. Stas answered "ok" on 2026-12-12 17:53Z in the pack's thread (table #721), to the rule and to `certain` before `soon`; the record stays Proposed until the merge, which is his yes.
 - **Replaces:** [0095](0095-arrival-in-file-order.md), Proposed and never accepted, written for deck piles.
 
 ## Context
@@ -19,7 +19,7 @@ A scene that reads a deed pays the deed back only if it comes to the table. The 
 ## Options
 
 ### A. A mark on the reader: `certain` (proposed)
-A drawn scene's `draw` may carry `certain: true`. At an arrival in its zone an eligible `certain` entry loads with no roll and no pick, before the `soon` queue and before the draw; a `soon` entry due at that arrival stays in its queue and is next at the following draw in its zone. (Changed on 2026-12-12 from "after the `soon` queue", on a review finding: main's draw takes an eligible `soon` entry first and returns it alone, a visit loads one scene, and a party arrives at a place once a contract, so one queued entry would have made the certain reader wait a contract. The cost moves to the `soon` entry, which can wait one arrival more; design §16 item 19.) Such an entry must have `when: arrival`, a non-empty `if` and `once: true`; of two eligible at one arrival the one whose deed is older loads, and the other is first at the next arrival there.
+A drawn scene's `draw` may carry `certain: true`. At an arrival in its zone an eligible `certain` entry loads with no roll and no pick, before the `soon` queue and before the draw; a `soon` entry due at that arrival stays in its queue and is next at the following draw in its zone. (Changed on 2026-12-12 from "after the `soon` queue", on a review finding: main's draw takes an eligible `soon` entry first and returns it alone, a visit loads one scene, and a party arrives at a place once a contract, so one queued entry would have made the certain reader wait a contract. The cost moves to the `soon` entry, which can wait one arrival more; design §5.2.) Such an entry must have `when: arrival`, a non-empty `if` and `once: true`; of two eligible at one arrival the one whose deed is older loads, and the other is first at the next arrival there.
 - Pro: it works whoever wrote the deed: a decision, a fight's end, a death, in a campaign or a site session.
 - Pro: `once: true` and the required `if` make starvation impossible: a certain entry comes once, and only to a party that did the deed.
 - Pro: the Narrator's draw is untouched for every other entry.
@@ -47,7 +47,7 @@ Proposed: A. It is the only option that makes every one of the four Wendford rea
 
 - Contract: `certain` on the drawn-scene entry's `draw`, additive, DM only, on API-64's entry type (design §8). It lands after MAP-41 and ENG-52.
 - Load refusals: a `certain` entry with `when` other than `arrival`, with no `if`, or without `once: true`.
-- Content: four Wendford scenes, one for each dawn deed and one for `killed_nell_hale`; they exclude each other.
+- Content: six Wendford scenes. One for each of the three dawn deeds about Nell and one for `killed_nell_hale`; where a dawn deed and her death are both held, the older deed's scene loads first. One for each of the pack's two loss deeds, `fell_on_bald_hill` and `fell_under_the_oak`: a lost fight closes the pack in that world (Stas, 2026-12-12), and this scene is how the next company there hears why (design §6 rule 11).
 - Decisions 0063 and 0089 are not narrowed: the Narrator's draw and pick stand for every entry that is not certain.
 
 ## Revisit when

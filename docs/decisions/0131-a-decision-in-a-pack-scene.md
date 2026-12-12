@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-12
-- **Decided by:** Lev Neiman proposes option A in `docs/design/the-godmother-system-design.md` §5.1. Stas decides; the merge is his yes.
+- **Decided by:** Lev Neiman proposes option A in `docs/design/the-godmother-system-design.md` §5.1. Stas answered "ok" on 2026-12-12 17:53Z in the pack's thread (table #721), and at 17:28Z kept the vote at dawn: the human speaks first and can be outvoted. The record stays Proposed until the merge, which is his yes.
 - **Replaces:** [0096](0096-a-scenes-card-in-a-site-pack.md), Proposed and never accepted, written for deck cards.
 - **Touches:** [0075](0075-site-pack-joins-world-memory.md), whose "Revisit when" this is; [0109](0109-cards-become-scenes.md) and [0124](0124-drawn-scenes-without-a-deck.md), whose decision it uses outside a draw.
 
@@ -20,7 +20,7 @@ The Godmother's scope has the company decide about Nell Hale at dawn, by vote wi
 ## Options
 
 ### A. A pack scene's header carries one `decision`; it is put in any session (proposed)
-The question is open from the scene's load. The Narrator puts it when an act would settle it, and the table puts it first when the party proposes to leave the scene or the Narrator calls `end_adventure`; `load_scene` and `end_adventure` are refused while it is open or pending. (`end_adventure` was added on 2026-12-12, on a review finding: the dawn is the pack's last scene, no `load_scene` follows it, and the table's `end_adventure` on main checks only for a fight and for the last scene, so the decision could have been skipped. It is the table's tool and changes nothing on the wire.) The seats vote as at any decision, the human first (0062), a tie to the human. In a site session its effects may only `remember`, `check` and `pay`. A scene with a decision has no `on_end` and no `held`.
+The question is open from the scene's load. The Narrator puts it when an act would settle it, and the table puts it first when the party proposes to leave the scene or the Narrator calls `end_adventure`; `load_scene` and `end_adventure` are refused while it is open or pending. (`end_adventure` was added on 2026-12-12, on a review finding: the dawn is the pack's last scene, no `load_scene` follows it, and the table's `end_adventure` on main checks only for a fight and for the last scene, so the decision could have been skipped. It is the table's tool and is not on the wire.) The table takes open or not open from the engine, which evaluates the choices at the scene's load and says so in its answer (`scene_loaded.decision: open | none`, DM only). (Added on 2026-12-12, on a second review finding: the table refused `end_adventure` because it had sent a decision, while the engine held none open because no choice was eligible, so a dawn with Nell dead could not end.) The seats vote as at any decision, the human first (0062), a tie to the human. In a site session its effects may only `remember`, `check` and `pay`. A scene with a decision has no `on_end` and no `held`.
 - Pro: the decision is made where the story puts it, at dawn, by the people who fought.
 - Pro: to a seat it is the same panel and the same vote as on the road.
 - Pro: if ENG-52 holds the open question in the session and not in the campaign, it costs a few lines there.
@@ -47,9 +47,10 @@ Proposed: A. C is the cut if ENG-52 cannot take the goal.
 
 - Contract, additive, on API-64's types (design §8): `load_scene.decision`; `put_decision` accepted in a site session; `new_session.human`; reject reason `decision_open` on `load_scene`. Views are the drawn scene's: the panel is in no player view until the decision is put.
 - Load refusals: a pack scene with a `decision` and an `on_end` or `held`; in a site pack, an effect other than `remember`, `check` or `pay`.
-- A choice keeps `if` and `unless`. A decision with no eligible choice is never open.
+- A choice keeps `if` and `unless`. A decision with no eligible choice is never open, the engine says `none`, and neither `load_scene` nor `end_adventure` is refused for it. `scene_loaded.decision` is additive and DM only.
+- One decision a scene stands. Stas's question of 2026-12-12 about the children at dawn is proposed as a second decision in a scene of its own, so this record does not change for it; a list of decisions in one scene is the alternative that would change it (design §5.3, §16 item 1).
 - A person who dies in a site session is marked dead in the site memory's people.
-- Uses in the Godmother: scene 2 (the way in), scene 4 (the promise), scene 6 (the dawn).
+- Uses in the Godmother: scene 2 (the way in), scene 4 (the promise), the dawn (Nell), and the children's scene if the design's §16 item 1 is accepted.
 - Own move at the decision is not offered (0124).
 
 ## Revisit when
