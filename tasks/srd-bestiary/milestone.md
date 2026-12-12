@@ -12,7 +12,7 @@ The SRD road (KR B4): the monsters of CR 0 to 4 come into core (Rule 6) through 
 - **88 data:** stat blocks only. Senses, speeds other than walking and condition immunities are dropped with a note until their rule exists.
 - **The rules here:** Grappled, Charmed, Frightened, Unconscious, Petrified, Deafened, condition immunity, and swarms. With them 24 more monsters land, and 6 spells, 6 magic items and 2 class features in other boxes.
 - **With other boxes:** 15 monsters with the Godmother (Restrained, Recharge, monster spellcasting), 54 with Wings, 11 with water, 4 with New trades (shape change), 1 with Summons, 9 with the long tail (ooze split, item damage, incorporeal, ethereal, engulf).
-- **Waits on** Restrained from the Godmother; nothing else.
+- **Waits on** Restrained (ENG-53), now its own first core PR and no longer the Godmother's (Stas, 2026-12-12 07:45Z); nothing else.
 
 # Exit criterion
 
@@ -20,8 +20,10 @@ Not written yet. It comes with the scope and the system design, each row naming 
 
 # Tasks
 
-None yet; they come after the scope and design are accepted (regulate first).
+ENG-53, Restrained, named by Stas ahead of the scope (2026-12-12 07:45Z). The rest come after the scope and design are accepted (regulate first).
 
 # Status
 
 open, no number. Opened 2026-12-11 at Stas's ask («Давай каждый из этих слайсов найдет свой домик в roadmap - новый или уже существующий milestone»; names approved: «Названия новых коробок - Ок»). Runs in parallel (Stas's brief). Place in the order: `docs/roadmap.md`, section "SRD tier 1".
+
+2026-12-12 07:45Z, Stas in the thread "Map dependencies between milestones": Restrained is the first core PR (ENG-53), and in the fork the hero's core half and this bestiary run in parallel («Оба паралельно»), beside the Rust table's cutover.

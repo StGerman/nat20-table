@@ -5,7 +5,7 @@ title: "B8: the loop and the agents in Rust, and the parity harness"
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: partial
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -26,3 +26,5 @@ A live all-AI Mill played on the Rust table on Stas's Mac on 2026-12-11 (build d
 Left: `usage.jsonl` and Langfuse tracing in the live run. The suggester and the describer come back after CON-55 as side agents (decision 0123), so they are not ported.
 
 2026-12-07 (CON-46): a recording answers a call by its body (sha256 of the body with object keys sorted), so a recording made before an edit of a prompt, a scene or a tool's description stops at the first call that edit changes. The harness records the fixtures it replays on the code it compares (one scene is about 3 min of model time and 18 MB raw; with the request bodies dropped for their keys and the `instructions` and `tools` the answers echo dropped, about 170 KB gzipped) and says how an edit refreshes them, or matches calls in a way that survives such an edit. CON-46's full baseline (nat20-runs `runs/full-2026-12-06T23-39-11-351Z`) replays on today's code only.
+
+2026-12-12: state partial, as this Status already said: merged table #686 to #690 (PRs 1 to 5), #697 and #698. Left as above.

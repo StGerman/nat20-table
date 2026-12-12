@@ -2,7 +2,7 @@
 type: Task
 id: CON-59
 title: "The bag in the app: things that open, «Выпить», «Дать…», the search line"
-pri: P2
+pri: P1
 dest: Ours
 size: M
 state: todo
@@ -14,3 +14,5 @@ Done, nat20-app, as `docs/inventory-design.md` §4.3 and §9 PR 4, drawn on the 
 ## Status
 
 todo, after CON-58 (its goldens). Written 2026-12-10.
+
+2026-12-12: P1, Stas 2026-12-11 18:32Z («CON-58 и CON-59 = P1»), as part of the own hero; API-69 and AGT-171 not included.
