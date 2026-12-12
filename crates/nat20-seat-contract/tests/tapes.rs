@@ -16,7 +16,7 @@ fn root() -> PathBuf {
 fn tapes() -> Vec<PathBuf> {
     let mut out = Vec::new();
     for (dir, suffix) in [
-        ("game/test/goldens", ".tape.jsonl"),
+        ("contract/seat/goldens", ".tape.jsonl"),
         ("contract/seat", ".jsonl"),
     ] {
         for entry in std::fs::read_dir(root().join(dir)).expect("tape folder") {

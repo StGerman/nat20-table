@@ -13,7 +13,7 @@ import { PageMessageSchema, WIRE_VERSION } from "../src/seat-wire/messages.ts";
 import { WIRE_HASH } from "../src/seat-wire/schema.ts";
 import { ASK_KINDS, everyAsk, NAMES_RU } from "../test/page-wires.ts";
 
-const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../test/fixtures");
+const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../crates/nat20-duel/tests/fixtures");
 
 type Posted = { type: "chrome"; json: string } | { type: "send"; message: unknown } | { type: "open" | "ready" };
 /** What a shell hands the page for a press (`Window.__nat20Shell`, declared in the page's entry). */

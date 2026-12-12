@@ -1,6 +1,6 @@
 // The tunable prompt text (AGT-152, sign-in design §5.6): the Narrator's craft and voice, the AI
 // players' rules primer and table manners, and a `model` part for the lines the model at the table
-// needs. One file per role in `game/prompts/` (`dm.md`, `player.md`), each one Langfuse text prompt
+// needs. One file per role in `prompts/` (`dm.md`, `player.md`), each one Langfuse text prompt
 // of the same name. A file is split into parts by `# <part>` headings; the code picks the parts and
 // fills `{{variables}}`, since a Langfuse prompt has no conditions. A run reads the files. A bench run
 // on Stas's Mac with `PROMPTS=langfuse:<label>` reads the labelled versions from Langfuse instead, so
@@ -14,7 +14,7 @@ import path from "node:path";
 import { REPO } from "../paths.ts";
 
 /** Where the prompt files live. */
-export const PROMPTS_DIR = path.join(REPO, "game/prompts");
+export const PROMPTS_DIR = path.join(REPO, "prompts");
 
 /** The prompts, one per role that has tunable text. */
 export const PROMPT_NAMES = ["dm", "player"] as const;

@@ -12,7 +12,7 @@ declare const Bun: {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.resolve(here, "../../dist/page");
 // The portraits ride inside main.js as data URLs, so the page stays the three files the hosts serve.
-const portraits = path.join(here, "portraits");
+const portraits = path.join(here, "../../../portraits");
 const faces = Object.fromEntries(
   readdirSync(portraits)
     .filter((f) => f.endsWith(".jpg"))

@@ -194,7 +194,8 @@ mod tests {
     #[test]
     fn a_golden_tape_reads() {
         let tape = Tape::read(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../game/test/goldens/yard.tape.jsonl"),
+            &Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../contract/seat/goldens/yard.tape.jsonl"),
         )
         .unwrap();
         assert_eq!(tape.config.handle, "bren");
@@ -326,7 +327,7 @@ mod tests {
     /// every event and message, `hello` and the page's actions aside, numbered from 1.
     #[tokio::test]
     async fn a_played_tape_writes_itself_back() {
-        let goldens = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../game/test/goldens");
+        let goldens = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contract/seat/goldens");
         let mut names: Vec<String> = std::fs::read_dir(&goldens)
             .unwrap()
             .filter_map(|e| {

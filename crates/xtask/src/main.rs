@@ -11,7 +11,7 @@
 //! `cargo run -p xtask -- pack dump [pack ...]` prints what the Rust table reads of each pack
 //! ([`pack`], CON-52).
 //!
-//! `cargo run -p xtask -- prompts pull|push` syncs `game/prompts/` with Langfuse ([`prompts`],
+//! `cargo run -p xtask -- prompts pull|push` syncs `prompts/` with Langfuse ([`prompts`],
 //! CON-51); `cargo run -p xtask -- trace send` sends turns as the Rust table's tracer does
 //! ([`trace`], for the parity test); `cargo run -p xtask -- words` writes the seat's words
 //! ([`words`], for the parity test), and `seat-lines` the seat's lines of engine events

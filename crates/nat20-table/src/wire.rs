@@ -1,6 +1,6 @@
 //! The two wires' versions and hashes, made from `nat20-seat-contract` by `xtask gen` into
 //! `generated/nat20-seat.wires.json` (CON-48). The TS table says the same pair, read from the same
-//! file, and the app is built against it (`game/test/goldens/wire.json`, `ci/pull-goldens.sh`).
+//! file, and the app is built against it (`contract/seat/goldens/wire.json`, `ci/pull-goldens.sh`).
 
 use std::sync::LazyLock;
 

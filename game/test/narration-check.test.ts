@@ -16,7 +16,7 @@ import { CONFIRMATIONS_JSON, NARRATION_CHECK } from "../src/play/verdict.ts";
 import type { DigestRecord, DigestRun } from "../src/check/digest.ts";
 
 const PACK = path.join(REPO, "scenarios/the_silent_mill");
-const FIXTURES = path.join(REPO, "game/test/fixtures");
+const FIXTURES = path.join(REPO, "crates/nat20-duel/tests/fixtures");
 
 /** A run folder holding the planted fixture's transcript and engine log. */
 function plantedRun(): string {

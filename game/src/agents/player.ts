@@ -39,7 +39,7 @@ const PLAYER_SETTLE_ON: Partial<Record<PlayerWake, readonly string[]>> = { comba
  */
 export function rulesPrimer(characterClass: string): string {
   if (!(CLASS_PARTS as readonly string[]).includes(characterClass)) {
-    throw new Error(`no rules primer block for class ${JSON.stringify(characterClass)}: add a "# ${characterClass}" part to game/prompts/player.md and to CLASS_PARTS`);
+    throw new Error(`no rules primer block for class ${JSON.stringify(characterClass)}: add a "# ${characterClass}" part to prompts/player.md and to CLASS_PARTS`);
   }
   return `${promptPart("player", "rules")}\n\n${promptPart("player", characterClass)}`;
 }

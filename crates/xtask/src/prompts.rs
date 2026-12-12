@@ -1,5 +1,5 @@
 //! `cargo run -p xtask -- prompts pull|push [--label <labels>]` (TS `game/src/play/prompts.ts`,
-//! AGT-152): the prompt files in `game/prompts/` and their Langfuse text prompts of the same name.
+//! AGT-152): the prompt files in `prompts/` and their Langfuse text prompts of the same name.
 //! Push saves each file that differs from what the label holds as a new version with that label
 //! (default `staging`; `--label staging,production` gives a new version both). Pull writes the
 //! label's versions (default `production`) back to the files, with the version in the front
