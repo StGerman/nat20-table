@@ -10,14 +10,14 @@ Until 2026-12-12 no decision record said what v1.0 is or in what order the work 
 
 ## Options
 
-### A. The order before 2026-12-11, with no v1.0 named
-`docs/roadmap.md` as it stood before table #714: the page of 2026-11-21 (main d63e333) with its additions of 2026-11-28 and 2026-12-11 (`git show c3be6d7d:docs/roadmap.md`). It named no release and no gate beyond each milestone's own exit. Replaced by Stas's order of 2026-12-11; he gave no pros and cons for it.
-- Pro (Claude's): every milestone on it has its own exit, so nothing new has to be defined.
-- Con (Claude's): it names no point at which the game can be shared, which is the reason Stas gives under C.
+### A. The order before table #714, which did not say what v1.0 is
+`docs/roadmap.md` as it stood before table #714: the page of 2026-11-21 (main d63e333) with its additions of 2026-11-28 and 2026-12-11 (`git show c3be6d7d:docs/roadmap.md`). It names v1.0 once, in the heading of its SRD tier 1 section (table #710), and says neither what v1.0 is nor its order. Replaced by Stas's order of 2026-12-11 and 2026-12-12; he gave no pros and cons for it.
+- Pro (Claude's): nothing has to be decided.
+- Con (Claude's): it does not say when the game can be shared, which is the reason Stas gives under C.
 
 ### B. Friends and family test the Demo Run after Milestone 7
 CLAUDE.md Scope, acceptance 6 ("checked in friends-and-family testing after Milestone 7"); decision 0043 (Stas: "I will test them myself and give to friends and family"); `docs/milestones/milestone-7-demo-acceptance.md` §1. Not weighed by Stas on 2026-12-11; listed by Yan.
-- Pro (Yan's): the Demo Run is closed (decision 0059), so nothing more has to be built.
+- Pro (Claude's): the Demo Run's acceptance is closed (decision 0059).
 - Con (Yan's): the Demo Run plays the four pregens; making one's own hero, cloud deploy and SRD tier 1 are not in it.
 
 ### C. v1.0 = Friends and Family, on three objectives and four needs, in Stas's order (chosen)
@@ -38,7 +38,7 @@ C.
 **The order.** Priorities (2026-12-11 18:18Z): 1 own hero and prologue; 2 CON-56 and agent turns on rig (decision 0123); 3 nat20 content toward the whole SRD. «Камень» A and B are deprioritised. Levels 5 to 10 wait for Chapter 2 (20:24Z). On 2026-12-12 07:45Z («1. Да 2. Оба паралельно … 4. Отдавай яну и включи пожалуйста TS leave в ближайшую итерацию»): Restrained is the first core PR, on its own (ENG-53); the hero's core half and the SRD bestiary run in the fork in parallel, beside the Rust table's cutover; CON-56, the TypeScript leaves, is in the nearest iteration; the front door and the store-readiness check are owned by Stas or his PR and marketing colleague (answer 3), not a Claude thread.
 
 **Not decided here:**
-- whether several sessions in parallel are a v1.0 need: at 18:18Z he named them, with cloud deploy, as missing from the roadmap; his 18:38Z line on what v1.0 depends on names cloud deploy only. `docs/roadmap.md` keeps them in the cloud deploy box (Claude's reading);
+- whether several sessions in parallel are a v1.0 need: at 18:18Z he named them, with cloud deploy, as missing from the roadmap; his 18:38Z line on what v1.0 depends on names cloud deploy and not the sessions. `docs/roadmap.md`, from table #720 on, keeps them in the cloud deploy box (Claude's reading); main 5cecc6a5 still words the need "cloud deploy, with several sessions in parallel";
 - whether v1.0 brings back decision 0043's repeatability bar and latency gate: its "Revisit when" is "Before anyone outside friends and family plays", and the Play objective is a stranger playing;
 - whether SRD tier 1 "whole" counts the rule-bound boxes (Wings, Summons, Water, the long tail): open until his PR and marketing colleague's buy-in (2026-12-11 20:47Z); until then they are not ordered before v1.0;
 - a date for v1.0;
@@ -46,7 +46,7 @@ C.
 
 ## Consequences
 
-- `docs/roadmap.md` "Order now" follows this record; a change to the order changes both. Its two lines that say no record exists are rewritten by table #720.
+- `docs/roadmap.md` "Order now" follows this record; a change to the order changes both. Table #720 replaces its "Waiting on Stas" ask for this record and adds to its line "No accepted decision record carries this order" that this record is Proposed; that line is rewritten when the record is accepted.
 - It supersedes no record. 0043 stays as written; whether v1.0 meets its "Revisit when" is listed above as not decided. 0059's "Revisit when" (friends-and-family testing finds a gating row failing on the build friends install) stays as written. 0099 is untouched.
 - Owed, not done here: CLAUDE.md's Milestones section lists the milestones to 12 and sends the order to `docs/roadmap.md`; a line pointing to this record, once accepted, is a CLAUDE.md change for Stas. Its "Work one milestone at a time, in order, unless the task list says a row is independent" is met by `tasks/own-hero/milestone.md` and `tasks/srd-bestiary/milestone.md`, which say their rows run in parallel on Stas's 07:45Z answer.
 
