@@ -14,7 +14,7 @@ This page is for someone who writes scenes, people, places or lore for the game 
 | `lore/` | The setting, in prose |
 | `.claude/skills/zoya/references/` | The storytelling bible: Commandments, Examples, the compass of the current world, the reference narration |
 
-The task list (`tasks/`), the designs (`docs/design/`) and the decision records (`docs/decisions/`) are the engineers' side. Read them when a rule sends you there; you do not have to edit them.
+The task list (`tasks/`), the designs (`docs/design/`) and the decision records (`docs/decisions/`) are the engineers' side. Read them when a rule sends you there. You rarely edit them: only a pull request that closes or opens a task edits that task's file (CLAUDE.md Rule 8).
 
 ## The rules, in the order they win
 
@@ -36,11 +36,11 @@ A scene is one text file. Four rules, all prose:
 And four things a scene never does:
 
 - It never orders a creature's target or move in a fight. The engine moves the creatures; the scene says how the Narrator tells what the engine did.
-- It never rules a success or says a roll happened: only the engine rolls (CLAUDE.md Rule 4). How hard a check is and what a thing pays are yours to write in the file. For an act the file did not foresee, the Narrator picks the check from the SRD's ladder; no amount is worked out in play (bible, Guardrails 1).
+- It never rules a success or says a roll happened: only the engine rolls (CLAUDE.md Rule 4). How hard a check is and what a thing pays are yours to write in the file. A check written as a sentence runs on the SRD's ladder, so give it DC 5, 10, 15, 20, 25 or 30; only a check in the scene's header keeps another number. For an act the file did not foresee, the Narrator picks the check from the SRD's ladder; no amount is worked out in play (bible, Guardrails 1).
 - It never puts a person's spoken line in their Voice. A line lives in Running it, under the moment it answers, and plays once. Voice says how a person talks, never what they say.
 - It never counts a deed nothing reads. A deed matters only if the engine writes it from the header, or the scene's sentence names it for a fact a player earns without a roll, and a later scene reads it back (bible, Consequence 2 and 5).
 
-Road cards are being turned into scenes (decisions 0109 and 0124): write a scene, not a new road card. Such a scene's decision is shown with its choices, and the party votes: the human first as a Hired Blade, last as the owner of the caravan (decision 0062).
+Road cards are being turned into scenes (decisions 0109 and 0124): write a scene, not a new road card. Such a scene's decision is shown with its choices, and the party votes: as a Hired Blade the human gives their word first; a human who owns the caravan makes the call last, after the Blades' advice (decision 0062).
 
 ## Before you open a pull request
 
@@ -50,7 +50,7 @@ Road cards are being turned into scenes (decisions 0109 and 0124): write a scene
 
 ## How a change gets in
 
-- One concern per pull request, titled `table: …` in plain English, described as Before / After / How (CLAUDE.md Rule 8).
+- One concern per pull request, on a branch named `table/<short-description>`, titled `table: …` in plain English, described as Before / After / How (CLAUDE.md Rule 8).
 - A pull request that changes only Markdown skips the code checks. Every pull request gets a Claude review, and merges by itself once that review is 🟢 and the checks are green.
 - A change to the bible, or to anything under `.claude/`, `docs/design/`, `docs/decisions/` or `docs/scope/`, also waits for Stas to read it.
 
