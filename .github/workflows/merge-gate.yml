@@ -127,7 +127,7 @@ jobs:
           set -euo pipefail
           eval "$HELPERS"
           wait_for_stas() {
-            echo "::error::Waiting for Stas: $1 Comment /lgtm on this PR after reading it."
+            echo "::error::Waiting for Stas: $1 Comment /lgtm on this PR after reading it (a new comment; an edited one does not count)."
             exit 1
           }
 

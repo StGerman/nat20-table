@@ -15,17 +15,21 @@ permissions:
 jobs:
   rerun-merge-gate:
     name: rerun-merge-gate
-    # Only the owner's own comments on a pull request; one the Claude app posts never counts.
+    # Only the owner's own comments on a pull request; one the Claude app posts never counts. A
+    # new /lgtm must come from Stas himself; any edit or deletion of his re-runs the gate,
+    # since that can only make it stricter.
     if: >-
       github.event.issue.pull_request
       && github.event.comment.user.login == github.repository_owner
       && github.event.comment.user.type == 'User'
       && !github.event.comment.performed_via_github_app
-      && github.event.sender.login == github.repository_owner
-      && github.event.sender.type == 'User'
+      && (github.event.action != 'created'
+          || (github.event.sender.login == github.repository_owner
+              && github.event.sender.type == 'User'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # One re-run at a time per PR; a later comment waits for the earlier one.
+    # One re-run at a time per PR. GitHub keeps one pending job per group, so a newer comment
+    # replaces a waiting one; the run that goes ahead reads every comment anyway.
     concurrency:
       group: lgtm-${{ github.event.issue.number }}
       cancel-in-progress: false
