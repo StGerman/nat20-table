@@ -52,7 +52,7 @@ Road cards are being turned into scenes (decisions 0109 and 0124): write a scene
 
 - One concern per pull request, on a branch named `table/<milestone>-<task-id>-<short-description>` (leave out the milestone and task id when the work has none), titled `table: …` in plain English, described as Before / After / How (CLAUDE.md Rule 8).
 - A pull request that changes only Markdown skips the code checks. Every pull request gets a Claude review, and merges by itself once that review is 🟢 and the checks are green.
-- A change to the bible (`bible/`) needs Zoya's read of it in the pull request (`/zoya amend <rule>`), and then merges like any other (decision 0127).
+- A change to the bible (`bible/`) needs Zoya's read of it in the pull request (`/zoya amend <rule>`, with the diff of your change), quoted there, and then merges like any other (decision 0127).
 - A change to anything under `.claude/`, `docs/design/`, `docs/decisions/` or `docs/scope/` also waits for Stas to read it.
 
 ## Licence
