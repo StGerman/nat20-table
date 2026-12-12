@@ -87,8 +87,8 @@ fn every_recorded_event_and_message_round_trips() {
 }
 
 /// The goldens are frozen since the TS page that wrote them left (CON-56), and the app is
-/// checked against them: a change to the seat or relay wire's hash must fail here, so the PR
-/// that makes it decides what the app's oracle becomes, instead of nat20-app's next goldens pull.
+/// checked against them: `cargo run -p xtask -- gen` stamps a changed wire hash into them, and
+/// this test fails when that was not run, before nat20-app's next goldens pull would.
 #[test]
 fn the_frozen_goldens_carry_the_wires_the_contract_generates() {
     let read = |file: &str| -> Value {

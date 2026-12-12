@@ -119,7 +119,7 @@ Run `xtask gen` (and commit what changed), `check-breaking`, `tasks check` and t
 | `content/registries/` | Our registry overlay, namespace `nat20_demo::` (needs U1, in fork `master`) | Yes |
 | `prompts/` | The DM's and the players' prompts (`dm.md`, `player.md`), one Langfuse text prompt each (AGT-152) | Yes |
 | `portraits/` | The party's and the creatures' faces the seat serves (CON-26); moves to nat20-studio with CON-60 | Yes |
-| `contract/seat/goldens/` | The seat's recorded tapes and the screens, words and wire the Fine Print app is checked against (`ci/pull-goldens.sh` there); written by the TS page, gone with CON-56, so frozen until the app owns its words (N22) | **Never** |
+| `contract/seat/goldens/` | The seat's recorded tapes and the screens, words and wire the Fine Print app is checked against (`ci/pull-goldens.sh` there); written by the TS page, gone with CON-56, so frozen until the app owns its words (N22); `xtask gen` stamps a changed wire hash into them | **Never** by hand |
 | `crates/nat20-duel/tests/fixtures/` | Recorded games of the TS table the roll audit and the leak scan are tested on; frozen since CON-56 | **Never** |
 | `scenarios/`, `pregens/`, `maps/` | Our adventure content, CC-BY-4.0 | Yes |
 | `worlds/` | Shared world maps and goods for the living world (`<id>/map.json`, `goods.json`), CC-BY-4.0; a pack fills a `pack_slot` and never redraws the map | Yes |
