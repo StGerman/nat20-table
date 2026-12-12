@@ -7,7 +7,7 @@ state: open
 
 # Goal
 
-Cloud deploy: one of the four v1.0 needs in `docs/roadmap.md` "Order now" ("named a v1.0 need 2026-12-11" in its Order table). Stas, in the thread of 2026-12-11: at 18:18Z cloud deploy and several sessions in parallel were missing from every roadmap and he wants them in; at 18:38Z v1.0 depends on cloud deploy. The sessions are kept in this box as Claude's reading; whether they gate v1.0 is not decided. Nothing about its architecture, hosting or cost is decided.
+Cloud deploy: one of the four v1.0 needs in `docs/roadmap.md` "Order now" ("named a v1.0 need 2026-12-11" in its Order table). Stas, in the thread of 2026-12-11: at 18:18Z cloud deploy and several sessions in parallel were missing from every roadmap and he wants them in; at 18:38Z v1.0 depends on cloud deploy. The sessions are kept in this box as Claude's reading; whether they gate v1.0 is not decided. Architecture, hosting and sign-up are decided in the accepted scope, design and decision 0128.
 
 # Exit criterion
 
@@ -21,4 +21,4 @@ Order (design §4): CON-73 and CON-75 first (they carry the contract), then CON-
 
 # Status
 
-open, no number. Scope, design and decision 0128 merged in table #718 on Stas's `/lgtm` (2026-12-12), with his answers of 11:27Z and 17:55Z and his review comment on the table's language. Rows written the same day. The three merged records still say Proposed in their headers and the decision index; 0128 says "Accepted on merge", and the flip to Accepted waits for a small docs PR with Stas's `/lgtm`. Place in the order: `docs/roadmap.md`, "Order now".
+open, no number. Scope, design and decision 0128 merged in table #718 on Stas's `/lgtm` (2026-12-12), with his answers of 11:27Z and 17:55Z and his review comment on the table's language. Rows written the same day. Scope, design and 0128 marked Accepted in table #736. Place in the order: `docs/roadmap.md`, "Order now".

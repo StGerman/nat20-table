@@ -1,0 +1,18 @@
+---
+type: Task
+id: MON-24
+title: "The other 10 Recharge monsters, Giant Spider's web as written"
+pri: P1
+dest: Fork
+size: M
+state: todo
+area: "3. Monsters (E2, E3)"
+---
+
+Done: the 10 Recharge monsters besides ENG-62's, landed or held. The Giant Spider's web is carried as its block writes it, with its own AC and HP, never dropped, or the Giant Spider stays with the Godmother (Zoya, design §16 item 1). Each block passes B1 to B7 (design §5): only JSON, one account file `core/tests/data/monsters/<id>.test.json` per block, one test file `core/tests/srd_bestiary_<batch>.rs`, a Monsters row in `docs/PROGRESS.md` per block; every SRD entry carried or dropped by name with its box; a block that cannot be made honestly is held with a reason in a PR of its own (B7). A batch is split after its fifth Changes recommended verdict (Stas, 2026-12-12).
+
+Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
+
+## Status
+
+todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 21, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-62, ENG-58, ENG-59; ENG-53 (done); and the blocks lane is serial, so it opens after the batch before it (MON-21, then MON-22, MON-23, MON-24). Size: Yan's, from the design's list; the design gives none.
