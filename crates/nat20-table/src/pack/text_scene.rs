@@ -55,7 +55,7 @@ pub struct Header {
     /// The scene's share of the run, for the run report.
     #[serde(
         default,
-        deserialize_with = "super::adventure::whole_or_none",
+        deserialize_with = "super::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub target_minutes: Option<i64>,

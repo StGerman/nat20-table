@@ -955,7 +955,7 @@ impl TableLoop {
         };
         let text: String = events
             .iter()
-            .map(|e| crate::js::stringify(e) + "\n")
+            .map(|e| serde_json::to_string(e).unwrap_or_default() + "\n")
             .collect();
         std::fs::write(dir.join("session-log.jsonl"), text)
             .map_err(|e| format!("could not write the session log: {e}"))
