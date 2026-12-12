@@ -821,7 +821,6 @@ impl TableLoop {
         })
     }
 
-    /// Plays from `first_scene` until the adventure ends, the human quits, or the run is stopped.
     /// Whether the run got going: its first scene loaded and, on a campaign, the campaign started.
     /// A run that never did has nothing of its own to save over a saved party.
     pub fn started(&self) -> bool {
@@ -829,6 +828,7 @@ impl TableLoop {
         self.st(|st| !st.scene_times.is_empty() && (!campaign || st.first_day.is_some()))
     }
 
+    /// Plays from `first_scene` until the adventure ends, the human quits, or the run is stopped.
     pub async fn run(
         self: &Arc<Self>,
         first_scene: &str,

@@ -525,6 +525,8 @@ pub async fn play(
     });
     let report = table.run(&first, None).await;
     watcher.abort();
+    // Its copy of the table, and so the night save's hold on the party, goes before the run ends.
+    let _ = watcher.await;
     // The party is saved on every exit (API-45): the end, the time limit, a stop, a crash the
     // engine lived through. One that took the engine down leaves the saved roster as it was, and
     // so does a run that never began (its first scene or its campaign refused): the engine would
