@@ -37,6 +37,12 @@ pub fn variant_name(id: &ActionVariantId) -> String {
     title(&last.replace('_', " ")).replace(" Of ", " of ")
 }
 
+/// A spell cast as one of its variants: `Command` as `nat20_core::variant.command.flee` becomes
+/// `Command: Flee`.
+pub fn spell_variant_name(spell: &str, variant: &ActionVariantId) -> String {
+    format!("{spell}: {}", variant_name(variant))
+}
+
 /// The action's words: `nat20_core::action.melee_attack` becomes `melee attack`.
 pub fn action_words(id: &ActionId) -> String {
     let id = id.id();
@@ -243,4 +249,16 @@ pub fn core_damage_type(wire: WireDamage) -> DamageType {
     .into_iter()
     .find(|core| damage_type(core) == wire)
     .expect("every wire damage type has a core one")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_spell_cast_as_a_variant_names_the_variant() {
+        let name = |id: &str| spell_variant_name("Command", &id.parse().unwrap());
+        assert_eq!(name("nat20_core::variant.command.flee"), "Command: Flee");
+        assert_eq!(name("nat20_core::variant.command.halt"), "Command: Halt");
+    }
 }

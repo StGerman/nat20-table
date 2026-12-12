@@ -249,12 +249,17 @@ impl LogWriter<'_> {
                 if names::option_spell(&action.context).is_some_and(|s| s.concentration) {
                     self.concentration.casting.push(action.actor.id());
                 }
-                let (option_id, name) = names::option_for(
+                let (option_id, mut name) = names::option_for(
                     self.engine,
                     action.actor.id(),
                     &action.action_id,
                     &action.context,
                 );
+                // A spell cast as one of its variants names the variant ("Command: Flee"), so
+                // the Narrator can tell one word of Command from another.
+                if let (Some(_), Some(variant)) = (&action.context.spell, &action.variant) {
+                    name = names::spell_variant_name(&name, variant);
+                }
                 // An area names the creatures it catches, not where it was aimed.
                 let area = matches!(
                     systems::actions::targeting_context_data(&self.engine.world, action).kind,
