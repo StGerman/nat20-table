@@ -5,10 +5,8 @@
 
 use std::{fs, path::PathBuf};
 
-use nat20_duel::{
-    digest::{RunDigest, digest_run, pack_party},
-    game_audit::read_transcript,
-};
+use nat20_devkit::digest::{RunDigest, digest_run, pack_party};
+use nat20_duel::game_audit::read_transcript;
 
 fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")

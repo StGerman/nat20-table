@@ -1,10 +1,10 @@
 //! The game fixtures (M6 step 5, `crates/nat20-duel/tests/fixtures/`) through the transcript audit and the leak
 //! scan (step 6, TASKS.md AGT-8, AGT-15, AGT-19): what CI runs on every game fixture.
-//! `game/test/loop.test.ts` proves the files are what the game writes today (each replays byte
-//! for byte); these tests prove they pass, and that a planted problem doesn't. The Milestone 7
+//! The files are recorded games of the TS table, frozen since CON-56; these tests prove they pass,
+//! and that a planted problem doesn't. The Milestone 7
 //! fixtures play the real scenario pack, so their leak scan reads its secrets.
 
-use std::{fs, path::PathBuf, process::Command};
+use std::{fs, path::PathBuf};
 
 use nat20_duel::{
     game_audit::{TranscriptRecord, audit_game, read_session_log, read_transcript},
@@ -166,43 +166,4 @@ fn the_dms_channel_given_to_a_player_fails_the_leak_scan() {
             "no {kind}: {leaks:#?}"
         );
     }
-}
-
-#[test]
-fn the_cli_passes_a_clean_run_and_fails_a_planted_leak() {
-    let run = std::env::temp_dir().join(format!("nat20-audit-{}", std::process::id()));
-    fs::create_dir_all(&run).unwrap();
-    for file in ["transcript.jsonl", "session-log.jsonl", "inputs.jsonl"] {
-        fs::write(run.join(file), read("m5_yard", file)).unwrap();
-    }
-    let audit = || {
-        Command::new(env!("CARGO_BIN_EXE_nat20-audit"))
-            .arg("--pack")
-            .arg(pack())
-            .arg(&run)
-            .output()
-            .unwrap()
-    };
-    let clean = audit();
-    let stdout = String::from_utf8_lossy(&clean.stdout).to_string();
-    assert!(clean.status.success(), "{stdout}");
-    assert!(
-        stdout.contains("0 problems") && stdout.contains("0 leaks"),
-        "{stdout}"
-    );
-
-    let planted = r#"{"seat":"maren","text":"What happened:\nThe DM starts yard_fight."}"#;
-    fs::write(
-        run.join("inputs.jsonl"),
-        read("m5_yard", "inputs.jsonl") + planted + "\n",
-    )
-    .unwrap();
-    let leaky = audit();
-    let stdout = String::from_utf8_lossy(&leaky.stdout).to_string();
-    assert_eq!(leaky.status.code(), Some(1), "{stdout}");
-    assert!(
-        stdout.contains("leak: inputs line") && stdout.contains("yard_fight"),
-        "{stdout}"
-    );
-    fs::remove_dir_all(&run).unwrap();
 }

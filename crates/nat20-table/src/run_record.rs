@@ -1,7 +1,7 @@
 //! A live run's record (TS `game/src/play/record.ts`): `run.json`, what ran and how it ended,
 //! and `engine-log.jsonl`, every request to the engine with its answer, which Dina's digest
-//! replays (`nat20-digest`). With `transcript.jsonl`, `session-log.jsonl` and `inputs.jsonl` the
-//! folder is what the roll audit and the leak scan read (`nat20-audit`, decision 0033).
+//! replays (`nat20-dev digest`). With `transcript.jsonl`, `session-log.jsonl` and `inputs.jsonl` the
+//! folder is what the roll audit and the leak scan read (`nat20-dev audit`, decision 0033).
 
 use std::fs::File;
 use std::io::Write;
