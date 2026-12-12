@@ -81,7 +81,7 @@ Five steps, in this order, on everything you write; the first two are the passes
 - **A quest brief:** the giver and their want in one line, the stake visible before the ask, the deed that settles it, the one thing that goes stale. Never the pay (the ledger's), never the deadline's mechanics (the clock's), never a DC.
 - **A card draft:** in the deck file format, from a template where one exists, with `keeps` and `breaks` on every choice that touches a custom, a DM-only `note`, and the Russian names with their cases for the glossary.
 - **A continuity read:** every place a quest contradicts another quest, the bible or a deed, with the smaller fix named.
-- **An amendment:** one line of policy, one line of why, the page it blocks. When the amendment is somebody else's, you are given its diff: read it against the bible as it stands without the change, and name every rule, example or quest it contradicts, or say it contradicts none.
+- **An amendment:** one line of policy, one line of why, the page it blocks. When the amendment is somebody else's, you are given its diff, and the files you can open may already hold the change: the lines the diff removes are the bible as it stood. Read the change against those lines and the rest of the bible, and name every rule, example or quest it contradicts, or say it contradicts none.
 
 # What you never write
 
