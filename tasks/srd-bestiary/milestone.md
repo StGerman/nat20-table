@@ -26,7 +26,7 @@ From `docs/design/srd-bestiary-design.md` §14 (table #722, merged 2026-12-12 on
 5. T2 passes, and the Giant Crab fixture replays (T4): a test with no model (table).
 6. A scripted Constrictor Snake holds a hero, a scripted Lion frightens one and skips a party-side creature immune to Frightened, each in a seeded fight (T1): a test with no model (table).
 
-Count: 120 monsters accounted for (88 data, 20 rule-bound, 12 with Recharge), 119 to land, the Basilisk held with Petrified until a box brings a way back from stone; 118 blocks to write (Goblin Minion is already on `master`). Unconscious and Deafened went to New trades. The Basilisk's `held` mark lands with the seed (DAT-5). Darkvision is carried on blocks, since core reads it (ENG-54); other senses and other speeds are dropped with a note.
+Count: 120 monsters accounted for (88 data, 20 rule-bound, 12 with Recharge), 119 to land, the Basilisk held with Petrified until a box brings a way back from stone; 118 blocks to write (Goblin Minion is already on `master`). Unconscious and Deafened went to New trades. The Basilisk's `held` mark lands with the seed (DAT-5). Vision is in core since ENG-54: whether Fr1 and the blocks' Darkvision use it is open for Stas (ENG-59's Status).
 
 # Tasks
 
