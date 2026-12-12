@@ -375,17 +375,18 @@ fn push_if_ahead(clone: &Path) -> Result<bool, String> {
     }
 }
 
-/// The clone to upload through: `$NAT20_RUNS_CLONE`, else `~/.nat20/runs-repo`.
-/// Whether the Rust table wrote this run: its `run.json` says `"table": "rust"` under `build`. A
-/// sweep of `runs/` leaves the TS table's runs to `runs.ts upload`, which recomputes their verdict
-/// in the clone; this uploader would copy a stale one over a verdict confirmed there.
-pub fn rust_run(run: &Path) -> bool {
+/// Whether the TS table wrote this run: its `run.json` reads, and does not say `"table": "rust"`
+/// under `build`. Such a run goes up with `runs.ts upload`, which recomputes its verdict in the
+/// clone; this uploader would copy a stale one over a verdict confirmed there. A folder with no
+/// readable `run.json` is neither, and `upload` skips it.
+pub fn ts_run(run: &Path) -> bool {
     fs::read_to_string(run.join("run.json"))
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .is_some_and(|v| v["build"]["table"] == "rust")
+        .is_some_and(|v| v["build"]["table"] != "rust")
 }
 
+/// The clone to upload through: `$NAT20_RUNS_CLONE`, else `~/.nat20/runs-repo`.
 pub fn default_clone() -> Result<PathBuf, String> {
     if let Some(clone) = std::env::var(RUNS_CLONE_ENV).ok().filter(|c| !c.is_empty()) {
         return Ok(PathBuf::from(clone));
@@ -672,7 +673,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_run_the_rust_table_wrote_is_a_rust_run() {
+    fn a_run_with_a_run_json_not_from_the_rust_table_is_a_ts_run() {
         let root =
             std::env::temp_dir().join(format!("nat20-devkit-rust-run-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
@@ -685,16 +686,13 @@ mod tests {
             }
             run
         };
-        assert!(rust_run(&run(
-            "rust",
-            Some(r#"{"build":{"table":"rust"}}"#)
-        )));
-        assert!(!rust_run(&run(
+        assert!(!ts_run(&run("rust", Some(r#"{"build":{"table":"rust"}}"#))));
+        assert!(ts_run(&run(
             "ts",
             Some(r#"{"build":{"table_commit":"abc"}}"#)
         )));
-        assert!(!rust_run(&run("none", None)));
-        assert!(!rust_run(&run("broken", Some("{"))));
+        assert!(!ts_run(&run("none", None)));
+        assert!(!ts_run(&run("broken", Some("{"))));
         fs::remove_dir_all(&root).unwrap();
     }
 
