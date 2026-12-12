@@ -10,6 +10,7 @@
 The ground is the bible's Consequence 4 (`.claude/skills/zoya/references/commandments.md`): "A total party loss ends the quest, never the world: the engine writes a loss deed on the fight's lost end, and the next quest there reads it as a cause (Stas, 2026-12-06)."
 
 - The November draft of the Godmother left a loss rule out. Zoya's board of 2026-12-12 marked it against Consequence 4: the row cannot be struck without an amendment to the bible, and she proposed none (design §17.2).
+- The open task `tasks/backlog/API-67.md` (2026-12-06, todo) describes the same loss deed as a rule inside `on_end` (`when: lost`), with the Mill's `mill_lost` as first user. That is the in-list shape this record argues against two bullets down; the task now points here, and its "Done means" is rewritten when this record is accepted or dropped.
 - A fight that carries `on_end` takes no flight (API-65), so in this pack the party wins a fight or falls in it. The oak chamber has no way on but through fight 2.
 - On main `on_end` is a list of `Surrender` and `Won` rules, and a fall writes nothing. As the design reads `EndWhen` (`crates/nat20-api-contract/src/scene.rs`; design §6 rule 11), once the world holds any deed that list names, the fight writes nothing more. A loss deed put inside the list would spend the list for every later company without anyone having chosen that (the second review's finding 3).
 - The world keeps first outcomes: a pack loaded again on a world that holds its deeds rereads none of them (design §12).
@@ -63,7 +64,8 @@ Open at build. None reopens the decision; each is a rule the named PR settles.
 1. **The third company** (design §17.8 item 5; 0130, T9). A `certain` scene is `once`, so by the review's reading the second company at Wendford hears why the oak is closed and the third does not: it finds no pack and no cause. Say what a loss reader does after its first telling. I did not re-read `once` on main for this record.
 2. **Nell dead, and then the fall** (the same item). A company can kill Nell and fall in the same fight, so `killed_nell_hale` and `fell_under_the_oak` can be held together, a pair the design's §5.2 says does not meet. 0130's rule 3 orders two eligible readers; whether both are told is T9's.
 3. **A line for the closed pack** (design §17.8 item 8, §11; T5, T8). The mechanism is a refusal. If the table can only refuse a company that goes to the oak, that refusal is a player-facing line, and it goes to Vera alone before it ships.
-4. **What saves the world after the fall** (design §17.8 item 8; T2, T8). The deed closes nothing unless the world that holds it is the one the next company loads. If a fallen session's world is not saved, an older save reopens the pack. Row N8's second clause is the test.
+4. **What saves the world after the fall** (design §17.8 item 8; T2, T8). The deed closes nothing unless the world that holds it is the one the next company loads. If a fallen session's world is not saved, an older save reopens the pack. Row N8's second clause tests only the refusal on a world that already holds the deed; that the fallen session's saved world holds it is proposed row N15 (design §15). API-67 notes that today the table only ends the adventure when the party is down.
+5. **Vera** (CLAUDE.md's litmus). Not asked yet, so there is no answer to quote. "Losing progress" is on her quit list and a quest closed for good is the nearest thing this pack has to it. The Wendford scene that tells the cause and the refusal line of item 3 go to her together, alone, before T8 ships; if she stops there, that is a signal for "Revisit when".
 
 Open with Stas and Zoya, and not settled here:
 
@@ -81,5 +83,5 @@ Open with Stas and Zoya, and not settled here:
 
 - `.claude/skills/zoya/references/commandments.md`, Consequence 4.
 - `docs/design/the-godmother-system-design.md` §2, §3 questions 9 and 11, §4.2 rule 9, §5.2, §6 rule 11, §8, §9, §10, §11, §12, §14, §15 (row N8), §16 item 2, §17.1, §17.2, §17.8 items 5, 8, 9 and 10.
-- Decisions 0097, 0115, 0130; `crates/nat20-api-contract/src/scene.rs` (`EndWhen`); `tasks/cards-become-scenes/API-65.md`.
+- Decisions 0097, 0115, 0130; `crates/nat20-api-contract/src/scene.rs` (`EndWhen`); `tasks/cards-become-scenes/API-65.md`; `tasks/backlog/API-67.md`.
 - Stas's decisions of 2026-12-12, 17:53Z, in the pack's thread (table #721).

@@ -453,6 +453,8 @@ The scope's rows stand with their layers. Proposed refinements, for the scope's 
 | N11 | a pack with no `reads` loads on a map that also holds this pack: the Mill, whose `killed_gritch` has no reader, is not refused | test, no model |
 | N12 | no line of the dawn says the children's trouble is over (§5.3 layer 2) | a person: Zoya's read of the pack, Vera's read of a dawn sample |
 | N13, if §16 item 1 is accepted | on every win the children's decision is put before `end_adventure` is accepted, Nell alive or dead, and each of its deeds has a reader on the map | test, no model |
+| N14 (decision 0134) | a text scene whose header carries the surrender condition, played by a scripted Narrator that sends no `surrender`: the condition holds when its trigger does, the surrender is taken and the header's surrender deed is written; the Mill yard, with no condition in its header, plays as on main | test, no model |
+| N15 (decision 0135) | after a fight with no party participant standing, the world the table saves for that session holds the loss deed, so a later session loaded from it is refused with `pack_closed` | test, no model |
 
 ## 16. Decisions for Stas
 
@@ -670,6 +672,7 @@ Would Vera get through this alone? Yes. The two lines that failed her second rea
 8. **A closed pack needs a line.** The mechanism is a refusal (`pack_closed`), so a player who walks to the oak needs words for it, read by Vera; and something must save the world after a lost fight, or an old save reopens the pack. (T5, T8)
 9. **Two changes still owe a record** (Rule 8): the surrender condition in the scene header (a refinement of 0115) and the pack closed after a lost fight. Both are Stas's decisions of 2026-12-12 and need a Proposed record each before this PR can be green. Answered: decision 0134 (the surrender condition in a scene header) and decision 0135 (a lost fight closes the pack), both Proposed, in this PR.
 10. Smaller: C2 names Light and Thaumaturgy while core refuses an empty-payload spell today, with no PR named for adding them after the shell; `docs/roadmap.md` does not yet say The Way Back is on the Chapter 1 road or that this pack waits on the shell (Yan's page); after a loss on Bald Hill nobody is marked dead while the scope says the children are lost (§16 item 2).
+11. **From the review of the two records** (0134, 0135). Corrected in them: option C's cost in 0134 (one proof file, not the Mill), where the recommendation was made, API-67 cited. Open: main's text header has no `yielded` list, so with Nell dead another cultist's surrender would still write `nell_yielded` (0134 open item 5; T2); the closed pack has not been read by Vera (0135 open item 5; T8); rows N14 and N15 are new.
 
 ## Sources
 

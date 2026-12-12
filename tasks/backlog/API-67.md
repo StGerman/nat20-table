@@ -14,3 +14,5 @@ The bible's Consequence 4 now says a total party loss ends the quest, never the 
 ## Status
 
 Opened with the bible amendment (table PR on branch `table/zoya-bible-loss-deed`). Not started.
+
+Shape under review (2026-12-12): Proposed decision 0135 (table #721) puts the loss deed in a header key of its own, `on_loss`, beside `on_end` and not inside its list, and closes the pack in that world (`closed_by`, `pack_closed`). Do not build `when: lost` from this file before 0135 is accepted or dropped; this task's "Done means" is rewritten then.
