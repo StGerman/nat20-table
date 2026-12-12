@@ -33,7 +33,7 @@ The roadmap's row says 24 rule-bound monsters land here. That counts a monster i
 5. **The table pin** moved in its own `table:` PR (Rule 5). Scene files already name a core block by short id (`crates/nat20-api-server/src/adapter/monster.rs`), and the contract's `Condition` enum in `crates/nat20-api-contract/src/vocab.rs` lists 14 conditions, Exhaustion being a sheet level.
 6. **Cultist and Giant Wolf Spider** are among the 88. The Godmother's scope §2 item 3 also names them. This box builds them; the Godmother's pass, already listed under Waiting on Stas in the roadmap, drops them from its list.
 
-Delivery (KR B4): a content factory with auto-approval. In the fork the only design path is `.github/` (decision 0125), so stat-block and rule PRs merge on `ci-ok` and 🟢 with no `/lgtm`, unless a PR reaches its fifth 🟠 (decision 0126). The table pin PR is a code PR and merges the same way.
+Delivery (KR B4): a content factory with auto-approval. In the fork the only design path is `.github/` (decision 0125), so stat-block and rule PRs merge on `ci-ok` and 🟢 with no `/lgtm`, unless a PR reaches its fifth 🟠 (decision 0125, as amended by 0126). The table pin PR is a code PR and merges the same way.
 
 ## 3. Out
 
