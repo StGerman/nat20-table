@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-12
-- **Decided by:** Stas, thread "Evaluate a writers' repo for world content", 2026-12-12 08:08Z, four answers to the proposal's questions: "Move the writers' content together with mapgen at CON-56"; "Zoya's read plus the green review enough"; "Yes, they move with the text"; "Do not allow commercial usage! But public yes." Claude recommended the first three. The licence's name and the three points under "Open, for Stas" are Claude's proposal and not yet his word. Accepted on merge.
+- **Decided by:** Stas, thread "Evaluate a writers' repo for world content", 2026-12-12 08:08Z, four answers to the proposal's questions: "Move the writers' content together with mapgen at CON-56"; "Zoya's read plus the green review enough"; "Yes, they move with the text"; "Do not allow commercial usage! But public yes." Claude recommended the first three. Merging accepts those four answers and nothing else: the licence's name, the tools' licence and the contribution terms under "Open, for Stas" are Claude's proposals, and stay open until he answers them.
 
 ## Context
 
@@ -11,7 +11,9 @@ Stas's card of 2026-12-11 already sends `tools/mapgen/` to a new repository, nat
 Facts checked on `main` e3aa04d:
 
 - From 2026-11-12 to 2026-12-12, 48 of 341 commits touched `scenarios/`, `worlds/`, `lore/` or `pregens/`, and 37 of those 48 changed code in the same commit. The content format still moves with the code.
-- The Rust table reads content through path variables: `NAT20_REPO` (`nat20_table::pack::repo`), `NAT20_WORLDS_DIR`, `NAT20_PREGENS_DIR` and `NAT20_MAPS_DIR` (`nat20-api-server` `paths.rs`).
+- The Rust table reads content through path variables: `NAT20_REPO` (`nat20_table::pack::repo`), and in `nat20-api-server` `paths.rs` `NAT20_DATA_DIR`, `NAT20_WORLDS_DIR`, `NAT20_PREGENS_DIR` and `NAT20_MAPS_DIR`.
+- `run.json` marks a run dirty when the content checkout's commit differs from the build's (`nat20_table::run_record`).
+- No released binary loads a pack today: `release.yml` ships `nat20-api-server` and the two checks, and pack check was dropped on 2026-12-11 (F21); a pack that cannot be read is refused when it loads.
 - About 18 crate files use the real Silent Mill, Fair in Wend and Wend as test fixtures.
 - The storytelling bible is under `.claude/skills/zoya/references/`, a design path, so every change to it waits for Stas.
 - The rules a writer must follow (the word list, the form of address, naming, the thesis, the length of a beat) and the story factory's format are in no repository.
@@ -24,7 +26,7 @@ The goal it serves is BUILD, "a stranger can build it": a writer should meet a r
 
 ### A. The content moves in the CON-56 step, with the map generator
 - Pro: one move, one link pass, one new repository; the TS table is gone by then, so one table reads the content; the map generator keeps its input and output beside it.
-- Con: a format change after the move is two PRs and a pin bump; an exit run's build becomes two commits.
+- Con: a format change after the move is two PRs and a pin bump, and one that the old reader refuses needs three steps in a fixed order (see the Decision); an exit run's build becomes two commits.
 
 ### B. The content moves now
 - Pro: writers get their repository at once.
@@ -38,18 +40,21 @@ The goal it serves is BUILD, "a stranger can build it": a writer should meet a r
 
 A. At CON-56, `scenarios/`, `worlds/` (text, records and pictures together), `lore/`, the characters (`pregens/`, or `characters/` once decision 0116 is built) and the storytelling bible move to nat20-studio in the same step as `tools/mapgen/`, with their history.
 
-- **How the table reads it:** a file `content.lock` in this repository names the studio commit the table was tested with; CI and `nat20-dev` check studio out at that commit; the server reads one content root. Studio's CI loads every pack with a released `nat20`. A git submodule and a download at build time were rejected: the first fails silently when nobody updates it, the second bakes content into the build.
-- **The bible:** once outside `.claude/`, a change to it merges on Zoya's read and the 🟢 review, without Stas's label.
+- **How the table reads it:** a file `content.lock` in this repository names the studio commit the table was tested with; CI and `nat20-dev` check studio out at that commit; the server reads one content root in place of the five variables above. A git submodule and a download at build time were rejected: the first fails silently when nobody updates it, the second bakes content into the build.
+- **How studio is checked:** studio's CI loads every pack with a `nat20` built from the table commit studio names. That needs two things that do not exist yet and are part of CON-60: a command that loads a pack with no model and reports its refusals, and a released build of it.
+- **A format change the old reader refuses** lands in three steps, so neither repository is ever red: the table learns to read both forms; studio converts and the table's pin moves; the table drops the old form.
+- **The bible:** once outside `.claude/`, a change to it merges on Zoya's read and the 🟢 review, without Stas's label. Zoya still cannot change it herself: an amendment she proposes is a PR somebody else opens.
 - **Pictures** move with the text: a place record and its picture change in one PR.
-- **Licence:** studio is public and does not allow commercial use. Proposed name: CC BY-NC 4.0 for text and pictures.
-- **What stays here:** `docs/design/`, `docs/decisions/`, `docs/scope/`, `contract/`, `tasks/`, the prompts' tool parts, and the test arena `maps/flat_arena.obj`. A new quest starts as a brief in studio; a design doc is written here only for what the scene, person and place files cannot say.
+- **Licence:** studio is public and does not allow commercial use. Which licence says so is open point 1.
+- **What stays here:** `docs/design/`, `docs/decisions/`, `docs/scope/`, `contract/`, `tasks/`, `game/prompts/` whole (moving the Narrator's voice parts is a later question, not decided here), and the test arena `maps/flat_arena.obj`. A new quest starts as a brief in studio; a design doc is written here only for what the scene, person and place files cannot say.
 - **Before the move**, in this repository: a writers' page at the root and the bible's new place.
 
 ## Consequences
 
-- CON-60 carries the move; CON-56 keeps the map generator's part and points at it.
-- An exit run's build (decision 0043) is the table commit and the studio commit; `run.json` records both.
-- Rule 7, the Layout table and `NOTICE.md` change in the PR that moves the content, not before.
+- CON-60 carries the move and runs alongside CON-56, which keeps the map generator's part and does not wait for it.
+- An exit run's build (decision 0043) is the table commit and the studio commit; `run.json` records both, and a run is clean only when the studio checkout sits at the commit in `content.lock` with no changes.
+- The licence line changes wherever it is written, in the PR that moves the content and not before: here Rule 7, the Scope line and the Layout table in CLAUDE.md, `NOTICE.md` and `README.md`; in the moved folders their own `README.md` files; in nat20-app the Credits screen, `README.md` and `docs/brief.md`, by an `app:` PR.
+- The bible's new place changes `.claude/agents/zoya.md`, the zoya skill and CLAUDE.md's Dramaturg section in the PR that moves it: the path she reads, and the line that an amendment waits for the producer.
 - Copies already published under CC-BY-4.0 stay under it: the licence cannot be withdrawn, so the new terms bind only what is first published in studio.
 - The SRD 5.2.1 attribution goes with the content; CC-BY-4.0 material may be carried in a work under narrower terms as long as the credit stays.
 - Zoya's and Vera's agent files are copied to studio; Lev and Yan read studio as a second checkout; Dina's rules stay compiled into `nat20-devkit`.
@@ -63,7 +68,7 @@ A. At CON-56, `scenarios/`, `worlds/` (text, records and pictures together), `lo
 
 ## Revisit when
 
-A format change needs the two-PR dance more than five times in four weeks after the move, or the first outside writer is ready to start before CON-56 is: then the move goes first.
+The first outside writer is ready to start before CON-56 is: then the move goes first. Or, after the move, format changes need two PRs more than five times in four weeks: then option C is weighed again for the folders that keep changing.
 
 ## Sources
 
