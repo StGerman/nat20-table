@@ -1,7 +1,7 @@
 ---
 type: Milestone
 title: "Cloud deploy"
-description: "The table deployed in the cloud, a v1.0 need, with several sessions in parallel in the same box; no accepted scope yet and no number until Stas gives one"
+description: "The table on one AWS host, many tables in parallel, players signed up with Apple, every merge deployed as a new generation; a v1.0 need; no number until Stas gives one"
 state: open
 ---
 
@@ -11,12 +11,14 @@ Cloud deploy: one of the four v1.0 needs in `docs/roadmap.md` "Order now" ("name
 
 # Exit criterion
 
-Not written yet. It comes with the scope and the system design, each row naming its lowest layer (decision 0080).
+`docs/scope/cloud-deploy-scope.md` §4, rows 1 to 10, each naming its lowest layer (decision 0080); design `docs/design/cloud-deploy-design.md`; decision 0128. Rows 8 to 10 are played on one cloud build, the friend's evening last.
 
 # Tasks
 
-None yet; they come after the scope and design are accepted (regulate first).
+Scope §9's letters map to ids: CON-a CON-73, CON-b CON-74, CON-c CON-75, CON-d CON-76, CON-e CON-77, CON-i CON-78, CON-f CON-79 (nat20-app), CON-g CON-80 (nat20-app), CON-h CON-81 (the exit). Renumbered from CON-60..CON-69 in table #735 (CON-60 was the studio move's; CON-70 to CON-72 were taken on main or in table #734). Added with the rows: CON-82 (Russian back at the Rust table), which no letter named but answer 3 needs.
+
+Order (design §4): CON-73 and CON-75 first (they carry the contract), then CON-74, CON-76, CON-77 and CON-78 side by side; CON-79 after CON-75 merges (it needs `tls=1`), CON-80 after CON-73; CON-82 any time after CON-56; CON-81 last. All wait on the cutover (CON-55, CON-56); CON-81 also on the store release, CON-82 and a read of OpenAI's terms (design §2.11).
 
 # Status
 
-open, no number. Folder made 2026-12-12 on Stas's answer in the thread "Plan the road to v1.0", 08:21Z: «Ok for all recommendation», to six asks; ask 5 was who writes the cloud deploy scope and whether the folder is made now, recommendation a thread with Yan, and the folder now. The scope and the system design are Proposed in table #718, open on 2026-12-12, from that thread. Place in the order: `docs/roadmap.md`, "Order now".
+open, no number. Scope, design and decision 0128 merged in table #718 on Stas's `/lgtm` (2026-12-12), with his answers of 11:27Z and 17:55Z and his review comment on the table's language. Rows written the same day. The three merged records still say Proposed in their headers and the decision index; 0128 says "Accepted on merge", and the flip to Accepted waits for a small docs PR with Stas's `/lgtm`. Place in the order: `docs/roadmap.md`, "Order now".
