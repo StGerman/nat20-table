@@ -459,7 +459,7 @@ pub fn upload(run: &Path, repo: &str, clone: &Path) -> Result<Uploaded, String> 
     }
     let pushed = push_if_ahead(clone).map_err(|why| {
         format!(
-            "{why}; the commit is in {}, nat20-dev runs upload sends it",
+            "{why}; the commit is in {}, `cargo run --release --locked -p nat20-devkit -- runs upload` sends it",
             clone.display()
         )
     })?;
