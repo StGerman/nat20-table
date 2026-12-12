@@ -20,7 +20,7 @@ The Godmother's scope has the company decide about Nell Hale at dawn, by vote wi
 ## Options
 
 ### A. A pack scene's header carries one `decision`; it is put in any session (proposed)
-The question is open from the scene's load. The Narrator puts it when an act would settle it, and the table puts it first when the party proposes to leave the scene; `load_scene` is refused while it is open or pending. The seats vote as at any decision, the human first (0062), a tie to the human. In a site session its effects may only `remember`, `check` and `pay`. A scene with a decision has no `on_end` and no `held`.
+The question is open from the scene's load. The Narrator puts it when an act would settle it, and the table puts it first when the party proposes to leave the scene or the Narrator calls `end_adventure`; `load_scene` and `end_adventure` are refused while it is open or pending. (`end_adventure` was added on 2026-12-12, on a review finding: the dawn is the pack's last scene, no `load_scene` follows it, and the table's `end_adventure` on main checks only for a fight and for the last scene, so the decision could have been skipped. It is the table's tool and changes nothing on the wire.) The seats vote as at any decision, the human first (0062), a tie to the human. In a site session its effects may only `remember`, `check` and `pay`. A scene with a decision has no `on_end` and no `held`.
 - Pro: the decision is made where the story puts it, at dawn, by the people who fought.
 - Pro: to a seat it is the same panel and the same vote as on the road.
 - Pro: if ENG-52 holds the open question in the session and not in the campaign, it costs a few lines there.

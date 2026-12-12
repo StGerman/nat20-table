@@ -61,7 +61,7 @@ Each row names its lowest layer (decision 0080). Rows 1, 4 and 8 were restated o
 8. Each deed the pack writes has a reader (§2 item 6), and each person and place of item 9 has a registry record: test, no model, as a load refusal or a test over the pack's files (which one is Lev's, §6 question 14).
 9. Core tests in `core/tests/`, one per clause, against each SRD block: the four monsters; Recharge (dice), with the Web recharging only on its roll; the Web laying Restrained (ENG-53's condition) and the web destroyed as its block says; monster spellcasting with the Fanatic's uses per day; forced action with Command's commands; each Fanatic spell core lacks, as built or left out by §11 question 2: core test.
 10. In Stas's half, the human's character writes one deed in scenes 1 to 4 and hears it read back in scene 5 or 6 (the M13 design's §12 item 6). Lev's `trace` of that run shows where: full run, read by a person.
-11. Nell's record and the `the_fair_price` note hold none of the stems "eight", "girl", «девочк» or "a year on", case ignored, and her `look` says "young woman": test on those two entries, no model.
+11. Nell's record and the `the_fair_price` note hold none of the whole word "eight" or the stems "girl", «девочк» or "a year on", case ignored, and her `look` says "young woman": test on those two entries, no model.
 
 ## 5. Reads already made
 
@@ -179,3 +179,4 @@ Lev's redraw followed this one. Where the two differ, the design is the later wo
 - §1 says "the human's own decision about Nell" and item 7 says the seats vote: the human can be outvoted (design §16 item 8, recommended: keep the vote, reword the goal).
 - §7's totals: the design counts up to 18 PRs with both redraws in one docs PR (design §13); its list is the one to price.
 - Litmus phrase 6: the design holds Command to one human turn under four rules, and Vera read its lines without becoming a passenger (design §17.3).
+- After the design's answer pass of the same day: §2 item 6 gains two loss deeds (a lost fight writes one, bible Consequence 4) and a deed for a sleeper killed by a hand, all open for Stas in design §16; only the first core PR waits on ENG-53; the scene-reads PR is three; the Wendford readers land with the pack; the design proposes exit rows 15 to 20; exit row 11 now matches "eight" as a whole word, so "eighteen" passes.

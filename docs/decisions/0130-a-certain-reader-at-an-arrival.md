@@ -19,7 +19,7 @@ A scene that reads a deed pays the deed back only if it comes to the table. The 
 ## Options
 
 ### A. A mark on the reader: `certain` (proposed)
-A drawn scene's `draw` may carry `certain: true`. At an arrival in its zone an eligible `certain` entry loads with no roll and no pick, after the `soon` queue and before the draw. Such an entry must have `when: arrival`, a non-empty `if` and `once: true`; of two eligible at one arrival the one whose deed is older loads, and the other is first at the next arrival there.
+A drawn scene's `draw` may carry `certain: true`. At an arrival in its zone an eligible `certain` entry loads with no roll and no pick, before the `soon` queue and before the draw; a `soon` entry due at that arrival stays in its queue and is next at the following draw in its zone. (Changed on 2026-12-12 from "after the `soon` queue", on a review finding: main's draw takes an eligible `soon` entry first and returns it alone, a visit loads one scene, and a party arrives at a place once a contract, so one queued entry would have made the certain reader wait a contract. The cost moves to the `soon` entry, which can wait one arrival more; design §16 item 19.) Such an entry must have `when: arrival`, a non-empty `if` and `once: true`; of two eligible at one arrival the one whose deed is older loads, and the other is first at the next arrival there.
 - Pro: it works whoever wrote the deed: a decision, a fight's end, a death, in a campaign or a site session.
 - Pro: `once: true` and the required `if` make starvation impossible: a certain entry comes once, and only to a party that did the deed.
 - Pro: the Narrator's draw is untouched for every other entry.
