@@ -1,5 +1,5 @@
 //! `nat20-dev play <adventure>`: one live game on the Rust table, start to end, then what a run's
-//! end did in `npm run play:full`: the roll audit and leak scan, Dina's digest and the upload.
+//! end did in the TS table's `game/src/play/full.ts`: the roll audit and leak scan, Dina's digest and the upload.
 //! It runs its own table server in this process, so it needs no `nat20 serve`, and leaves any
 //! running one alone: the game writes into a folder of its own under `runs/`, moved into `runs/`
 //! once the server stops, so another table writing there is never taken for this one.
@@ -236,8 +236,11 @@ fn keep_awake() {
     }
 }
 
-/// Plays one game to its end (or Ctrl+C), then checks and uploads its run folder. A second Ctrl+C
-/// leaves at once (exit 130).
+/// How soon after the first Ctrl+C another one counts as the same key press, passed on twice.
+const ECHO: Duration = Duration::from_secs(1);
+
+/// Plays one game to its end (or Ctrl+C), then checks and uploads its run folder. A second Ctrl+C,
+/// a second or more after the first, leaves at once (exit 130).
 pub async fn play(options: PlayOptions, mut say: impl FnMut(&str)) -> Result<Played, String> {
     if options.seat == TableSeat::Ai && options.token_file.is_none() {
         return Err(
@@ -250,9 +253,16 @@ pub async fn play(options: PlayOptions, mut say: impl FnMut(&str)) -> Result<Pla
         let stop = stop.clone();
         async move {
             if tokio::signal::ctrl_c().await.is_ok() {
+                let first = Instant::now();
                 stop.notify_one();
-                if tokio::signal::ctrl_c().await.is_ok() {
-                    std::process::exit(130);
+                while tokio::signal::ctrl_c().await.is_ok() {
+                    // One key press can arrive twice when a launcher that stays alive (a shell
+                    // script, a process manager) passes its process group's signal on to us;
+                    // `cargo run` execs and sends none. So a second press within a second counts
+                    // as that echo, and a real one that fast needs one more press.
+                    if first.elapsed() >= ECHO {
+                        std::process::exit(130);
+                    }
                 }
             }
         }
@@ -391,7 +401,8 @@ async fn check(
             "The run was not uploaded: no runs repo is set (--upload StGerman/nat20-runs, or export {RUNS_REPO_ENV}=StGerman/nat20-runs)."
         )),
         UploadTo::Repo(repo) => {
-            // A failed upload never fails the run: `nat20-dev runs upload` sends it later.
+            // A failed upload never fails the run: `cargo run --release --locked -p nat20-devkit --
+            // runs upload` sends it later.
             let line = match default_clone().and_then(|clone| upload(run, repo, &clone)) {
                 Ok(Uploaded::Done {
                     changed,

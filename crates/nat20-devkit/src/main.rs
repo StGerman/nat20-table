@@ -5,8 +5,9 @@
 //! - `nat20-dev check <run> [--pack <dir>] [--batches]`: Dina's narration check. `--batches`
 //!   writes her questions (`narration-batches.md`); without it her answers (`judge-answers.json`)
 //!   are read back into `narration-check.jsonl`.
-//! - `nat20-dev play <adventure> [--seat ai|phone] [--local] [--upload <repo> | --no-upload]`: one
-//!   live game on the Rust table, then the audit, the digest and the upload of its run folder.
+//! - `nat20-dev play [<adventure>] [--seat ai|phone] [--local] [--upload <repo> | --no-upload]`: one
+//!   live game on the Rust table (The Silent Mill unless another is named), then the audit, the
+//!   digest and the upload of its run folder.
 //! - `nat20-dev seat <id> [--from <seq>]`: a seat in the terminal at a running table.
 //! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
 //!
@@ -64,7 +65,8 @@ enum Cmd {
     },
     /// Play one live game on the Rust table, then audit, digest and upload its run folder.
     Play {
-        /// The adventure, a folder of the checkout's `scenarios/` (`the_silent_mill`).
+        /// The adventure, a folder of the checkout's `scenarios/`.
+        #[arg(default_value = "the_silent_mill")]
         adventure: String,
         /// Who sits at the human's seat: `ai` (every character an AI player, the calls made with
         /// `NAT20_CHATGPT_TOKEN_FILE`) or `phone` (Fine Print; the link and QR code are printed).
@@ -101,9 +103,9 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum RunsCmd {
-    /// Upload run folders to the runs repo: the ones named, else every folder in runs/.
+    /// Upload the Rust table's run folders to the runs repo: the ones named, else those in runs/.
     Upload {
-        /// The run folders; none uploads every folder in the checkout's runs/.
+        /// The run folders; none uploads every one in the checkout's runs/.
         runs: Vec<PathBuf>,
         /// The runs repo: owner/repo, a git URL or a path; by default $NAT20_RUNS_REPO.
         #[arg(long)]
@@ -189,7 +191,8 @@ fn main() -> ExitCode {
 }
 
 /// `nat20-dev runs upload`: every run named, else every folder in `runs/`; a folder that can't go
-/// up fails the command (exit 1), one with no `run.json` is skipped.
+/// up fails the command (exit 1). One with no `run.json`, or the TS table's (`runs.ts upload` sends
+/// it), is skipped, which fails the command only when it was named.
 fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
     let Some(to) = to.or_else(|| std::env::var(RUNS_REPO_ENV).ok().filter(|r| !r.is_empty()))
     else {
@@ -205,6 +208,7 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let named = !runs.is_empty();
     let runs = if runs.is_empty() {
         let folder = repo.join("runs");
         let mut all: Vec<_> = match std::fs::read_dir(&folder) {
@@ -246,7 +250,10 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
                 let pushed = if pushed { ", pushed" } else { "" };
                 println!("{name}: {what}{pushed}. {at}");
             }
-            Ok(Uploaded::Skipped(why)) => println!("{name}: skipped: {why}"),
+            Ok(Uploaded::Skipped(why)) => {
+                println!("{name}: skipped: {why}");
+                failed += usize::from(named);
+            }
             Err(why) => {
                 failed += 1;
                 println!("{name}: {why}");

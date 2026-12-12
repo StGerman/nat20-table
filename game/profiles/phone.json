@@ -1,5 +1,5 @@
 {
-  "_comment": "Variant 4a (decision 0105; nat20-app docs/system-design.md §4.5): the iPhone at the table is the human's seat and carries every model call with its own ChatGPT sign-in; this Mac holds no token. Every agent on terra (Stas, 2026-11-28; the model mix later); --seat-lan makes the phone the relay. npm run play:phone, then open the printed link in Fine Print.",
+  "_comment": "Variant 4a (decision 0105; nat20-app docs/system-design.md §4.5): the iPhone at the table is the human's seat and carries every model call with its own ChatGPT sign-in; this Mac holds no token. Every agent on terra (Stas, 2026-11-28; the model mix later); --seat-lan makes the phone the relay. node --experimental-strip-types --no-warnings game/src/play/full.ts --profile phone, then open the printed link in Fine Print.",
   "dm-model": "gpt-6.1-terra",
   "dm-effort": "medium",
   "player-model": "gpt-6.1-terra",

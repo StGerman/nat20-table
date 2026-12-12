@@ -1,5 +1,7 @@
 # First local run on Stas's Mac
 
+History: this runbook is the TS table's, from Milestones 6 and 7. Since CON-55 play runs on the Rust table (`nat20-dev play`), whose flags differ, and the npm play and `runs:upload` commands are gone; the README says how to play. Each `npm run play:<name>` below is now `node --experimental-strip-types --no-warnings game/src/play/<file>.ts`, with `full.ts --profile <name>` for `play:cheap`, `play:demo`, `play:phone` and `play:unattended`, and `scene.ts --scenes s1_village_green,s3_mill_yard --seat web` for `play:exit`, until CON-56 removes the TS table; `npm run runs:upload` is `node --experimental-strip-types --no-warnings game/src/play/runs.ts upload` for a TS run (it recomputes the verdict, and skips a Rust run) and `cargo run --release --locked -p nat20-devkit -- runs upload` for a Rust one.
+
 How to set up a Mac for the Milestone 6 live runs and run them: the Agent SDK spike (step 1, AGT-17), the all-AI runs (steps 9 and 10) and the exit run (step 13). Live model calls run only here, on Stas's Claude subscription (decision 0036); cloud sessions and CI never call a model.
 
 Part 1 can be done today. Part 2 grows with each Milestone 6 step: a command is listed with the step that ships it, and a step's PR updates its line here.

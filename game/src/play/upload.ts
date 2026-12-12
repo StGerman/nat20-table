@@ -6,13 +6,14 @@
 //
 // It is idempotent: it copies the folder over the clone's copy (adding and replacing, never deleting),
 // recomputes the verdict there (so a `confirmations.json` a thread wrote in the repo is kept and
-// counted), commits only if a file changed, and pushes whenever the clone is ahead. So `npm run
-// runs:upload` retries a failed push, sends what `runs:finish` added after the first upload, sends
+// counted), commits only if a file changed, and pushes whenever the clone is ahead. So `runs.ts
+// upload` retries a failed push, sends what `runs:finish` added after the first upload, sends
 // older runs, and does nothing for a run already up to date. A failed upload never fails the run.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { REPO } from "../paths.ts";
 import { readRunRecord, RUN_JSON } from "./record.ts";
 import { CONFIRMATIONS_JSON, writeVerdict } from "./verdict.ts";
 
@@ -49,7 +50,7 @@ export function uploadTarget(flags: { upload?: string; "no-upload"?: boolean }, 
 }
 
 /** How to set the destination up, printed when a run has none. */
-export const UPLOAD_SETUP = `The run was not uploaded: no runs repo is set. Create the private repo StGerman/nat20-runs on GitHub, then add \`export ${RUNS_REPO_ENV}=StGerman/nat20-runs\` to ~/.zshrc (or pass --upload StGerman/nat20-runs; --no-upload skips it). Older runs go up with npm run runs:upload.`;
+export const UPLOAD_SETUP = `The run was not uploaded: no runs repo is set. Create the private repo StGerman/nat20-runs on GitHub, then add \`export ${RUNS_REPO_ENV}=StGerman/nat20-runs\` to ~/.zshrc (or pass --upload StGerman/nat20-runs; --no-upload skips it). Older runs go up with node --experimental-strip-types --no-warnings game/src/play/runs.ts upload.`;
 
 /**
  * The git URL for `repo`: `owner/repo` is a GitHub repo; a path that exists is made absolute (git
@@ -133,8 +134,20 @@ export function uploadRun(runDir: string, options: UploadOptions): UploadResult 
     // A path that isn't a folder at all is a typo, and fails as before (Copilot on table #292).
     if (!existsSync(runDir) || !statSync(runDir).isDirectory()) return { ok: false, why: `failed: ${runDir} is not a run folder` };
     if (!existsSync(path.join(runDir, RUN_JSON))) return { ok: false, skipped: true, why: `skipped: ${runId} has no ${RUN_JSON}, so the run stopped before it started; nothing is uploaded` };
+    // The Rust table's runs have no verdict to recompute, and one written here would be one they
+    // never had: `nat20-dev runs upload` sends them. A run.json cut off while written says neither.
+    let record: { build?: { table?: string } };
+    try {
+      record = JSON.parse(readFileSync(path.join(runDir, RUN_JSON), "utf8"));
+    } catch (error) {
+      return { ok: false, why: `failed: ${runId}'s ${RUN_JSON} doesn't read (${(error as Error).message}); nothing is uploaded` };
+    }
+    if (record?.build?.table === "rust") {
+      const manifest = path.join(REPO, "Cargo.toml");
+      return { ok: false, skipped: true, why: `skipped: ${runId} is the Rust table's run: cargo run --manifest-path '${manifest}' --release --locked -p nat20-devkit -- runs upload '${path.resolve(runDir)}' sends it` };
+    }
     const secret = findSecret(runDir);
-    if (secret) return { ok: false, why: `refused: ${secret.file} holds what looks like ${secret.what}; remove it and run npm run runs:upload -- ${runDir}` };
+    if (secret) return { ok: false, why: `refused: ${secret.file} holds what looks like ${secret.what}; remove it and run node --experimental-strip-types --no-warnings game/src/play/runs.ts upload ${runDir}` };
     const clone = options.clone ?? process.env[RUNS_CLONE_ENV] ?? path.join(homedir(), ".nat20", "runs-repo");
     const cloned = ensureClone(remoteUrl(options.repo), clone);
     if (cloned) return { ok: false, why: cloned };
@@ -156,7 +169,7 @@ export function uploadRun(runDir: string, options: UploadOptions): UploadResult 
       if (committed.status !== 0) return { ok: false, why: `git commit failed: ${committed.stderr.trim() || committed.stdout.trim()}` };
     }
     const push = pushIfAhead(clone);
-    if (push.why) return { ok: false, why: `${push.why}; the commit is in ${clone}, npm run runs:upload sends it` };
+    if (push.why) return { ok: false, why: `${push.why}; the commit is in ${clone}, node --experimental-strip-types --no-warnings game/src/play/runs.ts upload sends it` };
     return { ok: true, changed, pushed: push.pushed, commit: git(clone, "rev-parse", "--short", "HEAD").stdout.trim(), where: where(options.repo, runId) };
   } catch (error) {
     return { ok: false, why: error instanceof Error ? error.message : String(error) };

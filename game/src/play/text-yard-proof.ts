@@ -4,7 +4,7 @@
 // original (`scenarios/the_silent_mill/scenes/s3_mill_yard.md`); the Mill itself still plays its
 // hand-written yard. This module builds a copy of the Mill whose yard is that text, and reads a
 // run of it: who the Narrator stood before the opening, and what terms it named for the fight.
-// No model here: the runs are `npm run play:text-yard`.
+// No model here: the runs are `node --experimental-strip-types --no-warnings game/src/play/text-yard.ts`.
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { REPO } from "../paths.ts";
