@@ -50,7 +50,7 @@ nat20-world = { path = "crates/nat20-world" }
 # ENG-21), core #81's head until it merges.
 # 4dcbab9 = fork `master` after core #103 (Restrained, ENG-53), with core #97 to #102 (the
 # upstream sync and its follow-ups) below it.
-nat20_core = { git = "https://github.com/StGerman/nat20", rev = "4dcbab9adbda580e178330f2741d0748b299cb43" }
+nat20_core = { git = "https://github.com/StGerman/nat20", rev = "b8963a5c7b3b1bd3c7db416fdceae59663ba0a2e" }
 schemars = "1.2.1"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"

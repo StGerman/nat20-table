@@ -5,7 +5,7 @@ title: "Vision by the SRD as written in core: light, Obscured, Blinded, Darkvisi
 pri: P1
 dest: Fork
 size: L
-state: todo
+state: done
 ---
 
 Design `docs/design/creation-and-prologue-design.md` §5 and §7 E11. Core has no vision (§5): Darkvision is data nothing reads, there are no light levels, and Blinded has no effect. On fork `master` 8e7a26e `assets/registries/effects/conditions/` has no Blinded; `docs/PROGRESS.md` notes that Darkvision is not implemented on Dragonborn and on the Mill's monsters, "Blinded and Deafened have no condition effects yet" on Lesser Restoration, and "since vision is not implemented" on Dodge; no Torch, Lamp, Lantern or Oil item is in `assets/registries/`.
@@ -16,4 +16,4 @@ Done, as §5 words it from SRD 5.2.1 "Vision and Light" and "Blinded": light lev
 
 ## Status
 
-todo. Written 2026-12-12 on Stas's go (08:21Z, «Ok for all recommendation», ask 1: write the tasks for the hero's core half) in the thread "Plan the road to v1.0". Size: the design gives L for E11's two PRs together and no size for the core PR alone; L is kept. Priority P1: own hero and prologue is Stas's priority 1 for v1.0 (2026-12-11 18:18Z, `docs/roadmap.md` "Order now"), and the design's exit row 5 needs it. Runs in the fork in parallel with the SRD bestiary, beside the cutover (Stas, 2026-12-12 07:45Z, «Оба паралельно»). Waits on nothing named in the design; E11's contract and engine PR waits on this one.
+done 2026-12-12 (the core PR): core #108 (merged): an ambient light on the engine (Bright, Dim, Darkness; saved) raised by the light a creature carries; Unseen Attackers and Targets both ways, so two blind sides cancel; Dim Light gives Disadvantage on Perception and -5 passive; Blinded; Darkvision on species and monsters; Torch, Lamp, Hooded Lantern, Oil; the Fighter's and Barbarian's packs carry 10 Torches and 2 Oil, the Cleric's a Lamp. Gaps in core's PROGRESS.md: one light for the whole engine (no walls, no shadows), Perception judged where the creature stands. The table still never sets the ambient light: a scene's light is E11's table PR. Earlier note: todo. Written 2026-12-12 on Stas's go (08:21Z, «Ok for all recommendation», ask 1: write the tasks for the hero's core half) in the thread "Plan the road to v1.0". Size: the design gives L for E11's two PRs together and no size for the core PR alone; L is kept. Priority P1: own hero and prologue is Stas's priority 1 for v1.0 (2026-12-11 18:18Z, `docs/roadmap.md` "Order now"), and the design's exit row 5 needs it. Runs in the fork in parallel with the SRD bestiary, beside the cutover (Stas, 2026-12-12 07:45Z, «Оба паралельно»). Waits on nothing named in the design; E11's contract and engine PR waits on this one.
