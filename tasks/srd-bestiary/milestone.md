@@ -28,4 +28,4 @@ open, no number. Opened 2026-12-11 at Stas's ask («Давай каждый из
 
 2026-12-12 07:45Z, Stas in the thread "Map dependencies between milestones": Restrained is the first core PR (ENG-53), and in the fork the hero's core half and this bestiary run in parallel («Оба паралельно»), beside the Rust table's cutover.
 
-2026-12-12 08:21Z, in the same thread (renamed "Plan the road to v1.0"): Stas's go for this milestone's scope, by Yan, and its system design, by Lev (ask 2, «Ok for all recommendation»); they have no PR yet.
+2026-12-12 08:21Z, in the same thread (renamed "Plan the road to v1.0"): Stas's go for this milestone's scope, by Yan, and its system design, by Lev (ask 2, «Ok for all recommendation»); they are Proposed in table #722, open on 2026-12-12.
