@@ -13,12 +13,12 @@ An AI-run D&D 5e table (2024 rules, SRD 5.2.1): an AI DM and AI players, plus on
 
 On an Apple Silicon Mac:
 
-1. Install the Apple command-line tools (`xcode-select --install`), Rust through rustup (https://rustup.rs; the repo's `rust-toolchain.toml` picks the release) and Node 22.6 or later (`brew install node`, or the installer from nodejs.org), which runs the `npm` commands below. The agents run on your own ChatGPT sign-in: carried by the Fine Print app on your phone, or kept in the file `NAT20_CHATGPT_TOKEN_FILE` names when every character is an AI player.
+1. Install the Apple command-line tools (`xcode-select --install`) and Rust through rustup (https://rustup.rs); the repo's `rust-toolchain.toml` picks the release. The agents run on your own ChatGPT sign-in: carried by the Fine Print app on your phone, or kept in the file `NAT20_CHATGPT_TOKEN_FILE` names when every character is an AI player.
 2. Clone it:
    ```bash
    git clone https://github.com/StGerman/nat20-table && cd nat20-table
    ```
-3. Play: `npm run play:phone` is *The Silent Mill* with you at the human's seat in the Fine Print app (scan the QR code it prints); `npm run play:unattended` is the same adventure with every character an AI player. Add another adventure's folder to play it (`npm run play:phone -- fair_in_wend`). The table plays in English. The first start compiles the table, which takes several minutes. Every run writes its folder under `runs/`, then checks it: the roll audit, printed at the end, checks each roll the table spoke of against the engine's log (`cargo run --release -p nat20-devkit -- audit <run>` runs it again). With `NAT20_RUNS_REPO` set, the folder is uploaded to that repo.
+3. Play: `cargo run --release -p nat20-devkit -- play --seat phone` is *The Silent Mill* with you at the human's seat in the Fine Print app (scan the QR code it prints); `cargo run --release -p nat20-devkit -- play` is the same adventure with every character an AI player. Name another adventure's folder to play it (`cargo run --release -p nat20-devkit -- play fair_in_wend --seat phone`). The table plays in English. The first start compiles the table, which takes several minutes. Every run writes its folder under `runs/`, then checks it: the roll audit, printed at the end, checks each roll the table spoke of against the engine's log (`cargo run --release -p nat20-devkit -- audit <run>` runs it again). With `NAT20_RUNS_REPO` set, the folder is uploaded to that repo.
 
 Both are `nat20-dev play` (crate `nat20-devkit`); `cargo run --release -p nat20-devkit -- play --help` lists its flags. A run uses your ChatGPT plan's limits.
 
