@@ -31,7 +31,7 @@ A scene is one text file. Four rules, all prose:
 1. **The stake is in Read aloud.** What the party came for, or what it loses by waiting, is heard before anything else. In a fight scene, before the fight starts.
 2. **A fight scene opens Running it with two lines:** `**The fight asks:**`, one question the fight puts to the party every turn, and `**If the party falls:**`, one sentence on what a loss brings.
 3. **What the characters can notice names at least two things of the place** that a character can use: cover, height, a door, water.
-4. **Ends before middles.** Every way the scene can end is one `The scene ends when …` line in Running it, with the next scene's id, and it says what the party carries out: seen or unseen, hurt, warned, a prisoner. A loss is an end. An end that is the same whatever the player did makes their choices decoration.
+4. **Ends before middles.** Every way the scene can end is one `The scene ends when …` line in Running it, with the next scene's id, or `no next scene` where the quest ends there, and it says what the party carries out: seen or unseen, hurt, warned, a prisoner. A loss is an end. An end that is the same whatever the player did makes their choices decoration.
 
 And four things a scene never does:
 

@@ -12,7 +12,7 @@ A rule with a date is Stas's, given that day. A rule with a file or a bible sect
 
 ## Address
 
-- In Russian the table speaks to the player as «ты», everywhere. Never «вы» (2026-12-05).
+- In Russian the table speaks to the player as «ты», everywhere, never the polite «вы» (2026-12-05). «Вы» stays as the plural, for the whole party: «Ваш отряд».
 - A Russian line about what the player did never makes «ты» the subject of a past-tense verb, because the verb would need a gender. The person or the thing is the subject: «Её собака на речной дороге ела из твоих рук», «Твой отряд» (2026-12-06).
 - Rules and docs say "the human's character", never the name of the character the human happens to play. Never say what the human's character feels: that is the player's (bible, Story-space 5).
 
