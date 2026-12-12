@@ -48,7 +48,7 @@ If a run stops at the plan's usage limit, it says so and writes what it has; tha
 A game run's folder holds `transcript.jsonl` (every line each seat heard or wrote), `session-log.jsonl` (the engine's whole log as the DM sees it), `engine-log.jsonl` (every request and response), `inputs.jsonl` (everything each player agent and your seat were given) and `usage.jsonl` (tokens and latency per model call). The step 9, 10 and 13 commands check it themselves when they finish; to check a run folder by hand:
 
 ```bash
-cargo run -p nat20-duel --bin nat20-audit -- --pack <the scenario pack> runs/<time>
+cargo run --release --locked -p nat20-devkit -- audit runs/<adventure>-<time>   # --pack <dir> when run.json's pack is not on this machine
 ```
 
 It audits every roll on every channel against the log as that channel's listener saw it, and scans what each seat was given for anything its player may not know (spec §3.5, decision 0033). It exits 1 on any problem and prints each one.

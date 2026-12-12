@@ -97,7 +97,7 @@ struct Item {
     equipped: bool,
 }
 
-/// What the engine held when the Narrator said one line (`nat20_duel::digest::Digest`).
+/// What the engine held when the Narrator said one line ([`crate::digest::Digest`]).
 #[derive(Debug, Deserialize)]
 struct Line {
     line: u64,
