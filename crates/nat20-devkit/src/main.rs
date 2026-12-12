@@ -24,7 +24,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use nat20_devkit::check::{read_answers, write_batches};
 use nat20_devkit::play::{PlayOptions, STAY_OPEN, UploadTo};
-use nat20_devkit::runs::{RUNS_REPO_ENV, Uploaded, default_clone};
+use nat20_devkit::runs::{RUNS_REPO_ENV, Uploaded, default_clone, rust_run};
 use nat20_devkit::{Outcome, audit, digest, pack_of};
 use nat20_seat_contract::{PartyStart, TableParty, TableSeat};
 
@@ -114,9 +114,9 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum RunsCmd {
-    /// Upload run folders to the runs repo: the ones named, else every folder in runs/.
+    /// Upload run folders to the runs repo: the ones named, else every Rust run in runs/.
     Upload {
-        /// The run folders; none uploads every folder in the checkout's runs/.
+        /// The run folders; none uploads every Rust run in the checkout's runs/.
         runs: Vec<PathBuf>,
         /// The runs repo: owner/repo, a git URL or a path; by default $NAT20_RUNS_REPO.
         #[arg(long)]
@@ -214,8 +214,9 @@ fn main() -> ExitCode {
     }
 }
 
-/// `nat20-dev runs upload`: every run named, else every folder in `runs/`; a folder that can't go
-/// up fails the command (exit 1), one with no `run.json` is skipped.
+/// `nat20-dev runs upload`: every run named, else every Rust run in `runs/` (a TS run there goes
+/// up with `runs.ts upload`); a folder that can't go up fails the command (exit 1), one with no
+/// `run.json` is skipped.
 fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
     let Some(to) = to.or_else(|| std::env::var(RUNS_REPO_ENV).ok().filter(|r| !r.is_empty()))
     else {
@@ -244,8 +245,15 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
                 return ExitCode::from(2);
             }
         };
+        let ts = all.iter().filter(|p| !rust_run(p)).count();
+        all.retain(|p| rust_run(p));
+        if ts > 0 {
+            println!(
+                "{ts} TS run folder(s) left out: node --experimental-strip-types --no-warnings game/src/play/runs.ts upload sends them."
+            );
+        }
         if all.is_empty() {
-            println!("No run folders in {}.", folder.display());
+            println!("No Rust run folders in {}.", folder.display());
         }
         all.sort();
         all
