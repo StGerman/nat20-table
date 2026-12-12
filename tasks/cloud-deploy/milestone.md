@@ -1,13 +1,13 @@
 ---
 type: Milestone
 title: "Cloud deploy"
-description: "The table deployed in the cloud, with several sessions in parallel, a v1.0 need; no accepted scope yet and no number until Stas gives one"
+description: "The table deployed in the cloud, a v1.0 need, with several sessions in parallel in the same box; no accepted scope yet and no number until Stas gives one"
 state: open
 ---
 
 # Goal
 
-Cloud deploy, with several sessions in parallel: one of the four v1.0 needs in `docs/roadmap.md` "Order now" ("named a v1.0 need 2026-12-11" in its Order table). Stas, in the thread of 2026-12-11: at 18:18Z it was missing from every roadmap and he wants it in; at 18:38Z v1.0 depends on it. Nothing about its architecture, hosting or cost is decided.
+Cloud deploy: one of the four v1.0 needs in `docs/roadmap.md` "Order now" ("named a v1.0 need 2026-12-11" in its Order table). Stas, in the thread of 2026-12-11: at 18:18Z cloud deploy and several sessions in parallel were missing from every roadmap and he wants them in; at 18:38Z v1.0 depends on cloud deploy. The sessions are kept in this box as Claude's reading; whether they gate v1.0 is not decided. Nothing about its architecture, hosting or cost is decided.
 
 # Exit criterion
 

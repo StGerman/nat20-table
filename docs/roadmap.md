@@ -7,7 +7,7 @@ As of 2026-12-12 11:20Z, main 5cecc6a5 (table #714 merged); open PRs as they sto
 The goal is v1.0 = Friends and Family (Stas, 2026-12-11 18:38Z and 18:50Z), on three objectives: Play (a stranger can play it), Build (a stranger can build it), Scale (work does not wait on one person) (20:42Z). v1.0 needs:
 
 - the own hero and prologue;
-- cloud deploy, with several sessions in parallel;
+- cloud deploy (18:38Z). Several sessions in parallel are kept in the same box: at 18:18Z he named them, with cloud deploy, as missing from the roadmap, not as a v1.0 need (Claude's reading; listed as not decided in record 0129);
 - Chapter 1, "The Silent Mill plus glue": one playthrough from making the hero to the end of Arachas, The Godmother inside it;
 - SRD tier 1, KR B9 (20:42Z: «B9 нужен к v1.0»): monsters up to CR 4 («рейтинг опасности до 4»). Whether "whole" counts the rule-bound boxes (Wings, Summons, Water, the long tail) is open until his PR and marketing colleague's buy-in (20:47Z); until then they are not ordered before v1.0.
 
