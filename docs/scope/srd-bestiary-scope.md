@@ -6,7 +6,7 @@ Inputs: `tasks/srd-bestiary/milestone.md`; `tasks/srd-bestiary/ENG-53.md`; `docs
 
 ## Stas's answers (2026-12-12)
 
-Stas answered §9 in the thread, 11:44Z: «Что входит в коробку - Все да». So: (1) Recharge moves here; (2) Unconscious and Deafened go to New trades; (3) Petrified and the Basilisk are held until a box brings a way back from stone (design §15 question 5); (4) the box is stock. The box therefore carries Grappled with its escape, Frightened, Charmed, swarms, condition immunity and Recharge, and accounts for 120 monsters: 119 to land and the Basilisk held. Where the sections below still say 108 or list Unconscious, Petrified or Deafened, this section wins; the counts are redone when the rows are filed.
+Stas answered §9 in the thread, 11:44Z: «Что входит в коробку - Все да». So: (1) Recharge moves here; (2) Unconscious and Deafened go to New trades; (3) Petrified and the Basilisk are held until a box brings a way back from stone: his yes went to the thread's question 3, which recommended the design's §15 question 5 (hold) over this page's §9 question 2 (keep); (4) the box is stock. The box therefore carries Grappled with its escape, Frightened, Charmed, swarms, condition immunity and Recharge, and accounts for 120 monsters: 119 to land and the Basilisk held. Where the sections below still say 108 or list Unconscious, Petrified or Deafened, this section wins; the counts are redone when the rows are filed.
 
 ## 1. Goal
 
@@ -33,7 +33,7 @@ The roadmap's row says 24 rule-bound monsters land here. That counts a monster i
 5. **The table pin** moved in its own `table:` PR (Rule 5). Scene files already name a core block by short id (`crates/nat20-api-server/src/adapter/monster.rs`), and the contract's `Condition` enum in `crates/nat20-api-contract/src/vocab.rs` lists 14 conditions, Exhaustion being a sheet level.
 6. **Cultist and Giant Wolf Spider** are among the 88. The Godmother's scope §2 item 3 also names them. This box builds them; the Godmother's pass, already listed under Waiting on Stas in the roadmap, drops them from its list.
 
-Delivery (KR B4): a content factory with auto-approval. In the fork the only design path is `.github/` (decision 0125), so stat-block and rule PRs merge on `ci-ok` and 🟢 with no `/lgtm`. The table pin PR is a code PR and merges the same way.
+Delivery (KR B4): a content factory with auto-approval. In the fork the only design path is `.github/` (decision 0125), so stat-block and rule PRs merge on `ci-ok` and 🟢 with no `/lgtm`, unless a PR reaches its fifth 🟠 (decision 0126). The table pin PR is a code PR and merges the same way.
 
 ## 3. Out
 
@@ -88,7 +88,7 @@ After this spec and the design merge; ids from `npm run tasks -- next` on 2026-1
 
 ## 8. Cost
 
-- Stas: 2 reads with `/lgtm` (this page, Lev's design), answers to the questions below, 0 table hours, 0 code reviews (decision 0125).
+- Stas: 2 reads with `/lgtm` (this page, Lev's design), answers to the questions below, 0 table hours, 0 code reviews (decision 0125), plus a `/lgtm` for any PR that reaches its fifth 🟠.
 - Subscription: one thread per PR with `/code-review high`; about 17 to 26 PRs (8 or 9 rules, about 8 block batches, 1 to 8 pin moves, the list). No live runs.
 - Calendar: not priced; the roadmap holds no baseline for fork PR throughput.
 

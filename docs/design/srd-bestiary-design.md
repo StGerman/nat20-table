@@ -1,6 +1,6 @@
 # SRD bestiary («Бестиарий SRD»): system design
 
-Status: Proposed. Lev Neiman, 2026-12-12, branch `table/srd-bestiary-scope-and-design` at main 5cecc6a; fork `StGerman/nat20` `master` at 8e7a26e, `upstream` fetched the same day; table pin 6590f11; contract 1.0.0-dev.82. Scope: `docs/scope/srd-bestiary-scope.md` (Yan, Proposed, same branch, not yet accepted). Its §9 questions are Stas's and are not answered yet: this page is written for Yan's recommended answers (Recharge moves in; Petrified stays; Unconscious and Deafened go to New trades; the box is stock) and §15 says in one line each what changes the other way. It answers the six questions of the scope's §6 by number (§4). The choices with real alternatives are in decision 0132 (Proposed); §15 lists them as questions. Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §10 were made on 2026-12-12; §16 says what they changed.
+Status: Proposed. Lev Neiman, 2026-12-12, branch `table/srd-bestiary-scope-and-design` at main 5cecc6a; fork `StGerman/nat20` `master` at 8e7a26e, `upstream` fetched the same day; table pin 6590f11; contract 1.0.0-dev.82. Scope: `docs/scope/srd-bestiary-scope.md` (Yan, Proposed, same branch, not yet accepted). Stas answered the scope's §9 and this page's §15 on 2026-12-12 (next section); the page is written for those answers, and §15 still says in one line each what the other answers would have changed. It answers the six questions of the scope's §6 by number (§4). The choices with real alternatives are in decision 0132 (Proposed); §15 lists them as questions. Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §10 were made on 2026-12-12; §16 says what they changed.
 
 
 ## Stas's answers (2026-12-12)
@@ -46,7 +46,7 @@ Cut: a list file of its own (the block and PROGRESS.md already hold it); a recor
 
 ## 4. The scope's questions, by number
 
-1. **PR split and the pin.** Three lanes, each serial inside, parallel to each other and to the hero's core half (§12). Rules and kit PRs are the only ones that touch `core/src/`, `.lua` or `assets/registries/.schemas/`; a block PR is JSON plus one test file (rule B1), so 11 of the 21 core PRs share no file with the hero's half. `.schemas` is never merged by hand: rebase, regenerate, and `checked_in_schemas_are_up_to_date` is the guard. `docs/PROGRESS.md`: block rows go to Monsters, where only this box writes and its batches are serial; rule rows go to General, where the hero's half writes too, and the second to merge rebases and re-pads. The table pin moves twice for this box, after the rules and at the close, besides ENG-53's own; a pin PR pins `master`'s head and lists every core PR between the two revs, whichever lane asked for it, so a pin for the hero carries the bestiary's blocks for free.
+1. **PR split and the pin.** Three lanes, each serial inside, parallel to each other and to the hero's core half (§12). Rules and kit PRs are the only ones that touch `core/src/`, `.lua` or `assets/registries/.schemas/`; a block PR is JSON plus its account files and one test file (rule B1), so 11 of the 20 core PRs share no file with the hero's half. `.schemas` is never merged by hand: rebase, regenerate, and `checked_in_schemas_are_up_to_date` is the guard. `docs/PROGRESS.md`: block rows go to Monsters, where only this box writes and its batches are serial; rule rows go to General, where the hero's half writes too, and the second to merge rebases and re-pads. The table pin moves twice for this box, after the rules and at the close, besides ENG-53's own; a pin PR pins `master`'s head and lists every core PR between the two revs, whichever lane asked for it, so a pin for the hero carries the bestiary's blocks for free.
 2. **The factory.** §6. An agent is given the block's seed row, its SRD page, and the brief with one worked block per part. Two tests catch a wrong number before a green verdict: the seed checks itself (a garbled row fails its own arithmetic), and each block is compared with its seed row, which its author cannot edit. A source enters in one place, the seed PR, with its attribution file; a block without a seed row fails (rule B2), so no block PR can bring a source and none needs a licence check.
 3. **Grapple escape and swarms: no new command or event.** Escape is a core action with two variants, so it arrives in `legal_actions` and `submit` like any option with variants (`OptionVariant`, `needs_variant`); its roll is logged like any roll. A swarm is one creature with one handle. The contract changes for a different reason: who laid a condition (§7).
 4. **Views.** Condition immunity: no view. It is stat-block data (Rule 3), read only by the engine and, server-side through the adapter, by the monster policy (T1). Swarms: no new view; the DM already has the block id (`creature_placed`), players see a creature with a health band.
@@ -79,14 +79,15 @@ Each is a statement a test with no model can check. SRD 5.2.1 wording is in the 
 | S3 | A swarm regains no Hit Points and gains no Temporary Hit Points. |
 | S4 | A swarm's attack deals its lower dice while the swarm is Bloodied. |
 | R1 | Recharge X–Y: after use the action is not offered; at the start of each of the monster's turns the engine rolls 1d6, a roll with an id (Rule 4), and offers it again on X or more. |
-| P1 | Held with the Basilisk until a box brings a way back from stone (Stas, 2026-12-12). Petrified: Incapacitated, Speed 0, Advantage on attack rolls against it, automatic failure of Strength and Dexterity saves, Resistance to all damage, immunity to Poisoned. The tenfold weight and the end of ageing are a note. |
+
+Held: Petrified (SRD 5.2.1's Incapacitated, Speed 0, Advantage against it, failed Strength and Dexterity saves, Resistance to all damage, immunity to Poisoned) waits with the Basilisk for a box that brings a way back from stone (Stas, 2026-12-12); no exit row checks it.
 
 Left out on purpose, each with a PROGRESS.md note and its taker: G3 Movable, the holder dragging the held (no policy drags; the Bugbears' Abduct is dropped with it); G9 release at will; C2 Social Advantage (no monster rolls a social check against a hero; it goes to the box that lands Charm Person); S2 a swarm through a Tiny opening (Walls and cover); immunity to Exhaustion is accepted as a word and not enforced (no monster eats). §15 question 3.
 
 **Blocks (core tests and the review).**
 
-- B1. A block PR's diff holds only JSON under `assets/registries/monsters/`, `items/`, `actions/monster/` and `effects/monster/`, one new test file `core/tests/srd_bestiary_<batch>.rs`, and rows in the Monsters table of `docs/PROGRESS.md`. No `.lua`, nothing under `core/src/` or `.schemas/`, never the seed. A block that needs more is not a block PR: its part goes to the kit (PR 4) first, or the block is held.
-- B2. Every block under `monsters/` has an account file whose `source` names a seed row, or an entry in the test's fork-side map for upstream's blocks, or is on the test's short list of blocks that are not the SRD's (`goblin_tank` and `training_dummy` today). Upstream's own block files (`goblin_boss`, `goblin_minion`, `goblin_warrior` today) get no `_srd`: their account lives in a fork-side map in the test file, so this box adds no new difference from upstream to them.
+- B1. A block PR's diff holds only JSON under `assets/registries/monsters/`, `items/`, `actions/monster/` and `effects/monster/`, one account file per block, `core/tests/data/monsters/<id>.test.json`, one new test file `core/tests/srd_bestiary_<batch>.rs`, and rows in the Monsters table of `docs/PROGRESS.md`. No `.lua`, nothing under `core/src/` or `.schemas/`, never the seed. A block that needs more is not a block PR: its part goes to the kit (PR 4) first, or the block is held.
+- B2. Every block under `monsters/` has an account file whose `source` names a seed row, or an entry in the test's fork-side map for upstream's blocks, or is on the test's short list of blocks that are not the SRD's (`goblin_tank` and `training_dummy` today). Upstream's own block files (`goblin_boss`, `goblin_minion`, `goblin_warrior` today) get no account file: their account lives in a fork-side map in the test file, so this box adds no new difference from upstream to them.
 - B3. Every entry name in a block's seed row (each trait, action, bonus action and reaction) is in the account file's `entries`, with the id of the item, effect or action that carries it, or in its `dropped`, with the box that will bring it or `none`. Each carrier id exists and is reachable from the block.
 - B4. Every other speed, sense, damage resistance, immunity or vulnerability and condition immunity in the seed row is carried by the block or named in the account file's `dropped`. Today other speeds and senses are always dropped; condition immunities and damage modifiers are always carried.
 - B5. `stat_blocks_match_the_srd` compares each landed block, as the engine spawns it, with its seed row: AC, Hit Points and hit dice, walking Speed, CR, XP, PB, the six scores, each skill and save bonus, each attack's bonus, damage dice and type, each save's ability and DC, each escape DC.
@@ -153,7 +154,7 @@ No board was given and the box places nothing in a pack or scene, so no `owed` r
 | The Escape check | The action is spent, the hero is still held and may try again next turn. The stake is visible before choosing: this turn's attack |
 | A save against Roar, Dreadful Glare or Scare | Frightened until the stated boundary: the hero cannot step closer and still can throw, shoot, help or hold |
 | A save against Enthralling Panache | Until the pirate's next turn the hero cannot strike the pirate and can strike anyone else |
-| Petrifying Gaze, failed twice | Petrified, with nothing in tier 1 that ends it (§15 question 5) |
+| Petrifying Gaze, failed twice | Petrified, with nothing in tier 1 that ends it: why the Basilisk is held (§15 question 5) |
 
 No model is in any of these loops: the engine rolls, the policy is scripted. If the Narrator does not answer, the seat's own line from the event still says who is held. An AI player that does not answer falls back as it does today.
 
@@ -208,7 +209,7 @@ You choose to strike the pirate. The table answers:
 
 ## 12. PRs
 
-`<id>` is the row id Yan files. Core PRs branch off `master` and merge with a merge commit; none waits for Stas (decision 0125). ENG-53 and its pin are their own row and not counted here.
+`<id>` is the row id Yan files. Core PRs branch off `master` and merge with a merge commit; none waits for Stas (decision 0125), except a batch that reaches its fifth 🟠, which waits for his `/lgtm` (decision 0126). ENG-53 and its pin are their own row and not counted here.
 
 **Rules and kit (core, serial).**
 
@@ -268,8 +269,8 @@ The scope's five, refined, and one more. Each names its lowest layer (decision 0
 
 The scope's three, if answered the other way:
 
-- Recharge stays with the Godmother: PRs 9, 10 and 21 and the `RollKind` change go; 23 PRs, 108 accounted for.
-- Unconscious and Deafened stay here: two more rule PRs with no block and no reader in this box; 28 PRs.
+- Recharge stays with the Godmother: PRs 9 and 21 and the `RollKind` change go; 23 PRs, 108 accounted for.
+- Unconscious and Deafened stay here: two more rule PRs with no block and no reader in this box; 27 PRs.
 - The box must show a monster to a player at its exit: one text scene with a grappler (story work, Zoya and Stas), PR 26 moves before the exit, and the exit gains a live run. Not designed here.
 
 Mine:
