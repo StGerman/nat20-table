@@ -22,7 +22,7 @@ CON-19, AGT-135, AGT-136. Rows 4 to 6 are Stas's at his Mac and have no task fil
 
 # Closed
 
-closed 2026-12-12, not held. Stas, in the thread "Plan the road to v1.0", 08:21Z: «Ok for all recommendation», to six asks; ask 6 was whether to close the tech talk as not held or give it a date (its launch command is broken by the cutover), recommendation close. Rows 4 to 6 were never played. CON-19, AGT-135 and AGT-136 are done and stay done. The Status section below is the record as it stood while the milestone was open; it is left untouched because open table #713 edits it.
+closed 2026-12-12, not held. Stas, in the thread "Plan the road to v1.0", 08:21Z: «Ok for all recommendation», to six asks; ask 6 was whether to close the tech talk as not held or give it a date (its launch command is broken by the cutover), recommendation close. Rows 4 to 6 were never played. CON-19, AGT-135 and AGT-136 are done and stay done. The core pin freeze in the Status below ended when the pin moved (table #706). The Status section below is the record as it stood while the milestone was open; it is left untouched because open table #713 edits it.
 
 # Status
 
