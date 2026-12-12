@@ -7,7 +7,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use nat20_api_contract::{
-    ActionOption, CreatureObserved, Handle, HealthBand, Side, State, WorldPlayer, WorldPosition,
+    ActionOption, CreatureObserved, Handle, HealthBand, Mode, Side, State, WorldPlayer,
+    WorldPosition,
 };
 use nat20_seat_contract::{
     Language, Person, PersonState, Situation, SituationCreature, SituationMe, SituationMode,
@@ -86,7 +87,7 @@ pub fn situation_of(
         .filter(|c| fallen(c))
         .map(|c| c.handle.clone())
         .collect();
-    let combat = crate::view::wire(mode) == "combat";
+    let combat = *mode == Mode::Combat;
     let out: HashSet<&Handle> = down.iter().collect();
     let order: Vec<&Handle> = initiative.iter().filter(|h| !out.contains(h)).collect();
     let at = turn.and_then(|t| order.iter().position(|h| *h == t));
@@ -215,9 +216,10 @@ fn road_of(world: &WorldPlayer, me: &Handle, creatures: &[SituationCreature]) ->
         Some("you") => " · you walk ahead".into(),
         Some(name) => format!(" · {name} walks ahead"),
     };
+    let day = day_line(world);
     SituationRoad {
-        at: format!("{} · {}{ahead}", day_line(world), caravan_at(world)),
-        day: day_line(world),
+        at: format!("{day} · {}{ahead}", caravan_at(world)),
+        day,
         map: map_lines(world, MapForm::Pane),
         scout,
     }
@@ -245,6 +247,17 @@ pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Per
             en.to_owned()
         }
     };
+    // The seat's name for a person: its first form in English, else `known`, else the seat's.
+    let name = |id: &str, forms: &[String], known: Option<&str>| {
+        if ru {
+            names.who(id)
+        } else {
+            forms
+                .first()
+                .cloned()
+                .unwrap_or_else(|| known.map_or_else(|| names.person(id), str::to_owned))
+        }
+    };
     let in_scene: HashMap<&str, HealthBand> = others
         .iter()
         .map(|c| (c.handle.0.as_str(), c.health))
@@ -262,14 +275,7 @@ pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Per
         let health = in_scene.get(p.handle.as_str()).copied();
         out.push(Person {
             id: p.handle.clone(),
-            name: if ru {
-                names.who(&p.handle)
-            } else {
-                p.names
-                    .first()
-                    .cloned()
-                    .unwrap_or_else(|| names.person(&p.handle))
-            },
+            name: name(&p.handle, &p.names, None),
             forms: p.names.clone(),
             state: PersonState::Companion,
             look: look.filter(|l| !l.is_empty()),
@@ -322,11 +328,7 @@ pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Per
             });
         out.push(Person {
             id: n.id.clone(),
-            name: if ru {
-                names.who(&n.id)
-            } else {
-                n.names.first().cloned().unwrap_or_else(|| n.name.clone())
-            },
+            name: name(&n.id, &n.names, Some(&n.name)),
             forms,
             state,
             look: n
@@ -358,14 +360,7 @@ pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Per
         }
         out.push(Person {
             id: n.id.clone(),
-            name: if ru {
-                names.who(&n.id)
-            } else {
-                n.names
-                    .first()
-                    .cloned()
-                    .unwrap_or_else(|| names.person(&n.id))
-            },
+            name: name(&n.id, &n.names, None),
             forms: n.names.clone(),
             state: if health == HealthBand::Down {
                 PersonState::Unconscious
@@ -384,11 +379,7 @@ pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Per
     for n in heard {
         out.push(Person {
             id: n.id.clone(),
-            name: if ru {
-                names.who(&n.id)
-            } else {
-                n.names.first().cloned().unwrap_or_else(|| n.name.clone())
-            },
+            name: name(&n.id, &n.names, Some(&n.name)),
             forms: n.names.clone(),
             state: PersonState::Heard,
             look: None,

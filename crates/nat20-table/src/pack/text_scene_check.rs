@@ -44,6 +44,11 @@ fn walk(value: &Value, visit: &mut dyn FnMut(&serde_json::Map<String, Value>)) {
     }
 }
 
+/// A text scene header's checks, as one JSON list.
+fn checks_value(checks: &[IndexMap<String, Json>]) -> Value {
+    serde_json::to_value(checks).unwrap_or_default()
+}
+
 /// A string, or the strings of a list.
 fn strings(value: Option<&Value>) -> Vec<String> {
     match value {
@@ -118,15 +123,7 @@ fn flags_and_checks(
         }
     }
     for scene in text_scenes.values() {
-        let checks = Json::Array(
-            scene
-                .header
-                .checks
-                .iter()
-                .map(|c| Json::Object(c.clone()))
-                .collect(),
-        );
-        from(&checks.to_value(), &mut ids);
+        from(&checks_value(&scene.header.checks), &mut ids);
     }
     Ok(ids)
 }
@@ -194,15 +191,13 @@ pub fn text_scene_problems(
             .iter()
             .map(|r| r.remember.clone())
             .collect();
-        for check in &scene.header.checks {
-            walk(&Json::Object(check.clone()).to_value(), &mut |o| {
-                if o.get("kind").and_then(Value::as_str) == Some("remember")
-                    && let Some(deed) = o.get("deed").and_then(Value::as_str)
-                {
-                    deeds.push(deed.to_string());
-                }
-            });
-        }
+        walk(&checks_value(&scene.header.checks), &mut |o| {
+            if o.get("kind").and_then(Value::as_str) == Some("remember")
+                && let Some(deed) = o.get("deed").and_then(Value::as_str)
+            {
+                deeds.push(deed.to_string());
+            }
+        });
         let mut seen = BTreeSet::new();
         for deed in deeds {
             if seen.insert(deed.clone()) && !read.contains(&deed) {

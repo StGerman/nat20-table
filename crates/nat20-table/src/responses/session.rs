@@ -7,7 +7,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -18,6 +18,7 @@ use super::body::{
     FunctionTool, RETRY_DELAYS_MS, TurnError, error_of, for_history, is_function_call,
     request_body, retryable, text_of,
 };
+use super::direct::now_ms;
 use super::stream::{ReadResponse, read_response};
 use super::transport::SharedTransport;
 use crate::pack::json::Json;
@@ -266,7 +267,7 @@ impl SessionHandle {
                         answer,
                         clock,
                         sent_at: Instant::now(),
-                        sent_epoch: epoch_now(),
+                        sent_epoch: now_ms(),
                     })
                     .is_ok()
             }
@@ -361,19 +362,6 @@ async fn turn_clock(
             }
         }
     }
-}
-
-fn epoch_now() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
-}
-
-/// `new Date().toISOString()`.
-fn iso_now() -> String {
-    crate::tracing::iso(epoch_now().trunc() as i64)
-        .trim_matches('"')
-        .to_string()
 }
 
 struct Worker {
@@ -670,7 +658,7 @@ impl Worker {
             }
         }
         if let Some((tracer, link)) = &self.config.tracer {
-            tracer.turn(run.trace(&self.config, &result.usage), link.clone());
+            tracer.turn(run.trace(&self.config, &result), link.clone());
         }
         result
     }
@@ -828,11 +816,12 @@ impl TurnRun {
             tool_ms: Some(crate::js::round(tool_ms) as u64),
             settled_early: self.settled_at.map(|_| true),
             waited_ms: self.settled_at.map(|t| self.at(t)),
-            at: iso_now(),
+            at: crate::transcript::now_iso(),
         }
     }
 
-    fn trace(&self, config: &SessionConfig, usage: &UsageRecord) -> TracedTurn {
+    fn trace(&self, config: &SessionConfig, result: &TurnResult) -> TracedTurn {
+        let usage = &result.usage;
         let started = self.sent_epoch.trunc() as i64;
         TracedTurn {
             role: config.role.clone(),
@@ -840,11 +829,7 @@ impl TurnRun {
             purpose: self.purpose.clone(),
             system_prompt: (self.number == 1).then(|| config.system_prompt.clone()),
             message: self.message.clone(),
-            final_text: self
-                .texts
-                .last()
-                .map(|t| crate::js::trim(t).to_string())
-                .unwrap_or_default(),
+            final_text: result.final_text.clone(),
             started,
             ended: (self.sent_epoch + usage.wall_ms as f64).trunc() as i64,
             usage: usage.clone(),

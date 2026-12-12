@@ -158,26 +158,10 @@ fn quoted(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_default()
 }
 
-/// `JSON.stringify(new Date(ms))`: ISO 8601 in UTC with milliseconds, quoted.
+/// `JSON.stringify(new Date(ms))`: ISO 8601 in UTC with milliseconds, quoted; `null` outside the
+/// years -9999 to 9999 that `jiff` holds.
 pub(crate) fn iso(ms: i64) -> String {
-    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
-    // Howard Hinnant's days-to-civil.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    let (h, m, s, milli) = (
-        rest / 3_600_000,
-        rest / 60_000 % 60,
-        rest / 1_000 % 60,
-        rest % 1_000,
-    );
-    format!("\"{year:04}-{month:02}-{day:02}T{h:02}:{m:02}:{s:02}.{milli:03}Z\"")
+    jiff::Timestamp::from_millisecond(ms).map_or_else(|_| "null".into(), |t| format!("\"{t:.3}\""))
 }
 
 /// Hex of `n` random bytes: a trace id (16) or a span id (8). Should the system's randomness

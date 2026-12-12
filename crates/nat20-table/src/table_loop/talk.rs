@@ -52,8 +52,14 @@ impl TableLoop {
     /// A round out of combat at a table with no human (AGT-40).
     async fn ai_round(self: &Arc<Self>) -> Result<(), WakeError> {
         self.game.flush().await?;
-        self.talk_round("").await?;
-        let mut lines = vec![AI_TABLE_TURN.to_string()];
+        self.table_turn("", AI_TABLE_TURN).await
+    }
+
+    /// The rest of a round out of combat after `line`: the talk round, the DM's `ask` and the
+    /// actions it granted.
+    async fn table_turn(self: &Arc<Self>, line: &str, ask: &str) -> Result<(), WakeError> {
+        self.talk_round(line).await?;
+        let mut lines = vec![ask.to_string()];
         lines.extend(self.st(|st| waiting_line(&st.carried)));
         self.wake_dm(DmWake::TableTurn, None, &lines).await?;
         self.granted_actions().await?;
@@ -87,12 +93,7 @@ impl TableLoop {
 
     async fn explore_round_body(self: &Arc<Self>, human: &Handle) -> Result<(), WakeError> {
         self.game.flush().await?;
-        self.st(|st| {
-            st.top.clear();
-            st.shown.clear();
-            st.on_top = true;
-            st.list_data = super::ListData::default();
-        });
+        self.st(super::LoopState::clear_lists);
         let line;
         loop {
             let prompt = if self.table(|s| s.question.is_some()) {
@@ -155,12 +156,7 @@ impl TableLoop {
                 }
             }
         }
-        self.talk_round(&line).await?;
-        let mut lines = vec![TABLE_TURN.to_string()];
-        lines.extend(self.st(|st| waiting_line(&st.carried)));
-        self.wake_dm(DmWake::TableTurn, None, &lines).await?;
-        self.granted_actions().await?;
-        self.settle().await
+        self.table_turn(&line, TABLE_TURN).await
     }
 
     /// The AI players' part of a round out of combat (step 3; party talk §4.2, §4.3, decisions
@@ -388,16 +384,8 @@ impl TableLoop {
                 return Ok(());
             }
             if outcome.retryable != Some(true) {
-                let cause = self.cause_of(&handle.0);
-                self.table(|s| {
-                    s.fallbacks += 1;
-                    let about = About {
-                        cause: Some(cause),
-                        ..About::default()
-                    };
-                    let line = format!("{}'s declaration is dropped: {}", handle.0, outcome.text);
-                    s.log(RecordKind::Fallback, &line, &handle.0, about);
-                });
+                let line = format!("{}'s declaration is dropped: {}", handle.0, outcome.text);
+                self.fell_back(self.cause_of(&handle.0), &line, &handle.0);
                 return Ok(());
             }
             let briefing = self
@@ -416,15 +404,8 @@ impl TableLoop {
         }
         // A wake that spent its retries on refusals and then passed still fell back.
         if !self.ended() && self.table(|s| s.exhausted(&handle.0)) {
-            self.table(|s| {
-                s.fallbacks += 1;
-                let about = About {
-                    cause: Some(FallbackCause::Retries),
-                    ..About::default()
-                };
-                let line = format!("{}'s declaration is dropped", handle.0);
-                s.log(RecordKind::Fallback, &line, &handle.0, about);
-            });
+            let line = format!("{}'s declaration is dropped", handle.0);
+            self.fell_back(FallbackCause::Retries, &line, &handle.0);
         }
         Ok(())
     }
@@ -456,16 +437,8 @@ impl TableLoop {
             self.wake_player(agent.clone(), PlayerWake::Granted, &briefing, None)
                 .await?;
             if self.table(|s| s.grants.remove(&handle)) {
-                let cause = self.cause_of(&handle.0);
-                self.table(|s| {
-                    s.fallbacks += 1;
-                    let about = About {
-                        cause: Some(cause),
-                        ..About::default()
-                    };
-                    let line = format!("{} passes on the action it was granted", handle.0);
-                    s.log(RecordKind::Fallback, &line, &handle.0, about);
-                });
+                let line = format!("{} passes on the action it was granted", handle.0);
+                self.fell_back(self.cause_of(&handle.0), &line, &handle.0);
             }
             acted |= self.table(|s| s.acted) > before;
         }
