@@ -87,9 +87,7 @@ pub struct UsageRecord {
     pub wall_ms: u64,
     /// Time to the first token of the first API call, when known.
     pub ttft_ms: Option<u64>,
-    /// API list price of the tokens, in US dollars (reference only, decision 0036); written as
-    /// JS writes it (`0`, not `0.0`; `0.000001`, not `1e-6`).
-    #[serde(serialize_with = "js_number")]
+    /// API list price of the tokens, in US dollars (reference only, decision 0036).
     pub api_equivalent_usd: f64,
     /// The tools the agent called during the turn, in order.
     pub tools: Vec<String>,
@@ -107,18 +105,6 @@ pub struct UsageRecord {
     pub waited_ms: Option<u64>,
     /// When it was written.
     pub at: String,
-}
-
-// DEPRECATED(CON-56): drop: JavaScript number output (N02 dropped by Stas, 2026-12-11).
-fn js_number<S: serde::Serializer>(value: &f64, s: S) -> Result<S::Ok, S::Error> {
-    if !value.is_finite() {
-        // `JSON.stringify(NaN)`.
-        return s.serialize_unit();
-    }
-    let text = crate::pack::places::js_float(*value);
-    serde_json::value::RawValue::from_string(text)
-        .map_err(serde::ser::Error::custom)?
-        .serialize(s)
 }
 
 /// API list prices per million tokens (M6 spec §7): input, output, cache read. Cache writes cost
@@ -221,15 +207,15 @@ mod tests {
     }
 
     #[test]
-    fn a_price_and_a_settled_turn_are_written_as_ts_writes_them() {
-        let line = r#"{"agent":"dm","model":"m","effort":"low","purpose":"turn","session_turn":2,"outcome":"ok","input_tokens":1,"cache_read_tokens":0,"cache_write_tokens":0,"output_tokens":2,"api_calls":1,"wall_ms":5,"ttft_ms":3,"api_equivalent_usd":0.000001,"tools":["narrate"],"tool_ms":1,"settled_early":true,"waited_ms":4,"at":""}"#;
+    fn a_price_and_a_settled_turn_read_back_as_written() {
+        let line = r#"{"agent":"dm","model":"m","effort":"low","purpose":"turn","session_turn":2,"outcome":"ok","input_tokens":1,"cache_read_tokens":0,"cache_write_tokens":0,"output_tokens":2,"api_calls":1,"wall_ms":5,"ttft_ms":3,"api_equivalent_usd":1e-6,"tools":["narrate"],"tool_ms":1,"settled_early":true,"waited_ms":4,"at":""}"#;
         let record: UsageRecord = serde_json::from_str(line).unwrap();
         assert_eq!(serde_json::to_string(&record).unwrap(), line);
     }
 
     #[test]
-    fn a_record_is_a_line_with_the_ts_names() {
-        let line = r#"{"agent":"ilsa","model":"m","effort":"low","purpose":"turn","session_turn":1,"outcome":"ok","input_tokens":1,"cache_read_tokens":0,"cache_write_tokens":0,"output_tokens":2,"api_calls":1,"wall_ms":5,"ttft_ms":null,"api_equivalent_usd":0,"tools":[],"at":""}"#;
+    fn a_record_is_one_line_with_its_names() {
+        let line = r#"{"agent":"ilsa","model":"m","effort":"low","purpose":"turn","session_turn":1,"outcome":"ok","input_tokens":1,"cache_read_tokens":0,"cache_write_tokens":0,"output_tokens":2,"api_calls":1,"wall_ms":5,"ttft_ms":null,"api_equivalent_usd":0.0,"tools":[],"at":""}"#;
         let record: UsageRecord = serde_json::from_str(line).unwrap();
         assert_eq!(serde_json::to_string(&record).unwrap(), line);
         let dir = std::env::temp_dir().join(format!("usage-log-{}", std::process::id()));

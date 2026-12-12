@@ -685,7 +685,7 @@ impl GameState {
         target: Option<&str>,
         once: bool,
     ) -> Result<ToolOutcome, String> {
-        let to = target.map(crate::js::trim).filter(|t| !t.is_empty());
+        let to = target.map(str::trim).filter(|t| !t.is_empty());
         if to == Some(from) {
             return Ok(self.with(|s| {
                 let why = "a character doesn't speak to itself";
@@ -1002,7 +1002,7 @@ impl TableState {
             _ => {}
         }
         if !matches!(event, TableEvent::Said { .. }) {
-            let text = crate::js::stringify(&text_only(&event));
+            let text = serde_json::to_string(&text_only(&event)).unwrap_or_default();
             self.record_input(&human.0, &text, typed_by_human);
         }
         if let Some(line) = heard_line(&event, &human) {
@@ -1379,7 +1379,7 @@ impl TableState {
             declared: of(&self.declared_this_round),
             first_line_ms: self.first_shown.map(|f| {
                 let ms = f.duration_since(self.talk_started).as_secs_f64() * 1000.0;
-                crate::js::round(ms) as u64
+                f64::round(ms) as u64
             }),
         }
     }

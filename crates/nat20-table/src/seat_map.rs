@@ -14,7 +14,6 @@ use nat20_seat_contract::{
 };
 use serde::Deserialize;
 
-use crate::js;
 use crate::pack::adventure::Adventure;
 use crate::pack::read::pack_world;
 
@@ -266,7 +265,7 @@ pub fn seat_map_of(input: &MapInput<'_>, last: Option<&SeatMap>) -> SeatMap {
                 size: sheet.size,
                 mark: sign.map(|s| {
                     let [x, y, w, h] = s.frame;
-                    [js::round(x + w / 2.0), js::round(y + h)]
+                    [f64::round(x + w / 2.0), f64::round(y + h)]
                 }),
                 pieces: pieces
                     .into_iter()

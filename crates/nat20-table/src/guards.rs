@@ -20,7 +20,6 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::js;
 use crate::pack::read::skeleton_file;
 use crate::pack::read_json;
 
@@ -28,8 +27,7 @@ use crate::pack::read_json;
 pub type TextGuard = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
 fn re(pattern: &str) -> Regex {
-    Regex::new(&pattern.replace(r"\s", js::SPACE).replace(r"\d", "[0-9]"))
-        .unwrap_or_else(|e| panic!("{pattern}: {e}"))
+    Regex::new(&pattern.replace(r"\d", "[0-9]")).unwrap_or_else(|e| panic!("{pattern}: {e}"))
 }
 
 /// A roll citation, `[r12]`: it must name a roll the log has.
@@ -80,7 +78,7 @@ impl Side {
             Side::Any => false,
             Side::AsciiLetter => c.is_ascii_alphabetic(),
             Side::AsciiUpper => c.is_ascii_uppercase(),
-            Side::Letter => js::is_in(&LETTER, c),
+            Side::Letter => crate::text::is_in(&LETTER, c),
         }
     }
 }
@@ -194,7 +192,7 @@ static CITED: LazyLock<Regex> = LazyLock::new(|| re(r"^r\d+$"));
 /// The word without the punctuation around it ("15," is 15, "(+4)" is +4, a sign stays): JS
 /// `word.replace(/^[^\p{L}\p{N}+−-]+|[^\p{L}\p{N}]+$/gu, "")`.
 fn bare_word(word: &str) -> &str {
-    let ln = |c: char| js::is_in(&LETTER_OR_NUMBER, c);
+    let ln = |c: char| crate::text::is_in(&LETTER_OR_NUMBER, c);
     let start = word
         .char_indices()
         .find(|&(_, c)| ln(c) || matches!(c, '+' | '−' | '-'))
@@ -209,7 +207,7 @@ fn bare_word(word: &str) -> &str {
 
 /// The words of `text`, bare, empty ones left out.
 fn words(text: &str) -> Vec<&str> {
-    text.split(js::is_space)
+    text.split(char::is_whitespace)
         .map(bare_word)
         .filter(|w| !w.is_empty())
         .collect()
@@ -313,7 +311,7 @@ fn roll_modifiers_in(text: &str) -> Option<String> {
         let found = caps.get(1).or_else(|| caps.get(2))?;
         Some(format!(
             "it shows a roll's modifiers ({}): give the total only",
-            js::trim(found.as_str())
+            str::trim(found.as_str())
         ))
     })
 }
@@ -343,7 +341,7 @@ static LETTER_DIGIT_MARK: LazyLock<Regex> = LazyLock::new(|| re(r"^[\p{L}0-9_:]$
 /// between scripts. JS `(?<!\p{L})(?=\p{L}*Cyrillic)(?=\p{L}*Latin)\p{L}+(?!\p{L})`: the first
 /// run of letters whose letters, or the character after them, reach both scripts.
 fn mixed_script_in(text: &str) -> Option<String> {
-    let letter = |c: char| js::is_in(&LETTER, c);
+    let letter = |c: char| crate::text::is_in(&LETTER, c);
     let mut prev: Option<char> = None;
     for (i, c) in text.char_indices() {
         let starts = letter(c) && !prev.is_some_and(letter);
@@ -468,8 +466,8 @@ fn latin_word_in(text: &str, shown: &HashSet<String>) -> Option<String> {
     let words = without(text, |t| {
         shown_id(bare_token(t), shown) || HAND_WORDS.contains(&t)
     });
-    let edge = |c: char| js::is_in(&LETTER_DIGIT_MARK, c);
-    let latin = |c: char| js::is_in(&LATIN, c);
+    let edge = |c: char| crate::text::is_in(&LETTER_DIGIT_MARK, c);
+    let latin = |c: char| crate::text::is_in(&LATIN, c);
     let chars: Vec<(usize, char)> = words.char_indices().collect();
     for (k, &(start, c)) in chars.iter().enumerate() {
         if !latin(c) || (k > 0 && edge(chars[k - 1].1)) {

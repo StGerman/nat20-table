@@ -52,7 +52,6 @@ pub struct Adventure {
     )]
     pub comment: Option<String>,
     /// The skeleton format, one of [`FORMAT_VERSIONS`].
-    #[serde(deserialize_with = "whole")]
     pub format_version: i64,
     /// The pack's id.
     pub id: String,
@@ -103,7 +102,7 @@ pub struct Adventure {
     /// A living-world pack only: the last game day a run plays.
     #[serde(
         default,
-        deserialize_with = "whole_or_none",
+        deserialize_with = "super::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub day_limit: Option<i64>,
@@ -341,35 +340,35 @@ pub struct Coins {
     /// Copper.
     #[serde(
         default,
-        deserialize_with = "count_or_none",
+        deserialize_with = "super::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub cp: Option<u64>,
     /// Silver.
     #[serde(
         default,
-        deserialize_with = "count_or_none",
+        deserialize_with = "super::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub sp: Option<u64>,
     /// Electrum.
     #[serde(
         default,
-        deserialize_with = "count_or_none",
+        deserialize_with = "super::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub ep: Option<u64>,
     /// Gold.
     #[serde(
         default,
-        deserialize_with = "count_or_none",
+        deserialize_with = "super::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub gp: Option<u64>,
     /// Platinum.
     #[serde(
         default,
-        deserialize_with = "count_or_none",
+        deserialize_with = "super::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub pp: Option<u64>,
@@ -382,7 +381,6 @@ pub struct Carried {
     /// An item id as on a sheet.
     pub item: String,
     /// How many, at least 1.
-    #[serde(deserialize_with = "count")]
     pub quantity: u64,
 }
 
@@ -503,7 +501,7 @@ pub struct Scene {
     /// The scene's share of the run.
     #[serde(
         default,
-        deserialize_with = "whole_or_none",
+        deserialize_with = "super::present",
         skip_serializing_if = "Option::is_none"
     )]
     pub target_minutes: Option<i64>,
@@ -741,41 +739,6 @@ pub fn problems(a: &Adventure) -> Vec<String> {
     f.0
 }
 
-// DEPRECATED(CON-56): drop `whole` and `count`: JavaScript's Number.isInteger rule only kept TS's
-// answers (N02 dropped by Stas, 2026-12-11).
-/// A whole number, written as an integer or as a float with nothing after the point
-/// (`Number.isInteger` counts `2.0` as whole, and so does zod's `.int()`).
-pub(crate) fn whole<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<i64, D::Error> {
-    let number = f64::deserialize(reader)?;
-    if number.fract() == 0.0 && number.abs() < 9_007_199_254_740_992.0 {
-        Ok(number as i64)
-    } else {
-        Err(serde::de::Error::custom(format!(
-            "{number} is not a whole number"
-        )))
-    }
-}
-
-/// A count: a [`whole`] number, not below zero (zod's `.int().nonnegative()`), so `2.0` reads as 2.
-pub(crate) fn count<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<u64, D::Error> {
-    let number = whole(reader)?;
-    u64::try_from(number).map_err(|_| serde::de::Error::custom(format!("{number} is below zero")))
-}
-
-/// [`count`], for a field that may be left out (`null` refused).
-pub(crate) fn count_or_none<'de, D: serde::Deserializer<'de>>(
-    reader: D,
-) -> Result<Option<u64>, D::Error> {
-    count(reader).map(Some)
-}
-
-/// [`whole`], for a field that may be left out.
-pub(crate) fn whole_or_none<'de, D: serde::Deserializer<'de>>(
-    reader: D,
-) -> Result<Option<i64>, D::Error> {
-    whole(reader).map(Some)
-}
-
 // DEPRECATED(CON-56): drop with `russian_names`: one language in the table's code (F08 dropped by
 // Stas, 2026-12-11).
 /// The declined forms of a Russian name among `names` (AGT-85), as ` (Брена, Брену, Бреном)`:
@@ -861,30 +824,24 @@ mod tests {
         assert!(faults.contains(&"npcs.0.person: person must equal the NPC's id".into()));
         let floats: Json = serde_json::from_value(serde_json::json!({
             "format_version": 2.0, "id": "p", "title": "P", "licence": "CC-BY-4.0", "credit": "us",
-            "prose": ["a.md"], "lore": [""], "party": [{"handle": "bren", "seat": "human", "name_ru": ""}],
-            "scenes": [{"id": "s1", "title": "S", "beat": "social", "prose": "s.md", "target_minutes": 10.0,
-                        "checks": [{"check": "c", "intent": ""}], "exits": []}]
+            "prose": ["a.md"], "party": [{"handle": "bren", "seat": "human"}],
+            "scenes": [{"id": "s1", "title": "S", "beat": "social", "prose": "s.md", "exits": []}]
         }))
         .unwrap();
-        assert_eq!(
-            parse(&floats).unwrap_err(),
-            [
-                "lore.0: empty",
-                "party.0.name_ru: empty",
-                "scenes.0.checks.0.intent: empty"
-            ],
-            "2.0 and 10.0 are whole numbers, as zod's .int() reads them"
+        let faults = parse(&floats).unwrap_err();
+        assert!(
+            faults[0].starts_with("format_version: invalid type: floating point"),
+            "a whole number is written as one: {faults:?}"
         );
         let carried: Json = serde_json::from_value(serde_json::json!({
             "format_version": 2, "id": "p", "title": "P", "licence": "CC-BY-4.0", "credit": "us",
             "prose": ["a.md"], "party": [{"handle": "bren", "seat": "human"}],
             "stat_blocks": [{"id": "osric", "monster": "bandit",
-                             "carries": {"coins": {"sp": 2.0}, "items": [{"item": "potion_of_healing", "quantity": 1.0}]}}],
+                             "carries": {"coins": {"sp": 2}, "items": [{"item": "potion_of_healing", "quantity": 1}]}}],
             "scenes": [{"id": "s1", "title": "S", "beat": "social", "prose": "s.md", "exits": []}]
         }))
         .unwrap();
-        let read = parse(&carried)
-            .expect("2.0 coins and a 1.0 quantity are whole, as zod's .int() reads them");
+        let read = parse(&carried).expect("coins and a quantity");
         let carries = read.stat_blocks[0].carries.as_ref().unwrap();
         assert_eq!(carries.coins.as_ref().unwrap().sp, Some(2));
         assert_eq!(carries.items.as_ref().unwrap()[0].quantity, 1);
@@ -892,10 +849,10 @@ mod tests {
         if let Json::Object(root) = &mut halves {
             let text = serde_json::to_string(&root["stat_blocks"])
                 .unwrap()
-                .replace("2.0", "2.5");
+                .replace(r#""sp":2"#, r#""sp":2.5"#);
             root.insert("stat_blocks".into(), serde_json::from_str(&text).unwrap());
         }
-        assert!(parse(&halves).unwrap_err()[0].contains("2.5 is not a whole number"));
+        assert!(parse(&halves).unwrap_err()[0].contains("invalid type: floating point"));
         let null: Json = serde_json::from_str(&serde_json::to_string(&carried).unwrap().replacen(
             r#""id":"p""#,
             r#""id":"p","title_ru":null"#,

@@ -14,8 +14,6 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 use regex::Regex;
 
-use crate::js;
-
 /// Words a fight may say any number of times: grammar, not pictures.
 const GRAMMAR: [&str; 67] = [
     "который",
@@ -131,7 +129,7 @@ fn starts_lower(word: &str) -> bool {
 fn opens_sentence(before: &str) -> bool {
     before.is_empty()
         || before
-            .trim_end_matches(js::is_space)
+            .trim_end_matches(char::is_whitespace)
             .ends_with(['.', '!', '?', '…', ':', '«', '"'])
 }
 

@@ -19,7 +19,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::langfuse::{LangfuseKeys, half_set_in_shell, langfuse_env, process_env};
 use crate::pack::json::Json;
-use crate::pack::places::{js_float, js_json};
+use crate::pack::places::js_float;
 use crate::usage::{Outcome, UsageRecord};
 
 /// The scope and version the TS exporter names its spans with.
@@ -145,11 +145,11 @@ fn attr(key: &str, value: Value) -> Value {
     json!({"key": key, "value": value})
 }
 
-/// A Langfuse input or output: a string as it is, anything else as `JSON.stringify` writes it.
+/// A Langfuse input or output: a string as it is, anything else as compact JSON in its key order.
 fn io(value: &Json) -> Value {
     match value {
         Json::String(text) => string(text),
-        other => string(&js_json(other, None)),
+        other => string(&serde_json::to_string(other).unwrap_or_default()),
     }
 }
 

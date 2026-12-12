@@ -15,7 +15,6 @@ use nat20_seat_contract::{
     SituationRoad,
 };
 
-use crate::js;
 use crate::seat_lines::{PeopleBook, SeatNames, line_key, watch_ru};
 use crate::seat_views::map_lines_ru;
 use crate::view::{MapForm, caravan_at, day_line, feet, map_lines};
@@ -80,7 +79,7 @@ pub fn situation_of(
         side_order(a.side)
             .cmp(&side_order(b.side))
             .then(a.distance_ft.total_cmp(&b.distance_ft))
-            .then_with(|| js::locale_cmp(&a.handle.0, &b.handle.0))
+            .then_with(|| str::cmp(&a.handle.0, &b.handle.0))
     });
     let down: Vec<Handle> = others
         .iter()
