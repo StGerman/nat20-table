@@ -1,6 +1,6 @@
 # 0133. One /lgtm holds for the whole PR, and a 🟢 survives merging the base in
 
-- **Status:** Accepted; supersedes [0126](0126-lgtm-comment-instead-of-label.md) in part (a `/lgtm` older than the last push or base change no longer counted)
+- **Status:** Accepted; supersedes [0126](0126-lgtm-comment-instead-of-label.md) in part (a `/lgtm` older than the last push or base change no longer counted); superseded in part by [0137](0137-no-required-code-review.md) (no required review)
 - **Date:** 2026-12-12
 - **Decided by:** Stas (project chat, 2026-12-12 17:17Z: «А можно не lgtm каждый раз одного достаточно даже если после этого пришли новые коммиты»; 18:02Z: "I don't need the new full review on the small code changes like conflict in PR documentation resolution")
 
