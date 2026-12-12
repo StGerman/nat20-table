@@ -108,7 +108,8 @@ jobs:
           # No verdict on the head yet: the latest 🟢 carries over when the pushes since it only
           # merged the base in or resolved a conflict, so the PR's own diff is unchanged
           # (decision 0133). Own diff = each file's name, status and added and removed lines
-          # against the base, context left out (so lines moved elsewhere in the same file would
+          # against the base, context left out, plus file modes and, for a renamed file with no
+          # patch, its blob (so lines moved elsewhere in the same file would
           # pass, but only through a merge commit; accepted in 0133). Any doubt (a file without a
           # patch other than a pure rename, such as a mode change or binary; 300 files; over 100
           # commits; a head that does not descend from the reviewed commit; a plain commit of the
@@ -128,8 +129,18 @@ jobs:
                   if (.files | length) >= 300
                      or any(.files[]; .patch == null and (.status != "renamed" or .changes != 0)) then "unsure"
                   else [.files[] | {f: .filename, s: .status, p: .previous_filename,
-                                    l: ((.patch // "") | split("\n") | map(select(test("^[-+]"))))}]
+                                    l: ((.patch // "") | split("\n") | map(select(test("^[-+]")))),
+                                    b: (if .patch == null then .sha else null end)}]
                        | sort_by(.f) | tojson end'
+              }
+              # File modes (the executable bit) of the PR's files at a commit; a patch never shows
+              # them. A tree too big to list whole reads as "unsure".
+              modes_of() {
+                gh api "repos/$REPO/git/trees/$1?recursive=1" \
+                  | jq -r 'if .truncated then "unsure"
+                           else .tree[] | select(.type == "blob") | "\(.path)\t\(.mode)" end' \
+                  | awk -F'\t' 'NR == FNR { want[$0] = 1; next } $0 == "unsure" || ($1 in want)' \
+                      <(printf '%s\n' "$own_files") -
               }
               # Every commit of the PR's own (not the base's) after the reviewed one must be a
               # merge: a plain commit could move reviewed lines unseen.
@@ -150,8 +161,16 @@ jobs:
               descends=$(gh api "repos/$REPO/compare/$last...$head?per_page=1" --jq '.status')
               then_diff=$(own_diff "$last")
               now_diff=$(own_diff "$head")
-              if [ "$descends" = "ahead" ] && [ "$only_merges" = true ] && [ "$then_diff" != "unsure" ] \
-                 && [ "$then_diff" = "$now_diff" ]; then
+              same_modes=false
+              if [ "$then_diff" != "unsure" ] && [ "$then_diff" = "$now_diff" ]; then
+                own_files=$(jq -r '.[] | .f, (.p // empty)' <<<"$now_diff")
+                then_modes=$(modes_of "$last")
+                now_modes=$(modes_of "$head")
+                if ! grep -qx unsure <<<"$then_modes" && [ "$then_modes" = "$now_modes" ]; then
+                  same_modes=true
+                fi
+              fi
+              if [ "$descends" = "ahead" ] && [ "$only_merges" = true ] && [ "$same_modes" = true ]; then
                 echo "🟢 on $last carries over: $head only brings the base in; the PR's own diff is unchanged."
                 exit 0
               fi
