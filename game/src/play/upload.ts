@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { REPO } from "../paths.ts";
 import { readRunRecord, RUN_JSON } from "./record.ts";
 import { CONFIRMATIONS_JSON, writeVerdict } from "./verdict.ts";
 
@@ -133,6 +134,18 @@ export function uploadRun(runDir: string, options: UploadOptions): UploadResult 
     // A path that isn't a folder at all is a typo, and fails as before (Copilot on table #292).
     if (!existsSync(runDir) || !statSync(runDir).isDirectory()) return { ok: false, why: `failed: ${runDir} is not a run folder` };
     if (!existsSync(path.join(runDir, RUN_JSON))) return { ok: false, skipped: true, why: `skipped: ${runId} has no ${RUN_JSON}, so the run stopped before it started; nothing is uploaded` };
+    // The Rust table's runs have no verdict to recompute, and one written here would be one they
+    // never had: `nat20-dev runs upload` sends them. A run.json cut off while written says neither.
+    let record: { build?: { table?: string } };
+    try {
+      record = JSON.parse(readFileSync(path.join(runDir, RUN_JSON), "utf8"));
+    } catch (error) {
+      return { ok: false, why: `failed: ${runId}'s ${RUN_JSON} doesn't read (${(error as Error).message}); nothing is uploaded` };
+    }
+    if (record?.build?.table === "rust") {
+      const manifest = path.join(REPO, "Cargo.toml");
+      return { ok: false, skipped: true, why: `skipped: ${runId} is the Rust table's run: cargo run --manifest-path '${manifest}' --release --locked -p nat20-devkit -- runs upload '${path.resolve(runDir)}' sends it` };
+    }
     const secret = findSecret(runDir);
     if (secret) return { ok: false, why: `refused: ${secret.file} holds what looks like ${secret.what}; remove it and run node --experimental-strip-types --no-warnings game/src/play/runs.ts upload ${runDir}` };
     const clone = options.clone ?? process.env[RUNS_CLONE_ENV] ?? path.join(homedir(), ".nat20", "runs-repo");
