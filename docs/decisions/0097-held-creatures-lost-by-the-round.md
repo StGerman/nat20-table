@@ -42,7 +42,7 @@ Proposed: C. It is the one where the player can read the system during the fight
 
 ## Consequences
 
-- Contract, additive (design §8): `start_fight.held {holder, creatures, from_round, all_free, not_all}`, sent by the table from the scene's header; the DM's fight view gains who is next and at which round's end; the public event `held_lost {handle}`.
+- Contract, additive (design §8): `start_fight.held {holder, creatures, from_round, all_free, not_all, by_hand}`, sent by the table from the scene's header; the DM's fight view gains who is next and at which round's end; the public event `held_lost {handle}`.
 - Holder and held are people of the scene's `here`, so their handles are their ids. The Godmother gets a registry record for that reason (design §7.4).
 - From Initiative each held creature is Restrained in a web of the holder's, with no save. "Cut loose" is the stat block's own rule: one attack against that web, the same act that frees a webbed friend in fight 1.
 - A lost creature dies through core's own damage path, as a hazard's damage does, and the person is marked dead in the world's people. The engine adds no rule on a creature (Rule 5). A later scene does not place a dead person of `here` (0115's guard), which is how the dawn knows whose child it was: no deed for each held creature is needed, and the November draft's are cut.

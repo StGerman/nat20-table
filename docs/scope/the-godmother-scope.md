@@ -177,6 +177,6 @@ Lev's redraw followed this one. Where the two differ, the design is the later wo
 - §2 item 9 gains a registry record for the Godmother and a fourth sleeper (design §16 items 11 and 12).
 - Exit row 7 goes with the pregens if Stas takes §11.3 question 1 (b); the design proposes rows 12 to 14 beside the rest (design §15).
 - §1 says "the human's own decision about Nell" and item 7 says the seats vote: the human can be outvoted (design §16 item 8, recommended: keep the vote, reword the goal).
-- §7's totals: the design counts up to 18 PRs with both redraws in one docs PR (design §13); its list is the one to price.
-- Litmus phrase 6: the design holds Command to one human turn under four rules, and Vera read its lines without becoming a passenger (design §17.3).
+- §7's totals: the design counts seventeen to twenty PRs after its answer pass, with both redraws in one docs PR (design §13); its list is the one to price.
+- Litmus phrase 6: the design holds Command to one human turn under six rules. Vera read its first lines without becoming a passenger (design §17.3) and became one at the rewritten line 6 (design §17.5), which is open.
 - After the design's answer pass of the same day: §2 item 6 gains two loss deeds (a lost fight writes one, bible Consequence 4) and a deed for a sleeper killed by a hand, all open for Stas in design §16; only the first core PR waits on ENG-53; the scene-reads PR is three; the Wendford readers land with the pack; the design proposes exit rows 15 to 20; exit row 11 now matches "eight" as a whole word, so "eighteen" passes.
