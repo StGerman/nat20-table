@@ -16,16 +16,17 @@ Under 0126, `stas-gate` counted a `/lgtm` only if it was posted after the PR's h
 
 ### B. One `/lgtm` holds for the PR's life
 - Pro: one comment per PR; fixes and rebases after it merge on 🟢 alone.
-- Con: a commit pushed after his `/lgtm` reaches the default branch without his eyes, design paths included. Only `green-review` (a 🟢 on the current head) and `ci-ok` still check each push.
+- Con: a commit pushed after his `/lgtm` reaches the default branch without his eyes, design paths included, usually minutes after its 🟢, before he could read about it. Only `green-review` (a 🟢 on the current head) and `ci-ok` still check each push.
 
 ## Decision
 
-B. Stas's own unedited `/lgtm` anywhere in the PR's conversation passes `stas-gate` for good. Editing or deleting it still takes it back, and only his own comment written in GitHub counts. `green-review` and `ci-ok` stay per head.
+B. Any unedited `/lgtm` of Stas's own in the PR's conversation passes `stas-gate` for good; to take it back he edits or deletes every one on the PR. Only his own comment written in GitHub counts. `green-review` and `ci-ok` stay per head. The five-🟠 hold is a different question (should these rounds go on?), so only a `/lgtm` posted after the fifth 🟠 lifts it.
 
 ## Consequences
 
 - `merge-gate.yml` drops the head, push and base-change times from `stas-gate` in nat20-table, nat20-app and the fork.
-- A thread that pushes to a held PR after his `/lgtm` says in the PR what changed, so he can withdraw it by deleting the comment.
+- A thread that pushes to a held PR after his `/lgtm` says in the PR what changed. That note is for the record: the PR usually merges on its 🟢 before he reads it.
+- The gate runs from the base branch, and a re-run keeps its run's workflow file. PRs stacked on a branch cut before this merged, and runs started before it, keep the old rule until their base takes main or they get a new push.
 - CLAUDE.md Rule 8 and design §5.3 say one `/lgtm` holds.
 
 ## Revisit when
