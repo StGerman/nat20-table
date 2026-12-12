@@ -1,6 +1,6 @@
 # SRD bestiary («Бестиарий SRD»): system design
 
-Status: Proposed. Lev Neiman, 2026-12-12, branch `claude/project-thread-2eialg` at main 5cecc6a; fork `StGerman/nat20` `master` at 8e7a26e, `upstream` fetched the same day; table pin 6590f11; contract 1.0.0-dev.82. Scope: `docs/scope/srd-bestiary-scope.md` (Yan, Proposed, same branch, not yet accepted). Its §9 questions are Stas's and are not answered yet: this page is written for Yan's recommended answers (Recharge moves in; Petrified stays; Unconscious and Deafened go to New trades; the box is stock) and §15 says in one line each what changes the other way. It answers the six questions of the scope's §6 by number (§4). No decision record: §15 lists the choices. Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §10 are not made yet (§16).
+Status: Proposed. Lev Neiman, 2026-12-12, branch `table/srd-bestiary-scope-and-design` at main 5cecc6a; fork `StGerman/nat20` `master` at 8e7a26e, `upstream` fetched the same day; table pin 6590f11; contract 1.0.0-dev.82. Scope: `docs/scope/srd-bestiary-scope.md` (Yan, Proposed, same branch, not yet accepted). Its §9 questions are Stas's and are not answered yet: this page is written for Yan's recommended answers (Recharge moves in; Petrified stays; Unconscious and Deafened go to New trades; the box is stock) and §15 says in one line each what changes the other way. It answers the six questions of the scope's §6 by number (§4). The choices with real alternatives are in decision 0132 (Proposed); §15 lists them as questions. Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §10 were made on 2026-12-12; §16 says what they changed.
 
 ## 1. Summary
 
@@ -59,7 +59,7 @@ Each is a statement a test with no model can check. SRD 5.2.1 wording is in the 
 | G8 | A rider lays Grappled only on a target of the block's stated size or smaller. |
 | G10 | What a block ties to its grapple (the Crocodile's Restrained) starts and ends with it. |
 | Fr1 | Frightened: Disadvantage on ability checks and attack rolls while the source is alive and in the same fight. This stands in for "within line of sight" until vision is in core (Own hero, E11); PROGRESS.md says so. |
-| Fr2 | Frightened: a move that ends closer to the source than it began is refused, `condition_prevents`, and spends nothing. Forced movement is not refused. |
+| Fr2 | Frightened: a willing move whose path comes at any point closer to the source than its start is refused, `condition_prevents`, and spends nothing. Forced movement is not refused. |
 | Fr3 | Frightened and Charmed end at the boundary their source states (the start or end of the source's next turn), or on the repeated save the block states. |
 | C1 | Charmed: the charmer is not a valid target for the charmed creature's attacks and damaging actions (`invalid_target`). |
 | I1 | An effect `effect.condition.<word>` is never added to a creature whose block lists `<word>`, from any source; the rest of the action (its damage) still applies. |
@@ -75,7 +75,7 @@ Left out on purpose, each with a PROGRESS.md note and its taker: G3 Movable, the
 **Blocks (core tests and the review).**
 
 - B1. A block PR's diff holds only JSON under `assets/registries/monsters/`, `items/`, `actions/monster/` and `effects/monster/`, one new test file `core/tests/srd_bestiary_<batch>.rs`, and rows in the Monsters table of `docs/PROGRESS.md`. No `.lua`, nothing under `core/src/` or `.schemas/`, never the seed. A block that needs more is not a block PR: its part goes to the kit (PR 4) first, or the block is held.
-- B2. Every block under `monsters/` has `_srd.source` naming a seed row, or is on the test's short list of blocks that are not the SRD's (`goblin_tank` and `training_dummy` today).
+- B2. Every block under `monsters/` has `_srd.source` naming a seed row, or is on the test's short list of blocks that are not the SRD's (`goblin_tank` and `training_dummy` today). Upstream's own block files (`goblin_boss`, `goblin_minion`, `goblin_warrior` today) are never edited: their account lives in a fork-side map in the test file, so a sync cannot conflict on them.
 - B3. Every entry name in a block's seed row (each trait, action, bonus action and reaction) is in the block's `_srd.entries`, with the id of the item, effect or action that carries it, or in `_srd.dropped`, with the box that will bring it or `none`. Each carrier id exists and is reachable from the block.
 - B4. Every other speed, sense, damage resistance, immunity or vulnerability and condition immunity in the seed row is carried by the block or named in `_srd.dropped`. Today other speeds and senses are always dropped; condition immunities and damage modifiers are always carried.
 - B5. `stat_blocks_match_the_srd` compares each landed block, as the engine spawns it, with its seed row: AC, Hit Points and hit dice, walking Speed, CR, XP, PB, the six scores, each skill and save bonus, each attack's bonus, damage dice and type, each save's ability and DC, each escape DC.
@@ -84,7 +84,7 @@ Left out on purpose, each with a PROGRESS.md note and its taker: G3 Movable, the
 
 **Table (table tests).**
 
-- T1. On its turn a scripted monster first takes each action its block lists under `actions`, in the block's order, that the engine offers and that has a hostile target in range; an area is aimed at the nearest hostile. Then it attacks as today. The engine alone knows what a Multiattack or a Recharge allows: the policy counts no attacks and rolls nothing.
+- T1. On its turn a scripted monster first takes each action its block lists under `actions` that lays a §5 condition or carries Recharge, in the block's order, when the engine offers it and a hostile target in range neither has that condition already, nor is held by this monster, nor is immune to it; an area is aimed at the nearest such hostile. Otherwise it attacks as today. Every other listed action (the Goblin Boss's Redirect Attack) is untouched. The engine alone knows what a Multiattack or a Recharge allows: the policy counts no attacks and rolls nothing.
 - T2. Every `effect.condition.<word>` in the pinned core's registry is a contract `Condition`, or an Exhaustion level.
 - T3. Every block in the pinned core's registry spawns through the scene file's short id.
 - T4. `condition_added` for Grappled, Frightened or Charmed carries `by` whenever a creature in the scene laid it, and state carries the same pair until the condition ends.
@@ -94,9 +94,9 @@ Left out on purpose, each with a PROGRESS.md note and its taker: G3 Movable, the
 
 **The seed** is the SRD side, written once. `core/tests/data/srd-5.2.1-monsters.json`, numbers and entry names only, in the layout of the table's own excerpt (`crates/nat20-api-server/tests/data/srd-5.2.1-monsters.json`), with `ATTRIBUTION.md` beside it. It is taken by a script, not typed, from the SRD 5.2.1 export in the project's shared files (`dnd-wiki/data/srd-5.2.1-monsters.json`, 330 blocks, CC-BY-4.0), for the 120 monsters of this box and the 11 SRD blocks already tested. Before it merges it is compared once with the 5e-bits SRD 5.2 numbers beside it (`dnd-wiki/data/5e-database/srd-5.2/monsters.json`); every disagreement is listed in the PR, and such a row is `held` until someone reads the official page (§15 question 7). 5e-bits is the check, never the source (Rule 7 knows one of its bugs).
 
-A standing test checks the seed against itself: Hit Points are the average of the hit dice; the dice's flat part is the number of dice times the Constitution modifier; each modifier follows its score; each save and skill bonus is the modifier plus zero, one or two times PB; XP follows CR. The three blocks Rule 7 names as garbled would fail it; none is in this box.
+A standing test checks the seed against itself: Hit Points are the average of the hit dice; the dice's flat part is the number of dice times the Constitution modifier; each modifier follows its score; each save and skill bonus is the modifier plus zero, one or two times PB; XP follows CR, where CR 0 allows 0 or 10. The three blocks Rule 7 names as garbled would fail it; none is in this box.
 
-Known first failure: the SRD gives a Rat "CR 0 (XP 10)", and core pays 0 XP at CR 0. The seed keeps the book's number and core is fixed (Rule 5), not the row skipped.
+Known first failure: the SRD gives a Rat "CR 0 (XP 10)" and a Commoner "CR 0 (XP 0)", and core's `experience_by_challenge_rating` pays one number per CR. The seed keeps the book's numbers; the kit (PR 4) gives a block an XP override for CR 0, and the rules table is not changed (Rule 5: fixed in core, not the row skipped).
 
 **A block** carries its own account, which the tests read as raw JSON (the ids here are examples):
 
@@ -126,7 +126,7 @@ Goals: (1) at any later round the record says who holds, frightens or charms who
 | `condition_sources: Vec<ConditionSource>` on `CreatureFull`, `CreatureObserved` and `Sheet`, left out when empty; `ConditionSource { condition, by }` | new optional field, new struct | wherever that creature's `conditions` are shown, for the conditions shown there |
 | `RollKind::Recharge`, rolled by the monster at its turn's start (only if Recharge moves in) | new enum value | DM only, so it reaches no seat: whether an ability is back is stat-block data |
 
-Filled for Grappled, Frightened and Charmed, whose rules name their source. The holder of a grapple is never hidden from the held. `contract/protocol.md` gets the visibility row and the sentence that `by` is logged with the condition; one fixture, a Giant Crab against the Fighter, shows `condition_added` with `by`, the Escape option with its two variants, a failed and a passed escape, and `condition_removed`. Escape, the refusals (`condition_prevents`, `invalid_target`) and swarms need no contract change: they use what is there. The policy PR (24) changes no request or response and says so (Rule 1).
+Filled for Grappled, Frightened and Charmed, whose rules name their source. The holder of a grapple is never hidden from the held. `contract/protocol.md` gets the visibility row, the sentence that `by` is logged with the condition, and, if Recharge moves in, the rule that a `recharge` roll is DM only, as the world `table` roll is in protocol §4.13 (a second fixture shows one in DM view only); one fixture, a Giant Crab against the Fighter, shows `condition_added` with `by`, the Escape option with its two variants, a failed and a passed escape, and `condition_removed`. Escape, the refusals (`condition_prevents`, `invalid_target`) and swarms need no contract change: they use what is there. The policy PR (24) changes no request or response and says so (Rule 1).
 
 When vision lands (Own hero, E11) a source the viewer cannot see becomes possible for Frightened and Charmed; that design decides what `by` shows then.
 
@@ -203,7 +203,7 @@ You choose to strike the pirate. The table answers:
 
 | PR | Branch | Lands | Waits on |
 |---|---|---|---|
-| 1 | `core/srd-bestiary-<id>-srd-seed` | The seed with its attribution; the numbers test reads it (the 11 rows in Rust and Goblin Minion move to it); the seed's self-check; the accounting test (B2 to B4, B7); the brief | scope and design accepted |
+| 1 | `core/srd-bestiary-<id>-srd-seed` | The seed with its attribution; the numbers test reads it (the 11 rows in Rust and Goblin Minion move to it); the seed's self-check; the accounting test (B2 to B4, B7), with `_srd` added to the fork's own SRD blocks and the map for upstream's; the brief | scope and design accepted |
 | 2 | `core/srd-bestiary-<id>-condition-immunity` | I1, I2 | 1 |
 | 3 | `core/srd-bestiary-<id>-pilot-blocks` | Six blocks, one per part: Rat, Skeleton, Brown Bear, Ghoul, Bandit Captain, Giant Wolf Spider; in the PR body, which of them merged as JSON only | 2 |
 | 4 | `core/srd-bestiary-<id>-monster-kit` | Each part the pilot could not express (expected: a Multiattack over two named attacks, a rider bound to one of several attacks, XP at CR 0); one PR per part if a part needs Rust | 3 |
@@ -229,7 +229,7 @@ You choose to strike the pirate. The table answers:
 |---|---|---|---|
 | 22 | `table/srd-bestiary-<id>-pin-rules` | The pin after the rules, and the two tests that prove it (rules T2, T3) | 2, 5 to 10 |
 | 23 | `table/srd-bestiary-<id>-condition-by` | §7 under Rule 1: crate, protocol, the Giant Crab fixture, changelog, generated files, then the server | 22 |
-| 24 | `table/srd-bestiary-<id>-policy-block-actions` | Rule T1, with two seeded fights as tests: a Constrictor Snake holds a hero, a Lion's Roar frightens one | 23 |
+| 24 | `table/srd-bestiary-<id>-policy-block-actions` | Rule T1, with seeded fights as tests: a Constrictor Snake holds a hero; a Lion roars once, then rends a hero already Frightened; and the Mill's and the road's existing fights play as before (Zoya's ask) | 23 |
 | 25 | `table/srd-bestiary-<id>-pin-close` | The closing pin; rule T3's count floor set to the landed number | 11 to 21 |
 | 26 | `table/srd-bestiary-<id>-words-held-and-afraid` | §10's lines in the Rust table's words, with Vera's answer quoted | CON-55, 23; not an exit row |
 
@@ -267,7 +267,7 @@ Mine:
 2. **One policy rule in this box (rule T1, PR 24)?** Recommendation: yes. Without it 7 of the 20 rule-bound monsters and every Recharge action never do what they landed for. Cost: one server PR and two seeded tests.
 3. **Leave out the clauses nobody reads (drag, release, Social Advantage, a swarm through a crack), and treat "line of sight" as "in the same fight" until vision lands?** Recommendation: yes, each with its note and its taker. The other way: four more clauses with tests, and a policy that drags, which no one asked for.
 4. **The exit counts "landed or held with a reason", not a fixed 108 or 120?** Recommendation: yes. A fixed number pays an author to approximate the sentence that will not fit.
-5. **Petrified and the Basilisk.** The record shows: the SRD's Petrified has no duration, tier 1 has nothing that ends it, and a party keeps its conditions across scenes. A hero who fails the gaze twice is stone for the rest of the campaign. Yan's recommendation keeps Petrified so the Basilisk lands. Mine: hold both until the box that brings a cure. Cost: 119 accounted for, not 120; one PR fewer (PR 10).
+5. **Petrified and the Basilisk.** The record shows: the SRD's Petrified has no duration, tier 1 has nothing that ends it, and a party keeps its conditions across scenes. A hero who fails the gaze twice is stone for the rest of the campaign. Yan's recommendation keeps Petrified so the Basilisk lands. Mine: hold both until the box that brings a cure. Cost: 119 landed and 1 held (still 120 accounted for), 118 blocks to write; one PR fewer (PR 10).
 6. **Who laid a condition, on the wire (§7)?** Recommendation: yes; additive, public, three conditions.
 7. **Who reads the official SRD page when the export and 5e-bits disagree on a number?** Recommendation: the row stays held and is listed for you; you or someone you name settles it with one look. Expected: few; 3 of 330 are known and none is in this box.
 8. **PR 26 stays on this list behind the cutover?** Recommendation: yes, as a row Yan files that is not an exit row; otherwise the first pack with a grappler shows the Escape option in English on a Russian seat and answers a frightened hero with "Твоё состояние сейчас не даёт это сделать."

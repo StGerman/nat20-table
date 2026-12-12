@@ -136,6 +136,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0124](0124-drawn-scenes-without-a-deck.md) | A drawn scene plays like any text scene (0115); only the Narrator's draw by zone and moment and the decision's typed effects stay; nothing is generated from scenes, so the deck files and own move on a card go, and the vote stays at the decision; folded into the cards-become-scenes design; supersedes 0109 in part | Proposed | 2026-12-11 | Stas (cards, 2026-12-11 14:51Z and 15:14Z); on merge |
 | [0125](0125-auto-merge-behind-green-review.md) | Code PRs auto-merge once the latest `/code-review high` verdict on their head is 🟢 and `ci-ok` is green; PRs touching design paths also wait for Stas's `stas-ok` label; checks `green-review` and `stas-gate`; supersedes in part 0083's single review round and 0022's one required check | Accepted; superseded in part by 0126 | 2026-12-11 | Stas (cards, 2026-12-11 20:29Z and 20:31Z) |
 | [0126](0126-lgtm-comment-instead-of-label.md) | Stas lets a held PR through by commenting `/lgtm`, not by adding the `stas-ok` label; `lgtm.yml` re-runs merge-gate; supersedes 0125's label in part | Accepted | 2026-12-12 | Stas (thread, 2026-12-11 22:02Z and 2026-12-12 05:43Z) |
+| [0132](0132-srd-bestiary-factory.md) | SRD bestiary: blocks checked against a seeded SRD excerpt; `by` on `condition_added` for Grappled, Frightened, Charmed; scripted monsters use condition and Recharge actions (rule T1) | Proposed | 2026-12-12 | — |
 
 ## Open questions to watch
 
