@@ -1,6 +1,6 @@
 # Roadmap
 
-As of 2026-12-12, main 5cecc6a5 (table #714 merged). Kept by Yan (decision 0065); states from `git log origin/main`, `gh api` and the task files. Order, "Order now", "Waiting on Stas" are rewritten from Stas's decisions of 2026-12-11 and 2026-12-12; the November order, its calendar and the Glass Table waits are in `git log -- docs/roadmap.md` (the page of 2026-11-21, main d63e333, with its additions of 2026-11-28 and 2026-12-11). "SRD tier 1", Delivery and Amendments are kept, with notes where a fact changed.
+As of 2026-12-12 11:20Z, main 5cecc6a5 (table #714 merged); open PRs as they stood at that minute. Kept by Yan (decision 0065); states from `git log origin/main`, `gh api` and the task files. Order, "Order now", "Waiting on Stas" are rewritten from Stas's decisions of 2026-12-11 and 2026-12-12; the November order, its calendar and the Glass Table waits are in `git log -- docs/roadmap.md` (the page of 2026-11-21, main d63e333, with its additions of 2026-11-28 and 2026-12-11). "SRD tier 1", Delivery and Amendments are kept, with notes where a fact changed.
 
 ## Order now
 
@@ -21,7 +21,7 @@ Stas, 2026-12-12 08:21Z, in the thread "Plan the road to v1.0": «Ok for all rec
 
 1. CON-55, the cutover. Gate: `tasks/rust-table/` exit rows 4 and 5 on one build, an all-AI full Mill on the Rust table, then Stas at the iPhone. Waits on table #713 (open, touches CLAUDE.md, so it waits for Stas), the all-AI half, and Stas's half only after that half passes.
 2. CON-56, the TypeScript leaves. Gate: exit row 6. Waits on CON-55. Owed first: saved parties (`--roster`) on the Rust table (table #713's body; table #715, open), and the four `game/` reads in CON-56's Status.
-3. ENG-53, Restrained, the first core PR. Gate: a core test per clause, then the pin. Waits on nothing; core #103, open.
+3. ENG-53, Restrained, the first core PR. Gate: a core test per clause, then the pin. Waits on nothing; core #103 merged 2026-12-12 10:56Z, and the table pin PR is owed.
 4. In the fork, in parallel, beside the cutover: the hero's core half and the SRD bestiary.
    - The hero's core half is creation design §7 E3, E4, E5, the core PR of E11 and the narrated-spell shell: CHR-13, CHR-14, CHR-15, ENG-54 and ENG-55 in `tasks/own-hero/`, all todo, written on his go of 08:21Z; CHR-14 waits on ENG-55.
    - The SRD bestiary waits on ENG-53 and on its own scope and design ("regulate first"; ENG-53 is its only row; the scope and design have his go of 08:21Z and no PR yet).
@@ -36,7 +36,7 @@ Stas, 2026-12-12 08:21Z, in the thread "Plan the road to v1.0": «Ok for all rec
 
 **Later** (the rest of v1.0):
 
-- Chapter 1: The Godmother, whose scope and design are Proposed, and the glue, which has no doc. The Godmother waits on MAP-13 and the registries milestone. Its scope §7 also makes a farm state wait on «Камень A», which is off the road; the later design defers that to one read line with no carrier yet (design §9), so nothing in the pack waits on it. The pass on its scope and design, now that Restrained is ENG-53, has his go of 08:21Z and no PR yet; what it has to touch in both docs is listed in this page as it stood at main 5cecc6a5, "Waiting on Stas" (`git show 5cecc6a5:docs/roadmap.md`).
+- Chapter 1: The Godmother, whose scope and design are Proposed, and the glue, which has no doc. The Godmother waits on MAP-13 and the registries milestone. Its scope §7 also makes a farm state wait on «Камень A», which is off the road; the later design defers that to one read line with no carrier yet (design §9), so nothing in the pack waits on it. The pass on its scope and design, now that Restrained is ENG-53, has his go of 08:21Z and is table #721, open (Waiting on Stas); what it had to touch in both docs is listed in this page as it stood at main 5cecc6a5, "Waiting on Stas" (`git show 5cecc6a5:docs/roadmap.md`).
 - Cloud deploy and several sessions in parallel: folder `tasks/cloud-deploy/`, no rows; its scope and system design are Proposed in table #718, open (Waiting on Stas).
 - SRD tier 1 beyond the bestiary: New trades (on the own hero), Things, and the rule-bound boxes, which are open (see above).
 - The front door (a true README, CONTRIBUTING, how to pick a task) and the store-readiness check (Apple account, App Review, OpenAI's terms): owned by Stas or his PR and marketing colleague (2026-12-12 07:45Z answer 3), not a Claude thread; no rows.
@@ -119,6 +119,7 @@ Not priced: no box has a scope. The data counts assume senses, speeds other than
 - table #719, decision record 0129 (Proposed), what v1.0 is and this order: a design path, so it waits for your `/lgtm`.
 - table #718, the cloud deploy scope and system design (Proposed): design paths, so it waits for your `/lgtm`.
 - table #717, writers' content moves to nat20-studio (decision 0127): a design path, so it waits for your `/lgtm`.
+- table #721, The Godmother's scope and system design redrawn (Proposed): design paths, so it waits for your `/lgtm`.
 - The rust-table exit row 5: `nat20 new` in a terminal, Mill scenes 1 and 3 from the iPhone, on the build where row 4's all-AI Mill passed. Play it only after row 4 passes.
 - SRD tier 1: whether the rule-bound boxes gate v1.0, after his colleague's buy-in (2026-12-11 20:47Z).
 - SRD tier 1: climb and jump (8 items) is in none of the boxes; Wings or the long tail? Listed with the long tail until you say.
