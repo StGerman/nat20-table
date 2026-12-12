@@ -27,8 +27,8 @@ Everything in this folder is for the DM. Players see only what the DM narrates, 
 ```bash
 cargo build --release -p nat20-api-server   # the engine binary pack:check starts
 npm run pack:check -- scenarios/the_way_back
-cargo run --release -p nat20-devkit -- play fair_in_wend --roster <name>
-cargo run --release -p nat20-devkit -- play the_way_back --roster <name>
+cargo run --release --locked -p nat20-devkit -- play fair_in_wend --roster <name>
+cargo run --release --locked -p nat20-devkit -- play the_way_back --roster <name>
 ```
 
 Our own text, CC-BY-4.0, credit "nat20-table contributors".

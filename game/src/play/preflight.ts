@@ -90,7 +90,7 @@ function engine(): Check {
  */
 function chatgpt(): Check {
   const file = process.env.NAT20_CHATGPT_TOKEN_FILE;
-  if (!file) return { ok: "note", what: "ChatGPT", detail: "the phone carries the calls (npm run play:phone); runs on this Mac alone need NAT20_CHATGPT_TOKEN_FILE" };
+  if (!file) return { ok: "note", what: "ChatGPT", detail: "the phone carries the calls (cargo run --release --locked -p nat20-devkit -- play --seat phone); runs on this Mac alone need NAT20_CHATGPT_TOKEN_FILE" };
   try {
     readTokenFile(file);
     return { ok: true, what: "ChatGPT sign-in for runs on this Mac", detail: rel(file) };
@@ -109,7 +109,7 @@ function power(): Check | undefined {
   return {
     ok: "note",
     what: "Power",
-    detail: onBattery ? "on battery: plug the Mac in before npm run play:full (the run keeps it awake with caffeinate)" : "on power",
+    detail: onBattery ? "on battery: plug the Mac in before a full run (the run keeps it awake with caffeinate)" : "on power",
   };
 }
 

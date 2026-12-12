@@ -18,9 +18,9 @@ On an Apple Silicon Mac:
    ```bash
    git clone https://github.com/StGerman/nat20-table && cd nat20-table
    ```
-3. Play: `cargo run --release -p nat20-devkit -- play --seat phone` is *The Silent Mill* with you at the human's seat in the Fine Print app (scan the QR code it prints); `cargo run --release -p nat20-devkit -- play` is the same adventure with every character an AI player. Name another adventure's folder to play it (`cargo run --release -p nat20-devkit -- play fair_in_wend --seat phone`). The table plays in English. The first start compiles the table, which takes several minutes. Every run writes its folder under `runs/`, then checks it: the roll audit, printed at the end, checks each roll the table spoke of against the engine's log (`cargo run --release -p nat20-devkit -- audit <run>` runs it again). With `NAT20_RUNS_REPO` set, the folder is uploaded to that repo.
+3. Play: `cargo run --release --locked -p nat20-devkit -- play --seat phone` is *The Silent Mill* with you at the human's seat in the Fine Print app (scan the QR code it prints); `cargo run --release --locked -p nat20-devkit -- play` is the same adventure with every character an AI player. Name another adventure's folder to play it (`cargo run --release --locked -p nat20-devkit -- play fair_in_wend --seat phone`). The table plays in English. The first start compiles the table, which takes several minutes. Every run writes its folder under `runs/`, then checks it: the roll audit, printed at the end, checks each roll the table spoke of against the engine's log (`cargo run --release --locked -p nat20-devkit -- audit <run>` runs it again). With `NAT20_RUNS_REPO` set, the folder is uploaded to that repo.
 
-Both are `nat20-dev play` (crate `nat20-devkit`); `cargo run --release -p nat20-devkit -- play --help` lists its flags. A run uses your ChatGPT plan's limits.
+Both are `nat20-dev play` (crate `nat20-devkit`); `cargo run --release --locked -p nat20-devkit -- play --help` lists its flags. A run uses your ChatGPT plan's limits.
 
 ## Develop
 

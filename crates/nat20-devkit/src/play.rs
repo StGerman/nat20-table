@@ -1,5 +1,5 @@
 //! `nat20-dev play <adventure>`: one live game on the Rust table, start to end, then what a run's
-//! end did in `npm run play:full`: the roll audit and leak scan, Dina's digest and the upload.
+//! end did in the TS table's `game/src/play/full.ts`: the roll audit and leak scan, Dina's digest and the upload.
 //! It runs its own table server in this process, so it needs no `nat20 serve`, and leaves any
 //! running one alone: the game writes into a folder of its own under `runs/`, moved into `runs/`
 //! once the server stops, so another table writing there is never taken for this one.
@@ -261,8 +261,10 @@ pub async fn play(options: PlayOptions, mut say: impl FnMut(&str)) -> Result<Pla
                 let first = Instant::now();
                 stop.notify_one();
                 while tokio::signal::ctrl_c().await.is_ok() {
-                    // One key press can arrive twice: a launcher (npm, a shell script) passes the
-                    // signal its process group got on to us. Only a press after that echo leaves.
+                    // One key press can arrive twice when a launcher that stays alive (a shell
+                    // script, a process manager) passes its process group's signal on to us;
+                    // `cargo run` execs and sends none. So a second press within a second counts
+                    // as that echo, and a real one that fast needs one more press.
                     if first.elapsed() >= ECHO {
                         std::process::exit(130);
                     }
