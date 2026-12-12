@@ -21,16 +21,16 @@ Dependency map: <https://claude.ai/artifact/Bxb6tbGe9thQps3Dm3L6qw>. OKR draft: 
 2. CON-56, the TypeScript leaves. Gate: exit row 6. Waits on CON-55. Owed first: saved parties (`--roster`) on the Rust table (table #713's body), and the four `game/` reads in CON-56's Status.
 3. ENG-53, Restrained, the first core PR. Gate: a core test per clause, then the pin. Waits on nothing.
 4. In the fork, in parallel, beside the cutover: the hero's core half and the SRD bestiary.
-   - The hero's core half is creation design §7 E3, E4, E5, E11 and the narrated-spell shell. Waits on your go for its rows (Waiting on Stas).
+   - The hero's core half is creation design §7 E3, E4, E5, the core PR of E11 and the narrated-spell shell. Waits on your go for its rows (Waiting on Stas).
    - The SRD bestiary waits on ENG-53 and on its own scope and design ("regulate first"; ENG-53 is its only row, and neither is started: Waiting on Stas).
 
 **Next** (after the cutover):
 
 - Agent turns on rig (decision 0123, Proposed; no rows). The describer and suggester come back on it as side agents (CON-54).
-- Own hero and prologue, the table and app half (E7, E8, E15, E17, E18). Waits on rows and the cutover. The other rows of design §7 (E1, E2, E6, E9, E10, E12, E13, E14, E16) are placed when the rows are written.
+- Own hero and prologue, the table and app half (E7, E8, E15, E17, E18). Waits on rows and the cutover. The other rows of design §7 (E1, E2, E6, E9, E10, E12, E13, E14, E16, and E11's second PR, contract and engine) are placed when the rows are written.
 - Things: its bag is CON-58, CON-59 (P1, Stas 2026-12-11 18:32Z) and API-69. The seat and table side is built on the Rust table after the cutover: until then the TS seat takes no new behaviour and exit row 1 holds both tables to the same seat events. API-69's contract and server half is Rust and not frozen. CON-59 is app work on CON-58's goldens. The narrated-spell shell comes from the hero.
 - Cards become scenes: the code rows wait on the cutover and AGT-149.
-- Sign in with ChatGPT: nine rows are open (AGT-141, AGT-149, AGT-169, CON-32, CON-34, CON-35, CON-36, CON-38 and the pair AGT-151). Those with table code left are built on the Rust table after the cutover; the others wait on the app, a person or a run. The split per row, and which of them the port already met, is for the next sweep.
+- Sign in with ChatGPT: nine rows are open (AGT-141, AGT-149, AGT-169, CON-32, CON-34, CON-35, CON-36, CON-38 and the pair AGT-151). What each still needs, and which of them the port already met, is for the next sweep.
 
 **Later** (the rest of v1.0):
 
@@ -115,10 +115,10 @@ Not priced: no box has a scope. The data counts assume senses, speeds other than
 
 - table #713, the cutover (CON-55): touches CLAUDE.md and `.github/`, so it waits for your `stas-ok`.
 - The rust-table exit row 5: `nat20 new` in a terminal, Mill scenes 1 and 3 from the iPhone, on the build where row 4's all-AI Mill passed. Play it only after row 4 passes.
-- Rows for the hero's core half (creation design §7 E3, E4, E5, E11 and the narrated-spell shell): the design says no rows until you accept it, and 0119 and 0121 are Proposed in the index. Your go lets me write them, so the parallel core work you chose on 2026-12-12 has rows.
+- Rows for the hero's core half (creation design §7 E3, E4, E5, the core PR of E11 and the narrated-spell shell): the design says no rows until you accept it, and 0119 and 0121 are Proposed in the index. Your go lets me write them, so the parallel core work you chose on 2026-12-12 has rows.
 - Cloud deploy and several sessions in parallel: in no doc. Who drafts its scope and design, and does it get a milestone folder now?
 - The tech talk: open with no date since 2026-11-21. Its stage segment runs `play:card` with `--seat ink`; table #713 drops `play:card` and CON-56 removes the TS. Close it, or give it a date and a stage command on the Rust table?
-- The Godmother's Proposed scope and design still carry Restrained in several places (design §3, §6, §7 and core PR 4 in §13, the scope's §2, §4 and §6, among others), plus forced action and the four monsters' rules. All of it waits on Lev's next pass; neither doc is edited here. Proposed for that pass (thread, 2026-12-11): the Cultist Fanatic ships without Spiritual Weapon until Summons lands, said trait by trait as scope §3 asks.
+- The Godmother's Proposed scope and design still carry Restrained in several places (design §3, §6, §7 and core PR 4 in §13, the scope's §2, §4 and §6, among others), plus forced action and the four monsters' rules. Clearing Restrained out of the two docs and those other rules wait on Lev's next pass, and so do the scope's lines on «Камень A» (§2 item 2, §4 row 3, §7), which the design defers; neither doc is edited here. ENG-53 itself waits on nothing and is not held by that pass. Proposed for that pass (thread, 2026-12-11): the Cultist Fanatic ships without Spiritual Weapon until Summons lands, said trait by trait as scope §3 asks.
 - SRD tier 1: whether the rule-bound boxes gate v1.0, after his colleague's buy-in (2026-12-11 20:47Z).
 - The SRD bestiary's scope (Yan) and system design (Lev): neither is started, and every row but ENG-53 waits on both. Your go starts them.
 - A decision record for what v1.0 is and for this order (Rule 8): none exists. It is a design path, so it needs your label; say the word and it is drafted as Proposed.
