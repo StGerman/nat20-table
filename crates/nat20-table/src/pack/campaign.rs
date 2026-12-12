@@ -36,7 +36,7 @@ struct WorldBlock {
     map: String,
     start: String,
     road_scene: Option<String>,
-    #[serde(default, deserialize_with = "super::adventure::whole_or_none")]
+    #[serde(default, deserialize_with = "super::present")]
     day: Option<i64>,
     #[serde(default)]
     scenes: IndexMap<String, Value>,

@@ -14,7 +14,6 @@ use serde_json::{Map, Value, json};
 
 use super::schema::{Prop, Shape, ToolDef, array, boolean, int, one_of, string, tool};
 use super::{BoxFuture, PlayerAgent, PlayerWake, WakeError, WakeResult};
-use crate::js;
 use crate::prompts::{CLASS_PARTS, PromptName, Prompts};
 use crate::responses::{
     FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, TurnError,
@@ -59,7 +58,7 @@ pub fn rules_primer(prompts: &Prompts, class: &str) -> Result<String, String> {
     if !CLASS_PARTS.contains(&class) {
         return Err(format!(
             "no rules primer block for class {}: add a \"# {class}\" part to prompts/player.md and to CLASS_PARTS",
-            js::stringify(&class)
+            serde_json::to_string(class).unwrap_or_default()
         ));
     }
     Ok(format!(
@@ -86,23 +85,19 @@ fn russian_voice(card: &str) -> Option<(std::ops::Range<usize>, std::ops::Range<
 /// The card as the prompt shows it under "Your character": without its Russian voice.
 pub fn prompt_card(card: &str) -> String {
     match russian_voice(card) {
-        Some((all, _)) => js::trim(&format!("{}{}", &card[..all.start], &card[all.end..])).into(),
-        None => js::trim(card).into(),
+        Some((all, _)) => str::trim(&format!("{}{}", &card[..all.start], &card[all.end..])).into(),
+        None => str::trim(card).into(),
     }
 }
 
 static NAME: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"(?m)^#{}+([^\n\r\x{{2028}}\x{{2029}}]+)",
-        js::SPACE
-    ))
-    .expect("pattern")
+    Regex::new(&format!(r"(?m)^#{}+([^\n\r\x{{2028}}\x{{2029}}]+)", r"\s")).expect("pattern")
 });
 
 /// The character's name: the card's first heading, else its handle.
 pub fn card_name(handle: &str, card: &str) -> String {
     NAME.captures(card)
-        .map_or_else(|| handle.to_string(), |c| js::trim(&c[1]).to_string())
+        .map_or_else(|| handle.to_string(), |c| str::trim(&c[1]).to_string())
 }
 
 /// What a player on the road needs to know (M9, AGT-80), added to the prompt in a living-world
@@ -165,7 +160,7 @@ pub fn player_prompt(
     } else {
         format!("\n\n{model}")
     };
-    let card = js::trim(&card);
+    let card = str::trim(&card);
     Ok(format!(
         r#"You are a player at a game of Dungeons & Dragons (fifth edition, 2024 rules). You play one character, {name} (handle {handle}), and only {name}. Another AI runs the game as the Dungeon Master (DM). {others}{you}
 
@@ -217,7 +212,7 @@ Before you act in a fight, check three things in a line or two: is a companion d
 static LABEL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         r"(^|\n){s}*[A-Za-z][A-Za-z' ]{{2,48}}:{s}*((?:SPEAK|BOTH|ACT|PASS)(?-u:\b))",
-        s = js::SPACE
+        s = r"\s"
     ))
     .expect("pattern")
 });
@@ -226,7 +221,7 @@ static LABEL: LazyLock<Regex> = LazyLock::new(|| {
 static HAND_WORD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         r#"(^|[\n.!?…»"”]{s}*)["“*]*(?:SPEAK|BOTH|ACT)(?-u:\b)["”*]*(?:{s}*[:.,\-–—]|{s}*\n|{s}*$|{s}+(\p{{Lu}})){s}*"#,
-        s = js::SPACE
+        s = r"\s"
     ))
     .expect("pattern")
 });
@@ -234,12 +229,12 @@ static HAND_WORD: LazyLock<Regex> = LazyLock::new(|| {
 static HAND_WORD_COLON: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
         r#"(?i)(^|[\n.!?…»"”]{s}*)["“*]*(?:speak|both|act)["”*]*{s}*:{s}*"#,
-        s = js::SPACE
+        s = r"\s"
     ))
     .expect("pattern")
 });
 static NEWLINES: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!(r"{s}*\n{s}*", s = js::SPACE)).expect("pattern"));
+    LazyLock::new(|| Regex::new(&format!(r"{s}*\n{s}*", s = r"\s")).expect("pattern"));
 static QUOTED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?s)^["“](.*)["”]$"#).expect("pattern"));
 static CLOSING: LazyLock<Regex> =
@@ -249,15 +244,15 @@ static PASS: LazyLock<Regex> =
 
 /// A declaration as the loop takes it: one line, or none for a pass.
 pub fn declaration(answer: &str) -> Option<String> {
-    let line = js::trim(answer);
+    let line = str::trim(answer);
     let line = LABEL.replace_all(line, "$1$2");
     let line = HAND_WORD.replace_all(&line, "$1$2");
     let line = HAND_WORD_COLON.replace_all(&line, "$1");
     let line = NEWLINES.replace_all(&line, " ");
-    let line = js::trim(&line);
+    let line = str::trim(&line);
     let line = QUOTED.replace(line, "$1");
     let line = CLOSING.replace(&line, "$1");
-    let line = js::trim(&line);
+    let line = str::trim(&line);
     (!line.is_empty() && !PASS.is_match(line)).then(|| line.to_string())
 }
 
@@ -969,7 +964,7 @@ impl PlayerAgent for ModelPlayer {
 
     fn new_scene<'a>(&'a self, summary: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            let summary = js::trim(summary);
+            let summary = str::trim(summary);
             if !summary.is_empty() {
                 lock(&self.summaries).push(summary.into());
             }
@@ -1017,6 +1012,6 @@ mod tests {
             "# Ilsa Brandt\n\nA cleric.\n\n## With the party\nKind."
         );
         let (_, body) = russian_voice(card).expect("voice");
-        assert_eq!(js::trim(&card[body]), "Тихо.");
+        assert_eq!(str::trim(&card[body]), "Тихо.");
     }
 }

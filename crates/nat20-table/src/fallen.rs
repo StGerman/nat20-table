@@ -6,8 +6,6 @@
 use nat20_api_contract::{ActionOption, Event, EventKind, Handle, LifeState, TurnBudget};
 use serde::Serialize;
 
-use crate::js;
-
 /// The pregens' spells that heal the creature they target. Spare the Dying only stabilises.
 const HEALING_SPELLS: [&str; 2] = ["cure_wounds", "healing_word"];
 
@@ -72,8 +70,7 @@ pub fn is_fallen(life: LifeState) -> bool {
 // 2026-12-11).
 /// The lifts in `options` aimed at a creature in `fallen` that the actor can reach this turn: in
 /// range now, or after a straight walk with the movement it has left. A target out of range with
-/// no `range_ft` counts as touch, 5 ft. Distances are the numbers the TS reads from the engine's
-/// JSON (`js::number`), so a walk that just reaches is judged the same (TS `liftsOn`).
+/// no `range_ft` counts as touch, 5 ft (TS `liftsOn`).
 pub fn lifts_on(
     options: &[ActionOption],
     fallen: &[Handle],
@@ -84,18 +81,18 @@ pub fn lifts_on(
         .iter()
         .filter(|o| lifts(o))
         .flat_map(|option| {
-            let reach = option.range_ft.map_or(5.0, js::number);
+            let reach = option.range_ft.map_or(5.0, f64::from);
             option
                 .targets
                 .iter()
                 .filter(move |t| {
                     fallen.contains(&t.handle)
-                        && (t.in_range || js::number(t.distance_ft) - reach <= walk)
+                        && (t.in_range || f64::from(t.distance_ft) - reach <= walk)
                 })
                 .map(|t| Lift {
                     ally: t.handle.clone(),
                     option_id: option.option_id.0.clone(),
-                    distance_ft: js::round(js::number(t.distance_ft)) as i64,
+                    distance_ft: f64::round(f64::from(t.distance_ft)) as i64,
                 })
         })
         .collect()

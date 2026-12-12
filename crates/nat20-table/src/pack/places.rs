@@ -9,6 +9,7 @@ use std::{
 };
 
 use indexmap::IndexMap;
+use serde::Serialize;
 
 use super::{
     deeds::json_files,
@@ -153,107 +154,17 @@ fn place_problems(
     out
 }
 
-// DEPRECATED(CON-56): replace with serde_json's writer down to `js_float`: JSON.stringify's output
-// was kept only for byte-equal files (N02, N01 dropped by Stas, 2026-12-11).
-/// A JSON value as `JSON.stringify` writes it, compact or indented by `indent` spaces: numbers in
-/// JavaScript's form (a whole number has no `.0`), keys in their order.
-pub fn js_json(value: &Json, indent: Option<usize>) -> String {
-    let mut out = String::new();
-    write_js(value, indent, 0, &mut out);
-    out
-}
-
-fn write_js(value: &Json, indent: Option<usize>, depth: usize, out: &mut String) {
-    let (newline, pad, inner, colon) = match indent {
-        Some(n) => (
-            "\n",
-            " ".repeat(n * depth),
-            " ".repeat(n * (depth + 1)),
-            ": ",
-        ),
-        None => ("", String::new(), String::new(), ":"),
-    };
-    match value {
-        Json::Null => out.push_str("null"),
-        Json::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Json::Number(n) => out.push_str(&js_number(n)),
-        Json::String(s) => out.push_str(&serde_json::to_string(s).unwrap_or_default()),
-        Json::Array(items) if items.is_empty() => out.push_str("[]"),
-        Json::Object(map) if map.is_empty() => out.push_str("{}"),
-        Json::Array(items) => {
-            out.push('[');
-            for (i, item) in items.iter().enumerate() {
-                out.push_str(if i > 0 { "," } else { "" });
-                out.push_str(newline);
-                out.push_str(&inner);
-                write_js(item, indent, depth + 1, out);
-            }
-            out.push_str(newline);
-            out.push_str(&pad);
-            out.push(']');
-        }
-        Json::Object(map) => {
-            out.push('{');
-            for (i, (key, item)) in map.iter().enumerate() {
-                out.push_str(if i > 0 { "," } else { "" });
-                out.push_str(newline);
-                out.push_str(&inner);
-                out.push_str(&serde_json::to_string(key).unwrap_or_default());
-                out.push_str(colon);
-                write_js(item, indent, depth + 1, out);
-            }
-            out.push_str(newline);
-            out.push_str(&pad);
-            out.push('}');
-        }
-    }
-}
-
-/// A number as `JSON.stringify` writes it: an integer as it is, a float by [`js_float`].
-fn js_number(n: &serde_json::Number) -> String {
-    match n.as_f64() {
-        Some(f) if n.is_f64() => js_float(f),
-        _ => n.to_string(),
-    }
-}
-
-/// A float as JavaScript's `Number.prototype.toString` writes it: the shortest digits that read
-/// back (Rust's `{:e}` gives the same digits), in plain notation for exponents -7 to 20 and
-/// `1.5e-7`, `1e+21` beyond them; `-0` is `0`. The value is the one `serde_json` read, which
-/// for the plain decimals of scene and place files is the one `JSON.parse` reads.
-pub(crate) fn js_float(f: f64) -> String {
-    if f == 0.0 {
-        return "0".into();
-    }
-    let sign = if f < 0.0 { "-" } else { "" };
-    let sci = format!("{:e}", f.abs());
-    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
-    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    let k = digits.len() as i32;
-    // The decimal point stands after `n` digits.
-    let n = exp.parse::<i32>().unwrap_or(0) + 1;
-    let body = if k <= n && n <= 21 {
-        format!("{digits}{}", "0".repeat((n - k) as usize))
-    } else if 0 < n && n <= 21 {
-        format!("{}.{}", &digits[..n as usize], &digits[n as usize..])
-    } else if -6 < n && n <= 0 {
-        format!("0.{}{digits}", "0".repeat((-n) as usize))
-    } else {
-        let rest = if k > 1 {
-            format!(".{}", &digits[1..])
-        } else {
-            String::new()
-        };
-        let e = n - 1;
-        format!("{}{rest}e{}{e}", &digits[..1], if e < 0 { "" } else { "+" })
-    };
-    format!("{sign}{body}")
-}
-
 /// A scene file as the repository's files are written (Python's `json.dumps(indent=4)`, their
-/// first writer): 4 spaces, and every whole number of feet with `.0`.
+/// first writer): 4 spaces, keys in their order, and every whole number of feet with `.0`.
 pub fn scene_json(scene: &Json) -> String {
-    let text = js_json(scene, Some(4));
+    let mut text = Vec::new();
+    let mut writer = serde_json::Serializer::with_formatter(
+        &mut text,
+        serde_json::ser::PrettyFormatter::with_indent(b"    "),
+    );
+    // A `Json` always serializes: its keys are strings and its numbers finite.
+    let _ = scene.serialize(&mut writer);
+    let text = String::from_utf8(text).unwrap_or_default();
     let mut out: String = text
         .lines()
         .map(|line| feet_with_point(line).unwrap_or_else(|| line.to_string()))
@@ -529,7 +440,8 @@ pub fn pack_place_problems(
             .ok()
             .and_then(|scene| scene.get("anchors").cloned())
             .unwrap_or(Json::Array(vec![]));
-        if js_json(&have, None) != js_json(&Json::Array(anchors), None) {
+        // As the file would be written: key order counts, and `5` and `5.0` feet are the same.
+        if scene_json(&have) != scene_json(&Json::Array(anchors)) {
             problems.push(format!(
                 "scenes/{}.json: its anchors are not the ones place {} gives: run nat20-dev pack places",
                 s.id, place.id
@@ -621,38 +533,14 @@ mod tests {
     }
 
     #[test]
-    fn a_float_is_written_as_javascript_writes_it() {
-        for (f, js) in [
-            (0.0, "0"),
-            (-0.0, "0"),
-            (5.0, "5"),
-            (-12.5, "-12.5"),
-            (0.1, "0.1"),
-            (0.000001, "0.000001"),
-            (1.5e-7, "1.5e-7"),
-            (1e-7, "1e-7"),
-            (123456789012345680000.0, "123456789012345680000"),
-            (1e21, "1e+21"),
-            (1.25e22, "1.25e+22"),
-            (0.30000000000000004, "0.30000000000000004"),
-        ] {
-            assert_eq!(js_float(f), js, "{f}");
-        }
-    }
-
-    #[test]
-    fn a_scene_file_is_written_as_json_stringify_and_the_python_feet_write_it() {
+    fn a_scene_file_keeps_its_key_order_and_writes_feet_as_python_did() {
         let scene: Json = serde_json::from_str(
             r#"{"id":"s","n":1.0,"anchors":[{"id":"a","position_ft":{"x_ft":5.0,"y_ft":-2.5,"z_ft":0}}],"empty":[],"none":{}}"#,
         )
         .unwrap();
         assert_eq!(
             scene_json(&scene),
-            "{\n    \"id\": \"s\",\n    \"n\": 1,\n    \"anchors\": [\n        {\n            \"id\": \"a\",\n            \"position_ft\": {\n                \"x_ft\": 5.0,\n                \"y_ft\": -2.5,\n                \"z_ft\": 0.0\n            }\n        }\n    ],\n    \"empty\": [],\n    \"none\": {}\n}\n"
-        );
-        assert_eq!(
-            js_json(&scene, None),
-            r#"{"id":"s","n":1,"anchors":[{"id":"a","position_ft":{"x_ft":5,"y_ft":-2.5,"z_ft":0}}],"empty":[],"none":{}}"#
+            "{\n    \"id\": \"s\",\n    \"n\": 1.0,\n    \"anchors\": [\n        {\n            \"id\": \"a\",\n            \"position_ft\": {\n                \"x_ft\": 5.0,\n                \"y_ft\": -2.5,\n                \"z_ft\": 0.0\n            }\n        }\n    ],\n    \"empty\": [],\n    \"none\": {}\n}\n"
         );
     }
 

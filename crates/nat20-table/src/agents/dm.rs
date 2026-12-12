@@ -20,7 +20,6 @@ use super::schema::{
     positive_int, string, tool,
 };
 use super::{BoxFuture, DmAgent, WakeError, WakeResult, dm_wake_name};
-use crate::js;
 use crate::pack::adventure::GOODS_SINCE;
 use crate::pack::read::PackText;
 use crate::prompts::{PromptName, Prompts};
@@ -1119,7 +1118,7 @@ impl DmAgent for ModelDm {
 
     fn new_scene<'a>(&'a self, summary: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            let summary = js::trim(summary);
+            let summary = str::trim(summary);
             if !summary.is_empty() {
                 lock(&self.summaries).push(summary.into());
             }
