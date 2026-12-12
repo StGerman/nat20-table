@@ -1,10 +1,4 @@
-# What auto-merge waits for besides ci-ok (decision 0125). Two required checks:
-#
-# green-review: the latest code review verdict on the PR's current head, posted by someone
-# with write access since the PR's base last changed, starts with 🟢. A push moves the head,
-# so a new head needs a new verdict (CLAUDE.md Rule 8), unless the push only merged the base
-# in or resolved a conflict and left the PR's own added and removed lines as they were
-# (decision 0133): then the last 🟢 carries over.
+# What auto-merge waits for besides ci-ok (decision 0125; green-review dropped by 0137):
 #
 # stas-gate: holds a PR that touches a design path, or that has had five 🟠 verdicts (five
 # failed review cycles), until Stas has read it. Any other PR passes at once. A held PR
@@ -53,13 +47,6 @@ env:
                      and .commit.verification.verified)') || { echo false; return; }
       if [ -n "$each" ] && ! grep -qv '^true$' <<<"$each"; then echo true; else echo false; fi
     }
-    # When the PR's base last changed or its branch was last force-pushed, or "".
-    # Verdicts from before that moment speak about another diff.
-    base_changed_at() {
-      gh api "repos/$REPO/issues/$PR/timeline?per_page=100" --paginate \
-        --jq '.[] | select(.event == "base_ref_changed" or .event == "head_ref_force_pushed")
-              | .created_at' | sort | tail -n 1
-    }
     # The PR's verdicts in the order they were posted, one per line:
     # "<submitted_at> <id> <commit> <🟢|🟠>". Reviews posted in the same second keep their
     # order by id (a review's id is fixed when it is started, so it only breaks ties). Only
@@ -76,112 +63,6 @@ env:
     }
 
 jobs:
-  green-review:
-    name: green-review
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-      issues: read
-    steps:
-      - name: The latest verdict on the head is 🟢
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
-          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-        run: |
-          set -euo pipefail
-          eval "$HELPERS"
-          if [ "$(only_dependabot)" = "true" ]; then
-            echo "Every commit is Dependabot's: merges on green CI by Rule 9, no verdict needed."
-            exit 0
-          fi
-          # Judge the head this run is for (its check sits on that commit); a newer push has its own run.
-          head=$EVENT_HEAD
-          since=$(base_changed_at)
-          all_verdicts=$(verdicts)
-          verdict=$(awk -v h="$head" -v s="$since" '$3 == h && $1 > s { v = $4 } END { print v }' <<<"$all_verdicts")
-          # No verdict on the head yet: the latest 🟢 carries over when the pushes since it only
-          # merged the base in or resolved a conflict, so the PR's own diff is unchanged
-          # (decision 0133). Own diff = each file's name, status and added and removed lines
-          # against the base, context left out, plus file modes and, for a renamed file with no
-          # patch, its blob (so lines moved elsewhere in the same file would
-          # pass, but only through a merge commit; accepted in 0133). Any doubt (a file without a
-          # patch other than a pure rename, such as a mode change or binary; 300 files; over 100
-          # commits; a head that does not descend from the reviewed commit; a plain commit of the
-          # PR's own after it) needs a new review.
-          if [ -z "$verdict" ]; then
-            last=$(awk -v s="$since" '$1 > s { c = $3; v = $4 } END { if (v == "🟢") print c }' <<<"$all_verdicts")
-            if [ -n "$last" ]; then
-              # The base branch's tip, so a merged-in base adds nothing to the PR's own diff. A
-              # re-run of an older run whose base has since changed gets no carry-over.
-              live_base=$(gh api "repos/$REPO/pulls/$PR" --jq '.base.ref')
-              base=$(gh api "repos/$REPO/branches/$BASE_REF" --jq '.commit.sha')
-              [ "$live_base" = "$BASE_REF" ] || last=""
-            fi
-            if [ -n "$last" ]; then
-              own_diff() {
-                gh api "repos/$REPO/compare/$base...$1?per_page=1" --jq '
-                  if (.files | length) >= 300
-                     or any(.files[]; .patch == null and (.status != "renamed" or .changes != 0)) then "unsure"
-                  else [.files[] | {f: .filename, s: .status, p: .previous_filename,
-                                    l: ((.patch // "") | split("\n") | map(select(test("^[-+]")))),
-                                    b: (if .patch == null then .sha else null end)}]
-                       | sort_by(.f) | tojson end'
-              }
-              # File modes (the executable bit) of the PR's files at a commit; a patch never shows
-              # them. A tree too big to list whole reads as "unsure".
-              modes_of() {
-                gh api "repos/$REPO/git/trees/$1?recursive=1" \
-                  | jq -r 'if .truncated then "unsure"
-                           else .tree[] | select(.type == "blob") | "\(.path)\t\(.mode)" end' \
-                  | awk -F'\t' 'NR == FNR { want[$0] = 1; next } $0 == "unsure" || ($1 in want)' \
-                      <(printf '%s\n' "$own_files") -
-              }
-              # Every commit of the PR's own (not the base's) after the reviewed one must be a
-              # merge: a plain commit could move reviewed lines unseen.
-              own_commits() {
-                gh api "repos/$REPO/compare/$base...$1?per_page=100" \
-                  --jq 'if .total_commits > 100 then "unsure"
-                        else .commits[] | "\(.sha) \(.parents | length)" end'
-              }
-              own_then=$(own_commits "$last")
-              own_now=$(own_commits "$head")
-              only_merges=true
-              if [ "$own_then" = unsure ] || [ "$own_now" = unsure ]; then only_merges=false; fi
-              while read -r sha parents; do
-                [ -n "$sha" ] || continue
-                [[ "$parents" =~ ^[0-9]+$ ]] || { only_merges=false; continue; }
-                if ! grep -q "^$sha " <<<"$own_then" && [ "$parents" -lt 2 ]; then only_merges=false; fi
-              done <<<"$own_now"
-              descends=$(gh api "repos/$REPO/compare/$last...$head?per_page=1" --jq '.status')
-              then_diff=$(own_diff "$last")
-              now_diff=$(own_diff "$head")
-              same_modes=false
-              if [ "$then_diff" != "unsure" ] && [ "$then_diff" = "$now_diff" ]; then
-                own_files=$(jq -r '.[] | .f, (.p // empty)' <<<"$now_diff")
-                then_modes=$(modes_of "$last")
-                now_modes=$(modes_of "$head")
-                if ! grep -qx unsure <<<"$then_modes" && [ "$then_modes" = "$now_modes" ]; then
-                  same_modes=true
-                fi
-              fi
-              if [ "$descends" = "ahead" ] && [ "$only_merges" = true ] && [ "$same_modes" = true ]; then
-                echo "🟢 on $last carries over: $head only brings the base in; the PR's own diff is unchanged."
-                exit 0
-              fi
-            fi
-          fi
-          case "$verdict" in
-            🟢) echo "Latest verdict on $head is 🟢." ;;
-            🟠) echo "::error::Latest verdict on $head is 🟠: open findings."; exit 1 ;;
-            *) echo "::error::No 🟢/🟠 verdict on the head $head${since:+ since the last base change or force-push at $since} yet."; exit 1 ;;
-          esac
-
   stas-gate:
     name: stas-gate
     runs-on: ubuntu-latest
