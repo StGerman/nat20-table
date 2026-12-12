@@ -3,12 +3,11 @@
 #
 #   changes ─┬─ contract-fresh                      contract-compat (PR only)
 #            ├─ rust-lint                           contract-pure, world-pure, tasks
-#            ├─ rust-test ─┬─ visibility            deny
-#            │             └─ ts                    advisories (not gating)
-#            └─ rust-test-arm64
+#            ├─ rust-test ── visibility             deny
+#            └─ rust-test-arm64                     advisories (not gating)
 #   every gating job ── ci-ok   (required, with green-review and stas-gate from merge-gate.yml)
 #
-# Only real data dependencies are edges: visibility and ts run the binaries rust-test built.
+# Only real data dependencies are edges: visibility runs the scan rust-test built.
 # `changes` skips the build jobs on a PR that touches only Markdown and docs/.
 name: ci
 
@@ -74,19 +73,14 @@ jobs:
         with:
           shared-key: contract
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run gen
-      - name: Generated files match the contract crate
+      - run: cargo run --locked -p xtask -- gen
+      - name: Generated files match the contract crates
         run: |
-          changed=$(git status --porcelain -- generated packages/engine-client/src/generated)
+          changed=$(git status --porcelain -- generated)
           if [ -n "$changed" ]; then
-            echo "::error::Generated files are stale or hand-edited. Run 'npm run gen' and commit the result."
+            echo "::error::Generated files are stale or hand-edited. Run 'cargo run -p xtask -- gen' and commit the result."
             echo "$changed"
-            git diff -- generated packages/engine-client/src/generated
+            git diff -- generated
             exit 1
           fi
 
@@ -99,11 +93,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Rust release pinned in rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          node-version-file: .nvmrc
+          shared-key: contract
+          save-if: false
       - name: No breaking change without a major bump (Rule 2)
-        run: node tools/codegen/check-breaking.mjs --base "origin/${{ github.base_ref }}"
+        run: cargo run --locked -p xtask -- check-breaking --base "origin/${{ github.base_ref }}"
 
   contract-pure:
     name: contract-pure
@@ -198,15 +195,9 @@ jobs:
         run: cargo test --locked --workspace --all-features --no-run
       - name: Tests, conformance fixture replay, visibility scan
         run: cargo test --locked --workspace --all-features
-      - name: Collect the engine, the visibility scan and core's registries
+      - name: Collect the visibility scan and core's registries
         run: |
           mkdir -p dist
-          cp target/debug/nat20-api-server dist/
-          # The narration check's digest (AGT-9): the ts job runs it on the planted fixture.
-          cp target/debug/nat20-digest dist/
-          # What the Rust table reads of each pack (CON-52): the ts job holds it against the TS table's.
-          cargo build --locked -p xtask
-          cp target/debug/xtask dist/
           scan=$(cargo test --locked -p nat20-api-server --test visibility --all-features --no-run --message-format=json \
             | jq -r 'select(.reason == "compiler-artifact" and .target.name == "visibility") | .executable')
           cp "$scan" dist/visibility
@@ -264,49 +255,6 @@ jobs:
         env:
           NAT20_REGISTRY_ROOT: ${{ github.workspace }}/dist/registries
 
-  ts:
-    name: ts
-    needs: rust-test
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: engine-debug
-          path: dist
-      - run: npm run screens:check
-      - run: chmod +x dist/nat20-api-server dist/nat20-digest dist/xtask && npm run check:ts
-        env:
-          NAT20_API_SERVER: ${{ github.workspace }}/dist/nat20-api-server
-          NAT20_DIGEST: ${{ github.workspace }}/dist/nat20-digest
-          NAT20_XTASK: ${{ github.workspace }}/dist/xtask
-          NAT20_REGISTRY_ROOT: ${{ github.workspace }}/dist/registries
-
-  page:
-    name: page
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      # WebKit, the nearest thing on Linux to the app's WKWebView (decision 0090).
-      - run: npx playwright install --with-deps webkit
-      - run: npm run check:page
-        env:
-          CI: "true"
-
   deny:
     name: deny
     runs-on: ubuntu-latest
@@ -331,15 +279,21 @@ jobs:
           command: check advisories
 
   # The task list (decision 0085): one file per task under tasks/, checked on every PR,
-  # docs-only ones included. Plain Node, no npm ci.
+  # docs-only ones included. xtask builds without the engine or the table.
   tasks:
     name: tasks
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust release pinned in rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: contract
+          save-if: false
       - name: Every task file is well formed and every id is unique
-        run: node tools/tasks/tasks.mjs check
+        run: cargo run --locked -p xtask -- tasks check
 
   # The only check branch protection needs: green when every gating job passed or was skipped
   # on purpose (docs-only PR, contract-compat on push). Adding or splitting jobs never touches
@@ -347,7 +301,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, tasks, contract-fresh, contract-compat, contract-pure, world-pure, rust-lint, rust-test, rust-test-arm64, visibility, ts, page, deny]
+    needs: [changes, tasks, contract-fresh, contract-compat, contract-pure, world-pure, rust-lint, rust-test, rust-test-arm64, visibility, deny]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

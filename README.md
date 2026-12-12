@@ -25,7 +25,7 @@ Both are `nat20-dev play` (crate `nat20-devkit`); `cargo run --release --locked 
 ## Develop
 
 ```bash
-npm ci && npm run gen          # regenerate schema + TS types from the contract crate
+cargo run -p xtask -- gen      # regenerate the schemas, hashes and Swift wire types from the contract crates
 cargo test --locked            # unit tests and contract fixture replay
 cargo run -p nat20-cli -- serve   # the table server: many tables by id, the phone's link and QR
 cargo run -p nat20-api-server  # the engine alone, on stdio

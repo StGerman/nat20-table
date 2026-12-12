@@ -5,7 +5,7 @@ title: "Remove the old shell and server-side sign-in"
 pri: P2
 dest: Ours
 size: S
-state: todo
+state: done
 ---
 
 Decision 0105 and the 4a brief §5 (step 8). Stas, 2026-11-28: new code kept apart from old, with the legacy cleaned up. One PR removes:
@@ -33,3 +33,5 @@ Check: CI green without them, and nothing left that imports or builds them.
 ## Status
 
 todo. Written 2026-11-28 from decision 0105. 2026-12-04: gains `app=fineprint` and the page's files on `--seat-lan`, keeps `chromeOf` (nat20-app #13, #15 §9; decision 0113).
+
+done 2026-12-12, in CON-56's second PR: `shell/` and `.github/workflows/shell.yml` removed, and with `game/` the page's `shell=native` and `app=fineprint` modes, the page's files on `--seat-lan`, `WebSeat.listen()` and the "old app" line. CON-37 and CON-28 were done, so no client depended on them.

@@ -12,7 +12,3 @@ publish.workspace = true
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-
-[[bin]]
-name = "export-schema"
-path = "src/bin/export-schema.rs"

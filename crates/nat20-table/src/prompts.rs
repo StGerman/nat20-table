@@ -4,7 +4,7 @@
 //! `player.md`), each one Langfuse text prompt of the same name. A file is split into parts by
 //! `# <part>` headings; the code picks the parts and fills `{{variables}}`. A run reads the files;
 //! a bench run with `PROMPTS=langfuse:<label>` reads that label's versions instead, and
-//! `cargo run -p xtask -- prompts pull` writes a label back to the files.
+//! `nat20-dev prompts pull` writes a label back to the files.
 //!
 //! Where the TS keeps the run's prompts in a module-wide map, here a run holds a [`Prompts`] and
 //! hands it to whoever builds a prompt.
@@ -451,7 +451,7 @@ pub async fn push_prompt(
         "type": "text",
         "prompt": text,
         "labels": labels,
-        "commitMessage": "cargo run -p xtask -- prompts push",
+        "commitMessage": "nat20-dev prompts push",
     });
     let request = client
         .post(keys.url("/api/public/v2/prompts"))

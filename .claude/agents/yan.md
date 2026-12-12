@@ -45,7 +45,7 @@ You cannot agree with Stas against an accepted decision; you propose superseding
 
 You edit, in the working tree, only these files:
 
-- `tasks/` (decision 0085): one file per task, `tasks/<milestone folder or backlog>/<ID>.md`, and each milestone's `milestone.md`. You edit states with the PR that proves them, sizes, Status notes and milestone files. You add new task files only for a milestone whose spec and system design are merged, or when Stas names the task; take the id from `npm run tasks -- next <PREFIX>`. A closed task keeps its file with `state: done` or `wont-do`, and you move a task between milestones with `git mv`. Before you report, run `npm run check:tasks` and get it green. `TASKS.md` is the legend: edit it only when the format itself changes.
+- `tasks/` (decision 0085): one file per task, `tasks/<milestone folder or backlog>/<ID>.md`, and each milestone's `milestone.md`. You edit states with the PR that proves them, sizes, Status notes and milestone files. You add new task files only for a milestone whose spec and system design are merged, or when Stas names the task; take the id from `cargo run -p xtask -- tasks next <PREFIX>`. A closed task keeps its file with `state: done` or `wont-do`, and you move a task between milestones with `git mv`. Before you report, run `cargo run -p xtask -- tasks check` and get it green. `TASKS.md` is the legend: edit it only when the format itself changes.
 - `docs/tasks-done.md` is frozen (rows closed before 2026-11-15, Milestones 1 to 11): read it, never edit it.
 - `docs/roadmap.md`: milestone order, each gate in one line, what waits on Stas, and the delivery numbers.
 - Drafts in `docs/scope/` and `docs/decisions/`, marked Proposed. An accepted scope or decision you never edit.

@@ -11,6 +11,9 @@
 //!   digest and the upload of its run folder.
 //! - `nat20-dev seat <id> [--from <seq>]`: a seat in the terminal at a running table.
 //! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
+//! - `nat20-dev pack places|check [--json] [<pack>…]`: scene anchors from their places, and the
+//!   pack check.
+//! - `nat20-dev prompts pull|push [--label <labels>]`: `prompts/` and their Langfuse prompts.
 //!
 //! The pack is the one the run's `run.json` names, unless `--pack` gives another; a path not on
 //! this machine falls back to `scenarios/<name>` in `$NAT20_REPO` or the build's checkout. Only the
@@ -110,6 +113,18 @@ enum Cmd {
         #[command(subcommand)]
         command: RunsCmd,
     },
+    /// The packs: `places [<pack>…]` writes each scene file's anchors from its place, `check
+    /// [--json] [<pack>…]` checks each pack; every pack in `scenarios/` when none is named.
+    Pack {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true)]
+        args: Vec<String>,
+    },
+    /// The prompts: `pull [--label production]` writes `prompts/` from Langfuse, `push [--label
+    /// staging]` saves each changed file there as a new version (needs the `LANGFUSE_*` keys).
+    Prompts {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true)]
+        args: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -137,6 +152,14 @@ fn main() -> ExitCode {
             command: RunsCmd::Upload { runs, repo: to },
         } => return upload(runs, to, &repo),
         Cmd::Seat { id, from, take } => return seat(&id, from, take),
+        Cmd::Pack { args } => {
+            nat20_devkit::pack::run(&repo, &args.iter().map(String::as_str).collect::<Vec<_>>());
+            return ExitCode::SUCCESS;
+        }
+        Cmd::Prompts { args } => {
+            nat20_devkit::prompts::run(&args.iter().map(String::as_str).collect::<Vec<_>>());
+            return ExitCode::SUCCESS;
+        }
         Cmd::Play {
             adventure,
             seat,

@@ -1,9 +1,0 @@
-{
-  "_comment": "The unattended run profile (decisions 0046, 0047): DM and AI players on gpt-6.1-terra (AGT-149, Stas 2026-11-28; the model mix later), DM at low effort, players at medium, in Russian. For Milestone 7's unattended all-AI run: node --experimental-strip-types --no-warnings game/src/play/full.ts --profile unattended. No human sits at the table: all four characters are AI players (seat ai, AGT-40). Iteration runs stay on the cheap profile.",
-  "dm-model": "gpt-6.1-terra",
-  "dm-effort": "low",
-  "player-model": "gpt-6.1-terra",
-  "effort": "medium",
-  "lang": "ru",
-  "seat": "ai"
-}

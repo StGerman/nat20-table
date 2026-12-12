@@ -1,5 +1,5 @@
 {
-    "$schema": "../../game/schema/adventure.schema.json",
+    "$schema": "../adventure.schema.json",
     "_comment": "Fair in Wend's skeleton and campaign (MAP-7, Milestone 9): one file, the adventure.json format plus the engine's world block and the run's day limit. The engine reads only `world`; the game and the DM read the rest. Our own text, CC-BY-4.0, credit 'nat20-table contributors'. The escort pays the SRD 5.2.1 skilled-hireling wage, 2 GP a day per Blade (decision 0058).",
     "format_version": 2,
     "id": "fair_in_wend",

@@ -429,7 +429,7 @@ pub fn upload(run: &Path, repo: &str, clone: &Path) -> Result<Uploaded, String> 
         .map_err(|e| format!("{run_id}: its run.json doesn't read ({e}); nothing is uploaded"))?;
     if record["build"]["table"] != "rust" {
         return Ok(Uploaded::Skipped(format!(
-            "{run_id} is the TS table's run: `node --experimental-strip-types --no-warnings game/src/play/runs.ts upload '{}'`, from the checkout, sends it and recomputes its verdict",
+            "{run_id} is the TS table's run: a checkout from before CON-56 sends it (`node --experimental-strip-types --no-warnings game/src/play/runs.ts upload '{}'`) and recomputes its verdict",
             run.display()
         )));
     }
