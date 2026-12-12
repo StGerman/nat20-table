@@ -6,12 +6,12 @@
 #
 # stas-gate: holds a PR that touches a design path, or that has had five 🟠 verdicts (five
 # failed review cycles), until Stas has read it. Any other PR passes at once. A held PR
-# passes only while it carries the label `stas-ok`, and the last time that label was added,
-# the repository's owner added it in GitHub rather than the Claude app (every call the
-# app makes carries `performed_via_github_app`), after the head was pushed and after the
-# base last changed. A stale label is taken off.
+# passes once the repository's owner has commented `/lgtm` on it in GitHub, not through the
+# Claude app (every call the app makes carries `performed_via_github_app`), after the head
+# was pushed and after the base last changed. An older `/lgtm` simply no longer counts.
+# lgtm.yml re-runs this workflow when such a comment arrives.
 #
-# A PR whose commits are all Dependabot's needs no verdict and no label for .github/
+# A PR whose commits are all Dependabot's needs no verdict and no /lgtm for .github/
 # (Rule 9); Rule 9 still keeps breaking bumps for Stas, who merges those himself.
 #
 # Only pull_request_target runs this, so the base branch's copy of this file judges the PR,
@@ -27,7 +27,7 @@ name: merge-gate
 
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
   contents: read
@@ -35,7 +35,6 @@ permissions:
 env:
   # Paths that need Stas: designs, decisions, scope, the rules, the agents, CI and this gate.
   DESIGN_PATHS: '^(docs/(design|decisions|scope)/|CLAUDE\.md$|\.claude/|\.github/)'
-  LABEL: stas-ok
   # After this many 🟠 verdicts on a PR, a person decides (Stas, 2026-12-11).
   MAX_ORANGE: 5
   # Shell helpers both jobs load with eval.
@@ -51,7 +50,7 @@ env:
       if [ -n "$each" ] && ! grep -qv '^true$' <<<"$each"; then echo true; else echo false; fi
     }
     # When the PR's base last changed or its branch was last force-pushed, or "".
-    # Verdicts and labels from before that moment speak about another diff.
+    # Verdicts and /lgtm comments from before that moment speak about another diff.
     base_changed_at() {
       gh api "repos/$REPO/issues/$PR/timeline?per_page=100" --paginate \
         --jq '.[] | select(.event == "base_ref_changed" or .event == "head_ref_force_pushed")
@@ -112,10 +111,11 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      issues: write
+      issues: read
       checks: read
+      actions: read
     steps:
-      - name: Design paths and five 🟠 need Stas's label
+      - name: Design paths and five 🟠 need Stas's /lgtm
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -128,53 +128,34 @@ jobs:
           set -euo pipefail
           eval "$HELPERS"
           wait_for_stas() {
-            echo "::error::Waiting for Stas: $1 Add the label '$LABEL' after reading this PR."
+            echo "::error::Waiting for Stas: $1 Comment /lgtm on this PR after reading it (a new comment; an edited one does not count)."
             exit 1
           }
 
-          # The label counts only if added after the head reached GitHub (its first check
+          # A /lgtm counts only if posted after the head reached GitHub (its first check
           # suite), after the last base change or force-push, and, in the run a push starts,
           # after that push (which also covers a fast-forward to a commit checked elsewhere).
-          # Otherwise take it off, whatever else holds. Each lookup is its own assignment, so a
-          # failed call fails the job.
+          # Each lookup is its own assignment, so a failed call fails the job.
           head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
           pushed=$(gh api "repos/$REPO/commits/$head/check-suites?per_page=100" \
             --jq '[.check_suites[].created_at] | min // ""')
           changed=$(base_changed_at)
-          this_push=""
-          if [ "$ACTION" = "synchronize" ]; then this_push="$EVENT_AT"; fi
+          # When this PR first ran merge-gate on this head: its push here, whatever event this
+          # run (or the run lgtm.yml repeats) came from.
+          this_push=$(gh api "repos/$REPO/actions/workflows/merge-gate.yml/runs?head_sha=$head&per_page=100" \
+            --jq "[.workflow_runs[] | select(any(.pull_requests[]; .number == $PR)) | .created_at] | min // \"\"")
+          if [ "$ACTION" = "synchronize" ] && [[ "$EVENT_AT" > "$this_push" ]]; then this_push="$EVENT_AT"; fi
           fresh_after=$(printf '%s\n%s\n%s\n' "$pushed" "$changed" "$this_push" | sort | tail -n 1)
-          # With no time to compare against, no label can be shown fresh.
+          # With no time to compare against, no /lgtm can be shown fresh.
           [ -n "$fresh_after" ] || fresh_after="9999"
-          last_label() {
-            gh api "repos/$REPO/issues/$PR/events?per_page=100" --paginate \
-              --jq ".[] | select(.event == \"labeled\" and .label.name == \"$LABEL\")
-                    | \"\(.created_at) \(.id) \(.actor.type) \(.actor.login) \(.performed_via_github_app.slug // \"-\")\"" \
-              | sort -k1,1 -k2,2n | tail -n 1
-          }
-          last=$(last_label)
-          at="" id="" type="" login="" app=""
-          if [ -n "$last" ]; then read -r at id type login app <<<"$last"; fi
-          has_label=$(gh api "repos/$REPO/issues/$PR/labels?per_page=100" \
-            --jq "any(.[]; .name == \"$LABEL\")")
-          if [ "$has_label" = "true" ] && [[ ! "$at" > "$fresh_after" ]]; then
-            # Read again just before taking it off, so a label Stas added while this run was
-            # working is judged here instead. That narrows the race but can't close it: a
-            # label added in the last moment may still go, and Stas adds it once more. A
-            # parallel run may have taken it off already.
-            again=$(last_label)
-            if [ "$again" != "$last" ]; then
-              read -r at id type login app <<<"$again"
-              echo "'$LABEL' was added again at $at while this run worked; judging that one."
-              has_label=$(gh api "repos/$REPO/issues/$PR/labels?per_page=100" \
-                --jq "any(.[]; .name == \"$LABEL\")")
-            fi
-            if [[ ! "$at" > "$fresh_after" ]]; then
-              gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" >/dev/null 2>&1 || true
-              echo "'$LABEL' predates the head or the base ($fresh_after): taken off."
-              has_label=false
-            fi
-          fi
+          # The owner's own /lgtm comments, oldest first; the app's never count, nor does an
+          # edited comment, since anyone with write access can edit it.
+          lgtm_at=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" --paginate \
+            --jq ".[] | select(.user.login == \"$OWNER\" and .user.type == \"User\"
+                               and .performed_via_github_app == null
+                               and .updated_at == .created_at
+                               and ((.body // \"\") | test(\"^\\\\s*/lgtm(\\\\s|$)\"; \"i\")))
+                  | .created_at" | sort | tail -n 1)
 
           # Fetched on its own line, so a failed call fails the job instead of reading as no files.
           files=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate \
@@ -202,8 +183,8 @@ jobs:
             why+="${why:+ }It has $orange 🟠 verdicts."
           fi
 
-          [ "$has_label" = "true" ] || wait_for_stas "$why"
-          if [ "$type" != "User" ] || [ "$app" != "-" ] || [ "$login" != "$OWNER" ]; then
-            wait_for_stas "'$LABEL' was last added by $login through app '$app'; only $OWNER's own label counts."
+          if [ -z "$lgtm_at" ]; then wait_for_stas "$why"; fi
+          if [[ ! "$lgtm_at" > "$fresh_after" ]]; then
+            wait_for_stas "$why The last /lgtm ($lgtm_at) predates the head or the base ($fresh_after)."
           fi
-          echo "'$LABEL' added by $login in GitHub at $at, after the head and the base: passes."
+          echo "/lgtm by $OWNER at $lgtm_at, after the head and the base: passes."

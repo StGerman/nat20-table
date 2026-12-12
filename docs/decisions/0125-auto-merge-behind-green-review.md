@@ -1,6 +1,6 @@
 # 0125. Code PRs merge themselves behind a 🟢 review; design PRs wait for Stas's label
 
-- **Status:** Accepted; supersedes [0083](0083-own-move-any-outcome.md) in part (the single review round) and [0022](0022-ci-shape.md) in part (`ci-ok` as the one required check)
+- **Status:** Accepted; supersedes [0083](0083-own-move-any-outcome.md) in part (the single review round) and [0022](0022-ci-shape.md) in part (`ci-ok` as the one required check); superseded in part by [0126](0126-lgtm-comment-instead-of-label.md) (the `stas-ok` label)
 - **Date:** 2026-12-11
 - **Decided by:** Stas. Thread "Auto-approve code PRs without Stas": his ask to set up auto-approve (roadmap thread, 2026-12-11 20:17Z, item 3), his card pick «B: автомерж + гейт stas-gate» (20:29Z), his ask to define what 🟢 is and how a PR gets it (20:30Z), his card pick `high` for the review level (20:31Z), and his limit of five review cycles (20:32Z). Claude recommended B and `high`.
 

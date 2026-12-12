@@ -1,8 +1,8 @@
 # 0127. Writers' content moves to nat20-studio together with the map generator
 
-- **Status:** Proposed
+- **Status:** Proposed; supersedes in part [0011](0011-content-licensing.md) and [0018](0018-original-scenario.md) (our content under CC-BY-4.0, kept in this repository)
 - **Date:** 2026-12-12
-- **Decided by:** Stas, thread "Evaluate a writers' repo for world content", 2026-12-12 08:08Z, four answers to the proposal's questions: "Move the writers' content together with mapgen at CON-56"; "Zoya's read plus the green review enough"; "Yes, they move with the text"; "Do not allow commercial usage! But public yes." Claude recommended the first three. Merging accepts those four answers and nothing else: the licence's name, the tools' licence and the contribution terms under "Open, for Stas" are Claude's proposals, and stay open until he answers them.
+- **Decided by:** Stas, thread "Evaluate a writers' repo for world content", 2026-12-12 08:08Z, four answers to the proposal's questions: "Move the writers' content together with mapgen at CON-56"; "Zoya's read plus the green review enough"; "Yes, they move with the text"; "Do not allow commercial usage! But public yes." Claude recommended the first three. Merging accepts those four answers, and the mechanism in the Decision section as Claude's design for them. The licence's name, the tools' licence and the contribution terms under "Open, for Stas" are Claude's proposals and stay open until he answers them.
 
 ## Context
 
@@ -15,7 +15,7 @@ Facts checked on `main` e3aa04d:
 - `run.json` marks a run dirty when the content checkout's commit differs from the build's (`nat20_table::run_record`).
 - No released binary loads a pack today: `release.yml` ships `nat20-api-server` and the two checks, and pack check was dropped on 2026-12-11 (F21); a pack that cannot be read is refused when it loads.
 - About 18 crate files use the real Silent Mill, Fair in Wend and Wend as test fixtures.
-- The storytelling bible is under `.claude/skills/zoya/references/`, a design path, so every change to it waits for Stas.
+- The storytelling bible is under `.claude/skills/zoya/references/`, a design path, so every change to it waits for Stas's `/lgtm` (decisions 0125, 0126).
 - The rules a writer must follow (the word list, the form of address, naming, the thesis, the length of a beat) and the story factory's format are in no repository.
 - `NOTICE.md` publishes `pregens/`, `maps/`, `worlds/`, `scenarios/` and `lore/` under CC-BY-4.0, and this repository is public.
 - nat20-app and the fork hold nothing a writer owns: the app has no pictures and pulls its words from this repository at a pinned commit; the fork's registry is rules data, mostly upstream's, read from one root.
@@ -38,22 +38,22 @@ The goal it serves is BUILD, "a stranger can build it": a writer should meet a r
 
 ## Decision
 
-A. At CON-56, `scenarios/`, `worlds/` (text, records and pictures together), `lore/`, the characters (`pregens/`, or `characters/` once decision 0116 is built) and the storytelling bible move to nat20-studio in the same step as `tools/mapgen/`, with their history.
+A. `scenarios/`, `worlds/` (text, records and pictures together), `lore/`, the characters (`pregens/`, or `characters/` once decision 0116 is built) and the storytelling bible move to nat20-studio in the same step as `tools/mapgen/`, with their history. That step is CON-60, and CON-56 closes after it.
 
-- **How the table reads it:** a file `content.lock` in this repository names the studio commit the table was tested with; CI and `nat20-dev` check studio out at that commit; the server reads one content root in place of the five variables above. A git submodule and a download at build time were rejected: the first fails silently when nobody updates it, the second bakes content into the build.
-- **How studio is checked:** studio's CI loads every pack with a `nat20` built from the table commit studio names. That needs two things that do not exist yet and are part of CON-60: a command that loads a pack with no model and reports its refusals, and a released build of it.
-- **A format change the old reader refuses** lands in three steps, so neither repository is ever red: the table learns to read both forms; studio converts and the table's pin moves; the table drops the old form.
-- **The bible:** once outside `.claude/`, a change to it merges on Zoya's read and the 🟢 review, without Stas's label. Zoya still cannot change it herself: an amendment she proposes is a PR somebody else opens.
+- **How the table reads it:** a file `content.lock` in this repository names the studio commit the table was tested with; CI and `nat20-dev` check studio out at that commit; one content root gives the server its worlds, its characters and the pack it is asked for, in place of `NAT20_WORLDS_DIR`, `NAT20_PREGENS_DIR` and the pack lookup under `NAT20_REPO`. `NAT20_MAPS_DIR` keeps pointing at this repository's `maps/`, and `NAT20_DATA_DIR` still names the pack being played. A git submodule and a download at build time were rejected: the first fails silently when nobody updates it, the second bakes content into the build.
+- **How studio is checked:** studio's CI loads every pack with a `nat20` built from the table commit studio names. That needs two things that do not exist yet and are part of CON-60: a command that loads a pack with no model and reports its refusals, and a released build of it, carrying the arena from `maps/` if loading a scene needs it.
+- **A format change the old reader refuses** lands in three steps, so neither repository is ever red: the table learns to read both forms and a build of it is released; studio names that build, converts, and the table's pin moves; the table drops the old form.
+- **The bible:** once outside `.claude/`, a change to it merges on Zoya's read and the 🟢 review, without Stas's `/lgtm`. Zoya still cannot change it herself: an amendment she proposes is a PR somebody else opens.
 - **Pictures** move with the text: a place record and its picture change in one PR.
-- **Licence:** studio is public and does not allow commercial use. Which licence says so is open point 1.
+- **Licence:** studio is public, and the content in it does not allow commercial use. Which licence says so is open point 1.
 - **What stays here:** `docs/design/`, `docs/decisions/`, `docs/scope/`, `contract/`, `tasks/`, `game/prompts/` whole (moving the Narrator's voice parts is a later question, not decided here), and the test arena `maps/flat_arena.obj`. A new quest starts as a brief in studio; a design doc is written here only for what the scene, person and place files cannot say.
 - **Before the move**, in this repository: a writers' page at the root and the bible's new place.
 
 ## Consequences
 
-- CON-60 carries the move and runs alongside CON-56, which keeps the map generator's part and does not wait for it.
+- CON-60 carries the move, the map generator's included, in the Rust table milestone; CON-56 closes after it. The repository can start private, so the open licence points hold back only the day it goes public.
 - An exit run's build (decision 0043) is the table commit and the studio commit; `run.json` records both, and a run is clean only when the studio checkout sits at the commit in `content.lock` with no changes.
-- The licence line changes wherever it is written, in the PR that moves the content and not before: here Rule 7, the Scope line and the Layout table in CLAUDE.md, `NOTICE.md` and `README.md`; in the moved folders their own `README.md` files; in nat20-app the Credits screen, `README.md` and `docs/brief.md`, by an `app:` PR.
+- The licence line changes wherever it says our own content is CC-BY-4.0, in the PR that moves the content and not before. The rule is every such hit of `git grep -i 'CC-BY'` in this repository, in nat20-app and in the moved files. Among them: Rule 7, the Scope line and the Layout table in CLAUDE.md, `NOTICE.md`, `README.md` and `docs/design/system-design.md` here; the `licence` field of each pack's `adventure.json` or `campaign.json`, the `_comment` lines of the world's JSON files and the folders' `README.md` files in the moved content; the Credits screen, `README.md` and `docs/brief.md` in nat20-app, by an `app:` PR. Statements about the SRD and about other people's data stay.
 - The bible's new place changes `.claude/agents/zoya.md`, the zoya skill and CLAUDE.md's Dramaturg section in the PR that moves it: the path she reads, and the line that an amendment waits for the producer.
 - Copies already published under CC-BY-4.0 stay under it: the licence cannot be withdrawn, so the new terms bind only what is first published in studio.
 - The SRD 5.2.1 attribution goes with the content; CC-BY-4.0 material may be carried in a work under narrower terms as long as the credit stays.
@@ -72,4 +72,4 @@ The first outside writer is ready to start before CON-56 is: then the move goes 
 
 ## Sources
 
-Proposal "Writers' repo (nat20-studio): proposal", Claude Doc https://claude.ai/artifact/V2ApYxEpCyaFzKKQvu6oEg; `tasks/rust-table/CON-56.md` (Stas's card of 2026-12-11); `NOTICE.md`; decisions 0043, 0116, 0124, 0125.
+Proposal "Writers' repo (nat20-studio): proposal", Claude Doc https://claude.ai/artifact/V2ApYxEpCyaFzKKQvu6oEg; `tasks/rust-table/CON-56.md` (Stas's card of 2026-12-11); `NOTICE.md`; decisions 0011, 0018, 0043, 0116, 0124, 0125, 0126.
