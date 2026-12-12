@@ -227,25 +227,18 @@ async fn new_replay(
     // The server reads the tape where it runs: this machine, so its path is made whole here.
     let tape = std::fs::canonicalize(&tape)
         .map_err(|error| format!("cannot find {}: {error}", tape.display()))?;
-    let body = serde_json::to_value(NewTable {
-        source: TableSource::Replay {
-            tape: tape.to_string_lossy().into_owned(),
-            pace_ms,
-            language,
-        },
+    let opened = open(TableSource::Replay {
+        tape: tape.to_string_lossy().into_owned(),
+        pace_ms,
+        language,
     })
-    .expect("requests serialize");
-    let opened: TableOpened = admin(Method::POST, "/admin/tables", Some(body)).await?;
+    .await?;
     print_opened(&opened);
     Ok(())
 }
 
 async fn new_game(adventure: String, seat: Option<TableSeat>) -> Result<(), String> {
-    let body = serde_json::to_value(NewTable {
-        source: TableSource::Adventure { adventure, seat },
-    })
-    .expect("requests serialize");
-    let opened: TableOpened = admin(Method::POST, "/admin/tables", Some(body)).await?;
+    let opened = open(TableSource::Adventure { adventure, seat }).await?;
     if seat == Some(TableSeat::Ai) {
         println!(
             "Table {} ({}) plays with no phone; `nat20 ls` shows it, `nat20 stop {}` ends it.",
@@ -255,6 +248,12 @@ async fn new_game(adventure: String, seat: Option<TableSeat>) -> Result<(), Stri
         print_opened(&opened);
     }
     Ok(())
+}
+
+/// Asks the server for a new table.
+async fn open(source: TableSource) -> Result<TableOpened, String> {
+    let body = serde_json::to_value(NewTable { source }).expect("requests serialize");
+    admin(Method::POST, "/admin/tables", Some(body)).await
 }
 
 async fn ls() -> Result<(), String> {

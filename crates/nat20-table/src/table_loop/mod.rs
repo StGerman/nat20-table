@@ -461,11 +461,6 @@ fn command(value: Value) -> Result<Command, WakeError> {
     serde_json::from_value(value).map_err(|e| WakeError::Failed(e.to_string()))
 }
 
-/// The time now as JavaScript's `toISOString` writes it.
-fn now() -> String {
-    crate::transcript::now_iso()
-}
-
 /// The milliseconds since `started`, rounded.
 fn ms_since(started: Instant) -> u64 {
     u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
@@ -490,6 +485,22 @@ fn stop_of(error: &WakeError) -> StopKind {
         WakeError::Login(_) => StopKind::Login,
         WakeError::Offline(_) => StopKind::Offline,
         _ => StopKind::Crash,
+    }
+}
+
+/// How a failed wake is told in the record: `timed out` or `failed: <why>`.
+fn failed_why(error: &WakeError) -> String {
+    match error {
+        WakeError::Timeout(_) => "timed out".into(),
+        _ => format!("failed: {}", error.message()),
+    }
+}
+
+/// The fallback cause of a failed wake: its timeout, or its error.
+fn wake_cause(error: &WakeError) -> FallbackCause {
+    match error {
+        WakeError::Timeout(_) => FallbackCause::Timeout,
+        _ => FallbackCause::Error,
     }
 }
 
@@ -669,7 +680,6 @@ impl TableLoop {
             book,
             st: Mutex::new(LoopState {
                 on_top: true,
-                fights_over: 0,
                 ..LoopState::default()
             }),
             barks: Mutex::new(HashMap::new()),
@@ -714,6 +724,18 @@ impl TableLoop {
 
     fn system(&self, text: &str) {
         self.log(RecordKind::System, text, "table", About::default());
+    }
+
+    /// Counts a fallback of `who`'s and logs it with its cause.
+    fn fell_back(&self, cause: FallbackCause, line: &str, who: &str) {
+        self.table(|s| {
+            s.fallbacks += 1;
+            let about = About {
+                cause: Some(cause),
+                ..About::default()
+            };
+            s.log(RecordKind::Fallback, line, who, about);
+        });
     }
 
     fn show(&self, event: TableEvent) {
@@ -1036,41 +1058,32 @@ impl TableLoop {
             self.table(|s| s.take_addresses());
         }
         let human = self.table(|s| s.human.clone());
+        let is_human = |actor: &Handle| Some(actor) == human.as_ref();
+        let has_seat = |actor: &Handle| self.agent(actor).is_some();
+        let no_seat = |what: &str, actor: &Handle| {
+            Err(WakeError::Failed(format!(
+                "the engine waits on {what}{}, who has no seat at the table",
+                actor.0
+            )))
+        };
         match awaiting {
-            Awaiting::Action { actor, .. } => {
-                if Some(&actor) == human.as_ref() {
-                    self.human_turn().await
-                } else if self.agent(&actor).is_some() {
-                    self.player_turn(&actor).await
-                } else {
-                    Err(WakeError::Failed(format!(
-                        "the engine waits on {}, who has no seat at the table",
-                        actor.0
-                    )))
-                }
+            Awaiting::Action { actor, .. } if is_human(&actor) => self.human_turn().await,
+            Awaiting::Action { actor, .. } if has_seat(&actor) => self.player_turn(&actor).await,
+            Awaiting::Action { actor, .. } => no_seat("", &actor),
+            Awaiting::Reaction { actor, .. } if is_human(&actor) => self.human_reaction().await,
+            Awaiting::Reaction { actor, .. } if has_seat(&actor) => {
+                self.player_reaction(&actor).await
             }
-            Awaiting::Reaction { actor, .. } => {
-                if Some(&actor) == human.as_ref() {
-                    self.human_reaction().await
-                } else if self.agent(&actor).is_some() {
-                    self.player_reaction(&actor).await
-                } else {
-                    Err(WakeError::Failed(format!(
-                        "the engine waits on a reaction from {}, who has no seat at the table",
-                        actor.0
-                    )))
-                }
-            }
+            Awaiting::Reaction { actor, .. } => no_seat("a reaction from ", &actor),
             Awaiting::NoSession => Err(WakeError::Failed("the engine has no session".into())),
             Awaiting::Idle | Awaiting::CombatOver { .. } => self.explore_round().await,
             // A level-up is open (AGT-80): the human picks; an AI player that left it open takes
             // the recommended.
+            Awaiting::LevelUp { actor, prompt_id } if is_human(&actor) => {
+                self.human_level_up(&prompt_id.0).await
+            }
             Awaiting::LevelUp { actor, prompt_id } => {
-                if Some(&actor) == human.as_ref() {
-                    self.human_level_up(&prompt_id.0).await
-                } else {
-                    self.recommended_level_up(&actor, &prompt_id.0).await
-                }
+                self.recommended_level_up(&actor, &prompt_id.0).await
             }
         }
     }
@@ -1119,7 +1132,7 @@ impl TableLoop {
         self.st(|st| {
             st.scene_times.push(SceneTime {
                 id: scene_id.into(),
-                started_at: now(),
+                started_at: crate::transcript::now_iso(),
                 ended_at: None,
                 rounds: 0,
                 left_waiting: None,
@@ -1207,7 +1220,7 @@ impl TableLoop {
                 .last()
                 .map(|s| rounds_in(&st.fight_rounds, &s.id));
             if let Some(scene) = st.scene_times.last_mut().filter(|s| s.ended_at.is_none()) {
-                scene.ended_at = Some(now());
+                scene.ended_at = Some(crate::transcript::now_iso());
                 scene.rounds = rounds.unwrap_or(0);
             }
         });
@@ -1311,23 +1324,10 @@ impl TableLoop {
             Err(error) if stops_the_run(&error) => Err(error),
             Err(error) => {
                 self.offline(&error);
-                let timeout = matches!(error, WakeError::Timeout(_));
-                self.st(|st| {
-                    let cause = if timeout {
-                        FallbackCause::Timeout
-                    } else {
-                        FallbackCause::Error
-                    };
-                    st.failed_wake.insert(handle.0.clone(), cause)
-                });
-                let why = if timeout {
-                    "timed out".to_string()
-                } else {
-                    format!("failed: {}", error.message())
-                };
+                self.st(|st| st.failed_wake.insert(handle.0.clone(), wake_cause(&error)));
                 self.log(
                     RecordKind::Error,
-                    &format!("{} ({}) {why}", handle.0, wake.name()),
+                    &format!("{} ({}) {}", handle.0, wake.name(), failed_why(&error)),
                     &handle.0,
                     About::default(),
                 );
@@ -1436,11 +1436,7 @@ impl TableLoop {
                 let name = crate::agents::dm_wake_name(wake);
                 let timeout = matches!(error, WakeError::Timeout(_));
                 let narrated = self.table(|s| s.wake_narrated);
-                let why = if timeout {
-                    "timed out".to_string()
-                } else {
-                    format!("failed: {}", error.message())
-                };
+                let why = failed_why(&error);
                 let about = |cause| About {
                     cause,
                     wake: Some(wake),
@@ -1466,10 +1462,8 @@ impl TableLoop {
                     FallbackCause::CutAfterNarration
                 } else if exhausted {
                     FallbackCause::Retries
-                } else if timeout {
-                    FallbackCause::Timeout
                 } else {
-                    FallbackCause::Error
+                    wake_cause(&error)
                 };
                 let what = if cut {
                     format!("the DM's {name} ran out of time after its narration")
@@ -1488,14 +1482,12 @@ impl TableLoop {
 
     /// The adjacency line from the DM's state now; none when the state can't be read.
     async fn reach_line(&self) -> Vec<String> {
-        let Ok(r) = self.request("dm", json!({"cmd": "get_state"})).await else {
+        let Ok(Some(state)) = self.dm_state().await else {
             return Vec::new();
         };
-        let state = match &r.result {
-            Some(CommandResult::GetState { state }) => crate::tools::value(state),
-            _ => Value::Null,
-        };
-        adjacency_line(&state).into_iter().collect()
+        adjacency_line(&crate::tools::value(&state))
+            .into_iter()
+            .collect()
     }
 
     /// A model wake came back: the connection is there.

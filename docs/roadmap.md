@@ -1,6 +1,6 @@
 # Roadmap
 
-As of 2026-11-21, main d63e333 (table #461 merged). Kept by Yan (decision 0065); numbers from `git log origin/main`, `gh api`, nat20-runs and Yan's Glass Table plan of 2026-11-21 (scope `docs/scope/glass-table-scope.md` §7). The page of 2026-11-11 (main 4c57c7e) is in `git log -- docs/roadmap.md`. Cards become scenes added 2026-11-28 at main 50dbda9 from table #536 (design and 0109, Proposed); the rest of the page is not re-swept.
+As of 2026-11-21, main d63e333 (table #461 merged). Kept by Yan (decision 0065); numbers from `git log origin/main`, `gh api`, nat20-runs and Yan's Glass Table plan of 2026-11-21 (scope `docs/scope/glass-table-scope.md` §7). The page of 2026-11-11 (main 4c57c7e) is in `git log -- docs/roadmap.md`. Cards become scenes added 2026-11-28 at main 50dbda9 from table #536 (design and 0109, Proposed); the rest of the page is not re-swept. Section "SRD tier 1" added 2026-12-11 at main 99a6f4f from Stas's decision of that day, with the Arachas row, two new Order rows, a line under "Order now" and three lines under "Waiting on Stas"; nothing else.
 
 ## Order
 
@@ -12,7 +12,9 @@ As of 2026-11-21, main d63e333 (table #461 merged). Kept by Yan (decision 0065);
 | — | Cards become scenes (`tasks/cards-become-scenes/`) | §12 rows 9 to 11: the timed small run of *Fair in Wend*, Stas at Wendford and the bridge, then 0043's pair (*Fair in Wend* all AI, then Stas on *The Way Back*) on one build | open 2026-11-28, Stas's decision; design and 0109 in table #536, all 13 questions answered. MAP-41 may land now; MAP-41, MAP-42, MAP-43, API-64, ENG-52 run beside Sign in with ChatGPT and registries; MAP-44 right after the scene-pictures-from-portraits work (no row on main); AGT-164 and AGT-165 after AGT-149 and AGT-159. Blocks new cards, not new scenes. Cost under Delivery |
 | — | The table in Rust (`tasks/rust-table/`) | exit rows 1 to 6 of its `milestone.md`: parity with no model, then an all-AI full Mill and Stas on the iPhone on one Rust build | open 2026-12-06, Stas's two cards (goal one language; now, with the freeze); design and 0118 in table #634. 25 to 27 PRs, about 23 h of Stas's review, 7 to 9 weeks, cutover late January to early February 2027. Freezes `game/src/` folders as it ports them, so the code rows of Cards become scenes, CON-32 and everything below wait for its cutover |
 | — | «Камень A» (the post on the flats) | scope and design in table #417, not merged | waits for Cards become scenes and the M20 scene stake if taken; its 15 cards are rewritten as drawn scenes before its rows (Stas 2026-11-28, design §15). Earlier: after Sign in with ChatGPT (reading above); after Glass Table (Stas 2026-11-21 07:29Z). Exit 12-07 to 12-17 from a go on 11-22 (calendar below); its `escort_dismissed` PR is built for two seats, +5 USD and 10 min of Stas |
-| — | Arachas plus glue | no spec yet; inputs shelved by the M13 scope §3 | after «Камень A»: starts 12-07 to 12-17; not priced, no spec |
+| — | Arachas plus glue, now The Godmother | scope and design Proposed, not accepted; exit not yet agreed | after «Камень A»: starts 12-07 to 12-17; not priced. Since then: scope `docs/scope/the-godmother-scope.md` and design `docs/design/the-godmother-system-design.md`, both Proposed. 2026-12-11: gains engine work for SRD tier 1 (Restrained, Recharge, monster spellcasting, forced action); see "SRD tier 1" |
+| — | Own hero and prologue | design `docs/design/creation-and-prologue-design.md`, 0119, 0121; no milestone folder | 2026-12-11: carries the SRD tier 1 species, vision and the narrated-spell shell; see "SRD tier 1" |
+| — | Things, New trades, SRD bestiary, Wings, Summons (`tasks/things/`, `tasks/new-trades/`, `tasks/srd-bestiary/`, `tasks/wings/`, `tasks/summons/`) | no spec yet | opened 2026-12-11 (Stas); order among them is their waits only; see "SRD tier 1" |
 | — | The Silent Mill plus glue | no spec yet | after Arachas (Stas 2026-11-07 19:34Z); not priced, no spec |
 | — | Allies in fights («Свои в бою») | — | closed 2026-11-20, rows 10 and 11 not passed (Stas); row 10 moved to AGT-133 |
 | 13 | Dramaturg mechanism | — | done 2026-11-16, pair passed first time on b7e737d |
@@ -27,6 +29,8 @@ As of 2026-11-21, main d63e333 (table #461 merged). Kept by Yan (decision 0065);
 
 Order now (Yan, design §15, accepted with §16 question 1, Stas 2026-11-28 «Остальное Да»): Sign in with ChatGPT ‖ registries ‖ Cards become scenes MAP-41 to ENG-52 → AGT-164 and the exit after AGT-149 and AGT-159 → M20 redesigned for drawn scenes, if Stas takes it → «Камень A» rewritten as drawn scenes → Arachas plus glue → the Mill plus glue.
 
+2026-12-11: the rows of Own hero and the five SRD tier 1 boxes sit above the Mill by table position only; that sets no order. Their waits are in "SRD tier 1"; their order is Stas's when a scope is asked.
+
 Earlier order source: Stas, 2026-11-21 07:29Z, on the plan's card (scope header), and 08:34Z in the "Sign in with ChatGPT" thread; the plan recommended «Камень A» first (bid 2); the cost of the chosen order is in the «Камень A» row. No accepted decision record carries this order; the Glass Table scope carries the first part, and nothing on main carries the second.
 
 ## Backlog milestones
@@ -37,6 +41,30 @@ Not ordered, no spec, no number unless its bullet gives one (Stas, review of tab
 - Telegram
 - A smarter table
 - Stake before the roll, working number M20: design `docs/design/stake-before-the-roll.md` (Proposed), decision 0083; no rows until Stas takes it out of the backlog (2026-11-15 22:06Z). Its design is written against cards: redone for drawn scenes after Cards become scenes, before any row (design 0109 §16 question 1, 2026-11-28)
+
+## SRD tier 1 (KR B9, a v1.0 gate), 2026-12-11
+
+Stas, 2026-12-11, in a thread: «Давай каждый из этих слайсов найдет свой домик в roadmap - новый или уже существующий milestone»; then «1. Новых ремёслах 2. Названия новых коробок - Ок 3. Внести это в docs/roadmap.md и создать папки вех через Яна одним PR - Да». Count: <https://claude.ai/artifact/2wPSW5KQkWmdSDGCZH9jc5> (method and tables); the per-item list is a CSV in the project's shared files, `srd-coverage/tier1-classification-2026-12-11.csv`, not in this repo.
+
+The Rust port's freeze (row "The table in Rust") holds `game/src/` only. Core work in the fork (stat blocks, spells, items, rules) runs beside it; a box's table-side work (seat lines, sheet, clerk) waits for the cutover like everything else. Tier 1: monsters CR 4 and under, spells of levels 0 to 2, common and uncommon magic items, the 9 SRD species, the 12 classes to level 4 with their one SRD subclass.
+
+468 items missing: 272 data only (60 of them narrated: the engine records the cast, the Narrator tells it), 196 need one of 32 engine rules. "Lands" counts an item in the last box its rules need, taking the boxes in table order.
+
+| Box | Rules it carries | Data items it lands | Rule-bound items that land with it | Waits on |
+|---|---|---|---|---|
+| Own hero and prologue (existing; design, 0119, 0121; no folder) | vision, Darkvision and light (§5, E11), Blinded, Invisible; the narrated-spell shell (core refuses an empty payload today); racial lineage spells | 8 rows: the 7 missing SRD species and one row for the 7 missing Dragonborn ancestries (species in E3 and E4; the ancestries are in no E row yet); the shell carries the 60 narrated items | 6 (3 spells, 3 items) | its own rows |
+| The Godmother (existing; scope and design Proposed) | Restrained, Recharge (dice), monster spellcasting, forced action (was «Чужая воля»; Command is already in the scope's Fanatic spells) | Cultist, Giant Wolf Spider | 21 (15 monsters with the Cultist Fanatic and Giant Spider, 4 spells, 2 class features) | its order |
+| Things (new) | none of its own | 33 data, 16 narrated magic items | 30 after their rules: 3 Own hero, 6 bestiary, 5 Wings, 4 Summons, 4 water, 8 long tail | the bag: CON-58, CON-59, API-69 (backlog, P2); the narrated-spell shell from Own hero |
+| New trades (new) | Weapon Mastery (5 martial classes at level 1), Wild Shape (shape change); level 4 for all classes (ENG-50, ENG-51, ASI) | 8 new classes to level 3 with the SRD subclass; class features of all 12 classes, 44 data and 6 narrated; 39 data and 38 narrated spells | 10 (6 class features, 4 monsters) | Own hero: the clerk offers each new class as a trade |
+| SRD bestiary (new; the SRD road, KR B4) | Grappled, Charmed, Frightened, Unconscious, Petrified, Deafened, condition immunity, swarms | 88 monsters | 38 (24 monsters, 6 spells, 6 items, 2 features) | Restrained from the Godmother only; runs in parallel through a content factory and auto-approval |
+| Wings (new) | flight (56 items, the biggest rule, L, own design); zones and auras that persist, difficult terrain among them | none | 69 (54 monsters, 10 spells, 5 items) | Walls and cover (`tasks/walls-and-cover/`): navmesh and geometry, UPS-24 and UPS-25 first |
+| Summons (new) | summons with a table side, its own design: Find Familiar, Find Steed, Spiritual Weapon, Flaming Sphere, Wild Companion, items | none | 13 (7 spells, 4 items, 1 feature, 1 monster) | none named |
+| Water (no folder; after Rooms you can enter, `tasks/rooms-you-enter/`) | water in place layouts, swimming | none | 15 (11 monsters, 4 items) | Rooms you can enter |
+| Long tail (backlog, one task per rule later; no files now) | size change, create item, split, item damage, illusion, incorporeal, ethereal, engulf, possession, metamagic; and climb and jump (unplaced, question below) | none | 24 (9 monsters, 5 spells, 8 items, 2 features); 8 of them only need climb and jump | — |
+
+Totals: data 272 = 8 + 49 + 127 + 88 (the Godmother's two are among the bestiary's 88); rule-bound 196 = the fourth column without Things, whose 30 are inside the other rows.
+
+Not priced: no box has a scope. The data counts assume senses, speeds other than walking and condition immunities are dropped with a note until their rule exists (206, 75 and 35 items).
 
 ## Waiting on Stas
 
@@ -50,6 +78,9 @@ Not ordered, no spec, no number unless its bullet gives one (Stas, review of tab
 - table #536 (Cards become scenes: design, 0109, the milestone and rows MAP-41 to MAP-44, API-64, ENG-52, AGT-164, AGT-165): review and merge; the rows land only with it.
 - Tech talk rows 4 to 6: the traced run, three rehearsals and the recorded run, the dress rehearsal the day before the talk.
 - table #417 («Камень A» scope, design, 0087, 0088): open since 2026-11-15, last update 2026-11-20; 14 days untouched on 2026-12-04. It waits behind Glass Table and Sign in with ChatGPT by your order; its review can run beside them so its rows are ready by about 12-03 to 12-10.
+- SRD tier 1 (2026-12-11): climb and jump (8 items: Jump, Spider Climb, five items, the Thief's Second-Story Work) is in none of the nine boxes; Wings (movement on the navmesh) or the long tail? I listed it with the long tail until you say.
+- SRD tier 1: forced action and the four monsters' rules in the Godmother need Lev's next pass on its Proposed scope and design; neither is edited here. Proposed for that pass (thread, 2026-12-11): the Cultist Fanatic ships without Spiritual Weapon until Summons lands, said trait by trait as scope §3 asks.
+- SRD tier 1: no order among Things, New trades, SRD bestiary, Wings and Summons beyond their waits; yours when a scope is asked.
 - nat20-runs #3 (flag answers for the Mill run 20-38-39): untouched since 2026-11-03, 18 days. Merge or close.
 - UPS-1 (P0, since 2026-10-19): squash merge still on in the fork; Dependabot alerts not readable from a session.
 

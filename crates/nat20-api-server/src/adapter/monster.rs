@@ -7,7 +7,9 @@
 
 use nat20_core::hecs::Entity;
 use nat20_core::{
-    components::{ai::PlayerControlledTag, id::MonsterId, species::CreatureType},
+    components::{
+        ai::PlayerControlledTag, id::MonsterId, level::ExperienceAwarded, species::CreatureType,
+    },
     engine::engine_state::EngineState,
     registry::registry::MonstersRegistry,
     systems,
@@ -54,8 +56,6 @@ pub fn is_person(monster: &str) -> bool {
         .is_none_or(|m| m.creature_type != CreatureType::Beast)
 }
 
-// UPSTREAM(CON-57): upstream 6487f7a has its own monster registry (MonsterDefinition,
-// EntityTemplate) with the same goblin ids; one of the two registries stays.
 /// Spawns the monster, unplaced. Nothing is left in the world if spawning fails.
 pub fn spawn(engine_state: &mut EngineState, monster: &str) -> Result<Entity, String> {
     let id = monster_id(monster)?;
@@ -63,7 +63,12 @@ pub fn spawn(engine_state: &mut EngineState, monster: &str) -> Result<Entity, St
         .map_err(|e| format!("Stat block {monster}: {e}."))?;
     // The server runs monster turns with its own scripted policy, so the
     // engine's built-in random AI must not act for this creature.
-    if let Err(e) = engine_state.world.insert_one(entity, PlayerControlledTag) {
+    // The table pays XP for a won fight itself (`Game::award_xp`), so core's own
+    // award on defeat must not pay for this creature too.
+    if let Err(e) = engine_state
+        .world
+        .insert(entity, (PlayerControlledTag, ExperienceAwarded))
+    {
         let _ = engine_state.despawn(entity);
         return Err(format!("Stat block {monster}: {e}."));
     }

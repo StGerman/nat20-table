@@ -422,11 +422,11 @@ impl TableLoop {
             let w = self.words();
             let mut lines = vec![w.contract_done(&self.place_words(destination).await?)];
             let xp = sheet.and_then(|s| s.xp);
-            let start = self.st(|st| st.start_xp);
-            let gained = match (xp, start) {
-                (Some(xp), Some(start)) => Some(i64::from(xp.points) - start),
-                _ => None,
-            };
+            let gained = xp
+                .as_ref()
+                .zip(self.st(|st| st.start_xp))
+                .map(|(xp, start)| i64::from(xp.points) - start)
+                .filter(|g| *g != 0);
             let paid =
                 |b: &nat20_api_contract::EscortBlade| u32::try_from(b.paid_cp).unwrap_or(u32::MAX);
             let wages = blade.as_ref().map(|b| {
@@ -436,7 +436,6 @@ impl TableLoop {
                     coin_phrase(paid(b))
                 }
             });
-            let gained = gained.filter(|g| *g != 0);
             // JS reads an empty wage string as none.
             let wages = wages.filter(|w| !w.is_empty());
             if wages.is_some() || gained.is_some() {
@@ -1252,6 +1251,7 @@ impl TableLoop {
                 };
                 card_choices(&seen_card, w, Some(&human), &s.names).0
             });
+            let n = i64::try_from(choices.len()).unwrap_or(i64::MAX);
             let decides = if owner {
                 w.your_caravan()
             } else if card.target == CardTarget::Caravan {
@@ -1326,7 +1326,6 @@ impl TableLoop {
             match intent {
                 PlayerIntent::Option { number } => {
                     let Some(picked) = choices.iter().find(|c| c.number == number) else {
-                        let n = i64::try_from(choices.len()).unwrap_or(i64::MAX);
                         self.info(w.no_such_number(), &w.still_waits(n));
                         continue;
                     };
@@ -1388,12 +1387,10 @@ impl TableLoop {
                     }
                     // Only a wake that gave no answer says the road still waits (AGT-114).
                     if answer.is_none() {
-                        let n = i64::try_from(choices.len()).unwrap_or(i64::MAX);
                         self.info(w.said_at_table(), &w.still_waits(n));
                     }
                 }
                 _ => {
-                    let n = i64::try_from(choices.len()).unwrap_or(i64::MAX);
                     self.info(w.on_the_road(), &w.still_waits(n));
                 }
             }
@@ -1497,19 +1494,14 @@ impl TableLoop {
         handle: &Handle,
         prompt_id: &str,
     ) -> Result<(), WakeError> {
-        let cause = self.cause_of(&handle.0);
-        self.table(|s| {
-            s.fallbacks += 1;
-            let about = About {
-                cause: Some(cause),
-                ..About::default()
-            };
-            let text = format!(
+        self.fell_back(
+            self.cause_of(&handle.0),
+            &format!(
                 "{} left a level-up choice open: the recommended pick",
                 handle.0
-            );
-            s.log(RecordKind::Fallback, &text, &handle.0, about);
-        });
+            ),
+            &handle.0,
+        );
         let r = self
             .observed(
                 &handle.0,
@@ -1594,17 +1586,12 @@ impl TableLoop {
         };
         let human = self.table(|s| s.human.clone());
         let npc_owned = owner.contains(':');
-        let rest = step != RoadStep::MoveOn;
-        let lodging = match step {
-            RoadStep::Inn => Some(Lodging::Inn),
-            RoadStep::Camp => Some(Lodging::Camp),
-            RoadStep::MoveOn => None,
+        let (lodging, step_word) = match step {
+            RoadStep::Inn => (Some(Lodging::Inn), "inn"),
+            RoadStep::Camp => (Some(Lodging::Camp), "camp"),
+            RoadStep::MoveOn => (None, "move_on"),
         };
-        let step_word = match step {
-            RoadStep::Inn => "inn",
-            RoadStep::Camp => "camp",
-            RoadStep::MoveOn => "move_on",
-        };
+        let rest = lodging.is_some();
         if let Some(human) = human.as_ref().filter(|h| h.0 == owner || npc_owned) {
             let state = self.human_state().await?;
             let Some(State::Player {

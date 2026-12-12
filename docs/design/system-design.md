@@ -178,7 +178,9 @@ Pin exact versions of every generator. Generated files are committed, so a Rust-
 | `deny` | `cargo deny check bans licenses sources` (`deny.toml`) | A dependency under a licence outside the permissive allow-list (Rule 7: no copyleft), a wildcard version, or a crate from an unlisted registry or git source |
 | `advisories` (not gating) | `cargo deny check advisories`, also daily on `main` | A RustSec advisory without a recorded ignore |
 | `core-drift` (weekly, non-blocking) | Weekly: clippy and tests against the fork's `demo` HEAD instead of the pinned rev | Upstream moved in a way that breaks `adapter/`; opens a bump task early |
-| `ci-ok` (the required check) | Waits for every gating job | Any gating job failed or was cancelled. A skip passes: build jobs skip on a PR that touches only Markdown and `docs/` (job `changes`), `contract-compat` skips on push |
+| `green-review` (`merge-gate.yml`, required, decision 0125) | Reads the PR's reviews from the base branch's copy of the workflow (`pull_request_target`) | The latest 🟢/🟠 verdict on the head since the last base change, from a reviewer with write access, is not 🟢. A PR of Dependabot's commits only passes |
+| `stas-gate` (`merge-gate.yml`, required, decision 0125) | Reads the PR's files, reviews, labels and label events; removes a `stas-ok` older than the head's push or the last base change | The PR touches a design path or has five 🟠 verdicts, and Stas has not added `stas-ok` by hand since the last push and base change |
+| `ci-ok` (required, with `green-review` and `stas-gate`) | Waits for every gating job | Any gating job failed or was cancelled. A skip passes: build jobs skip on a PR that touches only Markdown and `docs/` (job `changes`), `contract-compat` skips on push |
 
 The breaking-change check is our own ~60-line script over the schema bundle rather than a third-party diff tool: the four rules above are all it needs, and it can read our `CHANGELOG.md`.
 

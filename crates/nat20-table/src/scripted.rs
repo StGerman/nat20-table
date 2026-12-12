@@ -81,22 +81,15 @@ pub async fn attack_nearest(tools: &PlayerTools) -> Result<(), WakeError> {
     let mut pick = nearest_attack(tools).await?;
     if pick.is_none() {
         let look = tools.look().await?;
-        let hostile = look.data.as_ref().and_then(|state| {
-            if state["view"] != "player" {
-                return None;
-            }
-            let mut hostile: Vec<&Value> = state["others"]
-                .as_array()?
-                .iter()
-                .filter(|c| c["side"] == "hostile" && c["health"] != "down")
-                .collect();
-            hostile.sort_by(|a, b| {
-                let (a, b) = (number(&a["distance_ft"]), number(&b["distance_ft"]));
-                a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal)
-            });
-            hostile.first().map(|c| c["handle"].clone())
+        let mut hostile: Vec<&Value> = others(look.data.as_ref())
+            .iter()
+            .filter(|c| c["side"] == "hostile" && c["health"] != "down")
+            .collect();
+        hostile.sort_by(|a, b| {
+            let (a, b) = (number(&a["distance_ft"]), number(&b["distance_ft"]));
+            a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal)
         });
-        if let Some(handle) = hostile {
+        if let Some(handle) = hostile.first().map(|c| c["handle"].clone()) {
             let to = json!({"kind": "creature", "handle": handle});
             // A walk that runs out of movement still goes part of the way: Dash and walk on if no
             // attack is in reach yet.
@@ -129,19 +122,11 @@ pub async fn attack_nearest(tools: &PlayerTools) -> Result<(), WakeError> {
 /// goes on as [`attack_nearest`]. The engine decides whether it takes (Rule 4).
 pub async fn rescue_then_attack(tools: &PlayerTools) -> Result<(), WakeError> {
     let look = tools.look().await?;
-    let down: Vec<Value> = look
-        .data
-        .as_ref()
-        .filter(|s| s["view"] == "player")
-        .and_then(|s| s["others"].as_array())
-        .map(|others| {
-            others
-                .iter()
-                .filter(|c| c["side"] == "party" && c["health"] == "down")
-                .map(|c| c["handle"].clone())
-                .collect()
-        })
-        .unwrap_or_default();
+    let down: Vec<&Value> = others(look.data.as_ref())
+        .iter()
+        .filter(|c| c["side"] == "party" && c["health"] == "down")
+        .map(|c| &c["handle"])
+        .collect();
     if !down.is_empty() {
         let listed = tools.legal_actions(None).await?;
         let options = if listed.ok {
@@ -159,23 +144,27 @@ pub async fn rescue_then_attack(tools: &PlayerTools) -> Result<(), WakeError> {
                 .as_str()
                 .is_some_and(|id| id.starts_with("use/potion_of_healing"))
         };
-        let heals = options
+        let mut heals = options
             .iter()
             .filter(|o| spell(o))
             .chain(options.iter().filter(|o| potion(o)));
-        let pick = heals
-            .flat_map(|o| {
-                targets(o)
-                    .filter(|t| down.contains(&t["handle"]) && t["in_range"] == true)
-                    .map(|t| json!({"option_id": o["option_id"], "targets": [t["handle"]]}))
-                    .collect::<Vec<_>>()
-            })
-            .next();
+        let pick = heals.find_map(|o| {
+            targets(o)
+                .find(|t| down.contains(&&t["handle"]) && t["in_range"] == true)
+                .map(|t| json!({"option_id": o["option_id"], "targets": [t["handle"]]}))
+        });
         if let Some(pick) = pick {
             tools.submit_decision(&pick).await?;
         }
     }
     attack_nearest(tools).await
+}
+
+/// The other creatures a player's `look` lists; none in any other view.
+fn others(look: Option<&Value>) -> &[Value] {
+    look.filter(|s| s["view"] == "player")
+        .and_then(|s| s["others"].as_array())
+        .map_or(&[], Vec::as_slice)
 }
 
 fn number(v: &Value) -> f64 {
@@ -228,16 +217,9 @@ fn choose(options: &[Value]) -> Option<Value> {
 async fn react_unless_ally(me: &Handle, briefing: &str, tools: &PlayerTools) -> WakeResult {
     if let Some(about) = reacting_to(briefing).filter(|about| about != me) {
         let look = tools.look().await?;
-        let ally = look
-            .data
-            .as_ref()
-            .filter(|s| s["view"] == "player")
-            .and_then(|s| s["others"].as_array())
-            .is_some_and(|others| {
-                others
-                    .iter()
-                    .any(|c| c["handle"] == about.0.as_str() && c["side"] == "party")
-            });
+        let ally = others(look.data.as_ref())
+            .iter()
+            .any(|c| c["handle"] == about.0.as_str() && c["side"] == "party");
         if ally {
             tools.react(None).await?;
             return Ok(None);
@@ -852,7 +834,7 @@ impl ChainDm {
         let (Some(scene), Some(state)) = (scene, state) else {
             return Ok(());
         };
-        let creatures: Vec<Value> = state["creatures"].as_array().cloned().unwrap_or_default();
+        let creatures = state["creatures"].as_array().map_or(&[][..], Vec::as_slice);
         // Only a creature with Hit Points left may rest or make a check (SRD 5.2.1, Short Rest).
         let up: Vec<String> = self
             .party
@@ -1103,7 +1085,7 @@ impl TrailDm {
 
     async fn combat_over(&self, tools: &DmTools) -> Result<(), WakeError> {
         let state = dm_view(tools).await?;
-        let creatures = state["creatures"].as_array().cloned().unwrap_or_default();
+        let creatures = state["creatures"].as_array().map_or(&[][..], Vec::as_slice);
         let bren_up = creatures
             .iter()
             .any(|c| c["handle"] == "bren" && c["life_state"] == "conscious");
@@ -1276,6 +1258,17 @@ impl ScriptedSeat {
         PlayerIntent::Option { number }
     }
 
+    fn command(name: SeatCommand) -> PlayerIntent {
+        PlayerIntent::Command { name }
+    }
+
+    fn text(text: impl Into<String>) -> PlayerIntent {
+        PlayerIntent::Text {
+            text: text.into(),
+            suggestion: None,
+        }
+    }
+
     /// TS `ScriptedSeat.pass`.
     fn pass(&self, prompt: &HumanPrompt, book: &SeatBook) -> PlayerIntent {
         let last_preset = || {
@@ -1290,9 +1283,7 @@ impl ScriptedSeat {
                 .iter()
                 .find(|c| matches!(c.act, Some(ChoiceAct::EndTurn {})))
                 .map(|c| Self::option(c.number))
-                .unwrap_or(PlayerIntent::Command {
-                    name: SeatCommand::Options,
-                }),
+                .unwrap_or(Self::command(SeatCommand::Options)),
             HumanPrompt::Reaction {} => {
                 let about = book.shown.iter().rev().find_map(|e| match e {
                     TableEvent::Reaction { summary, .. } => Some(reacting_to(summary)),
@@ -1305,10 +1296,7 @@ impl ScriptedSeat {
             HumanPrompt::Road {} | HumanPrompt::Card { .. } => {
                 Self::option(last_preset().unwrap_or(1))
             }
-            _ => PlayerIntent::Text {
-                text: "I wait.".into(),
-                suggestion: None,
-            },
+            _ => Self::text("I wait."),
         }
     }
 
@@ -1372,9 +1360,7 @@ impl ScriptedSeat {
         if matches!(prompt, HumanPrompt::LevelUp {}) {
             if !book.relisted {
                 book.relisted = true;
-                return PlayerIntent::Command {
-                    name: SeatCommand::Options,
-                };
+                return Self::command(SeatCommand::Options);
             }
             book.leveled = true;
             return Self::option(1);
@@ -1383,15 +1369,11 @@ impl ScriptedSeat {
             return self.pass(prompt, book);
         }
         if book.leveled {
-            return PlayerIntent::Command {
-                name: SeatCommand::Quit,
-            };
+            return Self::command(SeatCommand::Quit);
         }
         if !book.listed {
             book.listed = true;
-            return PlayerIntent::Command {
-                name: SeatCommand::Options,
-            };
+            return Self::command(SeatCommand::Options);
         }
         book.listed = false;
         match book
@@ -1400,10 +1382,7 @@ impl ScriptedSeat {
             .find(|c| matches!(c.act, Some(ChoiceAct::LevelUp {})))
         {
             Some(up) => Self::option(up.number),
-            None => PlayerIntent::Text {
-                text: "I wait.".into(),
-                suggestion: None,
-            },
+            None => Self::text("I wait."),
         }
     }
 
@@ -1414,9 +1393,7 @@ impl ScriptedSeat {
         }
         if !book.listed {
             book.listed = true;
-            return PlayerIntent::Command {
-                name: SeatCommand::Options,
-            };
+            return Self::command(SeatCommand::Options);
         }
         book.listed = false;
         // A refused move since the last pick: the day's travel is spent, so the night comes.
@@ -1448,10 +1425,7 @@ impl ScriptedSeat {
         });
         match choice {
             Some(c) => Self::option(c.number),
-            None => PlayerIntent::Text {
-                text: "I keep watch.".into(),
-                suggestion: None,
-            },
+            None => Self::text("I keep watch."),
         }
     }
 }
@@ -1495,13 +1469,8 @@ impl Seat for ScriptedSeat {
             };
             Some(match line.parse::<u32>() {
                 Ok(number) if line.bytes().all(|b| b.is_ascii_digit()) => Self::option(number),
-                _ if line == "/options" => PlayerIntent::Command {
-                    name: SeatCommand::Options,
-                },
-                _ => PlayerIntent::Text {
-                    text: line,
-                    suggestion: None,
-                },
+                _ if line == "/options" => Self::command(SeatCommand::Options),
+                _ => Self::text(line),
             })
         };
         let answer = match book.answers.pop_front().or_else(|| typed(&mut book)) {
