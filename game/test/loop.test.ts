@@ -20,7 +20,7 @@ import type { State } from "@nat20-table/engine-client";
 import { testTable, type TestTable } from "./helpers.ts";
 import { trailDm, yardDm } from "./scripts.ts";
 
-const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../crates/nat20-duel/tests/fixtures");
 
 /**
  * A run's files a game fixture keeps: what the audit and the leak scan read (step 6,

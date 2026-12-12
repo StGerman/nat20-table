@@ -17,7 +17,7 @@ import type { Event } from "@nat20-table/engine-client";
 import { eventLines } from "../src/ui/lines.ts";
 import { testTable } from "./helpers.ts";
 
-const GOLDEN = path.join(import.meta.dirname, "fixtures");
+const GOLDEN = path.join(import.meta.dirname, "../../crates/nat20-duel/tests/fixtures");
 
 /** The lines the Ink seat draws for each event, one block per event, in the order shown. */
 function inkLines(events: TableEvent[], language: "en" | "ru"): string {

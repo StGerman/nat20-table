@@ -10,7 +10,7 @@ import { choiceLines, type Choice } from "../src/table/choices.ts";
 import type { HumanPrompt, TableEvent } from "../src/table/types.ts";
 import { SEAT_WORDS } from "../src/table/words.ts";
 
-const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../crates/nat20-duel/tests/fixtures");
 
 /** The narration written into the fight: each sentence names who rolls in it. */
 export const NARRATION =

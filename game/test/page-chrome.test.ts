@@ -14,7 +14,7 @@ import { EMPTY, reduce, settle } from "../src/page/reduce.ts";
 import type { TableEvent } from "../src/table/types.ts";
 import { ASK_KINDS, everyAsk } from "./page-wires.ts";
 
-const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../crates/nat20-duel/tests/fixtures");
 
 function chromes(name: string): Chrome[] {
   const records = readFileSync(path.join(FIXTURES, name), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { seat: string; seq?: number; event?: TableEvent; message?: HostMessage });

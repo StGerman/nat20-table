@@ -15,7 +15,7 @@ on:
       - game/src/page/**
       - game/src/seat-wire/**
       - game/test/page-wires.ts
-      - game/test/fixtures/*.seat-wire.jsonl
+      - crates/nat20-duel/tests/fixtures/*.seat-wire.jsonl
       - scenarios/*/plates/**
   workflow_dispatch:
 

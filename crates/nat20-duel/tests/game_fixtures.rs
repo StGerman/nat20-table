@@ -1,4 +1,4 @@
-//! The game fixtures (M6 step 5, `game/test/fixtures/`) through the transcript audit and the leak
+//! The game fixtures (M6 step 5, `crates/nat20-duel/tests/fixtures/`) through the transcript audit and the leak
 //! scan (step 6, TASKS.md AGT-8, AGT-15, AGT-19): what CI runs on every game fixture.
 //! `game/test/loop.test.ts` proves the files are what the game writes today (each replays byte
 //! for byte); these tests prove they pass, and that a planted problem doesn't. The Milestone 7
@@ -12,7 +12,7 @@ use nat20_duel::{
 };
 
 fn fixtures_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../game/test/fixtures")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../crates/nat20-duel/tests/fixtures")
 }
 
 /// The engine's test scenes: the pack the game fixtures play.
@@ -33,7 +33,7 @@ fn pack_of(name: &str) -> PathBuf {
 /// Every game fixture, by name: `<name>.transcript.jsonl` and its siblings.
 fn fixtures() -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(fixtures_dir())
-        .expect("game/test/fixtures")
+        .expect("crates/nat20-duel/tests/fixtures")
         .filter_map(|entry| {
             let name = entry.ok()?.file_name().to_string_lossy().to_string();
             name.strip_suffix(".transcript.jsonl").map(str::to_string)

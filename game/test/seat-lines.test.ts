@@ -14,7 +14,7 @@ import { ScriptedPlayer, ScriptedSeat, roadDm } from "../src/table/scripted.ts";
 import type { HumanPrompt, PlayerIntent } from "../src/table/types.ts";
 import { testTable } from "./helpers.ts";
 
-const FIXTURES = path.join(import.meta.dirname, "fixtures");
+const FIXTURES = path.join(import.meta.dirname, "../../crates/nat20-duel/tests/fixtures");
 const logs = readdirSync(FIXTURES).filter((f) => f.endsWith(".session-log.jsonl"));
 const events: Event[] = logs.flatMap((f) =>
   readFileSync(path.join(FIXTURES, f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Event),

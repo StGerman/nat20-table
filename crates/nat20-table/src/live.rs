@@ -207,7 +207,7 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
         })?;
         ai.push((Handle(p.handle.clone()), card, class));
     }
-    let prompts = Prompts::from_files(&repo.join("game/prompts"))?;
+    let prompts = Prompts::from_files(&repo.join("prompts"))?;
     let art = if seated {
         CastArt {
             pictures: crate::pack::pick::read_scene_pictures(&dir, adv, false)?,

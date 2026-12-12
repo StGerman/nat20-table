@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { REPO } from "../src/paths.ts";
 import { arithmetic, auditPage } from "../src/check/show.ts";
 
-const FIXTURES = path.join(REPO, "game/test/fixtures");
+const FIXTURES = path.join(REPO, "crates/nat20-duel/tests/fixtures");
 
 function runFolder(): string {
   const dir = mkdtempSync(path.join(tmpdir(), "audit-show-"));
