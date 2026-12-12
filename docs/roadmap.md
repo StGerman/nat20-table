@@ -37,7 +37,7 @@ Stas, 2026-12-12 08:21Z, in the thread "Plan the road to v1.0": «Ok for all rec
 **Later** (the rest of v1.0):
 
 - Chapter 1: The Godmother, whose scope and design are Proposed, and the glue, which has no doc. The Godmother waits on MAP-13 and the registries milestone. Its scope §7 also makes a farm state wait on «Камень A», which is off the road; the later design defers that to one read line with no carrier yet (design §9), so nothing in the pack waits on it. The pass on its scope and design, now that Restrained is ENG-53, has his go of 08:21Z and is table #721, open (Waiting on Stas); what it had to touch in both docs is listed in this page as it stood at main 5cecc6a5, "Waiting on Stas" (`git show 5cecc6a5:docs/roadmap.md`).
-- Cloud deploy, with several sessions in parallel kept in its box (see the needs above): folder `tasks/cloud-deploy/`, no rows; its scope and system design are Proposed in table #718, open (Waiting on Stas).
+- Cloud deploy, with several sessions in parallel kept in its box (see the needs above): folder `tasks/cloud-deploy/`, rows CON-73 to CON-82; scope, system design and decision 0128 accepted by Stas on 2026-12-12 (table #718, rows table #733, renumbered in table #735). Waits on the cutover; its exit also on the store release, Russian back at the Rust table (CON-82) and a read of OpenAI's terms.
 - SRD tier 1 beyond the bestiary: New trades (on the own hero), Things, and the rule-bound boxes, which are open (see above).
 - The front door (a true README, CONTRIBUTING, how to pick a task) and the store-readiness check (Apple account, App Review, OpenAI's terms): owned by Stas or his PR and marketing colleague (2026-12-12 07:45Z answer 3), not a Claude thread; no rows.
 - A landing page: one simple page with what a newcomer needs to know about the project (his colleague's advice; Stas, 2026-12-12 07:47Z: not now, rate it against the objectives and place it here). Rated on the OKR draft's 0 to 3 scale, Claude's rating: Play 1, Build 2, Scale 1. It pays once a stranger has something to open from it: the front door for a builder, a playable v1.0 for a player, so it comes with the front door and no earlier. English first; a Russian first draft exists as the buy-in page of 2026-12-11. No rows, no owner named.
@@ -59,7 +59,7 @@ No accepted decision record carries this order or what v1.0 is; both stand on St
 | — | People, places and the picture book (`tasks/registries/`) | its exit, ending with Stas playing the Mill on the iPhone (AGT-160) | open: 5 rows partial, 6 todo |
 | — | The Godmother, inside Chapter 1 (no folder) | scope and design Proposed; exit not agreed | Restrained leaves it (2026-12-12); not priced |
 | — | Chapter 1 glue, "The Silent Mill plus glue" (no folder) | no spec yet | from making the hero to the end of Arachas (Stas, 2026-12-11 18:50Z) |
-| — | Cloud deploy (`tasks/cloud-deploy/`) | scope and design Proposed in table #718, open | open, no rows; named a v1.0 need 2026-12-11 |
+| — | Cloud deploy (`tasks/cloud-deploy/`) | scope §4 rows 1 to 10, ending with a friend from the App Store at the cloud table | open: CON-73 to CON-82 todo; scope, design and 0128 accepted 2026-12-12 |
 | — | New trades, Wings, Summons (`tasks/new-trades/`, `wings/`, `summons/`) | no spec yet | open, no rows; see "SRD tier 1" |
 | — | Walls and cover, Rooms you can enter | no spec yet | open, no rows |
 | — | «Камень A» (no folder) | scope, design, 0087, 0088 on main (table #417, merged 2026-12-03) | deprioritised (Stas, 2026-12-11 18:18Z); no rows |
@@ -117,7 +117,6 @@ Not priced: no box has a scope. The data counts assume senses, speeds other than
 
 - table #713, the cutover (CON-55): touches CLAUDE.md and `.github/`, so it waits for your `/lgtm` (decision 0126).
 - table #719, decision record 0129 (Proposed), what v1.0 is and this order: a design path, so it waits for your `/lgtm`.
-- table #718, the cloud deploy scope and system design (Proposed): design paths, so it waits for your `/lgtm`.
 - table #717, writers' content moves to nat20-studio (decision 0127): a design path, so it waits for your `/lgtm`.
 - table #721, The Godmother's scope and system design redrawn (Proposed): design paths, so it waits for your `/lgtm`.
 - table #722, the SRD bestiary's scope and system design (Proposed): design paths, so it waits for your `/lgtm`.

@@ -1,6 +1,6 @@
 # Cloud deploy, with several tables in parallel: scope
 
-Status: Proposed. Drafted 2026-12-12 on main 5cecc6a by Yan at Stas's ask (2026-12-12 08:21Z, in the dependency-map thread: «Ok for all recommendation»). No number (decision 0085). No rows until this scope and the system design are both merged. Revised 2026-12-12 after Stas's answers to §8 (11:27Z), kept in §8 with each question.
+Status: Accepted by Stas, 2026-12-12 (his `/lgtm` on table #718; rows CON-73 to CON-82). Drafted 2026-12-12 on main 5cecc6a by Yan at Stas's ask (2026-12-12 08:21Z, in the dependency-map thread: «Ok for all recommendation»). No number (decision 0085). No rows until this scope and the system design are both merged. Revised 2026-12-12 after Stas's answers to §8 (11:27Z), kept in §8 with each question.
 Inputs: `docs/roadmap.md` ("Order now", v1.0 needs; "Later": cloud deploy, no doc, no folder); the OKR draft's objectives Play (a stranger can play it) and Scale; `docs/design/rust-table-design.md` §5.3 and §5.4; decision 0105. The system design is `docs/design/cloud-deploy-design.md` with decision 0128, both Proposed, in the same PR as this scope (one concern: the milestone's design pass); §7 lists what it must answer.
 Order: after the cutover. CON-55 (table #713, open) and CON-56 gate every change to table code; this milestone builds on the Rust table only.
 
