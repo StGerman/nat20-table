@@ -1,6 +1,6 @@
 # 0104. Margin notes on the party's map: the stranger's pencil, the company's ink by deed
 
-- **Status:** Proposed
+- **Status:** Proposed; superseded in part by [0127](0127-writers-content-in-nat20-studio.md) on its acceptance (our own content's licence and home)
 - **Date:** 2026-11-28
 - **Decided by:** Stas, thread, 2026-11-28: the gag (the party carries a stranger's old map); then his answers to Lev's eight questions, in Russian, translated by the calling thread: 1, 2, 5, 6 and 8 yes; 3 "doesn't matter"; 4 "by deed"; 7 no objection once the fields were explained; doodles in the margins and a name for the map's previous owner added the same day. His answers to the second round, the same day: the owner stays unnamed, "the Dead Man" («Мертвец»); Zoya's doodle cap, with every drawing taking one of a place's three entries; plain surveyor's signs for places, with the Dead Man's drawing of the fire ring in place of its sign. Lev Neiman proposes the wording under Decision; accepted on merge.
 - **Supersedes:** [0077](0077-witnessed-deeds-on-a-card.md), rule 1 only. 0077 stays as written, and its rules 2 to 6 still govern `remembers` lines.
