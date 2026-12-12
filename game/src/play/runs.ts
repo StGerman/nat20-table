@@ -37,13 +37,17 @@ if (stage === "upload") {
     console.error(UPLOAD_SETUP);
     process.exit(2);
   }
-  // Every TS run folder in runs/ when none is named: old runs go up, runs already there are skipped.
+  // Every run folder in runs/ when none is named: old runs go up, runs already there are skipped.
   // The Rust table's runs (build.table "rust" in run.json) have no verdict: `nat20-dev runs upload`
   // sends them, and a verdict written here would be one they never had.
   const out = path.join(REPO, "runs");
-  const dirs = dir ? [dir] : existsSync(out) ? readdirSync(out, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(out, d.name)).filter((run) => !rustRun(run)) : [];
+  const dirs = dir ? [dir] : existsSync(out) ? readdirSync(out, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(out, d.name)) : [];
   let failed = 0;
   for (const run of dirs) {
+    if (rustRun(run)) {
+      console.log(`${path.basename(run)}: skipped: the Rust table's run; cargo run --release --locked -p nat20-devkit -- runs upload ${run} sends it`);
+      continue;
+    }
     const result = uploadRun(run, { repo });
     if (!result.ok && !result.skipped) failed += 1;
     console.log(`${path.basename(run)}: ${result.ok ? `${result.changed ? `commit ${result.commit}` : "up to date"}${result.pushed ? ", pushed" : ""}. ${result.where}` : result.why}`);
