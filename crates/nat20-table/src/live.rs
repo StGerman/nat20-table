@@ -353,20 +353,15 @@ pub async fn play(
     let rolls = engine.clone();
     table.speech_guard = Some(guards::speech_guard(
         ids.shown.clone(),
-        false,
         Some(ids.dm_only.clone()),
     ));
-    table.narration_guard = Some(guards::narration_guard(
-        ids,
-        move |id| {
-            rolls
-                .rolls
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .contains(id)
-        },
-        false,
-    ));
+    table.narration_guard = Some(guards::narration_guard(ids, move |id| {
+        rolls
+            .rolls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(id)
+    }));
     let (game, emits) = GameState::new(table);
     // The last night's save: what the roster file holds if the save on exit fails.
     let night_save: Arc<std::sync::Mutex<Option<String>>> = Arc::default();
