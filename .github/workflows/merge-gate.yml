@@ -91,6 +91,8 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
           eval "$HELPERS"
@@ -98,23 +100,32 @@ jobs:
             echo "Every commit is Dependabot's: merges on green CI by Rule 9, no verdict needed."
             exit 0
           fi
+          # Judge the head this run is for; if the PR has moved on, the newer push has its own run.
           head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
+          if [ "$head" != "$EVENT_HEAD" ]; then
+            echo "::error::This run is for $EVENT_HEAD; the PR's head is now $head, whose own run decides."
+            exit 1
+          fi
           since=$(base_changed_at)
           all_verdicts=$(verdicts)
           verdict=$(awk -v h="$head" -v s="$since" '$3 == h && $1 > s { v = $4 } END { print v }' <<<"$all_verdicts")
           # No verdict on the head yet: the latest 🟢 carries over when the pushes since it only
           # merged the base in or resolved a conflict, so the PR's own diff is unchanged
-          # (decision 0133). Own diff = the added and removed lines of each file against the
-          # base, context left out. Any doubt (a file without a patch, 300 files, a head that
-          # does not descend from the reviewed commit) needs a new review.
+          # (decision 0133). Own diff = each file's name, status and added and removed lines
+          # against the base, context left out (so lines moved elsewhere in the same file would
+          # pass; accepted in 0133). Any doubt (a file without a patch, such as a mode change or
+          # binary; 300 files; a head that does not descend from the reviewed commit) needs a
+          # new review.
           if [ -z "$verdict" ]; then
             last=$(awk -v s="$since" '$1 > s { c = $3; v = $4 } END { if (v == "🟢") print c }' <<<"$all_verdicts")
             if [ -n "$last" ]; then
-              base=$(gh api "repos/$REPO/pulls/$PR" --jq '.base.sha')
+              # The base branch's tip, so a merged-in base adds nothing to the PR's own diff.
+              base=$(gh api "repos/$REPO/branches/$BASE_REF" --jq '.commit.sha')
               own_diff() {
                 gh api "repos/$REPO/compare/$base...$1?per_page=1" --jq '
                   if (.files | length) >= 300 or any(.files[]; .patch == null) then "unsure"
-                  else [.files[] | {f: .filename, l: (.patch | split("\n") | map(select(test("^[-+]"))))}]
+                  else [.files[] | {f: .filename, s: .status, p: .previous_filename,
+                                    l: (.patch | split("\n") | map(select(test("^[-+]"))))}]
                        | sort_by(.f) | tojson end'
               }
               descends=$(gh api "repos/$REPO/compare/$last...$head?per_page=1" --jq '.status')
