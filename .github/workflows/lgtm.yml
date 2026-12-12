@@ -1,5 +1,5 @@
-# Re-runs merge-gate when the repository's owner writes, edits or deletes a /lgtm comment on
-# a pull request (decision 0126), so both an approval and its withdrawal reach stas-gate. A
+# Re-runs merge-gate when the repository's owner writes, edits or deletes a comment on a
+# pull request (decision 0126), so both an approval and its withdrawal reach stas-gate. A
 # comment's own run attaches to the default branch, not to the PR's head, so it can't pass a
 # required check itself; it re-runs the PR's latest merge-gate run, whose stas-gate then reads
 # the comments. issue_comment always runs this file from the default branch.
@@ -42,16 +42,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.issue.number }}
-          BODY: ${{ github.event.comment.body }}
-          OLD_BODY: ${{ github.event.changes.body.from }}
         run: |
           set -euo pipefail
-          # The same match as stas-gate: /lgtm at the start, any case, spaces before it allowed.
-          lgtm='^[[:space:]]*/[Ll][Gg][Tt][Mm]([^[:alnum:]_]|$)'
-          if [[ ! "$BODY" =~ $lgtm ]] && [[ ! "$OLD_BODY" =~ $lgtm ]]; then
-            echo "Not a /lgtm comment."
-            exit 0
-          fi
+          # Every comment event of Stas's re-runs the gate, /lgtm or not: one per PR runs at a
+          # time and a newer one replaces a waiting one, so the job that goes ahead must not
+          # skip, whatever comment started it. The gate itself decides what counts.
           head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
           # This PR's run on the head; another PR from the same commit has its own.
           run=$(gh api "repos/$REPO/actions/workflows/merge-gate.yml/runs?head_sha=$head&per_page=20" \
