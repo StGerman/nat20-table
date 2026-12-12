@@ -21,8 +21,8 @@
 //!   seat names creatures, places and things (CON-53).
 //! - The table's small rules (CON-53): [`floor`], who takes the floor in a talk round;
 //!   [`mentions`], whom a DM line names; [`reactions`], who may react in a fight;
-//!   [`fight_words`], the words a fight's narration repeats; [`guide`], the action card's own words; `text`, the whole-word search
-//!   `regex` has no lookarounds for.
+//!   [`fight_words`], the words a fight's narration repeats; [`guide`], the action card's own
+//!   words; `text`, the whole-word search `regex` has no lookarounds for.
 //! - [`view`]: the text an agent reads of the options, the state, a sheet and the world, and
 //!   `/sheet`, `/where`, `/map` in English; [`seat_views`] the last three in Russian (CON-53).
 //! - [`choices`]: the human's numbered decisions: options, the road, a card, a level-up;

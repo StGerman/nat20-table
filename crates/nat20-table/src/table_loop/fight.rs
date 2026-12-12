@@ -9,7 +9,9 @@ use nat20_api_contract::{Awaiting, CommandResult, Event, EventKind, Handle, Stat
 use serde_json::json;
 use tokio::sync::{Notify, watch};
 
-use super::{Bark, FightReaction, TableLoop, Woke, ms_since, quiet, stop_of, stops_the_run};
+use super::{
+    Bark, FightReaction, PlayerTurn, TableLoop, Woke, ms_since, quiet, stop_of, stops_the_run,
+};
 use crate::agents::{PlayerWake, WakeError};
 use crate::fight_words::used_words_line;
 use crate::reactions::{doer_after, may_react, trigger_in};
@@ -68,6 +70,8 @@ impl TableLoop {
             )
             .await?;
         let since = self.log_head();
+        let started = Instant::now();
+        let mut wakes = 1;
         let woke = self
             .wake_player(agent.clone(), PlayerWake::CombatTurn, &briefing, None)
             .await?;
@@ -75,9 +79,18 @@ impl TableLoop {
         if woke != Woke::Failed && retries_left && self.same_turn(handle, since).await? {
             let nudged = format!("{} didn't end its turn; nudged", handle.0);
             self.table(|s| s.retry(&handle.0, &nudged));
+            wakes += 1;
             self.wake_player(agent, PlayerWake::CombatTurn, super::NUDGE, None)
                 .await?;
         }
+        let wall_ms = ms_since(started);
+        self.st(|st| {
+            st.player_turns.push(PlayerTurn {
+                handle: handle.clone(),
+                wall_ms,
+                wakes,
+            })
+        });
         if self.same_turn(handle, since).await? {
             self.fall_back(handle, true).await?;
         }
