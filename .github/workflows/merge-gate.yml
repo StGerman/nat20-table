@@ -2,7 +2,9 @@
 #
 # green-review: the latest code review verdict on the PR's current head, posted by someone
 # with write access since the PR's base last changed, starts with 🟢. A push moves the head,
-# so a new head needs a new verdict (CLAUDE.md Rule 8).
+# so a new head needs a new verdict (CLAUDE.md Rule 8), unless the push only merged the base
+# in or resolved a conflict and left the PR's own added and removed lines as they were
+# (decision 0133): then the last 🟢 carries over.
 #
 # stas-gate: holds a PR that touches a design path, or that has had five 🟠 verdicts (five
 # failed review cycles), until Stas has read it. Any other PR passes at once. A held PR
@@ -100,6 +102,30 @@ jobs:
           since=$(base_changed_at)
           all_verdicts=$(verdicts)
           verdict=$(awk -v h="$head" -v s="$since" '$3 == h && $1 > s { v = $4 } END { print v }' <<<"$all_verdicts")
+          # No verdict on the head yet: the latest 🟢 carries over when the pushes since it only
+          # merged the base in or resolved a conflict, so the PR's own diff is unchanged
+          # (decision 0133). Own diff = the added and removed lines of each file against the
+          # base, context left out. Any doubt (a file without a patch, 300 files, a head that
+          # does not descend from the reviewed commit) needs a new review.
+          if [ -z "$verdict" ]; then
+            last=$(awk -v s="$since" '$1 > s { c = $3; v = $4 } END { if (v == "🟢") print c }' <<<"$all_verdicts")
+            if [ -n "$last" ]; then
+              base=$(gh api "repos/$REPO/pulls/$PR" --jq '.base.sha')
+              own_diff() {
+                gh api "repos/$REPO/compare/$base...$1?per_page=1" --jq '
+                  if (.files | length) >= 300 or any(.files[]; .patch == null) then "unsure"
+                  else [.files[] | {f: .filename, l: (.patch | split("\n") | map(select(test("^[-+]"))))}]
+                       | sort_by(.f) | tojson end'
+              }
+              descends=$(gh api "repos/$REPO/compare/$last...$head?per_page=1" --jq '.status')
+              then_diff=$(own_diff "$last")
+              now_diff=$(own_diff "$head")
+              if [ "$descends" = "ahead" ] && [ "$then_diff" != "unsure" ] && [ "$then_diff" = "$now_diff" ]; then
+                echo "🟢 on $last carries over: $head only brings the base in; the PR's own diff is unchanged."
+                exit 0
+              fi
+            fi
+          fi
           case "$verdict" in
             🟢) echo "Latest verdict on $head is 🟢." ;;
             🟠) echo "::error::Latest verdict on $head is 🟠: open findings."; exit 1 ;;
