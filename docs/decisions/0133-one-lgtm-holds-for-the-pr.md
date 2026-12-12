@@ -1,0 +1,37 @@
+# 0133. One /lgtm holds for the whole PR
+
+- **Status:** Accepted; supersedes [0126](0126-lgtm-comment-instead-of-label.md) in part (a `/lgtm` older than the last push or base change no longer counted)
+- **Date:** 2026-12-12
+- **Decided by:** Stas (project chat, 2026-12-12 17:17Z: «А можно не lgtm каждый раз одного достаточно даже если после этого пришли новые коммиты»)
+
+## Context
+
+Under 0126, `stas-gate` counted a `/lgtm` only if it was posted after the PR's head was pushed and after its base last changed. A held PR (design path or five 🟠) that took one more fix after Stas read it, or that was rebased after a lower stacked PR merged, needed a second `/lgtm`. Stas reads designs, not code, and found the repeat a chore.
+
+## Options
+
+### A. Fresh `/lgtm` after each push (0126 as it stood)
+- Pro: Stas sees exactly what merges.
+- Con: every review fix and every rebase of a held PR costs him another comment.
+
+### B. One `/lgtm` holds for the PR's life
+- Pro: one comment per PR; fixes and rebases after it merge on 🟢 alone.
+- Con: a commit pushed after his `/lgtm` reaches the default branch without his eyes, design paths included. Only `green-review` (a 🟢 on the current head) and `ci-ok` still check each push.
+
+## Decision
+
+B. Stas's own unedited `/lgtm` anywhere in the PR's conversation passes `stas-gate` for good. Editing or deleting it still takes it back, and only his own comment written in GitHub counts. `green-review` and `ci-ok` stay per head.
+
+## Consequences
+
+- `merge-gate.yml` drops the head, push and base-change times from `stas-gate` in nat20-table, nat20-app and the fork.
+- A thread that pushes to a held PR after his `/lgtm` says in the PR what changed, so he can withdraw it by deleting the comment.
+- CLAUDE.md Rule 8 and design §5.3 say one `/lgtm` holds.
+
+## Revisit when
+
+A change Stas did not see lands on a design path after his `/lgtm` and he wants it back.
+
+## Sources
+
+- Thread "Auto-approve code PRs without Stas"; decisions 0125, 0126.
