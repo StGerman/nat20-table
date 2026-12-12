@@ -172,14 +172,10 @@ struct Hub {
 
 impl Hub {
     async fn run(mut self, mut rx: mpsc::Receiver<RelayMsg>, stop: CancellationToken) {
-        loop {
-            let message = tokio::select! {
-                () = stop.cancelled() => break,
-                message = rx.recv() => match message {
-                    Some(message) => message,
-                    None => break,
-                },
-            };
+        while let Some(message) = tokio::select! {
+            () = stop.cancelled() => None,
+            message = rx.recv() => message,
+        } {
             self.handle(message);
         }
         for (_, call) in std::mem::take(&mut self.calls) {
@@ -226,14 +222,7 @@ impl Hub {
             RelayMsg::Gone { conn } => {
                 self.welcomed.remove(&conn);
                 if self.relay.as_ref().is_some_and(|(c, _)| *c == conn) {
-                    self.relay = None;
-                    self.signed_out = false;
-                    // Nothing fails and no timer runs out: the calls wait for the next relay.
-                    self.tell(if self.calls.is_empty() {
-                        RelayState::Idle
-                    } else {
-                        RelayState::Waiting
-                    });
+                    self.lost_relay();
                 }
             }
             RelayMsg::Call { body, reply } => {
@@ -379,16 +368,21 @@ impl Hub {
         if let Some((_, out)) = &self.relay {
             let text = serde_json::to_string(message).expect("relay messages serialize");
             if out.try_send(Outgoing::Text(text)).is_err() {
-                // Too slow, or gone: dropped as a relay that left; its calls wait for the next.
-                self.relay = None;
-                self.signed_out = false;
-                self.tell(if self.calls.is_empty() {
-                    RelayState::Idle
-                } else {
-                    RelayState::Waiting
-                });
+                // Too slow, or gone: dropped as a relay that left.
+                self.lost_relay();
             }
         }
+    }
+
+    /// The relay left: nothing fails and no timer runs out, the calls wait for the next relay.
+    fn lost_relay(&mut self) {
+        self.relay = None;
+        self.signed_out = false;
+        self.tell(if self.calls.is_empty() {
+            RelayState::Idle
+        } else {
+            RelayState::Waiting
+        });
     }
 }
 

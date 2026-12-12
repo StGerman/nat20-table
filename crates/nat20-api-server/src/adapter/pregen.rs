@@ -24,10 +24,10 @@ use nat20_core::{
     },
     engine::engine_state::EngineState,
     entities::creature::Character,
-    registry::registry::ItemsRegistry,
+    registry::registry::{ItemsRegistry, rules},
     systems::{
         self,
-        level_up::{LevelUpDecision, LevelUpError, LevelUpSession},
+        level_up::{LevelUpDecision, LevelUpPromptError, LevelUpSession},
     },
 };
 
@@ -85,9 +85,11 @@ pub fn read(id: &str) -> Result<PregenFile, String> {
 
 /// Spawns the character a pregen file describes, unplaced. On failure nothing is left behind.
 pub fn spawn(engine: &mut EngineState, file: &PregenFile) -> Result<Entity, String> {
-    let entity = engine
-        .world
-        .spawn(Character::new(Name::new(file.name.clone())));
+    let entity = nat20_core::entities::common::spawn_bundle(
+        engine,
+        Character::new(Name::new(file.name.clone())),
+        None,
+    );
     match build(engine, entity, file) {
         Ok(()) => Ok(entity),
         Err(e) => {
@@ -227,6 +229,18 @@ fn build(engine: &mut EngineState, entity: Entity, file: &PregenFile) -> Result<
     }
 
     outfit(engine, entity, file)?;
+
+    // A character built to a level starts with that level's XP (SRD 5.2.1), as core's own
+    // `CharacterTemplate` does; levelling up in core no longer adds it.
+    let start = rules()
+        .experience_per_level
+        .get(&file.level)
+        .copied()
+        .unwrap_or(0);
+    if let Ok(mut levels) = engine.world.get::<&mut CharacterLevels>(entity) {
+        let have = levels.experience();
+        levels.add_experience(start.saturating_sub(have));
+    }
 
     let _ = systems::health::heal_full(&mut engine.world, entity);
     systems::resources::recharge(&mut engine.world, entity, &RechargeRule::Daily);
@@ -436,7 +450,7 @@ fn parse<T: std::str::FromStr>(id: &str) -> Result<T, String> {
         .map_err(|_| format!("{id} is not a registry id of the right kind"))
 }
 
-fn refusal(prompt: &LevelUpPrompt, level: u8, error: LevelUpError) -> String {
+fn refusal(prompt: &LevelUpPrompt, level: u8, error: LevelUpPromptError) -> String {
     let what = match prompt {
         LevelUpPrompt::Choice(spec) => spec.id.clone(),
         LevelUpPrompt::AbilityScores(_, _) => "ability_scores".into(),
@@ -445,19 +459,27 @@ fn refusal(prompt: &LevelUpPrompt, level: u8, error: LevelUpError) -> String {
         LevelUpPrompt::ReplaceSpells { .. } => "a spell replacement".into(),
     };
     let why = match error {
-        LevelUpError::InvalidDecision {
+        LevelUpPromptError::InvalidDecision {
             message: Some(m), ..
         } => m,
-        LevelUpError::RegistryMissing(m) => format!("missing from the registry: {m}"),
         _ => "not an answer core allows".into(),
     };
     format!("core refuses the answer to {what} at level {level}: {why}")
 }
 
+/// An item id core has since renamed, mapped to its current id, so a roster saved before the
+/// rename still loads (upstream renamed `item.chainmail` to `item.chain_mail`, CON-57).
+fn renamed_item(item: &str) -> &str {
+    match item {
+        "nat20_core::item.chainmail" => "nat20_core::item.chain_mail",
+        other => other,
+    }
+}
+
 /// Gives the character the file's items, equipping those with a slot, and its coins.
 fn outfit(engine: &mut EngineState, entity: Entity, file: &PregenFile) -> Result<(), String> {
     for line in &file.equipment {
-        let id: ItemId = parse(&line.item)?;
+        let id: ItemId = parse(renamed_item(&line.item))?;
         if ItemsRegistry::get(&id).is_none() {
             return Err(format!("there is no item {}", line.item));
         }
@@ -708,6 +730,27 @@ mod tests {
             inventory.items().iter().any(|i| i.id() == "item.longsword"),
             "{:?}",
             inventory.items()
+        );
+    }
+
+    #[test]
+    fn a_roster_saved_before_the_chain_mail_rename_still_loads() {
+        let mut file = bren();
+        let armor = file
+            .equipment
+            .iter_mut()
+            .find(|line| line.item == "nat20_core::item.chain_mail")
+            .unwrap();
+        armor.item = "nat20_core::item.chainmail".into();
+        let mut engine = engine();
+        let bren = spawn(&mut engine, &file).unwrap();
+        let loadout = systems::helpers::get_component::<
+            nat20_core::components::items::equipment::loadout::Loadout,
+        >(&engine.world, bren);
+        let armor = loadout.item_in_slot(&EquipmentSlot::Armor);
+        assert_eq!(
+            armor.map(|id| id.to_string()),
+            Some("nat20_core::item.chain_mail".into())
         );
     }
 

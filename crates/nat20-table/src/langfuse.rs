@@ -6,6 +6,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use base64::Engine as _;
+
 /// The three variables, in the order the TS names them.
 pub const KEYS: [&str; 3] = [
     "LANGFUSE_PUBLIC_KEY",
@@ -38,7 +40,8 @@ impl LangfuseKeys {
     pub fn authorization(&self) -> String {
         format!(
             "Basic {}",
-            base64(format!("{}:{}", self.public_key, self.secret_key).as_bytes())
+            base64::engine::general_purpose::STANDARD
+                .encode(format!("{}:{}", self.public_key, self.secret_key))
         )
     }
 
@@ -155,26 +158,6 @@ pub fn parse_env(text: &str) -> HashMap<String, String> {
     out
 }
 
-/// Standard base64 with padding.
-fn base64(bytes: &[u8]) -> String {
-    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let n = chunk
-            .iter()
-            .enumerate()
-            .fold(0u32, |n, (i, b)| n | (u32::from(*b) << (16 - 8 * i)));
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(ABC[((n >> (18 - 6 * i)) & 63) as usize] as char);
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,13 +208,5 @@ mod tests {
             "Debug never shows the secret"
         );
         std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn base64_pads_as_the_standard_says() {
-        assert_eq!(base64(b"f"), "Zg==");
-        assert_eq!(base64(b"fo"), "Zm8=");
-        assert_eq!(base64(b"foo"), "Zm9v");
-        assert_eq!(base64(b"pk-lf-1:sk-lf-2"), "cGstbGYtMTpzay1sZi0y");
     }
 }

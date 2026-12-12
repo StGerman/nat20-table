@@ -121,10 +121,11 @@ impl Inner {
             return Some(CallEnd::of(401, None));
         }
         let sent = self.token().unwrap_or_default();
-        let mut response = self.send(&body, cancel).await?;
+        let mut response = self.send(&body, &sent, cancel).await?;
         // One refresh and one try again on a 401, as the device does (CON-35).
         if response.as_ref().is_some_and(|r| r.status() == 401) && self.refresh(&sent).await {
-            response = self.send(&body, cancel).await?;
+            let token = self.token().unwrap_or_default();
+            response = self.send(&body, &token, cancel).await?;
         }
         let Some(mut response) = response else {
             return Some(CallEnd::of(0, None));
@@ -165,13 +166,13 @@ impl Inner {
         read_token_file(&self.file).map(|kept| kept.access_token)
     }
 
-    /// Posts the body; `Some(None)` when no answer came, `None` once `cancel` cut it.
+    /// Posts the body with `token`; `Some(None)` when no answer came, `None` once `cancel` cut it.
     async fn send(
         &self,
         body: &str,
+        token: &str,
         cancel: &CancellationToken,
     ) -> Option<Option<reqwest::Response>> {
-        let token = self.token().unwrap_or_default();
         if cancel.is_cancelled() {
             return None;
         }
@@ -286,7 +287,8 @@ fn write_private(file: &Path, text: &str) -> std::io::Result<()> {
     std::fs::rename(&next, file)
 }
 
-fn now_ms() -> f64 {
+/// Epoch milliseconds with their fraction, as JS's `Date.now()` and `performance` give them.
+pub(super) fn now_ms() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
