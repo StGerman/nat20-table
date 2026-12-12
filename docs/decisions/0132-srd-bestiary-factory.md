@@ -19,7 +19,7 @@ The SRD bestiary (`docs/scope/srd-bestiary-scope.md`) brings 108 to 120 SRD 5.2.
 - B. Nothing on the wire; the Narrator reads the event log. Pro: no contract change. Con: memory in a prompt; Escape and the refusals can't name the source.
 
 ### 3. Monster policy
-- A. Rule T1: a scripted monster uses, at most once a turn each, a listed action and a listed bonus action that lays a §5 condition or carries Recharge, when a target fits (not already affected, not held by it), then attacks with what the engine still offers. Pro: grapplers grapple and roarers roar. Con: one server PR and its tests.
+- A. Rule T1: a scripted monster uses, at most once a turn each, a listed action and a listed bonus action that lays a §5 condition or carries Recharge, when a target fits (not already affected, not held by it, not immune), then attacks with what the engine still offers. Pro: grapplers grapple and roarers roar. Con: one server PR and its tests.
 - B. Leave the policy as it is (weapon attacks only). Pro: no change. Con: 7 of the 20 rule-bound monsters and every Recharge action land and are never used.
 
 ## Decision
