@@ -194,7 +194,8 @@ mod tests {
     #[test]
     fn a_golden_tape_reads() {
         let tape = Tape::read(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contract/seat/goldens/yard.tape.jsonl"),
+            &Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../contract/seat/goldens/yard.tape.jsonl"),
         )
         .unwrap();
         assert_eq!(tape.config.handle, "bren");
