@@ -1,6 +1,6 @@
 {
-    "$schema": "../../game/schema/adventure.schema.json",
-    "_comment": "The Silent Mill's skeleton (M6 spec §4, decision 0031): scene order, exits, NPCs, which check fits which intent, target times and the prose each part points to. The engine never reads this file; the DM agent reads it with the prose, and `npm run pack:check` checks it against the scene files.",
+    "$schema": "../adventure.schema.json",
+    "_comment": "The Silent Mill's skeleton (M6 spec §4, decision 0031): scene order, exits, NPCs, which check fits which intent, target times and the prose each part points to. The engine never reads this file; the DM agent reads it with the prose, and the pack check (`nat20-dev pack check`) checks it against the scene files.",
     "format_version": 1,
     "id": "the_silent_mill",
     "title": "The Silent Mill",

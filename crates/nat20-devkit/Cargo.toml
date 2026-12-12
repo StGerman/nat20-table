@@ -1,7 +1,7 @@
 [package]
 name = "nat20-devkit"
 version = "0.1.0"
-description = "`nat20-dev`: the developer's commands over the Rust table's runs: the roll audit and leak scan, Dina's digest and narration check, the runs upload and a terminal seat at a live table (CON-55, Stas's card 2026-12-11)."
+description = "`nat20-dev`: the developer's commands over the Rust table's runs: the roll audit and leak scan, Dina's digest and narration check, the runs upload, a terminal seat at a live table, the pack check and the prompts' Langfuse sync (CON-55, Stas's card 2026-12-11)."
 edition.workspace = true
 license.workspace = true
 repository.workspace = true

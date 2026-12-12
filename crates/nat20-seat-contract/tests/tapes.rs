@@ -85,3 +85,71 @@ fn every_recorded_event_and_message_round_trips() {
         "{events} events, {messages} messages"
     );
 }
+
+/// The goldens are frozen since the TS page that wrote them left (CON-56), and the app is
+/// checked against them: `cargo run -p xtask -- gen` stamps a changed wire hash into them, and
+/// this test fails when that was not run, before nat20-app's next goldens pull would.
+#[test]
+fn the_frozen_goldens_carry_the_wires_the_contract_generates() {
+    let read = |file: &str| -> Value {
+        let text = std::fs::read_to_string(root().join(file)).expect(file);
+        serde_json::from_str(&text).expect(file)
+    };
+    let wires = read("generated/nat20-seat.wires.json");
+    let golden = read("contract/seat/goldens/wire.json");
+    assert_eq!(
+        (&golden["hash"], &golden["version"]),
+        (&wires["seat"]["hash"], &wires["seat"]["version"]),
+        "contract/seat/goldens/wire.json against generated/nat20-seat.wires.json (seat)"
+    );
+    assert_eq!(
+        golden["relay"], wires["relay"],
+        "contract/seat/goldens/wire.json against generated/nat20-seat.wires.json (relay)"
+    );
+    let mut seen = 0;
+    for screens in std::fs::read_dir(root().join("contract/seat/goldens"))
+        .expect("goldens")
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.to_string_lossy().ends_with(".screens.jsonl"))
+    {
+        let text = std::fs::read_to_string(&screens).expect("screens");
+        for (n, line) in text.lines().enumerate() {
+            let at: Value = serde_json::from_str(line).expect("JSON");
+            if let Some(hello) = at["screen"]["view"].get("hello") {
+                assert_eq!(
+                    (&hello["hash"], &hello["wire"]),
+                    (&wires["seat"]["hash"], &wires["seat"]["version"]),
+                    "{} line {}'s hello against generated/nat20-seat.wires.json",
+                    screens.display(),
+                    n + 1
+                );
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen >= 7, "every screens file shows its hello");
+    let mut opened = 0;
+    for tape in tapes()
+        .into_iter()
+        .filter(|t| t.to_string_lossy().ends_with(".tape.jsonl"))
+    {
+        let text = std::fs::read_to_string(&tape).expect("tape");
+        let first: Value =
+            serde_json::from_str(text.lines().next().expect("a line")).expect("JSON");
+        let hello = &first["message"];
+        assert_eq!(
+            hello["type"],
+            "hello",
+            "{} opens with hello",
+            tape.display()
+        );
+        assert_eq!(
+            (&hello["hash"], &hello["wire"]),
+            (&wires["seat"]["hash"], &wires["seat"]["version"]),
+            "{}'s hello against generated/nat20-seat.wires.json",
+            tape.display()
+        );
+        opened += 1;
+    }
+    assert!(opened >= 7, "the 7 golden tapes");
+}
