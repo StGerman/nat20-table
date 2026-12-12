@@ -1,6 +1,6 @@
 # 0127. Writers' content moves to nat20-studio together with the map generator
 
-- **Status:** Proposed; supersedes in part [0011](0011-content-licensing.md) and [0018](0018-original-scenario.md) (our content under CC-BY-4.0, kept in this repository)
+- **Status:** Proposed; supersedes in part [0011](0011-content-licensing.md), [0018](0018-original-scenario.md) and [0104](0104-margin-notes-on-the-party-map.md) (our content, the map's doodles among it, under CC-BY-4.0 and kept in this repository)
 - **Date:** 2026-12-12
 - **Decided by:** Stas, thread "Evaluate a writers' repo for world content", 2026-12-12 08:08Z, four answers to the proposal's questions: "Move the writers' content together with mapgen at CON-56"; "Zoya's read plus the green review enough"; "Yes, they move with the text"; "Do not allow commercial usage! But public yes." Claude recommended the first three. Merging accepts those four answers, and the mechanism in the Decision section as Claude's design for them. The licence's name, the tools' licence and the contribution terms under "Open, for Stas" are Claude's proposals and stay open until he answers them.
 
@@ -24,7 +24,7 @@ The goal it serves is BUILD, "a stranger can build it": a writer should meet a r
 
 ## Options
 
-### A. The content moves in the CON-56 step, with the map generator
+### A. The content moves in one step with the map generator, once the TS table is gone
 - Pro: one move, one link pass, one new repository; the TS table is gone by then, so one table reads the content; the map generator keeps its input and output beside it.
 - Con: a format change after the move is two PRs and a pin bump, and one that the old reader refuses needs three steps in a fixed order (see the Decision); an exit run's build becomes two commits.
 
@@ -38,22 +38,22 @@ The goal it serves is BUILD, "a stranger can build it": a writer should meet a r
 
 ## Decision
 
-A. `scenarios/`, `worlds/` (text, records and pictures together), `lore/`, the characters (`pregens/`, or `characters/` once decision 0116 is built) and the storytelling bible move to nat20-studio in the same step as `tools/mapgen/`, with their history. That step is CON-60, and CON-56 closes after it.
+A. The writers' content moves to nat20-studio in one step with `tools/mapgen/`, with its history. That step is CON-60. It lands after the CON-56 PR that removes `game/`, so only the Rust table reads the content, and CON-56 closes after it.
 
-- **How the table reads it:** a file `content.lock` in this repository names the studio commit the table was tested with; CI and `nat20-dev` check studio out at that commit; one content root gives the server its worlds, its characters and the pack it is asked for, in place of `NAT20_WORLDS_DIR`, `NAT20_PREGENS_DIR` and the pack lookup under `NAT20_REPO`. `NAT20_MAPS_DIR` keeps pointing at this repository's `maps/`, and `NAT20_DATA_DIR` still names the pack being played. A git submodule and a download at build time were rejected: the first fails silently when nobody updates it, the second bakes content into the build.
-- **How studio is checked:** studio's CI loads every pack with a `nat20` built from the table commit studio names. That needs two things that do not exist yet and are part of CON-60: a command that loads a pack with no model and reports its refusals, and a released build of it, carrying the arena from `maps/` if loading a scene needs it.
-- **A format change the old reader refuses** lands in three steps, so neither repository is ever red: the table learns to read both forms and a build of it is released; studio names that build, converts, and the table's pin moves; the table drops the old form.
+- **What moves:** `scenarios/`, `worlds/` (text, records and pictures together), `lore/`, the characters (`pregens/`, or `characters/` once decision 0116 is built), the faces of the party and of creature kinds (today `game/src/page/portraits/`), and the storytelling bible.
+- **What stays here:** `docs/design/`, `docs/decisions/`, `docs/scope/`, `contract/`, `tasks/`, the prompts (today `game/prompts/`; moving the Narrator's voice parts is a later question, not decided here) and the test arena `maps/flat_arena.obj`. A new quest starts as a brief in studio; a design doc is written here only for what the scene, person and place files cannot say.
+- **How the table reads it, as a direction:** this repository names the studio commit it was tested with in a file, `content.lock`; CI and `nat20-dev` check studio out at that commit; the table and the engine find worlds, characters, packs and pictures under one content root. A git submodule and a download at build time were rejected: the first fails silently when nobody updates it, the second bakes content into the build. Which lookups the root replaces, how studio's own CI loads a pack (the kept part of `xtask pack check`, which CON-56 marks for deletion, or a new command; on which platform; with which assets) and the order in which a format change lands in two repositories are CON-60's to design, in its own PR before code.
 - **The bible:** once outside `.claude/`, a change to it merges on Zoya's read and the 🟢 review, without Stas's `/lgtm`. Zoya still cannot change it herself: an amendment she proposes is a PR somebody else opens.
 - **Pictures** move with the text: a place record and its picture change in one PR.
 - **Licence:** studio is public, and the content in it does not allow commercial use. Which licence says so is open point 1.
-- **What stays here:** `docs/design/`, `docs/decisions/`, `docs/scope/`, `contract/`, `tasks/`, `game/prompts/` whole (moving the Narrator's voice parts is a later question, not decided here), and the test arena `maps/flat_arena.obj`. A new quest starts as a brief in studio; a design doc is written here only for what the scene, person and place files cannot say.
 - **Before the move**, in this repository: a writers' page at the root and the bible's new place.
 
 ## Consequences
 
-- CON-60 carries the move, the map generator's included, in the Rust table milestone; CON-56 closes after it. The repository can start private, so the open licence points hold back only the day it goes public.
+- CON-60 carries the move, the map generator's included, in the Rust table milestone. CON-56 must not delete what CON-60's design keeps.
+- The repository can start private; it goes public once the three open points below are answered.
 - An exit run's build (decision 0043) is the table commit and the studio commit; `run.json` records both, and a run is clean only when the studio checkout sits at the commit in `content.lock` with no changes.
-- The licence line changes wherever it says our own content is CC-BY-4.0, in the PR that moves the content and not before. The rule is every such hit of `git grep -i 'CC-BY'` in this repository, in nat20-app and in the moved files. Among them: Rule 7, the Scope line and the Layout table in CLAUDE.md, `NOTICE.md`, `README.md` and `docs/design/system-design.md` here; the `licence` field of each pack's `adventure.json` or `campaign.json`, the `_comment` lines of the world's JSON files and the folders' `README.md` files in the moved content; the Credits screen, `README.md` and `docs/brief.md` in nat20-app, by an `app:` PR. Statements about the SRD and about other people's data stay.
+- The licence line changes wherever it says our own content is CC-BY-4.0, in the PR that moves the content and not before. The rule is every such hit of `git grep -i 'CC-BY'` in this repository, in nat20-app and in the moved files: CLAUDE.md, `NOTICE.md` and `README.md` here, the packs' own `licence` fields and the folders' `README.md` files, nat20-app's Credits screen among them. Statements about the SRD and about other people's data stay, and so do frozen and accepted records.
 - The bible's new place changes `.claude/agents/zoya.md`, the zoya skill and CLAUDE.md's Dramaturg section in the PR that moves it: the path she reads, and the line that an amendment waits for the producer.
 - Copies already published under CC-BY-4.0 stay under it: the licence cannot be withdrawn, so the new terms bind only what is first published in studio.
 - The SRD 5.2.1 attribution goes with the content; CC-BY-4.0 material may be carried in a work under narrower terms as long as the credit stays.
@@ -68,8 +68,8 @@ A. `scenarios/`, `worlds/` (text, records and pictures together), `lore/`, the c
 
 ## Revisit when
 
-The first outside writer is ready to start before CON-56 is: then the move goes first. Or, after the move, format changes need two PRs more than five times in four weeks: then option C is weighed again for the folders that keep changing.
+The first outside writer is ready to start before the TS table is gone: then the move goes first, with a shim for the TS table. Or, after the move, format changes need two PRs more than five times in four weeks: then option C is weighed again for the folders that keep changing.
 
 ## Sources
 
-Proposal "Writers' repo (nat20-studio): proposal", Claude Doc https://claude.ai/artifact/V2ApYxEpCyaFzKKQvu6oEg; `tasks/rust-table/CON-56.md` (Stas's card of 2026-12-11); `NOTICE.md`; decisions 0011, 0018, 0043, 0116, 0124, 0125, 0126.
+Proposal "Writers' repo (nat20-studio): proposal", Claude Doc https://claude.ai/artifact/V2ApYxEpCyaFzKKQvu6oEg; `tasks/rust-table/CON-56.md` (Stas's card of 2026-12-11); `NOTICE.md`; decisions 0011, 0018, 0043, 0104, 0116, 0124, 0125, 0126.

@@ -1,6 +1,6 @@
 # 0018. Run an original one-shot, The Silent Mill, not a published adventure
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [0127](0127-writers-content-in-nat20-studio.md) on its acceptance (our own content's licence and home)
 - **Date:** 2026-10-16
 - **Decided by:** Claude recommended in the Demo Run scope; Stas accepted the scope 2026-10-16
 
