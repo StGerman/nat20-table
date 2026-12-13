@@ -5,7 +5,7 @@ title: "Monster kit 2: parts the batches need"
 pri: P1
 dest: Fork
 size: L
-state: todo
+state: done
 area: "2. Engine correctness (core)"
 ---
 
@@ -25,5 +25,7 @@ Left out, the blocks held under B7 with the reason: Shrieker Fungus's Shriek (a 
 Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 
 ## Status
+
+done 2026-12-13: all six parts merged, each with a block checked against the SRD 5.2.1 text. 1 charge rider + Goat (core #123); 2 save action on one target or an emanation + Dretch, seed save damage (core #124; the on-death trigger for Magmin is not built, that block stays with its batch); 3 Bloodied + Rampage + Boar (core #125); 4 1/Day (action cooldown `long_rest`) + Magic Resistance + Giant Hyena, Gnoll Warrior, Satyr (core #126; X/Day above 1 not built, a test guards it); 5 Undead Fortitude + Zombie, Ogre Zombie (core #127); 6 drain riders (`ability_drain`, `hit_point_maximum_drain`, the maximum back on a Long Rest) + Shadow (core #128). Specter's Life Drain is built and tested but the Specter is not in the box, so no block. Wight waits on its batch: its Life Drain is checked there against parts 2 and 6. CR 1/4 to 1 blocks landed early with their part (Dretch, Boar, Giant Hyena, Gnoll Warrior, Satyr, Zombie, Shadow; Ogre Zombie CR 2): their batches count them as landed.
 
 todo. Filed 2026-12-13 on Stas's decision card (2026-12-13 20:58Z, option «Второй набор частей до MON-16»): the blocks that lack a part get a second kit ahead of MON-16 instead of being held under B7. Parts from ENG-57's Status (Yan, 2026-12-13, table #748); `darkvision_90` is already in core #119. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-57 (done); serial with the core lane, ahead of MON-16. Size: Yan's, L: six core PRs, each XS to S; the box goes from 27 PRs to 33 (28 core, 5 table).
