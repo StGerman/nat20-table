@@ -580,10 +580,12 @@ pub fn coin_phrase(copper: u32) -> String {
 
 /// What an engine event did for the human's own character, as one plain line the human sees at
 /// once (TS `yourLine`; B4, decision 0058): coin paid to them or by them, and experience gained;
-/// the other holder named as the seat names it (`Goblin 7`, not the handle).
+/// the other holder named as the seat names it (`goblin 7`, not the handle).
 pub fn your_line(event: &Event, human: &str, names: &SeatNames) -> Option<String> {
-    let named =
-        |holder: &str| (!holder.is_empty() && !holder.contains(':')).then(|| names.person(holder));
+    // At a sentence's start the name is raised; mid-sentence it stays as the seat says it.
+    let known = |holder: &str| !holder.is_empty() && !holder.contains(':');
+    let named = |holder: &str| known(holder).then(|| names.person(holder));
+    let mid = |holder: &str| known(holder).then(|| names.who(holder));
     match &event.kind {
         EventKind::XpAwarded {
             actor,
@@ -625,9 +627,9 @@ pub fn your_line(event: &Event, human: &str, names: &SeatNames) -> Option<String
                         || format!("You lose {coins}."),
                         |t| format!("{t} takes {coins} of yours."),
                     ),
-                    _ => named(to).map_or_else(
+                    _ => mid(to).map_or_else(
                         || format!("You pay {coins}."),
-                        |t| format!("You give {t} {coins}."),
+                        |t| format!("You give {coins} to {t}."),
                     ),
                 });
             }
@@ -1603,7 +1605,7 @@ mod tests {
             !line.contains("goblin_7") && !line.contains("Goblin_7"),
             "{line}"
         );
-        assert!(line.starts_with("You give Goblin 7 "), "{line}");
+        assert_eq!(line, "You give 1 gold piece to goblin 7.");
     }
 
     #[test]
