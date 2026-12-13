@@ -142,6 +142,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0132](0132-srd-bestiary-factory.md) | SRD bestiary: blocks checked against a seeded SRD excerpt; `by` on `condition_added` for Grappled, Frightened, Charmed; scripted monsters use condition and Recharge actions (rule T1) | Proposed | 2026-12-12 | Stas (thread, 2026-12-12 11:44Z); accepted on `/lgtm` of the design PR |
 | [0133](0133-one-lgtm-holds-for-the-pr.md) | One `/lgtm` from Stas holds for the PR's life, even after later pushes; a 🟢 carries over a push that only merges the base in; supersedes 0126 in part | Accepted; superseded in part by 0137 | 2026-12-12 | Stas (project chat, 2026-12-12 17:17Z and 18:02Z) |
 | [0137](0137-no-required-code-review.md) | No required code review: `green-review` leaves the gate and the rulesets; merges wait on `ci-ok` and, for design paths, `stas-gate`; supersedes 0125 and 0133 in part | Accepted | 2026-12-12 | Stas (project chat, 2026-12-12 18:37Z) |
+| [0138](0138-deed-on-scene-load.md) | A scene can write deeds when it loads (`on_load`); the Mill's wrap-up writes `wenna_saved`, the cellar fight no longer does | Accepted | 2026-12-13 | Stas (thread, 2026-12-13 07:24Z) |
 
 ## Open questions to watch
 

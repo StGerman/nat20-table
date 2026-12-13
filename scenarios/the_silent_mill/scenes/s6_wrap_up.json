@@ -119,5 +119,8 @@
         "well_bucket",
         "well_bench",
         "well_trough"
+    ],
+    "on_load": [
+        "wenna_saved"
     ]
 }

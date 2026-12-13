@@ -194,14 +194,6 @@
                 "wolf_5",
                 "rat_1",
                 "rat_2"
-            ],
-            "on_end": [
-                {
-                    "when": {
-                        "kind": "won"
-                    },
-                    "remember": "wenna_saved"
-                }
             ]
         }
     ],
