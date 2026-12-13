@@ -36,7 +36,7 @@ Stas, 2026-12-12 08:21Z, in the thread "Plan the road to v1.0": «Ok for all rec
 
 **Later** (the rest of v1.0):
 
-- Chapter 1: The Godmother, whose scope and design are Proposed, and the glue, which has no doc. The Godmother waits on MAP-13 and the registries milestone. Its scope §7 also makes a farm state wait on «Камень A», which is off the road; the later design defers that to one read line with no carrier yet (design §9), so nothing in the pack waits on it. The pass on its scope and design, now that Restrained is ENG-53, has his go of 08:21Z and is table #721, open (Waiting on Stas); what it had to touch in both docs is listed in this page as it stood at main 5cecc6a5, "Waiting on Stas" (`git show 5cecc6a5:docs/roadmap.md`).
+- Chapter 1: on the Chapter 1 road The Way Back stands before The Godmother, the chapter's last pack; and the glue, which has no doc. The Godmother's scope, design and prototype were accepted with table #721 (merged 2026-12-13 on Stas's `/lgtm`); its rows are `tasks/the-godmother/` (20 rows, filed 2026-12-13), and the first is G0, 200 seeded fights of fight 2, which gates the content rows (Stas, 2026-12-13). It waits on the cutover, Recharge and the Giant Spider in the SRD bestiary (ENG-62, MON-24), the narrated-spell shell for Light and Thaumaturgy (ENG-55, done 2026-12-12), Cards become scenes (API-64, ENG-52, MAP-41, MAP-42), MAP-13 and the registries milestone. The company reaches level 3 by the engine's level-up (decision 0119). Its scope §7 also makes a farm state wait on «Камень A», which is off the road; the design defers that to one read line with no carrier yet (design §9), so nothing in the pack waits on it.
 - Cloud deploy, with several sessions in parallel kept in its box (see the needs above): folder `tasks/cloud-deploy/`, rows CON-73 to CON-82; scope, system design and decision 0128 accepted by Stas on 2026-12-12 (table #718, rows table #733, renumbered in table #735). Waits on the cutover; its exit also on the store release, Russian back at the Rust table (CON-82) and a read of OpenAI's terms.
 - SRD tier 1 beyond the bestiary: New trades (on the own hero), Things, and the rule-bound boxes, which are open (see above).
 - The front door (a true README, CONTRIBUTING, how to pick a task) and the store-readiness check (Apple account, App Review, OpenAI's terms): owned by Stas or his PR and marketing colleague (2026-12-12 07:45Z answer 3), not a Claude thread; no rows.
@@ -57,7 +57,7 @@ No accepted decision record carries this order or what v1.0 is; both stand on St
 | — | Cards become scenes (`tasks/cards-become-scenes/`) | its rows 9 to 11: the timed small run, Stas at Wendford and the bridge, then 0043's pair | open, 10 rows todo; rewritten for decision 0124 (table #692) |
 | — | Sign in with ChatGPT (`tasks/sign-in-with-chatgpt/`) | scope §4, the pair on terra through SIWC | open: 6 rows partial, 3 todo |
 | — | People, places and the picture book (`tasks/registries/`) | its exit, ending with Stas playing the Mill on the iPhone (AGT-160) | open: 5 rows partial, 6 todo |
-| — | The Godmother, inside Chapter 1 (no folder) | scope and design Proposed; exit not agreed | Restrained leaves it (2026-12-12); not priced |
+| — | The Godmother, inside Chapter 1, after The Way Back (`tasks/the-godmother/`) | its exit rows 1 to 38 (scope §4 and design §15), ending with the pair on one build; G0's table read by Stas first | open: 20 rows todo (filed 2026-12-13); scope, design and prototype accepted with table #721; not priced |
 | — | Chapter 1 glue, "The Silent Mill plus glue" (no folder) | no spec yet | from making the hero to the end of Arachas (Stas, 2026-12-11 18:50Z) |
 | — | Cloud deploy (`tasks/cloud-deploy/`) | scope §4 rows 1 to 10, ending with a friend from the App Store at the cloud table | open: CON-73 to CON-82 todo; scope, design and 0128 accepted 2026-12-12 |
 | — | New trades, Wings, Summons (`tasks/new-trades/`, `wings/`, `summons/`) | no spec yet | open, no rows; see "SRD tier 1" |
@@ -118,7 +118,6 @@ Not priced: no box has a scope. The data counts assume senses, speeds other than
 - table #713, the cutover (CON-55): touches CLAUDE.md and `.github/`, so it waits for your `/lgtm` (decision 0126).
 - table #719, decision record 0129 (Proposed), what v1.0 is and this order: a design path, so it waits for your `/lgtm`.
 - table #717, writers' content moves to nat20-studio (decision 0127): a design path, so it waits for your `/lgtm`.
-- table #721, The Godmother's scope and system design redrawn (Proposed): design paths, so it waits for your `/lgtm`.
 - table #722, the SRD bestiary's scope and system design (Proposed): design paths, so it waits for your `/lgtm`.
 - The rust-table exit row 5: `nat20 new` in a terminal, Mill scenes 1 and 3 from the iPhone, on the build where row 4's all-AI Mill passed. Play it only after row 4 passes.
 - SRD tier 1: whether the rule-bound boxes gate v1.0, after his colleague's buy-in (2026-12-11 20:47Z).
