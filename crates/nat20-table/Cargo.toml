@@ -21,6 +21,7 @@ indexmap = { version = "2.14.2", features = ["serde"] }
 jiff = "1.1.1"
 nat20-api-contract = { workspace = true }
 nat20-api-server = { workspace = true }
+nat20-world = { workspace = true }
 nat20-seat-contract = { workspace = true }
 qrcode = { workspace = true }
 regex = "1.13.2"

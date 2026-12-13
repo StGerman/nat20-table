@@ -2123,6 +2123,7 @@ dependencies = [
  "nat20-api-contract",
  "nat20-api-server",
  "nat20-seat-contract",
+ "nat20-world",
  "qrcode",
  "regex",
  "reqwest",

@@ -33,7 +33,7 @@ const TOOLS: [&str; 11] = [
 ];
 
 /// Calls `visit` on every object in a JSON value, outermost first.
-fn walk(value: &Value, visit: &mut dyn FnMut(&serde_json::Map<String, Value>)) {
+pub(crate) fn walk(value: &Value, visit: &mut dyn FnMut(&serde_json::Map<String, Value>)) {
     match value {
         Value::Array(items) => items.iter().for_each(|v| walk(v, visit)),
         Value::Object(map) => {
@@ -45,7 +45,7 @@ fn walk(value: &Value, visit: &mut dyn FnMut(&serde_json::Map<String, Value>)) {
 }
 
 /// A text scene header's checks, as one JSON list.
-fn checks_value(checks: &[IndexMap<String, Json>]) -> Value {
+pub(crate) fn checks_value(checks: &[IndexMap<String, Json>]) -> Value {
     serde_json::to_value(checks).unwrap_or_default()
 }
 
