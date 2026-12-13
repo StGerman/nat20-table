@@ -193,3 +193,16 @@ The design is the later word; these are for Yan's next pass and change nothing S
 - §2 item 6 lists one loss deed, as Stas worded it; the design writes one per fight (`fell_on_bald_hill`, `fell_under_the_oak`), either of which closes the pack.
 - The design proposes a seventh scene for the children's decision at dawn (design §5.3, §16 item 1); this scope says six until Stas answers it.
 - Litmus phrase 6: Vera's third read accepts the taken turn ("honest, and once"; design §17.7).
+
+### 11.6 Decisions of 2026-12-13 (Stas, "yes to all"; not yet drawn into the sections above)
+
+Eight decisions, listed in full in the design's §0. What they move in this scope, to be folded when the design reopens after the prototype is read:
+
+1. In: a way through the oak chamber with no fight (on `nell_doubts`), its outcome and its readers.
+2. In: a seventh scene at the fold gate with its own vote, and a third count outcome when no sleeper woke.
+3. In: a `certain` Wendford scene for the children's decision.
+4. Changed: the engine takes a surrender when the header's condition holds; the header carries `yielded`.
+5. Order: the chamber's geometry and the 200 seeded fights with no model are the first step of the build, and fight 2 is accepted on that table.
+6. Before any of it: Zoya's literary prototype of the seven scenes, read whole by Vera. No rows until then.
+
+The PR count of §11 is not recounted here.
