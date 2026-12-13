@@ -4,7 +4,7 @@ id: MON-18
 title: "Data blocks of CR 1"
 pri: P1
 dest: Fork
-size: M
+size: S
 state: todo
 area: "3. Monsters (E2, E3)"
 ---
@@ -18,3 +18,5 @@ Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 ## Status
 
 todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 15, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-57; the batches are serial among themselves in CR order. Size: Yan's, from the design's list; the design gives none. One row per batch PR, not one row for all bands: each batch merges on its own and its row closes with it.
+
+Repriced 2026-12-13 (Yan): 6 blocks to write (Animated Armor, Death Dog, Dire Wolf, Giant Hyena, Spy, Tiger); Brown Bear lands with ENG-57, Goblin Boss is upstream's, Lion and Pirate are rule rows, Bugbear Warrior and Giant Toad MON-22's, Giant Spider MON-24's, Quasit MON-23's. The kit covers Multiattack (Animated Armor, Death Dog), riders with a save (Death Dog's Bite) or a size limit (Dire Wolf), Nimble Escape (Tiger). Lacks: Rampage and X/Day (Giant Hyena); Spy's Cunning Action keeps Dash and Disengage, Hide dropped as out of scope; Death Dog takes the existing `darkvision_120`. Size M to S (6 blocks, 1 likely gap). Waits on MON-17.
