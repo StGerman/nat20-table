@@ -29,7 +29,7 @@ use crate::{art::ArtGate, wire};
 pub const MAX_FRAME: usize = 64 * 1024;
 
 /// The longest text intent, in UTF-16 units.
-const MAX_TEXT: usize = 2000;
+pub const MAX_TEXT: usize = 2000;
 
 /// The seat's run: what it says in `hello`, and where it writes what it sent.
 #[derive(Debug, Clone)]

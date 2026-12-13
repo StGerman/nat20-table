@@ -11,7 +11,7 @@ If this scene follows `s5_mill_cellar`, read this instead of all of the above: D
 - Goblins at the woodpile and the mill door, wolves at the kennel. Green-stained teeth: the Nettle Tooth band.
 - The woodpile is stacked higher than a man, and its top is trampled flat.
 - The stone trough is waist-high and full of water: a body can crouch behind it.
-- The sluice gate above the wheel is down. That is why the wheel is still.
+- The sluice gate above the wheel is down, let down neatly, its chain hooked, nothing broken. That is why the wheel is still: someone who knew the mill stopped it.
 - No sign of Wenna in the yard.
 
 **Who is here**

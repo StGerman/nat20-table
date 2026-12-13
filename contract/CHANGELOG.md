@@ -3,6 +3,17 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.83, a scene writes deeds when it loads (2026-12-13)
+- Additive (decision 0138, protocol §5 Deeds): `SceneFile.on_load`, deed ids the world remembers right after the scene's `scene_loaded`, by the party carried in with `load_scene{party}`; each once, snake_case, never `scouted`, none twice (`bad_scene`). New fixture `scene_on_load.jsonl` on the test scene `deeds_home`: the first load logs `deed_remembered`, the second nothing.
+- The Silent Mill: `s6_wrap_up` writes `wenna_saved`; `s5_mill_cellar`'s `cellar_fight` no longer does.
+
+## Seat contract 1, a saved party at a live game (2026-12-12; engine contract unchanged)
+- Additive, admin only (CON-55, protocol §10): `TableSource::Adventure` gains `party?: TableParty { roster, start? }` with `PartyStart` (`continue`, `new`, `again`): the game plays and saves the party of `rosters/<roster>.json` (API-45, API-51), as TS `--roster`, `--new-party` and `--replay-journey` did. `nat20 new` and `nat20-dev play` take `--roster <name> [--new-party | --replay-journey]`. A bad roster name, an unreadable or other-format party, one the engine refuses to start, one another game is playing in any table process of the checkout, or `again` with no journey is 422 `bad_adventure`, before the table opens. The seat and relay wires, their hashes and the Swift types are unchanged.
+- `contract/seat/adventure.jsonl` gains a bad roster name and an `again` with nothing saved, both refused.
+
+## Engine contract unchanged, the core pin on fresh upstream (2026-12-11)
+- No wire type changes (CON-57): the core pin moves to core #97, our fork's `master` with upstream 9627e3a merged in. Values change: the Fighter's armor id is `nat20_core::item.chain_mail` ("Chain mail"), a creature already in reach moves 0 ft, monsters spawn with their stat block's actions (the Goblin Boss's Redirect Attack). Fixtures re-recorded: the sheets and rosters naming the armor, and `scene_deeds` and `site` for the 0 ft step. New fixture `redirect_attack.jsonl` (scene `redirect_yard`): the boss's Redirect Attack logs a `moved` for it and for the ally it swaps places with.
+
 ## Seat contract 1, live games from the terminal (2026-12-11; engine contract unchanged)
 - Additive, admin only (CON-54 PR 5, design `docs/design/rust-table-design.md` §7.4, protocol §10): `TableSource::Adventure { adventure, seat? }` (a live game plays in English) opens a live game of `scenarios/<adventure>`, a living-world pack's campaign included; new `TableSeat` (`phone`, `ai`), `TableKind::Adventure` and `AdminErrorCode::BadAdventure` (422). `nat20 new <adventure> [--seat phone|ai]` sends it. The seat and relay wires, their hashes and the Swift types are unchanged.
 - New fixture `contract/seat/adventure.jsonl`: an unknown adventure, a name that is no adventure's and an all-AI table on a server with no sign-in refused; the Mill opened for a phone (its link with `&relay=`), shown and stopped.

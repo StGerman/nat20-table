@@ -259,7 +259,7 @@ impl TableLoop {
             let text = if self.language() == Language::En {
                 format!("You {}.", outcome.text)
             } else {
-                let feet = crate::js::round(moved["moved_ft"].as_f64().unwrap_or(0.0));
+                let feet = f64::round(moved["moved_ft"].as_f64().unwrap_or(0.0));
                 let provoked: Vec<Handle> =
                     serde_json::from_value(moved["provoked"].clone()).unwrap_or_default();
                 let list = self.table(|s| s.names.list(&provoked));
@@ -748,6 +748,12 @@ impl TableLoop {
             }
             _ => None,
         };
+        let scene = self.book(|b| b.scenes.last().cloned()).unwrap_or_default();
+        let player = seen
+            .as_ref()
+            .filter(|st| matches!(st, State::Player { .. }));
+        let place = self.place_now(&scene, player);
+        let map = self.map_changed(player, &scene).await?;
         let event = self.table(|s| {
             let seen = seen.as_ref();
             let situation = seen.and_then(|st| situation_of(st, turn.as_ref(), options, &s.names));
@@ -765,8 +771,8 @@ impl TableLoop {
                 death_saves: down
                     .map(|d| crate::tools::value(&d.death_saves))
                     .and_then(|v| serde_json::from_value(v).ok()),
-                place: None,
-                map: None,
+                place: place.map(Box::new),
+                map: map.map(Box::new),
             }
         });
         self.show(event);

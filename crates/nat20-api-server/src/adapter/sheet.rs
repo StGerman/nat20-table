@@ -30,7 +30,7 @@ use nat20_core::{
             equipment::slots::EquipmentSlot,
             inventory::{Inventory, ItemContainer},
         },
-        level::{self, CharacterLevels},
+        level::CharacterLevels,
         modifier::{FlatModifiable, Modifiable, ModifierKind, ModifierSource},
         proficiency::ProficiencyLevel,
         resource::{RechargeRule, ResourceBudgetKind, ResourceMap},
@@ -61,8 +61,7 @@ pub fn sheet(
     let levels = world.get::<&CharacterLevels>(entity).ok();
     let xp = levels.as_deref().map(|levels| Experience {
         points: levels.experience(),
-        next_level: (levels.total_level() < 20)
-            .then(|| level::experience_for_level(levels.total_level() + 1)),
+        next_level: levels.experience_for_next_level(),
         can_level_up: levels.can_level_up(),
     });
     let (level, class, subclass) = match levels.as_deref() {
@@ -173,10 +172,8 @@ pub fn sheet(
 
     Sheet {
         handle: Handle(handle.to_owned()),
-        // UPSTREAM(CON-57): upstream 90ab64f drops the name from EntityIdentifier;
-        // read it from EngineState::entity_name.
-        name: EntityIdentifier::from_world(world, entity)
-            .name()
+        name: engine
+            .entity_name(&EntityIdentifier::from_world(world, entity))
             .as_str()
             .to_string(),
         side,

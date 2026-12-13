@@ -1,0 +1,939 @@
+# narration
+dm	DM: Goblins and wolves wait in the mill yard.
+# engine
+engine	  Combat begins: goblin 4, ilsa, wolf 3, wolf 2, goblin 3, maren, goblin 2, torva, bren, goblin 1, wolf 1.
+# engine
+engine	  Goblin 4 rolls initiative: 1d20 (19) = 21. [r4]
+# engine
+engine	  Ilsa rolls initiative: 1d20 (19) = 20. [r5]
+# engine
+engine	  Wolf 3 rolls initiative: 1d20 (18) = 20. [r6]
+# engine
+engine	  Wolf 2 rolls initiative: 1d20 (10) = 12. [r7]
+# engine
+engine	  Goblin 3 rolls initiative: 1d20 (7) = 9. [r8]
+# engine
+engine	  Maren rolls initiative: 1d20 (9) = 8. [r9]
+# engine
+engine	  Goblin 2 rolls initiative: 1d20 (5) = 7. [r10]
+# engine
+engine	  Torva rolls initiative: 1d20 (5) = 6. [r11]
+# engine
+engine	  Bren rolls initiative: 1d20 (3) = 5. [r12]
+# engine
+engine	  Goblin 1 rolls initiative: 1d20 (3) = 5. [r13]
+# engine
+engine	  Wolf 1 rolls initiative: 1d20 (1) = 3. [r14]
+# engine
+engine	  Round 1 begins.
+# engine
+engine	  Goblin 4's turn.
+# engine
+engine	  Goblin 4 uses Shortbow attack on torva.
+# engine
+engine	  Goblin 4 rolls an attack roll vs torva: 1d20 (14) = 18, hit. [r18]
+# engine
+engine	  Goblin 4 rolls piercing damage: 1d6 (1) = 3. [r19]
+# engine
+engine	  Torva takes 3 piercing damage.
+# engine
+engine	  Goblin 4's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Ilsa's turn.
+# engine
+engine	  Ilsa uses Fire Bolt on wolf 1.
+# engine
+engine	  Ilsa rolls an attack roll vs wolf 1: 1d20 (1) = 5, miss. [r25]
+# engine
+engine	  Ilsa's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Wolf 3's turn.
+# engine
+engine	  Wolf 3 moves.
+# engine
+engine	  Wolf 3 uses Wolf Bite attack on torva.
+# engine
+engine	  Wolf 3 rolls an attack roll vs torva: 1d20 (19) = 23, hit. [r30]
+# engine
+engine	  Wolf 3 rolls piercing damage: 1d6 (2) = 4. [r31]
+# engine
+engine	  Torva takes 4 piercing damage.
+# engine
+engine	  Torva is now prone.
+# engine
+engine	  Wolf 3's turn ends.
+# engine
+engine	  Wolf 2's turn.
+# engine
+engine	  Wolf 2 moves.
+# engine
+engine	  Wolf 2's turn ends.
+# engine
+engine	  Goblin 3's turn.
+# engine
+engine	  Goblin 3 uses Shortbow attack on bren.
+# engine
+engine	  Goblin 3 rolls an attack roll vs bren: 1d20 (18) = 22, hit. [r41]
+# engine
+engine	  Goblin 3 rolls piercing damage: 1d6 (1) = 3. [r42]
+# engine
+engine	  Bren takes 3 piercing damage.
+# engine
+engine	  Bren has 17/20 Hit Points.
+# engine
+engine	  Goblin 3's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Maren's turn.
+# engine
+engine	  Maren uses Guiding Bolt on goblin 1.
+# engine
+engine	  Maren rolls an attack roll vs goblin 1: 1d20 (15) = 19, hit. [r48]
+# engine
+engine	  Maren rolls radiant damage: 4d6 (2, 5, 3, 6) = 16. [r49]
+# engine
+engine	  Goblin 1 takes 16 radiant damage.
+# engine
+engine	  Goblin 1 is dead.
+# engine
+engine	  Maren's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Goblin 2's turn.
+# engine
+engine	  Goblin 2 uses Shortbow attack on bren.
+# engine
+engine	  Goblin 2 rolls an attack roll vs bren: 1d20 (14) = 18, miss. [r57]
+# engine
+engine	  Goblin 2's turn ends.
+# engine
+engine	  Torva's turn.
+# engine
+engine	  Torva is no longer prone.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Torva uses Barbarian Reckless Attack (Unarmed) on wolf 3.
+# engine
+engine	  Torva rolls an attack roll vs wolf 3: 2d20 (12, 3, kept 12) = 17, hit. [r62]
+# engine
+engine	  Torva rolls bludgeoning damage:  = 4. [r63]
+# engine
+engine	  Wolf 3 takes 4 bludgeoning damage.
+# engine
+engine	  Torva's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Bren's turn.
+# status
+status	— Your turn: pick a number from the list, or say what you do.
+# options
+options	  1. Dash
+options	  2. Disengage
+options	  3. Dodge
+options	  4. Fighter Action Surge
+options	  5. Fighter Second Wind
+options	  6. Help Assist Ability Check…
+options	  7. Help Assist Attack Roll → wolf 3 (walk)
+options	  8. Help Assist Attack Roll, another target…
+options	  9. Longsword attack → wolf 3 (walk)
+options	  10. Longsword attack, another target…
+options	  11. Unarmed Attack → wolf 3 (walk)
+options	  12. Unarmed Attack, another target…
+options	  13. Potion of Healing → Bren
+options	  14. Potion of Healing → Torva
+options	  15. Potion of Healing, another target…
+options	  16. Move…
+options	  17. End turn
+# info
+info	Sheet:
+info	  Bren, level 2 human fighter
+info	  Hit Points 17 of 20 · Armor Class 19 · Speed 30 ft · Initiative +2 · Proficiency Bonus +2 · Passive Perception 12
+info	  Experience: 300 XP, the next level at 900.
+info	  Purse: 54 gold.
+info	  Abilities: STR 17 (+3; save +5, proficient) · DEX 14 (+2; save +2) · CON 14 (+2; save +4, proficient) · INT 8 (-1; save -1) · WIS 10 (+0; save +0) · CHA 12 (+1; save +1)
+info	  Skills you are trained in: Acrobatics +4, Athletics +5, Insight +2, Intimidation +3, Medicine +2, Perception +2, Persuasion +3, Survival +2
+info	  Other skills: Animal Handling +0, Arcana -1, Deception +1, History -1, Investigation -1, Nature -1, Performance +1, Religion -1, Sleight of Hand +2, Stealth +2
+info	  Limited uses: Action Surge 1 of 1 (short rest), Second Wind 2 of 2 (long rest; a short rest gives back 1)
+info	  Hit Point Dice: d10 2 of 2
+info	  Equipment: Chain mail (equipped), Longsword (equipped), Shield (equipped), Potion of Healing
+info	  Features: Savage Attacker, Skilled, Fighting Style: Defense, Second Wind, Action Surge, Tactical Mind
+# info
+info	Where:
+info	  Scene m5_s3_yard, combat, round 1.
+info	  You: Bren (bren), 17/20 HP, conscious.
+info	  - Torva (torva, party): unhurt, 5 ft away
+info	  - Maren (maren, party): unhurt, 10 ft away
+info	  - Ilsa (ilsa, party): unhurt, 11 ft away
+info	  - Goblin Warrior (goblin_1, hostile): down, 43 ft away
+info	  - Goblin Warrior (goblin_2, hostile): unhurt, 45 ft away
+info	  - Goblin Warrior (goblin_3, hostile): unhurt, 45 ft away
+info	  - Goblin Warrior (goblin_4, hostile): unhurt, 45 ft away
+info	  - Wolf (wolf_1, hostile): unhurt, 46 ft away
+info	  - Wolf (wolf_2, hostile): unhurt, 11 ft away
+info	  - Wolf (wolf_3, hostile): unhurt, 8 ft away
+info	  Places: the yard gate (yard_gate, 0 ft); the woodpile (woodpile, 43 ft); the mill door (mill_door, 45 ft); the kennel (kennel, 46 ft).
+# options
+options	Move…:
+options	  1. Move next to wolf 3 (hostile, 8 ft)
+options	  2. Move next to wolf 2 (hostile, 11 ft)
+options	  3. Move next to goblin 2 (hostile, 45 ft; 30 ft this turn, stops short)
+options	  4. Dash, then move next to goblin 2 (hostile, 45 ft)
+options	  5. Move next to goblin 3 (hostile, 45 ft; 30 ft this turn, stops short)
+options	  6. Dash, then move next to goblin 3 (hostile, 45 ft)
+options	  7. Move next to goblin 4 (hostile, 45 ft; 30 ft this turn, stops short)
+options	  8. Dash, then move next to goblin 4 (hostile, 45 ft)
+options	  9. Move next to wolf 1 (hostile, 46 ft; 30 ft this turn, stops short)
+options	  10. Dash, then move next to wolf 1 (hostile, 46 ft)
+options	  11. Move next to Torva (party, 5 ft)
+options	  12. Move next to Maren (party, 10 ft)
+options	  13. Move next to Ilsa (party, 11 ft)
+options	  14. Move to the yard gate (0 ft)
+options	  15. Move to the woodpile (43 ft; 30 ft this turn, stops short)
+options	  16. Dash, then move to the woodpile (43 ft)
+options	  17. Move to the mill door (45 ft; 30 ft this turn, stops short)
+options	  18. Dash, then move to the mill door (45 ft)
+options	  19. Move to the kennel (46 ft; 30 ft this turn, stops short)
+options	  20. Dash, then move to the kennel (46 ft)
+# engine
+engine	  Bren moves.
+# options
+options	  1. Dash
+options	  2. Disengage
+options	  3. Dodge
+options	  4. Fighter Action Surge
+options	  5. Fighter Second Wind
+options	  6. Help Assist Ability Check…
+options	  7. Help Assist Attack Roll → wolf 3
+options	  8. Help Assist Attack Roll → wolf 2
+options	  9. Longsword attack → wolf 3
+options	  10. Longsword attack → wolf 2
+options	  11. Longsword attack, another target…
+options	  12. Unarmed Attack → wolf 3
+options	  13. Unarmed Attack → wolf 2
+options	  14. Unarmed Attack, another target…
+options	  15. Potion of Healing → Bren
+options	  16. Potion of Healing → Torva
+options	  17. Potion of Healing, another target…
+options	  18. Move…
+options	  19. End turn
+# engine
+engine	  Bren uses Longsword attack on wolf 3.
+# engine
+engine	  Bren rolls an attack roll vs wolf 3: 1d20 (9) = 14, hit. [r71]
+# engine
+engine	  Bren rolls slashing damage: 1d8 (7) = 10. [r72]
+# engine
+engine	  Wolf 3 takes 10 slashing damage.
+# engine
+engine	  Wolf 3 is dead.
+# options
+options	  1. Fighter Action Surge
+options	  2. Fighter Second Wind
+options	  3. Potion of Healing → Bren
+options	  4. Potion of Healing → Torva
+options	  5. Potion of Healing, another target…
+options	  6. Move…
+options	  7. End turn
+# engine
+engine	  Bren's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Wolf 1's turn.
+# engine
+engine	  Wolf 1 moves.
+# engine
+engine	  Wolf 1 uses Wolf Bite attack on bren.
+# engine
+engine	  Wolf 1 rolls an attack roll vs bren: 2d20 (5, 14, kept 14) = 18, miss. [r82]
+# engine
+engine	  Wolf 1's turn ends.
+# engine
+engine	  Round 2 begins.
+# engine
+engine	  Goblin 4's turn.
+# engine
+engine	  Goblin 4 uses Shortbow attack on Maren.
+# engine
+engine	  Goblin 4 rolls an attack roll vs Maren: 1d20 (3) = 7, miss. [r87]
+# engine
+engine	  Goblin 4's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Ilsa's turn.
+# engine
+engine	  Ilsa uses Fire Bolt on goblin 2.
+# engine
+engine	  Ilsa rolls an attack roll vs goblin 2: 1d20 (1) = 5, miss. [r91]
+# engine
+engine	  Ilsa's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Wolf 2's turn.
+# engine
+engine	  Wolf 2 uses Wolf Bite attack on bren.
+# engine
+engine	  Wolf 2 rolls an attack roll vs bren: 2d20 (5, 13, kept 13) = 17, miss. [r97]
+# engine
+engine	  Wolf 2's turn ends.
+# engine
+engine	  Goblin 3's turn.
+# engine
+engine	  Goblin 3 uses Shortbow attack on bren.
+# engine
+engine	  Goblin 3 rolls an attack roll vs bren: 1d20 (7) = 11, miss. [r101]
+# engine
+engine	  Goblin 3's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Maren's turn.
+# engine
+engine	  Maren uses Guiding Bolt on goblin 2.
+# engine
+engine	  Maren rolls an attack roll vs goblin 2: 1d20 (1) = 5, miss. [r105]
+# engine
+engine	  Maren's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Goblin 2's turn.
+# engine
+engine	  Goblin 2 uses Shortbow attack on bren.
+# engine
+engine	  Goblin 2 rolls an attack roll vs bren: 1d20 (5) = 9, miss. [r110]
+# engine
+engine	  Goblin 2's turn ends.
+# engine
+engine	  Torva's turn.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Torva moves.
+# engine
+engine	  Torva uses Barbarian Reckless Attack (Unarmed) on wolf 1.
+# engine
+engine	  Torva rolls an attack roll vs wolf 1: 2d20 (12, 14, kept 14) = 19, hit. [r116]
+# engine
+engine	  Torva rolls bludgeoning damage:  = 4. [r117]
+# engine
+engine	  Wolf 1 takes 4 bludgeoning damage.
+# engine
+engine	  Torva's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Bren's turn.
+# status
+status	— Your turn: pick a number from the list, or say what you do.
+# options
+options	  1. Dash
+options	  2. Disengage
+options	  3. Dodge
+options	  4. Fighter Action Surge
+options	  5. Fighter Second Wind
+options	  6. Help Assist Ability Check…
+options	  7. Help Assist Attack Roll → wolf 1
+options	  8. Help Assist Attack Roll → wolf 2
+options	  9. Longsword attack → wolf 1
+options	  10. Longsword attack → wolf 2
+options	  11. Longsword attack, another target…
+options	  12. Unarmed Attack → wolf 1
+options	  13. Unarmed Attack → wolf 2
+options	  14. Unarmed Attack, another target…
+options	  15. Potion of Healing → Bren
+options	  16. Potion of Healing → Torva
+options	  17. Potion of Healing, another target…
+options	  18. Move…
+options	  19. End turn
+# engine
+engine	  Bren uses Longsword attack on wolf 1.
+# engine
+engine	  Bren rolls an attack roll vs wolf 1: 1d20 (17) = 22, hit. [r124]
+# engine
+engine	  Bren rolls slashing damage: 1d8 (5) = 8. [r125]
+# engine
+engine	  Wolf 1 takes 8 slashing damage.
+# engine
+engine	  Wolf 1 is dead.
+# options
+options	  1. Fighter Action Surge
+options	  2. Fighter Second Wind
+options	  3. Potion of Healing → Bren
+options	  4. Potion of Healing → Torva
+options	  5. Potion of Healing, another target…
+options	  6. Move…
+options	  7. End turn
+# options
+options	Move…:
+options	  1. Move next to wolf (hostile, 6 ft)
+options	  2. Move next to goblin 4 (hostile, 42 ft; 30 ft this turn, stops short)
+options	  3. Move next to goblin 3 (hostile, 42 ft; 30 ft this turn, stops short)
+options	  4. Move next to goblin 2 (hostile, 44 ft; 30 ft this turn, stops short)
+options	  5. Move next to Torva (party, 4 ft)
+options	  6. Move next to Ilsa (party, 13 ft)
+options	  7. Move next to Maren (party, 14 ft)
+options	  8. Move to the yard gate (5 ft)
+options	  9. Move to the kennel (41 ft; 30 ft this turn, stops short)
+options	  10. Move to the mill door (42 ft; 30 ft this turn, stops short)
+options	  11. Move to the woodpile (43 ft; 30 ft this turn, stops short)
+# engine
+engine	  Bren moves.
+# options
+options	  1. Fighter Action Surge
+options	  2. Fighter Second Wind
+options	  3. Potion of Healing → Bren
+options	  4. Potion of Healing → Torva
+options	  5. Potion of Healing, another target…
+options	  6. Move…
+options	  7. End turn
+# engine
+engine	  Bren's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Round 3 begins.
+# engine
+engine	  Goblin 4's turn.
+# engine
+engine	  Goblin 4 uses Shortbow attack on Torva.
+# engine
+engine	  Goblin 4 rolls an attack roll vs Torva: 2d20 (14, 20, kept 20) = 24, critical hit. [r138]
+# engine
+engine	  Goblin 4 rolls critical piercing damage: 2d6 (1, 3) + 2d4 (4, 1) = 11. [r139]
+# engine
+engine	  Torva takes 11 piercing damage.
+# engine
+engine	  Goblin 4's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Ilsa's turn.
+# engine
+engine	  Ilsa uses Fire Bolt on goblin 2.
+# engine
+engine	  Ilsa rolls an attack roll vs goblin 2: 1d20 (10) = 14, miss. [r145]
+# engine
+engine	  Ilsa's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Wolf's turn.
+# engine
+engine	  Wolf uses Wolf Bite attack on bren.
+# engine
+engine	  Wolf rolls an attack roll vs bren: 1d20 (16) = 20, hit. [r151]
+# engine
+engine	  Wolf rolls piercing damage: 1d6 (5) = 7. [r152]
+# engine
+engine	  Bren takes 7 piercing damage.
+# engine
+engine	  Bren has 10/20 Hit Points.
+# engine
+engine	  Bren is now prone.
+# engine
+engine	  Wolf's turn ends.
+# engine
+engine	  Goblin 3's turn.
+# engine
+engine	  Goblin 3 uses Shortbow attack on Torva.
+# engine
+engine	  Goblin 3 rolls an attack roll vs Torva: 2d20 (6, 16, kept 16) = 20, hit. [r159]
+# engine
+engine	  Goblin 3 rolls piercing damage: 1d6 (6) + 1d4 (3) = 11. [r160]
+# engine
+engine	  Torva takes 11 piercing damage.
+# engine
+engine	  Torva is unconscious.
+# engine
+engine	  Torva is now unconscious.
+# engine
+engine	  Goblin 3's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Maren's turn.
+# engine
+engine	  Maren uses Guiding Bolt on goblin 2.
+# engine
+engine	  Maren rolls an attack roll vs goblin 2: 1d20 (17) = 21, hit. [r169]
+# engine
+engine	  Maren rolls radiant damage: 4d6 (1, 6, 6, 2) = 15. [r170]
+# engine
+engine	  Goblin 2 takes 15 radiant damage.
+# engine
+engine	  Goblin 2 is dead.
+# engine
+engine	  Maren's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Torva's turn.
+# engine
+engine	  Torva rolls a death saving throw: 1d20 (17) = 17, success. [r179]
+# engine
+engine	  Torva's turn ends.
+# engine
+engine	  Bren's turn.
+# engine
+engine	  Bren is no longer prone.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# status
+status	— Your turn: pick a number from the list, or say what you do.
+# options
+options	  1. Dash
+options	  2. Disengage
+options	  3. Dodge
+options	  4. Fighter Action Surge
+options	  5. Fighter Second Wind
+options	  6. Help Assist Ability Check…
+options	  7. Help Assist Attack Roll → wolf
+options	  8. Help Stabilize…
+options	  9. Longsword attack → wolf
+options	  10. Longsword attack, another target…
+options	  11. Unarmed Attack → wolf
+options	  12. Unarmed Attack, another target…
+options	  13. Potion of Healing → Bren
+options	  14. Potion of Healing → Torva
+options	  15. Potion of Healing, another target…
+options	  16. Move…
+options	  17. End turn
+# engine
+engine	  Bren uses Longsword attack on wolf.
+# engine
+engine	  Bren rolls an attack roll vs wolf: 1d20 (5) = 10, miss. [r184]
+# options
+options	  1. Fighter Action Surge
+options	  2. Fighter Second Wind
+options	  3. Potion of Healing → Bren
+options	  4. Potion of Healing → Torva
+options	  5. Potion of Healing, another target…
+options	  6. Move…
+options	  7. End turn
+# options
+options	Move…:
+options	  1. Move next to wolf (hostile, 6 ft)
+options	  2. Move next to goblin 4 (hostile, 42 ft; 15 ft this turn, stops short)
+options	  3. Move next to goblin 3 (hostile, 42 ft; 15 ft this turn, stops short)
+options	  4. Move next to Ilsa (party, 13 ft)
+options	  5. Move next to Maren (party, 14 ft)
+options	  6. Move to the yard gate (5 ft)
+options	  7. Move to the kennel (41 ft; 15 ft this turn, stops short)
+options	  8. Move to the mill door (42 ft; 15 ft this turn, stops short)
+options	  9. Move to the woodpile (43 ft; 15 ft this turn, stops short)
+# engine
+engine	  Bren moves.
+# options
+options	  1. Fighter Action Surge
+options	  2. Fighter Second Wind
+options	  3. Potion of Healing → Bren
+options	  4. Potion of Healing → Torva
+options	  5. Potion of Healing, another target…
+options	  6. Move…
+options	  7. End turn
+# engine
+engine	  Bren's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Round 4 begins.
+# engine
+engine	  Goblin 4's turn.
+# engine
+engine	  Goblin 4's turn ends.
+# engine
+engine	  Ilsa's turn.
+# engine
+engine	  Ilsa moves.
+# engine
+engine	  Ilsa moves.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Ilsa moves.
+# engine
+engine	  Ilsa uses Dash.
+# engine
+engine	  Ilsa moves.
+# engine
+engine	  Ilsa's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Wolf's turn.
+# engine
+engine	  Wolf uses Wolf Bite attack on bren.
+# engine
+engine	  Wolf rolls an attack roll vs bren: 1d20 (9) = 13, miss. [r206]
+# engine
+engine	  Wolf's turn ends.
+# engine
+engine	  Goblin 3's turn.
+# engine
+engine	  Goblin 3 uses Shortbow attack on bren.
+# engine
+engine	  Goblin 3 rolls an attack roll vs bren: 1d20 (19) = 23, hit. [r210]
+# engine
+engine	  Goblin 3 rolls piercing damage: 1d6 (5) = 7. [r211]
+# engine
+engine	  Bren takes 7 piercing damage.
+# engine
+engine	  Bren has 3/20 Hit Points.
+# engine
+engine	  Goblin 3's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Maren's turn.
+# engine
+engine	  Maren uses Sacred Flame on goblin 3.
+# engine
+engine	  Goblin 3 rolls a Dexterity saving throw: 1d20 (19) = 21, success. [r217]
+# engine
+engine	  Maren's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Torva's turn.
+# engine
+engine	  Torva rolls a death saving throw: 1d20 (18) = 18, success. [r223]
+# engine
+engine	  Torva's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Bren's turn.
+# status
+status	— Your turn: pick a number from the list, or say what you do.
+# options
+options	  1. Dash
+options	  2. Disengage
+options	  3. Dodge
+options	  4. Fighter Action Surge
+options	  5. Fighter Second Wind
+options	  6. Help Assist Ability Check…
+options	  7. Help Assist Attack Roll → wolf
+options	  8. Help Stabilize…
+options	  9. Longsword attack → wolf
+options	  10. Longsword attack, another target…
+options	  11. Unarmed Attack → wolf
+options	  12. Unarmed Attack, another target…
+options	  13. Potion of Healing → Bren
+options	  14. Potion of Healing → Torva
+options	  15. Potion of Healing, another target…
+options	  16. Move…
+options	  17. End turn
+# engine
+engine	  Bren uses Longsword attack on wolf.
+# engine
+engine	  Bren rolls an attack roll vs wolf: 1d20 (8) = 13, hit. [r227]
+# engine
+engine	  Bren rolls slashing damage: 1d8 (8) = 11. [r228]
+# engine
+engine	  Wolf takes 11 slashing damage.
+# engine
+engine	  Wolf is dead.
+# options
+options	  1. Fighter Action Surge
+options	  2. Fighter Second Wind
+options	  3. Potion of Healing → Bren
+options	  4. Potion of Healing → Torva
+options	  5. Potion of Healing, another target…
+options	  6. Move…
+options	  7. End turn
+# options
+options	Move…:
+options	  1. Move next to goblin 4 (hostile, 42 ft; 30 ft this turn, stops short)
+options	  2. Move next to goblin 3 (hostile, 42 ft; 30 ft this turn, stops short)
+options	  3. Move next to Ilsa (party, 4 ft)
+options	  4. Move next to Maren (party, 14 ft)
+options	  5. Move to the yard gate (5 ft)
+options	  6. Move to the kennel (41 ft; 30 ft this turn, stops short)
+options	  7. Move to the mill door (42 ft; 30 ft this turn, stops short)
+options	  8. Move to the woodpile (43 ft; 30 ft this turn, stops short)
+# engine
+engine	  Bren moves.
+# info
+info	Stopped short:
+info	  You moved 30 ft; stopped short, as far as movement goes: not there yet.
+# options
+options	  1. Fighter Action Surge
+options	  2. Fighter Second Wind
+options	  3. Potion of Healing → Bren
+options	  4. Move…
+options	  5. End turn
+# engine
+engine	  Bren's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Round 5 begins.
+# engine
+engine	  Goblin 4's turn.
+# engine
+engine	  Goblin 4 uses Shortbow attack on bren.
+# engine
+engine	  Goblin 4 rolls an attack roll vs bren: 1d20 (3) = 7, miss. [r241]
+# engine
+engine	  Goblin 4's turn ends.
+# engine
+engine	  Ilsa's turn.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Ilsa moves.
+# engine
+engine	  Ilsa uses Dash.
+# engine
+engine	  Ilsa moves.
+# engine
+engine	  Ilsa moves.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Ilsa moves.
+# engine
+engine	  Ilsa's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Goblin 3's turn.
+# engine
+engine	  Goblin 3 uses Scimitar attack on Ilsa.
+# engine
+engine	  Goblin 3 rolls an attack roll vs Ilsa: 1d20 (3) = 7, miss. [r258]
+# engine
+engine	  Goblin 3's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Maren's turn.
+# engine
+engine	  Maren uses Sacred Flame on goblin 3.
+# engine
+engine	  Goblin 3 rolls a Dexterity saving throw: 1d20 (3) = 5, failure. [r262]
+# engine
+engine	  Maren rolls radiant damage: 1d8 (3) = 3. [r263]
+# engine
+engine	  Goblin 3 takes 3 radiant damage.
+# engine
+engine	  Maren's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Torva's turn.
+# engine
+engine	  Torva rolls a death saving throw: 1d20 (20) = 20, success. [r270]
+# engine
+engine	  Torva regains 1 Hit Points.
+# engine
+engine	  Torva is conscious.
+# engine
+engine	  Torva is no longer unconscious.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Torva moves.
+# engine
+engine	  Torva uses Dash.
+# engine
+engine	  Torva moves.
+# engine
+engine	  Torva moves.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Torva moves.
+# engine
+engine	  Torva's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Bren's turn.
+# status
+status	— Your turn: pick a number from the list, or say what you do.
+# options
+options	  1. Dash
+options	  2. Disengage
+options	  3. Dodge
+options	  4. Fighter Action Surge
+options	  5. Fighter Second Wind
+options	  6. Help Assist Ability Check…
+options	  7. Help Assist Attack Roll → goblin 4 (walk)
+options	  8. Help Assist Attack Roll, another target…
+options	  9. Longsword attack → goblin 4 (walk)
+options	  10. Longsword attack, another target…
+options	  11. Unarmed Attack → goblin 4 (walk)
+options	  12. Unarmed Attack, another target…
+options	  13. Potion of Healing → Bren
+options	  14. Potion of Healing → Ilsa
+options	  15. Potion of Healing, another target…
+options	  16. Move…
+options	  17. End turn
+# options
+options	Move…:
+options	  1. Move next to goblin 4 (hostile, 12 ft)
+options	  2. Move next to goblin 3 (hostile, 13 ft)
+options	  3. Move next to Ilsa (party, 7 ft)
+options	  4. Move next to Torva (party, 8 ft)
+options	  5. Move next to Maren (party, 44 ft; 30 ft this turn, stops short)
+options	  6. Dash, then move next to Maren (party, 44 ft)
+options	  7. Move to the mill door (13 ft)
+options	  8. Move to the woodpile (30 ft)
+options	  9. Move to the kennel (31 ft; 30 ft this turn, stops short)
+options	  10. Dash, then move to the kennel (31 ft)
+options	  11. Move to the yard gate (34 ft; 30 ft this turn, stops short)
+options	  12. Dash, then move to the yard gate (34 ft)
+# engine
+engine	  Bren moves.
+# options
+options	  1. Dash
+options	  2. Disengage
+options	  3. Dodge
+options	  4. Fighter Action Surge
+options	  5. Fighter Second Wind
+options	  6. Help Assist Ability Check…
+options	  7. Help Assist Attack Roll → goblin 4
+options	  8. Help Assist Attack Roll, another target…
+options	  9. Longsword attack → goblin 4
+options	  10. Longsword attack, another target…
+options	  11. Unarmed Attack → goblin 4
+options	  12. Unarmed Attack, another target…
+options	  13. Potion of Healing → Bren
+options	  14. Potion of Healing → Ilsa
+options	  15. Potion of Healing, another target…
+options	  16. Move…
+options	  17. End turn
+# engine
+engine	  Bren uses Longsword attack on goblin 4.
+# engine
+engine	  Bren rolls an attack roll vs goblin 4: 1d20 (19) = 24, hit. [r285]
+# engine
+engine	  Bren rolls slashing damage: 1d8 (6) = 9. [r286]
+# engine
+engine	  Goblin 4 takes 9 slashing damage.
+# options
+options	  1. Fighter Action Surge
+options	  2. Fighter Second Wind
+options	  3. Potion of Healing → Bren
+options	  4. Potion of Healing → Ilsa
+options	  5. Potion of Healing, another target…
+options	  6. Move…
+options	  7. End turn
+# engine
+engine	  Bren's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Round 6 begins.
+# engine
+engine	  Goblin 4's turn.
+# engine
+engine	  Goblin 4 uses Monster Nimble Escape.
+# engine
+engine	  Goblin 4 moves.
+# engine
+engine	  Goblin 4 uses Shortbow attack on bren.
+# engine
+engine	  Goblin 4 rolls an attack roll vs bren: 1d20 (3) = 7, miss. [r300]
+# engine
+engine	  Goblin 4's turn ends.
+# engine
+engine	  Ilsa's turn.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Ilsa uses Fire Bolt on goblin 3.
+# engine
+engine	  Ilsa rolls an attack roll vs goblin 3: 1d20 (13) = 17, hit. [r305]
+# engine
+engine	  Ilsa rolls fire damage: 1d10 (3) = 3. [r306]
+# engine
+engine	  Goblin 3 takes 3 fire damage.
+# engine
+engine	  Ilsa's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Goblin 3's turn.
+# engine
+engine	  Goblin 3 uses Monster Nimble Escape.
+# engine
+engine	  Goblin 3 moves.
+# engine
+engine	  Goblin 3 uses Shortbow attack on bren.
+# engine
+engine	  Goblin 3 rolls an attack roll vs bren: 1d20 (19) = 23, hit. [r319]
+# engine
+engine	  Goblin 3 rolls piercing damage: 1d6 (1) = 3. [r320]
+# engine
+engine	  Bren takes 3 piercing damage.
+# engine
+engine	  Bren has 0/20 Hit Points.
+# engine
+engine	  Bren is unconscious.
+# engine
+engine	  Bren is now unconscious.
+# engine
+engine	  Goblin 3's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Maren's turn.
+# engine
+engine	  Maren moves.
+# engine
+engine	  Maren uses Sacred Flame on goblin 3.
+# engine
+engine	  Goblin 3 rolls a Dexterity saving throw: 1d20 (2) = 4, failure. [r329]
+# engine
+engine	  Maren rolls radiant damage: 1d8 (6) = 6. [r330]
+# engine
+engine	  Goblin 3 takes 6 radiant damage.
+# engine
+engine	  Goblin 3 is dead.
+# engine
+engine	  Maren's turn ends.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Torva's turn.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Torva moves.
+# engine
+engine	  Torva moves.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Torva uses Barbarian Reckless Attack (Unarmed) on goblin 4.
+# engine
+engine	  Torva rolls an attack roll vs goblin 4: 2d20 (20, 12, kept 20) = 25, critical hit. [r343]
+# engine
+engine	  Torva rolls critical bludgeoning damage:  = 4. [r344]
+# engine
+engine	  Goblin 4 takes 4 bludgeoning damage.
+# engine
+engine	  Goblin 4 is dead.
+# narration
+dm	DM: Steel and teeth flash in the yard.
+# engine
+engine	  Combat is over. The party side wins.
+# engine
+engine	  You gain 87 experience, 387 in all.
+# narration
+dm	DM: The yard falls quiet.
+# end
+end	The run is over: the adventure is over

@@ -1,5 +1,7 @@
 # First local run on Stas's Mac
 
+History: this runbook is the TS table's, from Milestones 6 and 7, and none of its commands exist on `main` since CON-56 removed the TS table; it stays as the record of those runs. The README says how to play on the Rust table (`nat20-dev play`); an old command needs a checkout from before CON-56.
+
 How to set up a Mac for the Milestone 6 live runs and run them: the Agent SDK spike (step 1, AGT-17), the all-AI runs (steps 9 and 10) and the exit run (step 13). Live model calls run only here, on Stas's Claude subscription (decision 0036); cloud sessions and CI never call a model.
 
 Part 1 can be done today. Part 2 grows with each Milestone 6 step: a command is listed with the step that ships it, and a step's PR updates its line here.
@@ -46,7 +48,7 @@ If a run stops at the plan's usage limit, it says so and writes what it has; tha
 A game run's folder holds `transcript.jsonl` (every line each seat heard or wrote), `session-log.jsonl` (the engine's whole log as the DM sees it), `engine-log.jsonl` (every request and response), `inputs.jsonl` (everything each player agent and your seat were given) and `usage.jsonl` (tokens and latency per model call). The step 9, 10 and 13 commands check it themselves when they finish; to check a run folder by hand:
 
 ```bash
-cargo run -p nat20-duel --bin nat20-audit -- --pack <the scenario pack> runs/<time>
+cargo run --release --locked -p nat20-devkit -- audit runs/<adventure>-<time>   # --pack <dir> when run.json's pack is not on this machine
 ```
 
 It audits every roll on every channel against the log as that channel's listener saw it, and scans what each seat was given for anything its player may not know (spec §3.5, decision 0033). It exits 1 on any problem and prints each one.
@@ -73,7 +75,7 @@ It writes `runs/full-<time>/` with `run.json` (the commit and whether the checko
 The run end replays the engine log and lays out what the engine held at each DM narration line (`narration-digest.jsonl`). The narration check itself is Dina's, outside the run (decision 0110): in a Claude Code session, `/dina check runs/full-<time>` writes the questions (`npm run audit:narration -- <run> --batches`), answers them in `judge-answers.json` and reads them back into `narration-check.jsonl` (`npm run audit:narration -- <run>`). Each flag has an id (`n<line>-<k>`) you may confirm or dismiss in `confirmations.json` (a rerun keeps your answer only where the flag of that id is the same claim); props the engine doesn't track (Maren's bread) are listed with a `u` id. Row 3 only highlights: it never fails a run. To try her on the planted fixture:
 
 ```bash
-mkdir -p runs/planted && cp game/test/fixtures/m7_narration.transcript.jsonl runs/planted/transcript.jsonl && cp game/test/fixtures/m7_narration.engine-log.jsonl runs/planted/engine-log.jsonl
+mkdir -p runs/planted && cp crates/nat20-duel/tests/fixtures/m7_narration.transcript.jsonl runs/planted/transcript.jsonl && cp crates/nat20-duel/tests/fixtures/m7_narration.engine-log.jsonl runs/planted/engine-log.jsonl
 # then, in Claude Code: /dina check runs/planted
 ```
 

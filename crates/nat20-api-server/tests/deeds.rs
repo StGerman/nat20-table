@@ -96,6 +96,7 @@ fn scene_deeds(pack: &Path) -> BTreeSet<String> {
             .iter()
             .chain(scene.spawns.iter().flat_map(|s| s.creatures.iter()));
         written.extend(creatures.filter_map(|c| c.npc.as_deref().map(killed_deed)));
+        written.extend(scene.on_load.iter().cloned());
     }
     written
 }
@@ -223,6 +224,7 @@ fn the_mill_writes_its_deeds_into_the_wend_world() {
                 "snitt_yielded",
                 "yard_to_the_end",
                 "wenna_saved",
+                "promised_snitt_his_freedom",
                 "killed_gritch",
                 "killed_osric_hale",
                 "killed_bertil_pell",
@@ -231,6 +233,30 @@ fn the_mill_writes_its_deeds_into_the_wend_world() {
             .map(String::from)
         )
     );
+}
+
+/// Wenna is saved when the party brings her home, on every route (decision 0138): the wrap-up
+/// writes `wenna_saved` as it loads, and no fight of the Mill does, so a cellar won by the race
+/// and a yard lost after it, or a ransom with no fight, each come out right.
+#[test]
+fn the_mill_writes_wenna_saved_on_the_walk_home_only() {
+    let scenes = repo().join("scenarios/the_silent_mill/scenes");
+    let home: SceneFile = read(&scenes.join("s6_wrap_up.json"));
+    assert_eq!(home.on_load, vec!["wenna_saved".to_owned()]);
+    for path in files(&scenes) {
+        let scene: SceneFile = read(&path);
+        for encounter in &scene.encounters {
+            assert!(
+                encounter.on_end.iter().all(|r| r.remember != "wenna_saved"),
+                "{}'s {} still writes wenna_saved",
+                scene.id,
+                encounter.id
+            );
+        }
+        if scene.id != "s6_wrap_up" {
+            assert!(scene.on_load.is_empty(), "{} writes on load", scene.id);
+        }
+    }
 }
 
 /// Design §4.2 rule 7 on the shipped packs: with only the Mill's deeds remembered, *Fair in

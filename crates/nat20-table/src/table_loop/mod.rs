@@ -12,6 +12,7 @@
 
 mod fight;
 mod human;
+mod place;
 mod road;
 mod talk;
 
@@ -30,7 +31,6 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::agents::{DmAgent, PlayerAgent, PlayerWake, Seat, WakeError};
-use crate::fallen::LiftChance;
 use crate::floor::Hand;
 use crate::reactions::TriggerKind;
 use crate::seat_lines::event_line;
@@ -99,6 +99,13 @@ pub struct LoopOptions {
     pub run_dir: Option<PathBuf>,
     /// The living world's campaign (AGT-80), when the run plays one.
     pub campaign: Option<CampaignLoop>,
+    /// Each scene's place record and its pictures, by scene id (CON-26, AGT-159): told with the
+    /// human's `situation` once the scene opens, its picture picked then. None by default.
+    pub pictures: indexmap::IndexMap<String, crate::pack::pick::ScenePictures>,
+    /// The world's baked party map (MAP-40): sent to the human's seat with its situation.
+    pub map: Option<crate::seat_map::MapSource>,
+    /// The world's chapter drawings (MAP-52): the drawing a new place's chapter page opens with.
+    pub chapter: Option<crate::pack::chapter::ChapterBook>,
 }
 
 /// What runs after each night (TS `onNight`): a save, a progress line.
@@ -145,12 +152,16 @@ impl LoopOptions {
             stall_rounds: 0,
             run_dir: None,
             campaign: None,
+            pictures: indexmap::IndexMap::new(),
+            map: None,
+            chapter: None,
         }
     }
 }
 
-// DEPRECATED(CON-56): keep only the p95 numbers: `RunReport`'s other records (scene times,
-// reactions, talk rounds, turns, fights) go (N14 narrowed by Stas, 2026-12-11).
+// DEPRECATED(CON-56): keep only the p95 numbers: `RunReport`'s other records (reactions, talk
+// rounds, fights) go (N14 narrowed by Stas, 2026-12-11). Scene times stay for `run.json`'s
+// scene record and the 120-minute exit row, and each AI combat turn's time for the AI turn p95.
 /// One scene as the run played it (TS `SceneTime`).
 #[derive(Debug, Clone, Serialize)]
 pub struct SceneTime {
@@ -262,8 +273,6 @@ pub struct RunReport {
     pub talk_rounds: Vec<TalkRound>,
     /// Each fight trigger the AI players were woken to react to.
     pub reactions: Vec<FightReaction>,
-    /// Each AI combat turn that began with a fallen ally to lift.
-    pub lift_chances: Vec<LiftChance>,
     /// Combat rounds and lines.
     pub fight: FightCount,
     /// Which stop ended the run early.
@@ -363,7 +372,6 @@ struct LoopState {
     list_data: ListData,
     dm_backlog: Vec<Event>,
     player_turns: Vec<PlayerTurn>,
-    lift_chances: Vec<LiftChance>,
     talk_rounds: Vec<TalkRound>,
     carried: Vec<(Handle, Vec<Handle>)>,
     busy: HashSet<Handle>,
@@ -395,6 +403,7 @@ struct LoopState {
     fell_line: Option<(String, bool)>,
     card_asked: HashMap<String, u64>,
     level_choice: Option<nat20_api_contract::LevelUpChoice>,
+    places: place::PlaceBook,
 }
 
 /// The unavailable options and uses left of the human's last listing (AGT-140).
@@ -428,6 +437,9 @@ pub struct TableLoop {
     stall_rounds: u32,
     run_dir: Option<PathBuf>,
     campaign: Option<CampaignLoop>,
+    pictures: indexmap::IndexMap<String, crate::pack::pick::ScenePictures>,
+    map: Option<crate::seat_map::MapSource>,
+    chapter: Option<crate::pack::chapter::ChapterBook>,
     book: Arc<Mutex<Book>>,
     st: Mutex<LoopState>,
     barks: Mutex<HashMap<Handle, Bark>>,
@@ -659,6 +671,9 @@ impl TableLoop {
             stall_rounds: options.stall_rounds,
             run_dir: options.run_dir,
             campaign: options.campaign,
+            pictures: options.pictures,
+            map: options.map,
+            chapter: options.chapter,
             book,
             st: Mutex::new(LoopState {
                 on_top: true,
@@ -803,6 +818,13 @@ impl TableLoop {
         })
     }
 
+    /// Whether the run got going: its first scene loaded and, on a campaign, the campaign started.
+    /// A run that never did has nothing of its own to save over a saved party.
+    pub fn started(&self) -> bool {
+        let campaign = self.campaign.is_some();
+        self.st(|st| !st.scene_times.is_empty() && (!campaign || st.first_day.is_some()))
+    }
+
     /// Plays from `first_scene` until the adventure ends, the human quits, or the run is stopped.
     pub async fn run(
         self: &Arc<Self>,
@@ -903,7 +925,6 @@ impl TableLoop {
                     .iter()
                     .map(|r| r.lock().unwrap_or_else(PoisonError::into_inner).clone())
                     .collect(),
-                lift_chances: st.lift_chances.clone(),
                 fight: FightCount {
                     rounds: st.fight_rounds.len(),
                     lines: fight_lines,
@@ -930,7 +951,7 @@ impl TableLoop {
         };
         let text: String = events
             .iter()
-            .map(|e| crate::js::stringify(e) + "\n")
+            .map(|e| serde_json::to_string(e).unwrap_or_default() + "\n")
             .collect();
         std::fs::write(dir.join("session-log.jsonl"), text)
             .map_err(|e| format!("could not write the session log: {e}"))
@@ -968,6 +989,10 @@ impl TableLoop {
                 }
                 if matches!(event.kind, EventKind::CombatOver { .. }) {
                     self.combat_over(event).await?;
+                }
+                let met = self.met_by(&event.kind);
+                if !met.is_empty() {
+                    self.meet(&met).await?;
                 }
                 if let EventKind::SceneLoaded { scene_id, .. } = &event.kind {
                     if Some(i) < last_scene {
@@ -1170,6 +1195,7 @@ impl TableLoop {
             self.dm_tools.last_line()
         };
         self.dm_tools.clear_last_line();
+        let shows = self.pick_place(scene_id).await?;
         let mut lines = Vec::new();
         if let Some(last) = last {
             lines.push(format!("Your last words to the table, on the way here: \"{last}\" Continue from them; don't tell the way here again."));
@@ -1178,6 +1204,9 @@ impl TableLoop {
             lines.push(format!("This run passes over {}: the party went through on the way here, and nothing in it happened at the table. Bridge it in a sentence at most, without its checks or what they would find.", passed.join(", ")));
         }
         lines.push(format!("Scene {scene_id} is loaded. Open it for the table: what the characters see and hear as they arrive."));
+        if let Some(shows) = shows {
+            lines.push(format!("The table shows the human a picture of this place as you open it. It shows, as fact: \"{shows}\" Your opening must agree with it."));
+        }
         if pay_later {
             lines.push("The merchant pays the Blades next, and you narrate that on its own: open the arrival here without the pay, the purse or any coin.".into());
         }

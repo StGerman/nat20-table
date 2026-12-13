@@ -1,6 +1,6 @@
 {
-    "$schema": "../../game/schema/adventure.schema.json",
-    "_comment": "The Silent Mill's skeleton (M6 spec §4, decision 0031): scene order, exits, NPCs, which check fits which intent, target times and the prose each part points to. The engine never reads this file; the DM agent reads it with the prose, and `npm run pack:check` checks it against the scene files.",
+    "$schema": "../adventure.schema.json",
+    "_comment": "The Silent Mill's skeleton (M6 spec §4, decision 0031): scene order, exits, NPCs, which check fits which intent, target times and the prose each part points to. The engine never reads this file; the DM agent reads it with the prose, and the pack check (`nat20-dev pack check`) checks it against the scene files.",
     "format_version": 1,
     "id": "the_silent_mill",
     "title": "The Silent Mill",
@@ -74,7 +74,10 @@
                 { "check": "find_tracks", "intent": "Following the tracks, reading the ground, watching the path for traps." },
                 { "check": "spot_lookouts", "intent": "Scouting ahead, watching the mill, approaching so as to see before being seen." }
             ],
-            "exits": [{ "to": "s3_mill_yard", "when": "The party reaches the mill gate.", "carry": "party" }]
+            "exits": [
+                { "to": "s3_mill_yard", "when": "The party reaches the mill gate.", "carry": "party" },
+                { "to": "s5_mill_cellar", "when": "The party forces the millrace door and goes through: they come in by the back door, the cellar warned.", "carry": "party" }
+            ]
         },
         {
             "id": "s3_mill_yard",
@@ -82,7 +85,7 @@
             "anchors_used": [{ "anchor": "yard_gate" }, { "anchor": "gatepost" }, { "anchor": "lane_end" }, { "anchor": "hedge_gap" }, { "anchor": "woodpile" }, { "anchor": "mill_door" }, { "anchor": "kennel" }, { "anchor": "water_trough" }, { "anchor": "mill_wheel" }],
             "title": "The mill yard",
             "beat": "fight",
-            "target_minutes": 25,
+            "target_minutes": 20,
             "prose": "prose/s3_mill_yard.md",
             "npcs": ["snitt"],
             "encounters": [
@@ -92,6 +95,11 @@
                 {
                     "to": "s4_captured_goblin",
                     "when": "The fight is over with the party standing and the party goes in through the mill door.",
+                    "carry": "party_and_captives"
+                },
+                {
+                    "to": "s6_wrap_up",
+                    "when": "After the cellar: the fight is over with the party standing.",
                     "carry": "party_and_captives"
                 }
             ]
@@ -123,7 +131,10 @@
             "npcs": ["gritch", "wenna_thorne"],
             "encounters": [{ "encounter": "cellar_fight", "when": "The party reaches the foot of the stairs, or anyone attacks." }],
             "rest": "short",
-            "exits": [{ "to": "s6_wrap_up", "when": "The fight is over with the party standing and Wenna untied.", "carry": "party" }]
+            "exits": [
+                { "to": "s6_wrap_up", "when": "The party leaves with Wenna: the fight is over with the party standing, or Gritch is gone with the coin. By the millrace door, only once Gritch is gone with the coin.", "carry": "party" },
+                { "to": "s3_mill_yard", "when": "By the millrace door: the fight is over with the party standing and the party goes out with Wenna.", "carry": "party" }
+            ]
         },
         {
             "id": "s6_wrap_up",
@@ -131,7 +142,7 @@
             "anchors_used": [{ "anchor": "green_well" }, { "anchor": "well_bucket" }, { "anchor": "well_bench" }, { "anchor": "well_trough" }, { "anchor": "reeve_porch" }, { "anchor": "old_oak" }, { "anchor": "mill_lane" }],
             "title": "Back on the green",
             "beat": "narrative",
-            "target_minutes": 5,
+            "target_minutes": 10,
             "prose": "prose/s6_wrap_up.md",
             "npcs": ["osric_hale", "bertil_pell", "wenna_thorne"],
             "exits": []

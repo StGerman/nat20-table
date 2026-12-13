@@ -5,7 +5,7 @@ title: "B9: the dev harness in xtask, and the cutover"
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: partial
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -13,6 +13,10 @@ Done: `nat20-dev play|runs|audit|check|seat` (crate nat20-devkit, Stas's card 20
 
 ## Status
 
-todo. Written 2026-12-06 from `docs/design/rust-table-design.md` §7.1 (B9), decision 0118. Price: about 8,600 lines, 4 PRs, 6 to 8 thread-days, 4.3 h review; one full run and about 0.75 h of Stas at the table.
+partial. Written 2026-12-06 from `docs/design/rust-table-design.md` §7.1 (B9), decision 0118. Price: about 8,600 lines, 4 PRs, 6 to 8 thread-days, 4.3 h review; one full run and about 0.75 h of Stas at the table.
 
 2026-12-11: the dev harness moves from xtask to crate nat20-devkit and loses the bench and the verdicts (Stas's decisions in the deletion audit; see CON-56's Status).
+
+2026-12-11: crate `nat20-devkit` with `nat20-dev audit <run>` (the roll audit and leak scan) and `nat20-dev digest <run>` (Dina's digest, `narration-digest.jsonl`), the pack taken from the run's `run.json`; they read a Rust run as they read a TS one, since the Rust run writes `run.json` and `engine-log.jsonl` (CON-54). Then `nat20-dev check <run> [--batches]` (Dina's questions and her answers read back; on the 98 recorded runs in nat20-runs it wrote the same `narration-batches.md` and `narration-check.jsonl` as `npm run audit:narration`, apart from the card pairs and the carried question, which it no longer asks, and the verdict, which it no longer writes). Then `nat20-dev runs upload [<run>…] [--repo]` (`npm run runs:upload` without the verdict; its secret scan also refuses a sign-in token). Then `nat20-dev seat <id> [--from <seq>]`: a seat in the terminal at a table of the running `nat20 serve` (raw messages printed, moves typed; at a live table the model calls still need the phone's relay or an all-AI seat). Then `nat20-dev play <adventure> [--seat ai|phone] [--local] [--upload <repo> | --no-upload]`: one live game on its own in-process table server, then the audit, the digest and the upload of its run folder (`play:full`'s run end without the verdict); Ctrl+C stops the table and still checks what it wrote. No scene subsets (`play:scene`), no profiles: the live table has one model and its limits. CON-57's upstream sync merged 2026-12-11 (table #706).
+
+2026-12-12, the cutover: play is `cargo run --release --locked -p nat20-devkit -- play [<adventure>] [--seat phone]` (The Silent Mill unless another adventure is named; all AI unless `--seat phone`), and uploads are `nat20-dev runs upload`; npm runs no Rust (Stas, 2026-12-12: «А зачем нам npm для запуска Rust?»), so every `play:*` script and `runs:upload` left `package.json`. The other TS play commands had no Rust twin: the profiles (`play:cheap`, `play:demo`; the live table has one model and its limits), the scene subsets (`play:scene`, `play:exit`) and the dev tools (`play:card`, `play:text-yard`, `play:wagon-table`; F22 dropped). Their code stays for CON-56 to delete, run as `node --experimental-strip-types --no-warnings game/src/play/<file>.ts` where an open task still needs one (tech talk rows 3 and 5, AGT-166); the release workflow's smoke run calls the TS scene runner directly, marked for CON-56. CLAUDE.md's Commands, Layout and Architecture sections now describe the Rust table. Then the saved party (API-45, F12 kept) on the Rust table: `nat20-dev play` and `nat20 new` take `--roster <name> [--new-party | --replay-journey]` (the admin wire's `party`), the game starts from `rosters/<name>.json` of the checkout, saves the party over it after every night of a campaign and on every exit, and `run.json` records its `roster` as TS did (hash in and out, the chain); *The Way Back* plays on it. Left: the exit pair, rows 4 and 5, on one build after the sync (decision 0043), Stas's call.

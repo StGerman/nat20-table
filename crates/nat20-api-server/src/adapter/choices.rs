@@ -156,7 +156,14 @@ pub fn decision(offer: &Offer, chosen: &[Item]) -> LevelUpDecision {
 /// A core choice option on the wire: the id's last part, its name, and a spell's summary.
 fn choice_option(item: &ChoiceItem) -> LevelUpOption {
     let full = item.to_string();
-    let id = full.rsplit(['.', ':']).next().unwrap_or(&full).to_owned();
+    let last = full.rsplit(['.', ':']).next().unwrap_or(&full);
+    // Magic Initiate is one feat per spell list: its last part alone would read "Cleric"
+    let id = match item {
+        ChoiceItem::Feat(_) if full.contains(".magic_initiate.") => {
+            format!("magic_initiate_{last}")
+        }
+        _ => last.to_owned(),
+    };
     let summary = match item {
         ChoiceItem::Spell(spell, _) => {
             SpellsRegistry::get(spell).and_then(|s| s.action().summary.clone())

@@ -1,8 +1,9 @@
 //! A live game of an adventure (CON-54, design §7.4): the pack read whole, its engine, the model
 //! Narrator and model AI players, and the human's seat, played to its end on the table loop. What
-//! `npm run play:full` does in TS, less what the Rust table leaves out: Russian seat names, the
-//! people book, pictures, the chapter page and the map, the move suggestions and the person card's
-//! look, Langfuse tracing and the run record's build and settings.
+//! the TS table's `game/src/play/full.ts` does, less what the Rust table leaves out: Russian seat names, the
+//! people book, the move suggestions and the person card's look, Langfuse tracing, and the run
+//! record's profile and the settings past the pack, seed, models and efforts. A phone at the human's seat sees the place's picture, painted plan
+//! and chapter page, and the party's map, as the TS table's web seat does.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -26,16 +27,21 @@ use crate::pack::read_json;
 use crate::pack::text_scene;
 use crate::prompts::Prompts;
 use crate::responses::{SessionHandle, SharedTransport};
+use crate::roster::Party;
+use crate::run_record::{
+    self, CampaignRecord, EngineLogFile, RUN_FORMAT, RunRecord, SceneRecord, Seats,
+};
 use crate::seat::SeatHandle;
 use crate::seat_lines::{PeopleBook, SeatNames};
-use crate::state::{GameState, StopKind, TableOptions, write_out};
-use crate::table_loop::{CampaignLoop, LoopOptions, RunReport, TableLoop};
+use crate::state::{About, GameState, StopKind, TableOptions, write_out};
+use crate::table_loop::{CampaignLoop, LoopOptions, RunReport, SceneTime, TableLoop};
 use crate::tools::TextSceneTerms;
+use crate::transcript::RecordKind;
 
 /// The model and effort each seat plays on (TS `settings.ts` defaults).
 pub const MODEL: &str = "gpt-6.1-terra";
 
-/// How a live game is played: TS `play:full`'s defaults.
+/// How a live game is played: the TS table's `full.ts` defaults.
 #[derive(Debug, Clone)]
 pub struct LiveOptions {
     /// The Narrator's model and effort.
@@ -50,6 +56,9 @@ pub struct LiveOptions {
     pub max_steps: u64,
     /// The engine's seed; a fresh one when absent.
     pub seed: Option<u32>,
+    /// The saved party the run plays and saves (API-45); the pack's own characters, saved
+    /// nowhere, when absent.
+    pub party: Option<Party>,
 }
 
 impl Default for LiveOptions {
@@ -61,6 +70,26 @@ impl Default for LiveOptions {
             stall_rounds: 12,
             max_steps: 50_000,
             seed: None,
+            party: None,
+        }
+    }
+}
+
+impl LiveOptions {
+    /// The efforts of TS's run profile for this seat, on the default models: a phone at the table
+    /// plays on `phone.json` (Narrator medium, players low, the defaults); an all-AI table on
+    /// `unattended.json` (Narrator low, decision 0046; players medium, decision 0047). TS's
+    /// all-AI runs played on `unattended` or `cheap` (players high); the live table has no
+    /// profile flag, so an all-AI table takes `unattended`'s.
+    pub fn for_seat(phone: bool) -> Self {
+        let options = LiveOptions::default();
+        if phone {
+            return options;
+        }
+        LiveOptions {
+            dm: (options.dm.0.clone(), "low".into()),
+            players: (options.players.0.clone(), "medium".into()),
+            ..options
         }
     }
 }
@@ -82,6 +111,20 @@ pub struct Cast {
     /// The living world's campaign (AGT-80), when the pack has a `campaign.json`: the run goes
     /// wherever the road takes it, from its start place, and ends on the campaign's terms.
     pub campaign: Option<CampaignPack>,
+    /// Each scene's place pictures, the world's party map and its chapter drawings, for the
+    /// human's seat; empty at an all-AI table, as nobody looks.
+    pub art: CastArt,
+}
+
+/// What the human's seat draws of the pack's world (TS `driver.ts` with a web seat).
+#[derive(Default)]
+pub struct CastArt {
+    /// Each scene's place record and its pictures, by scene id (AGT-159).
+    pub pictures: indexmap::IndexMap<String, crate::pack::pick::ScenePictures>,
+    /// The world's baked party map (MAP-40).
+    pub map: Option<crate::seat_map::MapSource>,
+    /// The world's chapter drawings (MAP-52).
+    pub chapter: Option<crate::pack::chapter::ChapterBook>,
 }
 
 impl Cast {
@@ -164,7 +207,16 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
         })?;
         ai.push((Handle(p.handle.clone()), card, class));
     }
-    let prompts = Prompts::from_files(&repo.join("game/prompts"))?;
+    let prompts = Prompts::from_files(&repo.join("prompts"))?;
+    let art = if seated {
+        CastArt {
+            pictures: crate::pack::pick::read_scene_pictures(&dir, adv, false)?,
+            map: crate::seat_map::pack_map(&dir, adv)?,
+            chapter: crate::pack::chapter::pack_chapter(&dir, adv)?,
+        }
+    } else {
+        CastArt::default()
+    };
     Ok(Cast {
         dir,
         pack,
@@ -173,6 +225,7 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
         names,
         prompts,
         campaign,
+        art,
     })
 }
 
@@ -206,6 +259,46 @@ fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, Strin
     Ok(out)
 }
 
+/// Checks that the engine starts a session from `party`'s saved roster on `cast`'s pack, as the
+/// game's own start will (`bad_roster` for a pregen this build lacks, a handle twice, a contract
+/// under way at a site): a refusal before the table opens, not a dead table after.
+pub async fn check_party(cast: &Cast, party: &Party) -> Result<(), String> {
+    let Some(loaded) = &party.loaded else {
+        return Ok(());
+    };
+    let site = site_of(&cast.pack.adventure)?;
+    GameEngine::start_with_roster(
+        "party-check",
+        &cast.dir,
+        Some(1),
+        site,
+        Some(&loaded.roster),
+        None,
+    )
+    .await
+    .map(drop)
+    .map_err(|why| format!("{}: {why}", party.name))
+}
+
+/// Aborts a task when dropped: on every way out of `play`, a panic's too.
+struct AbortOnDrop(tokio::task::AbortHandle);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// The pack's site as `new_session.site` takes it (ENG-44).
+fn site_of(adventure: &Adventure) -> Result<Option<Value>, String> {
+    adventure
+        .site
+        .as_ref()
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|e| e.to_string())
+}
+
 /// Plays `cast` to its end with the run's files in `run_dir`, its model calls through `transport`
 /// and the human at `seat` (none at an all-AI table). `stop` ends the run as an operator stop at
 /// its next decision; the run folder is written either way.
@@ -222,13 +315,35 @@ pub async fn play(
     let language = Language::En;
     let adventure = &cast.pack.adventure;
     // The pack's site keeps its deeds (ENG-44): a person killed in one scene stays dead later.
-    let site = adventure
-        .site
-        .as_ref()
-        .map(serde_json::to_value)
-        .transpose()
-        .map_err(|e| e.to_string())?;
-    let engine = Arc::new(GameEngine::start_at_site("table", &cast.dir, options.seed, site).await?);
+    let site = site_of(adventure)?;
+    let started_at = crate::transcript::now_iso();
+    let engine_log = EngineLogFile::create(run_dir)?;
+    // Both tapes exist from the start, empty until their first line: a folder without one is
+    // incomplete, and the audit refuses it rather than read nothing as nothing said.
+    for tape in ["transcript.jsonl", "inputs.jsonl"] {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(run_dir.join(tape))
+            .map_err(|e| format!("could not write {tape}: {e}"))?;
+    }
+    let engine = Arc::new(
+        GameEngine::start_with_roster(
+            "table",
+            &cast.dir,
+            options.seed,
+            site,
+            options
+                .party
+                .as_ref()
+                .and_then(|p| p.loaded.as_ref())
+                .map(|l| &l.roster),
+            Some(engine_log.log()),
+        )
+        .await?,
+    );
+    let mut record = run_record(&cast, &options, run_dir, engine.seed, started_at);
+    record.roster = options.party.as_ref().map(Party::record);
     let ai: Vec<Handle> = cast.ai.iter().map(|(h, _, _)| h.clone()).collect();
     let mut table = TableOptions::new(engine.clone(), cast.human.clone(), ai.clone());
     table.seated = seat.is_some();
@@ -238,21 +353,21 @@ pub async fn play(
     let rolls = engine.clone();
     table.speech_guard = Some(guards::speech_guard(
         ids.shown.clone(),
-        false,
         Some(ids.dm_only.clone()),
     ));
-    table.narration_guard = Some(guards::narration_guard(
-        ids,
-        move |id| {
-            rolls
-                .rolls
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .contains(id)
-        },
-        false,
-    ));
+    table.narration_guard = Some(guards::narration_guard(ids, move |id| {
+        rolls
+            .rolls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(id)
+    }));
     let (game, emits) = GameState::new(table);
+    // The last night's save: what the roster file holds if the save on exit fails.
+    let night_save: Arc<std::sync::Mutex<Option<String>>> = Arc::default();
+    if let Some(party) = &options.party {
+        game.with(|s| s.log(RecordKind::System, &party.line(), "table", About::default()));
+    }
     let asking = seat.clone();
     let seat: Option<Arc<dyn Seat>> = seat.map(|s| Arc::new(s) as Arc<dyn Seat>);
     let writer = tokio::spawn(write_out(
@@ -290,7 +405,7 @@ pub async fn play(
     config.open = Some(open);
     config.living_world = living_world;
     let dm: Arc<dyn DmAgent> = Arc::new(ModelDm::new(config, &cast.pack, &cast.prompts)?);
-    let mut lo = LoopOptions::new(game, dm, players, seat);
+    let mut lo = LoopOptions::new(game.clone(), dm, players, seat);
     let scenes = &adventure.scenes;
     // A campaign goes wherever the road takes it, and ends on its own terms (AGT-80); a pack of
     // scenes ends once its last scene has loaded.
@@ -333,11 +448,48 @@ pub async fn play(
             .chain(ai.iter().cloned())
             .collect(),
         day_limit: c.day_limit,
-        on_night: None,
-        keeps_party: false,
+        // The party is saved after every night too, so a crash loses at most one day (API-45).
+        on_night: options.party.clone().map(|party| {
+            let (engine, game, run_id) = (engine.clone(), game.clone(), record.run_id.clone());
+            let night_save = night_save.clone();
+            let on_night: crate::table_loop::OnNight = Arc::new(move || {
+                let (party, engine, game, run_id, night_save) = (
+                    party.clone(),
+                    engine.clone(),
+                    game.clone(),
+                    run_id.clone(),
+                    night_save.clone(),
+                );
+                Box::pin(async move {
+                    let (kind, line) = match party.save(&engine, &run_id).await {
+                        Ok(sha) => {
+                            let line = format!(
+                                "the party saved as {} after the night: {}",
+                                party.name,
+                                &sha[..12]
+                            );
+                            *night_save.lock().unwrap_or_else(PoisonError::into_inner) = Some(sha);
+                            (RecordKind::System, line)
+                        }
+                        Err(why) => (
+                            RecordKind::Error,
+                            format!("the party was not saved after the night: {why}"),
+                        ),
+                    };
+                    game.with(|s| s.log(kind, &line, "table", About::default()));
+                })
+            });
+            on_night
+        }),
+        keeps_party: options.party.is_some(),
         start_day: Some(c.start_day),
     });
+    lo.pictures = cast.art.pictures.clone();
+    lo.map = cast.art.map.clone();
+    lo.chapter = cast.art.chapter.clone();
     let table = TableLoop::new(lo);
+    // The writer ends once the last handle on the game's state goes, when the table is dropped.
+    drop(game);
     // A campaign starts at its start place, with the party fresh in it.
     let first = match &cast.campaign {
         Some(c) => c.start_scene.clone(),
@@ -346,11 +498,17 @@ pub async fn play(
             .map(|s| s.id.clone())
             .ok_or("the adventure has no scene")?,
     };
+    // Written once the table is set: an error before it leaves no record of a run that never began.
+    record.write(run_dir)?;
     // The time limit and an operator stop end the run at its next decision; a wake in flight
     // finishes or times out first.
-    let watcher = tokio::spawn({
+    // Set once the watcher ends the run: it then finishes, so the time limit's word reaches the
+    // phone's open ask.
+    let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut watcher = tokio::spawn({
         let table = table.clone();
         let limit = options.time_limit;
+        let fired = fired.clone();
         async move {
             let time_up = async {
                 if limit.is_zero() {
@@ -359,8 +517,12 @@ pub async fn play(
                 tokio::time::sleep(limit).await;
             };
             tokio::select! {
-                () = stop.cancelled() => table.end("the table was stopped", Some(StopKind::Operator)),
+                () = stop.cancelled() => {
+                    fired.store(true, std::sync::atomic::Ordering::SeqCst);
+                    table.end("the table was stopped", Some(StopKind::Operator));
+                }
                 () = time_up => {
+                    fired.store(true, std::sync::atomic::Ordering::SeqCst);
                     let minutes = limit.as_secs() / 60;
                     table.end(&format!("the {minutes}-minute time limit"), Some(StopKind::TimeLimit));
                     // An open ask ends now, as TS's `stopAsking` ends it: nobody need answer it
@@ -373,22 +535,191 @@ pub async fn play(
             }
         }
     });
+    // A run that panics stops the watcher too, and with it the watcher's copy of the table, which
+    // holds the night save's party and so its lock.
+    let _abort = AbortOnDrop(watcher.abort_handle());
     let report = table.run(&first, None).await;
-    watcher.abort();
+    // The watcher goes before the run ends, and its copy of the table with it: one that ended the
+    // run first tells an open ask why (for a few seconds at most), one that didn't is stopped.
+    if !fired.load(std::sync::atomic::Ordering::SeqCst) {
+        watcher.abort();
+    }
+    let joined = match tokio::time::timeout(Duration::from_secs(10), &mut watcher).await {
+        Ok(joined) => joined,
+        Err(_) => {
+            watcher.abort();
+            watcher.await
+        }
+    };
+    if let Err(e) = joined
+        && e.is_panic()
+    {
+        eprintln!("{}: the stop watcher panicked: {e}", run_dir.display());
+    }
+    // The party is saved on every exit (API-45): the end, the time limit, a stop, a crash the
+    // engine lived through. One that took the engine down leaves the saved roster as it was, and
+    // so does a run that never began (its first scene or its campaign refused): the engine would
+    // save the party without the journey it was loaded with.
+    if let (Some(party), Some(roster)) = (&options.party, &mut record.roster) {
+        if !table.started() {
+            roster.not_saved =
+                Some("the run ended before it began, so the saved party stays as it was".into());
+        } else {
+            match party.save(&engine, &record.run_id).await {
+                Ok(sha) => roster.saved_sha256 = Some(sha),
+                Err(why) => {
+                    roster.not_saved = Some(why);
+                    // A night's save still stands in the file: the record names it apart.
+                    roster.night_sha256 = night_save
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .clone();
+                }
+            }
+        }
+    }
     drop(table);
     let written = tokio::time::timeout(Duration::from_secs(10), writer)
         .await
         .map_err(|_| "the writer did not end after the run".to_string())
         .and_then(|joined| joined.map_err(|e| e.to_string()))
         .and_then(|written| written);
+    record.ended_at = Some(crate::transcript::now_iso());
+    match &report {
+        Ok(report) => {
+            record.ended = Some(report.ended.clone());
+            record.stop = report.stop;
+            record.scenes = scene_records(adventure, &report.scene_times);
+            // The days the run played, from the engine's clock (TS `run.campaignDays`).
+            if let (Some(campaign), Some(days)) = (&mut record.campaign, &report.campaign_days) {
+                campaign.start_day = days.start;
+                campaign.day_limit = days.last;
+            }
+        }
+        Err(e) => {
+            record.ended = Some(format!("the run failed: {e}"));
+            record.stop = Some(StopKind::Crash);
+        }
+    }
+    // The report first, then run.json whatever came of it: a write that fails loses nothing the
+    // run played, and run.json always says how it ended.
+    let reported = match &report {
+        Ok(report) => serde_json::to_string_pretty(report)
+            .map_err(|e| e.to_string())
+            .and_then(|text| {
+                std::fs::write(run_dir.join("report.json"), text)
+                    .map_err(|e| format!("could not write the report: {e}"))
+            }),
+        Err(_) => Ok(()),
+    };
+    // A broken engine log, a transcript writer that failed, or a report that could not be
+    // written crashes the run once it ends: Dina's digest can't replay it, TS stops at the first
+    // failed log write, and a reader of run.json must not count it as played through.
+    let failed = engine_log.failed();
+    for broke in failed
+        .iter()
+        .chain(written.as_ref().err())
+        .chain(reported.as_ref().err())
+    {
+        let ended = record.ended.take().unwrap_or_default();
+        record.ended = Some(format!("{ended}; {broke}"));
+        record.stop = Some(StopKind::Crash);
+    }
+    let recorded = record.write(run_dir);
     let report = report?;
     written?;
-    std::fs::write(
-        run_dir.join("report.json"),
-        serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| format!("could not write the report: {e}"))?;
+    if let Some(failed) = failed {
+        return Err(failed);
+    }
+    reported?;
+    recorded?;
     Ok(report)
+}
+
+/// The run's record as it starts: what ran, who sits where, the plan and the limits.
+fn run_record(
+    cast: &Cast,
+    options: &LiveOptions,
+    run_dir: &Path,
+    seed: u32,
+    started_at: String,
+) -> RunRecord {
+    let adventure: Vec<String> = cast
+        .pack
+        .adventure
+        .scenes
+        .iter()
+        .map(|s| s.id.clone())
+        .collect();
+    // The checkout the pack is in: `<repo>/scenarios/<adventure>`.
+    let repo = cast
+        .dir
+        .parent()
+        .and_then(Path::parent)
+        .unwrap_or(&cast.dir);
+    RunRecord {
+        run_format: RUN_FORMAT,
+        run_id: run_dir
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        command: "nat20 new".into(),
+        profile: None,
+        settings: settings(cast, options),
+        build: run_record::build(repo),
+        seed,
+        seats: Seats {
+            human: cast.human.as_ref().map(|h| h.0.clone()),
+            ai: cast.ai.iter().map(|(h, _, _)| h.0.clone()).collect(),
+        },
+        plan: adventure.clone(),
+        adventure,
+        // Rounded up: TS readers take 0 for no limit.
+        time_limit_min: options.time_limit.as_secs().div_ceil(60),
+        scenes: Vec::new(),
+        started_at,
+        ended_at: None,
+        ended: None,
+        stop: None,
+        campaign: cast.campaign.as_ref().map(|c| CampaignRecord {
+            start_day: c.start_day,
+            day_limit: c.day_limit,
+        }),
+        roster: None,
+    }
+}
+
+/// The settings as TS's run record names them: the pack's absolute folder (TS readers resolve it
+/// from their own working directory), the seed only when one was given (a fresh one is random,
+/// and the record's top-level `seed` keeps it), and each agent's model and effort.
+fn settings(cast: &Cast, options: &LiveOptions) -> Value {
+    let pack = std::fs::canonicalize(&cast.dir).unwrap_or_else(|_| cast.dir.clone());
+    let mut settings = json!({
+        "pack": {"value": pack.display().to_string(), "from": "flag"},
+        "dm-model": {"value": options.dm.0, "from": "default"},
+        "dm-effort": {"value": options.dm.1, "from": "default"},
+        "player-model": {"value": options.players.0, "from": "default"},
+        "effort": {"value": options.players.1, "from": "default"},
+    });
+    if let Some(seed) = options.seed {
+        settings["seed"] = json!({"value": seed, "from": "flag"});
+    }
+    settings
+}
+
+/// Each scene played with the pack's time target.
+fn scene_records(adventure: &Adventure, times: &[SceneTime]) -> Vec<SceneRecord> {
+    times
+        .iter()
+        .map(|t| SceneRecord {
+            target_minutes: adventure
+                .scenes
+                .iter()
+                .find(|s| s.id == t.id)
+                .and_then(|s| s.target_minutes),
+            time: t.clone(),
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -396,9 +727,23 @@ mod tests {
     use super::*;
     use crate::relay::CallItem;
     use crate::responses::{FakeTransport, ScriptedAnswer};
+    use crate::roster::PartyChoice;
 
     fn repo() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    /// An all-AI table plays on TS's unattended efforts, a phone's table on the defaults.
+    #[test]
+    fn an_all_ai_table_plays_on_the_unattended_efforts() {
+        let ai = LiveOptions::for_seat(false);
+        assert_eq!((ai.dm.1.as_str(), ai.players.1.as_str()), ("low", "medium"));
+        let phone = LiveOptions::for_seat(true);
+        assert_eq!(
+            (phone.dm.1.as_str(), phone.players.1.as_str()),
+            ("medium", "low")
+        );
+        assert_eq!(ai.time_limit, phone.time_limit);
     }
 
     /// The Mill casts as its pack seats it: Bren the human's, the others AI players with a card
@@ -446,6 +791,73 @@ mod tests {
         }
     }
 
+    /// A saved party (API-45): a run on a roster with nothing saved starts the pack's party and
+    /// saves it on exit; the next run plays on that file, its hash the one the chain logged.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_saved_party_is_saved_on_exit_and_played_on() {
+        let root = std::env::temp_dir().join(format!("nat20-live-party-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let rosters = root.join("rosters");
+        let item = json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "The green is quiet."}]});
+        let fake = Arc::new(FakeTransport::new(move |_, _| ScriptedAnswer {
+            events: vec![CallItem::Data(
+                json!({"type": "response.completed", "response": {"output": [item.clone()]}})
+                    .to_string(),
+            )],
+            end: None,
+        }));
+        let run = |n: u32, choice: PartyChoice| {
+            let (fake, rosters, dir) =
+                (fake.clone(), rosters.clone(), root.join(format!("run{n}")));
+            async move {
+                let party = Party::open(&rosters, "mill-party", choice).expect("the party");
+                let options = LiveOptions {
+                    max_steps: 3,
+                    time_limit: Duration::ZERO,
+                    seed: Some(1),
+                    party: Some(party),
+                    ..LiveOptions::for_seat(false)
+                };
+                let cast = cast(&repo(), "the_silent_mill", false).expect("the cast");
+                tokio::time::timeout(
+                    Duration::from_secs(120),
+                    play(cast, options, &dir, fake, None, CancellationToken::new()),
+                )
+                .await
+                .expect("the run ends")
+                .expect("the run");
+                let record: Value = serde_json::from_str(
+                    &std::fs::read_to_string(dir.join("run.json")).expect("run.json"),
+                )
+                .expect("run.json reads");
+                record["roster"].clone()
+            }
+        };
+        // A party that was never saved starts as a new one, and is saved when the run ends.
+        let first = run(1, PartyChoice::Continue).await;
+        assert_eq!(first["name"], "mill-party");
+        assert_eq!(first["party"], "new");
+        assert_eq!(first["loaded_sha256"], Value::Null);
+        let saved = first["saved_sha256"].as_str().expect("saved").to_owned();
+        let file = std::fs::read_to_string(rosters.join("mill-party.json")).expect("the roster");
+        assert!(file.contains("\"characters\""));
+        // The next run plays on the party it saved, its file the one the chain logged.
+        let second = run(2, PartyChoice::Continue).await;
+        assert_eq!(second["party"], "continue");
+        assert_eq!(second["loaded_sha256"], saved.as_str());
+        assert_eq!(second["chain"], "held");
+        assert!(second["saved_sha256"].is_string(), "{second}");
+        let chain = std::fs::read_to_string(rosters.join("mill-party.chain.jsonl")).expect("chain");
+        assert_eq!(chain.lines().count(), 2);
+        let transcript =
+            std::fs::read_to_string(root.join("run2/transcript.jsonl")).expect("transcript");
+        assert!(
+            transcript.contains("the party saved as mill-party: "),
+            "{transcript}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// An all-AI Mill on a model that only ever answers in words: the run starts, posts the
     /// Narrator's prompt with the pack in it, stops on its step limit and writes its folder.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -466,7 +878,7 @@ mod tests {
             max_steps: 3,
             time_limit: Duration::ZERO,
             seed: Some(1),
-            ..LiveOptions::default()
+            ..LiveOptions::for_seat(false)
         };
         let report = tokio::time::timeout(
             Duration::from_secs(120),
@@ -488,9 +900,12 @@ mod tests {
             "inputs.jsonl",
             "session-log.jsonl",
             "report.json",
+            "run.json",
+            "engine-log.jsonl",
         ] {
             assert!(dir.join(file).is_file(), "{file}");
         }
+        checked(&dir);
         let bodies = fake.bodies();
         assert!(
             bodies.iter().any(|b| b["instructions"]
@@ -499,7 +914,88 @@ mod tests {
             "the Narrator's prompt closes with the pack"
         );
         assert!(bodies.iter().all(|b| b["model"] == MODEL));
+        let effort = |b: &Value| b["reasoning"]["effort"].as_str().map(str::to_owned);
+        let (narrator, players): (Vec<_>, Vec<_>) = bodies.iter().partition(|b| {
+            b["instructions"]
+                .as_str()
+                .is_some_and(|i| i.ends_with(pack_text.as_str()))
+        });
+        assert!(narrator.iter().all(|b| effort(b).as_deref() == Some("low")));
+        assert!(
+            players
+                .iter()
+                .all(|b| effort(b).as_deref() == Some("medium"))
+        );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A report that can't be written fails the run, and its run.json says it crashed, so no
+    /// reader counts it as played through.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_report_that_cannot_be_written_ends_the_run_as_a_crash() {
+        let dir =
+            std::env::temp_dir().join(format!("nat20-live-unreported-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("report.json")).expect("the blocker");
+        let item = json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "The green is quiet."}]});
+        let fake = Arc::new(FakeTransport::new(move |_, _| ScriptedAnswer {
+            events: vec![CallItem::Data(
+                json!({"type": "response.completed", "response": {"output": [item.clone()]}})
+                    .to_string(),
+            )],
+            end: None,
+        }));
+        let cast = cast(&repo(), "the_silent_mill", false).expect("the cast");
+        let options = LiveOptions {
+            max_steps: 3,
+            time_limit: Duration::ZERO,
+            seed: Some(1),
+            ..LiveOptions::default()
+        };
+        let played = tokio::time::timeout(
+            Duration::from_secs(120),
+            play(cast, options, &dir, fake, None, CancellationToken::new()),
+        )
+        .await
+        .expect("the run ends");
+        let failed = played.expect_err("the run fails");
+        assert!(failed.contains("could not write the report"), "{failed}");
+        let record: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("run.json")).expect("run.json"))
+                .expect("run.json is JSON");
+        assert_eq!(record["stop"], "crash");
+        assert!(
+            record["ended"]
+                .as_str()
+                .is_some_and(|e| e.contains("could not write the report")),
+            "{}",
+            record["ended"]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What a run folder's `run.json` says: the seats, the end, the build and the pack. The roll
+    /// audit and Dina's digest of the same folder are nat20-devkit's tests (`tests/live_run.rs`).
+    fn checked(dir: &Path) {
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).expect(name);
+        let record: Value = serde_json::from_str(&read("run.json")).expect("run.json");
+        assert_eq!(record["run_format"], 1);
+        assert_eq!(record["command"], "nat20 new");
+        assert_eq!(record["seats"]["human"], Value::Null);
+        assert!(record["ended"].is_string() && record["ended_at"].is_string());
+        assert_eq!(
+            record["build"]["table_commit"],
+            crate::run_record::BUILD_COMMIT
+        );
+        assert!(record["settings"]["effort"]["value"].is_string());
+        assert!(
+            Path::new(
+                record["settings"]["pack"]["value"]
+                    .as_str()
+                    .expect("the pack")
+            )
+            .is_absolute()
+        );
     }
 
     /// An all-AI Fair in Wend on the same quiet model: the run starts the campaign at its start
@@ -527,7 +1023,7 @@ mod tests {
             max_steps: 3,
             time_limit: Duration::ZERO,
             seed: Some(1),
-            ..LiveOptions::default()
+            ..LiveOptions::for_seat(false)
         };
         let report = tokio::time::timeout(
             Duration::from_secs(120),
@@ -544,6 +1040,7 @@ mod tests {
         .expect("the run ends")
         .expect("the run");
         assert_eq!(report.stop, Some(StopKind::Stalled), "{}", report.ended);
+        checked(&dir);
         let transcript =
             std::fs::read_to_string(dir.join("transcript.jsonl")).expect("the transcript");
         assert!(

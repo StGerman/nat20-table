@@ -8,8 +8,6 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::js;
-
 /// A letter or a digit, which may not stand beside a form: TS `[\p{L}\p{N}]`.
 static LETTER_OR_DIGIT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[\p{L}\p{N}]$").expect("compiles"));
@@ -45,7 +43,7 @@ fn whole_word(form: &str, text: &str) -> bool {
             .find(form)
             .map(|at| (from + at, from + at + form.len()))
     };
-    js::find_whole(text, find, |c| js::is_in(&LETTER_OR_DIGIT, c)).is_some()
+    crate::text::find_whole(text, find, |c| crate::text::is_in(&LETTER_OR_DIGIT, c)).is_some()
 }
 
 #[cfg(test)]

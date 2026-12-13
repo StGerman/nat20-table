@@ -88,17 +88,15 @@ pub fn effects_of(
         })
         .map(|i| {
             let id = effect_id(i);
-            let applier = i.applier.unwrap_or(entity);
+            let applier = i.applier(world).unwrap_or(entity);
             EffectSnap {
                 instance: i.instance_id,
                 line: EffectLine {
                     name: effect_name(&id),
                     id,
                     source: Handle(handles.get(&applier).cloned().unwrap_or_else(|| {
-                        // UPSTREAM(CON-57): upstream 90ab64f drops the name from EntityIdentifier;
-                        // read it from EngineState::entity_name.
-                        EntityIdentifier::from_world(world, applier)
-                            .name()
+                        engine
+                            .entity_name(&EntityIdentifier::from_world(world, applier))
                             .as_str()
                             .to_string()
                     })),

@@ -1,0 +1,44 @@
+//! Records the commit the table was built from, and whether its Rust code had changes, so a run
+//! names the build that played it and not whatever the checkout holds when it starts.
+
+use std::{env, path::Path, process::Command};
+
+fn main() {
+    let root = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
+    let git = |args: &[&str]| {
+        Command::new("git")
+            .args(args)
+            .current_dir(&root)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    };
+    // Built again when the commit moves (HEAD, its branch, packed refs), the index changes, or
+    // any of the workspace's crates does.
+    let mut watched = vec!["HEAD".to_string(), "index".into(), "packed-refs".into()];
+    watched.extend(git(&["symbolic-ref", "-q", "HEAD"]));
+    for name in watched {
+        if let Some(path) = git(&["rev-parse", "--git-path", &name]) {
+            println!("cargo:rerun-if-changed={}", root.join(path).display());
+        }
+    }
+    println!("cargo:rerun-if-changed={}", root.join("crates").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        root.join("Cargo.lock").display()
+    );
+    let commit = git(&["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".into());
+    let dirty = git(&[
+        "status",
+        "--porcelain",
+        "--untracked-files=no",
+        "--",
+        "crates",
+        "Cargo.toml",
+        "Cargo.lock",
+    ])
+    .is_none_or(|status| !status.is_empty());
+    println!("cargo:rustc-env=NAT20_TABLE_BUILD_COMMIT={commit}");
+    println!("cargo:rustc-env=NAT20_TABLE_BUILD_DIRTY={dirty}");
+}

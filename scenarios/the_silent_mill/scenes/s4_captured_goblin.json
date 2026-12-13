@@ -96,6 +96,10 @@
                 {
                     "kind": "flag",
                     "flag": "knows_cellar_layout"
+                },
+                {
+                    "kind": "remember",
+                    "deed": "promised_snitt_his_freedom"
                 }
             ],
             "on_failure": [

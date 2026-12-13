@@ -1,0 +1,30 @@
+{
+    "id": "redirect_yard",
+    "description": "Test scene for the Goblin Boss's Redirect Attack (fixture redirect_attack.jsonl): Bren stands beside the boss, and a Goblin Warrior stands on the boss's other side, within 5 feet, so the boss can swap places with it and hand it Bren's attack. The DM drives both goblins.",
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0 } }
+        },
+        {
+            "handle": "boss",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "client",
+            "at": { "kind": "point", "point": { "x_ft": 5.0, "y_ft": 0.0, "z_ft": 0.0 } }
+        },
+        {
+            "handle": "goblin_a",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "client",
+            "at": { "kind": "point", "point": { "x_ft": 10.0, "y_ft": 0.0, "z_ft": 0.0 } }
+        }
+    ],
+    "encounters": [
+        { "id": "brawl", "participants": ["bren", "boss", "goblin_a"] }
+    ]
+}

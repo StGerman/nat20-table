@@ -17,7 +17,7 @@ Everything in this folder is for the DM. Players see only what the DM narrates a
 
 ## What is where
 
-- `adventure.json`: the skeleton (decision 0031). Scene order, exits, NPCs, which check fits which player intent, target times and the prose each part uses. Its schema is `game/schema/adventure.schema.json`.
+- `adventure.json`: the skeleton (decision 0031). Scene order, exits, NPCs, which check fits which player intent, target times and the prose each part uses. Its schema is `scenarios/adventure.schema.json`.
 - `scenes/`: the engine's scene files: anchors, creatures, checks and DCs, the snare, both fights with their surprise, surrender and reinforcements.
 - `prose/`: the adventure's premise and truth, one file per scene (read-aloud opening, what the characters can notice, how to run it) and one per named NPC in `prose/npcs/`.
 - `cards/`: the personality cards for the four pregens (`pregens/` in the repo root), each read by the agent playing that character.
@@ -26,8 +26,7 @@ Everything in this folder is for the DM. Players see only what the DM narrates a
 ## Check it
 
 ```bash
-cargo build -p nat20-api-server
-npm run pack:check -- scenarios/the_silent_mill
+cargo run --release --locked -p nat20-devkit -- pack check scenarios/the_silent_mill
 ```
 
 The check validates the skeleton against its schema and `format_version`, every file and id it names against the pack, and then loads every scene in the engine in order with the party carried in. CI runs it on every pack in `scenarios/`.

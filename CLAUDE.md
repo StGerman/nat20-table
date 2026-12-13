@@ -12,7 +12,7 @@ This file holds the rules and points to everything else. When it disagrees with 
 |---|---|
 | What we are building and what "done" means | `docs/scope/demo-run-scope.md` (the Demo Run, frozen); `docs/scope/living-world-scope.md` (Milestone 9 on) |
 | How the system is split and why | `docs/design/system-design.md` |
-| What to do next: task list and milestone status | `tasks/` (one file per task, a folder per milestone; `npm run tasks`; legend in `TASKS.md`); before 2026-11-15, `docs/tasks-done.md`; order, gates and cost per milestone in `docs/roadmap.md` |
+| What to do next: task list and milestone status | `tasks/` (one file per task, a folder per milestone; `cargo run -p xtask -- tasks`; legend in `TASKS.md`); before 2026-11-15, `docs/tasks-done.md`; order, gates and cost per milestone in `docs/roadmap.md` |
 | Contract v1 behaviour (commands, events, errors, visibility) | `contract/protocol.md` |
 | Why a decision was made, what was rejected, when to revisit | `docs/decisions/README.md` |
 
@@ -37,7 +37,7 @@ Run the Vera test in the `vera` subagent (`.claude/agents/vera.md`; `/vera <file
 
 ## Dramaturg: Zoya Katz
 
-Zoya keeps the quests connected and on the storytelling bible (`.claude/agents/zoya.md`; `/zoya board <world> | read <pack> | cards <pack> | …`). Run her before a new or changed pack, scene or card goes to Stas, and quote her board check in the PR or thread. Her bible is `.claude/skills/zoya/references/`, changed only by PR. Cloud threads: use the fallback described for Vera, with the body of `zoya.md`.
+Zoya keeps the quests connected and on the storytelling bible (`.claude/agents/zoya.md`; `/zoya board <world> | read <pack> | cards <pack> | …`). Run her before a new or changed pack, scene or card goes to Stas, and quote her board check in the PR or thread. Her bible is `bible/`, changed only by PR, which merges on her read and the 🟢 review (decision 0127). Cloud threads: use the fallback described for Vera, with the body of `zoya.md`.
 
 ## Supply and tenders: Yan Metsuyan
 
@@ -81,21 +81,24 @@ After Milestone 7 the order is 10, then 9. Milestone 10, Speed and polish, was d
 ## Commands
 
 ```bash
-npm ci && npm run gen                     # regenerate everything from the contract crate: schema bundle, schema hash, TS types
-npm run check:contract                    # regen + `git diff --exit-code` + breaking-change check against origin/main
+cargo run -p xtask -- gen                 # regenerate everything from the contract crates: schema bundles, schema hash, wire hashes, Swift types
+cargo run -p xtask -- check-breaking      # no breaking change against origin/main without a major bump (Rule 2)
+cargo run -p xtask -- tasks [check|next <PREFIX>]   # the task list (CI job `tasks`)
 cargo fmt --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --locked                       # unit tests, conformance fixture replay, visibility scan
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items   # doc comments build clean
 cargo deny check                          # licences (Rule 7), advisories, bans, sources; config in deny.toml
 cargo test --locked -p nat20-api-server --test conformance -- <fixture_name>   # one fixture
-npm run check:ts                          # tsc + client tests; needs `cargo build -p nat20-api-server` first
-cargo run -p nat20-api-server             # the engine: JSON-lines on stdin/stdout, logs on stderr
-cargo run -p nat20-api-contract --bin export-schema   # step 1 of `npm run gen`
+cargo run -p nat20-api-server             # the engine alone: JSON-lines on stdin/stdout, logs on stderr (the table runs it in process)
+cargo run -p nat20-cli -- serve           # the table server; `nat20 new|ls|qr|stop` talk to it
+cargo run --release --locked -p nat20-devkit -- play [<adventure>] [--seat phone]   # one live game, all AI or you in the Fine Print app, then its checks
+cargo run --release --locked -p nat20-devkit -- audit|digest|check <run>   # the roll audit and leak scan, Dina's digest and check; `runs upload` sends runs
+cargo run --release --locked -p nat20-devkit -- pack places|check | prompts pull|push   # scene anchors, the pack check, the prompts' Langfuse sync
 cargo run -p nat20-duel -- --seed 1 --fixture contract/fixtures/duel.jsonl    # re-record the seeded duel fixture after a deliberate behaviour change
 ```
 
-Run `check:contract`, the cargo checks above (fmt, clippy, test, doc, deny) and `check:ts` before every push. Never push red.
+Run `xtask gen` (and commit what changed), `check-breaking`, `tasks check` and the cargo checks above (fmt, clippy, test, doc, deny) before every push. Never push red.
 
 ## Layout
 
@@ -103,21 +106,26 @@ Run `check:contract`, the cargo checks above (fmt, clippy, test, doc, deny) and 
 |---|---|---|
 | `crates/nat20-api-contract/` | Engine API contract: wire types only (serde + schemars). **Source of truth for the wire** | Yes, under Rule 1 |
 | `crates/nat20-seat-contract/` | The table server's wires: seat, relay, `/admin` (CON-49). Wire types only, under `contract-pure`; fixtures in `contract/seat/` | Yes, under Rule 1 |
-| `crates/nat20-table/`, `crates/nat20-cli/` | The Rust table: the server of many tables by id, its actors, the link and QR; the `nat20` command line (design `rust-table-design.md` §5.3, §5.4) | Yes |
+| `crates/nat20-table/`, `crates/nat20-cli/` | The table: the server of many tables by id, the game loop, the DM and player agents and their tools, the Responses sessions, the link and QR; the `nat20` command line (design `rust-table-design.md` §5.3, §5.4) | Yes |
+| `crates/nat20-devkit/` | `nat20-dev`: one live game with its checks (`play`), the roll audit, Dina's digest and check, the runs upload, a terminal seat, the pack check and scene anchors, the prompts' Langfuse sync | Yes |
+| `crates/xtask/` | `gen` (everything generated from the contract crates), `check-breaking` (Rule 2), `tasks` (the task list) | Yes |
 | `crates/nat20-ledger/` | Ledger for the living world: holders, entries, journal, trial balance against the owners' numbers. serde only, never the world (CI job `world-pure`, decision 0057) | Yes |
 | `contract/protocol.md` | What a schema can't say: ordering, idempotency, lifecycle, the visibility table | Yes |
 | `contract/fixtures/*.jsonl` | Seeded conformance transcripts: request line → exact response line | Yes |
 | `contract/CHANGELOG.md` | Every contract change with its version | Yes |
-| `generated/`, `packages/engine-client/src/generated/` | Codegen output: schema bundle, schema sha256, TS types | **Never** |
+| `generated/` | Codegen output (`xtask gen`): schema bundles, schema sha256, wire hashes, the app's Swift wire types | **Never** |
 | `crates/nat20-api-server/src/adapter/` | The only code that imports `nat20_core` | Yes |
 | `crates/nat20-api-server/src/` (rest) | Session log, roll and prompt ids, idempotency, projection, stdio loop, monster stat blocks | Yes |
-| `packages/engine-client/` | Thin TS client that spawns the server; uses the generated types | Yes, outside `generated/` |
 | `content/registries/` | Our registry overlay, namespace `nat20_demo::` (needs U1, in fork `master`) | Yes |
-| `game/` | Game loop, DM and player agents, per-agent tool bindings, text UI, transcripts, audit | Yes |
+| `prompts/` | The DM's and the players' prompts (`dm.md`, `player.md`), one Langfuse text prompt each (AGT-152) | Yes |
+| `portraits/` | The party's and the creatures' faces the seat serves (CON-26); moves to nat20-studio with CON-60 | Yes |
+| `contract/seat/goldens/` | The seat's recorded tapes and the screens, words and wire the Fine Print app is checked against (`ci/pull-goldens.sh` there); written by the TS page, gone with CON-56, so frozen until the app owns its words (N22); `xtask gen` stamps a changed wire hash into them | **Never** by hand |
+| `crates/nat20-duel/tests/fixtures/` | Recorded games of the TS table the roll audit and the leak scan are tested on; frozen since CON-56 | **Never** |
 | `scenarios/`, `pregens/`, `maps/` | Our adventure content, CC-BY-4.0 | Yes |
 | `worlds/` | Shared world maps and goods for the living world (`<id>/map.json`, `goods.json`), CC-BY-4.0; a pack fills a `pack_slot` and never redraws the map | Yes |
 | `lore/` | Original setting and lore, kept apart from rules content | Yes |
-| `tools/codegen/` | `gen-ts.mjs`, `check-breaking.mjs` | Yes |
+| `bible/` | The storytelling bible: Commandments, Examples, the current world's compass, the reference narration | Yes, by PR with Zoya's read (decision 0127) |
+| `tools/mapgen/` | The party map's generator (MAP-40), Node and Playwright, the repo's only `package.json`; moves to nat20-studio with CON-60 | Yes |
 | `tools/data-pipeline/` | Foundry → registry JSON translator, 5e-bits monster import | Yes |
 | `docs/design/` | System design | Yes |
 | `docs/decisions/` | Decision records: one file per decision, index in `README.md` | Yes; never rewrite an accepted one, supersede it |
@@ -130,18 +138,18 @@ Run `check:contract`, the cargo checks above (fmt, clippy, test, doc, deny) and 
 ## Architecture
 
 ```
-text UI ⇄ game loop ⇄ AI DM agent, AI player agents
-              │  spawns; JSON-lines over stdio; types from packages/engine-client/src/generated
-              ▼
-       nat20-api-server ── uses ──► nat20-api-contract (wire types)  ──gen──► generated/ schema ──gen──► TS
+Fine Print app ⇄ seat + relay wires ⇄ nat20-table: one game loop per table, AI DM agent, AI player agents
+                                           │  in process: nat20_api_server::Engine, one thread per game
+                                           ▼
+       nat20-api-server ── uses ──► nat20-api-contract (wire types)  ──gen──► generated/ schema
               │ adapter/ only
               ▼
        nat20_core (git dep, pinned rev, StGerman/nat20 branch master)
 ```
 
-- Dependencies point down only. `nat20-api-contract` depends on serde, serde_json and schemars and nothing else. `nat20_core` depends on nothing of ours. Nothing depends on `game/`.
-- One engine process per game session. The core registry is a process-wide global.
-- The text UI reaches the game loop only through one boundary: player-facing events out, player intents in. The seat wire (decision 0090) carries that boundary to the Fine Print app (StGerman/nat20-app), a native SwiftUI table on the iPhone and the Mac that builds its own screen from the seat's events; the page here stays for the browser seat, frozen, as the oracle of the app's golden screens (decision 0113). A remote seat, a second human or a client in another language reopens the wire (protobuf + Connect or AG-UI; `docs/decisions/0016-client-contract-deferred.md`). No client ever talks to the engine.
+- Dependencies point down only. `nat20-api-contract` depends on serde, serde_json and schemars and nothing else. `nat20_core` depends on nothing of ours.
+- One table process (`nat20 serve`, or `nat20-dev play` for one game) holds many games; each game's engine runs on its own thread, since core's dice are per thread. The core registry is a process-wide global.
+- The human's seat reaches the game loop only through one boundary: player-facing events out, player intents in. The seat wire (decision 0090) carries that boundary to the Fine Print app (StGerman/nat20-app), a native SwiftUI table on the iPhone and the Mac that builds its own screen from the seat's events. A remote seat, a second human or a client in another language reopens the wire (protobuf + Connect or AG-UI; `docs/decisions/0016-client-contract-deferred.md`). No client ever talks to the engine.
 
 ## Rule 1: contract first
 
@@ -149,17 +157,16 @@ Any change to what crosses the engine boundary (a command, field, event, error c
 1. Edit `crates/nat20-api-contract/`, and `contract/protocol.md` if ordering, idempotency, lifecycle or visibility changes.
 2. Add or update a fixture in `contract/fixtures/` that shows the new behaviour.
 3. Add a line to `contract/CHANGELOG.md` with the new version.
-4. Run `npm run gen` and commit the generated files in the same PR.
+4. Run `cargo run -p xtask -- gen` and commit the generated files in the same PR.
 5. Only then change server and client code until the fixtures pass.
 
-- Never hand-edit a generated file. If generated output is wrong, fix the contract crate or `tools/codegen/` and regenerate.
+- Never hand-edit a generated file. If generated output is wrong, fix the contract crate or `crates/xtask/` and regenerate.
 - The contract crate holds wire types and their doc comments only: no logic, no helpers, no extra dependencies (CI job `contract-pure`). No custom `Serialize`/`Deserialize` impls except validated newtypes such as `V1`, each covered by a fixture.
-- Define wire types only in the contract crate: never in the server, never by hand in TS. Never put `nat20_core` types in the contract or re-export them through the API.
+- Define wire types only in the contract crate: never in the server, never by hand in Swift. Never put `nat20_core` types in the contract or re-export them through the API.
 - Doc comments on contract types are the API documentation. Every type and field gets one.
-- Schema shapes the TS generator mishandles, each found while scaffolding:
-  - Tagged enums use struct variants, never newtype variants. A tagged newtype variant becomes `$ref` plus sibling keywords, and the TS generator drops the tag.
+- Schema shapes, each found while scaffolding:
+  - Tagged enums use struct variants, never newtype variants. A tagged newtype variant becomes `$ref` plus sibling keywords, which generators (the Swift one included) misread.
   - Never put `#[schemars(required)]` on an `Option`. It drops `null` from the schema while serde still sends `null`.
-  - A description next to a `$ref`, and a struct that `#[serde(flatten)]`s a tagged enum, both confuse the TS generator (duplicate `PointFt1`, `Request1` types). `tools/codegen/gen.mjs` reshapes the TS input for both; a new flattened enum needs its Rust name in the `flattened` map there, or `npm run gen` fails.
 - A PR that changes request or response handling in the server without touching the contract must say why the contract is unchanged.
 
 ## Rule 2: versioning
@@ -199,7 +206,7 @@ Upstream declines AI-authored contributions, so nothing goes upstream and the fo
 - The fork's `upstream` branch mirrors upstream `main` exactly. Change it only by fast-forwarding it to upstream `main`.
 - `master` is our engine branch and the fork's default: upstream `main` plus our core changes. Sync it by merging the fork's `upstream` into `master` in a `core: Sync upstream` PR (branch `core/sync-upstream`). Never rebase or force-push `master`, because nat20-table pins its commits by rev.
 - PRs into `master` merge with a merge commit, never squash or rebase-merge. That keeps a pinned branch head reachable from `master`, and keeps upstream as a merge parent so the next sync doesn't re-conflict. A table pin may name an open core PR's head (stacked work); once that PR merges, the merge commit keeps the head reachable from `master`.
-- `master` holds core and fork upkeep only: core code, registry JSON, core tests, plus the fork's CI workflows, `dependabot.yml`, `deny.toml` and `rust-toolchain.toml`. Never the server, the contract, game code, CLAUDE.md, scenario data or lore.
+- `master` holds core and fork upkeep only: core code, registry JSON, core tests, plus the fork's CI workflows, `dependabot.yml`, `deny.toml`, `rust-toolchain.toml` and its own notes (`FORK.md`, `CONTRIBUTING.md`, `KNOWN-UPSTREAM-BUGS.md`, the README's fork note). Never the server, the contract, game code, CLAUDE.md, scenario data or lore.
 - Generic SRD content (classes, species, spells, items) goes into core's own registry tree on `master`, with core's ids, as the Milestone 4 spec does. If upstream later adds the same id, the sync PR keeps one copy and says which. Content that exists only for our adventure goes into this repo's `content/registries/` overlay under `nat20_demo::`.
 - Core never contains API vocabulary: session, viewer, projection, roll id, prompt id, request id, JSON wire, AI. Core stays a rules engine; anything about the API lives in this repo's adapter.
 - Each core change gets its own branch off `master` (named by Rule 8) and a PR into `master`. Keep it close to the maintainer's patterns so syncs stay cheap:
@@ -208,6 +215,7 @@ Upstream declines AI-authored contributions, so nothing goes upstream and the fo
   - regenerated `assets/registries/.schemas` (his freshness test must pass);
   - when the PR adds or changes a rules feature, its row in `docs/PROGRESS.md` in his format (padded tables, implementation and test links, notes on what is missing); adventure-only content in our overlay gets no row;
   - `cargo test --locked` green.
+- A bug found in upstream's own code, fixed or not, gets a row in the fork's `KNOWN-UPSTREAM-BUGS.md`, kept as its "Keeping it current" section says: in the core PR that found it, or for a bug found in a table PR, in a core PR linked from it. Nothing goes upstream.
 - Keep his MIT `LICENSE` and commit history intact. Core commits take the normal attribution; the upstream-bound authorship convention is retired.
 
 ## Rule 7: content and licences
@@ -231,15 +239,13 @@ Upstream declines AI-authored contributions, so nothing goes upstream and the fo
 - When the last task of a milestone closes and its exit criterion holds, set `state: done` in its `milestone.md` with the date.
 - One concern per PR. Write the PR description as Before / After / How.
 - Stacked PRs (each one based on the branch of the open PR below it) are linked as a GitHub stack ([`gh stack`](https://docs.github.com/en/pull-requests/reference/stacked-prs-cli-commands)). Locally that is `gh stack submit` or `gh stack link`. A Claude session can't install the extension and has no GraphQL, so it uses the [REST API](https://docs.github.com/rest/pulls/stacks): `POST repos/{owner}/{repo}/stacks` with `pull_requests` listed from bottom to top, then `POST repos/{owner}/{repo}/stacks/{n}/add` for each new PR on top.
-- Every PR we open, code or docs, gets a Claude code review (`/engineering:code-review`) against `.github/copilot-instructions.md` before it goes to Stas.
-  - Each finding is fixed or answered the way Copilot findings are: a reply quoting the fix commit's message, or the reason it stays, with the Claude Code footer.
-  - The verdict goes on the PR as a review comment in this shape: 🟢 Approved (no open findings) or 🟠 Changes recommended (open findings, listed). The review runs one round: a later head is reviewed again only for a correctness fix, and other findings become a `TASKS.md` row (decision 0083).
-  - A Copilot round is extra, when its quota allows.
+- No Claude code review (`/code-review`) runs unless Stas asks for one (decision 0137); a Copilot round is optional. Each finding raised, ours or Copilot's, is fixed or answered: a reply quoting the fix commit's message, or the reason it stays, with the Claude Code footer. A finding that is not a correctness bug may become a task instead of a fix (decision 0083).
+- Merging (decisions 0125, 0137): once `ci-ok` is green, the thread that opened a PR whose base is the default branch turns on auto-merge (squash here, a merge commit in the fork), never on a draft. A stacked PR gets it when its base becomes the default branch. The required check `stas-gate` (`.github/workflows/merge-gate.yml`, run from the base branch) holds a PR that touches `docs/design/`, `docs/decisions/`, `docs/scope/`, `CLAUDE.md`, `.claude/` or `.github/` (except a PR of Dependabot's commits only) for Stas: he writes `/lgtm` in a conversation comment after reading it; one unedited `/lgtm` holds for the PR's life, even after later pushes, and deleting or editing every `/lgtm` takes it back (decisions 0126, 0133; `lgtm.yml` re-runs the gate); only his own, written in GitHub rather than through the Claude app, counts. If a PR collects five 🟠 review verdicts, `stas-gate` also holds it for a `/lgtm` of his posted after the fifth.
 - Name PRs after their repo. A PR title is a lowercase repo prefix, a colon and plain English: `table:` for this repo, `core:` for the fork `StGerman/nat20` (`table: Character sheets (get_sheet)`). Branches are `<component>/<milestone>-<task-id>-<short-description>` in lowercase kebab-case, in both repos (Stas, 2026-11-02). The component is the part of the system the change is about: `core` (the fork), `ledger` (`crates/nat20-ledger`), `world` (`crates/nat20-world`), `table` (everything else in this repo: server, contract, game, content, docs, CI). Examples: `core/m9-eng-32-passive-checks`, `ledger/m9-con-17-ledger-crate`, `table/m9-con-16-living-world-scope`. Leave out the milestone or task id when the work has none (`table/branch-naming-rule`). Never the auto-generated `claude/...` session branch names. Closed milestone specs and accepted decision records that show `core/<topic>` or `table/<topic>` branches without a milestone and task id predate this rule and stay as written; this rule wins. Refer to PRs as `table #N` or `core #N`, never by a bare number; `upstream #N` names the closed upstream PRs and issue. Dependabot PRs and branches keep their own names.
 - A PR that makes or changes a decision with real alternatives adds or updates its record in `docs/decisions/` (options with pros and cons, who decided, when to revisit) in the same PR.
 - Never skip, disable or quarantine a test to get green. Never push an empty commit to retrigger CI.
 - From 2026-11-15 (decision 0080), two things. Every exit row in a milestone scope or design first drafted from that date names the lowest layer that tests it: a test with no model, a live run smaller than the exit run, a full run, or a person. And when a full run fails from that date, its analysis says whether a test with no model could have seen it; if one could, the fix's PR adds that test, and the rerun the exit pair's rules require is still played.
-- CI jobs: `contract-fresh`, `contract-compat`, `contract-pure`, `world-pure`, `tasks`, `rust-lint`, `rust-test`, `rust-test-arm64`, `visibility`, `ts`, `page`, `deny`, `advisories` (not gating), and the weekly non-blocking `core-drift`; `ci-ok` passes only when every gating job passed or was skipped on purpose, and is the one required check. Each job's purpose is in design §5.3; why CI is shaped this way is decision 0022.
+- CI jobs: `contract-fresh`, `contract-compat`, `contract-pure`, `world-pure`, `tasks`, `rust-lint`, `rust-test`, `rust-test-arm64`, `visibility`, `deny`, `advisories` (not gating), and the weekly non-blocking `core-drift`; `ci-ok` passes only when every gating job passed or was skipped on purpose. The required checks are `ci-ok` and, from `merge-gate.yml`, `stas-gate` (decisions 0125, 0137). Each job's purpose is in design §5.3; why CI is shaped this way is decision 0022.
 
 ## Rule 9: dependencies
 

@@ -7,6 +7,7 @@
 - The stout man is the reeve, Osric Hale, and he does the talking. The man on the crutch is the miller, Bertil Pell; he keeps looking up the lane toward the mill.
 - The women at the well have gone quiet to listen. One says, not quite to you, that the mill is cursed, and nobody has gone up since the wheel stopped.
 - Bertil starts to speak twice, and twice the reeve talks over him. Whenever money comes up, the reeve talks over Bertil, whoever was asked.
+- A girl sits on the well bench with a slate on her knee, chalking something and wiping it out. Nobody introduces her; asked, she is Nell, the reeve's niece.
 - The mill lane leaves the green past the oak. The mill is a mile upriver.
 
 **Who is here**
@@ -22,6 +23,6 @@
 - Asked what the stick is, Osric: "A notch is cut once, and paper can be written over." Only when asked; never offer it.
 - Pressing the reeve for more (`reeve_persuasion`): on a success, Osric admits that Abel the shepherd saw small clawed footprints and big dog tracks on the mill lane two days ago, and that he kept it to himself. `remember` it.
 - Haggling over the pay (`reeve_bargain`, `reeve_bargain_chest`): the haggle is the human's to make, in their own words; never raise it for them. An AI player who asks for more gets a promise to see, with no roll. At a table with no human, any character may haggle. An ask above twenty and below forty rolls `reeve_bargain`: on a success Osric agrees to thirty, and no more, and the engine sets `pay_thirty`. An ask for forty or more rolls `reeve_bargain_chest`: on a success he gives up the whole chest, forty, and the engine sets `pay_forty`. On a failure he holds at twenty. The first bargain rolled is his last word: roll no second one, whoever asks. After a success, `remember` who won it, so Scene 6 pays the right hand.
-- Bertil broke his leg falling from the wheel housing last week, which is why Wenna ran the mill alone. Asked what Wenna would do first: "Check the sluice, then the stones," his eyes on the lane. He describes the building only when someone asks about it: the yard with its woodpile and old kennel (his dogs died last winter), the storeroom inside the door, the cellar under the stones, the back door onto the millrace.
+- Bertil broke his leg falling from the wheel housing last week, which is why Wenna ran the mill alone. Asked what Wenna would do first: "Check the sluice, then the stones," his eyes on the lane. He describes the building only when someone asks about it: the yard with its woodpile and old kennel (his dogs died last winter), the storeroom inside the door, the cellar under the stones, the back door onto the millrace: "The race runs under the alders right to it."
 - If the party won't take the job, Bertil picks up his crutch and starts up the lane alone.
 - The scene ends when the party sets off up the lane, on to `s2_mill_road`, knowing what the reeve let slip or not, and on the pay they settled.

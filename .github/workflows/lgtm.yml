@@ -1,0 +1,73 @@
+# Re-runs merge-gate when the repository's owner writes, edits or deletes a comment on a
+# pull request (decision 0126), so both an approval and its withdrawal reach stas-gate. A
+# comment's own run attaches to the default branch, not to the PR's head, so it can't pass a
+# required check itself; it re-runs the PR's latest merge-gate run, whose stas-gate then reads
+# the comments. issue_comment always runs this file from the default branch.
+name: lgtm
+
+on:
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  contents: read
+
+jobs:
+  rerun-merge-gate:
+    name: rerun-merge-gate
+    # Only the owner's own comments on a pull request; one the Claude app posts never counts. A
+    # new /lgtm must come from Stas himself; any edit or deletion of his re-runs the gate,
+    # since that can only make it stricter.
+    if: >-
+      github.event.issue.pull_request
+      && github.event.comment.user.login == github.repository_owner
+      && github.event.comment.user.type == 'User'
+      && !github.event.comment.performed_via_github_app
+      && (github.event.action != 'created'
+          || (github.event.sender.login == github.repository_owner
+              && github.event.sender.type == 'User'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One re-run at a time per PR. GitHub keeps one pending job per group, so a newer comment
+    # replaces a waiting one; the run that goes ahead reads every comment anyway.
+    concurrency:
+      group: lgtm-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - name: Re-run the PR's latest merge-gate run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          # Every comment event of Stas's re-runs the gate, /lgtm or not: one per PR runs at a
+          # time and a newer one replaces a waiting one, so the job that goes ahead must not
+          # skip, whatever comment started it. The gate itself decides what counts.
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
+          # This PR's run on the head; another PR from the same commit has its own.
+          run=$(gh api "repos/$REPO/actions/workflows/merge-gate.yml/runs?head_sha=$head&per_page=100" \
+            --jq "[.workflow_runs[] | select(any(.pull_requests[]; .number == $PR))][0].id // empty")
+          if [ -z "$run" ]; then
+            echo "::warning::No merge-gate run of PR $PR on $head yet; its first run reads the comments itself."
+            exit 0
+          fi
+          # A run still going can't be re-run; wait for it, it may already see the comment.
+          for _ in $(seq 1 50); do
+            status=$(gh api "repos/$REPO/actions/runs/$run" --jq '.status')
+            [ "$status" = "completed" ] && break
+            sleep 10
+          done
+          if [ "$status" != "completed" ]; then
+            echo "::error::merge-gate run $run on PR $PR is still $status; re-run all its jobs once it ends."
+            exit 1
+          fi
+          if ! gh api -X POST "repos/$REPO/actions/runs/$run/rerun" >/dev/null; then
+            # Someone else re-ran it in the meantime; that run reads the comments too.
+            status=$(gh api "repos/$REPO/actions/runs/$run" --jq '.status')
+            [ "$status" != "completed" ] || { echo "::error::Could not re-run merge-gate run $run."; exit 1; }
+          fi
+          echo "Re-ran merge-gate run $run on $head."

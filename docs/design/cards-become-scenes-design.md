@@ -306,7 +306,7 @@ His cost and the folder are in §15. What it changed: §15's order, M20 out of t
 - Decisions 0035, 0043, 0061, 0062, 0071, 0075, 0078, 0080, 0083, 0089, 0101.
 - AGT-80, AGT-100 (`docs/tasks-done.md`); `tasks/registries/AGT-159.md`, `CON-27.md`.
 - `docs/design/registries-and-picture-book-design.md` §4.2 and §9.8; `docs/design/m13-system-design.md` §4; `docs/design/stake-before-the-roll.md` §2 and §4.
-- `.claude/skills/zoya/references/commandments.md`: story-space 2, 3 and 8; guardrail 1.
+- `bible/commandments.md`: story-space 2, 3 and 8; guardrail 1.
 - Code at a4396ee:
   - `crates/nat20-world/src/deck.rs`;
   - `crates/nat20-api-server/src/session.rs` (`CardPending`), `campaign.rs` (`scene_at`), `session/cards.rs` (`show_card`, `scout_look`, `card_fight`);

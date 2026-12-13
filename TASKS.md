@@ -12,11 +12,11 @@ The tasks live one per file under [`tasks/`](tasks/), an OKF bundle with a folde
 | Order, gates and cost per milestone | [`docs/roadmap.md`](docs/roadmap.md) |
 
 ```bash
-npm run tasks                    # open tasks, per folder
-npm run tasks -- --all           # closed ones too
-npm run tasks -- backlog         # one folder
-npm run tasks -- next AGT        # the next free id for a prefix
-npm run check:tasks              # what CI job `tasks` runs
+cargo run -p xtask -- tasks              # open tasks, per folder
+cargo run -p xtask -- tasks --all        # closed ones too
+cargo run -p xtask -- tasks backlog      # one folder
+cargo run -p xtask -- tasks next AGT     # the next free id for a prefix
+cargo run -p xtask -- tasks check        # what CI job `tasks` runs
 ```
 
 ## A task file
@@ -42,7 +42,7 @@ What is left, which PR did what, what it waits on.
 
 | Key | Values |
 |---|---|
-| `id` | Prefix = area (API, ENG, MON, CHR, ITM, CHK, MAP, AGT, UPS, DAT, CON) and the next free number (`npm run tasks -- next <PREFIX>`); the file is named `<id>.md` |
+| `id` | Prefix = area (API, ENG, MON, CHR, ITM, CHK, MAP, AGT, UPS, DAT, CON) and the next free number (`cargo run -p xtask -- tasks next <PREFIX>`); the file is named `<id>.md` |
 | `pri` | **P0** a demo run cannot finish without it · **P1** needed to pass an acceptance criterion, a workaround exists · **P2** optional |
 | `dest` | **Fork** = fork branch `demo` (our engine) · **Ours** = nat20-table. Rows that said **Up** or **Up?** carry it in `dest_was` |
 | `size` | **XS** a few hours · **S** under 1 day · **M** 1 to 3 days · **L** over 3 days |
@@ -55,7 +55,7 @@ What is left, which PR did what, what it waits on.
 - A PR that lands, opens or changes a task edits that task's file in the same PR (Rule 8).
 - A closed task stays where it is with `state: done` or `wont-do`. It never moves to `docs/tasks-done.md`.
 - A task changes milestone by `git mv tasks/<old>/<ID>.md tasks/<new>/`.
-- A new milestone is a new folder with its `milestone.md` (`type: Milestone`, `title`, `description`, `state`: `open`, `done`, `closed` or `dropped`, and `number` once Stas gives it one). `npm run tasks` lists milestones by `number`, unnumbered ones after them, the backlog last. When its exit criterion holds and none of its tasks is open, its `state` becomes `done` and its Status gives the date.
+- A new milestone is a new folder with its `milestone.md` (`type: Milestone`, `title`, `description`, `state`: `open`, `done`, `closed` or `dropped`, and `number` once Stas gives it one). `cargo run -p xtask -- tasks` lists milestones by `number`, unnumbered ones after them, the backlog last. When its exit criterion holds and none of its tasks is open, its `state` becomes `done` and its Status gives the date.
 - Code that has to go but cannot go yet carries one comment where it starts: `DEPRECATED(<task-id>): <why, and what replaces it>`, and the task lists each marked place. The task's PR removes them all; `git grep "DEPRECATED("` finds what is left.
 - Code that the next upstream sync will have to change carries one comment where it starts: `UPSTREAM(<task-id>): <what upstream does here, and its commit>`. That covers our code where upstream built the same rule another way, and our calls into core that upstream renamed or removed, in this repo and in the fork. Whoever finds such a place (an upstream check, a core PR, an adapter change) marks it; the sync task lists each marked place, its PRs remove the marks, and `git grep "UPSTREAM("` finds what is left.
-- No change log and no committed index. The PR title and `git log -- tasks/` are the history; `npm run tasks` is the index.
+- No change log and no committed index. The PR title and `git log -- tasks/` are the history; `cargo run -p xtask -- tasks` is the index.
