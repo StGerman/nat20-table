@@ -21,6 +21,14 @@ Stas, 2026-12-13 19:42Z, in the pack's thread: "yes to all" («везде да»
 7. **The death line.** §11 line 3 and main's death line are shown as one line at the seat, both events kept in the engine's record; and before the first death the scene gives a warning the player can act on, with no timer shown (the reviewer's sketch: a cocoon turns on its thread, a small hand presses against the silk from inside). Lines are Zoya's, read by Vera.
 8. **The design stops here.** Next is a literary prototype of all seven scenes by Zoya, with no engine in it, read whole by Vera. The build, the rows and any further design wait for that read.
 
+Three more answers, by decision cards Stas tapped in the morning-status thread on 2026-12-13 19:50Z (relayed by that thread; his words on the cards in guillemets):
+
+9. **§17.8 goes to the build** («В задачи и /lgtm»): its open items are carried into the rows of the PRs that settle them; no fourth redraw.
+10. **§17.8 item 3, the human's trace where a vote can go against him** («Его собственная проверка»): it rests on a check he rolls himself, which no vote takes away.
+11. **§17.8 item 5, loss readers** («Каждая, коротко»): the first company after a fall hears in full why the oak is closed; every later company hears one line. The world does not forget.
+
+The prototype of decision 8 and Vera's read of it are outside the repo, in the project's files (`godmother/prototype-seven-scenes.md`, `godmother/prototype-vera-read.md`), until Stas has read them.
+
 Rule facts corrected in this pass, from SRD 5.2.1:
 
 - Spiritual Weapon has Duration "Concentration, up to 1 minute", and so does Hold Person. Nell cannot hold both. §7.2, the fight 2 budget and the seeded table must count one at a time; the brain's choice between them is C2's.
