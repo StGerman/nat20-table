@@ -85,7 +85,7 @@
             "anchors_used": [{ "anchor": "yard_gate" }, { "anchor": "gatepost" }, { "anchor": "lane_end" }, { "anchor": "hedge_gap" }, { "anchor": "woodpile" }, { "anchor": "mill_door" }, { "anchor": "kennel" }, { "anchor": "water_trough" }, { "anchor": "mill_wheel" }],
             "title": "The mill yard",
             "beat": "fight",
-            "target_minutes": 25,
+            "target_minutes": 20,
             "prose": "prose/s3_mill_yard.md",
             "npcs": ["snitt"],
             "encounters": [
@@ -142,7 +142,7 @@
             "anchors_used": [{ "anchor": "green_well" }, { "anchor": "well_bucket" }, { "anchor": "well_bench" }, { "anchor": "well_trough" }, { "anchor": "reeve_porch" }, { "anchor": "old_oak" }, { "anchor": "mill_lane" }],
             "title": "Back on the green",
             "beat": "narrative",
-            "target_minutes": 5,
+            "target_minutes": 10,
             "prose": "prose/s6_wrap_up.md",
             "npcs": ["osric_hale", "bertil_pell", "wenna_thorne"],
             "exits": []
