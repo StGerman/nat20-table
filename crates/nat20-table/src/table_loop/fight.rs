@@ -13,7 +13,6 @@ use super::{
     Bark, FightReaction, PlayerTurn, TableLoop, Woke, ms_since, quiet, stop_of, stops_the_run,
 };
 use crate::agents::{PlayerWake, WakeError};
-use crate::fallen::{LiftChance, is_fallen, lifts, lifts_on, turn_outcome};
 use crate::fight_words::used_words_line;
 use crate::reactions::{doer_after, may_react, trigger_in};
 use crate::seat_data::event_names;
@@ -71,7 +70,6 @@ impl TableLoop {
             )
             .await?;
         let since = self.log_head();
-        let chance = self.lifts_at_start(handle, &options).await?;
         let started = Instant::now();
         let mut wakes = 1;
         let woke = self
@@ -96,62 +94,7 @@ impl TableLoop {
         if self.same_turn(handle, since).await? {
             self.fall_back(handle, true).await?;
         }
-        if let Some(mut chance) = chance {
-            let events = self.events_since(since).await?;
-            let outcome = turn_outcome(&events, handle, &chance.fallen);
-            chance.lifted = outcome.lifted;
-            chance.did = outcome.did;
-            self.st(|st| st.lift_chances.push(chance));
-        }
         self.narrate_new(Some(handle)).await
-    }
-
-    /// The fallen allies an AI player's combat turn begins with, and the lifts its options can
-    /// reach on them; none when there is none (hands-and-check spec A3-M). For the report only.
-    async fn lifts_at_start(
-        &self,
-        handle: &Handle,
-        options: &crate::state::ToolOutcome,
-    ) -> Result<Option<LiftChance>, WakeError> {
-        let Some(data) = options.data.as_ref().filter(|_| options.ok) else {
-            return Ok(None);
-        };
-        let Ok(CommandResult::LegalActions {
-            options: listed,
-            budget,
-            ..
-        }) = serde_json::from_value::<CommandResult>(data.clone())
-        else {
-            return Ok(None);
-        };
-        if !listed.iter().any(lifts) {
-            return Ok(None);
-        }
-        let Some(State::Dm { creatures, .. }) = self.dm_state().await? else {
-            return Ok(None);
-        };
-        let fallen: Vec<Handle> = creatures
-            .iter()
-            .filter(|c| {
-                c.side == nat20_api_contract::Side::Party
-                    && &c.handle != handle
-                    && is_fallen(c.life_state)
-            })
-            .map(|c| c.handle.clone())
-            .collect();
-        let reach = lifts_on(&listed, &fallen, budget.as_ref());
-        if reach.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(LiftChance {
-            handle: handle.clone(),
-            at: crate::transcript::now_iso(),
-            scene: self.book(|b| b.scenes.last().cloned()).unwrap_or_default(),
-            fallen,
-            lifts: reach,
-            lifted: Vec::new(),
-            did: Vec::new(),
-        }))
     }
 
     /// An AI player's reaction: one wake, then the fallback declines it (spec §6).

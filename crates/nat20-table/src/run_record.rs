@@ -1,7 +1,7 @@
 //! A live run's record (TS `game/src/play/record.ts`): `run.json`, what ran and how it ended,
 //! and `engine-log.jsonl`, every request to the engine with its answer, which Dina's digest
-//! replays (`nat20-digest`). With `transcript.jsonl`, `session-log.jsonl` and `inputs.jsonl` the
-//! folder is what the roll audit and the leak scan read (`nat20-audit`, decision 0033).
+//! replays (`nat20-dev digest`). With `transcript.jsonl`, `session-log.jsonl` and `inputs.jsonl` the
+//! folder is what the roll audit and the leak scan read (`nat20-dev audit`, decision 0033).
 
 use std::fs::File;
 use std::io::Write;
@@ -59,6 +59,9 @@ pub struct RunRecord {
     /// A living-world run: its first day and its last.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub campaign: Option<CampaignRecord>,
+    /// The saved party the run played and saved (API-45).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roster: Option<crate::roster::RosterRecord>,
 }
 
 /// What ran.
@@ -257,6 +260,7 @@ mod tests {
             ended: None,
             stop: None,
             campaign: None,
+            roster: None,
         }
     }
 

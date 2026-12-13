@@ -169,7 +169,7 @@ fn remembered(consequences: Option<&Value>) -> BTreeSet<String> {
         .collect()
 }
 
-/// The sources of a pack's scenes: its checks and its fights.
+/// The sources of a pack's scenes: its checks, its fights and its loading.
 fn scene_sources(pack: &Path) -> Result<Vec<DeedSource>, String> {
     let mut out = Vec::new();
     for file in json_files(&pack.join("scenes"))? {
@@ -196,6 +196,17 @@ fn scene_sources(pack: &Path) -> Result<Vec<DeedSource>, String> {
                     remembered(c.get("on_success")),
                     remembered(c.get("on_failure")),
                 ],
+            });
+        }
+        // What the scene's loading writes: one outcome, so each is a marker (rule 9).
+        let loaded: BTreeSet<String> = list(s.get("on_load"))
+            .iter()
+            .filter_map(|d| d.as_str().map(String::from))
+            .collect();
+        if !loaded.is_empty() {
+            out.push(DeedSource {
+                source: format!("load {scene}"),
+                outcomes: vec![loaded],
             });
         }
         for e in list(s.get("encounters")) {

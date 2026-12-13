@@ -18,7 +18,6 @@ use nat20_api_contract::{
 use regex::Regex;
 use serde::Serialize;
 
-use crate::js;
 use crate::words::titled;
 
 /// A value as the wire writes it: an enum's name, `"short_rest"`, `"critical_hit"`.
@@ -35,9 +34,9 @@ pub(crate) fn spaced<T: Serialize>(value: &T) -> String {
     wire(value).replace('_', " ")
 }
 
-/// TS `Math.round` of a distance the engine wrote as an `f32`, as a whole number.
+/// A distance the engine wrote as an `f32`, rounded to whole feet.
 pub(crate) fn feet(distance: f32) -> i64 {
-    js::round(js::number(distance)) as i64
+    f64::round(f64::from(distance)) as i64
 }
 
 /// TS `padEnd`: spaces up to `width` UTF-16 units.
@@ -139,7 +138,7 @@ fn format_option(option: &ActionOption) -> String {
         parts.push(format!(
             "area {} {} ft; aim at a creature or anchor",
             wire(&area.shape),
-            crate::pack::places::js_float(js::number(area.size_ft))
+            area.size_ft
         ));
     } else if !option.targets.is_empty() {
         let most = if option.max_targets > 1 {
@@ -508,7 +507,7 @@ fn travel_time(minutes: u32) -> String {
     if minutes < 60 {
         return "under an hour".into();
     }
-    let hours = js::round(f64::from(minutes) / 60.0) as i64;
+    let hours = f64::round(f64::from(minutes) / 60.0) as i64;
     if hours == 1 {
         "about an hour".into()
     } else {
@@ -811,7 +810,7 @@ fn recharge(r: &nat20_api_contract::Recharge) -> String {
 /// sheet as JSON through `my_sheet` (TS `formatSheet`).
 pub fn format_sheet(sheet: &Sheet) -> String {
     let who = match sheet.level.filter(|l| *l > 0) {
-        Some(level) => js::trim(&format!(
+        Some(level) => str::trim(&format!(
             "level {level} {} {}",
             sheet.species,
             sheet.class.as_deref().unwrap_or("")

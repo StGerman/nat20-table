@@ -297,7 +297,14 @@ impl Session {
                 mode: Mode::Explore,
             },
         ));
-        self.npcs_arrive()
+        self.npcs_arrive()?;
+        // What every way into the scene shares, by the party carried in, after the people here
+        // have arrived so they are the ones who saw it.
+        let by: Vec<String> = party.iter().map(|h| h.0.clone()).collect();
+        for deed in &scene.on_load {
+            self.remember(deed, by.clone());
+        }
+        Ok(())
     }
 
     /// Pays the escort's wages from the merchant's purse (API-47): one `wage` ledger entry per

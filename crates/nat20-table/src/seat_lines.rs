@@ -26,7 +26,7 @@ use serde::Deserialize;
 
 use crate::words::{plural, skill_ru, titled};
 
-/// The table's Russian words for engine ids (`game/src/table/ru/options.json`).
+/// The table's Russian words for engine ids (`ru/options.json`, beside this file).
 #[derive(Debug, Default, Deserialize)]
 pub struct RuDictionary {
     /// Option ids (`melee_attack/longsword`) to the option's name.
@@ -47,8 +47,8 @@ pub struct RuDictionary {
 pub fn ru_dictionary() -> &'static RuDictionary {
     static DICTIONARY: OnceLock<RuDictionary> = OnceLock::new();
     DICTIONARY.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../game/src/table/ru/options.json"))
-            .expect("game/src/table/ru/options.json is the dictionary's shape")
+        serde_json::from_str(include_str!("ru/options.json"))
+            .expect("ru/options.json is the dictionary's shape")
     })
 }
 

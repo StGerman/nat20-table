@@ -1,14 +1,12 @@
-# What auto-merge waits for besides ci-ok (decision 0125). Two required checks:
-#
-# green-review: the latest code review verdict on the PR's current head, posted by someone
-# with write access since the PR's base last changed, starts with 🟢. A push moves the head,
-# so a new head needs a new verdict (CLAUDE.md Rule 8).
+# What auto-merge waits for besides ci-ok (decision 0125; green-review dropped by 0137):
 #
 # stas-gate: holds a PR that touches a design path, or that has had five 🟠 verdicts (five
 # failed review cycles), until Stas has read it. Any other PR passes at once. A held PR
 # passes once the repository's owner has commented `/lgtm` on it in GitHub, not through the
-# Claude app (every call the app makes carries `performed_via_github_app`), after the head
-# was pushed and after the base last changed. An older `/lgtm` simply no longer counts.
+# Claude app (every call the app makes carries `performed_via_github_app`). Any one of his
+# unedited `/lgtm` comments holds for the PR's life, even after later pushes; to take it back
+# he edits or deletes every one (decision 0133). The five-🟠 hold needs a `/lgtm` posted
+# after the fifth 🟠.
 # lgtm.yml re-runs this workflow when such a comment arrives.
 #
 # A PR whose commits are all Dependabot's needs no verdict and no /lgtm for .github/
@@ -49,13 +47,6 @@ env:
                      and .commit.verification.verified)') || { echo false; return; }
       if [ -n "$each" ] && ! grep -qv '^true$' <<<"$each"; then echo true; else echo false; fi
     }
-    # When the PR's base last changed or its branch was last force-pushed, or "".
-    # Verdicts and /lgtm comments from before that moment speak about another diff.
-    base_changed_at() {
-      gh api "repos/$REPO/issues/$PR/timeline?per_page=100" --paginate \
-        --jq '.[] | select(.event == "base_ref_changed" or .event == "head_ref_force_pushed")
-              | .created_at' | sort | tail -n 1
-    }
     # The PR's verdicts in the order they were posted, one per line:
     # "<submitted_at> <id> <commit> <🟢|🟠>". Reviews posted in the same second keep their
     # order by id (a review's id is fixed when it is started, so it only breaks ties). Only
@@ -72,38 +63,6 @@ env:
     }
 
 jobs:
-  green-review:
-    name: green-review
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-      issues: read
-    steps:
-      - name: The latest verdict on the head is 🟢
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
-        run: |
-          set -euo pipefail
-          eval "$HELPERS"
-          if [ "$(only_dependabot)" = "true" ]; then
-            echo "Every commit is Dependabot's: merges on green CI by Rule 9, no verdict needed."
-            exit 0
-          fi
-          head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
-          since=$(base_changed_at)
-          all_verdicts=$(verdicts)
-          verdict=$(awk -v h="$head" -v s="$since" '$3 == h && $1 > s { v = $4 } END { print v }' <<<"$all_verdicts")
-          case "$verdict" in
-            🟢) echo "Latest verdict on $head is 🟢." ;;
-            🟠) echo "::error::Latest verdict on $head is 🟠: open findings."; exit 1 ;;
-            *) echo "::error::No 🟢/🟠 verdict on the head $head${since:+ since the last base change or force-push at $since} yet."; exit 1 ;;
-          esac
-
   stas-gate:
     name: stas-gate
     runs-on: ubuntu-latest
@@ -112,8 +71,6 @@ jobs:
       contents: read
       pull-requests: read
       issues: read
-      checks: read
-      actions: read
     steps:
       - name: Design paths and five 🟠 need Stas's /lgtm
         env:
@@ -122,32 +79,14 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           OWNER: ${{ github.repository_owner }}
-          ACTION: ${{ github.event.action }}
-          EVENT_AT: ${{ github.event.pull_request.updated_at }}
         run: |
           set -euo pipefail
           eval "$HELPERS"
           wait_for_stas() {
-            echo "::error::Waiting for Stas: $1 Comment /lgtm on this PR after reading it (a new comment; an edited one does not count)."
+            echo "::error::Waiting for Stas: $1 Comment /lgtm on this PR after reading it (an edited comment does not count)."
             exit 1
           }
 
-          # A /lgtm counts only if posted after the head reached GitHub (its first check
-          # suite), after the last base change or force-push, and, in the run a push starts,
-          # after that push (which also covers a fast-forward to a commit checked elsewhere).
-          # Each lookup is its own assignment, so a failed call fails the job.
-          head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
-          pushed=$(gh api "repos/$REPO/commits/$head/check-suites?per_page=100" \
-            --jq '[.check_suites[].created_at] | min // ""')
-          changed=$(base_changed_at)
-          # When this PR first ran merge-gate on this head: its push here, whatever event this
-          # run (or the run lgtm.yml repeats) came from.
-          this_push=$(gh api "repos/$REPO/actions/workflows/merge-gate.yml/runs?head_sha=$head&per_page=100" \
-            --jq "[.workflow_runs[] | select(any(.pull_requests[]; .number == $PR)) | .created_at] | min // \"\"")
-          if [ "$ACTION" = "synchronize" ] && [[ "$EVENT_AT" > "$this_push" ]]; then this_push="$EVENT_AT"; fi
-          fresh_after=$(printf '%s\n%s\n%s\n' "$pushed" "$changed" "$this_push" | sort | tail -n 1)
-          # With no time to compare against, no /lgtm can be shown fresh.
-          [ -n "$fresh_after" ] || fresh_after="9999"
           # The owner's own /lgtm comments, oldest first; the app's never count, nor does an
           # edited comment, since anyone with write access can edit it.
           lgtm_at=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" --paginate \
@@ -183,8 +122,14 @@ jobs:
             why+="${why:+ }It has $orange 🟠 verdicts."
           fi
 
+          # One /lgtm holds for the PR's life, whatever is pushed or rebased after it (decision 0133).
           if [ -z "$lgtm_at" ]; then wait_for_stas "$why"; fi
-          if [[ ! "$lgtm_at" > "$fresh_after" ]]; then
-            wait_for_stas "$why The last /lgtm ($lgtm_at) predates the head or the base ($fresh_after)."
+          # The five-🟠 hold asks for a decision about those rounds, so only a /lgtm posted
+          # after the fifth 🟠 lifts it.
+          if [ "$orange" -ge "$MAX_ORANGE" ]; then
+            fifth_at=$(awk -v n="$MAX_ORANGE" '$4 == "🟠" && ++k == n { print $1 }' <<<"$all_verdicts")
+            if [[ ! "$lgtm_at" > "$fifth_at" ]]; then
+              wait_for_stas "$why The last /lgtm ($lgtm_at) predates the fifth 🟠 ($fifth_at)."
+            fi
           fi
-          echo "/lgtm by $OWNER at $lgtm_at, after the head and the base: passes."
+          echo "/lgtm by $OWNER at $lgtm_at: passes."

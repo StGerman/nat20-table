@@ -1,10 +1,10 @@
-// DEPRECATED(CON-56): replace with serde_json::Value: key order is kept only for byte-equal output
-// (N02 dropped by Stas, 2026-12-11).
-//! A JSON value that keeps its objects' keys in the order they were read, as JavaScript does
-//! (`JSON.parse`, the `yaml` package). The pack files' free parts (a text scene's typed checks, a
-//! campaign's `world` block) are copied into files and prompts as they were written; `serde_json`'s
-//! own `Value` sorts its keys, and turning on its `preserve_order` for the whole workspace would
-//! reorder the generated schema bundles the wire hashes are taken from (design §7.3).
+//! A JSON value that keeps its objects' keys in the order they were read. The pack files' free
+//! parts (a text scene's typed checks, a campaign's `world` block) are copied into files and
+//! prompts as their author wrote them, and the scene files `nat20-dev pack places` rewrites keep
+//! their order; `serde_json`'s own `Value` sorts its keys, and turning on its `preserve_order` for
+//! the whole workspace would reorder the generated schema bundles the wire hashes are taken from
+//! (design §7.3). It stays after CON-56: byte-equal output to TS (N02) is gone, an author's order
+//! is not.
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};

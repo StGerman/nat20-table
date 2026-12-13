@@ -47,6 +47,12 @@ pub struct SceneFile {
     /// Creatures that join later, on a trigger or when the DM calls `spawn`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spawns: Vec<Spawn>,
+    /// Deeds the world remembers when this scene loads, in snake_case, by the party carried in
+    /// with `load_scene{party}`: for an outcome every way into the scene shares (the Silent
+    /// Mill's `wenna_saved` on the walk home). Each is written once, as any deed is; with no
+    /// world, nothing is written. DM-only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_load: Vec<String>,
 }
 
 /// A named landmark, e.g. the mill gate. Everyone in the scene may see anchors.

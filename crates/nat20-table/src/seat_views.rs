@@ -7,7 +7,6 @@ use nat20_api_contract::{
 };
 use nat20_seat_contract::Language;
 
-use crate::js;
 use crate::seat_lines::{SeatNames, ability_ru, purse_ru, watch_ru};
 use crate::view::{MapForm, feet, pad_end, signed, wire};
 use crate::words::{Seat, Ui, condition_ru, plural, skill_ru, titled};
@@ -398,7 +397,7 @@ fn travel_time_ru(minutes: u32) -> String {
     if minutes < 60 {
         return "меньше часа".into();
     }
-    let hours = js::round(f64::from(minutes) / 60.0) as i64;
+    let hours = f64::round(f64::from(minutes) / 60.0) as i64;
     if hours == 1 {
         "около часа".into()
     } else {

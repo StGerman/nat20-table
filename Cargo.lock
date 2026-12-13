@@ -2066,6 +2066,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "futures-util",
+ "nat20-api-contract",
  "nat20-api-server",
  "nat20-duel",
  "nat20-seat-contract",
@@ -2076,6 +2077,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-tungstenite 0.30.0",
+ "tokio-util",
 ]
 
 [[package]]
@@ -2120,7 +2122,6 @@ dependencies = [
  "jiff 1.1.1",
  "nat20-api-contract",
  "nat20-api-server",
- "nat20-duel",
  "nat20-seat-contract",
  "qrcode",
  "regex",
@@ -2149,7 +2150,7 @@ dependencies = [
 [[package]]
 name = "nat20_core"
 version = "0.1.0"
-source = "git+https://github.com/StGerman/nat20?rev=6590f11a760f6e4c0cccf78131e17aae66e1bad1#6590f11a760f6e4c0cccf78131e17aae66e1bad1"
+source = "git+https://github.com/StGerman/nat20?rev=b8963a5c7b3b1bd3c7db416fdceae59663ba0a2e#b8963a5c7b3b1bd3c7db416fdceae59663ba0a2e"
 dependencies = [
  "enum-iterator",
  "enum_dispatch",
@@ -4127,16 +4128,12 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 name = "xtask"
 version = "0.1.0"
 dependencies = [
- "indexmap 2.14.2",
  "nat20-api-contract",
  "nat20-seat-contract",
- "nat20-table",
  "schemars 1.2.3",
  "serde",
  "serde_json",
  "sha2",
- "tokio",
- "tokio-util",
 ]
 
 [[package]]

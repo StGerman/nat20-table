@@ -7,7 +7,7 @@
 
 ## Context
 
-The ground is the bible's Consequence 4 (`.claude/skills/zoya/references/commandments.md`): "A total party loss ends the quest, never the world: the engine writes a loss deed on the fight's lost end, and the next quest there reads it as a cause (Stas, 2026-12-06)."
+The ground is the bible's Consequence 4 (`bible/commandments.md`): "A total party loss ends the quest, never the world: the engine writes a loss deed on the fight's lost end, and the next quest there reads it as a cause (Stas, 2026-12-06)."
 
 - The November draft of the Godmother left a loss rule out. Zoya's board of 2026-12-12 marked it against Consequence 4: the row cannot be struck without an amendment to the bible, and she proposed none (design §17.2).
 - The open task `tasks/backlog/API-67.md` (2026-12-06, todo) describes the same loss deed as a rule inside `on_end` (`when: lost`), with the Mill's `mill_lost` as first user. That is the in-list shape this record argues against two bullets down; the task now points here, and its "Done means" is rewritten when this record is accepted or dropped.
@@ -81,7 +81,7 @@ Open with Stas and Zoya, and not settled here:
 
 ## Sources
 
-- `.claude/skills/zoya/references/commandments.md`, Consequence 4.
+- `bible/commandments.md`, Consequence 4.
 - `docs/design/the-godmother-system-design.md` §2, §3 questions 9 and 11, §4.2 rule 9, §5.2, §6 rule 11, §8, §9, §10, §11, §12, §14, §15 (row N8), §16 item 2, §17.1, §17.2, §17.8 items 5, 8, 9 and 10.
 - Decisions 0097, 0115, 0130; `crates/nat20-api-contract/src/scene.rs` (`EndWhen`); `tasks/cards-become-scenes/API-65.md`; `tasks/backlog/API-67.md`.
 - Stas's decisions of 2026-12-12, 17:53Z, in the pack's thread (table #721).

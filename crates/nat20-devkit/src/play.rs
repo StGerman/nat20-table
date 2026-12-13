@@ -1,5 +1,5 @@
 //! `nat20-dev play <adventure>`: one live game on the Rust table, start to end, then what a run's
-//! end did in `npm run play:full`: the roll audit and leak scan, Dina's digest and the upload.
+//! end did in the TS table's `game/src/play/full.ts`: the roll audit and leak scan, Dina's digest and the upload.
 //! It runs its own table server in this process, so it needs no `nat20 serve`, and leaves any
 //! running one alone: the game writes into a folder of its own under `runs/`, moved into `runs/`
 //! once the server stops, so another table writing there is never taken for this one.
@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use nat20_seat_contract::{AdminError, NewTable, TableOpened, TableSeat, TableSource, TableState};
+use nat20_seat_contract::{
+    AdminError, NewTable, TableOpened, TableParty, TableSeat, TableSource, TableState,
+};
 use nat20_table::{art::ArtRoots, link, qr, server, token};
 use reqwest::Method;
 use serde::de::DeserializeOwned;
@@ -46,6 +48,8 @@ pub struct PlayOptions {
     pub adventure: String,
     /// Who sits at the human's seat.
     pub seat: TableSeat,
+    /// The saved party the game plays and saves (API-45), in the checkout's `rosters/`.
+    pub party: Option<TableParty>,
     /// Listen on this machine only (an all-AI table always does: nobody needs to reach it).
     pub local: bool,
     /// The checkout: its adventures, prompts and art.
@@ -149,6 +153,7 @@ async fn drive(
         source: TableSource::Adventure {
             adventure: options.adventure.clone(),
             seat: Some(options.seat),
+            party: options.party.clone(),
         },
     };
     let opened: TableOpened = admin(port, token, Method::POST, "/admin/tables", Some(&new)).await?;
@@ -236,8 +241,11 @@ fn keep_awake() {
     }
 }
 
-/// Plays one game to its end (or Ctrl+C), then checks and uploads its run folder. A second Ctrl+C
-/// leaves at once (exit 130).
+/// How soon after the first Ctrl+C another one counts as the same key press, passed on twice.
+const ECHO: Duration = Duration::from_secs(1);
+
+/// Plays one game to its end (or Ctrl+C), then checks and uploads its run folder. A second Ctrl+C,
+/// a second or more after the first, leaves at once (exit 130).
 pub async fn play(options: PlayOptions, mut say: impl FnMut(&str)) -> Result<Played, String> {
     if options.seat == TableSeat::Ai && options.token_file.is_none() {
         return Err(
@@ -250,9 +258,16 @@ pub async fn play(options: PlayOptions, mut say: impl FnMut(&str)) -> Result<Pla
         let stop = stop.clone();
         async move {
             if tokio::signal::ctrl_c().await.is_ok() {
+                let first = Instant::now();
                 stop.notify_one();
-                if tokio::signal::ctrl_c().await.is_ok() {
-                    std::process::exit(130);
+                while tokio::signal::ctrl_c().await.is_ok() {
+                    // One key press can arrive twice when a launcher that stays alive (a shell
+                    // script, a process manager) passes its process group's signal on to us;
+                    // `cargo run` execs and sends none. So a second press within a second counts
+                    // as that echo, and a real one that fast needs one more press.
+                    if first.elapsed() >= ECHO {
+                        std::process::exit(130);
+                    }
                 }
             }
         }
@@ -345,6 +360,27 @@ async fn play_on(
     Ok(Played { run, passed })
 }
 
+/// Whether the run saved its party, as TS's run end said it; none for a run with no roster.
+fn party_line(record: &Value) -> Option<String> {
+    let roster = record.get("roster").filter(|r| r.is_object())?;
+    let name = roster["name"].as_str().unwrap_or("?");
+    Some(
+        match (
+            roster["saved_sha256"].as_str(),
+            roster["not_saved"].as_str(),
+        ) {
+            (_, Some(why)) if roster["night_sha256"].is_string() => format!(
+                "The party was not saved as {name} at the end ({why}); the last night's save stands: --roster {name} plays on from it."
+            ),
+            (_, Some(why)) => format!("The party was not saved as {name}: {why}"),
+            (Some(_), None) => {
+                format!("Your party is saved as {name}: --roster {name} plays it again.")
+            }
+            (None, None) => format!("The party was not saved as {name}: the run wrote no save."),
+        },
+    )
+}
+
 /// Waits for the run's record to say it ended, then audits, digests and uploads it: whether it
 /// ended without a crash and its checks passed.
 async fn check(
@@ -372,6 +408,9 @@ async fn check(
         ));
         passed = false;
     }
+    if let Some(line) = party_line(&record) {
+        say(&line);
+    }
     let pack = options.repo.join("scenarios").join(&options.adventure);
     for outcome in [audit(Ok(&pack), run), digest(&pack, run)] {
         match outcome {
@@ -391,7 +430,8 @@ async fn check(
             "The run was not uploaded: no runs repo is set (--upload StGerman/nat20-runs, or export {RUNS_REPO_ENV}=StGerman/nat20-runs)."
         )),
         UploadTo::Repo(repo) => {
-            // A failed upload never fails the run: `nat20-dev runs upload` sends it later.
+            // A failed upload never fails the run: `cargo run --release --locked -p nat20-devkit --
+            // runs upload` sends it later.
             let line = match default_clone().and_then(|clone| upload(run, repo, &clone)) {
                 Ok(Uploaded::Done {
                     changed,
@@ -424,6 +464,7 @@ mod tests {
         PlayOptions {
             adventure: "the_silent_mill".into(),
             seat,
+            party: None,
             local: true,
             repo: Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
             runs: runs.to_path_buf(),
@@ -459,6 +500,28 @@ mod tests {
         fs::create_dir_all(dir.join("the_silent_mill-2")).expect("run");
         assert_eq!(only_folder(&dir), None);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The play says whether a roster run saved its party, and says nothing without a roster.
+    #[test]
+    fn the_play_says_whether_the_party_was_saved() {
+        let record = |roster: Value| serde_json::json!({ "roster": roster });
+        assert_eq!(party_line(&serde_json::json!({})), None);
+        assert_eq!(
+            party_line(&record(
+                serde_json::json!({"name": "crew", "saved_sha256": "ab", "not_saved": null})
+            ))
+            .as_deref(),
+            Some("Your party is saved as crew: --roster crew plays it again.")
+        );
+        assert_eq!(
+            party_line(&record(serde_json::json!({"name": "crew", "saved_sha256": null, "not_saved": "the party never reached a scene"}))).as_deref(),
+            Some("The party was not saved as crew: the party never reached a scene")
+        );
+        assert_eq!(
+            party_line(&record(serde_json::json!({"name": "crew", "saved_sha256": null, "not_saved": "the engine is gone", "night_sha256": "cd"}))).as_deref(),
+            Some("The party was not saved as crew at the end (the engine is gone); the last night's save stands: --roster crew plays on from it.")
+        );
     }
 
     /// The play follows the transcript as it grows: each scene once, only whole lines.

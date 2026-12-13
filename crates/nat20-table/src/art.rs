@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 pub struct ArtRoots {
     /// `worlds/` of the table's checkout.
     pub worlds: PathBuf,
-    /// The page's portraits, `game/src/page/portraits/`.
+    /// The page's portraits, `portraits/`.
     pub portraits: PathBuf,
 }
 
@@ -31,7 +31,7 @@ impl ArtRoots {
     pub fn of_repo(repo: &Path) -> Self {
         Self {
             worlds: repo.join("worlds"),
-            portraits: repo.join("game/src/page/portraits"),
+            portraits: repo.join("portraits"),
         }
     }
 }
