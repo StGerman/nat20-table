@@ -5,7 +5,7 @@ title: "Monster kit: each part the pilot blocks could not express"
 pri: P1
 dest: Fork
 size: L
-state: partial
+state: done
 area: "2. Engine correctness (core)"
 ---
 
@@ -17,11 +17,11 @@ Lowest layer (decision 0080): a test with no model (core).
 
 ## Status
 
-partial 2026-12-13: 2 of 3 parts merged, the third merging.
+done 2026-12-13: all 3 parts merged (core #116, #117, #118); the table pins them in `table: Pin core after the CR 0 blocks and the modifier fix`.
 
 - Part 1, named Multiattack (`multiattack` on an effect: a list of weapon and count; Brown Bear): core #116, merged 2026-12-13 19:48Z.
 - Part 2, `attack_rider` (weapon, optional save ability and DC, `max_size`, `unless_creature_types`, `unless_species`, effect, lifetime; Ghoul, Brown Bear's Claw Prone, Bandit Captain fixed to 2 attacks per the SRD text): core #117, merged 2026-12-13 20:06Z.
-- Part 3, flat weapon damage (`DamageAmount`), Agile as a permanent `free_movement: 1.0`, `darkvision_30`; Rat: core #118, open with auto-merge, merging. The row closes with it; after it all six pilot blocks are on `master`.
+- Part 3, flat weapon damage (`DamageAmount`), Agile as a permanent `free_movement: 1.0`, `darkvision_30`; Rat: core #118, merged 2026-12-13. All six pilot blocks are on `master`.
 
 Darkvision is now carried by effects (`effect.senses.darkvision_60`, `darkvision_30`; `darkvision_120` was already there for species), no longer dropped. Size M to L (2026-12-13): three PRs where the design priced one; the box goes from 25 PRs to 27 (22 core, 5 table), which design §12 allows ("if the kit is one PR").
 
