@@ -132,7 +132,7 @@ pub fn pack_map(pack: &Path) -> Result<Option<String>, String> {
 }
 
 /// The sources of one deck folder.
-fn deck_sources(dir: &Path) -> Result<Vec<DeedSource>, String> {
+pub(crate) fn deck_sources(dir: &Path) -> Result<Vec<DeedSource>, String> {
     let mut out = Vec::new();
     for file in json_files(&dir.join("deck"))? {
         let deck: Value = read_json(&file)?;
@@ -170,7 +170,7 @@ fn remembered(consequences: Option<&Value>) -> BTreeSet<String> {
 }
 
 /// The sources of a pack's scenes: its checks, its fights and its loading.
-fn scene_sources(pack: &Path) -> Result<Vec<DeedSource>, String> {
+pub(crate) fn scene_sources(pack: &Path) -> Result<Vec<DeedSource>, String> {
     let mut out = Vec::new();
     for file in json_files(&pack.join("scenes"))? {
         let scene = file

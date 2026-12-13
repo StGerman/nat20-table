@@ -13,6 +13,8 @@
 //! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
 //! - `nat20-dev pack places|check [--json] [<pack>…]`: scene anchors from their places, and the
 //!   pack check.
+//! - `nat20-dev pack deeds`: each world's deed index, `worlds/<world>/deeds.md` (who writes each deed,
+//!   who reads it, what is owed a reader).
 //! - `nat20-dev prompts pull|push [--label <labels>]`: `prompts/` and their Langfuse prompts.
 //!
 //! The pack is the one the run's `run.json` names, unless `--pack` gives another; a path not on

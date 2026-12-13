@@ -126,6 +126,49 @@ pub fn run(root: &Path, args: &[&str]) {
                 }
             }
         }
+        ["deeds"] => {
+            // Every world's deed index (`worlds/<world>/deeds.md`): who writes each deed, who reads it.
+            let worlds = root.join("worlds");
+            let mut dirs: Vec<PathBuf> = std::fs::read_dir(&worlds)
+                .map(|d| {
+                    d.filter_map(|e| e.ok().map(|e| e.path()))
+                        .filter(|p| p.join("map.json").exists())
+                        .collect()
+                })
+                .unwrap_or_default();
+            dirs.sort();
+            for world in dirs {
+                let id = world
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned();
+                let written =
+                    nat20_table::pack::deed_index::packs_on_world(&root.join("scenarios"), &id)
+                        .and_then(|packs| nat20_table::pack::deed_index::deed_index(&world, &packs))
+                        .and_then(|ix| {
+                            let unwritten = ix.unwritten().len();
+                            std::fs::write(world.join("deeds.md"), ix.markdown())
+                                .map_err(|e| e.to_string())?;
+                            println!(
+                                "{}: {} deeds, {} owed a reader, {} read and never written",
+                                world.display(),
+                                ix.writers
+                                    .keys()
+                                    .chain(ix.readers.keys())
+                                    .collect::<std::collections::BTreeSet<_>>()
+                                    .len(),
+                                ix.unread().len(),
+                                unwritten
+                            );
+                            Ok(())
+                        });
+                if let Err(error) = written {
+                    eprintln!("{}: {error}", world.display());
+                    std::process::exit(1);
+                }
+            }
+        }
         ["check", rest @ ..] => {
             let json = rest.first() == Some(&"--json");
             let rest = if json { &rest[1..] } else { rest };
@@ -150,7 +193,7 @@ pub fn run(root: &Path, args: &[&str]) {
             }
         }
         _ => {
-            eprintln!("usage: nat20-dev pack places|check [--json] [pack ...]");
+            eprintln!("usage: nat20-dev pack places|check [--json] [pack ...] | pack deeds");
             std::process::exit(2);
         }
     }
