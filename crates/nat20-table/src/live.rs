@@ -1,7 +1,7 @@
 //! A live game of an adventure (CON-54, design §7.4): the pack read whole, its engine, the model
 //! Narrator and model AI players, and the human's seat, played to its end on the table loop. What
 //! the TS table's `game/src/play/full.ts` does, less what the Rust table leaves out: Russian seat names, the
-//! people book, the move suggestions and the person card's look, Langfuse tracing, and the run
+//! people book's Russian lines, the move suggestions, Langfuse tracing, and the run
 //! record's profile and the settings past the pack, seed, models and efforts. A phone at the human's seat sees the place's picture, painted plan
 //! and chapter page, and the party's map, as the TS table's web seat does.
 
@@ -32,7 +32,7 @@ use crate::run_record::{
     self, CampaignRecord, EngineLogFile, RUN_FORMAT, RunRecord, SceneRecord, Seats,
 };
 use crate::seat::SeatHandle;
-use crate::seat_lines::{PeopleBook, SeatNames};
+use crate::seat_lines::{PackPerson, PartyPerson, PeopleBook, SeatNames};
 use crate::state::{About, GameState, StopKind, TableOptions, write_out};
 use crate::table_loop::{CampaignLoop, LoopOptions, RunReport, SceneTime, TableLoop};
 use crate::tools::TextSceneTerms;
@@ -289,6 +289,36 @@ impl Drop for AbortOnDrop {
     }
 }
 
+/// The seat's people book from the pack (TS `peopleBook`, AGT-107): the party's forms and looks,
+/// and the pack's own people who have names, so the People page lists the companions and whoever
+/// a scene places. No Russian lines: the live game plays English.
+fn people_book(adventure: &Adventure) -> PeopleBook {
+    PeopleBook {
+        lines: HashMap::new(),
+        party: adventure
+            .party
+            .iter()
+            .map(|p| PartyPerson {
+                handle: p.handle.clone(),
+                names: p.names.clone().unwrap_or_default(),
+                look: p.look.clone(),
+                look_ru: p.look_ru.clone(),
+            })
+            .collect(),
+        npcs: adventure
+            .npcs
+            .iter()
+            .filter_map(|n| {
+                let names = n.names.clone().filter(|names| !names.is_empty())?;
+                Some(PackPerson {
+                    id: n.id.clone(),
+                    names,
+                })
+            })
+            .collect(),
+    }
+}
+
 /// The pack's site as `new_session.site` takes it (ENG-44).
 fn site_of(adventure: &Adventure) -> Result<Option<Value>, String> {
     adventure
@@ -348,7 +378,7 @@ pub async fn play(
     let mut table = TableOptions::new(engine.clone(), cast.human.clone(), ai.clone());
     table.seated = seat.is_some();
     table.record_inputs = true;
-    table.names = Some(SeatNames::new(language, Vec::new(), PeopleBook::default()));
+    table.names = Some(SeatNames::new(language, Vec::new(), people_book(adventure)));
     let ids = guards::pack_ids(&cast.dir)?;
     let rolls = engine.clone();
     table.speech_guard = Some(guards::speech_guard(
@@ -744,6 +774,31 @@ mod tests {
             ("medium", "low")
         );
         assert_eq!(ai.time_limit, phone.time_limit);
+    }
+
+    /// The Mill's people book carries the party's names and looks and the pack's named people,
+    /// so the People page has the companions and the reeve (the phone run of 2026-12-13 showed
+    /// it empty).
+    #[test]
+    fn the_mill_has_a_people_book() {
+        let mill = cast(&repo(), "the_silent_mill", true).expect("the cast");
+        let book = people_book(&mill.pack.adventure);
+        let maren = book
+            .party
+            .iter()
+            .find(|p| p.handle == "maren")
+            .expect("maren");
+        assert_eq!(maren.names.first().map(String::as_str), Some("Maren"));
+        assert!(maren.look.as_deref().is_some_and(|l| !l.is_empty()));
+        assert_eq!(book.party.len(), 4);
+        let reeve = book
+            .npcs
+            .iter()
+            .find(|n| n.id == "osric_hale")
+            .expect("the reeve");
+        assert!(!reeve.names.is_empty());
+        let names = SeatNames::new(Language::En, Vec::new(), book);
+        assert_eq!(names.person("maren"), "Maren");
     }
 
     /// The Mill casts as its pack seats it: Bren the human's, the others AI players with a card

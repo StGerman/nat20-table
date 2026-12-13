@@ -1074,7 +1074,7 @@ impl TableState {
             let Some(text) = text else { continue };
             let mine = human
                 .as_ref()
-                .is_some_and(|h| your_line(&event, &h.0).is_some());
+                .is_some_and(|h| your_line(&event, &h.0, &self.names).is_some());
             let names = event_names(&event, &self.names);
             self.show(
                 TableEvent::Engine {

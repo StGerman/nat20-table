@@ -579,10 +579,13 @@ pub fn coin_phrase(copper: u32) -> String {
 }
 
 /// What an engine event did for the human's own character, as one plain line the human sees at
-/// once (TS `yourLine`; B4, decision 0058): coin paid to them or by them, and experience gained.
-pub fn your_line(event: &Event, human: &str) -> Option<String> {
-    let named =
-        |holder: &str| (!holder.is_empty() && !holder.contains(':')).then(|| raised(holder));
+/// once (TS `yourLine`; B4, decision 0058): coin paid to them or by them, and experience gained;
+/// the other holder named as the seat names it (`goblin 7`, not the handle).
+pub fn your_line(event: &Event, human: &str, names: &SeatNames) -> Option<String> {
+    // At a sentence's start the name is raised; mid-sentence it stays as the seat says it.
+    let known = |holder: &str| !holder.is_empty() && !holder.contains(':');
+    let named = |holder: &str| known(holder).then(|| names.person(holder));
+    let mid = |holder: &str| known(holder).then(|| names.who(holder));
     match &event.kind {
         EventKind::XpAwarded {
             actor,
@@ -624,9 +627,9 @@ pub fn your_line(event: &Event, human: &str) -> Option<String> {
                         || format!("You lose {coins}."),
                         |t| format!("{t} takes {coins} of yours."),
                     ),
-                    _ => named(to).map_or_else(
+                    _ => mid(to).map_or_else(
                         || format!("You pay {coins}."),
-                        |t| format!("You give {t} {coins}."),
+                        |t| format!("You give {coins} to {t}."),
                     ),
                 });
             }
@@ -757,7 +760,7 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     if let Some(mine) = ctx
         .human
         .filter(|h| !h.is_empty())
-        .and_then(|human| your_line(event, human))
+        .and_then(|human| your_line(event, human, ctx.names))
     {
         return Some(mine);
     }
@@ -1584,6 +1587,25 @@ mod tests {
         assert_eq!(stem_of("draft_horse_1_2"), ("draft_horse_1", Some("2")));
         assert_eq!(stem_of("wolf"), ("wolf", None));
         assert_eq!(stem_of("_5"), ("", Some("5")));
+    }
+
+    /// The human's own coin line names the other holder as the seat does, never by its handle
+    /// ("You give Goblin_7 …" in the phone run of 2026-12-13).
+    #[test]
+    fn your_coin_line_names_the_other_holder() {
+        let event: Event = serde_json::from_value(serde_json::json!({
+            "from": "bren", "kind": "ledger", "reason": "trade", "scene": "s3", "seq": 1,
+            "text": "bren pays goblin_7 1 gold piece.", "to": "goblin_7",
+            "visibility": {"scope": "public"}, "what": {"copper": 100, "kind": "coins"}
+        }))
+        .expect("a ledger event");
+        let names = SeatNames::new(Language::En, Vec::new(), PeopleBook::default());
+        let line = your_line(&event, "bren", &names).expect("a line");
+        assert!(
+            !line.contains("goblin_7") && !line.contains("Goblin_7"),
+            "{line}"
+        );
+        assert_eq!(line, "You give 1 gold piece to goblin 7.");
     }
 
     #[test]
