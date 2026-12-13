@@ -5,7 +5,7 @@ title: "Data blocks of CR 0"
 pri: P1
 dest: Fork
 size: M
-state: todo
+state: partial
 area: "3. Monsters (E2, E3)"
 ---
 
@@ -17,6 +17,8 @@ Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 
 ## Status
 
-todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 11, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-57; the batches are serial among themselves in CR order. Size: Yan's, from the design's list; the design gives none. One row per batch PR, not one row for all bands: each batch merges on its own and its row closes with it.
+partial 2026-12-13: 15 of 17 CR 0 blocks landed. core #119 (8 blocks) and core #120 (the ability modifier fix, flat damage without the ability modifier, Lemure and 6 blocks) merged 2026-12-13. Held (B7): Goat (needs a charge rider, "moved 20+ ft straight") and Shrieker Fungus (its only entry is the Shriek reaction). The table pins both PRs (`table: Pin core after the CR 0 blocks and the modifier fix`).
+
+Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 11, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-57; the batches are serial among themselves in CR order. Size: Yan's, from the design's list; the design gives none. One row per batch PR, not one row for all bands: each batch merges on its own and its row closes with it.
 
 Repriced 2026-12-13 (Yan; MON-13 landed 3 of 6 as JSON only): 17 blocks to write (the seed's CR 0 rows not landed; Rat lands with ENG-57 part 3). The kit covers most of them: darkvision 30 and 60 by effect, Deer's Agile by `free_movement`, condition immunities (Lemure, Shrieker Fungus), Pack Tactics as Wolf's (Baboon, Hyena). Still lacks: `darkvision_90` (Jackal; Lemure takes the existing `darkvision_120`); dropped by name with their box: blindsight, climb, swim and burrow speeds, Amphibious, Spider Climb, Web Walker, Jumper, Standing Leap, Illumination. Likely held (B7): Lemure's Hellish Restoration and Shrieker Fungus, whose only entry is the Shriek reaction. Size stays M. Waits on ENG-57 part 3 (core #118).
