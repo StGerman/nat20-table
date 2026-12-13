@@ -18,3 +18,5 @@ Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 ## Status
 
 todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 12, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-57; the batches are serial among themselves in CR order. Size: Yan's, from the design's list; the design gives none. One row per batch PR, not one row for all bands: each batch merges on its own and its row closes with it.
+
+Repriced 2026-12-13 (Yan): 7 blocks to write (Camel, Cultist, Giant Weasel, Kobold Warrior, Pony, Venomous Snake, Warrior Infantry); Mule stays held in the seed, Giant Rat and Goblin Minion are on `master`, Giant Crab is ENG-58's. Nothing outside the kit; Kobold Warrior's Sunlight Sensitivity is dropped by name. Size stays S. Waits on ENG-57 part 3 (core #118) and MON-14.

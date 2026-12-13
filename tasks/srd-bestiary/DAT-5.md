@@ -5,7 +5,7 @@ title: "SRD bestiary seed, its self-check, the accounting test and the brief (co
 pri: P1
 dest: Fork
 size: M
-state: todo
+state: done
 area: "10. Data pipeline"
 ---
 
@@ -17,4 +17,6 @@ Lowest layer (decision 0080): a test with no model (core); carries exit rows 2 a
 
 ## Status
 
-todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 1, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: nothing open; scope and design are merged. Size: Yan's, from the design's list; the design gives none.
+done 2026-12-13: core #112 merged (2026-12-13 19:32Z). The seed `core/tests/data/srd-5.2.1-monsters.json`, 131 rows, with its attribution; an account file `core/tests/data/monsters/<id>.test.json` per block; the CR 0 XP override; the stat-block test now compares Initiative (Guard Captain got Initiative proficiency). Held in the seed: Basilisk (Stas, Petrified), Mule (5e-bits lacks Hooves), Giant Frog (Stealth +4 fails the self-check). On the table when API-70 pins it.
+
+Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 1, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: nothing open; scope and design are merged. Size: Yan's, from the design's list; the design gives none.

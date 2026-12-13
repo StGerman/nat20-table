@@ -5,7 +5,7 @@ title: "Pilot blocks: Rat, Skeleton, Brown Bear, Ghoul, Bandit Captain, Giant Wo
 pri: P1
 dest: Fork
 size: M
-state: todo
+state: done
 area: "3. Monsters (E2, E3)"
 ---
 
@@ -17,4 +17,6 @@ Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 
 ## Status
 
-todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 3, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-56. Size: Yan's, from the design's list; the design gives none.
+done 2026-12-13: core #115 merged (2026-12-13 19:38Z). Pilot: 3 of 6 merged as JSON only (Skeleton, Bandit Captain, Giant Wolf Spider); Rat, Brown Bear and Ghoul went to ENG-57 and land there. Under the 4-of-6 trigger, so MON-14 to MON-24 were repriced on 2026-12-13 (their Status). Also found: core's shortsword was Slashing, fixed to Piercing in #115 with a KNOWN-UPSTREAM-BUGS row. Lesson for every batch: a block's wording is checked against the SRD 5.2.1 text (the project wiki's `monsters/<name>.md`), never written from memory; one from-memory wording was wrong. `core/tests/srd_bestiary_pilot.rs` compares each attack's to-hit, damage dice and type and each save DC with the seed, and fails on a seed row whose escape, check or spell DCs its block does not carry yet.
+
+Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 3, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-56. Size: Yan's, from the design's list; the design gives none.
