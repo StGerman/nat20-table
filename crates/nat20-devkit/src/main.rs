@@ -5,10 +5,15 @@
 //! - `nat20-dev check <run> [--pack <dir>] [--batches]`: Dina's narration check. `--batches`
 //!   writes her questions (`narration-batches.md`); without it her answers (`judge-answers.json`)
 //!   are read back into `narration-check.jsonl`.
-//! - `nat20-dev play <adventure> [--seat ai|phone] [--local] [--upload <repo> | --no-upload]`: one
-//!   live game on the Rust table, then the audit, the digest and the upload of its run folder.
+//! - `nat20-dev play [<adventure>] [--seat ai|phone] [--roster <name> [--new-party |
+//!   --replay-journey]] [--local] [--upload <repo> | --no-upload]`: one
+//!   live game on the Rust table (The Silent Mill unless another is named), then the audit, the
+//!   digest and the upload of its run folder.
 //! - `nat20-dev seat <id> [--from <seq>]`: a seat in the terminal at a running table.
 //! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
+//! - `nat20-dev pack places|check [--json] [<pack>…]`: scene anchors from their places, and the
+//!   pack check.
+//! - `nat20-dev prompts pull|push [--label <labels>]`: `prompts/` and their Langfuse prompts.
 //!
 //! The pack is the one the run's `run.json` names, unless `--pack` gives another; a path not on
 //! this machine falls back to `scenarios/<name>` in `$NAT20_REPO` or the build's checkout. Only the
@@ -24,7 +29,7 @@ use nat20_devkit::check::{read_answers, write_batches};
 use nat20_devkit::play::{PlayOptions, STAY_OPEN, UploadTo};
 use nat20_devkit::runs::{RUNS_REPO_ENV, Uploaded, default_clone};
 use nat20_devkit::{Outcome, audit, digest, pack_of};
-use nat20_seat_contract::TableSeat;
+use nat20_seat_contract::{PartyStart, TableParty, TableSeat};
 
 #[derive(Parser)]
 #[command(name = "nat20-dev", about = "Checks over the Rust table's runs.")]
@@ -64,12 +69,23 @@ enum Cmd {
     },
     /// Play one live game on the Rust table, then audit, digest and upload its run folder.
     Play {
-        /// The adventure, a folder of the checkout's `scenarios/` (`the_silent_mill`).
+        /// The adventure, a folder of the checkout's `scenarios/`.
+        #[arg(default_value = "the_silent_mill")]
         adventure: String,
         /// Who sits at the human's seat: `ai` (every character an AI player, the calls made with
         /// `NAT20_CHATGPT_TOKEN_FILE`) or `phone` (Fine Print; the link and QR code are printed).
         #[arg(long, value_parser = parse_seat, default_value = "ai")]
         seat: TableSeat,
+        /// Play the party saved as `rosters/<NAME>.json` of the checkout, and save it there on
+        /// every exit.
+        #[arg(long, value_name = "NAME")]
+        roster: Option<String>,
+        /// Start the saved party over with the adventure's own characters.
+        #[arg(long, requires = "roster", conflicts_with = "replay_journey")]
+        new_party: bool,
+        /// Play the saved party's last journey again from where it began.
+        #[arg(long, requires = "roster")]
+        replay_journey: bool,
         /// Listen on this machine only: no phone can reach it.
         #[arg(long)]
         local: bool,
@@ -97,13 +113,25 @@ enum Cmd {
         #[command(subcommand)]
         command: RunsCmd,
     },
+    /// The packs: `places [<pack>…]` writes each scene file's anchors from its place, `check
+    /// [--json] [<pack>…]` checks each pack; every pack in `scenarios/` when none is named.
+    Pack {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true)]
+        args: Vec<String>,
+    },
+    /// The prompts: `pull [--label production]` writes `prompts/` from Langfuse, `push [--label
+    /// staging]` saves each changed file there as a new version (needs the `LANGFUSE_*` keys).
+    Prompts {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true)]
+        args: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]
 enum RunsCmd {
-    /// Upload run folders to the runs repo: the ones named, else every folder in runs/.
+    /// Upload the Rust table's run folders to the runs repo: the ones named, else those in runs/.
     Upload {
-        /// The run folders; none uploads every folder in the checkout's runs/.
+        /// The run folders; none uploads every one in the checkout's runs/.
         runs: Vec<PathBuf>,
         /// The runs repo: owner/repo, a git URL or a path; by default $NAT20_RUNS_REPO.
         #[arg(long)]
@@ -124,9 +152,20 @@ fn main() -> ExitCode {
             command: RunsCmd::Upload { runs, repo: to },
         } => return upload(runs, to, &repo),
         Cmd::Seat { id, from, take } => return seat(&id, from, take),
+        Cmd::Pack { args } => {
+            nat20_devkit::pack::run(&repo, &args.iter().map(String::as_str).collect::<Vec<_>>());
+            return ExitCode::SUCCESS;
+        }
+        Cmd::Prompts { args } => {
+            nat20_devkit::prompts::run(&args.iter().map(String::as_str).collect::<Vec<_>>());
+            return ExitCode::SUCCESS;
+        }
         Cmd::Play {
             adventure,
             seat,
+            roster,
+            new_party,
+            replay_journey,
             local,
             upload,
             no_upload,
@@ -141,6 +180,16 @@ fn main() -> ExitCode {
             let options = PlayOptions {
                 adventure,
                 seat,
+                party: roster.map(|roster| TableParty {
+                    roster,
+                    start: if new_party {
+                        Some(PartyStart::New)
+                    } else if replay_journey {
+                        Some(PartyStart::Again)
+                    } else {
+                        None
+                    },
+                }),
                 local,
                 runs: repo.join("runs"),
                 repo: repo.clone(),
@@ -189,7 +238,8 @@ fn main() -> ExitCode {
 }
 
 /// `nat20-dev runs upload`: every run named, else every folder in `runs/`; a folder that can't go
-/// up fails the command (exit 1), one with no `run.json` is skipped.
+/// up fails the command (exit 1). One with no `run.json`, or the TS table's (`runs.ts upload` sends
+/// it), is skipped, which fails the command only when it was named.
 fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
     let Some(to) = to.or_else(|| std::env::var(RUNS_REPO_ENV).ok().filter(|r| !r.is_empty()))
     else {
@@ -205,6 +255,7 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let named = !runs.is_empty();
     let runs = if runs.is_empty() {
         let folder = repo.join("runs");
         let mut all: Vec<_> = match std::fs::read_dir(&folder) {
@@ -246,7 +297,10 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
                 let pushed = if pushed { ", pushed" } else { "" };
                 println!("{name}: {what}{pushed}. {at}");
             }
-            Ok(Uploaded::Skipped(why)) => println!("{name}: skipped: {why}"),
+            Ok(Uploaded::Skipped(why)) => {
+                println!("{name}: skipped: {why}");
+                failed += usize::from(named);
+            }
             Err(why) => {
                 failed += 1;
                 println!("{name}: {why}");

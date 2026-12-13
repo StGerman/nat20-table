@@ -404,10 +404,10 @@ pub fn reset_of(error: Option<&Value>, headers: &HeaderMap, now: f64) -> Option<
     };
     let header = |name: &str| {
         let value = headers.get(name)?.to_str().ok()?;
-        if crate::js::trim(value).is_empty() {
+        if str::trim(value).is_empty() {
             return None;
         }
-        usable(crate::js::number_of(value))
+        value.trim().parse().ok().and_then(usable)
     };
     if let Some(when) = body("resets_at").or_else(|| body("resets_in_seconds").map(at)) {
         return Some(when);
@@ -426,14 +426,14 @@ pub fn reset_of(error: Option<&Value>, headers: &HeaderMap, now: f64) -> Option<
         return spent;
     }
     let retry = headers.get("retry-after")?.to_str().ok()?;
-    if !crate::js::trim(retry).is_empty()
-        && let Some(seconds) = usable(crate::js::number_of(retry))
+    if !str::trim(retry).is_empty()
+        && let Some(seconds) = retry.trim().parse().ok().and_then(usable)
     {
         return Some(at(seconds));
     }
     // An HTTP date in its IMF form, the one servers send; `Date.parse` also reads the obsolete
     // RFC 850 and asctime forms, which this leaves as no reset time.
-    jiff::fmt::rfc2822::parse(crate::js::trim(retry))
+    jiff::fmt::rfc2822::parse(str::trim(retry))
         .ok()
         .map(|time| (time.timestamp().as_millisecond() as f64 / 1000.0).ceil())
 }

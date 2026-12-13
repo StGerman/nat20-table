@@ -89,7 +89,7 @@ New crates, all ours:
 | `nat20-cli` | the `nat20` binary: the commands of §5.4 (`clap`); `serve` runs the library's server, the others call its `/admin` routes | `nat20-table`, `nat20-seat-contract`, clap, reqwest |
 | `xtask` | `play`, `bench`, `runs`, `pack`, `audit`, `prompts`, `tasks`, `gen` | `nat20-table` |
 
-`game/prompts/*.md`, `scenarios/`, `worlds/`, `pregens/`, `content/` stay files, read at start as today.
+`prompts/*.md`, `scenarios/`, `worlds/`, `pregens/`, `content/` stay files, read at start as today.
 
 ### 5.2 The rules, as they stand after B
 

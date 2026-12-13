@@ -76,6 +76,15 @@ pub fn check(scene: &SceneFile) -> Result<(), ApiError> {
         Ok(seen)
     };
 
+    // What the scene's loading writes: each deed once, named as any scene deed is.
+    let mut loaded = HashSet::new();
+    for deed in &scene.on_load {
+        check_deed(deed)?;
+        if !loaded.insert(deed.as_str()) {
+            return bad(format!("The scene's on_load names the deed {deed} twice."));
+        }
+    }
+
     if let Some(map) = &scene.map
         && !is_plain_name(map)
     {

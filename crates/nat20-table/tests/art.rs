@@ -38,7 +38,7 @@ async fn the_seat_fetches_only_what_it_was_shown_and_only_with_its_token() {
     .unwrap();
     let port = running.addr.port();
     let tape = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../game/test/goldens/place-pictures-ru.tape.jsonl");
+        .join("../../contract/seat/goldens/place-pictures-ru.tape.jsonl");
     let opened: Value = client()
         .post(format!("http://127.0.0.1:{port}/admin/tables"))
         .bearer_auth(ADMIN)

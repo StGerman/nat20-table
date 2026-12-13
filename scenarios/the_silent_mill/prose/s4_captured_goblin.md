@@ -18,7 +18,8 @@ If the party has a prisoner, add: "At the sound from below, your goblin digs in 
 **Running it**
 
 - If the party has a prisoner, run the interrogation with Snitt (`prose/npcs/snitt.md`). Threatening him is `interrogate_intimidation`; bargaining or promising mercy is `interrogate_persuasion`. Ask for one check, by the character doing the talking.
-- On a success the engine sets `knows_cellar_layout`: Snitt gives up the boss's name, Gritch, that the girl is alive and tied at the millstone, how many are below, and that there is a back door to the millrace and rats in the grain chute.
+- On a success the engine sets `knows_cellar_layout`: Snitt gives up the boss's name, Gritch, that the girl is alive and tied at the millstone, how many are below, and that there is a back door to the millrace and rats in the grain chute. And, as the band's haggler: "The girl? He'll give you the girl. It's the grain he's afraid to go home without."
+- A success on `interrogate_persuasion` is Snitt talked round with a promise to let him go: the engine writes `promised_snitt_his_freedom`. Whatever the party does with him after, the promise was made.
 - On a failure the engine sets `boss_warned`: Snitt shrieks a warning through the hatch before anyone can stop him, and the grinding stops. Gritch calls in a fourth goblin from the millrace, and it waits at the back door in Scene 5.
 - Without a prisoner, the party searches the storeroom and finds the bedding, the hatch and the stair; nobody is warned.
 - Anyone who calls down the stair or through the hatch is heard: Wenna shouts back, and the grinding stops. Remember that the cellar is warned.

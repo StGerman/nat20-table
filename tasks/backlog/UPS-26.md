@@ -5,7 +5,7 @@ title: "OpenTelemetry held below its newest lines for Langfuse"
 pri: P2
 dest: Ours
 size: XS
-state: todo
+state: wont-do
 area: "11. Repo split and contract pipeline (system design, 2026-10-16)"
 ---
 
@@ -14,3 +14,5 @@ OpenTelemetry held below its newest lines for Langfuse (AGT-16): `@langfuse/otel
 ## Status
 
 (held: upstream Langfuse peers; Rule 9 30-day clock does not run while held)
+
+wont-do 2026-12-12: the TS table and its Langfuse and OpenTelemetry packages left the repository in CON-56 (its second PR), and with them the Dependabot ignore entries this row was to remove. The Rust table traces to Langfuse with its own OTLP JSON (CON-51).

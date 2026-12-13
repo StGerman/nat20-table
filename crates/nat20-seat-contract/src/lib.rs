@@ -4,7 +4,7 @@
 //!
 //! This crate is the source of truth for these messages in Rust (CLAUDE.md Rule 1). It holds types
 //! and their doc comments only, under the engine contract's purity rules (CI job `contract-pure`).
-//! `cargo run -p xtask -- gen` (inside `npm run gen`) exports their JSON Schema from [`Nat20Seat`]
+//! `cargo run -p xtask -- gen` exports their JSON Schema from [`Nat20Seat`]
 //! to `generated/nat20-seat.schema.json` and each wire's hash to `generated/nat20-seat.wires.json`.
 //!
 //! Modules:

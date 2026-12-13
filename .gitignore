@@ -3,11 +3,8 @@ node_modules/
 .cargo/config.toml
 /runs/
 /rosters/
-# A released engine, fetched by npm run engine:fetch (CON-19)
+# The engine archive the TS table fetched (CON-19), if one is left in a checkout
 /.nat20/
 
 # Langfuse keys (AGT-16) and any other local secret
 .env
-game/dist/
-game/test-results/
-game/playwright-report/

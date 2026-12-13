@@ -152,7 +152,7 @@ pub fn moved_text(r: &Response) -> String {
     } else {
         format!("; provoked {}", provoked.join(", "))
     };
-    let moved = crate::js::round(res["moved_ft"].as_f64().unwrap_or(0.0));
+    let moved = f64::round(res["moved_ft"].as_f64().unwrap_or(0.0));
     format!("moved {moved} ft{short}{provoked}")
 }
 
@@ -355,8 +355,10 @@ fn move_target(to: &Value) -> Value {
 
 /// A stretch of time in words: "40 minutes", "1 hour", "3 hours 20 minutes".
 pub fn duration(minutes: f64) -> String {
-    let h = (minutes / 60.0).floor();
-    let m = crate::js::round(minutes % 60.0);
+    // Rounded as a whole first, so 119.6 minutes is 2 hours, not 1 hour 60 minutes.
+    let total = minutes.round();
+    let h = (total / 60.0).floor();
+    let m = total % 60.0;
     let hours = if h > 0.0 {
         format!("{h} hour{}", if h == 1.0 { "" } else { "s" })
     } else {
@@ -1026,7 +1028,7 @@ impl PlayerTools {
         if said {
             return Ok(self.answer(not_now("you have already given your word on this card")));
         }
-        let words = crate::js::trim(words);
+        let words = str::trim(words);
         if words.is_empty() {
             return Ok(self.answer(not_now("say in one sentence what your character does")));
         }
@@ -1083,12 +1085,12 @@ impl PlayerTools {
     }
 }
 
-/// A JSON number as JavaScript writes it.
+/// A JSON number in an agent's words: a whole number without its point, a missing one as `?`.
 fn number(v: &Value) -> String {
     match v.as_f64() {
-        Some(f) if f.fract() == 0.0 && f.abs() < 1e21 => format!("{}", f as i64),
+        Some(f) if f.fract() == 0.0 && f.abs() < 1e15 => format!("{}", f as i64),
         Some(_) => v.to_string(),
-        None => "undefined".into(),
+        None => "?".into(),
     }
 }
 
@@ -1764,7 +1766,7 @@ impl DmTools {
         } else {
             return Ok(plain_refusal("give a place or a creature to stand beside"));
         };
-        let given = name.map(crate::js::trim).filter(|g| !g.is_empty());
+        let given = name.map(str::trim).filter(|g| !g.is_empty());
         // A person is called by their own name unless the DM gives another.
         let block = value(found);
         let called = given
@@ -1906,7 +1908,7 @@ impl DmTools {
                 offered.join(", ")
             )));
         }
-        let reason = crate::js::trim(reason);
+        let reason = str::trim(reason);
         if reason.is_empty() {
             return Ok(not_now("say why in one line"));
         }
@@ -2654,6 +2656,13 @@ mod tests {
     use tokio::sync::Notify;
 
     use super::*;
+
+    #[test]
+    fn a_duration_rounds_its_whole_before_splitting_it() {
+        assert_eq!(duration(119.6), "2 hours");
+        assert_eq!(duration(61.2), "1 hour 1 minute");
+        assert_eq!(duration(0.2), "0 minutes");
+    }
     use crate::engine::GameEngine;
     use crate::state::{EngineFuture, TableEngine, TableOptions};
 
