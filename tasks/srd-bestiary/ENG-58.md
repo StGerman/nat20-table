@@ -18,3 +18,5 @@ Lowest layer (decision 0080): a test with no model (core); exit row 1.
 ## Status
 
 todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 5, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-57; ENG-53 for G10's test (done, core #103, pinned in table #723). Size: Yan's, from the design's list; the design gives none. L because an effect instance may need engine code for holder, DC, range and count (design §13 risk 2).
+
+2026-12-13: open as core #121 (`core/srd-bestiary-eng-58-grappled`), auto-merge on (merge commit); goods in transit, not done.
