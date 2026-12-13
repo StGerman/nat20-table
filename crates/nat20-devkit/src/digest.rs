@@ -166,7 +166,16 @@ fn event_keys(response: &Value) -> Vec<(Value, Value, Value)> {
         .as_array()
         .into_iter()
         .flatten()
-        .map(|e| (e["seq"].clone(), e["kind"].clone(), e["text"].clone()))
+        .map(|e| {
+            // `session_started` names the build's contract version, which a run recorded on an
+            // earlier build does not share: the rest of the replay says whether it diverged.
+            let text = if e["kind"] == "session_started" {
+                Value::Null
+            } else {
+                e["text"].clone()
+            };
+            (e["seq"].clone(), e["kind"].clone(), text)
+        })
         .collect()
 }
 

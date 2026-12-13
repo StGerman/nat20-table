@@ -1,0 +1,22 @@
+{
+    "id": "deeds_home",
+    "description": "A scene that writes a deed when it loads (on_load): every way into it shares the outcome, as the Silent Mill's wrap-up writes wenna_saved. Carry Bren and Maren in with load_scene{party}.",
+    "anchors": [
+        {
+            "id": "green",
+            "name": "the green",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "party_start": [
+        "green",
+        "green"
+    ],
+    "on_load": [
+        "came_home"
+    ]
+}

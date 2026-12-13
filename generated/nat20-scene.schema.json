@@ -54,6 +54,13 @@
         "null"
       ]
     },
+    "on_load": {
+      "description": "Deeds the world remembers when this scene loads, in snake_case, by the party carried in\nwith `load_scene{party}`: for an outcome every way into the scene shares (the Silent\nMill's `wenna_saved` on the walk home). Each is written once, as any deed is; with no\nworld, nothing is written. DM-only.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "party_start": {
       "description": "Anchor ids where creatures carried in by `load_scene{party}` are placed, in the order the\nparty lists them. An anchor may repeat. Empty for a scene that takes no party.",
       "type": "array",
@@ -76,7 +83,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.82"
+    "version": "1.0.0-dev.83"
   },
   "$defs": {
     "Ability": {
