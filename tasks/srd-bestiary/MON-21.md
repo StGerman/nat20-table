@@ -20,3 +20,5 @@ Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 18, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-57; the batches are serial among themselves in CR order. Size: Yan's, from the design's list; the design gives none. One row per batch PR, not one row for all bands: each batch merges on its own and its row closes with it.
 
 Repriced 2026-12-13 (Yan): 5 blocks to write (Archelon, Elephant, Ettin, Hippopotamus, Tough Boss); Guard Captain is on `master`, Chuul MON-22's. Multiattack and condition immunities cover four. Lacks: the charge rider and the Trample save action (Elephant). Size stays S. Waits on MON-20.
+
+2026-12-13 (Stas's card 20:58Z, ENG-63): Elephant waits on ENG-63's charge rider and save action, not B7.
