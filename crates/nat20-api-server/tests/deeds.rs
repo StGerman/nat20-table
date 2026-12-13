@@ -223,6 +223,7 @@ fn the_mill_writes_its_deeds_into_the_wend_world() {
                 "snitt_yielded",
                 "yard_to_the_end",
                 "wenna_saved",
+                "promised_snitt_his_freedom",
                 "killed_gritch",
                 "killed_osric_hale",
                 "killed_bertil_pell",
