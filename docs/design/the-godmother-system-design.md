@@ -1,484 +1,704 @@
 # The Godmother (the lair under the Barrow Oak): system design
 
-Status: Proposed. Lev Neiman, 2026-11-24, branch `claude/project-thread-4t5v2z` at c617f9c (table #492). Scope: `docs/scope/the-godmother-scope.md`, §9 answered by Stas in its §10. It answers the twelve questions of the scope's §6 by number (§3). Three Proposed records carry the choices with real alternatives: 0095 (arrival in file order), 0096 (a scene's card in a site pack), 0097 (held creatures lost by the round). Author's read: no verdict on itself. Zoya's board check and Vera's read of §11 were made on 2026-11-24 and are quoted in §17 (decision 0069); Lev has not answered them or the review findings in §17.4, so §1 to §16 stand as he wrote them.
+Status: Proposed. Decided by Stas on 2026-12-12 (17:28Z and 17:53Z, in the pack's thread, table #721), and Proposed until his `/lgtm`. Lev Neiman. First drawn 2026-11-24 (table #492, merged 2026-12-03); redrawn 2026-12-12 on main 5cecc6a at Stas's word (08:21Z); an answer pass the same day took Zoya's board, Vera's read and the review's findings; this pass folds Stas's decisions into the body. A line that ends "(Stas, 2026-12-12)" is one of those decisions and is no longer a question; §16 holds the three things that are still his. Scope: `docs/scope/the-godmother-scope.md`, redrawn by Yan in the same PR; its sixteen questions are answered by number in §3. Author's read: this page carries no verdict on itself. Zoya's board and Vera's two reads are quoted in §17 as they were given (decision 0069). §11 lines 2, 3 and 6 changed in this pass and Vera read them a third time (§17.7): she gets through, lines 2 and 6 pass, and she stops believing at the two death lines of line 3. A third review round is open in §17.8.
 
-Naming (Stas, 2026-11-23): the hill folk call the spider the Godmother («Крёстная»), which is also the pack's name; the pack id is `the_godmother` and her handle in a scene is `godmother`. Her true name, Arachta («Арахта»), is the Narrator's, and only Nell says it; no mechanism reads it. She is a beast: she never speaks and never yields. The map's `pack_slot` for `barrow_oak` (`lair_of_arachas` in `worlds/wend/map.json`) and the assertion in `crates/nat20-world/tests/worlds.rs` are renamed in the first content PR (§13 PR 11).
+Decision drafts: 0097 (with the guarantee of §6 rule 13), 0130 and 0131 were each answered "ok" by Stas on 2026-12-12 and stay Proposed until the merge. 0134 (the surrender condition in a scene header, a refinement of 0115) and 0135 (a lost fight closes the pack) record two more of his decisions of that day and are Proposed with them. 0095 and 0096 were written for deck cards and are retired without ever being accepted.
+
+Naming (Stas, 2026-11-23 and 2026-12-12): the hill folk call the spider the Godmother («Крёстная»), which is also the pack's name; the pack id is `the_godmother`. Her true name is Thrum («Трум»). It was Arachta («Арахта») until 2026-12-12, and the earlier rule that the name start with «Арах» is lifted with it. The Narrator knows the name, only Nell says it, and no mechanism reads it; how Nell came by it is scene text and Zoya's (§12). The Godmother is a beast: she never speaks and never yields. The map's `pack_slot` for `barrow_oak` is still `lair_of_arachas` (`worlds/wend/map.json`); the first content PR renames it with the assertion in `crates/nat20-world/tests/worlds.rs`.
+
+What moved since November, in one list: Restrained is ENG-53's, not this pack's; Recharge (dice), monster spellcasting, forced action and Spiritual Weapon come in; a scene is one text file the Narrator stands (decision 0115) and deck cards are gone (0124); the table is Rust and the TypeScript leaves at CON-56; the Mill's end brings level 3 (0119); the quest «Камень A» is off the road, so the farm has four states.
+
+## 0. Decisions of 2026-12-13, not yet drawn into the body
+
+Stas, 2026-12-13 19:42Z, in the pack's thread: "yes to all" («везде да») on eight asks. They came from an outside reader's review of this PR that he brought on 2026-12-12 19:19Z; the facts it stands on were checked against the bible, this design and SRD 5.2.1 before he was asked. Decision 8 stops the design: the sections below are **not redrawn** for decisions 1 to 7 until the prototype has been read. Where this section and the body disagree, this section wins.
+
+1. **A second way under the oak, with no fight.** On `nell_doubts`, Nell helps the company carry the children out while Thrum is away from the chamber. The cost stays in the world: the Godmother lives, Nell is free, the farms keep the custom, and next winter it may come again. Overrides §3 question 11 ("The chamber has no way on but through the fight"), which broke the bible's Story-space 2: "It can be acted on, and a fight is never the only way through" (`bible/commandments.md`). Owed when the design reopens: the new outcome's deed, its readers, and what the dawn asks when nobody was judged.
+2. **Fight 2 is accepted only on numbers.** The Godmother is a plain Giant Spider (AC 14, HP 26), her fall ends the fight, and the first sleeper dies at the end of round 4, so a company that ignores the children and kills her may save them all. The chamber's geometry (cocoons within reach at once, the Godmother deep, others in the way) and §14's 200 seeded fights with no model move to the first step of the build, and fight 2's shape is not accepted before that table is read. The stat block stays the SRD's.
+3. **A seventh scene, working title Breakfast («Завтрак»).** Scene 6 under the oak asks what the company does with the guilty; scene 7 at the fold gate asks what it does with the innocent, in that order, with its own vote. This answers §16 item 1 with yes. A third count outcome, `no_sleeper_woke` (working id): the scene stays and its question changes to who goes to tell the mothers.
+4. **Children at a lost fight.** Lost on Bald Hill: their fate is unknown, and nothing in the world says they died then. Lost under the oak: the children still in the web die; the ones already cut loose live unless they died otherwise. This answers §16 item 2.
+5. **The engine takes the surrender.** When a header's surrender condition holds, the surrender happens and the Narrator tells it; it no longer waits for the Narrator to call it. The header gains `yielded` (fight 2: `[nell_hale]`). Decision 0134 is to be redrawn on this when the design reopens: its option B left the taking to the Narrator.
+6. **The children's decision comes back for certain.** It gets a `certain` Wendford scene (0130) as Nell's fate has, with a variant for a dawn where nobody was judged. Gwyn's drawn scene may tell another detail later.
+7. **The death line.** §11 line 3 and main's death line are shown as one line at the seat, both events kept in the engine's record; and before the first death the scene gives a warning the player can act on, with no timer shown (the reviewer's sketch: a cocoon turns on its thread, a small hand presses against the silk from inside). Lines are Zoya's, read by Vera.
+8. **The design stops here.** Next is a literary prototype of all seven scenes by Zoya, with no engine in it, read whole by Vera. The build, the rows and any further design wait for that read.
+
+Rule facts corrected in this pass, from SRD 5.2.1:
+
+- Spiritual Weapon has Duration "Concentration, up to 1 minute", and so does Hold Person. Nell cannot hold both. §7.2, the fight 2 budget and the seeded table must count one at a time; the brain's choice between them is C2's.
+- The Giant Spider's web: "AC 10; HP 5; Vulnerability to Fire damage; Immunity to Poison and Psychic damage". The Bludgeoning immunity §17.8 item 7 feared is the Ettercap's Web Strand, not this one; a mace or a quarterstaff cuts it.
+
+Review: no `/code-review` round was run on this pass (decision 0137).
 
 ## 1. Summary
 
-A party that has a history in Wend walks into six scenes that know it: who stands at the well, who sells the back way, who is left at the Bald Hill farm depend on deeds the world already holds. Under the oak, children hang in the Godmother's web and one is lost at the end of each round while she stands; the engine counts them. At dawn the seats decide what happens to Nell Hale on a card, and on the next contract Wendford meets the party with that decision before any other business.
+A party with a history in Wend walks into scenes that know it: who stands in the scene, who comes in round 3 and what the Narrator is handed to say depend on deeds the world already holds, and the engine says which held. Under the oak, children hang in the Godmother's web and from the end of round 4 one dies each round while she stands; the engine counts them, the table says each death as it happens, and a company that cuts first can bring every one of them out. At dawn the company decides what happens to Nell Hale, the human's word first, and on the next contract Wendford meets the party with that decision before anything else.
 
 The retelling: "We cut two of the children out of the web and could not get to the third. At dawn I said where the reeve's niece goes, and a contract later Wendford had something to say about it."
 
 The question the mechanism puts to the player, every turn of fight 2: this turn, a child or the spider?
 
-One new system: a scene reads a deed (§4). Beside it, a rule change at arrivals (§5.1) and one block in a fight (§6).
+One new system: a scene reads a deed (§4). Beside it: one block in a fight (§6), one mark on a drawn scene (§5.2), and four core rules that arrive with the monsters (§7).
 
-Said early, to Stas: the scope counts two mechanisms, and its item 7 needs a third piece of engine work it does not count. No card can reach the table in a pack with no campaign today, so "the decision about Nell is a deck card" is the largest engine PR of the milestone (§5.2, decision 0096). What it buys the player: the decision is made at dawn, by the seats, in the pack. The cut, if it is too much: the decision moves to a Wendford card on the next contract (0096 option C), and the dawn scene ends without it.
+Said early, to Stas, the two things in this pass that are mine and not his:
+
+1. `from_round` moves from 3 to 4. The guarantee he asked for does not hold at 3 with four sleepers: the arithmetic is in §6 rule 13. The cost to the player: the count starts a round later, so a party that goes straight for the spider ends the fight before any child is at risk more often. The seeded table of §14 says whether the question survives; it may raise the number and may not lower it.
+2. His question about the children at dawn needs a carrier, and the one I propose is a decision in a scene of its own (§5.3, §16 item 1). Until he answers, the pack is written so the question is told and nothing pretends it is solved.
 
 ## 2. Records
 
+Fifteen rows. Deed ids are working ids; Zoya may rename any until the pack PR opens.
+
 | Record | Who writes | When | Who reads | Where the player sees it |
 | --- | --- | --- | --- | --- |
-| The 24 older deeds of scope §2 item 2 | already written on main (the Mill, the road decks) | earlier contracts | a scene's `reads` (§4), once, when the scene loads | a person who is or is not there; one sentence from the DM that names the cause (§4.4) |
-| `hesta_known` | the engine, a scene 1 check's `remember` (M13) | on a success | scene 3: who leads fight 1; scene 4: which promise card comes | a neighbour leads on Bald Hill, and the captive is that neighbour |
-| `party_ambushes` (a flag, not a deed) | a scene 2 check | on a success | fight 1's surprise rule | the cult is surprised |
-| S2 card deeds: `cut_the_ewe_loose`, `back_way`, one for going round | the engine, the card's `remember` (§5.2) | when the scene 2 card is decided | scene 3: the surprise rule is off after `cut_the_ewe_loose`; scene 5: `back_way` keeps the two extra spiders out | fight 1 opens with the cult ready; no second wave under the oak |
-| Fight 1's outcome: `bald_hill_yielded` or `bald_hill_to_the_end`; `killed_<Hesta's id>` | the engine, `on_end` and the death rule (M13) | at `combat_over`, party winning; at her death | scene 4's cards (`if: bald_hill_yielded`); scene 6 | there is a captive to promise to, or there is not |
-| The promise (one deed per choice), `nell_doubts`, `signal_fire_lit` | the engine, the scene 4 card's `remember` and its check | when the card is decided | scene 5: a spawn reads `signal_fire_lit`; scene 6 reads the promise against the sleepers' outcome; the scene 6 card has a choice `if: nell_doubts` | two more spiders in round 3; the captive at the fold gate, kept or broken faith with |
-| Fight 2's outcome: `nell_yielded` or `roots_to_the_end`; `killed_nell_hale` | the engine, `on_end` and the death rule | at `combat_over`, party winning; at her death | scene 6's card (`if: nell_yielded`); `the_fair_price` (`unless: nell_yielded`, and rule A8 when she is dead) | the decision card comes, or Osric rides up to a dead niece; Nell is never back at the well |
-| The sleepers: `all_sleepers_woke` or `a_sleeper_did_not_wake`, and one deed for each sleeper lost | the engine's count (§6) | at `combat_over` of fight 2, party winning | scene 6: which children and which parents stand at the fold gate | `held_lost` in the fight, as it happens; the dawn |
-| The decision about Nell: one of `nell_sent_to_the_reeve`, `let_nell_go`, `nell_given_to_the_shrine` | the engine, the scene 6 card's `remember` | when the card is decided | three Wendford arrival cards, one a deed, first in their pile (§5.1) | the first card at Wendford on the next contract |
-| A named person dead in a site session | the engine, into the site memory's people | at the death | rule A8 (a card with a dead person in its cast never comes); «Люди» on the next contract | `the_fair_price` does not come |
+| The older deeds of scope §2 item 2 | already written on main | earlier contracts | a scene's reads (§4), once, at the load | a person who is or is not there; one sentence from the Narrator that names the cause |
+| `scene_read`: which reads held, with each deed's `by`, day and contract | the engine | right after the scene loads | the table (who to place, which fight terms to send, which lines to hand over), Dina, the trace | only through the three effects above |
+| `hesta_known` or `hesta_unnamed` | the engine, a typed check in scene 1's header | on its success or its failure | scene 3 (who leads the hill), scene 4 (whom the promise is made to) | Hesta or a neighbour leads fight 1 |
+| Scene 2's decision: `cut_the_ewe_loose`, `went_round` or `back_way` | the engine, the choice's `remember` (§5.1) | when the decision is voted | scene 3: no surprise after `cut_the_ewe_loose`; scene 5: `went_round` brings a fourth sleeper, `back_way` brings surprise and keeps the round-3 arrival out | fight 1 opens with the hill ready; fight 2 opens unseen, or with one more child in the web |
+| Fight 1's end: `bald_hill_yielded` or `bald_hill_to_the_end`; `killed_<person>` | the engine, the header's `on_end` and the death rule | at the party's win; at a death | scene 4: the promise is offered only after a yield; a read tells the empty hill otherwise | there is a captive to promise to, or there is not |
+| `killed_hesta` | the engine's death rule, as on main | at her death in fight 1 | scene 4: one line read | one sentence on the hill that names who killed her |
+| The promise (one deed a choice), then `nell_doubts` or `signal_fire_lit` | the engine, scene 4's decision and the check under its choice | when voted and rolled | scene 5: `signal_fire_lit` brings two Giant Wolf Spiders in round 3; the dawn: the promise is read against it, and one dawn choice opens only on `nell_doubts` | two more spiders; the captive at the fold gate, faith kept or broken |
+| Fight 2's end: `nell_yielded` or `roots_to_the_end`; `killed_nell_hale` | the engine, `on_end` and the death rule | at the party's win; at her death | the dawn: Nell's decision is offered only on `nell_yielded`, and a read tells the dawn without her otherwise; `the_fair_price` (§3 question 9); Wendford (§5.2) | the decision comes, or Osric rides up to it |
+| A lost sleeper: the event `held_lost`, and the person dead in the world's people | the engine's count (§6) | at the end of a round | the dawn: a dead person of `here` is not placed (0115's own guard); the people list on the next contract | §11 line 3 and the seat's own death line, in the fight, at once (Stas, 2026-12-12); who is missing at the fold gate |
+| `all_sleepers_woke` or `a_sleeper_did_not_wake` | the engine's count | at fight 2's end, the party winning | the dawn: one read each | the dawn |
+| `a_sleeper_died_by_our_hand` (working id; the `held` block's `by_hand`) (Stas, 2026-12-12) | the engine, in place of `killed_<person>` | when a held person dies to a blow a party member rolled | the dawn: one line read, in the children's slot before `a_sleeper_did_not_wake` | the blow is seen in the fight as it lands; the dawn names who dealt it |
+| The dawn decision about Nell: `nell_sent_to_the_reeve`, `let_nell_go` or `nell_given_to_the_shrine` | the engine, the choice's `remember` | when voted | three drawn scenes at Wendford, each marked `certain` (§5.2) | the first thing Wendford puts to the party on the next contract |
+| The dawn decision about the children: one deed a choice (proposed, §5.3 and §16 item 1; ids and choices are Zoya's) | the engine, the choice's `remember` | when voted | one slot of line reads in Gwyn's drawn scene, at T9 | what the road says of the children a contract later |
+| `fell_on_bald_hill`, `fell_under_the_oak` (Stas, 2026-12-12) | the engine, the header's `on_loss` (§6 rule 11) | when no party participant stands | the pack's `closed_by`: the pack does not load in that world again; one `certain` Wendford scene each (§5.2) | what Wendford says to the next company in that world, and no way back under the oak |
+| A forced turn (`turn_forced`), in the fight's log only | the engine | when a commanded creature's turn starts | the seat; the exit trace's count of turns the human lost | §11 lines 4 to 6 |
 
-The deed ids above are working ids. Zoya may rename any of them until the pack PR opens; after it merges an id is fixed.
+Cut since November: a deed for each lost sleeper (the dead mark on the person does that job with data the engine already holds); Snitt as a person on the slope (Zoya: it decides his fate, which the scope leaves out); the read of `wenna_saved` as a pay-off (every Mill win writes it, so it is a gate and no more); the fifth farm state.
 
-Not kept: who saw a deed; the round a sleeper was lost in; a marker for the Godmother's death (the concept dropped it and nothing here needs it: the two outcomes of fight 2 already say the fight was won); anything about the Hollow King.
-
-The count, said plainly: the pack reads 24 older deeds and writes about 20 of its own in six scenes. My read is that this is more than a table can feel in 95 minutes (§16 item 8).
+Not kept: who saw a deed; the round a sleeper died in; a `killed_<person>` deed for the holder or a held person, the Godmother included (§6 rule 10; Stas, 2026-12-12); anything about the Hollow King. `party_ambushes` stays a session flag set by a rolled check, which is what 0115 lets the Narrator name surprise on.
 
 ## 3. The scope's questions, by number
 
-1. **What `if` on a scene adds to the wire.** The card's own two names with the card's own meaning (all of `if`, none of `unless`), on a new list `reads` in the scene file, and one optional field `read` on a creature, a spawn and a surprise rule (§4, §8). Additive on the wire; the scene schema and the schema hash change. No command changes; one DM-only event is added.
-2. **The promise in scene 4.** A card (§5.2). The seats' word picks the promise and writes its deed; a check under the choice rolls, and its two outcomes write `nell_doubts` or `signal_fire_lit`. A scenario check alone would leave "which promise" to the DM's reading of the table.
-3. **Sleepers.** Creatures that cannot act: neutral scene creatures outside the encounter, held Restrained by the Godmother's own web from the scene's load. Cut loose: one attack against the web that holds the sleeper, the same act that frees a webbed friend in fight 1. Lost: by the round, one at the end of each round from a round the scene names, while the Godmother is conscious (§6, decision 0097). A player view shows a cocoon as a named creature with a position, a health band and the Restrained condition; never the round, the order or who is next.
-4. **Fight 2.** The round-3 arrival needs no flag gate and no new spawn kind: the existing `round` spawn carries a `read` (`if: signal_fire_lit`, `unless: back_way`). `standing_at_most` cannot watch one creature and yield another, because the creatures it counts are the ones that yield. `leader_down` can: the surrender lists all eight hostiles with `any_of: [leader_down {godmother}]`. When it holds she is down, and only the conscious turn neutral, so she never yields. The concept's second trigger, "Nell yields when Bloodied with `nell_doubts`", cannot be built without a new surrender kind, which the scope puts out: a surrender ends the whole fight (§16 item 5).
-5. **Web in core.** Core work in the fork (Rule 6). The stat blocks are registry JSON. The Restrained effect is not in core's registries at ea7eaef: I found the word only in the SRD rule text file, so it is part of this work, against the brief's checked fact (§16 item 10). A web that holds a creature until it is destroyed, with its own Armor Class and Hit Points, is probably code; it is destroyed by damage to the web, as the stat block says. I could not read the SRD 5.2.1 block here (§14). Recommended for core: the web is a thing in the fight that can be attacked, so the table attacks it like any target.
-6. **The Bald Hill farm.** Four states, four reads, no scene variant file. Both brothers alive: prose only (they are witnesses). Both dead: prose only. Col dead, or Dunn dead: the survivor stands in one Cultist's place, with his `npc`, so his death is recorded. One slot, four creature entries, at most one present; a test holds fight 1 at seven hostiles and 575 XP under each state. `col_owes_blades` is one more read, prose only. «Камень A» adds a fifth read as one line and one id in the other four's `unless`.
-7. **Level 3 pregens.** Data files, built by the engine's own level-up: each `pregens/<id>_l3.json` is the level 2 file with `level: 3` and the level 3 picks its `recommended` already names. A test levels each `_l2` file through `level_up` and compares it with its `_l3`. Nothing is written by hand. The offer is the game's (§7).
-8. **Which records outlive the contract.** Every deed does, mechanically. Meant for later readers: the decision about Nell, `nell_yielded` or `roots_to_the_end`, `killed_nell_hale`, the two sleeper outcomes, fight 1's outcome, Hesta's death. Read only inside the pack: `hesta_known`, the scene 2 deeds, the promise, `nell_doubts`, `signal_fire_lit`, the deed of each lost sleeper. `party_ambushes` is a flag and ends with the session. A second play of the pack on the same world is out: the world keeps first outcomes, and the reads would see the first play.
-9. **Nell after the pack.** Dead: rule A8 takes `the_fair_price` out, once a site session marks a named dead person in the world's memory (§5.2 rule 9). The lost card is the consequence, as the scope's question allows. Alive: all three decisions take her from the well, so `the_fair_price` gains `unless: nell_yielded`. Her record's `monster` and `attitude` do not change: the attitude step is out of scope. What stands at the well afterwards is Zoya's content, on carriers that exist (a card with `if: nell_yielded`, a card with `if: killed_nell_hale`). A world where the pack was begun and not won keeps the old card (§16 item 9).
-10. **The roster for the exit pair.** Stas's own latest Wend roster, if it reads on the exit build and holds at least one Mill deed and one road deed; both halves start from copies of it. Fallback: a roster made on the exit build by a scripted, seeded run with no model. A level 3 pregen keeps its character's handle, so a deed's `by` names the same person before and after (§16 item 7).
-11. **Fight 2 and the sleeper deed.** The count writes only at fight 2's end with the party the winner. A lost fight writes neither deed and scene 6 is not played. The chamber has no way on but through the fight; that is a content rule the skeleton holds and Zoya's read checks, not something `pack:check` can see. A scene that reads neither sleeper deed tells nothing about the children.
-12. **Arrival without a draw.** Decision 0095 and §5.1: at an arrival the first eligible card of the place's pile, in file order, goes on the table. It replaces the d100 a card, the offer of three and the DM's pick, at arrivals only; 0063 and 0089 stand for road and night piles. Real competitors exist only at Saltmouth (seven cards, five independent conditions). Wendford holds seven of which at most three hold together; Highsteads and the Millbeck bridge hold one.
+1. **What a reading scene adds to the wire.** The reads live in the text scene's header, the line for each in the scene's text (§4.1). The table sends the header's reads with the scene's load; the engine evaluates them against its own deed book and logs `scene_read`, DM only. The engine must be the one: in a site session the table has no view of the deed book. Additive: one optional field on `load_scene`, one event kind (§8).
+2. **The promise in scene 4.** A decision the seats vote on (§5.1), with a typed check under each choice: the vote picks the promise and writes its deed; the roll writes `nell_doubts` or `signal_fire_lit`. A check alone would leave "which promise" to the Narrator's reading of the table.
+3. **Sleepers.** People of the scene's `here`, placed by the Narrator like anyone, neutral, in no initiative. From Initiative each is Restrained in a web of the Godmother's (§6). Cut loose: one attack against that web, the act that frees a webbed friend in fight 1. The scope's Out line "an attackable web outside the Giant Spider's stat block" is read narrowly: a sleeper's web is her own web, laid at the fight's start, and cutting it is her block's rule (Stas, 2026-12-12). Lost: one at the end of each round from a round the header names, while she is conscious; a lost sleeper is dead, and the table says so at once (§6 rule 3). A player view shows a sleeper as a named creature with a position, a health band and the Restrained condition; never the round, the order or who is next.
+4. **Fight 2.** The round-3 arrival is a read (`if: signal_fire_lit`, `unless: back_way`) that carries an arrival; the table sends it with the fight and the engine places it (§4, §8). `standing_at_most` cannot watch one creature and yield another; `leader_down {godmother}` can, and she is down when it holds, so she never yields. An arrival's creatures join the fight's surrender list, so a surrender leaves no hostile spider behind (the November draft left two).
+5. **The Web, Recharge, spellcasting, forced action, Spiritual Weapon.** Stat blocks are registry JSON. Recharge (dice) is code: a new recharge rule beside those core has (four variants, five registry strings; §7.1), rolled at the start of the creature's turn by core, surfaced by the adapter as a roll with an id (`rN`), DM view only. The web is a thing that can be attacked and holds ENG-53's Restrained until it is destroyed; probably code. Monster spellcasting is mostly JSON: a per-spell resource on core's existing `daily` recharge. Forced action is code. Spiritual Weapon is code: an effect with a position, not a creature (§7.2; Stas, 2026-12-12). What a player sees when Command takes a turn: §7.3.
+6. **The Bald Hill farm.** Four states, three reads. Both brothers alive: the scene's base text, no read. Col dead, or Dunn dead: one person read each, the survivor standing in one Cultist's place under his own record, so his death is recorded. Both dead: one line read. Two states are prose only.
+7. **Level 3 pregens.** Removed, and the offer to "start more experienced" is never made (Stas, 2026-12-12). Nothing is built, and no line of §11 carries it.
+8. **Which records outlive the contract.** Every deed does, mechanically. Meant for later readers: both dawn decisions, fight 2's end, `killed_nell_hale`, the two sleeper outcomes, each dead sleeper in the people, the two loss deeds. Read only inside the pack: the rest of §2.
+9. **Nell after the pack.** Zoya's answer, on this design's carrier: `the_fair_price` keeps coming, Nell leaves its `cast` (so her death never removes the scene), and she stands in it by a person read with only an `unless`, the four deeds after which she cannot be there: `nell_sent_to_the_reeve`, `nell_given_to_the_shrine`, `roots_to_the_end`, `killed_nell_hale`. One line read per outcome says who sits at the well now, or what it is to find her there. The text is Zoya's. Whether she is at the well in a world where a company fell is Zoya's too; the carrier is the two loss deeds in the same `unless`. Her record's `monster` and `attitude` do not change: the attitude step is out of scope.
+10. **The roster for the exit pair.** Stas's own saved Wend party, levelled to 3 by the engine's level-up (Stas, 2026-12-12), both halves from copies of it. It must read on the exit build and hold a Mill deed and a road deed. It waits on `--roster` (table #715, open when last checked). Fallback: a committed roster written by a scripted run with no model on the exit build. A deed's `by` keeps its meaning, because no pregen replaces anyone.
+11. **Fight 2 without a win.** The count writes its outcome only at a party win. A fight that carries `on_end` takes no flight (API-65), so the party wins or falls. A fall writes the fight's loss deed, the pack ends there and is closed in that world (§6 rule 11; decision 0135; Stas, 2026-12-12). The chamber has no way on but through the fight; that is a content rule Zoya's read holds.
+12. **Arrival without a draw.** Decision 0130 and §5.2: an eligible drawn scene marked `certain` loads at an arrival with no roll and no pick, before the `soon` queue (Stas, 2026-12-12). The Narrator's draw by zone and moment is untouched for everything else. 0095's file order is withdrawn: there are no deck files to order.
+13. **The layer for exit rows 4b and 4c.** A named gap: nothing on the Rust table plays one scene. Proposed: `nat20-dev play <adventure> --scene <id>` with `--roster` (§13 PR T6), a live Narrator and seats on one scene, on a saved party whose world holds the deeds the scene reads.
+14. **The old `pack:check` rows.** Load refusals, in the Rust table's pack load (`crates/nat20-table/src/pack/`): every rule of §4.2 rule 9, §5 and §6 rule 13 that one pack and its world can show. A `cargo test` loads the pack and asserts no refusal and that slot and adventure id are equal (exit rows 1 and 8). Creature counts and XP budgets are prose in a text scene and no test can read them: the scripted fixtures of exit row 2 hold them.
+15. **Decisions 0095, 0096, 0097.** 0095: retired, replaced by 0130. 0096: retired, replaced by 0131 (the promise and the dawn are decisions in pack scenes). 0097: stands, edited (the block travels with `start_fight`; a lost sleeper is dead and said so at once; the guarantee).
+16. **Fight terms and the count.** Data the engine holds. The header's `held` block, `on_loss` and a read's arrival go from the header through the table with `start_fight`, never from the Narrator's words, exactly as `on_end` does today. Where a header's `on_end` has a surrender rule, the header may also carry the surrender condition and the table sends it the same way: a refinement of 0115 (decision 0134; Stas, 2026-12-12), used by both fights of this pack. Surprise stays the Narrator's term, with the one exception a read may make (§4.2 rule 4).
 
 ## 4. A scene reads a deed (the one new system)
 
 ### 4.1 What it is
 
-A scene file names its reads. Each read is an id with the deeds it needs and the deeds that cancel it. Three kinds of thing in the scene may name one read and are in the scene only when it holds. The pack's skeleton gives each read one line for the DM.
+A text scene's header names its reads. Each read is an id, the deeds it needs and the deeds that cancel it, and at most one thing it selects. The scene's text holds one line a read, for the Narrator.
 
-```json
-"reads": [
-  { "id": "wenna_lived", "if": ["wenna_saved"] },
-  { "id": "fire_seen",   "if": ["signal_fire_lit"], "unless": ["back_way"] }
-],
-"creatures": [ { "handle": "wenna", "read": "wenna_lived" } ],
-"spawns":    [ { "when": { "kind": "round", "round": 3 }, "read": "fire_seen" } ]
+```markdown
+---
+place: oak_chamber
+here: [godmother, nell_hale]
+reads:
+  - id: fire_seen
+    if: [signal_fire_lit]
+    unless: [back_way]
+    arrives: { round: 3, monster: giant_wolf_spider, count: 2 }
+  - id: came_unseen
+    if: [back_way]
+    surprise: hostile
+  - id: cairn_robbed
+    if: [robbed_cairn]
+---
+**If `cairn_robbed`.** (one sentence that names who did what, and when)
 ```
 
-and in `adventure.json`, under the same scene:
-
-```json
-"reads": [ { "read": "wenna_lived", "tell": "Wenna Thorne is at the ford because the company brought her out of the mill cellar alive. She says so." } ]
-```
-
-(The `tell` above shows the shape. Every real line is Zoya's.)
+The shape is shown; every real line is Zoya's.
 
 ### 4.2 Rules (each a test could check)
 
-1. A read holds when every deed in `if` is in the world's deed book and none in `unless` is. Both are always lists.
-2. Reads are evaluated once, when the scene loads, and do not change while the scene is loaded. A deed written inside a scene is read by a later scene.
-3. A creature, a spawn or a surprise rule that names a read is in the scene only when the read holds. An element with no `read` is always in. One element names one read.
-4. A creature left out is left out wherever its handle is named (an encounter's `creatures`, a surrender's list, `yielded`), by the rule scenes with `party_start` already follow. Handles stay unique across the file.
-5. With no world (a session with no site and no campaign) a read with a non-empty `if` never holds and a read with only `unless` holds. The base scene plays. This is exit row 3's "with no deed the scene still plays".
-6. Right after `scene_loaded` the engine logs `scene_read`, DM only: the ids that hold, and the deeds they read with `by`, day and contract.
-7. The game hands the DM the `tell` of every read that holds, in file order. A read that selects a creature, a spawn or a surprise rule is always told. Of the reads that select nothing, the first three are told; the rest are handed over marked "held, not told". The run report counts both.
-8. A deed counts as read by a scene only where a read names it in `if` (the meaning rule A9 gives a card). A deed named only in `unless` is a gate.
-9. `pack:check`: every read in a scene file has a `tell` in the skeleton and the reverse; every read id an element names exists; every deed a read names is written by some pack or deck on the map (the validator across packs, M13 design §4.2 rule 8, extended to scenes); every deed the pack writes is read in the pack or by a shipped card.
-10. A scene reads deeds only. Flags keep their one job: `party_ambushes` is set by a scenario check and read by `surprise.when_flag`, as in the Mill.
+1. A read holds when every deed in `if` is in the world's deed book and none in `unless` is. Both are lists.
+2. Reads are evaluated once, by the engine, when the scene loads, and do not change while it is loaded. A deed written inside a scene is read by a later scene.
+3. A read selects at most one of: people of `here` (`here: [person]`), an arrival (`arrives`), the fight's surprise term (`surprise: hostile | none`). A read that selects nothing is a line read.
+4. What a held read selects is the table's to do, not the Narrator's to remember: a person is in the guard's list (0115 §3.3 step 4) only when the read holds, and the engine refuses to place one whose read does not; an arrival and a surprise term go with `start_fight` from the header, and a read's surprise term replaces the Narrator's.
+5. With no world, or a world with none of the deeds, a read with a non-empty `if` never holds and a read with only `unless` holds. The base scene plays (exit row 3).
+6. Right after `scene_loaded` the engine logs `scene_read`, DM only: the ids that hold and the deeds they read.
+7. The table hands the Narrator the line of every read that holds, in header order. A read that selects something is always told. Of the line reads, the first two are told; the rest are handed over marked "held, not told". Zoya orders the header so the two a player must feel come first. A read held and not told is not owed: it is no paid row on her board and no debt either (Stas, 2026-12-12).
+8. A deed counts as read only where a read or a draw names it in `if`. A deed named only in `unless` is a gate.
+9. Load refusals. They bind a pack that carries reads; a pack with no `reads` in any header loads as on main, so an older pack on the same map is not refused for what it never promised (the Mill's `killed_gritch` has no reader and still loads). For a pack with reads: a read with no line in the text, or a line with no read; a selected person who is not a registry record; a deed a read names that nothing on the map writes; a deed a header of the pack writes that no read, draw or choice on the map names in `if` and no `closed_by` names. A header's writers are: a typed check, each branch of `on_end`, `on_loss`, the three deeds of `held`, a choice. The death rule is main's and is wider than any header: it writes `killed_<person>` for any creature placed with `npc`, in any scene, with or without `on_end`. The loader asks a reader only for the death of a person of `here` in a scene whose header carries `on_end`, the people of its `held` block excepted (§6 rule 10). A named person killed anywhere else still gets main's deed; whether that deed is owed a reader is a row on Zoya's board, not a refusal.
+10. A scene reads deeds only. Flags keep their one job.
+11. Reads that share one slot (one speaker, one sentence) are written so that at most one holds: each lists in its `unless` the `if` deeds of the slot's reads before it in the header. The engine knows no slot; the pack's own test does: for each slot of §9 it holds every pair of the slot's deeds together and asserts that exactly one read holds.
+12. A person named by more than one read is placed when at least one of them holds.
+13. A drawn scene carries its reads on its entry, not on `load_scene`. A draw loads its scene with no command from the table (cards-become-scenes design §8 rule 2), so the reads go to the engine once, with the entries at the campaign's start (its §11); the engine evaluates them at that load and logs `scene_read` as for any scene.
 
-### 4.3 What it is used for in this pack
+Any text scene may carry reads, a drawn scene included: that is how `the_fair_price` changes (§3 question 9).
 
-- **A person is there or not.** Wenna at the ford (`wenna_saved`). Snitt on the slope or an unnamed kinsman in his place (`snitt_yielded`, `yard_to_the_end`). Hesta or a neighbour leading fight 1 (`hesta_known`). The surviving brother in a Cultist's place (§3 question 6). The captive, the children and their parents at the fold gate.
-- **A spawn comes or not.** The two Giant Wolf Spiders of round 3.
-- **A surprise rule holds or not.** Fight 1's rule carries a read with `unless: cut_the_ewe_loose`: a party that cut the ewe out loudly cannot surprise the hill, whatever its check said.
-- **A line for the DM.** Everything else in scope §2 item 2: Osric's account of what the company answered him, Gwyn believed at last, the cairn, the salt, what Nell remembers of the company at the well.
+### 4.3 What the Narrator says
 
-### 4.4 What the DM says
+The line is a sentence the Narrator can say or turn, written by the pack's author, and it names the cause. The Narrator is never asked to recall a deed: it gets the sentence with the deed's `by` and day beside it. Proposed as an item for Dina's check (decision 0110, a highlight and never a gate): `read_untold`, a read handed over as told that does not appear in the scene's narration.
 
-The `tell` is a sentence the DM can say or turn, written by the pack's author, and it names the cause: who did what, and when. The DM is never asked to recall a deed: it gets the sentence, with the deed's `by` and day beside it. The narration judge gets the same list. Proposed as a design item for the judge: a check `read_untold`, flagged when a read handed over as told does not appear in the scene's narration.
+### 4.4 Not built
 
-### 4.5 Not built
+Reads of flags; reads re-evaluated inside a scene; a whole scene chosen by a deed; "any of" in a read (a slot's deeds take one read each, and at most one holds only because each read's `unless` says so, §4.2 rule 11: the deeds themselves can be held together, as Gwyn's six, the cairn's two, Nell's five and the salt's five can); a `slot` key on a read (`unless` does the job with no new field; the key is the next step if a sixth read listing five deeds proves too easy to get wrong); a read that changes a number (a DC, a round, a price).
 
-- Reads of flags, and conditions re-evaluated inside a scene.
-- A whole scene file chosen by a deed. Three element kinds cover every use the concept has, and one file a scene keeps `pack:check` and the fixtures simple.
-- A read on an encounter, a check, an exit or a map. No use in this pack.
-- Variants of a card's text. A card that needs a different text is a different card (§5.1).
-- "Any of" in a read. The farm's Cultist slot pays for that with two entries (§3 question 6); a second pack that pays it again is the signal.
+## 5. A decision in a pack scene, and a certain reader
 
-## 5. A card without a draw
-
-### 5.1 At an arrival (decision 0095)
+### 5.1 A decision in a pack scene (decision 0131, replaces 0096; Stas, 2026-12-12)
 
 Rules:
 
-1. At an arrival the engine puts the first card of the place's arrival pile on the table, in file order: the world's deck files by name, then the pack's deck. No d100, no offer, no DM pick. A card in the `soon` queue still comes first.
-2. Road and night piles are drawn as today.
-3. In every shipped arrival pile, a card with no `if` comes after every card with one (a test on the decks, no model).
-4. The Wendford reader of the decision about Nell is three cards, one for each decision deed, each `once: true`, written first in `worlds/wend/deck/wendford.json`. They exclude each other, so the pile's head is the one the party earned. Three cards and not one, because a card's text has no variants and the text must name the cause.
+1. A pack scene's header may carry one `decision`, in the drawn scene's own type (cards-become-scenes design §6), with its `problem` in the text. No `draw`.
+2. The table sends it with the scene's load. The engine evaluates its choices at the load and its answer says whether a question is open (`scene_loaded.decision: open | none`, DM only); the table takes open or not open from the engine and holds no opinion of its own. `put_decision` puts an open question, in a campaign or in a site session. The Narrator puts it when an act would settle it; the table puts it first when the party proposes to leave the scene, and when the Narrator calls `end_adventure`. While the engine says open or pending, `load_scene` and `end_adventure` are both refused. The second refusal is the dawn's: it is in the pack's last scene, no `load_scene` follows it, and on main the table's `end_adventure` checks only for a fight and for the last scene (`crates/nat20-table/src/tools.rs`), so without it the Narrator could end the pack with the decision unasked.
+3. Choices carry `if` and `unless` as today. A decision with no eligible choice is never open, and then neither refusal of rule 2 applies: a dawn with Nell dead puts no question about her and ends without one (a review finding, §17.1).
+4. In a site session its effects may only `remember`, `check` and `pay`; any other is a load refusal.
+5. A scene with a `decision` has no `on_end` and no `held` (a load refusal): its question is not settled by a fight.
+6. The seats vote as at any decision (0124): the human first (0062), a tie to the human, whom `new_session` names for a site session. The human can be outvoted, at dawn too: the decision is the company's (Stas, 2026-12-12). The scope's goal is reworded to say so, and its row for a deed of the human's own is met by an earlier deed (§15).
+7. A person who dies in a site session is marked dead in the site memory's people, so the next contract's people list and every `cast` see it.
 
-Cost, said once: at Saltmouth the author's order replaces the DM's judgement, and "a fight card first" (0089) holds there only if the file is written that way. Every seeded fixture with an arrival draw is re-recorded, because the d100 leaves the dice stream.
+Uses: scene 2 (the ewe, going round, or the back way for coin), scene 4 (the promise; its choices all need `bald_hill_yielded`), the dawn (Nell; its choices all need `nell_yielded`), and, if §16 item 1 is accepted, the children's scene (§5.3).
 
-The existing `soon` queue could have made this one reader certain without a rule change. Stas chose the arrival rule (scope §10 answer 1); it also frees the sixteen arrival cards that already carry an `if` from the roll.
+Engine work: API-64 and ENG-52 are both todo. If ENG-52 is written with the open question held by the session and not by the campaign, this is a few lines of it; written after, it is a PR of its own (§13 T3).
 
-### 5.2 In a scene of a site pack (decision 0096)
-
-Rules:
-
-1. A scene file may list card ids in `cards`. Only a site session accepts it; anywhere else it is `bad_scene`.
-2. When the scene loads, after `scene_loaded` and `scene_read`, the first listed card whose own `if` and `unless` hold, which is not gone and has no dead person in its cast, goes on the table: `card_shown` (with the deeds it reads), then `card_drawn`. If none holds, the scene loads with no card.
-3. The card is an ordinary card in the pack's own `deck/`: its zone is the site's place, `when: arrival`, `chained: true` (nothing ever adds it, so no pile holds it), `once: true`, `target: blades`.
-4. Its effects may only `remember`, `check` and `pay`. Any other effect is `bad_scene`.
-5. A scene that lists cards declares no encounter.
-6. The seats answer with `choose_card` and `own_move` as on the road. The Blades are the party members in the scene who are up. The human gives his word first (0062). A tied vote goes to the human, whom `new_session` now names.
-7. While the card waits, `load_scene` is rejected with `card_pending`.
-8. State gains `scene_card`: the DM's view of the card for the DM, the player's view for the others. `world` stays a campaign's.
-9. A scene creature whose `npc` names a roster person and who dies in a site session is marked dead in the site memory's people, so rule A8 and «Люди» hold on the next contract.
-
-Uses: scene 2 (the ewe, going round, or the back way for coin: two cards, the dearer one with `unless: snitt_yielded`); scene 4 (the promise: two cards, to Hesta or to the neighbour, both `if: bald_hill_yielded`); scene 6 (the decision: `if: nell_yielded`, cast Osric and Nell).
-
-What the bench cannot do: the card bench (0084) draws a pile of one in a copied campaign pack and never reaches a chained card. A scene card is tried by a fixture with no model and by `play:scene` on its scene.
-
-Not built: a pile in a site session, a draw in a scene, people views (`world.npcs`, the `remembers` lines of 0077) in a site session. Those belong to the registries milestone.
-
-## 6. The held and the count (decision 0097)
+### 5.2 A certain reader at an arrival (decision 0130, replaces 0095; Stas, 2026-12-12)
 
 Rules:
 
-1. A scene creature may carry `held_by` naming another creature of the scene. It starts Restrained by that creature's web, with no save, when the scene loads.
-2. An encounter may carry one `held` block: the held creatures in order, the holder, the round the count starts from, the two outcome deeds, and optionally one deed for each held creature.
-3. At the end of round `from_round` and of each round after it, while the holder is conscious, the first held creature in the list that is still Restrained by the web and not yet lost is lost: the engine logs `held_lost`, public.
-4. A held creature whose web is destroyed is safe from then on. A creature already lost stays lost if its web is cut later.
+1. A drawn scene's `draw` may carry `certain: true`. At an arrival in its zone, an eligible `certain` entry loads with no roll and no pick, before the `soon` queue and before the draw. A `soon` entry that was due at that arrival stays in its queue and is next at the following draw in its zone.
+2. A `certain` entry has `when: arrival`, a non-empty `if` and `once: true` (load refusals). So it never returns, and never stands in front of the pile twice.
+3. Two eligible at one arrival: the one whose deed is older loads; the other is first at the next arrival there.
+4. Everything else at an arrival, and every road and night draw, is the Narrator's draw and pick as cards-become-scenes has it.
+
+Why before `soon`: on main an eligible `soon` entry is taken first and the draw returns it alone (`crates/nat20-world/src/deck.rs`), a visit loads one scene, and a party arrives at a place once a contract. After `soon`, one queued entry at Wendford would push the dawn's reader a contract away. The cost is the `soon` entry's, which can wait one arrival more.
+
+Uses: six Wendford scenes. One for each of the three dawn deeds about Nell and one for `killed_nell_hale` (Zoya's board: owed); these four can meet only as one dawn deed with her death, and rule 3 orders that. One for each loss deed, which a company meets only in a world where an earlier company fell.
+
+Why not the `soon` queue, which main already has: it is filled by a choice's `add_card`, so it serves only a reader whose writer is a decision. `killed_nell_hale` and the loss deeds are written by the engine with no choice, and a site session holds no deck to add to.
+
+### 5.3 The dawn's second question (Stas's question; the carrier is proposed, §16 item 1)
+
+Stas, 2026-12-12 17:48Z: «Что мы будем делать с детьми, когда чудовище умрёт?» The families gave the children away because they cannot feed them; her death feeds nobody. Decided: this is the dawn's real question beside Nell's fate, and the dawn must not hand the children back as if the problem were solved.
+
+What that needs, in three layers. The first two need no further decision.
+
+1. **Lines, and they are Zoya's.** No line of the dawn, base text or read, says the children are home and the matter closed. The slots she has for the question exist already: the scene's base text, the read of the children's slot (`all_sleepers_woke`, `a_sleeper_did_not_wake`, `by_hand`), and the boy's mother in the salt slot, who already owes for salt on credit. I write none of them.
+2. **Who checks it.** No test can read this. Lowest layer: a person, twice: Zoya's `read` of the pack against this rule, and Vera's read of a dawn narration sample at the exit (decision 0069), with her fifth section quoted.
+3. **A decision, proposed.** A question the Narrator asks and the record does not keep is a choice the world ignores, and this table does not rely on the Narrator to remember an answer. So the dawn is two text scenes, each with one decision: under the oak, Nell's, as today; at the fold gate, the children's. Rules:
+   - The children's decision sits in a scene of its own that every win reaches. Its choices carry no gate on Nell's fate, so a dawn without Nell still asks it, and every dawn has a question.
+   - Each choice writes one deed by `remember` and may `pay` (§5.1 rule 4). None is free and none is simply right: each says in its own text what it costs the company or whom it leaves unfed. The stake is visible when the choice is made; a cost may arrive later.
+   - Each deed has a reader on a later contract, or the pack does not load (§4.2 rule 9). The smallest: one slot of line reads in Gwyn's drawn scene, beside the lost child's line (T9). A deeper pay-off is a later quest's and a row on Zoya's board.
+   - Which of the two scenes comes first is Zoya's. The last one carries the `end_adventure` refusal; the other, the `load_scene` refusal.
+   - What the choices are, who stands at the gate and what anyone says: Zoya's and Stas's.
+
+What it costs against 0131's "one decision a scene": nothing; rule 1 stands. The price is elsewhere: a seventh text scene where the scope says six; two votes back to back at the end of a long session, the second at risk of feeling like paperwork; its choices read by Vera; one slot of lines at T9. No engine work. The alternative that keeps six scenes turns 0131 rule 1 into a list of decisions put in header order: a queue of open questions in ENG-52, a list on the wire where API-64 has one, and both refusals over the queue; more engine work for the same two votes. The alternative with no decision is layers 1 and 2 alone: the question is told, and what the company answered is nowhere.
+
+Until Stas decides, layers 1 and 2 bind and the rest of this page says "the dawn" for either shape.
+
+## 6. The held and the count (decision 0097, edited; Stas, 2026-12-12, with the guarantee of rule 13)
+
+Rules:
+
+1. A text scene's header may carry one `held` block: the holder, the held people in order, the round the count starts from, and the three deeds. Holder and held are people of `here`, so their handles are their own ids. The Godmother has a registry record for that reason (Stas, 2026-12-12).
+2. The table sends the block with a `start_fight` whose participants include the holder. From Initiative each held creature is Restrained in a web of the holder's, with no save. The held take no turn.
+3. At the end of round `from_round` and of each round after it, while the holder is conscious, the first held creature still in its web dies: the engine logs `held_lost`, public, the creature dies through core's own damage path, and the person is marked dead. The death is said at once, in the fight (Stas, 2026-12-12). The seat prints §11 line 3 for `held_lost` and then main's own death line for the public `life_state {dead}` that follows («{Имя} гибнет.», `crates/nat20-table/src/seat_lines.rs`), as for any death. No player view is changed and nothing is held back until dawn.
+4. A held creature whose web is destroyed is safe from then on.
 5. When the holder is not conscious the count stops and does not start again.
-6. Cutting loose is the stat block's own rule: damage to the web that holds the creature. It is an attack and costs what an attack costs.
-7. At `combat_over` with the party the winner the engine writes one outcome deed: `not_all` if any held creature is lost or dead, else `all_free`; and the own deed of each held creature that is lost or dead. `by` is the party-side participants, as for any fight-end deed. A fight the party loses writes none.
-8. The engine changes nothing on a lost creature: no damage, no condition. The loss is a record. What "does not wake" is in the fiction is the pack's prose (decision 0070; Vera reads it, exit row 5).
-9. The DM's view of the encounter shows who is next and at the end of which round. The scene's DM note carries one authored line that tells the table the children are going, said when the fight opens. A cost may land in round 3, but the table must hear the stake in round 1.
+6. Cutting loose is the stat block's own rule: damage to the web. It is an attack and costs what an attack costs.
+7. At the party's win the engine writes one outcome deed: `not_all` if any held creature is dead, else `all_free`. `by` is the party's participants. A fight the party loses writes neither (rule 11).
+8. The DM's view of the fight shows who is next and at which round's end. The scene's text carries one authored line that tells the table the children are going, said when the fight opens: the cost may land at the end of round 4, but the table hears the stake in round 1.
+9. A held person whom a read selects (§4.2 rule 3) is held only when that read holds. The table drops from the block anyone `scene_read` did not select, keeping the order of the rest, before it sends `start_fight`; the engine refuses a `held` that names a creature not placed in the scene. So one header counts three sleepers in scene 5, or four after `went_round`. The fourth sleeper has a name and a registry record, Zoya's to write and Stas's to accept, because the count kills by name and the dawn has to say whose child it was (Stas, 2026-12-12).
+10. The death rule and the held (Stas, 2026-12-12). On main the death rule writes `killed_<person>` for a named creature that dies, by whoever rolled the damage or, where the damage has no roll, by whoever acted last (`follow_blows`, `crates/nat20-api-server/src/session/cards.rs`). The count's damage has no roll, so left alone the record would name a party member for a death the web caused, and the Godmother would get a deed on every win that nothing reads. So the people of a `held` block, the holder and the held, are outside the death rule: no `killed_<person>` is written for any of them. A count death writes no deed; `held_lost` and the dead mark are its record. A held person killed by a blow a party member rolled writes the block's `by_hand` deed, with `by` that member. The holder's death writes none: it is a public event in the fight, and `nell_yielded` or `roots_to_the_end` is its record.
+11. A lost fight (decision 0135; Stas, 2026-12-12). A header that carries `on_end` may carry `on_loss`, one deed, in a key of its own beside `on_end`. The table sends it with `start_fight`. When no party participant stands, the count stops, the engine writes that deed with `by` the participants, and the outcome deeds of rule 7 are not written. The pack ends there, and it is closed in that world: the pack's `adventure.json` names its loss deeds in `closed_by`, and the engine refuses to open a session of that adventure on a world whose deed book holds one (`pack_closed`). The next company in that world never loads the pack; a `certain` Wendford scene tells them the cause (§5.2). Why outside `on_end`: on main `on_end` is a list of `Surrender` and `Won` rules, and once the world holds any deed that list names the fight writes nothing (`EndWhen`, `crates/nat20-api-contract/src/scene.rs`). A loss put inside the list would be caught by that guard and would change what it means; beside it, main's `on_end` behaves exactly as today. No rule here serves a pack opened again after a loss: nothing reorders `held` for a sleeper already dead at the load, and nothing rereads a first outcome, because that load never happens. Until §16 item 2 is answered: at a lost fight 2 every held creature still in its web is marked dead, with no `held_lost` told, because nobody is left to see it.
+12. From `held_lost` the seat no longer offers the cut on that creature's web (§11 line 2): an act that can change nothing is not offered.
+13. The guarantee (Stas, 2026-12-12: «должен быть шанс пройти без гибели спящих»). A path with every sleeper alive exists for a level 3 party of four that also fights. Two checks carry it. (a) `from_round` is never less than the number of held creatures the header can send; a smaller one is a load refusal. (b) The scripted fight of §15, scope row 12, holds on the exit build.
 
-The scope's constraint holds by construction: a surrender needs the Godmother down, which has already stopped the count, and nobody is lost before the end of round `from_round`. The proposal is 3; a seeded table sets it (§14).
+The arithmetic behind rule 13, for a reader to check. Every number from a stat block is from memory until C1 quotes the block.
 
-Rejected: the concept's rule (still in a cocoon when the fight ends). It makes winning the moment of loss, and a party learns to leave one enemy alive and cut at leisure.
+- **When nobody dies.** At the end of round `from_round` any web still standing costs a child, whichever is first in the order. So no sleeper dies only if every web is destroyed, or the holder is down, before that round ends. The order, which players never see, does not matter to this.
+- **Actions to cut one web.** A web has Armor Class 10 and 5 Hit Points. A level 3 character hits it about four times in five, and a hit of 5 or more destroys it: a d8+3 weapon does that seven times in eight. About 0.7 a try. Two actions a web is the budget; both fail about one time in eleven.
+- **Sleepers.** Three; four after `went_round`. So 6 actions on webs, or 8.
+- **What the party has.** Four actions a round. Fight 2's eight hostiles can take about four of them in the first rounds without landing a blow: two Giant Spiders' Webs, each costing a turn to cut out of, one Hold Person, one Command.
+- **At `from_round` 3:** 12 actions, less 8 on webs, less 4 taken, leaves none to fight with. With three sleepers, 2. Round 3 was too early.
+- **At `from_round` 4:** 16 actions, less 8, less 4, leaves 4: one character's whole fight. With three sleepers, 6.
 
-## 7. Core and the pregens
+So this pack's header says 4. Check (a) is the same sum without the enemy: two actions a web for N sleepers is 2N, a party of four has 4R actions before the end of round R, and R at least N keeps the webs to half of them.
 
-**Core (two PRs into `demo`, then the pin).** Giant Spider, Giant Wolf Spider, Cultist, Cultist Fanatic; the Restrained effect; the web; each Fanatic spell core lacks. Each PR's description quotes the SRD 5.2.1 block and says, trait by trait, built or left out and why (the Demo Run's out-of-scope list still stands: no vision, no Hide). Each block has a test in `core/tests/` against its numbers (exit row 9).
+The scope's constraint holds by construction, whatever the surrender terms: nobody dies at a fight's end, only at a round's, and never before the end of round 4. The seeded table (§14) may raise the number or change the line-up; under rule 13 it may not lower it.
 
-**Fights, as data.**
+A lost sleeper is dead in the engine's state, not "lost" in a record only. Vera asked in November whether the child was dead and whether she could still save him; the answer has to be the engine's, or the Narrator and Dina have nothing to hold the dawn to. The death goes through core's own damage path, as a hazard's does; the engine invents no rule on a creature (Rule 5).
 
-| Fight | Surrender | `on_end`, in order | Named |
-| --- | --- | --- | --- |
-| 1, Bald Hill | all seven hostiles listed; `standing_at_most: 2` | `surrender {yielded: [the people]}` writes `bald_hill_yielded`; `won` writes `bald_hill_to_the_end` | Hesta carries `npc`; the surviving brother carries his |
-| 2, the roots | all eight listed; `leader_down {godmother}` | `surrender {yielded: [nell]}` writes `nell_yielded`; `won` writes `roots_to_the_end` | Nell carries `npc: nell_hale`; the `held` block of §6 |
+## 7. Core, and Command at the seat
 
-Content rule, checked by `pack:check`: every hostile of an encounter that has a surrender condition is listed in its `creatures`. A hostile left off the list stays hostile after the surrender.
+### 7.1 Order and what waits
 
-The scope's deed id `killed_nell` becomes `killed_nell_hale`: the death rule builds the id from the person's record id.
+Four core PRs, each with its rule and the monster that needs it (§13). Only C1 waits on ENG-53 (Restrained) being on `master`: the Web lays Restrained. C2 (monster spellcasting, the Cultists, Hold Person), C3 (forced action, Command) and C4 (Spiritual Weapon) lay no Restrained, by the blocks as I remember them; C3 and C4 each wait on C2, and C2 can start now. The table's pin follows each. Each PR's description quotes the SRD 5.2.1 block and says trait by trait what is built and what is left out, with a test in `core/tests/` per clause (exit row 9). Checked on fork `master` 8e7a26e: none of the four monsters, no Restrained, no Charmed; of the Fanatic's spells only Hold Person; `RechargeRule` has `Turn`, `Rest`, `Daily`, `Never`. The SRD text is in neither repo, so every block detail below is from memory until a core PR quotes it.
 
-**Level 3.** §3 question 7 for the files. The offer is the game's, before `new_session`: when any roster character is below level 3 the table offers the level 3 pregens. On a yes the game sends the roster with those characters left out and the world kept; the pregens take the same handles. On a no the table says the warning once and the pack starts. No contract change. In an unattended run the answer is a run setting, so exit row 7 needs no model.
+The Fanatic ships with her whole list (Stas, 2026-12-12). Light and Thaumaturgy are named in her list and ride the narrated-spell shell built in the own-hero milestone, which comes before this pack; they wait on that shell and on nothing here, and no PR of §13 builds them.
+
+### 7.2 Goals for each rule
+
+| Rule | Goals | Left out, with a note |
+| --- | --- | --- |
+| Recharge (dice) | the Web is spent when used and comes back only on its roll, at the start of the spider's turn; the roll is core's, carries a roll id in the engine log (Rule 4) and is in the DM's view only; the scripted brain uses the Web when it has it | nothing |
+| The Web | a save, then ENG-53's Restrained until the web is destroyed; the web has the block's own Armor Class and Hit Points and can be attacked by anyone who can reach it, the held creature included; the engine can lay the same web with no save at a fight's start (§6) | climb speed, Web Walker, senses |
+| Monster spellcasting | a monster definition lists its spells with uses a day; a cast spends a use; the brain chooses among what is left; the save's DC is the block's and never in a player view | nothing of the Fanatic's list: Spiritual Weapon is the row below, Light and Thaumaturgy ride the shell (§7.1) |
+| Forced action | a failed save lays one word; on the creature's next turn core plays that word's act and nothing else, then the effect ends; the brain picks only words core has built; no API word in core (Rule 6) | any word core cannot play. Drop needs an item on the ground and a way to pick it up; if core has neither, Drop is left out and said so |
+| Spiritual Weapon | an effect with a position and an owner, never a creature and never a summon: it has no Hit Points, takes no turn, stands in no initiative, nothing can target it, and it is in no surrender list and no count of who stands. Cast as a bonus action from the Fanatic's uses a day, leaving her action. When cast, and on each later turn of hers as a bonus action after a move of the effect within the spell's limit, it makes her melee spell attack against one creature next to the effect: core's roll, with an id. It ends with its duration, with the fight, when she is not conscious, and with her concentration if the 5.2.1 text asks for it. The brain uses the bonus action when it has one. No API word in core | casting it at a higher level; any other effect with a position. This builds the one spell; the second such spell shows what is general |
+
+The test for Spiritual Weapon, in `core/tests/`, one per clause: the cast spends a use and the bonus action and leaves the action; the attack is refused against a creature not next to the effect; the move is capped; an attack that names the effect is refused, and no area damages it; the effect is gone when its caster drops. Lowest layer: a core test, no model.
+
+### 7.3 What the player sees when Command takes a turn
+
+Command takes one turn from the human, under the six rules below, and Hold Person is the first to leave Nell's list if the count of rule 4 says so (Stas, 2026-12-12). Each rule is a test without a model:
+
+1. **The word before the turn.** When the save fails, a public event names the caster, the target and the word. The table says it at once (§11 line 4). The save is the player's own roll, shown as every save is; its DC is not (Rule 3).
+2. **No menu on a turn that is not theirs.** On the forced turn the engine plays the act (Rule 4: no client resolves it). `legal_actions` for that actor offers nothing, the human's seat shows no options, and an AI seat's model is not called. The seat shows one line: what the body did, whose word it was, that there is nothing to choose this turn, and that the next turn is theirs (§11 line 6).
+3. **One turn.** The effect ends with that turn. Nothing is left on the character but what the act did: a place, Prone, a blade on the ground.
+4. **Counted.** The run report counts turns each seat lost to Command and to Hold Person. The signal for the next pass: the human loses more than two turns in fight 2 in Stas's half. Then Hold Person leaves Nell's list in this pack before Command does, because Paralyzed can take several turns and tells the player nothing new each time.
+5. **A held turn shows its save.** While Hold Person is on a character, the seat shows that character's save at the end of each of their turns, as their own roll (Zoya's condition, §17.2). A held turn with nothing on the screen is a silent skipped turn.
+6. **The body, not the will.** The forced-turn events carry the caster, the word and the act, so the table's line names who said the word (§11 line 6) and the Narrator tells what the body did. No table line says "against their will" (Zoya's condition); where the joke falls is scene text, and hers.
+
+A goal for C3, from Vera's read: Drop lets go of what a hand holds, a weapon or a held thing, and never a shield on its strap; the seat then offers "Pick up" once for each thing on the ground (§11 line 7). If core cannot tell a held thing from a worn one, Drop is left out and said so.
+
+A word that walks a character away from the child she was about to cut loose is a turn a player retells; a silent skipped turn is not, and rules 1 and 2 are what separate them. Whether the lines carry it is Vera's read, not mine.
+
+### 7.4 Fights, as text and data
+
+| Fight | In the text (the Narrator's terms, 0115) | In the header (the engine's) |
+| --- | --- | --- |
+| 1, Bald Hill, 575 XP, seven creatures | who stands where; surprise on `party_ambushes` | the surrender condition, at most two standing; `on_end`: surrender writes `bald_hill_yielded`, a win writes `bald_hill_to_the_end`; `on_loss`: `fell_on_bald_hill`; reads for the leader, the surviving brother and `cut_the_ewe_loose` |
+| 2, the roots, 1050 XP, eight creatures | who stands where | the surrender condition, `leader_down {godmother}` with every hostile listed; `on_end`: surrender with `yielded: [nell_hale]` writes `nell_yielded`, a win writes `roots_to_the_end`; `on_loss`: `fell_under_the_oak`; `held`, with `from_round` 4; reads for the arrival, the surprise and the fourth sleeper |
+
+Fight 2's budget line stands with Spiritual Weapon in it. The weapon is an effect and adds no creature, so eight stays eight; and a creature's challenge is for its whole block, the weapon included (from memory), so 1050 XP stays 1050. What it does add is one attack a round on Nell's bonus action. The seeded table of §14 and the scripted fight of the guarantee both run with it on; if they show fight 2 heavier than the line means, the line-up changes in content, not the spell.
+
+The Godmother is a registry record of her own, beside the people of scope §2 item 9 (Stas, 2026-12-12). That makes her a person of `here`: the guard holds the opening until she stands, and her handle is her id, which `held` and `leader_down` both need.
 
 ## 8. Contract
 
-Goals: (a) the DM can always see which reads held and why; (b) no player view gains a deed, a read, a round or an order; (c) a card in a site session looks to a seat exactly like a card on the road; (d) every change is additive, and a scene file written before it loads unchanged.
+Goals: (a) the DM can always see which reads held and why; (b) no player view gains a deed, a read, a round, an order or a DC; (c) a decision in a pack scene looks to a seat exactly like one on the road; (d) a seat is never offered an act the engine will refuse; (e) every change is additive, and a scene written before it loads unchanged.
 
 | Change | Proposed shape | DM | Owner | Others | Kind |
 | --- | --- | --- | --- | --- | --- |
-| Scene reads | `SceneFile.reads: [{id, if: [deed], unless: [deed]}]`; `read: Option<String>` on `SceneCreature`, a spawn and `Surprise` | scenario data | none | none | additive |
-| What held | event `scene_read {scene_id, holds: [id], reads: [DeedDm]}` | yes | no | no | new event kind |
-| Arrival order | no shape change; a "Meaning" line in the CHANGELOG, protocol §4.13 | - | - | - | a changed meaning, allowed at `1.0.0-dev` with its line and fixture |
-| Scene cards | `SceneFile.cards: [card id]`; `State.scene_card`; `new_session.human: Option<Handle>`; error reason `card_pending` | `CardDm` | `CardPlayer` | `CardPlayer` | additive |
-| Held | `SceneCreature.held_by: Option<String>`; `Encounter.held {creatures: [{handle, lost: Option<deed>}], holder, from_round, all_free, not_all}`; the DM's encounter view gains `held {next, at_round_end, lost}` | scenario data and the view | none | none | additive |
-| A loss | event `held_lost {handle}` | yes | yes | yes | new event kind, public |
-| The web | waits on core. If the web is a thing in the fight it gets a handle and a view row: players see its name and health band, never its Armor Class or Hit Points | full | - | band only | additive |
+| Scene reads | `load_scene.reads: [{id, if, unless, here}]`, where `here` is the people the read selects and is absent on any other read; the same `reads` on a drawn scene's entry (API-64's entry type, sent with the entries at the campaign's start), because a draw loads its scene with no `load_scene` from the table (§4.2 rule 13); event `scene_read {scene_id, holds, reads: [DeedDm]}` in both cases | yes | no | no | additive; new event kind |
+| A read's person | `place_creature` with `npc` is refused for a person named in the `here` of the loaded scene's reads when none of those reads holds. The engine can refuse because the people ride on the wire; an arrival and a surprise term stay off it, because the table sends them itself with `start_fight` | - | - | - | new error reason |
+| A fight the party loses | `start_fight.on_loss {deed}`, beside `on_end` and outside its rule list (§6 rule 11) | scenario data | none | none | additive |
+| A closed pack | `new_session.closed_by: [deed]`, from the pack's `adventure.json`; the session is refused with `pack_closed` when the world's deed book holds one | scenario data | none | none | additive; new error reason |
+| The surrender condition from the header | no change on the wire if `start_fight` carries the condition the same way whoever sends it; the table sends the header's instead of the Narrator's (not re-read on main in this pass) | - | - | - | no change expected |
+| Ending with a decision open | `scene_loaded.decision: open \| none`, so the table refuses `end_adventure` only on the engine's word (§5.1 rule 2); `end_adventure` itself is the table's tool and is not on the wire | yes | no | no | additive |
+| Arrivals | `start_fight.arrivals`, in the scene file's `Spawn` type with a round; their creatures join the fight's surrender list | scenario data | none | none | additive |
+| Held | `start_fight.held {holder, creatures, from_round, all_free, not_all, by_hand}`, sent without anyone whose read did not hold and refused if it names a creature not placed (§6 rules 9 and 10); the DM's fight view gains `held {next, at_round_end, dead}` | yes | none | none | additive |
+| A loss | event `held_lost {handle}`, logged before the `life_state {dead}` it causes, which stays public as on main | yes | yes | yes | new event kind, public |
+| A decision in a pack scene | `load_scene.decision`, in API-64's entry type; `put_decision` in a site session; `new_session.human`; reject reason `decision_open` on `load_scene` | `CardDm` | `CardPlayer`, after it is put | the same | additive, on API-64 |
+| A certain reader | `certain: bool` on the drawn-scene entry's `draw` | yes | no | no | additive, on API-64 |
+| The web | a target with a handle; players see its name and health band, never its Armor Class or Hit Points | full | band | band | additive |
+| A recharge roll | a roll event with its id | yes | no | no | additive |
+| A forced turn | a public event when the word is laid and one when it takes the turn, `{actor, by, word, act}`, and for a dropped hand what fell, so the seat can offer to pick it up; `legal_actions` on that turn has no options | yes | yes | yes | new event kinds |
+| An effect with a position | the fight view gains the effect's name, owner and position; its attack is its owner's attack event; never its attack bonus or its remaining time | full | name, owner, position | the same | additive |
 
-Each change takes the next free version after `1.0.0-dev.80`, in its own PR, in Rule 1 order. `held_lost` carries a handle and nothing else: it is a fact of the fiction, like a death, and reveals no number. The visibility table gains a row for every line above. I do not edit the contract; the implementing thread does.
+`held_lost` and the forced-turn events carry handles and a word and nothing else: facts of the fiction, like a death. Each change takes the next free version after `1.0.0-dev.82`, in its own PR, in Rule 1 order, with a row in the visibility table. I do not edit the contract; the implementing thread does, and shapes the last four rows after the core PRs show what core gives.
 
 ## 9. Carrier for each owed row
 
-No board was given with this ask. Scope §2 item 2 and the debts of the M13 design §12 stand in for it; Zoya's board check may add rows.
+From the scope's list and Zoya's boards of 2026-11-24 (in git history) and 2026-12-12 (§17.2). Her carriers are taken (Stas, 2026-12-12) except where a line says otherwise.
 
 | Owed | Carrier | Kind |
 | --- | --- | --- |
-| `wenna_saved` | scene 1: a creature read | person |
-| `snitt_yielded`, `yard_to_the_end` | scene 2: two creature reads; which scene 2 card comes | person, card |
-| The six Wendford answer deeds (owed since M13 §12 item 3) | scene 1, Osric; `named_self_for_the_goblin` in scene 2 where the concept puts it | line |
-| `killed_col`, `killed_dunn` | scene 3: four reads, one creature slot | person, line |
+| `snitt_yielded`, `yard_to_the_end` and the six Wendford answers | scene 1, Osric (the three `snitt_yielded` answers); scene 2, an unnamed kinsman (the three `yard_to_the_end` answers). Snitt is not placed | line, one slot each |
+| `heard_of_the_low_fires` and the other five `gwyn_news` deeds | scene 2, Gwyn: one slot, six reads, each with the deeds of the earlier ones in its `unless` (§4.2 rule 11; the same holds for the cairn's, Nell's and the salt's slots below) | line |
+| `killed_col`, `killed_dunn` | scene 3: two person reads, one line read | person, line |
 | `col_owes_blades` | scene 3 | line |
-| `heard_of_the_low_fires` | scene 2, Gwyn | line |
 | `robbed_cairn`, `left_the_cairn_stones` | scene 5 | line |
-| `paid_for_the_ridge_salt`, `fenn_gave_credit`, `fenn_said_no` | scene 6, the boy's mother | line |
-| `gave_fenns_salt_to_bald_hill`, `passed_the_ridge_farm` | no scene named in the concept; a read in scene 3 fits. Zoya places it | line |
-| The four deeds Nell remembers from `the_fair_price` | scene 5, where the party faces her; the `tell` may reuse her record's `remembers` line | line |
-| The human makes a deed and meets its reader in one pair (M13 §12 item 6) | scenes 2 and 4: a card the human answers first; read in scenes 3, 5 and 6 | card, then person or spawn |
-| The decision about Nell | three Wendford arrival cards (§5.1) | card |
-| `killed_nell_hale` on the next contract | the lost card (rule A8). A Wendford card with `if: killed_nell_hale` is Zoya's call (§16 item 9) | - |
-| `killed_gritch`, MAP-13's deed, Snitt's fate | no carrier here: out by the scope | - |
-| The Hollow King, the lit barrows | no carrier: kept as rumour, by the scope | - |
-| «Камень A»'s farm deed | no carrier yet: one read line in scene 3 once the deed has an id | later |
+| Nell's four deeds from `the_fair_price`, and `wendford_turned_cold` | scene 5, where the party faces her: one slot. The Way Back, which writes them, is on the Chapter 1 road before this pack (Stas, 2026-12-12), so a v1.0 company can hold them; no second carrier | line |
+| The five `salt_on_credit` deeds | the dawn, the boy's mother, all five in one slot; the same note on The Way Back | line |
+| `wenna_saved` | scene 1, a person read. A gate, not a pay-off | person |
+| `went_round` | scene 5: a person read on a fourth sleeper, who has a name and a record (§6 rule 9). It changes fight 2's numbers (§6 rule 13, §14) | person |
+| `back_way` | scene 5: a surprise read, and the `unless` of the arrival | surprise, arrival |
+| `hesta_known`, `hesta_unnamed` | scenes 3 and 4. The neighbour who leads the hill when Hesta is unnamed stays an unnamed Cultist, so `hesta_unnamed` places nobody and is a line read (Stas, 2026-12-12) | person, line |
+| `nell_doubts` | a dawn choice only it opens. No scene 5 line: it would change nothing | choice |
+| `roots_to_the_end`, `bald_hill_to_the_end` | the dawn and scene 4: one line read each | line |
+| The human makes a deed and meets its reader in one pair | scenes 2 and 4, the human's word first; read in scenes 3, 5 and the dawn | decision, then person, arrival or surprise |
+| The dawn decision about Nell; `killed_nell_hale` | four `certain` scenes at Wendford (§5.2) | drawn scene |
+| The children once she is dead (Stas, 2026-12-12) | the dawn's lines, Zoya's, under §5.3 layer 1; and, proposed, a decision in a scene of its own, read in Gwyn's drawn scene at T9 (§16 item 1) | line; decision, proposed |
+| A lost child on the next contract | the dead mark in the people, and one line read on `a_sleeper_did_not_wake` in Gwyn's drawn scene on the road, at T9 (Zoya: an absence is not a cause anyone hears; which scene is hers) | existing data, line |
+| The promise at the dawn | a person read, the captive at the fold gate, one read a promise deed (§4.2 rule 12). A person read is always told, so the dawn holds two line reads at most, the children's slot and the salt's. Where the captive is the unnamed neighbour it is a line read, and Zoya puts it first | person, or line |
+| `killed_hesta` | scene 4: one line read | line |
+| A sleeper killed by the company's own blow | the dawn: one line read on the `held` block's `by_hand` deed, first in the children's slot (§6 rule 10) | line |
+| `the_fair_price` after the dawn | Nell stands at the well unless `nell_sent_to_the_reeve`, `nell_given_to_the_shrine`, `roots_to_the_end` or `killed_nell_hale` (§3 question 9) | person, line |
+| `saw_the_barrow_lights`, `passed_the_barrow_lights` | no carrier in this pack: the row goes to whichever quest next goes to the barrows (Stas, 2026-12-12) | - |
+| Fight 1 or fight 2 lost | `on_loss` in each fight's header; the pack closed in that world by `closed_by`; one `certain` Wendford scene each (§6 rule 11) | closed pack, drawn scene |
+| `killed_gritch`, MAP-13's deed, Snitt's fate, the Hollow King | no carrier here: out by the scope | - |
 
 ## 10. Failure
 
-- **No world, or a world with none of the deeds.** §4.2 rule 5: the base scene plays, and `scene_read` holds only `unless`-only reads.
-- **A read names a deed nobody writes, or an element names a missing read.** `pack:check` fails; the engine answers `bad_scene` for the missing read.
-- **A roster whose world does not read, or with a contract under way.** `bad_roster`, as today.
-- **No listed scene card is eligible.** The scene loads with no card. In scene 6 that is the dawn with Nell dead or the fight lost: no decision is offered, because there is nobody to decide about.
-- **The seats do not answer a scene card.** The road's fallback applies and the log says "fallback"; the exit rows do not count a deed written by a fallback.
-- **The DM never calls the surrender in fight 2.** The count has already stopped when the Godmother fell. The party fights on, Nell dies or the fight ends as won, `roots_to_the_end` is written, and the dawn has no decision. The record stays true; the player loses the pack's last choice (§14).
-- **A sleeper dies to the party's own spell.** It counts as not woken, and its own deed is written.
-- **The party loses fight 2.** No sleeper deed, no scene 6.
-- **Core cannot hold a web as a thing with Hit Points.** Then §6 rule 6 has no carrier and the design comes back before the pack is written; that is why the core PR is first.
+- **No world, or none of the deeds.** §4.2 rule 5: the base scene plays.
+- **A read, a line, a person or a deed that does not match.** A load refusal (§4.2 rule 9); the pack does not start.
+- **A `from_round` smaller than the number of held.** A load refusal (§6 rule 13).
+- **The Narrator does not place a person a held read selects.** The guard refuses the opening, as for any person of `here`.
+- **The Narrator does not send a surrender term.** It no longer has to: the header carries the condition and the table sends it (§3 question 16).
+- **The Narrator does not call the surrender while the condition holds.** The engine never calls one on its own. The fight ends as a win, `roots_to_the_end` is written and the dawn has no decision about Nell. The record stays true; the player loses that choice (§14).
+- **The Narrator gives the Godmother's stat block another handle.** It cannot: she is a person of `here`, placed under her own id.
+- **No dawn choice about Nell is eligible.** The scene has no question, the engine says `none`, and `end_adventure` is not refused (§5.1 rules 2 and 3).
+- **The seats do not answer a decision.** The road's fallback applies and the log says so; a deed written by a fallback does not count toward an exit row.
+- **The model does not answer on a forced turn.** Nothing waits on it: the engine plays the turn.
+- **A sleeper dies to the party's own spell.** It counts as not woken, and writes the `by_hand` deed with the one who dealt it; a count death names nobody in any deed (§6 rule 10).
+- **The party falls in a fight.** The count stops, the fight's loss deed is written, no sleeper outcome is written, no later scene is played, and the pack is closed in that world (§6 rule 11, decision 0135).
+- **A company comes to the oak in a world where one fell.** The pack does not load. Wendford's `certain` scene has told them why, or tells them at their next arrival there.
+- **The Narrator ends the adventure at dawn without the decision.** It cannot while the engine says a decision is open: the table puts the decision first (§5.1 rule 2).
+- **The table sends `held` with a sleeper who was not placed.** `start_fight` is refused (§6 rule 9); nobody is counted who is not in the scene.
+- **A `soon` entry is due at Wendford with the dawn's reader.** The `certain` reader loads; the `soon` entry waits for the next draw in its zone (§5.2 rule 1).
+- **Core cannot hold a web as a thing with Hit Points.** Then §6 rule 6 has no carrier and this design comes back before the pack is written; that is why that core PR is first.
+- **Core cannot hold an effect with a position.** Then C4 says so before the pack is written, and the Fanatic's list goes back to Stas: he decided she ships whole.
 
 ## 11. Player-facing lines (for Vera, alone)
 
-These five are the engine's and the table's own words. No card text is drafted here: every card and every `tell` is Zoya's.
+The table's own words. No scene text is drafted here. Restrained's own words («в путах», `crates/nat20-table/src/seat_lines.rs`) are ENG-53's and the bestiary's; line 1 replaces them only where a web is the cause. `{Имени}` is the name in the dative, which the party's name forms hold. Lines 2, 3 and 6 changed on 2026-12-12 after Vera's second read and Stas's decision, and go to her again before the content PR.
 
-1. The offer, to a company below level 3.
-   - "The road into the hills is harder than any your company has walked. You can go as you are. Or you can start it as the same company with more behind them: your heroes will be stronger and carry new gear, and what they carry now stays behind."
-   - "1. Go as we are."
-   - "2. Start with more behind us."
-   - «Дорога в холмы труднее всех прежних. Можно идти как есть. А можно начать её тем же отрядом, только опытнее: герои станут сильнее и возьмут новое снаряжение, а то, что у них сейчас при себе, останется в прошлом.»
-   - «1. Идём как есть.»
-   - «2. Начать опытнее.»
-2. The warning, said once after a no.
-   - "The company goes as it is. One word for the road: what waits in the hills is more than it can handle yet."
-   - «Отряд идёт как есть. Одно слово на дорогу: то, что ждёт в холмах, ему пока не по силам.»
-3. The first line that tells a player they are Restrained.
-   - "{Name} is caught in the web: no moving from the spot, harder to strike, harder to dodge. The web can be cut."
-   - «{Имя} в паутине: с места не сойти, бить труднее, увернуться тоже. Паутину можно разрубить.»
-4. The option's name.
-   - "Cut the web"
-   - «Разрубить паутину»
-5. The line for `held_lost`.
+1. A character is caught in the web.
+   - "{Name} is caught in the web and can't leave the spot. Striking is harder, and being struck is easier. The web can be cut, from inside or by anyone who can reach it."
+   - «{Имя} в паутине: с места не сойти, бить труднее, уклоняться тоже. Разрубить её можно изнутри {самому|самой} или снаружи любому, кто дотянется.»
+   - The Russian of the second sentence is Zoya's (§17.2). «самому» or «самой», and «сам» or «сама» in line 6, follow the character; if the party's name forms do not carry that, both lines come back for a wording with no such form.
+2. The option. One for each other creature's web in reach, and one of its own for a character who is in a web.
+   - "Free {Name} from the web"
+   - «Высвободить из паутины: {Имя}»
+   - "Cut yourself out of the web"
+   - «Разрубить паутину на себе»
+   - The first was «Вырубить из паутины», which Vera heard as "knock out" (§17.5).
+3. A sleeper is lost. The table's line, and then the seat's own line for any death, unchanged from main, at once (Stas, 2026-12-12). With the first, the option of line 2 for that web leaves the seat (§6 rule 12).
    - "{Name} has stopped moving inside the web."
    - «{Имя} в коконе больше не шевелится.»
+   - "{Name} dies." (main's line)
+   - «{Имя} гибнет.» (main's line)
+4. A word is laid.
+   - "{Caster} says one word to {Name}: "{Word}". {Name} could not shake it off: on the next turn the body will obey, once."
+   - «{Кто} говорит {Имени} одно слово: «{Слово}». Стряхнуть его не вышло: в свой следующий ход {Имя} подчинится, один раз.»
+5. A word is shaken off.
+   - "{Caster} says one word to {Name}: "{Word}". {Name} shakes it off."
+   - «{Кто} говорит {Имени} одно слово: «{Слово}». {Имя} стряхивает его.»
+6. The forced turn. The character and what the body does come first, the caster is named as the one whose word it is (Zoya's condition), and the line says nobody chooses this turn.
+   - "{Name} {act}: so commands the word {Caster} speaks. There is nothing to choose this turn; the next one {Name} takes on {his|her} own again."
+   - «{Имя} {действие}: так велит слово, которое говорит {Кто}. В этот ход выбирать нечего, следующий {Имя} снова делает {сам|сама}.»
+   - It was «Этот ход отнимает {Кто}: …», which Vera read as the turn being the caster's (§17.5). The word itself is not repeated: line 4 said it, and she found the second time one too many.
+   - The words and acts: "Approach" / «Подойди»: "walks toward the voice" / «идёт на голос». "Drop" / «Брось»: "drops what is held in hand" / «роняет то, что держит в руках». "Flee" / «Беги»: "runs" / «бежит прочь». "Grovel" / «Ниц»: "falls flat" / «падает ничком». "Halt" / «Стой»: "stands still" / «стоит на месте».
+7. The option after a Drop, only if core builds Drop.
+   - "Pick up: {item}"
+   - «Поднять: {предмет}»
 
-The seat's words for Restrained today are «в путах» and «освобождается от пут» (`game/src/table/seat-lines.ts`); line 3 replaces the first only where a web is the cause.
+No line offers a more experienced start: the pregens and the offer are removed and never shown (Stas, 2026-12-12). A pack closed in a world is not offered there, so it needs no line of its own; if the implementing thread finds the table can only refuse it, that refusal is one more line and one more read of Vera's.
 
 ## 12. Out, and not built
 
-As the scope's §3, unchanged. Chosen not to build, beside §4.5 and §5.2:
+As the scope's §3. Chosen not to build, beside §4.4:
 
-- A marker deed for the Godmother's death.
+- A deed for each lost sleeper; a marker deed for the Godmother's death.
 - A change to Nell's `attitude` or `monster` after the pack.
 - A second surrender condition in fight 2 for a doubting Nell.
-- A deadline clock the players see as a number. The stake is told (§6 rule 9), and each loss is a public event.
-- An engine cap on reads. The cap of three is the game's, on lines only.
-- A replay of the pack on the same world.
-- Levelling the roster's own characters to 3 while they keep their gear. The scope offers pregens; the offer line says what it costs.
+- A deadline the players see as a number. The stake is told, and each loss is a public event.
+- Any player view that keeps a held creature's death back; the proposal to say it only at dawn is dropped (Stas, 2026-12-12).
+- A `killed_<person>` deed for the people of a `held` block (§6 rule 10).
+- Level 3 pregens, the offer and the warning (Stas, 2026-12-12).
+- A pack opened again in a world where a company fell, and every rule that would serve it (§6 rule 11).
+- A replay of the pack on a world where it was won: the world keeps first outcomes, as on main.
+- A draw, a pile or people views inside a site session.
+- A list of decisions in one scene (§5.3).
+
+Zoya's, and not designed here:
+
+- How Nell came by the name. She has put her palm on the oak's roots and named the hum under the ground; the spider told her nothing («Её зовут Трум.» «Откуда ты знаешь?» «Приложи сюда ладонь.»; Stas, 2026-12-12). It is scene text, the world does not say whether she is a priestess or a girl who sat too long in the dark, and no mechanism reads either.
+- The tone (Stas, 2026-12-12): post-dark fantasy, where horror has become a given, decent people keep a monstrous thing going for reasons anyone would understand, kindness matters even when it comes too late, and humour, ordinary and sometimes plain stupid, is the base. The table's lines in §11 stay dry so her scenes can carry it.
+- The bodies around the table's lines that Vera asked for twice: a cocoon that jerks, fingers that open, a spider that moves.
+- Every read's line, each header's order, the `problem` blocks, the dawn's lines for the children, the fourth sleeper's name and record, the Godmother's record text, the six Wendford scenes, the lore line and the glossary.
+- What becomes of a company that fell, and what Wendford says of the children it did not bring back.
 
 ## 13. PRs
 
-Fifteen with the scope: one more than the scope's upper count of fourteen. The extra one is PR 9. With 0096 option C it is fourteen.
+Twenty-two at most; eighteen if the pins are one and T3 folds into ENG-52. Rows, sizes and prices are Yan's. No PR touches `game/`. A PR in `crates/nat20-api-contract` or `nat20-api-server` waits on nothing but its row; a PR in `crates/nat20-table` waits on the cutover (CON-55).
 
-| PR | What it lands | Depends on | What Stas reviews |
-| --- | --- | --- | --- |
-| 1 | Scope (table #492) | - | done in part: §10 |
-| 2 | This design, decisions 0095 to 0097, Zoya's board and Vera's read quoted | 1 | §16 |
-| 3 | Rows (Yan) | 2 | the price |
-| 4 | core: the Restrained effect, Giant Spider with its web, Giant Wolf Spider | - | the SRD block quoted beside each test; how the web is modelled |
-| 5 | core: Cultist, Cultist Fanatic, the Fanatic's spells core lacks | - | the same; which spells were missing |
-| 6 | table: the pin | 4, 5 | full suite green |
-| 7 | table: arrival in file order (0095) | 2 | the order of each arrival file, Saltmouth first; the re-recorded fixtures |
-| 8 | table: scene reads (§4, §8): contract, fixture, server, the skeleton's `reads`, `pack:check` rules | 2 | the visibility row for `scene_read`; rule 5's fixture |
-| 9 | table: a scene's card in a site session (0096) | 8 | the fixture where a card is put, voted and writes its deed; the game loop with no campaign |
-| 10 | table: held creatures and the count (0097) | 6, 8 | the three fixtures of exit row 2; the public event |
-| 11 | table content: the slot rename (map and `worlds.rs`), Nell's age (scope item 11) with exit row 11's test | - | Zoya's read; Vera on the two `look` lines |
-| 12 | table: the level 3 pregens, the offer and the warning | - | exit row 7's test; Vera on lines 1 and 2 |
-| 13 | table content: the pack `the_godmother` with its deck and registry records | 6 to 10; registries; MAP-13 | Zoya's board; Vera on scene 6 and line 3; exit rows 1, 2, 3, 8 |
-| 14 | table content: the three Wendford reader cards, `the_fair_price` with `unless` | 7, 13 | the bench run; Zoya and Vera quoted |
-| 15 | table: the judge item, the report rows, the exit pair's record | 13, 14 | the run verdict, which is his |
+| PR | What it lands | Waits on |
+| --- | --- | --- |
+| D1 | This design with 0097, 0130, 0131, 0134, 0135, the scope's redraw, Zoya's board and Vera's reads quoted. The refinement of 0115 (the surrender condition in the header) is decision 0134, and the pack closed after a lost fight is decision 0135; both were written after the third review round (§17.8 item 9) | Stas's `/lgtm` |
+| D2 | Rows (Yan) | D1 |
+| C1 | core: Recharge (dice); Giant Spider with its Web on Restrained; Giant Wolf Spider | ENG-53 on `master` |
+| C2 | core: monster spellcasting; Cultist; Cultist Fanatic with Hold Person, and Light and Thaumaturgy named in her list | - |
+| C3 | core: forced action; Command; the Fanatic's list gains it | C2 |
+| C4 | core: Spiritual Weapon as an effect with a position, cast on a bonus action; the Fanatic's list gains it (§7.2) | C2 |
+| P | table: the pin, once or after each core PR | C1 to C4, full suite green |
+| T1a | table: scene reads on the wire (§4, §8): contract, fixture and server for `load_scene.reads`, `scene_read` and the refusal to place a person whose read does not hold. No table-crate code | D1 |
+| T1b | table: the header reader, the lines handed over with the cap, the load refusals of §4.2 rule 9 and §6 rule 13, in `crates/nat20-table` | T1a, CON-55 |
+| T1c | table: reads on a drawn scene's entry, evaluated at the draw's load (§4.2 rule 13) | T1a, API-64, ENG-52, MAP-41 |
+| T2 | table: `held` with `by_hand` and the death rule's exception, `arrivals`, `on_loss`, `closed_by` with `pack_closed`, `held_lost`, the dead mark (§6). Its table half drops a sleeper no read selected and sends the header's surrender condition, and waits on CON-55 | P (the web), T1a |
+| T3 | table: a decision in a pack scene in a site session (0131), with `scene_loaded.decision` and `end_adventure` refused while the engine says it is open | API-64, ENG-52; CON-55 for the tool; no engine PR of its own if ENG-52 takes the goal |
+| T4 | table: `certain` at an arrival (0130) | MAP-41, ENG-52 |
+| T5 | table: the forced turn at the seat, the web's lines and option, line 3 before main's death line, the effect in the fight view (§7.3, §8, §11) | P (Command, Spiritual Weapon), CON-55; Vera on §11 |
+| T6 | devkit: `nat20-dev play --scene`, with `--roster` | CON-55, table #715 |
+| T7 | content: the slot rename, Nell's age (scope item 11) with exit row 11's test, Zoya's lore line | - |
+| T8 | content: the pack `the_godmother`, its text scenes and registry records (the Godmother and the fourth sleeper among them), `closed_by`, and in the same PR the six Wendford scenes that read its deeds. §4.2 rule 9 refuses a pack whose deeds have no reader on the map, and refuses the readers without the pack, so neither can land alone | P, T1a, T1b, T2, T3, T4, T5; MAP-42; the registries; MAP-13; the narrated-spell shell of the own-hero milestone; the seeded table of §14 and the scripted fight of §6 rule 13 |
+| T9 | content: `the_fair_price` with Nell's reads; the line read on `a_sleeper_did_not_wake` in Gwyn's drawn scene, and the children's slot beside it if §16 item 1 is accepted | T1c, T8, MAP-42 |
+| T10 | Dina's `read_untold`, the report's counts (reads told, turns lost), the exit pair's record | T8, T9, T6 |
 
-Can start now, before «Камень A» and the registries: 4, 5, 7, 8, 11 (without registry records), 12. PR 7 touches nothing of the pack and may merge first.
+D1 is this PR. Can start now: C2 and T7. After D1: T1a, which touches only the contract crate and the server. C1 the day ENG-53 lands. T1b, the table halves of T2 and T3, T5 and T6 wait on the cutover (CON-55, partial when last checked).
 
 ## 14. Risks
 
-- **Most likely to sink it: the card in a site session (PR 9).** The server's card code assumes a campaign in 85 places and the game's card round runs only in one. Cheapest test: the one fixture of PR 9, written first, before any pack content; if it cannot be made to pass in a few days, take 0096 option C and the pack loses only its dawn card.
-- **Cutting a child loose is never worth a turn.** If four level 3 characters bring the Godmother down inside two rounds every time, the count never starts and fight 2 puts no question. From memory the SRD gives a Giant Spider about 26 Hit Points; I could not read the block. Cheapest test: 200 seeded fights of fight 2 with no model under two scripted party policies (all on the spider; cut first), before the pack merges. It sets `from_round` and where she starts on the map. The signal: either policy saving every sleeper nine times in ten.
-- **The DM does not call the surrender**, and the dawn has no decision (§10). Cheapest test: `play:scene` on scene 5, several times, before the pair.
-- **Many reads, told thinly.** §4.2 rule 7's cap is the only guard. The exit `trace` counts reads told against reads a seat reacted to.
-- **The Fanatic's spells take the human's turns.** Hold Person on the human's character in the pack's last fight is a player watching. Cheapest test: the same `play:scene` runs; the count of turns the human lost goes in the report.
-- **Fixture churn** from PR 7. It is mechanical; it goes alone in its PR for that reason.
-- **`back_way` pays only when scene 4 fails.** A party that pays for the back way and then keeps its promise sees nothing for the coin. A second reader (a line in scene 5) is Zoya's to place.
+- **Most likely to sink it: the web.** If core cannot hold an attackable web, fight 2 puts no question. Cheapest test: C1's own test of "damage to the web ends Restrained", written first.
+- **Cutting a child loose is never worth a turn.** If four level 3 characters bring the Godmother down inside three rounds every time, the count never starts, and moving `from_round` to 4 makes that more likely. Cheapest test: 200 seeded fights of fight 2 with no model under two scripted party policies (all on the spider; cut first), with and without surprise, with three and four sleepers, with Spiritual Weapon on, before T8 merges. Two signals. All on the spider saves every sleeper nine times in ten: then cutting is never the answer, and the line-up or the places change in content, never `from_round` below its floor. Cut first saves every sleeper less than half the time: then the guarantee is thin, and `from_round` goes up. `crates/nat20-duel` is the house's seeded harness; I have not checked that it can drive a scene's fight.
+- **The guarantee is paid by the fight.** A company that cuts first fights eight hostiles one hand short for four rounds, and a lost fight now closes the pack. That is the cost that keeps the path from being free; the seeded table reports how often cut first loses the fight, and Stas reads that number.
+- **The Narrator does not call the surrender,** and the dawn has no decision about Nell. Cheapest test: T6 on scene 5, several times, before the pair.
+- **Counts are the Narrator's reading.** Under 0115 nothing but the scripted fixture holds fight 1 at seven and fight 2 at eight. T6's runs on scenes 3 and 5 count the placements.
+- **Command and Hold Person take the human's turns** (§7.3 rule 4 is the measure).
+- **Many reads, told thinly.** §4.2 rule 7's cap is the guard; the exit trace counts reads told against reads a seat reacted to.
+- **0127** (table #717, open when last checked) may move the pack's text to another repo. Nothing here depends on where the files live.
 
 ## 15. Exit rows
 
-The scope's eleven rows stand with their layers. Proposed refinements, for the scope's owner to take or leave:
+The scope's rows stand with their layers. Proposed refinements, for the scope's owner to take or leave. A new row carries an N-number here until Yan numbers it.
 
 | Row | Proposed | Lowest layer |
 | --- | --- | --- |
-| 4, split | (a) a scene card writes its deed in a site session, and on the next contract's arrival the reader is the card put on the table | test, no model |
-| | (b) the decision card with a live DM and seats | `play:scene` on scene 6, smaller than the exit run |
-| | (c) the Wendford reader's line | the card bench, as the scope says |
-| 10, made exact | the human's handle is in the deed's `by` by his own word or roll (a card choice or a check), not as a participant of a fight's end | full run, read by a person |
-| 12, new | in every shipped arrival pile a card with no `if` comes after every card with one, and the Nell readers head Wendford's | test, no model |
-| 13, new | neither half has a confirmed `read_untold` flag | full run, the judge |
-| 14, new | in each half the stake line of fight 2 is told before the first `held_lost`, or no sleeper is lost | full run, read from the log |
+| 2, added | with the arrival in the fight, a surrender leaves no hostile creature standing, and the Fanatic's Spiritual Weapon ends with the fight | test, no model |
+| 2, added | one scene 5 header counts three sleepers without `went_round` and four with it, and a `held` naming a creature not placed is refused | test, no model |
+| 4a, made exact | a pack scene's decision writes its deed in a site session, and at the next contract's Wendford arrival the `certain` reader of that deed is the scene that loads | test, no model |
+| 4b, 4c | on `nat20-dev play --scene` (T6) | a live run smaller than the exit run |
+| 7 | falls with the pregens (Stas, 2026-12-12) | - |
+| 9, made exact | forced action word by word, each built or named as left out; Spiritual Weapon clause by clause (§7.2) | core test |
+| 10, made exact | the human's handle is in a deed's `by` by his own word or roll, not as a participant of a fight's end. He can be outvoted at dawn, so the row is met by a deed of scene 2 or 4 | full run, read by a person |
+| 12, the guarantee, made exact | fight 2 scripted on the exit build with four sleepers, the round-3 arrival in and Spiritual Weapon on; a level 3 party of four under the policy "two cut until no web stands, two fight; a character in a web cuts itself out first". In the committed seed the party stands at the end, no `held_lost` was logged and `all_sleepers_woke` is written; and over the 200 seeds of §14 the same policy keeps every sleeper alive in at least half | test, no model |
+| N1 | on a forced turn `legal_actions` has no options, the engine plays the act, and no seat model is called | test, no model |
+| N2 | in each half the stake line of fight 2 is told before the first `held_lost`, or no sleeper is lost | full run, read from the log |
+| N3 | the report states, for each half, reads told against reads held, and turns each seat lost to Command and Hold Person | full run, reported, not a gate |
+| N4 | a count death writes no `killed_<person>` deed and names no party member; a held person killed by a party member's rolled blow writes the `by_hand` deed with that member in `by`; the holder's death writes no deed | test, no model |
+| N5 | with the dawn's decision open, `end_adventure` is refused and the decision is put; after the vote it is accepted; with no eligible choice (Nell dead) the engine says `none` and `end_adventure` is accepted with nothing put | test, no model |
+| N6 | with a `soon` entry due in the zone, the `certain` reader is the scene that loads at the arrival, and the `soon` entry loads at the next draw there | test, no model |
+| N7 | for each slot of §9, any two of its deeds held together make exactly one read hold | test, no model |
+| N8 | a fight with no party participant standing writes its `on_loss` deed and no sleeper outcome; a new session of the pack on that world is refused with `pack_closed`; the next Wendford arrival there loads that deed's `certain` reader; and with `on_loss` in the header a won fight writes what main writes today | test, no model |
+| N9 | at `held_lost` the seat prints §11 line 3 and then main's death line, in that order and in the same round, and after it no seat is offered the cut on that creature's web | test, no model |
+| N10 | a `held` whose `from_round` is less than its number of creatures is a load refusal | test, no model |
+| N11 | a pack with no `reads` loads on a map that also holds this pack: the Mill, whose `killed_gritch` has no reader, is not refused | test, no model |
+| N12 | no line of the dawn says the children's trouble is over (§5.3 layer 2) | a person: Zoya's read of the pack, Vera's read of a dawn sample |
+| N13, if §16 item 1 is accepted | on every win the children's decision is put before `end_adventure` is accepted, Nell alive or dead, and each of its deeds has a reader on the map | test, no model |
+| N14 (decision 0134) | a text scene whose header carries the surrender condition, played by a scripted Narrator that sends no `surrender`: the condition holds when its trigger does, the surrender is taken and the header's surrender deed is written; the Mill yard, with no condition in its header, plays as on main | test, no model |
+| N15 (decision 0135) | after a fight with no party participant standing, the world the table saves for that session holds the loss deed, so a later session loaded from it is refused with `pack_closed` | test, no model |
 
 ## 16. Decisions for Stas
 
-1. **A card in a pack with no campaign** (decision 0096). Recommended: A, a scene names its cards. It is the third piece of engine work, and the scope counts two. The cut is C.
-2. **Arrival in file order** (decision 0095). Recommended: A.
-3. **Sleepers are lost by the round while the Godmother stands** (decision 0097). Recommended: C, with `from_round` set by the seeded table.
-4. **The scope's Out line "an attackable web outside the Giant Spider's stat block".** I read it narrowly: a cocoon is her own web, placed when the scene loads, and cutting it is her stat block's rule. If the line was meant to forbid that, sleepers have no carrier inside the scope. Recommended: accept the narrow reading.
-5. **`nell_doubts` cannot move Nell's surrender** (§3 question 4). Its reader becomes a choice on the dawn card that only a doubting Nell opens, and a line in scene 5. Which of the two the story wants is a question to Zoya. Recommended: accept; no new surrender kind.
-6. **The human can be outvoted on the decision about Nell.** The card is decided by the Blades' majority; the human speaks first and breaks a tie. Three AI seats can carry it against him, and then `by` does not name him. Recommended: keep the road's rule, and let exit row 10 be met by an earlier deed. The alternative is a card field for "the human decides", a new rule for one card.
-7. **The exit roster** (§3 question 10). Recommended: your own latest Wend roster, both halves from copies of it. It is your history the pack should read.
-8. **A challenge, made once, to scope §2 items 2 and 6.** The record: 24 deeds read and about 20 written in six scenes. Twelve tracked factions shipped and playtesters noticed two; I expect the same ratio here. The refinement: Zoya marks at most two reads a scene as the ones a player must feel, and they go first in file order; the rest stay as lines the cap may drop. It costs nothing to build. The scope stands until you say otherwise, and this design follows it.
-9. **Open for Zoya and you, story, not mine to draft:** what stands at the Wendford well after Nell is gone; whether a dead Nell gets a Wendford card of her own; what a world sees where the pack was begun and lost.
-10. **Departures and corrections, to accept:**
-    - the Restrained effect is core work, not something core has;
-    - `killed_nell` is `killed_nell_hale`;
-    - one deed for each lost sleeper beside the two the scope names, read only in scene 6;
-    - `leader_down` is the surrender condition of fight 2; the scope names the other two;
-    - fifteen PRs.
-11. **Rules I am about to follow where the rulebook is silent:**
-    - a card's text has no variants, so a different text is a different card;
-    - a fallback's deed does not count toward an exit row;
-    - a working deed id may be renamed until its pack PR opens.
+Everything this section held before 2026-12-12 is decided and is in the body, each with its date. Three things are still his.
 
-## 17. Zoya and Vera
+1. **The children at dawn: a decision in a scene of its own** (§5.3). Your question needs an answer the world keeps, or it is a question the Narrator asks and nobody remembers. Proposed: the dawn is two text scenes with one decision each, Nell's under the oak and the children's at the fold gate; every win reaches the second, each choice costs something and writes a deed, and each deed is read on the road a contract later. The cost: a seventh scene where the scope says six, two votes in a row at the end of the session, choices of Zoya's for Vera to read, one slot of lines at T9; no engine work, and 0131's "one decision a scene" stands. The alternatives: a list of decisions in one scene, which costs engine work in ENG-52 and a change to 0131; or lines only, where the question is told and the answer is kept nowhere. Recommended: yes, the two scenes. What the choices are is yours and Zoya's.
+2. **The children still in the web when the company falls.** Your words: the children are lost. The rule I follow until you say otherwise (§6 rule 11): at a lost fight 2 every held creature still in its web is marked dead, with no `held_lost` told; after a loss on Bald Hill nobody is marked, and the Wendford scene says what Wendford knows. The alternative is no marks, and then the people list shows the children alive in a world whose Wendford says they are lost. Recommended: the marks.
+3. **Rules I follow where the rulebook is silent:** a Proposed record that was never accepted is retired, not superseded; a fallback's deed does not count toward an exit row; a working deed id may be renamed until its pack PR opens; a decision Stas made in the thread is a fact in a Proposed draft, cited with its date, and the draft stays Proposed until his `/lgtm`; a quoted read is left as it was given, old names and old numbers included; a table line changed after Vera read it goes to her again before it ships; a new exit row carries an N-number until Yan numbers it.
 
-Both read this draft on 2026-11-24 (decision 0069). Lev has not answered either page: the draft above is as he wrote it, and what follows is what they change if Stas agrees.
+## 17. Zoya and Vera on this redraw
 
-### 17.1 What they add to §16, for Stas
+Both read it on 2026-12-12 (decision 0069): Zoya the board of `wend` with the redraw, 0097, 0130 and 0131 among her files; Vera the Russian lines of §11 alone, with names in place of the blanks, twice. Their pages of 2026-11-24, the five review findings against that draft, and the two review rounds of 2026-12-12 as the reviews wrote them, are in `git log -- docs/design/the-godmother-system-design.md` (table #492, table #721).
 
-12. **§11 line 1 does not pass Vera.** She cannot tell whether "start" forgets the story or whether the gear is gone for good, and the warning after a no makes option 1 read as a trap. Zoya holds the same line against guardrail 7 and asks that the purse carries over. Recommended: rewrite lines 1 and 2 (the story and the purse stay, the gear is named as the price on the button itself, the warning says "harder", not "beyond you") and read them to Vera again before the content PR.
-13. **§11 line 5 leaves the child's fate unsaid.** Vera asks "is he dead, can I still save him", Zoya quotes Story-space 4. Recommended: the line stays cold and short, the lost child is marked dead in the engine's record, and dawn says it plainly.
-14. **§11 line 3 does not say who cuts.** Recommended: add "anyone beside her can".
-15. **Rows the board holds as owed:** the other five `gwyn_news` deeds, the two barrow-lights deeds, "going round", a lost fight 2, a card for a dead Nell at Wendford, a failure deed beside `hesta_known`. Recommended: take Zoya's carriers (a fourth sleeper for going round, a surprise rule for `back_way`, one Osric card `if: killed_nell_hale`), strike the barrow lights with the lit barrows, and decide the lost fight as its own question: a loss rule is engine work the scope does not count.
-16. **Snitt is not put on the slope.** The back way is sold by an unnamed kinsman in both worlds; Osric keeps the three `snitt_yielded` answers. Recommended: accept.
-17. **The name.** Zoya's two risks with Arachta: five of the six letters of the old source's name survive, and «арах-» leans to «арахис» in Russian. Stas chose the name knowing the first; the second is new. Recommended: keep it, stress Ара́хта, always «ё» in «Крёстная».
-18. **The lore line** in Zoya's §4, for `lore/the_wend_valley.md`, lands with the first content PR. The stale "Arachas" lines in her bible are a rename-only bible PR.
-19. **Zoya's amendment to the bible** (a deed carries a pay-off only if the other outcome writes its own deed). Recommended: accept; it goes in the same bible PR.
+Would Vera get through this alone? On the lines she read: yes, both times, the second time less easily. Lines 2 and 6 failed her second read as worded and are rewritten in §11; line 3 now has main's death line after it. She read all three a third time: §17.7.
 
-Would Vera get through this alone? Through the fight lines, yes. Through the offer, not yet: she would press "start more experienced" pushed and without knowing what she loses (item 12).
+§17.2, §17.3 and §17.5 are quoted as they were given and are not edited. Where a quote names a section, a line or a §16 item, it means the draft it was written on; where it says Арахта it means the name Thrum replaced on 2026-12-12; and §17.5's own introduction was written before this pass, so where it says a point is open, §17.1 says where it went.
+
+### 17.1 Each finding or point, and where it is answered
+
+Nothing in this table is open except Vera's third read and the row marked Open.
+
+| Finding or point | From | Answered where |
+| --- | --- | --- |
+| The November pages and the five findings against that draft | Zoya, Vera, review, 2026-11-24 | the redraw: 0130 rule 2, §3 question 4, §5.1 rule 2, §9, §4.2 rule 9 |
+| The cocoon: "This is death" is a verdict; no fact withheld; the death is on screen already | Vera, Zoya, second review finding 1 | said at once, by the table's line and then main's own (Stas, 2026-12-12): §6 rule 3, §11 line 3, 0097, row N9 |
+| Line 2: whose act; «Вырубить» heard as "knock out" | Vera, both reads | §11 line 2, rewritten; unread |
+| Lines 1 and 6, Russian; line 6 names the caster; «Этот ход отнимает» made her a passenger | Zoya; Vera's second read | line 1 holds; §11 line 6 rewritten, §7.3 rule 2; unread |
+| Command on the human, on four conditions; the shield on a strap | Zoya, Vera | §7.3 rules 5 and 6, the goal for C3 (Stas, 2026-12-12) |
+| A lost fight cannot be struck; a loss deed inside `on_end` closes the pack | Zoya; second review finding 3 | the loss deed, in `on_loss`, and the pack closed by choice (Stas, 2026-12-12): §6 rule 11, §8, §9, §10, row N8 |
+| One-slot reads do not exclude each other | Zoya | §4.2 rule 11, §4.4, §9, row N7 |
+| The gate of `the_fair_price`; the promise as a person read; a reader for `killed_hesta` | Zoya | §3 question 9; §9 and §4.2 rule 12; §2 and §9 |
+| The fourth sleeper and the neighbour have no record | Zoya | the child is named and recorded, the neighbour stays an unnamed Cultist (Stas, 2026-12-12): §6 rule 9, §9 |
+| The barrow-lights deeds | Zoya | a later quest (Stas, 2026-12-12): §9 |
+| Is The Way Back on the Chapter 1 road? | Zoya, for Yan | yes, before this pack (Stas, 2026-12-12): §9 |
+| A dead sleeper is only absent on the next contract | Zoya | §9: a line read in Gwyn's drawn scene, at T9 |
+| The death rule names a party member for a count death, and gives the Godmother a deed | first review, finding 1 | §6 rule 10, `by_hand`, row N4 (Stas, 2026-12-12) |
+| The dawn decision can be skipped; a dawn with Nell dead stalls `end_adventure` | first review, finding 2; second review, finding 2 | §5.1 rules 2 and 3, `scene_loaded.decision` in §8, row N5, 0131 |
+| The wire cannot carry rule 4's refusal | first review, finding 3 | §8: a read's `here` rides on the wire |
+| The fourth sleeper and the `held` list | first review, finding 4 | §6 rule 9, §8, §10 |
+| T8 cannot load before T9 | first review, finding 5 | §13: the Wendford readers ride in T8 |
+| Reads for a drawn scene | first review, finding 6 (Copilot) | §4.2 rule 13, §8, T1c |
+| `certain` against `soon`; "can start now: T1"; scope row 11's stem "eight" | first review, smaller three | §5.2 rule 1 and row N6 (Stas, 2026-12-12); T1 split in three; fixed in the scope by the calling thread |
+| §4.2 rule 9 states the death rule narrower than main | second review, finding 4 | §4.2 rule 9, rewritten: it binds packs that carry reads, and says what main writes beyond it; row N11 |
+| Who Nell is, how a body shakes off a word, that no spider moves, the cocoon that jerks | Vera, both reads | not mechanisms: scene text and the Narrator's, Zoya's (§12) |
+| The stress in the name, the glossary, the lore line | Zoya | hers, at T7; the stress falls away with the one-syllable name |
+| Vera's third read of §11 lines 2, 3 and 6 | §17.7 | lines 2 and 6 pass; the pair of death lines is open as seat text for T5 and is decision 0097's "revisit when" signal, named in §17.8 |
+| Open: the children at dawn, and the children in the web at a loss | Stas, 2026-12-12 | §16 items 1 and 2 |
+| A record for the refinement of 0115, and one for the closed pack | Stas's "ok" and «след и закрыт», 2026-12-12; third review, item 9 | decisions 0134 and 0135, both Proposed |
 
 ### 17.2 Zoya's board, verbatim
 
-> **Zoya Katz: board check, `wend`, with the Godmother design (Proposed) and decisions 0095 to 0097 among the files**
+> **Zoya, board of `wend` with the Godmother redraw (2026-12-12)**
 >
-> I read the bible, the Mill, *Fair in Wend*, *The Way Back*, `worlds/wend` and the lore, and edited nothing. Each of the 24 deeds the design reads has a writer in the tree. `killed_col` and `killed_dunn` come from the death rule, through the Millbeck fight's `npc`.
+> I could not run `git show` in this session, so I checked November's board against Lev's account of it (§9, §16 item 12) and against the deck files on main.
 >
-> **1. The board**
+> **1. The board.** Every deed the pack reads has a writer on main: the Mill scenes, `worlds/wend/deck/` and `scenarios/the_way_back/deck/fenn.json`. The pack's own writers come at T8. The table lists only rows that are owed or changed since November.
 >
-> *Setups the Godmother pays off*
+> | Setup (quest, place) | Pay-off | State |
+> | --- | --- | --- |
+> | Gwyn's six deeds (road, `gwyn_news`/`gwyn_cheese`) | Godmother s2, one slot | Changed. The deeds do not exclude each other: both cards run `once: "contract"`, so two can be held at once. Owed until each read lists the earlier ones in its `unless`. |
+> | `robbed_cairn` / `left_the_cairn_stones` (road, `old_cairn`) | s5 | Changed. The card has no `once`, so both can be held. Put `robbed_cairn` first; the other read gets `unless: robbed_cairn`. |
+> | Nell's four deeds + `wendford_turned_cold` (Way Back, `the_fair_price`) | s5, one slot | Changed. The card runs once a contract, so the same fix applies. |
+> | Five `salt_on_credit` deeds (Way Back) | s6, the boy's mother | Owed in practice. The slot comes third, behind the sleeper outcome and the promise, so the cap means it is never told. Same exclusivity fix. |
+> | `saw_`/`passed_the_barrow_lights` (road) | none | Owed. I moved the row off this pack, to whatever quest next goes to the barrows. I do not strike it: the two outcomes write different deeds. Stas decides. |
+> | `killed_hesta` (s3, death rule) | none | Owed. Scope §2 item 6 lists it, but §4.2 rule 9 would not catch it, because the death rule is not on its list of writers. |
+> | A dead sleeper (s5, `held_lost`) | Next contract: the child is simply absent | Owed. An absence is not a cause anyone hears. Carrier: a line read on `a_sleeper_did_not_wake` in Gwyn's arrival scene. |
+> | Fight 1 or fight 2 lost | none | Owed. The bible does not let this be struck (§3 below). |
+> | Dawn deeds, `killed_nell_hale` | four `certain` Wendford scenes | Owed. The carrier is set; the text is mine, at T9. |
+> | `wenna_saved` | gate | Changed. It is a marker, not a pay-off (Consequence 2). Correct. |
+> | `roots_to_the_end`, `bald_hill_to_the_end` | s6, s4, one line each | Paid; new since November. |
 >
-> | Setup | Pay-off | Carrier, status |
-> |---|---|---|
-> | Mill S3: `snitt_yielded` / `yard_to_the_end` | s2: who sells the back way | creature read. **Paid** once fixed: an unnamed kinsman in both worlds. Putting Snitt on the slope decides his fate, which scope §3 leaves out and `mill_goblin_taken_alive`'s note forbids |
-> | Wendford: the six answer deeds | s1: Osric | line. Fix: the three `yard_to_the_end` answers go to the kinsman in s2 (`sent_the_hill_kin_to_the_blades` is the kin arriving); Osric keeps the three `snitt_yielded` answers. **Paid when told**; M13's card tests 3 and 4 close then |
-> | Mill S5: `wenna_saved` | s1: Wenna at the ford | **struck as a pay-off**: every win writes it, so it is a marker. It is a gate, not "owed" as §9 has it |
-> | Bridge: `killed_col`, `killed_dunn` | s3: the slot | **Paid** |
-> | `col_owes_blades` | already paid by `gwyn_cheese` | s3 line, optional |
-> | `heard_of_the_low_fires` | s2: Gwyn | **Paid** |
-> | The other five `gwyn_news` deeds (`asked_after_the_ridge_farm`, `listened_to_gwyn`, `gave_gwyn_fenns_clipboard`, `told_gwyn_of_fenns_purse`, `told_gwyn_of_her_dog`) | **owed** | none. They are not in the scope's list, so the design owes the board these rows |
-> | `robbed_cairn` / `left_the_cairn_stones` | s5, beside the coppers in the roots | line. **Paid when told** |
-> | `saw_the_barrow_lights` / `passed_the_barrow_lights` | **owed** | not in the scope's list. Either an s5 line that explains nothing, or struck with the lit barrows: Stas's call |
-> | `salt_on_credit`: five deeds | s6: the boy's mother | Fix: read all five in one place (§9 splits two off). Only one can hold, so they take one slot |
-> | `the_fair_price`: Nell's four deeds | s5 | Add the fifth, `wendford_turned_cold`. Nothing on main reads it |
-> | `heard_of_the_hollow_king`, Gritch's words, the lit barrows | **struck**: kept as rumour (scope §3) | - |
-> | `killed_gritch`, Snitt's fate, Osric's hidden loan | **owed**, not by this pack | - |
+> Everything else is as in November: the Osric and kinsman slots, `killed_col`/`killed_dunn`, `col_owes_blades`, `cut_the_ewe_loose`, `went_round`, `back_way`, the promise, `nell_doubts`, `signal_fire_lit`, the sleeper outcomes.
 >
-> *Deeds the Godmother writes*
+> A question for Yan: ten of the deeds read are written only on The Way Back's deck. If Chapter 1 does not pass through that quest, the s5 and s6 slots never hold for a v1.0 company.
 >
-> | Deed | Read in | Status |
-> |---|---|---|
-> | `hesta_known` | s3, s4 | A failure writes nothing, so by Consequence 2's letter it carries nothing. Fix: the failure writes its own deed |
-> | `cut_the_ewe_loose` | s3, the surprise rule | paid |
-> | `back_way` | s5 spawn, only when the fire was lit | half paid (§2) |
-> | going round | **nobody** | owed; card tests 3 and 4 fail. Proposal: a fourth sleeper with `if: went_round` |
-> | fight 1 outcomes, Hesta's death, the promise, `nell_doubts`, `signal_fire_lit`, `nell_yielded` / `roots_to_the_end` | s4 to s6 | paid |
-> | sleeper outcomes | s6 | Paid in the pack. Gap: §6 rule 8 changes nothing on a lost child, so «Люди» shows her alive on the next contract. Fix: mark a lost child dead, as §5.2 rule 9 does for a named death |
-> | the decision about Nell (three deeds) | three Wendford cards | **owed** until PR 14 |
-> | `killed_nell_hale` | next contract | **owed** (§2) |
-> | fight 2 lost | **no writer** | **owed** (§2) |
+> **2. My six carriers: what was taken, what was missed.**
+> - **The kinsman:** taken, as a line read. He has to stay a line. A goblin's kinsman placed in the scene is a person and needs a record, which is Stas's call.
+> - **The fourth sleeper:** taken. The child has no name and no record yet. That is a question for Stas, not something I draft.
+> - **`back_way` as surprise:** taken as I meant it.
+> - **The Wendford scene for a dead Nell:** taken.
+> - **`hesta_unnamed`:** taken, with a miss. The neighbour who leads the hill instead is a person read with no registry record, so §4.2 rule 9 refuses the load. Either he gets a record (Stas), or he is an unnamed Cultist and the read places nobody.
+> - **`the_fair_price`:** half taken. Nell leaving its cast is right. The miss: her read is gated on `unless: nell_yielded`, which keeps her away from the well even after `let_nell_go`, and Nell back at the well is the hard version of that scene. Gate it on the dawn deeds instead: she stands at the well unless `nell_sent_to_the_reeve`, `nell_given_to_the_shrine`, `roots_to_the_end` or `killed_nell_hale`.
+> - **The two-told cap:** taken, but scene 6 overflows it. Make the promise a person read: the captive at the fold gate, faith kept or broken. A read that places a person is always told, so it does not count against the cap.
 >
-> The page stays open while any row above is owed.
+> **3. Against the bible.**
+> - §16 item 9 and §12's "a loss rule, not built" go against Consequence 4: *"A total party loss ends the quest, never the world: the engine writes a loss deed on the fight's lost end, and the next quest there reads it as a cause (Stas, 2026-12-06)."* Striking the row needs an amendment, and I propose none. Smaller fix: both fights' `on_end` gets a lost branch (`fell_on_bald_hill`, `fell_under_the_oak`), read by a `certain` Wendford scene.
+> - §10, a surrender term the Narrator forgets: Story-space 1 says *"what they decide stays in the world, not in the DM's memory."* I back §16 item 10.
+> - **Command on the human: within the bible.** Guardrail 8 binds the DM. Here the engine plays an SRD spell on a save the player rolled himself (guardrails 1 and 2), and the DM narrates what the engine did. One turn in a fight does not stop the human deciding first in every problem. Conditions:
+>   - Line 6 names the caster. Story-space 9: *"A miss belongs to the one who stopped it."*
+>   - The narration tells what the body did, never "against his will".
+>   - The joke falls on the word or on Nell.
+>   - Hold Person is the real passenger risk. The seat must show his save on every turn.
+> - Russian, §11:
+>   - Line 6, «Следующий ход снова свой»: whose turn is unclear. Proposed: «Следующий ход {Имя} снова делает сам.»
+>   - Line 1 reads clumsily. Proposed: «Разрубить её можно изнутри самому или снаружи любому, кто дотянется.»
+> - §16 item 8 (the human can be outvoted at dawn) is within the bible: it says the human decides first, not alone.
 >
-> **2. Lev's questions**
+> **4. Names and the lore line.** Nothing new. «Ниц» is archaic, a priest's word, and suits a Fanatic. Still owed for the glossary: where the stress falls in Арахта, and that «Крёстная» declines as an adjective (Крёстной, Крёстную). The lore line is still owed, at T7.
 >
-> - **The well after Nell.** Keep `the_fair_price`. It is Fenn's salt crowd, the card where custom meets the market, and it comes back on every *Way Back* contract. Take Nell out of its `cast` and drop `unless: nell_yielded`. Add one note line per outcome saying who sits on the rim of the well now. Letting rule A8 remove the whole card punishes the party for what it did earlier, which is Story-space 8's reason.
-> - **A dead Nell's card.** Owed, not optional. Osric has `place: wendford`. Without a card he greets the party a contract later as if his niece were alive. One card with `if: killed_nell_hale`, first in the pile beside the three. Brief: Osric wants one name for his tally, the words of the mill card coming back at the party.
-> - **Begun and lost.** Owed, with no carrier. `on_end` only holds when the party wins (`scene.rs`), and Consequence 4 says losing is a consequence. Stas's call: a loss rule, or strike it with a reason.
-> - **A second reader for `back_way`.** A surprise rule in fight 2 with `if: back_way`: the coin bought a way in unseen. It shortens the Godmother's fight, so it goes into the seeded table.
-> - **At most two reads a scene.** I take it. Reads that select a creature, spawn or surprise rule are always told, so the two are line reads:
->   - s1: Osric's answer
->   - s2: Gwyn, the kinsman
->   - s3: `col_owes_blades`
->   - s5: Nell's memory, the cairn
->   - s6: the mother's salt
->
->   A held read does not count as paid on my board. For `nell_doubts`, keep the dawn choice and cut the s5 line, because it changes nothing.
->
-> **3. Names**
->
-> - **«Крёстная» / the Godmother.** A kin word in a folk register, right for the hill farms. The root «крест» is not imported from a church: the cross is already Embra's sign on the loaf and the stitches on the company's sleeve, and the lore line ties the word to the loaf. Always write ё; without it, «Крестная» can be read as "of the cross". Cases: Крёстная, Крёстной, Крёстную. Both languages carry echoes of the Godfather and the fairy godmother, and no DM note should lean on either. It is a common noun, so guardrail 9 holds.
-> - **Арахта / Arachta.** Cases: Арахта, Арахты, Арахте, Арахту, Арахтой. The stress needs fixing; I lean to Ара́хта. No clash with Gwyn or Agna. Two risks, both Stas's to weigh:
->   - it keeps five of the six letters of «Арахас», so the old source shows through the rename;
->   - «арах-» sounds like «арахис» (peanut), a joke that lands in Russian only.
->
->   Hesta and Arachta rhyme, and they share scenes. The DM says «Крёстная» before Nell says the true name and after.
-> - **Stale names.** "Arachas cult" in `compass-wend.md`, "Arachas" on `examples.md` lines 44, 52 and 84, and the map's `_comment`. A bible PR, rename only. "Nell, a year later" in the compass also goes stale.
->
-> **4. The lore line.** It goes in `lore/the_wend_valley.md`, under *People and customs*, after Embra:
->
-> > - **A godmother** (крёстная). On the hill farms a child is named over a loaf scored with a cross, and a woman who is not its mother breaks the loaf: she is its godmother, and the child goes to her when its own house cannot feed it.
-> >
-> > **Крёстная.** На холмах ребёнка нарекают над хлебом, надрезанным крестом, и хлеб разламывает женщина, которая ему не мать: она его крёстная, и ребёнок уходит к ней, когда свой дом его не прокормит.
->
-> The custom comes from the economy (World 4): a farm with no flock cannot feed a child. The line names no god.
->
-> **5. Against the bible**
->
-> - **§11 line 1:** "what they carry now stays behind". Guardrail 7: "A player's progress is never lost. The party, its deeds, and the world carry over between evenings." It holds only as a choice whose line states the price. The purse must carry over with the handles, and the design does not say that it does. "Your heroes" is the wrong register for sell-swords.
-> - **The lost child.** Story-space 4: "The darkness comes from the situation, never from a withheld fact." A child who "does not wake" while the engine records no death leaves it unsaid whether she is dead. Say it plainly at dawn.
-> - **§9, `wenna_saved` and `hesta_known`.** Consequence 2: "a deed every path writes is a marker… never counts as a carried pay-off."
-> - **§16 item 6.** A human outvoted on the card keeps Story-space 1's letter ("decides first") and breaks the scope's goal, "the human's own decision". Stas's call.
->
-> **Pack tests.** Half-blind choice: the back way. Consequence on the young: the sleepers. Out of date: what the party learned of Nell at the well. All three hold.
->
-> **Amendment.** Policy: a deed carries a pay-off only if the other outcome writes its own deed; writing nothing does not count. Why: the bible is silent on an outcome that writes nothing, and I applied this rule to `hesta_known` above. Blocks: nothing.
->
-> Nothing here reaches a player, so there is no Vera read. The lore line is DM context only (`lore/README.md`), and §11 goes to Vera from the calling thread.
+> **5. Owed.**
+> - **I owe:** every read's line and each scene header's order; the Godmother's record text; the lines in `the_fair_price`; the four Wendford scenes; the lore line; the glossary; the problem blocks.
+> - **Stas owes me decisions on:** the fourth sleeper; the neighbour's record; the barrow-lights rows; the loss deed (bible).
+> - **Lev owes:** the `the_fair_price` gate on the dawn deeds; the promise as a person read; a reader for `killed_hesta`; a corrected §4.4 (one-slot reads do not exclude each other by themselves).
+> - **Yan owes:** whether The Way Back is on the Chapter 1 road.
+> - **Vera owes:** her read of §11.
 
 ### 17.3 Vera, verbatim
 
-She was given the five Russian lines of §11 alone, with «Марен» and «Тэм» in place of the name, and nothing else.
+The lines as she saw them: «Марен» and «Тэм» in the web, Nell saying «Брось» to Bren and «Беги» to Ilsa.
 
 > 1. Что я поняла
-> Перед дорогой в холмы мне дают выбор. Можно идти теми же героями, какие они сейчас. А можно взять тех же героев, но «опытнее»: они станут сильнее и получат новые вещи, а старые вещи пропадут. Если я пойду как есть, игра один раз меня предупредит, что сил не хватит. Я бы, скорее всего, выбрала второе, потому что после такого предупреждения первое похоже на ловушку. Потом в бою: Марен попала в паутину, паутину можно разрубить, и в списке действий есть кнопка «Разрубить паутину». Я бы её нажала. Потом Тэм в коконе перестаёт шевелиться, и я пугаюсь, что он умер.
+>
+> Идёт бой. Марен застряла в паутине. Её можно разрезать изнутри, то есть ей самой, или снаружи, кем-то, кто стоит рядом. Пока не разрежут, она не может сойти с места и хуже бьёт и уклоняется. Тэма, похоже, кто-то замотал в кокон, и он умер, пока его не освободили. Ещё есть Нелл: она говорит человеку одно слово, и он это слово выполняет. Брену она сказала «Брось», он уронил всё, что держал, и потерял ход. На следующем ходу я бы подняла меч. Ильсе она сказала «Беги», но Ильса устояла. Я бы сначала вытащила Марен из паутины, потому что Тэма уже потеряли.
 >
 > 2. Что я бы переспросила вслух
-> - «начать её тем же отрядом, только опытнее». Что значит «начать»? Я всё забываю и начинаю заново? То, что мы прошли до сих пор, пропадёт? Я так поняла, что история продолжается, а меняются только герои, но слово «начать» заставило меня засомневаться.
-> - «останется в прошлом». Это значит, что вещи пропадут насовсем? Или я смогу их найти потом? Если у кого-то есть любимая вещь, я хочу знать, что я теряю, до того как нажму.
-> - «Начать опытнее». В самой кнопке не сказано, что вещи пропадут. Это сказано только в абзаце над кнопками.
-> - «ему пока не по силам». «Пока» — значит, в холмах можно стать сильнее? Или значит «вы проиграете»? Я не поняла, насколько это серьёзно.
-> - «бить труднее, увернуться тоже». Насколько труднее? Мне хватает и того, что сказано, но я не поняла, кто должен разрубить паутину: сама Марен или кто-то другой.
-> - «Тэм в коконе больше не шевелится». Он мёртв? Без сознания? Ещё можно его спасти? Я поняла, что он умер или умирает, и я бы спросила, что мне делать.
+>
+> - «Разрубить паутину: Марен». Кто рубит? Марен рубит свою паутину или кто-то рубит паутину на Марен? По строчке не понять, чьё это действие. Я решила, что это мой персонаж освобождает Марен, но не уверена.
+> - «изнутри, а можно снаружи, любому, кто дотянется». «Дотянется» значит стоит вплотную? Или можно дотянуться копьём?
+> - «Стряхнуть его не вышло» / «Ильса стряхивает его». Стряхнуть слово? Я поняла, что это значит «не поддаться», но спросила бы, отчего это зависит: от везения или от того, какой человек?
+> - «Этот ход отнят». Кем отнят? Я поняла так: ход есть, но Брен им не распоряжается.
+> - «в свой следующий ход Брен подчинится, один раз». Тут ясно.
+> - Кто такая Нелл? Враг, ведьма? Из этих строк я не знаю.
 >
 > 3. Где я стала пассажиром
-> Перед походом. Предупреждение после первого варианта не оставляет мне настоящего выбора, так что я нажала бы «Начать опытнее» только потому, что меня к этому подтолкнули, не понимая, что я теряю. На Тэме я бы остановилась и не знала, что нажать: кнопки «освободить Тэма» мне не дали, а про него сказано только, что он не шевелится. Ноутбук я бы не закрыла, но тут мне стало тревожно.
+>
+> Такого места не было. Каждый раз я понимала, что выбираю. Строчка «Разрубить паутину: Марен» на секунду заставила меня гадать, но я бы всё равно нажала её осознанно.
 >
 > 4. Где стало скучно
-> Скучно нигде не было, всё короткое. Абзац перед походом я прочитала дважды из-за слов «начать» и «останется в прошлом». «Можно идти как есть» и «Идём как есть», а потом ещё «Отряд идёт как есть»: «как есть» повторяется три раза совсем близко, я это слышу. «Паутину» тоже повторено в двух соседних фразах, и это похоже на эхо. «Одно слово на дорогу» мне понравилось, звучит как старая присказка, и я улыбнулась. «Тэм в коконе больше не шевелится» сказано коротко и холодно, и это сработало: мне стало не по себе, хорошо это или плохо.
+>
+> Скучно не было, всё коротко. Дважды я перечитала «Разрубить её можно изнутри, а можно снаружи, любому, кто дотянется». К «любому» запятые ведут не туда, и фраза спотыкается. Слух режет повтор: «Разрубить паутину», а следом «Рубить паутину поздно», та же пара слов слишком близко. Улыбнулась я на «Брось», после которого «Брен роняет всё, что в руках». Сухо, точно и немного смешно.
+>
+> 5. Где я не поверила
+>
+> - «Тэм в коконе больше не шевелится. Это смерть.» Вторая фраза объявляет мне то, что я должна почувствовать сама. И откуда видно, что он мёртв, а не без сознания? Кокон, который перестал шевелиться, я бы читала как страшную неизвестность. Приговор от рассказчика эту неизвестность убивает.
+> - «Брен роняет всё, что в руках». Если у него щит на ремне, его не уронишь, это не разжатые пальцы. Мелочь, но мне представился щит, который просто отваливается от руки. И потом мне предлагают поднять только меч. А щит? А остальное, что выпало?
+> - «Ильса стряхивает его». Я не вижу тела. Как человек стряхивает с себя слово? Мотает головой, застывает, делает шаг и останавливается? Глагол есть, а движения нет.
+> - Паутина и кокон, но кто их сплёл, нигде не видно. Если там паук или что-то похожее, он ни разу не шевельнулся. Сцена держится на одних состояниях, а тел в ней нет.
 
-### 17.4 Review findings open against the draft
+### 17.5 Vera's second read, on the lines after the answer pass (2026-12-12)
 
-One review round on e5bb161 (Rule 8). Three were errors of fact and are fixed in place: the spawn example's tag (`kind`), the arrival counts in 0095 and §5.1 (16 of 17 carry an `if`; 11 are `once: true`, 6 are `once: "contract"`), and the status line. Five are design defects, checked against the tree, and stay open until Lev's next pass:
+She read §11's rewritten lines alone: line 1, both options of line 2, line 3, and lines 4, 6 and 7 with «Брось». Lev has not answered this page.
 
-1. **0095: a recurring arrival card at the head of a pile starves the cards behind it.** Six arrival cards are `once: "contract"`; `rufus_due` returns every contract with no `unless`, so in file order it is shown at every Saltmouth arrival and the cards after it never come. Fix: every `once: true` card before any `once: "contract"` card, with a test, and a rule for where a pack's own arrival card sits.
-2. **§5.2: a scene card marked `chained: true` that nothing adds does not load.** `Deck::validate` answers "chained card ... is never added" (`crates/nat20-world/src/deck.rs`). Fix: name the validator change in §5.2, PR 9 and 0096, or use another marker.
-3. **§3 question 4, §7: with the signal fire lit, fight 2 can end by surrender while the two spawned Giant Wolf Spiders are still hostile.** The surrender lists eight creatures and the fight holds ten. Fix: say whether a spawn's handles may be named in a surrender, or what happens to the two.
-4. **§5.2 rule 1 against §4.2 rule 5.** A scene that lists `cards` answers `bad_scene` outside a site session, while the base scene is meant to play with no site. Fix: ignore `cards` outside a site session, or run exit row 3's no-deed case in a site session with an empty memory.
-5. **`roots_to_the_end` has no reader**, so the pack fails the design's own `pack:check` rule (§4.2 rule 9). Fix: a scene 6 read, or drop the deed; check `bald_hill_to_the_end` the same way.
+Would Vera get through this alone? Yes, but less easily than on the first read. Two rewrites made a line worse, and they go back before the content PR:
 
-The branch is the session's own `claude/...` branch, against Rule 8's naming: a cloud thread can push nowhere else.
+- **Line 2, «Вырубить из паутины: {Имя}».** She heard "knock out" and for a moment thought Maren was to be struck. The word needs to free, not to fell: for instance «Высвободить из паутины: {Имя}».
+- **Line 6, «Этот ход отнимает {Кто}».** Naming the caster this way reads as "the turn is now Nell's", and here she became a passenger for the first time. Zoya's condition (the miss belongs to the one who stopped it) stands; the wording does not carry it yet.
+- **Line 3 without the verdict** works as fear ("I was afraid he had died") and leaves her asking what she can do. That is the question §16 item 16 puts to Stas.
+- Her last section asks for bodies: a cocoon that jerks, fingers that open. Those are the Narrator's sentences around these lines, and go to Zoya with the scene text.
+
+> 1. Что я поняла
+> Марен попала в паутину. Её можно разрубить: она сама может это сделать, или кто-то рядом. Я бы нажала «Вырубить из паутины: Марен» за любого, кто стоит близко, или «Разрубить паутину на себе» за саму Марен. Потом Тэм в коконе затих, и я испугалась, что он умер или задыхается. Потом Нелл одним словом заставила Брена бросить оружие. Брен его уронил, а на следующем ходу я бы подняла меч.
+>
+> 2. Что я бы переспросила вслух
+> - «бить труднее, уклоняться тоже»: это значит, что ей теперь труднее попасть по врагу и труднее увернуться самой? «Уклоняться тоже [труднее]» я поняла только со второго раза.
+> - «изнутри самой или снаружи любому, кто дотянется»: «дотянется» значит «стоит рядом»? Или это про длину оружия?
+> - «Вырубить из паутины» рядом с «Разрубить паутину»: это одно и то же действие? «Вырубить» по-русски скорее «оглушить» или «вырубить лес», и на миг я подумала, что Марен надо ударить.
+> - «Тэм в коконе больше не шевелится.»: он умер, без сознания или просто затих? Что мне теперь делать, тоже не сказано. Когда он попал в кокон? Это первое упоминание, и я решила, что что-то пропустила.
+> - «Стряхнуть его не вышло»: кому не вышло? Брену? Значит, он пытался сопротивляться, и какой-то бросок не удался?
+> - «Этот ход отнимает Нелл»: то есть ход Брена теперь у Нелл? Кто нажимает кнопку, я или игра? Здесь я не поняла, чей это был ход.
+>
+> 3. Где я стала пассажиром
+> На «Этот ход отнимает Нелл». Ход у меня забрали, и я просто смотрела. Это ещё терпимо, потому что сказано, что дальше Брен снова ходит сам. Закрывать ноутбук я бы не стала.
+>
+> 4. Где стало скучно
+> Скучно не было, всё коротко. Строку про паутину я перечитала дважды, у неё рубленый ритм: «с места не сойти, бить труднее, уклоняться тоже». Слово «Брось» прозвучало дважды, сначала у Нелл, потом в напоминании, и во второй раз это уже лишнее. Улыбнуться было не над чем.
+>
+> 5. Где я не поверила
+> - «Тэм в коконе больше не шевелится.»: человек в паутине бьётся, хрипит, кокон дёргается. Здесь он просто перестал шевелиться, и никто рядом этого не заметил, никто не вскрикнул. Пауки тоже ничего не делают. Тело исчезло из сцены.
+> - «Нелл говорит Брену одно слово: «Брось».»: я не вижу, как Брен это слышит. Пальцы разжимаются против воли? Он смотрит на свои руки? Сразу идёт отчёт: «подчинится, один раз». Это правило, а не человек.
+> - «Брен роняет всё, что в руках.»: «всё» звучит как вещи из сумки. Посреди боя я бы увидела, как меч звякает о камень и Брен застывает от ужаса. Тела нет, есть только опись.
+
+### 17.7 Vera's third read, after Stas's answers were folded in (2026-12-12)
+
+She read §11 lines 1, 2, 3, 4, 6 and 7 alone, as they stand now. Lev has not answered this page; nothing in it reopens a decision.
+
+Would Vera get through this alone? Yes. The two lines that failed her second read pass: «Высвободить из паутины» is clear, and of the taken turn she says "this is honest, it was explained to me, and I do not mind, since it is once". What is left is wording for the content PR, where every changed line goes to her again:
+
+- **Line 3 with main's «{Имя} гибнет.» under it** reads as "a body, then a certificate": the second line kills the first. Stas decided the death is said at once; how the two lines sit together (one line, or the Narrator's sentence between them) is seat text for T5.
+- **She became a passenger at the child's death**: read alone, it comes with no chance given. In play §6 rule 8 has the scene say when the fight opens that the children are going; that line carries the whole warning, so it is the one line of scene 5 that must not be cut, and it goes to her with the scene.
+- **Line 6:** «говорит» in the present reads as the word being said again, and «то, что держит в руках» loses the sword she is then offered to pick up. Name the thing that fell.
+
+> 1. Что я поняла
+> Марен попала в паутину. Ей самой нельзя сойти с места, бить и уклоняться ей тоже труднее. Выбраться можно двумя способами: прорубиться изнутри или попросить кого-то рядом разрезать паутину снаружи. У неё есть кнопка «Разрубить паутину на себе», у остальных есть «Высвободить из паутины: Марен». Я бы сначала попросила кого-то из товарищей освободить её, чтобы она не тратила свой ход. Дальше Тэм погибает в коконе. Потом некая Нелл приказывает Брену одно слово, он один ход ему подчиняется и роняет оружие, а на следующем ходу может его поднять. Я бы подняла меч.
+>
+> 2. Что я бы переспросила вслух
+> - «бить труднее, уклоняться тоже»: насколько труднее? Это в цифрах где-то видно или мне просто поверить на слово?
+> - «любому, кто дотянется»: кто именно дотягивается? Мне это покажут, или я должна сама помнить, кто где стоит?
+> - «Стряхнуть его не вышло»: стряхнуть что, слово? Значит, была попытка, и она не удалась, но я её не делала. Кто бросал кости, я или машина за меня? Вот это я бы спросила.
+> - «Тэм в коконе»: когда Тэм оказался в коконе? Паутину Марен мне показали, а кокон Тэма появляется уже готовым. Пропустила я что-то или мне это не показали?
+> - «Нелл»: кто она? Враг? Наша? Говорит по-нашему?
+>
+> 3. Где я стала пассажиром
+> Ход Брена: «В этот ход выбирать нечего». Это честно, мне это объяснили, и я не возражаю, раз это один раз. А вот смерть Тэма меня пассажиром сделала. Он погиб между двумя строчками, и я не помню, чтобы мне давали шанс его спасти. Ноутбук я бы не закрыла, но тут почувствовала, что всё произошло без меня.
+>
+> 4. Где стало скучно
+> Скучно не было, всё коротко. Дважды я перечитала «Разрубить её можно изнутри самой или снаружи любому, кто дотянется»: «самой» и «любому» стоят криво, сначала не поняла, кому «самой». Ничего не вызвало улыбку.
+>
+> 5. Где я не поверила
+> - «Тэм в коконе больше не шевелится.» / «Тэм гибнет.»: две строки подряд говорят одно и то же, и вторая убивает первую. Первая страшная, как у Кинга: неподвижный кокон, и ты сама догадываешься. Вторая звучит как протокол. Я как переводчик слышу повтор: сначала тело, потом справка.
+> - «Брен роняет то, что держит в руках: так велит слово, которое говорит Нелл»: слово было произнесено в прошлый ход, а здесь «говорит» в настоящем времени, будто она повторяет его. И «то, что держит в руках» хотя потом выясняется, что это меч. Человек роняет меч, а не «то, что держит». Я представила себе вещь без названия, а через ход оказалось, что это меч, и картинка сломалась.
+> - «Нелл говорит Брену одно слово: «Брось»»: кавычки в кавычках, на экране это глаз спотыкает. Тут дело не в жесте, а в слухе.
+> Больше ни одно движение меня из истории не выбило. Да и движений тут почти нет, Марен в паутине даже не дёргается.
+
+### 17.8 Third review round, on the pass that folded Stas's answers (open)
+
+`/code-review high` on that pass. Corrected in the commit that adds this section: the scope's exit rows 12 and 13 now sit below row 11, so the rendered numbers match; the status of Vera's third read. The rest is open. None of it reopens a decision of Stas's; each is a rule the named PR has to settle, and the calling thread's recommendation is to carry them into those PRs' rows rather than redraw this page a fourth time, since three rounds have each found as many new points as they closed.
+
+1. **§4.2 rule 9 and older packs, again.** Once T9 puts reads on `the_fair_price`, The Way Back becomes "a pack that carries reads" and its unread deeds refuse its load. Bind the rule to deeds written by a header that itself carries reads. (T1)
+2. **T8 and T9 if the children's decision is accepted** (§16 item 1): its deeds' only reader is in T9. Move that slot into T8. (T8)
+3. **Exit row 10.** The human can be outvoted in scenes 2 and 4 exactly as at dawn, and a voted deed's `by` names only the winning seats. Name a carrier a vote cannot take away: a check he rolls. (exit row 10)
+4. **The pair of death lines** (§11 line 3 and main's «{Имя} гибнет.»): Vera reads "a body, then a certificate", and became a passenger at the death when the lines stood alone. Decision 0097 names this as its signal to come back. Stas's decision that the death is said at once stands; what is open is how the seat says it and that the opening warning of scene 5 must survive. (T5, Zoya)
+5. **Loss readers and the next company.** A `certain` scene is `once`, so the second company at Wendford hears why the oak is closed and the third does not; and a party can kill Nell and then fall, a pair §5.2 says cannot happen. Say what a loss reader does after its first telling. (0130, T9)
+6. **The dawn's open-or-not is told once, at load.** If the captive dies inside the scene the table refuses `end_adventure` on a stale "open". Let the table ask again before it refuses. (T3)
+7. **The arithmetic behind `from_round` 4** leaves out what slows cutting: ~~the web's damage immunities~~ (withdrawn 2026-12-13: the Giant Spider's web is immune only to Poison and Psychic, §0), Disadvantage for a Restrained cutter, Hold Person lasting several turns. Redo the sum when C1 quotes the SRD block, and name who cuts in row 12's policy. Stas's guarantee is the constraint; the round is the variable. (C1, row 12)
+8. **A closed pack needs a line.** The mechanism is a refusal (`pack_closed`), so a player who walks to the oak needs words for it, read by Vera; and something must save the world after a lost fight, or an old save reopens the pack. (T5, T8)
+9. **Two changes still owe a record** (Rule 8): the surrender condition in the scene header (a refinement of 0115) and the pack closed after a lost fight. Both are Stas's decisions of 2026-12-12 and need a Proposed record each before this PR can be green. Answered: decision 0134 (the surrender condition in a scene header) and decision 0135 (a lost fight closes the pack), both Proposed, in this PR.
+10. Smaller: C2 names Light and Thaumaturgy while core refuses an empty-payload spell today, with no PR named for adding them after the shell; `docs/roadmap.md` does not yet say The Way Back is on the Chapter 1 road or that this pack waits on the shell (Yan's page); after a loss on Bald Hill nobody is marked dead while the scope says the children are lost (§16 item 2).
+11. **From the review of the two records** (0134, 0135). Corrected in them: option C's cost in 0134 (one proof file, not the Mill), where the recommendation was made, API-67 cited. Open: main's text header has no `yielded` list, so with Nell dead another cultist's surrender would still write `nell_yielded` (0134 open item 5; T2); the closed pack has not been read by Vera (0135 open item 5; T8); rows N14 and N15 are new.
 
 ## Sources
 
-- `docs/scope/the-godmother-scope.md` §2, §4, §6, §10; the concept, version 2; `docs/scope/dramaturg-mechanism-scope.md` §3.
-- `docs/design/m13-system-design.md` (scene deeds, the site, the validator); `docs/design/card-bench.md`.
-- Decisions 0043, 0062, 0063, 0069, 0070, 0075, 0077, 0080, 0083, 0084, 0089; Proposed 0095, 0096, 0097.
-- `contract/protocol.md`; `crates/nat20-api-contract/src/scene.rs`; `crates/nat20-world/src/deck.rs`, `travel.rs` (`Memory`); `crates/nat20-api-server/src/campaign.rs` (`SiteWorld`), `session/cards.rs`.
-- `worlds/wend/map.json`, `npcs.json`, `deck/`; `scenarios/the_way_back/deck/fenn.json`; `scenarios/the_silent_mill/`.
-- The fork at ea7eaef: `assets/registries/` (monsters, conditions, spells).
+- `docs/scope/the-godmother-scope.md` as redrawn 2026-12-12; `docs/roadmap.md` (Order now, SRD tier 1); `tasks/srd-bestiary/ENG-53.md`; `tasks/cards-become-scenes/` (API-64, API-65, ENG-52, MAP-41, MAP-42, MAP-45).
+- Stas's decisions of 2026-12-12, 17:28Z and 17:53Z, and his question and definition of 17:48Z, in the pack's thread (table #721).
+- `docs/design/text-scenes-design.md`; `docs/design/cards-become-scenes-design.md` §3, §6, §8, §11; `docs/design/rust-table-design.md`; `docs/design/creation-and-prologue-design.md`.
+- Decisions 0043, 0057, 0062, 0069, 0070, 0075, 0080, 0083, 0109, 0110, 0115, 0119, 0124; Proposed 0097, 0130, 0131, 0134, 0135; retired 0095, 0096.
+- `crates/nat20-api-contract/src/scene.rs` (`EndWhen`), `envelope.rs` (`StartFight`); `crates/nat20-world/src/deck.rs` (the `soon` queue); `crates/nat20-table/src/pack/`, `seat_lines.rs` (the death line); `crates/nat20-devkit/src/main.rs`; `scenarios/the_silent_mill/scenes/s3_mill_yard.md`; `worlds/wend/map.json`, `npcs.json`, `deck/wendford.json`.
+- The fork at 8e7a26e: `assets/registries/` (monsters, conditions, spells), `core/src/components/resource.rs`.
