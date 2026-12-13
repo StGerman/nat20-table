@@ -14,7 +14,7 @@ Chapter 1's last pack, after The Way Back on the Chapter 1 road. A company with 
 - Core: Recharge (ENG-62) and the Giant Spider with its Web (MON-24) in `tasks/srd-bestiary/` (design §13 C1; the Giant Wolf Spider is on `master`, MON-13; the Cultist is MON-15). Restrained is done (ENG-53). Light and Thaumaturgy on the narrated-spell shell (ENG-55, done 2026-12-12).
 - The cutover (CON-55, partial) for every row in `crates/nat20-table` and the devkit; saved parties (`--roster`, table #715).
 - Cards become scenes: API-64, ENG-52, MAP-41, MAP-42 (all todo). MAP-13 and the registries milestone.
-- G0 (ENG-63) gates the content rows: Stas reads its table and accepts fight 2's shape (Stas, 2026-12-13: rows «with the 200 seeded fights as the first step»).
+- G0 (ENG-67) gates the content rows: Stas reads its table and accepts fight 2's shape (Stas, 2026-12-13: rows «with the 200 seeded fights as the first step»).
 
 # Exit criterion
 
@@ -63,7 +63,7 @@ Scope §4 rows keep their numbers (7 is removed); design §15's N-rows are numbe
 
 Build order. One row per design §13 PR, except T2, split into four (server `held`, the loss deed, the engine's surrender, the table half). C1 is carried by ENG-62 and MON-24 in the bestiary; D1 is table #721; D2 is the PR that files these rows.
 
-- Gate: ENG-63 G0, 200 seeded fights of fight 2.
+- Gate: ENG-67 G0, 200 seeded fights of fight 2.
 - Core (fork): ENG-64 monster spellcasting and the Cultist Fanatic (C2); ENG-65 forced action and Command (C3); ENG-66 Spiritual Weapon as an effect (C4).
 - Pin: API-72 (P).
 - Wire and server: API-73 scene reads and the scene gate (T1a); API-75 `held`, the warning, `by_hand` (T2); API-67 `on_loss`, `closed_by`, `pack_closed` (T2, moved from the backlog); API-76 the engine takes the surrender, `yielded` (T2); API-74 reads on a drawn scene (T1c); API-77 `certain` at an arrival (T4).

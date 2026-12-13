@@ -14,4 +14,4 @@ Done means: the pack at `barrow_oak`, its seven text scenes (scene 7 Breakfast i
 
 ## Status
 
-todo. Filed 2026-12-13 (Yan). Waits on ENG-63 (G0 and Stas's reading), API-72, API-73, API-74 (the Wendford scenes are drawn, so their reads are evaluated at the draw), AGT-172, API-75, API-76, API-67, AGT-173, AGT-174, API-77, CON-83; MAP-42, MAP-13, the registries milestone. Open for Stas: design §16 item 4 (two `certain` scenes at one arrival), item 5 (traits beyond the block), item 6 (story of the second way: until answered, the fight after the wait is scene 5 without the children).
+todo. Filed 2026-12-13 (Yan). Waits on ENG-67 (G0 and Stas's reading), API-72, API-73, API-74 (the Wendford scenes are drawn, so their reads are evaluated at the draw), AGT-172, API-75, API-76, API-67, AGT-173, AGT-174, API-77, CON-83; MAP-42, MAP-13, the registries milestone. Open for Stas: design §16 item 4 (two `certain` scenes at one arrival), item 5 (traits beyond the block), item 6 (story of the second way: until answered, the fight after the wait is scene 5 without the children).

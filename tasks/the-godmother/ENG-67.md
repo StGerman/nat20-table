@@ -1,6 +1,6 @@
 ---
 type: Task
-id: ENG-63
+id: ENG-67
 title: "G0: the gate on fight 2, the chamber's geometry and 200 seeded fights with no model"
 pri: P1
 dest: Ours
