@@ -9,6 +9,7 @@
 //! - [`chapter`]: the drawing a new place opens its chapter page with (MAP-52).
 //! - [`campaign`]: a living-world pack's campaign and its world's names (M9, MAP-19, MAP-24).
 //! - [`read`]: the pack read whole.
+//! - [`deed_index`]: every deed of a world, who writes it and who reads it.
 //! - [`check`]: the pack check, with an engine in process; [`deeds`] and [`text_scene_check`]
 //!   feed it.
 //! - [`json`]: a JSON value that keeps its key order, for the parts copied as written.
@@ -17,6 +18,7 @@ pub mod adventure;
 pub mod campaign;
 pub mod chapter;
 pub mod check;
+pub mod deed_index;
 pub mod deeds;
 pub mod json;
 pub mod pick;
