@@ -2,7 +2,7 @@
 type: Milestone
 title: "SRD bestiary («Бестиарий SRD»)"
 description: "The SRD 5.2.1 monsters up to CR 4 that need no rule beyond this box and the earlier ones, with the conditions they lay and swarms: the SRD road (KR B4) and the SRD tier 1 slice for monsters (KR B9); no number until Stas gives one"
-state: open
+state: done
 ---
 
 # Goal
@@ -41,6 +41,8 @@ One row per design §12 PR; PR 10 is dropped. ENG-53 is its own row before them 
 25 rows for the 25 PRs (20 core, 5 table, CON-72 among them), plus ENG-53: 26 rows, 25 open, 1 done. Since 2026-12-13: 26 rows for 33 PRs (28 core, 5 table; ENG-57 three, ENG-63 six), plus ENG-53: 27 rows.
 
 # Status
+
+done 2026-12-14: every row closed and the six exit rows hold, each on a test with no model. Landed 124 of the 128 box rows (T3 floor 129 at pin faca608, table #764, which counts the blocks already on `master` too), held 4: Basilisk, Giant Frog and Mule in the seed, Shrieker Fungus under B7 (MON-14). Last PRs: table #764 (API-78), #765 (CON-71 recharge fixture), #766 (CON-72, Vera read twice, quoted there).
 
 open, no number. Opened 2026-12-11 at Stas's ask («Давай каждый из этих слайсов найдет свой домик в roadmap - новый или уже существующий milestone»; names approved: «Названия новых коробок - Ок»). Runs in parallel (Stas's brief). Place in the order: `docs/roadmap.md`, section "SRD tier 1".
 

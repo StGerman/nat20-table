@@ -5,7 +5,7 @@ title: "Data blocks of CR 0"
 pri: P1
 dest: Fork
 size: M
-state: partial
+state: done
 area: "3. Monsters (E2, E3)"
 ---
 
@@ -16,6 +16,8 @@ Done: every data block of CR 0 in the seed (DAT-5) landed or held with a reason,
 Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 
 ## Status
+
+done 2026-12-14: 16 of 17 landed, Shrieker Fungus held under B7 with its reason (its Shriek changes no rule core has; ENG-63, ENG-68). A block held with a reason counts as accounted for (exit row 3), so the row closes with the milestone.
 
 partial 2026-12-13: 16 of 17. Goat landed with ENG-63 part 1 (core #123, merged). Shrieker Fungus stays held (B7, ENG-63's reason); the row stays partial for that hold only.
 
