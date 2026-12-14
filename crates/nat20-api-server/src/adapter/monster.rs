@@ -319,10 +319,10 @@ mod tests {
             }
         }
         assert!(failed.is_empty(), "blocks that do not spawn: {failed:#?}");
-        // The landed count at this pin (API-70); PR 25 of the design sets the box's floor.
+        // The landed count at the closing pin (API-71): 99 SRD bestiary blocks plus the five that were on `master` before it.
         assert!(
-            ids.len() >= 90,
-            "the registry holds {} blocks; the pin held at least 90",
+            ids.len() >= 104,
+            "the registry holds {} blocks; the closing pin held 104",
             ids.len()
         );
     }
