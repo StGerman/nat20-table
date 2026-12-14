@@ -1,6 +1,6 @@
 ---
 type: Task
-id: CON-87
+id: CON-92
 title: "The made hero is saved and seated: `characters/<id>/`, the party by role, the hero at stop 1 and at Scene 1 (own hero, design §7 E7)"
 pri: P1
 dest: Ours
@@ -15,4 +15,4 @@ Done: exit row 3 (for each of the four trades the party at Scene 1 is four, with
 
 ## Status
 
-todo. Lane C, after CHR-16. CON-90, AGT-178 and MAP-58 build on it. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+todo. Lane C, after CHR-16. CON-90, AGT-183 and MAP-58 build on it. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
