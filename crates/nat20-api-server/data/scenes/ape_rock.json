@@ -1,0 +1,43 @@
+{
+    "id": "ape_rock",
+    "description": "Test scene for the monster policy's Recharge attacks a weapon supplies (Codex review, finding 35): Bren twenty feet from an Ape the server drives, in range of its Rock and out of reach of its Fists.",
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "ape",
+            "monster": "ape",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 20.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "rock",
+            "participants": [
+                "bren",
+                "ape"
+            ]
+        }
+    ]
+}

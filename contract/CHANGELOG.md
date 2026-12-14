@@ -3,6 +3,12 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, monster DCs, drains and Multiattack parts (2026-12-14)
+- No wire type changes (Codex review of the SRD bestiary, findings 8, 9, 34 to 36): `dc_source` now says `stat_block` for every monster's own DC, as protocol §5 already defined it, also where core builds the DC from an ability modifier as it builds a spell save DC (the Hell Hound's Fire Breath, a turn-start aura), and for an Escape from a grapple, whose DC a stat block states (it said `rule`). `recharge.jsonl` line 4 is re-recorded: the breath's save cites `stat_block`, not `spell_save_dc`.
+- New log entries from core #157's events, in existing kinds: a Shadow's Strength drain logs its 1d4 as a public `damage` roll labelled `strength drained` (the drained creature as `target`; the score itself stays on the sheet), a decreased Hit Point maximum logs the Death Dog's 1d10 the same way (`hit point maximum decreased`) and then the owner's `hit_points` with the new `hp` and `hp_max`; a drain that kills logs `hit_points` at 0 before the fall. Healing a creature that can't regain Hit Points logs the roll and no `healed`.
+- The core pin moves to core #157's head (c8c56b4).
+- Recorded late from table #769 (Copilot): since core #156 each infernal-wound tick logs its 1d10 as a public `damage` roll labelled `hit points lost`, with an `rN` id, before the owner's `hit_points`; Burning's turn-start 1d4 now cites its own `damage` roll. Covered by the adapter tests `an_infernal_wound_and_a_fire_are_tended_and_the_loss_is_logged` and `a_burning_tick_logs_its_roll_and_the_damage_cites_it` (id, order, and the roll in Bren's view as public); no seeded fixture places a Bearded Devil yet.
+
 ## Engine contract unchanged, the recharge fixture (2026-12-14)
 - New fixture `recharge.jsonl` on the test scene `hound_yard` (CON-71): a Hell Hound spends its Fire Breath (Recharge 5-6, a 15-foot Cone aimed at Bren), and at the start of its next turn the engine's `recharge` roll is in the DM's `events` and absent from Bren's `end_turn` and `events` over the same span; the breath, not back on that roll, is no longer among the hound's options. The adapter test on `blink_glade` stays.
 

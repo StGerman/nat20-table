@@ -98,6 +98,9 @@ const MAX_TICKS: usize = 2_000;
 const MAX_SCRIPTED_STEPS: usize = 200;
 /// Scripted creatures take at most this many actions per turn before ending it.
 const MAX_SCRIPTED_ACTIONS_PER_TURN: usize = 4;
+/// Core's Multiattack charge: a further part of a Multiattack under way costs one in place of
+/// the action (core #146).
+const EXTRA_ATTACK: &str = "nat20_core::resource.extra_attack";
 /// Core's default actions that tend a creature a web holds or an infernal wound hurts (core
 /// #149, #153): the actor may take them on itself as well as on a creature beside it.
 const ON_SELF_TOO: [&str; 2] = [
@@ -4129,6 +4132,11 @@ impl Game {
             return;
         }
 
+        if taken < MAX_SCRIPTED_ACTIONS_PER_TURN && self.multiattack_part(actor) {
+            self.scripted_turn = Some((round, actor, taken + 1));
+            return;
+        }
+
         if taken < MAX_SCRIPTED_ACTIONS_PER_TURN
             && let Some(hostile) = self.should_escape(actor)
         {
@@ -4220,7 +4228,9 @@ impl Game {
 
     /// Rule T1 (MON-25, `docs/design/srd-bestiary-design.md` §5): at most one action and one
     /// bonus action a turn, each the first its stat block lists (actions, then bonus actions)
-    /// that lays a §5 condition (Grappled, Frightened, Charmed) or carries Recharge, that the
+    /// that lays a §5 condition (Grappled, Frightened, Charmed) or carries Recharge, then the
+    /// first other Recharge action the engine offers, by id: one an equipped weapon supplies
+    /// (the Ape's Rock, the Minotaur's Gore; Codex review, finding 35). Each must be one that the
     /// engine offers, and that has a fitting hostile in range. For a condition action a fitting
     /// hostile is one the engine accepts as a target, not already under the condition, not held
     /// by this monster and not immune to it by its block, read here from core's components and
@@ -4254,11 +4264,27 @@ impl Game {
             .into_iter()
             .map(|t| t.entity)
             .collect();
+        // The block's own actions in its order, then the Recharge actions its weapons supply.
+        let candidates: Vec<ActionId> = block
+            .actions
+            .iter()
+            .cloned()
+            .chain(
+                available
+                    .keys()
+                    .filter(|id| {
+                        !block.actions.contains(id)
+                            && systems::actions::get_action(id)
+                                .is_some_and(|a| matches!(a.cooldown, Some(RechargeRule::Roll(_))))
+                    })
+                    .cloned(),
+            )
+            .collect();
         for slot in 0..2 {
             if used[slot] {
                 continue;
             }
-            for action_id in &block.actions {
+            for action_id in &candidates {
                 let Some(action) = systems::actions::get_action(action_id) else {
                     continue;
                 };
@@ -4310,6 +4336,61 @@ impl Game {
                     self.scripted_block = Some((round, actor, used));
                     return true;
                 }
+            }
+        }
+        false
+    }
+
+    /// A further part of a Multiattack already under way (Codex review, finding 36): the first
+    /// action, by id, other than the generic weapon attacks `choose_attack` makes, that the engine
+    /// offers now for a Multiattack charge (core's current cost, `resource.extra_attack`) in
+    /// place of the action, at the nearest hostile the engine accepts as a target. The Chuul's
+    /// Paralyzing Tentacles after its Pincers, the Giant Constrictor Snake's Constrict on a
+    /// creature it holds, the Wight's Life Drain in place of an attack. Core alone keeps each
+    /// part's count: a part with none left costs the action again and is not offered for a
+    /// charge. Returns whether one was taken.
+    fn multiattack_part(&mut self, actor: Entity) -> bool {
+        let (Ok(charge), Ok(melee), Ok(ranged)) = (
+            EXTRA_ATTACK.parse::<ResourceId>(),
+            "nat20_core::action.melee_attack".parse::<ActionId>(),
+            "nat20_core::action.ranged_attack".parse::<ActionId>(),
+        ) else {
+            return false;
+        };
+        let available = match ActionBuilder::available(&self.engine, actor).state() {
+            Ok(ActionBuilderState::Action { actions }) => actions.clone(),
+            _ => return false,
+        };
+        let hostiles: Vec<Entity> = self
+            .hostiles_of(actor)
+            .into_iter()
+            .map(|t| t.entity)
+            .collect();
+        for (action_id, uses) in &available {
+            // A named stat-block action only: a weapon's attack is `choose_attack`'s, and any
+            // attack (an Unarmed Strike too) may spend a charge.
+            if *action_id == melee
+                || *action_id == ranged
+                || !action_id.to_string().contains("::action.monster.")
+                || !uses.iter().any(|(_, cost)| cost.contains_key(&charge))
+            {
+                continue;
+            }
+            let Some((context, target, area)) =
+                self.aim_block_action(actor, action_id, uses.len(), &hostiles)
+            else {
+                continue;
+            };
+            let targets: Vec<Entity> = if area.is_some() {
+                Vec::new()
+            } else {
+                vec![target]
+            };
+            if self
+                .submit_entity(actor, action_id, None, context, &targets, area)
+                .is_ok()
+            {
+                return true;
             }
         }
         false
@@ -5936,11 +6017,13 @@ mod tests {
                 game.end_turn(&who).unwrap();
                 entries.extend(game.take_entries());
             }
-            let (_, max, _) = hit_points(&game.engine, bren);
-            game.engine
-                .world
-                .insert_one(bren, HitPoints::with_current(12, max))
-                .unwrap();
+            // Death Glare drops a Frightened creature at 20 Hit Points or fewer;
+            // the pregen starts within it, so no Hit Points are set by hand.
+            let (current, _, _) = hit_points(&game.engine, bren);
+            assert!(
+                current > 0 && current <= 20,
+                "bren starts within the glare's reach"
+            );
             let template = EffectInstanceTemplate {
                 effect_id: EffectId::new("nat20_core", "effect.condition.frightened"),
                 lifetime: EffectLifetimeTemplate::Permanent,
@@ -6429,5 +6512,394 @@ mod tests {
             .find(|goal| out_of_reach(*goal, &hostiles))
             .expect("some retreat clears both");
         assert!(out_of_reach(end, &hostiles));
+    }
+
+    /// Plays client turns until it is `handle`'s turn, ending everyone else's.
+    fn to_turn_of(game: &mut Game, handle: &str, entries: &mut Vec<Pending>) {
+        for _ in 0..10 {
+            let Awaiting::Action { actor } = game.awaiting() else {
+                panic!("the fight goes on");
+            };
+            let who = game.handle_of(actor);
+            if who == handle {
+                return;
+            }
+            game.end_turn(&who).unwrap();
+            entries.extend(game.take_entries());
+        }
+        panic!("{handle}'s turn comes");
+    }
+
+    /// What a test reads of a logged roll: kind, roller, target, dice, id and visibility.
+    type LoggedRoll = (
+        RollKind,
+        String,
+        Option<String>,
+        Vec<String>,
+        String,
+        Visibility,
+    );
+
+    /// The `(kind, roller, target, dice, id, visibility)` of the roll labelled `label` in
+    /// `entries`.
+    fn roll_labelled(entries: &[Pending], label: &str) -> Option<LoggedRoll> {
+        entries.iter().find_map(|e| match &e.kind {
+            EventKind::Roll {
+                roll:
+                    RollView::Full {
+                        kind,
+                        label: l,
+                        roller,
+                        target,
+                        dice,
+                        id,
+                        ..
+                    },
+            } if l == label => Some((
+                *kind,
+                roller.0.clone(),
+                target.as_ref().map(|t| t.0.clone()),
+                dice.iter().map(|d| d.dice.clone()).collect(),
+                id.0.clone(),
+                e.visibility.clone(),
+            )),
+            _ => None,
+        })
+    }
+
+    /// Codex review, finding 8: the Shadow's Draining Swipe decreases Bren's Strength by 1d4.
+    /// The 1d4 is logged with a key, the Shadow as roller and Bren as target; a drain to
+    /// Strength 0 kills him, and the log then says his Hit Points are 0 and that he fell, once.
+    /// Over seeds until one swipe hits.
+    #[test]
+    fn a_shadow_drain_logs_its_roll_and_a_drain_to_zero_kills() {
+        use nat20_core::components::{ability::Ability, modifier::KeyedFlatModifiable};
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "shadow_yard").unwrap();
+        let mut hits = 0;
+        for seed in 1..=20 {
+            crate::adapter::seed_dice(seed);
+            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+                panic!("shadow_yard loads");
+            };
+            game.start_combat("yard").unwrap();
+            let bren = game.entity("bren").unwrap();
+            let mut entries = game.take_entries();
+            to_turn_of(&mut game, "shadow", &mut entries);
+            // Strength 1: any drain takes it to 0.
+            {
+                let mut scores = game
+                    .engine
+                    .world
+                    .get::<&mut nat20_core::components::ability::AbilityScoreMap>(bren)
+                    .unwrap();
+                let strength = scores.total(&Ability::Strength);
+                scores.add_modifier(
+                    &Ability::Strength,
+                    ModifierSource::Custom("Test".into()),
+                    1 - strength,
+                );
+            }
+            let (options, _) = game.legal_actions("shadow").unwrap();
+            let swipe = options
+                .iter()
+                .find(|o| {
+                    o.option_id.0.contains("draining_swipe")
+                        && o.targets.iter().any(|t| t.handle.0 == "bren")
+                })
+                .unwrap_or_else(|| panic!("the shadow may swipe at Bren: {options:?}"));
+            let id = swipe.option_id.0.clone();
+            game.submit("shadow", &id, &["bren".to_owned()], None, None)
+                .unwrap();
+            let batch = game.take_entries();
+            let Some((kind, roller, target, dice, key, visibility)) =
+                roll_labelled(&batch, "strength drained")
+            else {
+                continue;
+            };
+            hits += 1;
+            assert_eq!(kind, RollKind::Damage, "seed {seed}");
+            assert_eq!(roller, "shadow");
+            assert_eq!(target.as_deref(), Some("bren"));
+            assert_eq!(dice, vec!["1d4".to_owned()]);
+            assert!(key.starts_with('#'), "the roll has a key: {key}");
+            assert_eq!(visibility, Visibility::Public);
+            assert!(!systems::health::is_alive(&game.engine.world, bren));
+            assert_eq!(
+                last_hit_points(&batch, "bren").map(|(hp, _, _)| hp),
+                Some(0),
+                "seed {seed}: the log says Bren is at 0: {batch:?}"
+            );
+            let falls = batch
+                .iter()
+                .filter(|e| matches!(&e.kind, EventKind::LifeState { target, .. } if target.0 == "bren"))
+                .count();
+            assert_eq!(falls, 1, "seed {seed}: one fall: {batch:?}");
+        }
+        assert!(hits > 0, "some seed's swipe hits");
+    }
+
+    /// Codex review, finding 9: a decreased Hit Point maximum is logged at both new numbers.
+    /// The Death Dog's 1d10 is logged first with a key; a decrease with no roll of its own (the
+    /// Wight's Life Drain, by the damage it dealt) logs none. A maximum at 0 kills, with one fall.
+    #[test]
+    fn a_hit_point_maximum_decrease_logs_its_roll_and_both_numbers() {
+        use nat20_core::components::dice::{DiceSet, DiceSetResult};
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "shadow_yard").unwrap();
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("shadow_yard loads");
+        };
+        game.start_combat("yard").unwrap();
+        let bren = game.entity("bren").unwrap();
+        let shadow = game.entity("shadow").unwrap();
+        game.take_entries();
+        let (hp, max, _) = hit_points(&game.engine, bren);
+        assert_eq!(hp, max, "Bren starts unhurt");
+
+        let roll = DiceSetResult::new("1d10".parse::<DiceSet>().unwrap(), vec![4]);
+        systems::health::reduce_hit_point_maximum(
+            &mut game.engine,
+            bren,
+            4,
+            Some(shadow),
+            Some(roll),
+        );
+        game.drain();
+        let batch = game.take_entries();
+        let (kind, roller, target, dice, key, _) =
+            roll_labelled(&batch, "hit point maximum decreased").expect("the 1d10 is logged");
+        assert_eq!(kind, RollKind::Damage);
+        assert_eq!(
+            (roller.as_str(), target.as_deref()),
+            ("shadow", Some("bren"))
+        );
+        assert_eq!(dice, vec!["1d10".to_owned()]);
+        assert!(key.starts_with('#'), "{key}");
+        assert_eq!(last_hit_points(&batch, "bren"), Some((max - 4, max - 4, 0)));
+        assert_eq!(hit_points(&game.engine, bren), (max - 4, max - 4, 0));
+
+        systems::health::reduce_hit_point_maximum(&mut game.engine, bren, 3, Some(shadow), None);
+        game.drain();
+        let batch = game.take_entries();
+        assert!(
+            !batch
+                .iter()
+                .any(|e| matches!(&e.kind, EventKind::Roll { .. })),
+            "a decrease by damage taken logs no roll of its own: {batch:?}"
+        );
+        assert_eq!(last_hit_points(&batch, "bren"), Some((max - 7, max - 7, 0)));
+
+        systems::health::reduce_hit_point_maximum(&mut game.engine, bren, max, Some(shadow), None);
+        game.drain();
+        let batch = game.take_entries();
+        assert!(!systems::health::is_alive(&game.engine.world, bren));
+        assert_eq!(last_hit_points(&batch, "bren"), Some((0, 0, 0)));
+        let falls = batch
+            .iter()
+            .filter(
+                |e| matches!(&e.kind, EventKind::LifeState { target, .. } if target.0 == "bren"),
+            )
+            .count();
+        assert_eq!(falls, 1, "one fall: {batch:?}");
+    }
+
+    /// The DC origin of a roll labelled `label` by `roller`, in the DM's entries.
+    fn dc_source_of(entries: &[Pending], kind: RollKind, roller: &str) -> Option<DcSource> {
+        entries.iter().find_map(|e| match &e.kind {
+            EventKind::Roll {
+                roll:
+                    RollView::Full {
+                        kind: k,
+                        roller: r,
+                        dc_source,
+                        ..
+                    },
+            } if *k == kind && r.0 == roller => *dc_source,
+            _ => None,
+        })
+    }
+
+    /// Codex review, finding 34: a monster's save DC is its stat block's, though core builds the
+    /// Hell Hound's Fire Breath (8 + Constitution + Proficiency) as it builds a spell save DC;
+    /// an Escape's DC is the grapple's, which a stat block states.
+    #[test]
+    fn a_monster_save_and_an_escape_cite_the_stat_block() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "hound_yard").unwrap();
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("hound_yard loads");
+        };
+        game.start_combat("yard").unwrap();
+        let mut entries = game.take_entries();
+        to_turn_of(&mut game, "hound", &mut entries);
+        let aim = nat20_api_contract::Aim::Creature {
+            handle: Handle("bren".to_owned()),
+        };
+        game.submit(
+            "hound",
+            "monster/hell_hound_fire_breath",
+            &[],
+            Some(&aim),
+            None,
+        )
+        .unwrap();
+        let batch = game.take_entries();
+        assert_eq!(
+            dc_source_of(&batch, RollKind::SavingThrow, "bren"),
+            Some(DcSource::StatBlock),
+            "{batch:?}"
+        );
+
+        let scene = scene::read(&data, "shadow_yard").unwrap();
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("shadow_yard loads");
+        };
+        game.start_combat("yard").unwrap();
+        let mut entries = game.take_entries();
+        to_turn_of(&mut game, "bren", &mut entries);
+        let bren = game.entity("bren").unwrap();
+        let shadow = game.entity("shadow").unwrap();
+        let template = EffectInstanceTemplate {
+            effect_id: systems::grapple::grappled(),
+            lifetime: EffectLifetimeTemplate::Permanent,
+            end_condition: None,
+            grapple: Some(serde_json::from_value(serde_json::json!({ "escape_dc": 13 })).unwrap()),
+        };
+        systems::effects::add_effect_template(
+            &mut game.engine,
+            shadow,
+            bren,
+            ModifierSource::Custom("Test".into()),
+            &template,
+            None,
+            ActionConditionResolution::Unconditional,
+        );
+        game.take_entries();
+        game.submit("bren", "escape", &[], None, Some("escape/athletics"))
+            .unwrap();
+        let batch = game.take_entries();
+        assert_eq!(
+            dc_source_of(&batch, RollKind::SkillCheck, "bren"),
+            Some(DcSource::StatBlock),
+            "{batch:?}"
+        );
+    }
+
+    /// Codex review, finding 35: an Ape twenty feet from Bren, out of reach of its Fists, throws
+    /// its Rock (Recharge 6), an attack its gear supplies, rather than walking in to punch.
+    #[test]
+    fn an_ape_throws_its_rock_from_range() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "ape_rock").unwrap();
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("ape_rock loads");
+        };
+        game.start_combat("rock").unwrap();
+        let entries = play_turns(&mut game, "ape", 1);
+        let turns = actions_by_turn(&entries, "ape");
+        let first = turns.first().expect("the ape took a turn");
+        assert!(
+            first.first().is_some_and(|(id, _)| id.contains("ape_rock")),
+            "the ape opens with its Rock: {turns:?}"
+        );
+    }
+
+    /// Codex review, finding 36: the Chuul's Multiattack is two Pincers and Paralyzing
+    /// Tentacles, the Tentacles on a creature it holds. Once a Pincer holds Bren, the policy uses
+    /// the Tentacles in that same turn, at most once. Over seeds until a Pincer holds him.
+    #[test]
+    fn a_chuul_uses_its_tentacles_in_its_multiattack() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "chuul_hold").unwrap();
+        let mut used = 0;
+        for seed in 1..=20 {
+            crate::adapter::seed_dice(seed);
+            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+                panic!("chuul_hold loads");
+            };
+            game.start_combat("hold").unwrap();
+            let entries = play_turns(&mut game, "chuul", 1);
+            let turns = actions_by_turn(&entries, "chuul");
+            let Some(turn) = turns.first() else {
+                continue;
+            };
+            let tentacles = turn
+                .iter()
+                .filter(|(id, _)| id.contains("paralyzing_tentacles"))
+                .count();
+            assert!(tentacles <= 1, "seed {seed}: one use: {turn:?}");
+            let pincers = turn.iter().filter(|(id, _)| id.contains("pincer")).count();
+            assert!(pincers <= 2, "seed {seed}: two Pincers at most: {turn:?}");
+            used += tentacles;
+        }
+        assert!(
+            used > 0,
+            "some seed's Pincer holds Bren and the Tentacles follow"
+        );
+    }
+
+    /// Core #157's `HealingResult.prevented`: a cursed Bren (the Mummy's curse) can't regain
+    /// Hit Points. His Second Wind's roll is still logged, but no `healed` follows it and his
+    /// Hit Points stay where they were.
+    #[test]
+    fn healing_a_creature_that_cannot_regain_logs_the_roll_only() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "shadow_yard").unwrap();
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("shadow_yard loads");
+        };
+        game.start_combat("yard").unwrap();
+        let mut entries = game.take_entries();
+        to_turn_of(&mut game, "bren", &mut entries);
+        let bren = game.entity("bren").unwrap();
+        let shadow = game.entity("shadow").unwrap();
+        let (_, max, _) = hit_points(&game.engine, bren);
+        game.engine
+            .world
+            .insert_one(bren, HitPoints::with_current(max - 8, max))
+            .unwrap();
+        let template = EffectInstanceTemplate {
+            effect_id: EffectId::new("nat20_core", "effect.monster.mummy_curse"),
+            lifetime: EffectLifetimeTemplate::Permanent,
+            end_condition: None,
+            grapple: None,
+        };
+        systems::effects::add_effect_template(
+            &mut game.engine,
+            shadow,
+            bren,
+            ModifierSource::Custom("Test".into()),
+            &template,
+            None,
+            ActionConditionResolution::Unconditional,
+        );
+        game.take_entries();
+        game.submit("bren", "fighter/second_wind", &[], None, None)
+            .unwrap();
+        let batch = game.take_entries();
+        assert!(
+            batch.iter().any(|e| matches!(
+                &e.kind,
+                EventKind::Roll {
+                    roll: RollView::Full {
+                        kind: RollKind::Healing,
+                        ..
+                    }
+                }
+            )),
+            "the healing roll is logged: {batch:?}"
+        );
+        assert!(
+            !batch
+                .iter()
+                .any(|e| matches!(&e.kind, EventKind::Healed { .. })),
+            "nothing was regained: {batch:?}"
+        );
+        assert_eq!(hit_points(&game.engine, bren).0, max - 8);
     }
 }
