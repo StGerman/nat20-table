@@ -1,0 +1,23 @@
+{
+    "id": "hound_yard",
+    "description": "Test scene for the recharge roll (fixture recharge.jsonl, CON-71): a Hell Hound ten feet from Bren. Its Fire Breath (Recharge 5-6, a 15-foot Cone) is spent once used, and the engine rolls a d6 for it at the start of each of its turns, in DM view only. The DM drives the hound.",
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0 } }
+        },
+        {
+            "handle": "hound",
+            "monster": "hell_hound",
+            "side": "hostile",
+            "control": "client",
+            "at": { "kind": "point", "point": { "x_ft": 10.0, "y_ft": 0.0, "z_ft": 0.0 } }
+        }
+    ],
+    "encounters": [
+        { "id": "yard", "participants": ["bren", "hound"] }
+    ]
+}
