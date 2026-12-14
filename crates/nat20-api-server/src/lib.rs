@@ -17,6 +17,7 @@ pub mod render;
 pub mod scene;
 pub mod server;
 pub mod session;
+pub mod template;
 
 pub use engine::Engine;
 pub use server::Server;

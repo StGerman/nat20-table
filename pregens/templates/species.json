@@ -1,0 +1,71 @@
+{
+  "_comment": "What each species asks at level 1, the same for every trade (CHR-16). Skill picks avoid every template's class and background skills (acrobatics, animal handling, arcana, athletics, history, insight, intimidation, investigation, medicine, nature, perception, persuasion, religion), so they never repeat one.",
+  "species": [
+    {
+      "species": "nat20_core::species.human",
+      "choices": [
+        {
+          "prompt_id": "choice.human.versatile",
+          "picks": [
+            "nat20_core::feat.skilled"
+          ]
+        }
+      ],
+      "skill_choices": [
+        {
+          "_comment": "Skillful.",
+          "source": "nat20_core::species.human",
+          "skills": [
+            "survival"
+          ]
+        },
+        {
+          "source": "nat20_core::feat.skilled",
+          "skills": [
+            "deception",
+            "sleight_of_hand",
+            "stealth"
+          ]
+        }
+      ]
+    },
+    {
+      "species": "nat20_core::species.dragonborn",
+      "subspecies": "nat20_core::subspecies.dragonborn.red"
+    },
+    {
+      "species": "nat20_core::species.dwarf"
+    },
+    {
+      "species": "nat20_core::species.elf",
+      "subspecies": "nat20_core::subspecies.elf.wood",
+      "skill_choices": [
+        {
+          "_comment": "Keen Senses.",
+          "source": "nat20_core::species.elf",
+          "skills": [
+            "survival"
+          ]
+        }
+      ]
+    },
+    {
+      "species": "nat20_core::species.gnome",
+      "subspecies": "nat20_core::subspecies.gnome.forest"
+    },
+    {
+      "species": "nat20_core::species.goliath",
+      "subspecies": "nat20_core::subspecies.goliath.hill"
+    },
+    {
+      "species": "nat20_core::species.halfling"
+    },
+    {
+      "species": "nat20_core::species.orc"
+    },
+    {
+      "species": "nat20_core::species.tiefling",
+      "subspecies": "nat20_core::subspecies.tiefling.infernal"
+    }
+  ]
+}

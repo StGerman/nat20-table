@@ -1,0 +1,108 @@
+{
+  "_comment": "The Fighter's defaults at level 1 (own-hero design §4.9, CHR-16): the Standard Array with Strength first, a Soldier, Defense, the Explorer's Pack's 10 Torches and 2 flasks of Oil, and one Potion of Healing as every hero carries.",
+  "trade": "fighter",
+  "hero": {
+    "id": "template_fighter",
+    "name": "Fighter",
+    "species": "nat20_core::species.human",
+    "background": "nat20_core::background.soldier",
+    "class": "nat20_core::class.fighter",
+    "level": 1,
+    "ability_scores": {
+      "strength": 15,
+      "dexterity": 14,
+      "constitution": 13,
+      "intelligence": 8,
+      "wisdom": 10,
+      "charisma": 12,
+      "plus_2": "strength",
+      "plus_1": "constitution"
+    },
+    "choices": [
+      {
+        "prompt_id": "choice.fighting_style",
+        "picks": [
+          "nat20_core::feat.fighting_style.defense"
+        ]
+      }
+    ],
+    "skills": [
+      "acrobatics",
+      "perception"
+    ],
+    "recommended": [],
+    "equipment": [
+      {
+        "item": "nat20_core::item.torch",
+        "quantity": 10
+      },
+      {
+        "item": "nat20_core::item.oil",
+        "quantity": 2
+      },
+      {
+        "item": "nat20_core::item.potion_of_healing",
+        "quantity": 1
+      }
+    ],
+    "money": "10 GP"
+  },
+  "arms": [
+    {
+      "_comment": "Bren's: AC 19 with Defense.",
+      "id": "sword_and_shield",
+      "items": [
+        {
+          "item": "nat20_core::item.chain_mail",
+          "quantity": 1,
+          "equip": "armor"
+        },
+        {
+          "item": "nat20_core::item.longsword",
+          "quantity": 1,
+          "equip": "melee_main_hand"
+        },
+        {
+          "item": "nat20_core::item.shield",
+          "quantity": 1,
+          "equip": "melee_off_hand"
+        }
+      ]
+    },
+    {
+      "id": "greatsword",
+      "items": [
+        {
+          "item": "nat20_core::item.chain_mail",
+          "quantity": 1,
+          "equip": "armor"
+        },
+        {
+          "item": "nat20_core::item.greatsword",
+          "quantity": 1,
+          "equip": "melee_main_hand"
+        }
+      ]
+    },
+    {
+      "id": "bow",
+      "items": [
+        {
+          "item": "nat20_core::item.studded_leather_armor",
+          "quantity": 1,
+          "equip": "armor"
+        },
+        {
+          "item": "nat20_core::item.longbow",
+          "quantity": 1,
+          "equip": "ranged_main_hand"
+        },
+        {
+          "item": "nat20_core::item.shortsword",
+          "quantity": 1,
+          "equip": "melee_main_hand"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "_comment": "The Barbarian's defaults at level 1 (own-hero design §4.9, CHR-16): the Standard Array with Strength first and Constitution next, a Soldier, the Explorer's Pack's 10 Torches and 2 flasks of Oil, one Potion of Healing.",
+  "trade": "barbarian",
+  "hero": {
+    "id": "template_barbarian",
+    "name": "Barbarian",
+    "species": "nat20_core::species.human",
+    "background": "nat20_core::background.soldier",
+    "class": "nat20_core::class.barbarian",
+    "level": 1,
+    "ability_scores": {
+      "strength": 15,
+      "dexterity": 13,
+      "constitution": 14,
+      "intelligence": 10,
+      "wisdom": 12,
+      "charisma": 8,
+      "plus_2": "strength",
+      "plus_1": "constitution"
+    },
+    "choices": [],
+    "skills": [
+      "animal_handling",
+      "perception"
+    ],
+    "recommended": [
+      {
+        "_comment": "Primal Knowledge at level 3: Athletics.",
+        "level": 3,
+        "prompt_id": "choice.skills",
+        "picks": [
+          "athletics"
+        ]
+      }
+    ],
+    "equipment": [
+      {
+        "item": "nat20_core::item.torch",
+        "quantity": 10
+      },
+      {
+        "item": "nat20_core::item.oil",
+        "quantity": 2
+      },
+      {
+        "item": "nat20_core::item.potion_of_healing",
+        "quantity": 1
+      }
+    ],
+    "money": "15 GP"
+  },
+  "arms": [
+    {
+      "id": "greataxe",
+      "items": [
+        {
+          "item": "nat20_core::item.greataxe",
+          "quantity": 1,
+          "equip": "melee_main_hand"
+        },
+        {
+          "item": "nat20_core::item.handaxe",
+          "quantity": 4
+        }
+      ]
+    },
+    {
+      "id": "greatsword",
+      "items": [
+        {
+          "item": "nat20_core::item.greatsword",
+          "quantity": 1,
+          "equip": "melee_main_hand"
+        },
+        {
+          "item": "nat20_core::item.javelin",
+          "quantity": 4
+        }
+      ]
+    },
+    {
+      "id": "spear_and_shield",
+      "items": [
+        {
+          "item": "nat20_core::item.spear",
+          "quantity": 1,
+          "equip": "melee_main_hand"
+        },
+        {
+          "item": "nat20_core::item.shield",
+          "quantity": 1,
+          "equip": "melee_off_hand"
+        },
+        {
+          "item": "nat20_core::item.javelin",
+          "quantity": 4
+        }
+      ]
+    }
+  ]
+}
