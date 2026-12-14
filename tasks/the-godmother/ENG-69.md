@@ -1,6 +1,6 @@
 ---
 type: Task
-id: ENG-68
+id: ENG-69
 title: "Giant Spider: Climb Speed and Spider Climb"
 pri: P1
 dest: Fork
@@ -17,3 +17,5 @@ Not in this row (Stas, 2026-12-14): a thread that can be cut to ground her, deci
 ## Status
 
 todo. Filed 2026-12-14. Waits on MON-24 (the Giant Spider's block, `tasks/srd-bestiary/`). Gates ENG-67: the first seeded table is run with the climb in, because reach decides how fast she falls. Size is a guess until someone reads how core holds vertical movement; the Wings milestone may own part of it.
+
+2026-12-14 (from the bestiary's thread): the SRD Giant Spider landed in core with core #153. Its Web is an effect with a web of AC 10 and HP 5 that any armed creature can attack (`action.attack_web`); Climb Speed, Spider Climb and Web Walker were dropped there with the note `walls`, so this row no longer waits on the block, only on a table pin that holds it (API-78, `tasks/srd-bestiary/`). Not modelled in core: a web as a thing on the map, and one web that holds several creatures.

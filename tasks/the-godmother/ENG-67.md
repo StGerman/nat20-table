@@ -14,6 +14,8 @@ Done means: the chamber's geometry as a test fixture (cocoons in reach from the 
 
 ## Status
 
-todo. Filed 2026-12-13 (Yan). Waits on: ENG-62 and MON-24 (Recharge, the Giant Spider and its Web, `tasks/srd-bestiary/`; MON-24 is last in that serial lane), ENG-68 (Climb and Spider Climb, in the first table by Stas's word of 2026-12-14), ENG-64, ENG-65, ENG-66, API-72 (pin), and the server half of `held` with the warning (API-75). The level 3 party of four it fights with is a fixture; scope §2 item 8 has no level 3 pregens, so where that fixture comes from is open.
+todo. Filed 2026-12-13 (Yan). Waits on: ENG-62 and MON-24 (Recharge, the Giant Spider and its Web, `tasks/srd-bestiary/`; MON-24 is last in that serial lane), ENG-69 (Climb and Spider Climb, in the first table by Stas's word of 2026-12-14), ENG-64, ENG-65, ENG-66, API-72 (pin), and the server half of `held` with the warning (API-75). The level 3 party of four it fights with is a fixture; scope §2 item 8 has no level 3 pregens, so where that fixture comes from is open.
 
 A cheaper first cut is possible: `crates/nat20-duel` already drives the engine in process through contract commands with a seed (`run_duel(seed)`, the seeded two fights of `tests/m5_fights.rs`), so a scripted party policy needs no new harness. On core today (Giant Wolf Spider, Restrained) it can report only the "all on her" half, the round she falls against round 4, and only with a stand-in for the Giant Spider block until MON-24 lands; cut first needs the Web and `held`. Whether to take that first cut is Stas's.
+
+2026-12-14 (from the bestiary's thread): the Giant Spider and its Web are on core's `master` (core #153); the table pin that brings them in is API-78 (`tasks/srd-bestiary/`), so the wait on MON-24 is now a wait on that pin. The web is cut by attacking it (AC 10, HP 5). That is a fact for the "thread that can be cut" question (design §16 item 5), which is still decided on this row's table.
