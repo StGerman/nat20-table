@@ -7,7 +7,8 @@
 //! `dc_source`) or roll modifiers; scenario data (`flags`, `checks`, `encounters`,
 //! `surrender_available`, `surrendering`, `spawns`, `known_ids`) or the reasons behind Advantage
 //! (`advantage_sources`); a DM-only or another owner's event, or a scenario event kind
-//! (`check_resolved`, `flag_set`, `hazard_triggered`, `spawned`) whatever its visibility; another
+//! (`check_resolved`, `flag_set`, `hazard_triggered`, `spawned`) whatever its visibility; a
+//! `recharge` roll in any view; another
 //! creature's `hit_points` event; a margin note's trigger (`when`, `show`, `over`, `shows`) or
 //! `check`; an AC or DC number in free text. A place picture's `shows` is its caption, which the
 //! seat is given with the picture, and is no leak.
@@ -41,15 +42,17 @@ pub const HIDDEN_KEYS: &[&str] = &[
     "reads",
     "forewarned",
     // Who is on a card and who it names (API-58), and who saw whom and which deed (API-59,
-    // decision 0077): a player reads a person's lines, never the deed, `by`, day or contract.
-    // A deed's `saw` sits under `deeds`; `saw` alone is the scout's look (API-54).
+    // decision 0077): a player reads a person's lines, never the deed, its `by`, day or
+    // contract. A deed's `saw` sits under `deeds`; `saw` alone is the scout's look (API-54).
+    // `by` alone is no leak: a deed's `by` always sits beside its `deed`, a sighting's under
+    // `seen`, and who laid a condition (`condition_added.by`, `condition_sources`, CON-71) is
+    // public.
     "cast",
     "tells",
     "seen",
     "heard_by",
     "deeds",
     "deed",
-    "by",
     // A margin note's trigger and what checks it (decision 0104): a player reads the lines.
     "when",
     "check",
@@ -114,6 +117,10 @@ fn scan(viewer: &str, node: &Value, path: &str, found: &mut Vec<String>) {
             if let Some(view) = map.get("view").and_then(Value::as_str) {
                 if view != "player" {
                     found.push(format!("{path}.view is {view:?}"));
+                }
+                // Whether a monster's Recharge action is back is stat-block data (CON-71).
+                if map.get("kind").and_then(Value::as_str) == Some("recharge") {
+                    found.push(format!("{path} is a recharge roll"));
                 }
                 if map.contains_key("modifiers") {
                     found.push(format!("{path}.modifiers"));

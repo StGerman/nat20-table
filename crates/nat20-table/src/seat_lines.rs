@@ -1312,7 +1312,9 @@ fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {
                 die.unwrap_or_else(|| format!("Всего {total}"))
             )
         }
-        RollKind::Table => format!("{who}, жребий: {total}."),
+        // A recharge roll is DM only and never reaches a seat (CON-71); the line is for a DM
+        // reader only.
+        RollKind::Table | RollKind::Recharge => format!("{who}, жребий: {total}."),
     }
 }
 

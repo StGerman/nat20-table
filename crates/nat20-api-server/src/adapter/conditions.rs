@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use nat20_api_contract::{Condition, EffectLine, Handle};
+use nat20_api_contract::{Condition, ConditionSource, EffectLine, Handle};
 use nat20_core::hecs::Entity;
 use nat20_core::{
     components::{
@@ -26,6 +26,8 @@ use super::names;
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {
     pub conditions: Vec<Condition>,
+    /// Who laid which of them, as `sources_of` reads it.
+    pub sources: Vec<ConditionSource>,
     pub effects: Vec<EffectSnap>,
 }
 
@@ -58,6 +60,41 @@ pub fn conditions_of(engine: &EngineState, entity: Entity) -> Vec<Condition> {
         out.push(Condition::Unconscious);
     }
     out.sort_by_key(|c| *c as u8);
+    out.dedup();
+    out
+}
+
+/// Who laid each of the creature's Grappled, Frightened and Charmed conditions (CON-71): the
+/// applier of each such condition instance that a creature of the scene laid and that is still in
+/// the world, as core keeps it (the grappler, `systems::frightened::sources`,
+/// `systems::charmed::charmers`). Sorted by condition, then handle, each pair once.
+pub fn sources_of(
+    engine: &EngineState,
+    entity: Entity,
+    handles: &HashMap<Entity, String>,
+) -> Vec<ConditionSource> {
+    let world = &engine.world;
+    let Ok(effects) = world.get::<&EffectManager>(entity) else {
+        return Vec::new();
+    };
+    let mut out: Vec<ConditionSource> = effects
+        .values()
+        .filter_map(|instance| {
+            let condition = condition_of(instance)?;
+            if !matches!(
+                condition,
+                Condition::Grappled | Condition::Frightened | Condition::Charmed
+            ) {
+                return None;
+            }
+            let by = handles.get(&instance.applier(world)?)?;
+            Some(ConditionSource {
+                condition,
+                by: Handle(by.clone()),
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| (a.condition as u8, &a.by.0).cmp(&(b.condition as u8, &b.by.0)));
     out.dedup();
     out
 }

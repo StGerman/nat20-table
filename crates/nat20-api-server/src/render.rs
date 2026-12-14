@@ -107,8 +107,19 @@ pub fn text(kind: &EventKind) -> String {
             }
         }
         EventKind::ConditionAdded {
-            target, condition, ..
-        } => format!("{} is now {}.", target.0, snake_words(condition)),
+            target,
+            condition,
+            by,
+            ..
+        } => match by {
+            Some(by) => format!(
+                "{} is now {} by {}.",
+                target.0,
+                snake_words(condition),
+                by.0
+            ),
+            None => format!("{} is now {}.", target.0, snake_words(condition)),
+        },
         EventKind::ConditionRemoved {
             target, condition, ..
         } => format!("{} is no longer {}.", target.0, snake_words(condition)),
@@ -473,6 +484,7 @@ pub fn roll_kind_word(kind: RollKind) -> &'static str {
         RollKind::Healing => "healing",
         RollKind::DeathSave => "death saving throw",
         RollKind::Table => "table roll",
+        RollKind::Recharge => "recharge roll",
     }
 }
 

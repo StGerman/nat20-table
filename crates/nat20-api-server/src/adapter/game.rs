@@ -877,6 +877,7 @@ impl Game {
         for (entity, handle) in creatures {
             let snap = conditions::Snapshot {
                 conditions: conditions::conditions_of(&self.engine, entity),
+                sources: conditions::sources_of(&self.engine, entity, &self.scene.handles),
                 effects: conditions::effects_of(&self.engine, entity, &self.scene.handles),
             };
             let before = self.shown.remove(&entity).unwrap_or_default();
@@ -941,6 +942,11 @@ impl Game {
                         target: target.clone(),
                         condition,
                         source: None,
+                        by: snap
+                            .sources
+                            .iter()
+                            .find(|s| s.condition == condition)
+                            .map(|s| s.by.clone()),
                     },
                 );
             }
@@ -1137,6 +1143,11 @@ impl Game {
                         .max(0) as u32,
                     speed_ft: (speed_m / METERS_PER_FOOT).round() as u32,
                     conditions: conditions::conditions_of(engine, c.entity),
+                    condition_sources: conditions::sources_of(
+                        engine,
+                        c.entity,
+                        &self.scene.handles,
+                    ),
                     exhaustion: systems::exhaustion::level(&engine.world, c.entity),
                     life_state: life_state_of(engine, c.entity),
                     health: health_band(hp, hp_max),
@@ -5195,6 +5206,8 @@ fn life_state_of(engine: &EngineState, entity: Entity) -> nat20_api_contract::Li
 mod tests {
     use std::path::Path;
 
+    use nat20_api_contract::{RollKind, RollOutcome, RollView};
+
     use super::*;
 
     /// A move the engine refuses for lack of movement says so, as the route check before it does,
@@ -5263,6 +5276,79 @@ mod tests {
 
         assert!(systems::effects::has_effect(&game.engine, held, &prone));
         assert!(!systems::effects::has_effect(&game.engine, free, &prone));
+    }
+
+    /// A spent Recharge action's d6 at its monster's turn start (core #138) is logged as a
+    /// `recharge` roll in DM view only, right after that `turn_start` (CON-71, protocol.md §6).
+    /// Teleport is spent here directly: the wire does not offer it yet (CON-71's Status).
+    #[test]
+    fn a_recharge_roll_is_logged_dm_only_after_the_monsters_turn_start() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "blink_glade").unwrap();
+        // With seed 1 the dog acts first.
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("blink_glade loads");
+        };
+        game.start_combat("glade").unwrap();
+        let dog = game.entity("dog").unwrap();
+        let teleport = ActionId::new("nat20_core", "action.monster.blink_dog_teleport");
+        systems::actions::set_cooldown(
+            &mut game.engine.world,
+            dog,
+            &teleport,
+            RechargeRule::Roll(4),
+        );
+        game.take_entries();
+        game.end_turn("dog").unwrap();
+        game.end_turn("bren").unwrap();
+        let entries = game.take_entries();
+        let at = entries
+            .iter()
+            .position(|e| {
+                matches!(
+                    &e.kind,
+                    EventKind::Roll {
+                        roll: RollView::Full {
+                            kind: RollKind::Recharge,
+                            ..
+                        }
+                    }
+                )
+            })
+            .expect("the dog's turn start rolls its recharge");
+        assert!(
+            matches!(&entries[at - 1].kind, EventKind::TurnStart { actor } if actor.0 == "dog")
+        );
+        assert_eq!(entries[at].visibility, Visibility::Dm);
+        let EventKind::Roll {
+            roll:
+                RollView::Full {
+                    roller,
+                    dice,
+                    against,
+                    outcome,
+                    total,
+                    ..
+                },
+        } = &entries[at].kind
+        else {
+            unreachable!()
+        };
+        assert_eq!(roller.0, "dog");
+        assert_eq!(dice[0].dice, "1d6");
+        assert_eq!(against.as_ref().map(|a| a.value), Some(4));
+        let back = *total >= 4;
+        assert_eq!(
+            *outcome,
+            if back {
+                RollOutcome::Success
+            } else {
+                RollOutcome::Failure
+            }
+        );
+        let cooldowns = game.engine.world.get::<&ActionCooldownMap>(dog).unwrap();
+        assert_eq!(cooldowns.contains_key(&teleport), !back);
     }
 
     /// `crowded_yard` in combat with Bren to act first: Bren at 0, Maren 30 feet west, a goblin
