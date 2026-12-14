@@ -121,7 +121,7 @@ impl TableLoop {
                     };
                     let outcome = self.human_act(&act).await?;
                     if !outcome.ok {
-                        self.human_rejected(&outcome);
+                        self.human_rejected(&outcome, Some(&act));
                         continue;
                     }
                     self.table(|s| {

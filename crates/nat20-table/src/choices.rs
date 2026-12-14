@@ -5,9 +5,9 @@
 //! from the human's own `legal_actions` and state, both already projected for the human's viewer.
 
 use nat20_api_contract::{
-    ActionOption, Aim, CardChoiceDm, CardChoiceView, CardDm, CardPlayer, Handle, HealthBand,
-    LevelUpChoice, Lodging, MoveTarget, Pace, Side, Skill, State, TargetCandidate, Targeting,
-    TurnBudget, WorldPlayer, WorldPosition,
+    ActionOption, Aim, CardChoiceDm, CardChoiceView, CardDm, CardPlayer, Condition,
+    ConditionSource, Handle, HealthBand, LevelUpChoice, Lodging, MoveTarget, Pace, RejectReason,
+    Sheet, Side, Skill, State, TargetCandidate, Targeting, TurnBudget, WorldPlayer, WorldPosition,
 };
 use nat20_seat_contract::{Choice, ChoiceAbout, ChoiceAct, ChoiceTarget, DecisionInput, Language};
 
@@ -890,5 +890,299 @@ fn walk_items(
             },
         ],
         _ => vec![walk],
+    }
+}
+
+/// The Escape option's id (CON-72).
+const ESCAPE: &str = "escape";
+/// Escape's two variants, each by the skill it checks.
+const ESCAPE_BY: [(Skill, &str); 2] = [
+    (Skill::Athletics, "escape/athletics"),
+    (Skill::Acrobatics, "escape/acrobatics"),
+];
+
+/// Marks the way out of a grapple the hero is better at: of the Escape option's two variants,
+/// the one whose skill has the higher check bonus on the hero's own sheet gets " (your strong
+/// side)" after its label (CON-72). On a tie neither is marked. Follow-up picks are marked too.
+pub fn mark_strong_side(choices: &mut [Choice], sheet: &Sheet, words: Seat) {
+    let bonus = |skill: Skill| {
+        sheet
+            .skills
+            .iter()
+            .find(|line| line.skill == skill)
+            .map(|line| line.bonus)
+    };
+    let [(athletics, by_strength), (acrobatics, by_agility)] = ESCAPE_BY;
+    let (Some(a), Some(b)) = (bonus(athletics), bonus(acrobatics)) else {
+        return;
+    };
+    let better = match a.cmp(&b) {
+        std::cmp::Ordering::Greater => by_strength,
+        std::cmp::Ordering::Less => by_agility,
+        std::cmp::Ordering::Equal => return,
+    };
+    mark_variant(choices, better, words.strong_side());
+}
+
+fn mark_variant(choices: &mut [Choice], variant: &str, mark: &str) {
+    for choice in choices {
+        if let Some(ChoiceAct::Submit { decision }) = &choice.act
+            && decision.option_id == ESCAPE
+            && decision.variant.as_deref() == Some(variant)
+        {
+            choice.label.push_str(mark);
+        }
+        if let Some(next) = choice.next.as_mut() {
+            mark_variant(next, variant, mark);
+        }
+    }
+}
+
+/// The refusal of a pick that a condition a creature laid on the hero explains, naming that
+/// creature (CON-72): a Frightened hero's walk towards the one it fears (core's
+/// `condition_prevents`), or a Charmed hero's harmful pick at its charmer (core's
+/// `invalid_target` from `NotCharmer`). `None` leaves the refusal its usual line.
+pub fn condition_refusal(
+    reason: Option<RejectReason>,
+    act: Option<&ChoiceAct>,
+    sources: &[ConditionSource],
+    talk: SeatTalk<'_>,
+) -> Option<String> {
+    let by = |condition: Condition| {
+        sources
+            .iter()
+            .filter(move |s| s.condition == condition)
+            .map(|s| &s.by)
+    };
+    match (reason?, act?) {
+        (RejectReason::ConditionPrevents, ChoiceAct::Move { .. } | ChoiceAct::DashMove { .. }) => {
+            let feared: Vec<Handle> = by(Condition::Frightened).cloned().collect();
+            (!feared.is_empty()).then(|| talk.words.too_afraid_to_near(&talk.names.list(&feared)))
+        }
+        (RejectReason::InvalidTarget, ChoiceAct::Submit { decision }) => {
+            let targets = decision.targets.as_deref().unwrap_or_default();
+            let charmer = by(Condition::Charmed).find(|h| targets.contains(&h.0))?;
+            Some(talk.words.wont_strike_charmer(&talk.names.who(&charmer.0)))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nat20_api_contract::{ProficiencyLevel, SkillLine};
+    use serde_json::json;
+
+    use super::*;
+    use crate::seat_lines::PeopleBook;
+
+    fn names(language: Language) -> SeatNames {
+        SeatNames::new(language, Vec::new(), PeopleBook::default())
+    }
+
+    /// The Escape option as `legal_actions` lists it (`contract/fixtures/grapple.jsonl`).
+    fn escape() -> ActionOption {
+        serde_json::from_value(json!({
+            "action": "nat20_core::action.escape",
+            "cost": {"action": 1, "bonus_action": 0, "movement_ft": 0, "reaction": 0},
+            "max_targets": 0, "name": "Escape", "option_id": "escape",
+            "summary": "Try to break free of the grapple.",
+            "targeting": "self", "targets": [],
+            "variants": [
+                {"name": "Acrobatics", "variant": "escape/acrobatics"},
+                {"name": "Athletics", "variant": "escape/athletics"}
+            ]
+        }))
+        .expect("an escape option")
+    }
+
+    /// A recorded sheet (`contract/fixtures/cleric_combat.jsonl`) whose only skills are
+    /// Athletics and Acrobatics, at these bonuses.
+    fn sheet(athletics: i8, acrobatics: i8) -> Sheet {
+        let recorded = include_str!("../../../contract/fixtures/cleric_combat.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("a fixture line"))
+            .find(|line| line["request"]["cmd"] == "get_sheet")
+            .expect("a get_sheet line");
+        let mut sheet: Sheet =
+            serde_json::from_value(recorded["response"]["result"]["sheet"].clone())
+                .expect("a sheet");
+        sheet.skills = vec![
+            SkillLine {
+                skill: Skill::Acrobatics,
+                bonus: acrobatics,
+                proficiency: ProficiencyLevel::None,
+            },
+            SkillLine {
+                skill: Skill::Athletics,
+                bonus: athletics,
+                proficiency: ProficiencyLevel::Proficient,
+            },
+        ];
+        sheet
+    }
+
+    fn escape_labels(language: Language, sheet: &Sheet) -> Vec<String> {
+        let names = names(language);
+        let talk = SeatTalk {
+            words: Seat(language),
+            names: &names,
+        };
+        let options = [escape()];
+        let listing = Listing {
+            options: &options,
+            can_end_turn: false,
+            budget: None,
+        };
+        let mut choices = build_choices(&listing, None, true, talk, false);
+        mark_strong_side(&mut choices, sheet, talk.words);
+        choices.into_iter().map(|c| c.label).collect()
+    }
+
+    /// A grappled hero's two ways out, in the seat's words, the stronger one marked (CON-72).
+    #[test]
+    fn escape_lines_mark_the_heros_strong_side() {
+        assert_eq!(
+            escape_labels(Language::Ru, &sheet(5, 1)),
+            [
+                "Попробовать вырваться: ловкостью",
+                "Попробовать вырваться: силой (тебе это лучше удаётся)",
+            ]
+        );
+        assert_eq!(
+            escape_labels(Language::En, &sheet(1, 4)),
+            [
+                "Escape: Acrobatics (you do this better)",
+                "Escape: Athletics",
+            ]
+        );
+        // A tie marks neither.
+        assert_eq!(
+            escape_labels(Language::Ru, &sheet(3, 3)),
+            [
+                "Попробовать вырваться: ловкостью",
+                "Попробовать вырваться: силой"
+            ]
+        );
+    }
+
+    fn sources(condition: Condition, by: &str) -> Vec<ConditionSource> {
+        vec![ConditionSource {
+            condition,
+            by: Handle(by.into()),
+        }]
+    }
+
+    fn walk() -> ChoiceAct {
+        ChoiceAct::Move {
+            to: serde_json::from_value(json!({"kind": "creature", "handle": "lion"}))
+                .expect("a move target"),
+        }
+    }
+
+    fn strike(at: &str) -> ChoiceAct {
+        ChoiceAct::Submit {
+            decision: DecisionInput {
+                option_id: "melee_attack/longsword".into(),
+                targets: Some(vec![at.into()]),
+                variant: None,
+                aim: None,
+            },
+        }
+    }
+
+    fn refusal(
+        language: Language,
+        reason: RejectReason,
+        act: &ChoiceAct,
+        sources: &[ConditionSource],
+    ) -> Option<String> {
+        let names = names(language);
+        let talk = SeatTalk {
+            words: Seat(language),
+            names: &names,
+        };
+        condition_refusal(Some(reason), Some(act), sources, talk)
+    }
+
+    /// A Frightened hero's refused step names the one it fears; without a source, or for a
+    /// refusal of another kind, the usual line stays (CON-72).
+    #[test]
+    fn a_frightened_heros_refused_step_names_the_source() {
+        let feared = sources(Condition::Frightened, "wolf");
+        assert_eq!(
+            refusal(
+                Language::Ru,
+                RejectReason::ConditionPrevents,
+                &walk(),
+                &feared
+            )
+            .as_deref(),
+            Some("Страх не пускает ближе: там волк.")
+        );
+        assert_eq!(
+            refusal(
+                Language::En,
+                RejectReason::ConditionPrevents,
+                &walk(),
+                &feared
+            )
+            .as_deref(),
+            Some("Fear won't let you closer: wolf is there.")
+        );
+        assert_eq!(
+            refusal(Language::Ru, RejectReason::ConditionPrevents, &walk(), &[]),
+            None
+        );
+        let charmed = sources(Condition::Charmed, "wolf");
+        assert_eq!(
+            refusal(
+                Language::Ru,
+                RejectReason::ConditionPrevents,
+                &walk(),
+                &charmed
+            ),
+            None
+        );
+        assert_eq!(
+            refusal(Language::Ru, RejectReason::NoPath, &walk(), &feared),
+            None
+        );
+    }
+
+    /// A Charmed hero's refused blow at the charmer names it; a blow at another target keeps
+    /// the usual line (CON-72).
+    #[test]
+    fn a_charmed_heros_refused_blow_names_the_charmer() {
+        let charmed = sources(Condition::Charmed, "goblin_boss");
+        assert_eq!(
+            refusal(
+                Language::Ru,
+                RejectReason::InvalidTarget,
+                &strike("goblin_boss"),
+                &charmed
+            )
+            .as_deref(),
+            Some("Рука не поднимается на того, кто тебя очаровал: вожак гоблинов.")
+        );
+        assert_eq!(
+            refusal(
+                Language::En,
+                RejectReason::InvalidTarget,
+                &strike("goblin_boss"),
+                &charmed
+            )
+            .as_deref(),
+            Some("Your hand won't rise against the one who charmed you: goblin boss.")
+        );
+        assert_eq!(
+            refusal(
+                Language::Ru,
+                RejectReason::InvalidTarget,
+                &strike("wolf"),
+                &charmed
+            ),
+            None
+        );
     }
 }

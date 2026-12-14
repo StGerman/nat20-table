@@ -15,7 +15,8 @@ use serde_json::{Value, json};
 use super::{ListData, LoopState, TableLoop};
 use crate::agents::WakeError;
 use crate::choices::{
-    Listing, SeatTalk, about_id, blank, build_choices, choice_lines, road_choices,
+    Listing, SeatTalk, about_id, blank, build_choices, choice_lines, condition_refusal,
+    mark_strong_side, road_choices,
 };
 use crate::seat_data::{positions_of, road_data, sheet_data, unavailable_of, uses_of};
 use crate::seat_views::{map_lines_ru, sheet_ru, state_ru};
@@ -93,7 +94,7 @@ impl TableLoop {
                     };
                     let outcome = self.human_act(&act).await?;
                     if !outcome.ok {
-                        self.human_rejected(&outcome);
+                        self.human_rejected(&outcome, Some(&act));
                     }
                     if self.same_turn(&human, since).await? {
                         self.offer_choices(true).await?;
@@ -292,7 +293,9 @@ impl TableLoop {
     }
 
     /// The human's choice was refused: counted, logged and shown.
-    pub(super) fn human_rejected(&self, outcome: &ToolOutcome) {
+    /// `act` is the numbered line that was picked, when one was: a refusal a creature's
+    /// condition explains names that creature (CON-72).
+    pub(super) fn human_rejected(&self, outcome: &ToolOutcome, act: Option<&ChoiceAct>) {
         let human = self
             .table(|s| s.human.clone().map(|h| h.0))
             .unwrap_or_default();
@@ -303,11 +306,21 @@ impl TableLoop {
             .to_string();
         let decision = self.human_decision();
         let w = self.words();
-        let text = if self.language() == Language::En {
+        let reason = error.and_then(|e| serde_json::from_value(e["reason"].clone()).ok());
+        let sources = self.st(|st| st.hero_sources.clone());
+        let held = self.table(|s| {
+            let talk = SeatTalk {
+                words: w,
+                names: &s.names,
+            };
+            condition_refusal(reason, act, &sources, talk)
+        });
+        let text = if let Some(line) = held {
+            line
+        } else if self.language() == Language::En {
             message.clone()
         } else if let Some(error) = error {
             let code = serde_json::from_value(error["code"].clone()).ok();
-            let reason = serde_json::from_value(error["reason"].clone()).ok();
             refused_ru(code, reason).to_string()
         } else {
             w.not_now().to_string()
@@ -472,7 +485,7 @@ impl TableLoop {
         let v = json!({"cmd": "react", "actor": human, "prompt_id": prompt_id, "choice": choice});
         let outcome = send(&self.game, &human.0, v, |_| "done".into(), None, None).await?;
         if !outcome.ok {
-            self.human_rejected(&outcome);
+            self.human_rejected(&outcome, None);
         }
         Ok(())
     }
@@ -523,7 +536,7 @@ impl TableLoop {
                     }
                     let outcome = self.accept_surrender(h, &handles).await?;
                     if !outcome.ok {
-                        self.human_rejected(&outcome);
+                        self.human_rejected(&outcome, None);
                     }
                     return Ok(());
                 }
@@ -865,6 +878,14 @@ impl TableLoop {
             .observed(&human.0, json!({"cmd": "get_sheet", "actor": human}))
             .await?;
         let sheet = sheet_of(read.result);
+        if let Some(sheet) = &sheet {
+            mark_strong_side(&mut top, sheet, w);
+        }
+        let sources = sheet
+            .as_ref()
+            .map(|s| s.condition_sources.clone())
+            .unwrap_or_default();
+        self.st(|st| st.hero_sources = sources);
         // Foes ready to give up are the human's to spare, as a move of the turn (AGT-30).
         if combat {
             let handles = self.surrendering().await?;

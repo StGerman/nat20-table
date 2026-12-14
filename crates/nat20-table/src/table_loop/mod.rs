@@ -368,6 +368,9 @@ struct LoopState {
     /// Whether `shown` is `top` (TS compares the arrays by identity).
     on_top: bool,
     last_options: Option<human::Listed>,
+    /// Who laid the human hero's Grappled, Frightened and Charmed conditions, from its sheet
+    /// as the list last read it: a refusal names them (CON-72).
+    hero_sources: Vec<nat20_api_contract::ConditionSource>,
     suggest_off: bool,
     list_data: ListData,
     dm_backlog: Vec<Event>,
