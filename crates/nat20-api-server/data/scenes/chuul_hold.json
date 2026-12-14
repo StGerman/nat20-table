@@ -1,0 +1,43 @@
+{
+    "id": "chuul_hold",
+    "description": "Test scene for the monster policy's Multiattack parts (Codex review, finding 36): Bren beside a Chuul the server drives, whose Multiattack is two Pincers and Paralyzing Tentacles on a creature it holds.",
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "chuul",
+            "monster": "chuul",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 10.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "hold",
+            "participants": [
+                "bren",
+                "chuul"
+            ]
+        }
+    ]
+}

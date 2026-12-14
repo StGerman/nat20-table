@@ -23,6 +23,7 @@ use nat20_core::{
         effects::web,
         health::life_state::LifeState,
         id::EntityIdentifier,
+        level::ChallengeRating,
         modifier::{FlatModifiable, ModifierKindResult, ModifierResult, ModifierSource},
         saving_throw::SavingThrowKind,
         spells::spellbook::Spellbook,
@@ -78,14 +79,50 @@ impl RollKeys {
         format!("#{}", self.next)
     }
 
-    /// The key of the newest logged damage roll equal to `roll`.
+    /// The key of the newest logged damage roll equal to `roll`, or else the newest one `roll`
+    /// halves on a successful save: core's Death Burst logs its roll once and halves a copy of
+    /// it for each creature that saved, with one more modifier (core #157).
     fn damage_key(&self, roll: &DamageRollResult) -> Option<String> {
         self.damage
             .iter()
             .rev()
             .find(|(logged, _)| logged == roll)
+            .or_else(|| {
+                let unhalved = without_save_halving(roll)?;
+                self.damage
+                    .iter()
+                    .rev()
+                    .find(|(logged, _)| logged.components == unhalved.components)
+            })
             .map(|(_, key)| key.clone())
     }
+}
+
+/// The modifier core adds to a copy of a damage roll that a successful save halves.
+const SAVE_HALVING: &str = "Successful Save";
+
+/// `roll` without the halving a successful save added to it, or `None` when it has none.
+fn without_save_halving(roll: &DamageRollResult) -> Option<DamageRollResult> {
+    let halving = ModifierSource::Custom(SAVE_HALVING.to_owned());
+    if !roll
+        .components
+        .iter()
+        .any(|c| c.result.contains_key(&halving))
+    {
+        return None;
+    }
+    let mut unhalved = roll.clone();
+    for component in &mut unhalved.components {
+        component.result = ModifierResult::from_iter(
+            component
+                .result
+                .iter()
+                .filter(|(source, _)| **source != halving)
+                .map(|(source, result)| (source.clone(), result.clone())),
+        );
+    }
+    unhalved.recalculate_total();
+    Some(unhalved)
 }
 
 /// `(hp, hp_max, temp_hp)` after a change of `delta`, as the core applies it: damage spends
@@ -108,23 +145,40 @@ const BREATH_WEAPON: &str = "action.dragonborn.breath_weapon.";
 /// Core's Redirect Attack (the Goblin Boss's reaction), which swaps the boss and an ally.
 const REDIRECT_ATTACK: &str = "action.monster.redirect_attack";
 
-/// Where a saving throw's DC came from. Concentration's DC is a rule. A DC core builds from an
-/// ability modifier is the caster's spell save DC: core builds one only in its spellbook (spells,
-/// and class features such as Divine Spark that use the spell save DC) and for weapon saves,
-/// which no demo creature makes. A Breath Weapon's DC is built the same way but is a rule; the
-/// caller checks for it.
-fn save_dc_source(kind: &SavingThrowKind, dc: &ModifierResult) -> DcSource {
+/// The part of every monster action id in core (`action.monster.<name>`).
+const MONSTER_ACTION: &str = "::action.monster.";
+
+/// Where a saving throw's DC came from. Concentration's DC is a rule. A monster's DC is its stat
+/// block's, however core builds it (`by_monster`): the Hell Hound's Fire Breath is 8 +
+/// Constitution modifier + Proficiency Bonus, as a spell save DC is (Codex review, finding 34).
+/// Otherwise a DC core builds from an ability modifier is the caster's spell save DC: core builds
+/// one only in its spellbook (spells, and class features such as Divine Spark that use the spell
+/// save DC), for a monster's ability DC and for weapon saves, which no hero makes. A Breath
+/// Weapon's DC is built the same way but is a rule; the caller checks for it.
+fn save_dc_source(kind: &SavingThrowKind, dc: &ModifierResult, by_monster: bool) -> DcSource {
     if *kind == SavingThrowKind::Concentration {
         return DcSource::Rule;
     }
-    let mut dc = dc.clone();
-    if dc
-        .iter_mut()
-        .any(|(source, _)| matches!(source, ModifierSource::Ability(_)))
+    if by_monster
+        || !dc
+            .keys()
+            .any(|source| matches!(source, ModifierSource::Ability(_)))
     {
-        DcSource::SpellSaveDc
-    } else {
         DcSource::StatBlock
+    } else {
+        DcSource::SpellSaveDc
+    }
+}
+
+/// Where a skill check's DC came from, when the engine rolls one itself. An Escape's DC is the
+/// grapple's, which only a stat block states (core's `GrappleTemplate::escape_dc`); any other is
+/// an action's own rule, such as Help's DC 10 Medicine check to stabilize.
+fn skill_dc_source(dc: &ModifierResult) -> DcSource {
+    let grappled = ModifierSource::Effect(systems::grapple::grappled());
+    if dc.contains_key(&grappled) {
+        DcSource::StatBlock
+    } else {
+        DcSource::Rule
     }
 }
 
@@ -222,6 +276,70 @@ impl LogWriter<'_> {
 
     fn public(&self, kind: EventKind) -> Pending {
         Pending::public(self.round, kind)
+    }
+
+    /// Whether a check's DC is a monster's (finding 34): the check is made for a monster's own
+    /// action (`action.monster.*`, also when no action event leads to it: a turn-start aura, a
+    /// Death Burst), or it is part of an action a stat-block creature took.
+    fn monster_dc(&self, event: &Event, result: &D20CheckResult) -> bool {
+        if result
+            .check
+            .action()
+            .is_some_and(|id| id.to_string().contains(MONSTER_ACTION))
+        {
+            return true;
+        }
+        event
+            .parent
+            .as_ref()
+            .and_then(|parent| self.engine.event_log.get(parent))
+            .is_some_and(|parent| {
+                matches!(&parent.kind, EngineKind::ActionRequested { action }
+                    if self.engine.world.get::<&ChallengeRating>(action.actor.id()).is_ok())
+            })
+    }
+
+    /// A die set's roll that changed a creature without damage, with a local key (Rule 4).
+    fn plain_dice_roll(
+        &mut self,
+        label: String,
+        roller: String,
+        target: Option<String>,
+        source: &str,
+        roll: &nat20_core::components::dice::DiceSetResult,
+    ) -> Pending {
+        let key = self.keys.key();
+        let total = i32::try_from(roll.total()).unwrap_or(i32::MAX);
+        let dice = vec![DiceRolled {
+            source: source.into(),
+            dice: roll.dice().to_string(),
+            kept: total,
+            results: roll.rolls().to_vec(),
+        }];
+        let mut view = plain_roll(RollKind::Damage, label, roller, dice, Vec::new(), total);
+        if let RollView::Full { target: t, .. } = &mut view {
+            *t = target.map(Handle);
+        }
+        self.public(EventKind::Roll {
+            roll: keyed(view, &key),
+        })
+    }
+
+    /// The owner-only `hit_points` entry at the tracker's numbers.
+    fn hit_points_now(&self, entity: Entity, handle: &str) -> Pending {
+        let (hp, hp_max, temp_hp) = self.hp.get(&entity).copied().unwrap_or((0, 0, 0));
+        Pending {
+            round: self.round,
+            visibility: Visibility::Owner {
+                handle: Handle(handle.to_owned()),
+            },
+            kind: EventKind::HitPoints {
+                target: Handle(handle.to_owned()),
+                hp,
+                hp_max,
+                temp_hp,
+            },
+        }
     }
 
     /// Zero or more entries for one engine event.
@@ -364,11 +482,12 @@ impl LogWriter<'_> {
                         Some(if self.rule_dc {
                             DcSource::Rule
                         } else {
-                            save_dc_source(saving_throw, dc)
+                            save_dc_source(saving_throw, dc, self.monster_dc(event, result))
                         }),
                     ),
                     // The engine rolls a skill check itself only for an action's own rule,
-                    // such as Help's DC 10 Medicine check to stabilize; the table's checks are
+                    // such as Help's DC 10 Medicine check to stabilize, or an Escape from a
+                    // grapple, whose DC is the grappler's stat block's; the table's checks are
                     // logged by `explore_check`.
                     D20CheckDC::Skill { skill, dc } => (
                         RollKind::SkillCheck,
@@ -382,7 +501,7 @@ impl LogWriter<'_> {
                             value: dc.total(),
                         },
                         None,
-                        Some(DcSource::Rule),
+                        Some(skill_dc_source(dc)),
                     ),
                 };
                 let success = result.is_success(dc);
@@ -505,6 +624,7 @@ impl LogWriter<'_> {
                         ActionResultComponent::Healing(HealingResult {
                             healing,
                             new_life_state,
+                            prevented,
                         }) => {
                             let key = self.keys.key();
                             let roll = keyed(
@@ -517,6 +637,11 @@ impl LogWriter<'_> {
                                 &key,
                             );
                             entries.push(self.public(EventKind::Roll { roll }));
+                            // A target that can't regain Hit Points (core #157's `prevented`, a
+                            // Mummy's curse): the roll stands, nothing was regained.
+                            if *prevented {
+                                continue;
+                            }
                             // The roll keeps the raw total; the event says what was regained.
                             let missing = self
                                 .hp
@@ -568,6 +693,15 @@ impl LogWriter<'_> {
                         source_roll: None,
                     }));
                     entries.push(self.hit_points(entity.id(), &handle, 1));
+                }
+                // Dead with Hit Points left, with no damage: a drain that kills (the Shadow's
+                // Strength at 0, a Hit Point maximum at 0). Core sets its Hit Points to 0.
+                if *new_state == LifeState::Dead
+                    && let Some(entry) = self.hp.get_mut(&entity.id())
+                    && entry.0 > 0
+                {
+                    entry.0 = 0;
+                    entries.push(self.hit_points_now(entity.id(), &handle));
                 }
                 entries.push(self.public(EventKind::LifeState {
                     target: Handle(handle),
@@ -701,6 +835,63 @@ impl LogWriter<'_> {
                         temp_hp,
                     },
                 });
+                entries
+            }
+            // An attack rider's drain of an ability score (core #128, the Shadow's Strength Drain,
+            // finding 8): its die set is logged with a session id (Rule 4), public as any damage
+            // roll is, the drained creature as its target. The wire has no score event: the new
+            // score is on the owner's sheet, a monster's on the DM's (Rule 3). A drain to a
+            // score of 0 that kills comes as its own `LifeStateChanged`.
+            EngineKind::AbilityScoreDecreased {
+                entity,
+                ability,
+                roll,
+                actor,
+                ..
+            } => {
+                let target = self.who(entity);
+                let roller = actor
+                    .as_ref()
+                    .map_or_else(|| target.clone(), |a| self.who(a));
+                let word = format!("{ability:?}").to_lowercase();
+                vec![self.plain_dice_roll(
+                    format!("{word} drained"),
+                    roller,
+                    Some(target),
+                    &format!("{word} drain"),
+                    roll,
+                )]
+            }
+            // A Hit Point maximum decreased (finding 9): the Death Dog's poison by its own 1d10,
+            // logged first with a session id (Rule 4); the Wight's and Specter's Life Drain by
+            // the damage it dealt, whose roll the `damage_taken` before it already cites. Then
+            // the owner's `hit_points` at both new numbers. A maximum at 0 kills, logged as its
+            // own `LifeStateChanged`.
+            EngineKind::HitPointMaximumDecreased {
+                entity,
+                max,
+                actor,
+                roll,
+                ..
+            } => {
+                let handle = self.who(entity);
+                let mut entries = Vec::new();
+                if let Some(roll) = roll {
+                    let roller = actor
+                        .as_ref()
+                        .map_or_else(|| handle.clone(), |a| self.who(a));
+                    entries.push(self.plain_dice_roll(
+                        "hit point maximum decreased".into(),
+                        roller,
+                        Some(handle.clone()),
+                        "hit point maximum",
+                        roll,
+                    ));
+                }
+                let entry = self.hp.entry(entity.id()).or_insert((*max, *max, 0));
+                entry.1 = *max;
+                entry.0 = entry.0.min(*max);
+                entries.push(self.hit_points_now(entity.id(), &handle));
                 entries
             }
             EngineKind::RestFinished { kind, participants } => {
@@ -1045,7 +1236,7 @@ fn plain_roll(
 
 #[cfg(test)]
 mod tests {
-    use super::apply_hp;
+    use super::*;
 
     #[test]
     fn damage_spends_temporary_hit_points_first() {
@@ -1053,5 +1244,69 @@ mod tests {
         assert_eq!(apply_hp((20, 20, 5), -3), (20, 20, 2));
         assert_eq!(apply_hp((4, 20, 0), -9), (0, 20, 0));
         assert_eq!(apply_hp((15, 20, 3), 10), (20, 20, 3));
+    }
+
+    /// Core #157's Death Burst logs its roll once and halves a copy of it for each creature that
+    /// saved, with one more modifier: the halved damage cites the one logged roll, so the roll is
+    /// neither logged twice nor left uncited. A roll never logged cites nothing.
+    #[test]
+    fn a_halved_copy_of_a_logged_roll_cites_it() {
+        use nat20_core::components::{
+            damage::{DamageRoll, DamageType},
+            dice::DiceSet,
+            modifier::{ModifierKind, ModifierKindResult, ModifierMap, ModifierSource},
+        };
+
+        let dice: DiceSet = "2d6".parse().unwrap();
+        let roll = DamageRoll::new(
+            ModifierMap::from(ModifierSource::Base, ModifierKind::Dice(dice)),
+            DamageType::Fire,
+        )
+        .roll(false);
+        let mut keys = RollKeys::default();
+        let key = keys.key();
+        keys.damage.push((roll.clone(), key.clone()));
+        assert_eq!(keys.damage_key(&roll), Some(key.clone()));
+
+        let mut halved = roll.clone();
+        for component in &mut halved.components {
+            let total = component.result.total();
+            component.result.add_modifier_result(
+                ModifierSource::Custom(SAVE_HALVING.to_owned()),
+                ModifierKindResult::Flat(-(total + 1) / 2),
+            );
+        }
+        halved.recalculate_total();
+        assert_eq!(keys.damage_key(&halved), Some(key));
+
+        let other = DamageRoll::new(
+            ModifierMap::from(
+                ModifierSource::Base,
+                ModifierKind::Dice("9d6".parse().unwrap()),
+            ),
+            DamageType::Cold,
+        )
+        .roll(false);
+        assert_eq!(keys.damage_key(&other), None);
+    }
+
+    /// Finding 34: a monster's DC is its stat block's even when core builds it from an ability
+    /// modifier; a hero's ability DC is the spell save DC; a stated DC is the stat block's.
+    #[test]
+    fn a_save_dc_names_its_origin() {
+        use nat20_core::components::{ability::Ability, modifier::ModifierMap};
+
+        let mut built = ModifierMap::from(ModifierSource::Base, 8);
+        built.add_modifier(ModifierSource::Ability(Ability::Constitution), 2);
+        let built = built.evaluate();
+        let stated = ModifierMap::from(ModifierSource::Base, 12).evaluate();
+        let save = SavingThrowKind::Ability(Ability::Dexterity);
+        assert_eq!(save_dc_source(&save, &built, true), DcSource::StatBlock);
+        assert_eq!(save_dc_source(&save, &built, false), DcSource::SpellSaveDc);
+        assert_eq!(save_dc_source(&save, &stated, false), DcSource::StatBlock);
+        assert_eq!(
+            save_dc_source(&SavingThrowKind::Concentration, &built, true),
+            DcSource::Rule
+        );
     }
 }

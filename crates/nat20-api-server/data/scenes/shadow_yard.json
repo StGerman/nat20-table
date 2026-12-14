@@ -1,0 +1,43 @@
+{
+    "id": "shadow_yard",
+    "description": "Test scene for the Shadow's Strength Drain on the wire (Codex review, finding 8): Bren beside a Shadow the client drives. The drain's 1d4 is logged with a key, and a drain to Strength 0 that kills logs Bren's Hit Points at 0 and one fall.",
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "shadow",
+            "monster": "shadow",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "yard",
+            "participants": [
+                "bren",
+                "shadow"
+            ]
+        }
+    ]
+}
