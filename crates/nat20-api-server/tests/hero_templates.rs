@@ -124,6 +124,11 @@ fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommend
                     &what,
                 );
                 assert_eq!(sheet["result"]["sheet"]["level"], 3, "{what}: {sheet}");
+                if s.species == "nat20_demo::species.goblin" {
+                    // Our overlay's goblin (CHR-17) has the Goblin Warrior's Nimble Escape.
+                    let text = sheet.to_string();
+                    assert!(text.contains("Nimble Escape"), "{what}: {sheet}");
+                }
                 let saved = api.ok("dm", json!({ "cmd": "save_roster" }), &what);
                 let chosen = saved["result"]["roster"]["characters"][0]["choices"]
                     .as_array()

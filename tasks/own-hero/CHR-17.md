@@ -5,7 +5,7 @@ title: "The goblin as a species from SRD pieces, in our overlay (own hero, desig
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: done
 area: "4. Characters (E4, E5, E9)"
 ---
 
@@ -15,4 +15,6 @@ Done: the goblin joins exit row 1's test and exit row 10's generated builds. Low
 
 ## Status
 
-todo. Lane B, beside CHR-16. Size: the design says S; M here because main has no species overlay to load (`content/registries/` is not in the tree, and the adapter passes `nat20_demo::` through for monster ids only), so the PR may have to make the overlay load first; if core loads it as it stands, it is S. MAP-61 and CHR-18 wait on it. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+done 2026-12-14. The overlay had to load first: core #158 lets core load overlay folders beside its root (`add_registry_overlay`, `NAT20_REGISTRY_OVERLAYS`; an id defined twice is refused), and the adapter adds `content/registries/` before the registries load. `content/registries/species/goblin.json` is `nat20_demo::species.goblin`: Small, Darkvision 60 ft., the Goblin Warrior's Nimble Escape (Disengage as a Bonus Action; the Hide half words only). It joins `pregens/templates/species.json`, so `hero_templates` builds it with every trade and set of arms and levels it to 3. Exit row 10's generated builds (AGT-183) take it from the same file. Left: the species' words on the sheet and in the book (AGT-182, CON-89).
+
+Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`.

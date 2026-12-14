@@ -1,0 +1,15 @@
+{
+    "id": "nat20_demo::species.goblin",
+    "creature_type": "humanoid",
+    "size": "small",
+    "_comment": "Ours (CC-BY-4.0), own-hero design §4.7 and §7 E6, CHR-17: the goblin as a people a hero can be, built from SRD 5.2.1 pieces (CC-BY-4.0): the Goblin Warrior's Small size, Darkvision 60 ft. and Nimble Escape. Nimble Escape grants the Disengage half; the Hide half is written on the sheet and does nothing, Hide being out of scope.",
+    "effects_by_level": {
+        "1": [
+            "nat20_core::effect.senses.darkvision_60",
+            "nat20_core::effect.monster.nimble_escape"
+        ]
+    },
+    "actions_by_level": {},
+    "subspecies": [],
+    "speed": "30 feet"
+}

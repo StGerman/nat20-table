@@ -16,9 +16,23 @@ pub fn engine_rev() -> &'static str {
     env!("NAT20_CORE_REV")
 }
 
+/// Adds our registry overlay ([`crate::paths::registry_overlay_dir`]) to core's registries.
+/// Call it before anything reads them; later calls change nothing.
+pub fn use_registry_overlay() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        if !nat20_core::registry::registry::add_registry_overlay(
+            crate::paths::registry_overlay_dir(),
+        ) {
+            crate::log::log_line!("registries were loaded before our overlay was added");
+        }
+    });
+}
+
 /// Number of classes in core's registry. Forces the registry to load, so a broken pin or a
 /// missing asset folder fails at startup instead of on the first real command.
 pub fn loaded_class_count() -> usize {
+    use_registry_overlay();
     ClassesRegistry::keys().count()
 }
 

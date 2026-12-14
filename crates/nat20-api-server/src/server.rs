@@ -48,6 +48,7 @@ impl Server {
 
     /// A server that reads scenes and stat blocks from `data_dir` (`scenes/`, `monsters/`).
     pub fn with_data_dir(data_dir: PathBuf) -> Self {
+        crate::adapter::use_registry_overlay();
         Self {
             data_dir,
             session: None,

@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the goblin in our registry overlay (2026-12-14)
+- No wire type changes (CHR-17, own-hero design §4.7, protocol §2.2): core loads `content/registries/` beside its own registries (core #158, `add_registry_overlay`), so a pregen or a template may name `nat20_demo::species.goblin`: Small, Darkvision 60 ft. and the Goblin Warrior's Nimble Escape (the Hide half words only). The core pin moves to core #158's head (559bc75), which also carries core's merged Dependabot updates.
+
 ## Engine contract unchanged, hero templates and the pregens' lights (2026-12-14)
 - No wire type changes (CHR-16, own-hero design §4.9 and §5, protocol §2.2): `pregens/templates/` holds one template per trade and the species defaults they share; `nat20_api_server::template` composes them into a pregen file. The four pregens now carry their class packs' lights (Fighter and Barbarian 10 Torches and 2 flasks of Oil, Cleric a Lamp, Wizard a Lamp and 10 flasks of Oil), so 29 fixtures are re-recorded: only `legal_actions` options (`use/torch`, `use/lamp`), sheets' and rosters' `equipment`, and `unavailable` lists changed; no roll moved.
 
