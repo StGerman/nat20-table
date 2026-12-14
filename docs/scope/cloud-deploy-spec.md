@@ -1,0 +1,131 @@
+# Cloud deploy: product spec
+
+- **Status:** Proposed. Waits for Stas's `/lgtm`.
+- **What this page is:** the product requirements for cloud deploy: who it is for, what they get, how we know it worked. It says *what*, never *how*. The host, its provider and the build are design, discussed separately (Stas, 2026-12-14); nothing here names a provider.
+- **Builds on:** `docs/scope/cloud-deploy-scope.md` (scope and exit rows), `docs/design/cloud-deploy-design.md` and decision 0128 (one design that meets this page; its host section reopens in the design discussion). Rows: `tasks/cloud-deploy/`, CON-73 to CON-82. The exit rows stay the scope's (§8).
+
+## 1. Problem
+
+Today a game of Fine Print runs only on Stas's Mac, on his home network, and only he can open a table. A friend with an iPhone cannot play unless Stas is home, his Mac is awake and he starts the table for them. That blocks the v1.0 goal: a stranger can play it (objective Play), so that people other than Stas can be won over to build the game. Every evening a friend cannot play is an evening of feedback lost, and every game Stas must start by hand is his time, which is the project's scarcest input.
+
+## 2. Users
+
+| Who | What they have | What they need |
+|---|---|---|
+| **The friend** (primary; litmus: Vera) | An iPhone, the Fine Print app from the App Store, their own ChatGPT plan. No Terminal, no D&D, no patience for jargon | Open a game on their own, from anywhere, at any hour, and not lose it to something they did not do |
+| **Stas, the operator** | SSH to the host, the runs repo | Know who plays and how far they get; ship a merge without ending anyone's game; spend no time on the host in a normal week |
+| **A writer or engineer who merges** (later contributors) | A merged PR | See their change at a real table within minutes |
+
+Who gets in at v1.0: friends and family. Anyone who has the app may sign up; there is no allow-list and no design for traffic (Stas, 2026-12-12).
+
+## 3. Goals
+
+1. **A friend plays alone.** A friend installs the app from the App Store, signs up and is in a game with no help from Stas and no Mac of his switched on.
+2. **Several games at once.** Two or more people play at the same time on the same service, each on their own ChatGPT plan, with no effect on each other's game.
+3. **Merges ship without ending games.** Every merge to main is live for the next new table within minutes; no deploy ends or disconnects a game in play.
+4. **Stas knows who plays.** Each game is tied to an account, so Stas can see who played, how often and how far, and every game's record is kept off the server.
+5. **Nothing secret leaks.** The server never holds a player's ChatGPT token, and no token of any kind reaches a run record or a log.
+
+## 4. Non-goals
+
+| Not in this milestone | Why |
+|---|---|
+| Saving a game and resuming it later | Out of the Demo scope; a game that is left idle past the limit ends |
+| All-AI games in the cloud | The server holds no ChatGPT token (0105); all-AI runs stay on Stas's Mac |
+| Scaling: more than one server, autoscaling, regions | Friends and family; traffic is "a good problem to solve later" (Stas) |
+| Passwords, profiles, any use of the account beyond telemetry | The account exists only to know who plays |
+| Languages other than English and Russian; Android, web, the Mac app as a cloud client | iPhone first; Korean maybe later |
+| App Store submission, privacy policy page, landing page | The store-readiness check, owned by Stas or Rozalia (roadmap); this milestone feeds it the data list |
+| A second human at one table | Demo scope |
+
+## 5. User stories
+
+The friend:
+
+1. As a friend, I want to sign up with one tap and no password, so that I start playing in under a minute.
+2. As a friend, I want the game to open in my phone's language (English or Russian) and to switch it in Settings, so that I never hunt for a language menu.
+3. As a friend, I want to be told before my first game, in one plain line, that the game is recorded with my account to improve it, so that nothing is done behind my back.
+4. As a friend who locked the phone to make tea, I want to come back to the same game, so that a short break costs me nothing.
+5. As a friend who left for longer than the idle limit, I want one plain line saying the table was put away and that I can open a new one, so that I am never blamed or confused.
+6. As a friend who reinstalled the app or picked up another device, I want my open game back, so that I am not shut out of it.
+7. As a friend who finds the service full, I want to be told it is busy and to try later, never that I did something wrong.
+8. As a friend, I want to delete my account from the app, so that I can leave cleanly.
+
+Stas:
+
+9. As Stas, I want to list accounts, open tables and their states over SSH, so that I see who plays without a dashboard.
+10. As Stas, I want every merge to reach the server on its own, so that I never deploy by hand.
+11. As Stas, I want every ended game's record in the private runs repo, so that analysis never depends on the server's disk.
+
+## 6. Requirements
+
+### P0: must have
+
+| # | Requirement | Acceptance |
+|---|---|---|
+| R1 | **Sign up with Apple** in the app; an account per Apple id | A valid Apple sign-in makes one account (a second sign-in finds the same one); a forged, expired or wrong-app token is refused; no password exists anywhere |
+| R2 | **Open a table from the app** in English or Russian, chosen from the phone's languages, switchable in Settings for the next table | Given a signed-up friend, when they open a table, then they are seated in the chosen language; Russian is the default only when Russian is the phone's first language |
+| R3 | **One open table per account**; asking again returns it | Given an open table, when the same account asks for a table from any device, then it gets that table back, not a second one |
+| R4 | **Several tables in parallel** on one service | Two live tables give the same rolls as each would alone; neither slows or breaks the other |
+| R5 | **Encrypted connection** from the app to the server | The app connects over TLS to a name with a valid certificate; a home-network table on Stas's Mac still works |
+| R6 | **Idle limit of 30 minutes**: a table with no player connected for 30 minutes ends and its record is saved | A lock or a dropped connection inside 30 minutes is a pause; past it the table ends, its record is uploaded, and the friend sees one plain line on next open |
+| R7 | **Deploys never end a game**: every merge to main serves the next new table within minutes | With a game open, a merge is deployed; the game goes on, its reconnects still work, and the next new table runs the new build |
+| R8 | **Game records off the server**: every ended table's record goes to the private runs repo, after a secret scan | A record refused by the scan is held and listed for Stas, never sent; a failed upload retries on its own |
+| R9 | **No secrets on the server or in records**: the server refuses a ChatGPT token; no token or identity token appears in records or logs | Test over records and logs; the cloud server refuses to start with a ChatGPT token configured |
+| R10 | **Admin stays private**: listing and stopping tables and listing accounts work only from the server itself (over SSH) | No admin request succeeds from the internet |
+| R11 | **Delete account** in the app's Settings (App Store guideline 5.1.1(v)) | After deletion the account and its token are gone; old records keep only an opaque id |
+| R12 | **Plain words for every refusal and ending**: busy, signed out, put away after idle, closed for an update, unknown error | Vera (fallback) reads every line in English and stops nowhere; no line blames the player |
+| R13 | **Telemetry is the account id only**: on each game record and its trace, plus last seen and tables opened | Nothing else about the player is collected |
+
+### P1: nice to have
+
+| # | Requirement | Why it can wait |
+|---|---|---|
+| R14 | A rate limit on sign-up and open-table per address | Friends and family; the per-account and per-server caps already stop an accident |
+| R15 | Rollback by deploying a previous build | A forward fix through the same pipeline works too |
+| R16 | A per-week summary for Stas (accounts, games, how far they got) from the runs repo | `nat20 accounts` and the runs repo answer it by hand |
+
+### P2: future, designed not to block
+
+- Saves, then a game that survives a deploy or a day (0128's revisit).
+- A second server when the cap is hit more than once a week.
+- Sign-in other than Apple, when the app reaches Android or the web.
+- Korean and other languages.
+
+## 7. Success metrics
+
+Targets are Claude's proposal for Stas to confirm (question 2). Measured from the accounts list and the runs repo; first read 30 days after the App Store release, then monthly.
+
+| Kind | Metric | Target |
+|---|---|---|
+| Leading | Friends who sign up (not Stas) | 5 in 30 days |
+| Leading | Sign-up to first table opened | 90% of accounts open a table |
+| Leading | Tables that open on the first try (no `host_busy`, no error) | 95% |
+| Leading | Games ended by a deploy (24-hour hard limit included) | 0 |
+| Lagging | Friends who reach the end of Mill scene 3 | 3 in 30 days |
+| Lagging | Friends who come back for a second game within 14 days | 2 |
+| Lagging | Weeks with zero hours of Stas's time on the host | 3 of 4 |
+| Guard | Secrets found in a record or log | 0, ever |
+| Guard | Games ended by the idle limit while the player was still there (they say so) | 0 reported |
+
+Vera litmus: would Vera get through this alone? **Yes, with one risk.** Sign-up is one Apple tap and the words are checked (R12); the risk is two sign-ins in a row, Apple for the table and ChatGPT for the model, which she may read as being asked twice. Vera's read of the sign-up screen (scope exit row 7) must cover both in order.
+
+## 8. Acceptance: the exit
+
+The milestone's exit is scope §4, rows 1 to 10, unchanged; each names its lowest layer (decision 0080). In product terms: tests with no model cover R1 to R11 (rows 1 to 6); Vera covers R12 (row 7); Stas plays Mill scene 1 on his phone away from home while a merge deploys under him (row 8); the all-AI half runs on his Mac at the same commit (row 9); last, a friend who is not a developer installs from the App Store and plays scenes 1 and 3 while a second table runs (row 10).
+
+## 9. Phases and dependencies
+
+1. **Contract and server** (CON-73, CON-75, then CON-74, CON-76, CON-77): sign-up, open-table, TLS link, idle limit, records off the server, deploys that keep games. Waits on CON-56 (TypeScript leaves; partial).
+2. **The server itself** (CON-78): waits on the host design discussion (question 1).
+3. **The app** (CON-79, CON-80): TLS link, sign-up, deletion, language, the lines.
+4. **Russian at the Rust table** (CON-82): any time after CON-56.
+5. **Exit** (CON-81): rows 8 to 10. Row 10 also waits on the App Store release and a read of OpenAI's terms for calls a server composes and a player's device sends; both belong to the store-readiness owner.
+
+## 10. Open questions for Stas
+
+1. **Host and design.** This page names no provider. The accepted design (§3, 0128) names AWS EC2 by Terraform; the requirements above need only one always-on Linux machine that holds long WebSocket connections and several processes. Recommendation: discuss it in its own design pass before CON-78 starts; a serverless or functions platform (Vercel and the like) is ruled out by R4 and R7, any plain VM fits. Blocking for CON-78 only.
+2. **Success targets** in §7: accept, or give your own? Recommendation: accept as a first bar and revisit after the first 30 days. Non-blocking.
+3. **Who is the first cohort?** Recommendation: you name 3 to 5 friends before row 10, so the §7 targets have people behind them. Non-blocking until row 10.
+4. **Traces of strangers' games** to Langfuse: on or off? Recommendation: on, since it is the same telemetry as the account id and the sign-up line already says the game is recorded; it needs one line in the privacy policy. Non-blocking.
+5. **Store-readiness owner**: you or Rozalia, and by when? It gates row 10 (App Store release, privacy policy, OpenAI's terms). Recommendation: name one person now, so row 10 has a date. Blocking for the exit only.
