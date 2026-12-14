@@ -91,7 +91,7 @@ pub fn event_names(event: &Event, names: &SeatNames) -> BTreeMap<String, String>
 /// `InsufficientSpeed`).
 const ENGINE_TOO_FAR: &str = "Not enough movement left this turn to get there.";
 
-// DEPRECATED(CON-56): replace with the refusal's kind as data (too far, used up, the turn's action
+// DEPRECATED(CON-87): replace with the refusal's kind as data (too far, used up, the turn's action
 // spent), which the app words (N22 dropped by Stas, 2026-12-11). `event_names` stays: the app names
 // actors and rollers from an event's `names`.
 /// The engine's `unavailable` options of a listing, in the seat's words: never the engine's own
