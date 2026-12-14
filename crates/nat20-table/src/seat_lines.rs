@@ -1552,15 +1552,15 @@ fn condition_lines(condition: Condition) -> (&'static str, &'static str) {
         Condition::Blinded => ("ничего не видит", "снова видит"),
         Condition::Charmed => ("под чарами", "больше не под чарами"),
         Condition::Deafened => ("ничего не слышит", "снова слышит"),
-        Condition::Frightened => ("в страхе", "больше не в страхе"),
-        Condition::Grappled => ("в захвате", "вырывается из захвата"),
+        Condition::Frightened => ("боится", "больше не боится"),
+        Condition::Grappled => ("в захвате", "высвобождается"),
         Condition::Incapacitated => ("не может действовать", "снова может действовать"),
         Condition::Invisible => ("исчезает из виду", "снова на виду"),
         Condition::Paralyzed => ("не может пошевелиться", "снова может двигаться"),
         Condition::Petrified => ("обращается в камень", "снова из плоти"),
         Condition::Poisoned => ("страдает от яда", "больше не страдает от яда"),
         Condition::Prone => ("падает на землю", "поднимается на ноги"),
-        Condition::Restrained => ("в путах", "освобождается от пут"),
+        Condition::Restrained => ("не может сдвинуться с места", "снова может двигаться"),
         Condition::Stunned => ("в оглушении, не может действовать", "приходит в себя"),
         Condition::Unconscious => ("без сознания", "приходит в себя"),
     }
@@ -1589,6 +1589,54 @@ mod tests {
         assert_eq!(stem_of("draft_horse_1_2"), ("draft_horse_1", Some("2")));
         assert_eq!(stem_of("wolf"), ("wolf", None));
         assert_eq!(stem_of("_5"), ("", Some("5")));
+    }
+
+    /// A condition's start or end line at a Russian seat, for a wolf (not the human).
+    fn ru_condition_line(kind: &str, condition: &str) -> String {
+        let event: Event = serde_json::from_value(serde_json::json!({
+            "condition": condition, "kind": kind, "round": 1, "scene": "s1", "seq": 1,
+            "target": "wolf", "text": "", "visibility": {"scope": "public"}
+        }))
+        .expect("a condition event");
+        let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
+        let ctx = SeatContext {
+            names: &names,
+            human: None,
+            site: SeatSite::Seat,
+            party: None,
+            card: None,
+        };
+        seat_line(&event, &ctx).expect("a line")
+    }
+
+    /// The held, stuck and afraid lines (CON-72): a grapple ends as "breaks free" whoever
+    /// ended it, Restrained reads as not moving rather than bonds, fear as a verb.
+    #[test]
+    fn held_stuck_and_afraid_lines_read_as_vera_asked() {
+        let line = ru_condition_line;
+        assert_eq!(line("condition_added", "grappled"), "Волк в захвате.");
+        assert_eq!(
+            line("condition_removed", "grappled"),
+            "Волк высвобождается."
+        );
+        assert_eq!(
+            line("condition_added", "restrained"),
+            "Волк не может сдвинуться с места."
+        );
+        assert_eq!(
+            line("condition_removed", "restrained"),
+            "Волк снова может двигаться."
+        );
+        assert_eq!(line("condition_added", "frightened"), "Волк боится.");
+        assert_eq!(
+            line("condition_removed", "frightened"),
+            "Волк больше не боится."
+        );
+        assert_eq!(
+            crate::words::condition_ru(Condition::Restrained),
+            "не может сдвинуться"
+        );
+        assert_eq!(crate::words::condition_ru(Condition::Frightened), "страх");
     }
 
     /// The human's own coin line names the other holder as the seat does, never by its handle

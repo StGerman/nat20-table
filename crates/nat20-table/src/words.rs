@@ -242,6 +242,26 @@ impl Seat {
     pub fn walk(self) -> &'static str {
         self.pick(" (walk)", " (подойти)")
     }
+    /// The way out of a grapple the hero is better at, on its Escape line (CON-72).
+    pub fn strong_side(self) -> &'static str {
+        self.pick(" (your strong side)", " (твоя сильная сторона)")
+    }
+    /// A Frightened hero's refused step towards `source`, the one it fears (CON-72).
+    pub fn too_afraid_to_near(self, source: &str) -> String {
+        if self.ru() {
+            format!("Ближе не подойти: там {source}.")
+        } else {
+            format!("You can't make yourself go closer: {source} is there.")
+        }
+    }
+    /// A Charmed hero's refused blow at `source`, the one who charmed it (CON-72).
+    pub fn wont_strike_charmer(self, source: &str) -> String {
+        if self.ru() {
+            format!("Рука не поднимается на того, кто тебя очаровал: {source}.")
+        } else {
+            format!("Your hand won't rise against the one who charmed you: {source}.")
+        }
+    }
     /// Another target of the same move.
     pub fn another_target(self) -> &'static str {
         self.pick(", another target", ", другая цель")
@@ -804,7 +824,7 @@ pub fn condition_ru(condition: Condition) -> &'static str {
         Condition::Petrified => "камень",
         Condition::Poisoned => "яд",
         Condition::Prone => "на земле",
-        Condition::Restrained => "в путах",
+        Condition::Restrained => "не может сдвинуться",
         Condition::Stunned => "оглушение",
         Condition::Unconscious => "без сознания",
     }

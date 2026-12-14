@@ -1345,7 +1345,7 @@ impl TableLoop {
                     )
                     .await?;
                     if !outcome.ok {
-                        self.human_rejected(&outcome);
+                        self.human_rejected(&outcome, None);
                         show_card = true;
                         continue;
                     }
@@ -1539,7 +1539,7 @@ impl TableLoop {
             if !outcome.ok {
                 self.st(|st| st.level_choice = None);
                 // The choice stays open and is asked again (step), its words fetched anew.
-                self.human_rejected(&outcome);
+                self.human_rejected(&outcome, None);
                 return Ok(());
             }
             let next = choice_of(&outcome);
@@ -1737,7 +1737,7 @@ impl TableLoop {
                 };
                 let outcome = self.human_act(&act).await?;
                 if !outcome.ok {
-                    self.human_rejected(&outcome);
+                    self.human_rejected(&outcome, Some(&act));
                     continue;
                 }
                 self.log(
