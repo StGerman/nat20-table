@@ -12,11 +12,11 @@ Every rule below serves this line. It is the brief for authors and never reaches
 
 ## World: how we build the world
 
-1. **Less is more.** Say only what the world needs to be defined; a line that changes nothing is cut.
+1. **Less is more.** Say only what the world needs to be defined; cut a line that gives a player nothing to picture, ask about, laugh at or act on.
 2. **Off the map until a story needs it.** The world knows a thing exists, not what it is: the power behind the change, the gods, the anachronisms.
-3. **A person is whoever can yield, be spoken to and be remembered.** Goblins and bandits are persons; wolves are beasts.
-4. **Every people lives by its economy.** Its custom, god, master and prices follow from it.
-5. **Every person is right about something and ugly about something.** There is no good side.
+3. **A person is whoever could yield, be spoken to and be remembered,** even while they refuse, sleep or cannot yet speak. Goblins and bandits are persons; wolves are beasts.
+4. **Every people lives by its economy.** Its custom, god, master and prices follow from it. Name who bears the cost of each custom; a custom can outlive the living that made it.
+5. **Every person is right about something, and a decent one can keep a cruelty going for it.** Name what they protect and who pays. There is no good side.
 6. **One detail you remember per person:** a worn, everyday anachronism, never technology. It is cheap, worn and late twentieth century (1970s to 90s): no brand, no lettering, muted, noticed on the second look. It lives in the person's `look`, and a picture draws only that item.
 
 ## The compass: placing peoples and persons
@@ -39,27 +39,27 @@ Placing a person:
 2. **Move them one or two cells** toward the custom they hold over their people's, and toward what they want.
 3. **The cell's name is their politics in one phrase:** write one for every member of the party. A party of four is four views, not one.
 4. **A person between two outlines is torn, and stories start there:** one who holds another people's custom, or wants what only the other side sells.
-5. **A person can move during a story,** and the move is a consequence: a person who ends the story in another cell is its clearest result.
+5. **A person can move during a story,** only by an act of their own, and one who ends it in another cell is its clearest result.
 6. **Proposed, not yet a rule:** distance on the compass sets a stranger's first attitude, Indifferent from a neighbouring block and Hostile from the opposite corner; deeds move it from there.
 
 ## Story-space: how the DM tells, and how cards and prose are built
 
-1. **Never a passenger.** The human's character stands in every problem and decides first, and what they decide stays in the world, not in the DM's memory.
+1. **Never a passenger.** The human's character stands in every problem and decides first. On a company decision the human votes first and can be outvoted; the result is told as the company's, and the dissenter is never given the majority's words. What was decided stays in the world, not in the DM's memory.
 2. **Every scene is a problem that resists.** It can be acted on, and a fight is never the only way through.
 3. **A choice names the action, never its outcome, and no choice is free.** Every way forward costs someone something.
 4. **The voice: dark in what happens, plain and short in the telling, made bearable by jokes.** About 120 words a beat, with the current reference narration (`reference-narration.md` beside this file) as the model: the Plain voice by default, and Fireside, a storyteller's telling of the same beat, as the second voice. The darkness comes from the situation, never from a withheld fact.
 5. **The DM narrates reactions, never verdicts,** and never what the human's character feels.
-6. **Funny in the people.** Jokes come from people, details, and surprising consequences. Everyone gets mocked, the human's character too, for what they do, never for what they feel.
-7. **Handrails.** Every detail can be asked about, and a companion speaks at every hard choice.
-8. **A card's own question or plea is always offered.** A deed may add a choice beside it, never replace it: a deed that empties the card punishes the party for what it did earlier.
+6. **Funny in the people.** Humour is the base and lives inside the world: people joke about whatever occupies them, often stupidly, often about nothing to do with the trouble. Everyone gets mocked, the human's character too, for what they did, never for what they feel.
+7. **Handrails.** Every detail can be asked about and is answered inside the world, as far as the character could know. At every hard choice a companion speaks in their own voice: the ways they see, an objection, or what it costs them.
+8. **A scene's own question or plea is always offered while it can still be answered.** A deed may add a choice beside it, never replace it: a deed that empties the scene punishes the party for what it did earlier. When a deed has settled the question (the one asked about is dead, the thing is done), the scene shows what settled it.
 9. **A failed roll shows the world (the enemy, the place, the odds), never a fool.** A miss belongs to the one who stopped it or to the place it happened; the one who failed stays capable (Stas, 2026-12-04).
 
 ## Consequence: how the world changes
 
 1. **Problems come from change, not scarcity.** The change itself stays off the map and arrives as prices, rumors, and strangers.
 2. **Deeds come back.** The world remembers; only those who saw or heard react, one step at a time, and a later scene reads the deed back as a cause the table hears. A card born of a player's wish opens on deeds the world saw; the wish itself is never read aloud as a cause (decision 0071). A deed carries a pay-off only if another outcome of the same scene or card writes a different deed; a deed every path writes is a marker, not a cause: it may gate prose, such as a greeting, but never counts as a carried pay-off.
-3. **Every story has a half-blind choice, a consequence on the young, and something learned that goes out of date.**
-4. **Losing is a consequence, never the end of the game.** Death is final, by price and distance; only a story brings someone back. A total party loss ends the quest, never the world: the engine writes a loss deed on the fight's lost end, and the next quest there reads it as a cause (Stas, 2026-12-06).
+3. **Every story has a half-blind choice, a consequence on the young, and something learned that goes out of date.** Half blind: before the choice the character sees the stake and the cost already known; at least one consequence stays unknown, and nothing the character could see or ask about is held back to make a surprise. Where a child bears a consequence, give the player something the child wanted, did or refused independently of the rescue, and let it matter after the danger has passed.
+4. **Losing is a consequence, never the end of the game.** Death is final, by price and distance; only a story brings someone back. A total party loss ends the quest, never the world: the engine writes a loss deed on the fight's lost end, and the next quest there reads it as a cause (Stas, 2026-12-06). On a loss, carry forward each fate the engine has settled and leave the others unknown: a later telling must distinguish what happened from what anyone there could know.
 5. **The engine writes the deed.** A deed that one of the engine's own outcomes decides (a fight's end, a check's success, a choice taken) is written by the engine on that outcome; the DM never says a deed happened (Stas, 2026-12-04). One exception: a fact a scene lets a player earn without a roll (asked straight, called out, a door forced) is named in the scene's sentence with the deed it stands for; the DM `remember`s it under that sentence, and every later reader takes it as that deed, as if the check had passed (amendment A, Stas, 2026-12-06).
 
 ## Guardrails
@@ -71,9 +71,9 @@ Current:
 1. **Only the engine rolls, reveals, and counts.** The DM never rules a success or reveals a secret by narration, and cites a roll only by the id the engine gave it (CLAUDE.md Rule 4). The DM never works out an amount either: pay, prices, damage, and what is left in a purse come from the engine and the ledger, and the DM says only the numbers it was given.
 2. **The SRD is the world; ours only adds** (Rule 7).
 3. **Hidden values never reach a player:** Hit Points, AC, DCs, roll targets, and stat blocks (Rule 3).
-4. **Torture is never described.** It can happen; the telling turns away and the world remembers it (decision 0083).
+4. **Torture is never described.** It can happen; the telling turns away and the world remembers it (decision 0083). When a child is hurt or dies, say plainly what happened, once, and stay for what the people present do next: never prolong the suffering to make the player feel the price.
 5. **A player is never told they typed something wrong** (Vera, CLAUDE.md).
-6. **The Vera test runs on anything a player will see** (CLAUDE.md).
+6. **The Vera test runs on anything a player will see:** given only that text, a first-time reader can say what is happening and what they could try, without the rules (CLAUDE.md).
 
 New, proposed:
 
@@ -87,6 +87,6 @@ Removed (Stas, 2026-11-07): "no numbers or jargon on screen". The ban was never 
 
 ## Building with them
 
-- **A person:** a short name; one want; the people they speak for; what they are right about and ugly about; the customs they hold and one they bend; one detail you remember; whether they can yield.
+- **A person:** a short name; one want; the people they speak for; what they are right about, what they protect and who pays; the customs they hold and one they bend; one detail you remember; whether they can yield.
 - **A place:** who lives there and by which economy; three details; one thing that changed, arrived from off the map; one problem at the door.
 - **A story:** a change the people cannot see; a problem that resists; a choice with a cost on every side, made half blind; a deed the world will read back; a consequence for the young; one thing learned that goes out of date.
