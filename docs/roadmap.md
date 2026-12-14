@@ -52,7 +52,7 @@ No accepted decision record carries this order or what v1.0 is; both stand on St
 | # | Milestone | Gate (one line) | Status |
 |---|---|---|---|
 | — | The table in Rust (`tasks/rust-table/`) | its exit rows 1 to 6: parity with no model, an all-AI full Mill and Stas on the iPhone on one Rust build, no TS left | open: CON-46, 47, 49, 50, 51, 52, 57 done; CON-48, 53, 54, 55 partial; CON-56 todo. The cutover is table #713, open |
-| — | Own hero and prologue (`tasks/own-hero/`) | scope §4 (Proposed, 2026-12-14): design §7.1's eleven rows, ending with the pair, Stas's half after the AI half passed | open: build go 2026-12-14 21:01Z; core half done (5 rows); 18 rows todo with CON-58, CON-59 moved in, landing with the scope's `/lgtm`; 0119 and 0121 Proposed. Plan: 21 PRs, Stas 6 to 6.5 h, 6 to 10 days to the pair. Priority 1 |
+| — | Own hero and prologue (`tasks/own-hero/`) | scope §4 (Proposed, 2026-12-14): design §7.1's eleven rows, ending with the pair, Stas's half after the AI half passed | open: build go 2026-12-14 21:01Z; core half done (5 rows); 20 rows todo (18 new, plus CON-58 and CON-59 moved in), landing with the scope's `/lgtm`; 0119 and 0121 Accepted (Stas, 21:18Z). Plan: 21 PRs, Stas 6 to 6.5 h, 6 to 10 days to the pair. Priority 1 |
 | — | SRD bestiary (`tasks/srd-bestiary/`) | scope and design Proposed in table #722, open | open; ENG-53 todo, its first row, ahead of the scope (Stas 2026-12-12) |
 | — | Things (`tasks/things/`) | no spec yet | open, no rows in the folder; its bag moved: CON-58, CON-59 to the own hero (2026-12-14), API-69 in the backlog, todo |
 | — | Cards become scenes (`tasks/cards-become-scenes/`) | its rows 9 to 11: the timed small run, Stas at Wendford and the bridge, then 0043's pair | open, 10 rows todo; rewritten for decision 0124 (table #692) |
@@ -123,7 +123,7 @@ Not priced: no box has a scope. The data counts assume senses, speeds other than
 - The rust-table exit row 5: `nat20 new` in a terminal, Mill scenes 1 and 3 from the iPhone, on the build where row 4's all-AI Mill passed. Play it only after row 4 passes.
 - SRD tier 1: whether the rule-bound boxes gate v1.0, after his colleague's buy-in (2026-12-11 20:47Z).
 - SRD tier 1: climb and jump (8 items) is in none of the boxes; Wings or the long tail? Listed with the long tail until you say.
-- Own hero: `/lgtm` on its scope (lands the 18 rows); 0119 and 0121 still Proposed while the design's header says no code before you accept them; your half of the pair in one sitting (3 to 3.5 h) or two evenings (scope §9).
+- Own hero: `/lgtm` on its scope (lands the 18 new rows and the two moved in); your half of the pair in one sitting (3 to 3.5 h) or two evenings (scope §9).
 - The front door and the store-readiness check: yours or your colleague's (2026-12-12); nothing on the page moves them.
 - UPS-1 (P0, since 2026-10-19): squash merge is still on in the fork (`allow_squash_merge` true on 2026-12-12); Dependabot alerts are not readable from a session.
 
