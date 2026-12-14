@@ -90,7 +90,7 @@ The agent wire replaces the relay wire (Rule 1: `nat20-seat-contract`, fixtures,
 
 - Each Responses request carries the whole history, so uploading every request would copy the scene's conversation to the server, which is what 4b keeps off it. Full replay is therefore opt-in.
 - Dina checks narration against the engine's record. That is the authoritative level: she needs the engine log and the transcript, not the model calls.
-- `--replay-calls` (exact model replay) stays a developer tool on full-replay games.
+- `--replay-calls` (exact model replay) stays a developer tool on full-replay games. It matches request bodies (`responses/record.rs`), so a full-replay record also logs every `Resume` and `SceneReset` with its projected seed, at its place in the run, and replay applies them at the same points; otherwise a game with a device move cannot be replayed.
 
 ## 8. Latency: expect to miss 6 s at first
 
