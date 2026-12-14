@@ -63,7 +63,7 @@ Stas:
 
 | # | Requirement | Acceptance |
 |---|---|---|
-| R1 | **Sign up with Apple** in the app; an account per Apple id | A valid Apple sign-in makes one account (a second sign-in finds the same one); a forged, expired or wrong-app token is refused; no password exists anywhere |
+| R1 | **One sign-in**: the player signs in once, and that one sign-in both makes their account and lets the phone use their ChatGPT plan. Proposed (question 6): the server takes the ChatGPT sign-in's ID token at sign-up and exchanges it for our own account token; Sign in with Apple is added as a second option only if App Review asks for it under guideline 4.8 | A valid sign-in makes one account (a second sign-in finds the same one); a forged, expired or replayed token is refused; the ChatGPT access token never reaches the server; no password exists anywhere |
 | R2 | **Open a table from the app** in English or Russian, chosen from the phone's languages, switchable in Settings for the next table | Given a signed-up friend, when they open a table, then they are seated in the chosen language; Russian is the default only when Russian is the phone's first language |
 | R3 | **One open table per account**; asking again returns it | Given an open table, when the same account asks for a table from any device, then it gets that table back, not a second one |
 | R4 | **Several tables in parallel** on one service | Two live tables give the same rolls as each would alone; neither slows or breaks the other |
@@ -75,7 +75,7 @@ Stas:
 | R10 | **Admin stays private**: listing and stopping tables and listing accounts work only from the server itself (over SSH) | No admin request succeeds from the internet |
 | R11 | **Delete account** in the app's Settings (App Store guideline 5.1.1(v)) | After deletion the account and its token are gone; old records keep only an opaque id |
 | R12 | **Plain words for every refusal and ending**: busy, signed out, put away after idle, closed for an update, unknown error | Vera (fallback) reads every line in English and stops nowhere; no line blames the player |
-| R13 | **Game telemetry is the account id only.** The account record itself holds the Apple id, email, display name, last seen and tables opened; only the opaque account id goes into game records, traces and logs | The record-and-log scan of R9 finds no Apple id, email or display name |
+| R13 | **Game telemetry is the account id only.** The account record itself holds the sign-in's user id, email, display name, last seen and tables opened; only the opaque account id goes into game records, traces and logs | The record-and-log scan of R9 finds no sign-in user id, email or display name |
 
 ### P1: nice to have
 
@@ -89,7 +89,7 @@ Stas:
 
 - Saves, then a game that survives a deploy or a day (0128's revisit).
 - A second server when the cap is hit more than once a week.
-- Sign-in other than Apple, when the app reaches Android or the web.
+- Sign-in on Android or the web, when the app reaches them.
 - Korean and other languages.
 
 ## 7. Success metrics
@@ -109,11 +109,11 @@ Targets are Claude's proposal for Stas to confirm (question 2). Each row names i
 | Guard | Secrets or identity fields found in a record or log | 0, ever | R9/R13 scan |
 | Guard | Games ended by the idle limit while the player was still there | 0 reported | Players telling Stas |
 
-Vera litmus: would Vera get through this alone? **Yes, with one risk.** Sign-up is one Apple tap and the words are checked (R12); the risk is two sign-ins in a row, Apple for the table and ChatGPT for the model, which she may read as being asked twice. Vera's read of the sign-up screen (scope exit row 7) must cover both in order.
+Vera litmus: would Vera get through this alone? **Yes, with one risk.** Sign-up is one sign-in, the ChatGPT one she needs anyway, and the words are checked (R12). The risk is that sign-in page itself: it is OpenAI's, in English, and asks her to allow "Fine Print" to use her plan. Vera's read of the sign-up screen (scope exit row 7) must cover it. If Apple's sign-in is ever added (R1), she meets two sign-ins in a row and may read it as being asked twice.
 
 ## 8. Acceptance: the exit
 
-The milestone's exit is scope §4, rows 1 to 10, unchanged; each names its lowest layer (decision 0080). In product terms: tests with no model cover R1 to R11 and R13 (rows 1 to 6; row 5's scan of records and logs also looks for the Apple id, email and display name, which CON-73 adds); Vera covers R12 (row 7); Stas plays Mill scene 1 on his phone away from home while a merge deploys under him (row 8); the all-AI half runs on his Mac at the same commit (row 9); last, a friend who is not a developer installs from the App Store and plays scenes 1 and 3 while a second table runs (row 10).
+The milestone's exit is scope §4, rows 1 to 10, unchanged; each names its lowest layer (decision 0080). In product terms: tests with no model cover R1 to R11 and R13 (rows 1 to 6; row 5's scan of records and logs also looks for the sign-in user id, email and display name, which CON-73 adds); Vera covers R12 (row 7); Stas plays Mill scene 1 on his phone away from home while a merge deploys under him (row 8); the all-AI half runs on his Mac at the same commit (row 9); last, a friend who is not a developer installs from the App Store and plays scenes 1 and 3 while a second table runs (row 10).
 
 ## 9. Phases and dependencies
 
@@ -125,8 +125,9 @@ The milestone's exit is scope §4, rows 1 to 10, unchanged; each names its lowes
 
 ## 10. Open questions for Stas
 
-1. **Host and design.** This page names no provider. The accepted design (§3, 0128) names AWS EC2 by Terraform; the requirements above need only one always-on Linux machine that holds long WebSocket connections and several processes. Recommendation: discuss it in its own design pass before CON-78 starts; a serverless or functions platform (Vercel and the like) is ruled out by R4 and R7, any plain VM fits. Blocking for CON-78 only.
+1. **Host and design.** This page names no provider. The accepted design (§3, 0128) names AWS EC2 by Terraform; the requirements above need only one always-on Linux machine that holds long WebSocket connections and several processes. Recommendation: discuss it in its own design pass before CON-78 starts; a serverless or functions platform (Vercel and the like) is ruled out by R4 and R7, any plain VM fits. Also for that pass: OpenAI's Sign in with ChatGPT terms §3.1 say plan requests "must originate from the user's local runtime or a remote runtime only that user controls"; a hosted table composes them and the phone sends them, so whether a shared host fits those words decides the host's shape (design §2.11). Blocking for CON-78, and for the exit.
 2. **Success targets** in §7: accept, or give your own? Recommendation: accept as a first bar and revisit after the first 30 days. Non-blocking.
 3. **Who is the first cohort?** Recommendation: you name 3 to 5 friends before row 10, so the §7 targets have people behind them. Non-blocking until row 10.
 4. **Traces of strangers' games** to Langfuse: on or off? A trace carries the player's typed lines, the Narrator's prompts and hidden scene data (design §2.10), so it is a third party seeing player content, not just the account id. Recommendation: off for strangers' tables (the design's one flag) until the privacy policy names Langfuse; the run record in the private runs repo already holds what analysis needs. Non-blocking.
 5. **Store-readiness owner**: you or Rozalia, and by when? It gates row 10 (App Store release, privacy policy, OpenAI's terms). Recommendation: name one person now, so row 10 has a date. Blocking for the exit only.
+6. **Sign-in: ChatGPT only, or Apple and ChatGPT?** The accepted design (§2.1, 0128) signs up with Apple, then the player signs in to ChatGPT as well. The app already asks OpenAI for `openid profile email`, so the ChatGPT ID token can make the account (OpenAI's terms allow using the sign-in to "authenticate users, establish or link accounts"; tokens may be stored only on the user's side, and the server keeps none). Costs: the app signs in as a dynamically registered client, so the server cannot pin the token's audience to one client id and a token for the same person minted for another app would also pass; and App Review may ask for a privacy-preserving second login under 4.8 (the exception for a client of a specific third-party service probably fits). Recommendation: ChatGPT only; add Apple only if App Review asks. A yes supersedes 0128's sign-up part in the design pass.
