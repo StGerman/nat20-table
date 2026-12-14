@@ -1712,6 +1712,11 @@ impl Game {
                         )
                     ),
                 ),
+                // Frightened (core #135): the route comes closer to the source of its fear.
+                MovementError::ConditionPrevents => rejected(
+                    RejectReason::ConditionPrevents,
+                    format!("{actor} is too frightened to move closer to the source of its fear."),
+                ),
                 other => refusal(&other),
             },
         )?;
@@ -1900,6 +1905,10 @@ impl Game {
                     MovementError::InsufficientSpeed => rejected(
                         RejectReason::InsufficientResource,
                         "Not enough movement left this turn to get next to that creature.",
+                    ),
+                    MovementError::ConditionPrevents => rejected(
+                        RejectReason::ConditionPrevents,
+                        "Too frightened to move closer to the source of its fear.",
                     ),
                     _ => rejected(
                         RejectReason::NoPath,
@@ -5030,7 +5039,19 @@ fn refusal(problem: &impl std::fmt::Debug) -> ApiError {
 
 /// Maps an engine error's Debug text to a reject reason and one plain sentence.
 fn reason_for(debug: &str) -> (RejectReason, String) {
-    let table: [(&str, RejectReason, &str); 11] = [
+    let table: [(&str, RejectReason, &str); 13] = [
+        (
+            // Charmed (core #136): before the plain `InvalidTarget` row, which it sits inside.
+            "NotCharmer",
+            RejectReason::InvalidTarget,
+            "A charmed creature cannot attack the one who charmed it.",
+        ),
+        (
+            // Frightened (core #135), from a move the adapter did not map itself.
+            "ConditionPrevents",
+            RejectReason::ConditionPrevents,
+            "A condition prevents this.",
+        ),
         (
             "Requires proficiency",
             RejectReason::NotProficient,

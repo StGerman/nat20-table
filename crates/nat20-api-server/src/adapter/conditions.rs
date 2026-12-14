@@ -135,3 +135,78 @@ fn effect_name(id: &str) -> String {
     };
     names::title(&word.replace('_', " "))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::BTreeSet, path::Path};
+
+    use nat20_core::registry::registry::{EffectsRegistry, REGISTRY_ROOT};
+
+    use super::*;
+
+    const PREFIX: &str = "effect.condition.";
+
+    /// A condition word the wire can carry: a contract `Condition`, or an Exhaustion level
+    /// (`exhaustion_1` to `exhaustion_6`), which the wire carries as a number.
+    fn has_a_wire_home(word: &str) -> bool {
+        if let Some(level) = word.strip_prefix("exhaustion_") {
+            return matches!(level.parse::<u8>(), Ok(1..=6));
+        }
+        serde_json::from_value::<Condition>(serde_json::Value::String(word.to_string())).is_ok()
+    }
+
+    /// Every `effect.condition.<word>` named in a registry file under `root`, including the
+    /// ones only a monster, an action or a script refers to.
+    fn words_in_files(root: &Path, words: &mut BTreeSet<String>) {
+        for entry in std::fs::read_dir(root).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                words_in_files(&path, words);
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            for (at, _) in text.match_indices(PREFIX) {
+                let word: String = text[at + PREFIX.len()..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '_')
+                    .collect();
+                // A bare prefix is a script building an id, not a condition.
+                if !word.is_empty() {
+                    words.insert(word);
+                }
+            }
+        }
+    }
+
+    /// Rule T2 of the SRD bestiary design (API-70): every condition the pinned core's
+    /// registry can lay has a home on the wire, so `conditions_of` never drops one.
+    #[test]
+    fn every_registry_condition_is_a_contract_condition_or_an_exhaustion_level() {
+        let mut words: BTreeSet<String> = EffectsRegistry::keys()
+            .filter_map(|id| id.id().strip_prefix(PREFIX).map(str::to_string))
+            .collect();
+        let registered = words.len();
+        words_in_files(&REGISTRY_ROOT, &mut words);
+        assert!(
+            registered >= 15,
+            "the registry has {registered} condition effects; expected the SRD's set"
+        );
+        let homeless: Vec<&String> = words.iter().filter(|w| !has_a_wire_home(w)).collect();
+        assert!(
+            homeless.is_empty(),
+            "condition words with no contract Condition: {homeless:?}"
+        );
+    }
+
+    #[test]
+    fn exhaustion_levels_are_one_to_six() {
+        assert!(has_a_wire_home("exhaustion_1"));
+        assert!(has_a_wire_home("exhaustion_6"));
+        assert!(!has_a_wire_home("exhaustion_7"));
+        assert!(!has_a_wire_home("exhaustion_0"));
+        assert!(has_a_wire_home("frightened"));
+        assert!(!has_a_wire_home("bewildered"));
+    }
+}
