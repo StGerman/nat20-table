@@ -54,7 +54,9 @@ nat20-world = { path = "crates/nat20-world" }
 # (narrated spells, Alert and Magic Initiate, seven species, vision).
 # faca608 = fork `master` after core #155: the SRD bestiary and its third monster kit (ENG-68,
 # core #143 to #155).
-nat20_core = { git = "https://github.com/StGerman/nat20", rev = "faca608a46bd9139350c041745b9c9264ff0a5b3" }
+# bf976be = core #156 (head): the rolls of Burning and the infernal wound logged, one fall for
+# the Sea Hag's drop (table #764's Copilot findings).
+nat20_core = { git = "https://github.com/StGerman/nat20", rev = "bf976be1faf8c501a5f0f0d1f66b5388daf1a18f" }
 schemars = "1.2.1"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
