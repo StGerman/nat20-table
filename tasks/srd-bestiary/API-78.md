@@ -13,7 +13,7 @@ The table pins core after ENG-68's parts merge, and T3's floor (`adapter/monster
 
 Done: `nat20_core` pinned to `master` after ENG-68's last PR; T3 loads every landed block and its floor equals the count; any new core event the adapter meets maps to a wire event or is logged on purpose; the full table suite green.
 
-Lowest layer (decision 0080): a test with no model; exit rows 2 and 3.
+Lowest layer (decision 0080): a test with no model; exit rows 3 and 4.
 
 ## Status
 
