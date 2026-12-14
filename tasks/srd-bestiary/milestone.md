@@ -38,7 +38,7 @@ One row per design §12 PR; PR 10 is dropped. ENG-53 is its own row before them 
 - Table (serial): API-70 pin after the rules, T2 and T3 (PR 22); CON-71 `by` on the wire (PR 23); MON-25 the policy rule T1 (PR 24); API-71 closing pin (PR 25); API-78 pin after the third kit.
 - Not an exit row: CON-72, the held, afraid and charmed lines after the cutover (design PR 26), P2.
 
-25 rows for the 25 PRs (20 core, 5 table, CON-72 among them), plus ENG-53: 26 rows, 25 open, 1 done. Since 2026-12-13: 26 rows for 33 PRs (28 core, 5 table; ENG-57 three, ENG-63 six), plus ENG-53: 27 rows.
+25 rows for the 25 PRs (20 core, 5 table, CON-72 among them), plus ENG-53: 26 rows, 25 open, 1 done. Since 2026-12-13: 26 rows for 33 PRs (28 core, 5 table; ENG-57 three, ENG-63 six), plus ENG-53: 27 rows. Since 2026-12-14: 29 rows for 55 PRs (49 core, 6 table, with ENG-53; ENG-68 twenty, API-78 one).
 
 # Status
 
