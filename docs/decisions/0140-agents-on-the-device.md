@@ -24,12 +24,13 @@ Under 0105 (4a) the table composes every Responses request and the phone only se
 
 ## Decision
 
-4b, with the server loop deciding whose turn it is and the phone deciding the model calls within a turn.
+4b, with the server loop deciding whose turn it is and the phone deciding the model calls within a turn. The server sends typed wakes with no model text; tool calls go through a server-side operation journal and resume from the phone's checkpoint, never by restarting a turn; each wake gets its own capability; settlement stays on the server; full model-call records are opt-in (design revision 2, after Astra's review).
 
 ## Consequences
 
 - A new agent wire replaces the relay wire (Rule 1). The agent code (`responses/`, the session parts of `agents/`) moves into one crate built for the server, the Mac and iOS.
-- Prompt files and tool definitions travel to the phone as a pinned, hashed prompt pack per table.
+- Prompt files, briefing templates and tool definitions travel to the phone as a versioned prompt pack; a game keeps its pack version for its life.
+- The agent harness moves to rig (0123, R2) on the server first; the runtime crate is split out after it.
 - The host decision is separate and unchanged by this one.
 - CON-34 to CON-36 (relay wire, the app carries calls, a locked phone pauses) are reworked by the rows that follow this design.
 
