@@ -637,6 +637,32 @@ impl LogWriter<'_> {
                     },
                 }]
             }
+            // Hit Points lost, not to damage (core #149's infernal wound at a turn's start, #154's Sea
+            // Hag's drop to 0): no damage type and no Temporary Hit Points spent, so the wire has
+            // no `damage_taken` for it, only the owner's `hit_points` at the engine's numbers.
+            // A fall it causes comes as its own `LifeStateChanged`.
+            EngineKind::HitPointsLost {
+                entity, current, ..
+            } => {
+                let handle = self.who(entity);
+                let entry = self.hp.entry(entity.id()).or_insert((0, 0, 0));
+                // The tracker is seeded when the scene loads; its maximum stands.
+                entry.0 = *current;
+                entry.1 = entry.1.max(*current);
+                let (hp, hp_max, temp_hp) = *entry;
+                vec![Pending {
+                    round: self.round,
+                    visibility: Visibility::Owner {
+                        handle: Handle(handle.clone()),
+                    },
+                    kind: EventKind::HitPoints {
+                        target: Handle(handle),
+                        hp,
+                        hp_max,
+                        temp_hp,
+                    },
+                }]
+            }
             EngineKind::RestFinished { kind, participants } => {
                 vec![self.public(EventKind::Rest {
                     participants: participants.iter().map(|p| Handle(self.who(p))).collect(),
