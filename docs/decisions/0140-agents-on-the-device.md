@@ -1,8 +1,8 @@
 # 0140. The agents run on the player's device; the tools stay on the server
 
-- **Status:** Proposed. Supersedes [0105](0105-the-device-carries-the-model-call.md)'s choice of 4a on acceptance.
+- **Status:** Accepted. Supersedes [0105](0105-the-device-carries-the-model-call.md)'s choice of 4a.
 - **Date:** 2026-12-14
-- **Decided by:** Stas chose 4b in the cloud host discussion (thread "Choose cloud deploy hosting design", 2026-12-14 22:15Z): "Tools stay under our control on the server, and we can deploy them freely. It's a good design." Design: `docs/design/agents-on-device-design.md`. Awaits his `/lgtm` after Astra's review.
+- **Decided by:** Stas chose 4b in the cloud host discussion (thread "Choose cloud deploy hosting design", 2026-12-14 22:15Z): "Tools stay under our control on the server, and we can deploy them freely. It's a good design." Design: `docs/design/agents-on-device-design.md`. Revised after Astra's review and accepted by Stas (thread, 2026-12-14 22:26Z: "Now it sounds like a plan").
 
 ## Context
 

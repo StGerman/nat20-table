@@ -1,6 +1,6 @@
 # Agents on the device, tools on the server (4b): system design
 
-- **Status:** Proposed, with decision [0140](../decisions/0140-agents-on-the-device.md). Stas chose 4b in the cloud host discussion (2026-12-14). Revision 2 takes Astra's review of revision 1 (2026-12-14, "keep the split, redesign the distributed execution protocol"): typed wakes, an operation journal, resumable turns, per-wake capabilities, device fencing, server-side settlement, record levels. No rows until Stas accepts.
+- **Status:** Accepted by Stas (thread, 2026-12-14 22:26Z: "Now it sounds like a plan"), with decision [0140](../decisions/0140-agents-on-the-device.md); his answer covers §11, question 6 included (rig first). Stas chose 4b in the cloud host discussion (2026-12-14). Revision 2 takes Astra's review of revision 1 (2026-12-14, "keep the split, redesign the distributed execution protocol"): typed wakes, an operation journal, resumable turns, per-wake capabilities, device fencing, server-side settlement, record levels. Rows follow in their own PR.
 - **Builds on:** decision 0105 (4a: the table composes every model call, the phone carries it), which 0140 would supersede; decision 0123 and `docs/design/agent-harness-design.md` (agent turns on rig's sans-I/O `AgentRun`); `docs/scope/cloud-deploy-spec.md`; decision 0139 (ChatGPT sign-in only).
 - **Why:** OpenAI's Sign in with ChatGPT terms §3.1 say plan requests "must originate from the user's local runtime or a remote runtime only that user controls". Under 4a, a server we run writes every request. Under 4b, the phone holds the conversation, writes every request and decides every call. The server never sees a ChatGPT token and never writes model text. 0105 rejected 4b because it meant a second copy of the agents in Swift. The table is Rust now, so one crate serves the server, the Mac and the phone.
 
@@ -123,6 +123,6 @@ Astra answered revision 1's five questions. Her answers, now in the design, are 
 4. Current and previous wire versions plus capability negotiation; a game keeps its pack for its life. In §6.
 5. swift-bridge after an iOS spike, UniFFI as a fallback. In §9.
 
-Open:
+Decided:
 
-6. **Rig before the split** (§9.1): agree to sequence it this way, even though 4b then starts after R2? Recommendation: yes. Blocking for the order.
+6. **Rig before the split** (§9.1): yes (Stas, 2026-12-14, with his acceptance of revision 2).
