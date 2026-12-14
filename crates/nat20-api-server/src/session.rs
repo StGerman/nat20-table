@@ -86,6 +86,8 @@ pub struct Session {
     /// The world memory of a session played at a site (ENG-44): a pack with no campaign
     /// writes its scene deeds here. Never beside a campaign.
     site: Option<SiteWorld>,
+    /// The scene endings reached this session, as `scene/ending` (API-79).
+    endings_reached: std::collections::HashSet<String>,
 }
 
 impl Session {
@@ -118,6 +120,7 @@ impl Session {
             last_blow: HashMap::new(),
             last_actor: None,
             site,
+            endings_reached: std::collections::HashSet::new(),
         };
         session.push(Pending {
             round: None,
@@ -800,6 +803,69 @@ impl Session {
         }
         Ok(CommandResult::RestNight {
             night,
+            state: self.state_for(viewer)?,
+        })
+    }
+
+    /// Ends the scene on one of its written endings at the DM's call (API-79): `scene_ended`
+    /// (DM only), the ending's deed by the party in the scene, then each party character's
+    /// story XP. Each ending once per session, and never once the world remembers its deed.
+    /// Nothing changes on a refusal.
+    pub fn end_scene(&mut self, ending: &str, viewer: &Viewer) -> Result<CommandResult, ApiError> {
+        if *viewer != Viewer::Dm {
+            return Err(error(
+                ErrorCode::NotVisible,
+                "end_scene is the DM's call; send it as dm.",
+            ));
+        }
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| error(ErrorCode::NoScene, "Load a scene first."))?;
+        if game.mode() == Mode::Combat {
+            return Err(error(
+                ErrorCode::WrongMode,
+                "A fight is running; the scene ends once it is over.",
+            ));
+        }
+        let scene_id = game.scene_id().to_owned();
+        let file = scene::read(&self.data_dir, &scene_id)?;
+        let Some(written) = file.endings.iter().find(|e| e.id == ending).cloned() else {
+            return Err(error(
+                ErrorCode::UnknownEnding,
+                format!("The scene {scene_id} has no ending {ending}."),
+            ));
+        };
+        let key = format!("{scene_id}/{ending}");
+        if self.endings_reached.contains(&key)
+            || written
+                .remember
+                .as_deref()
+                .is_some_and(|d| self.remembers(d))
+        {
+            return Err(rejected(
+                RejectReason::EndingTaken,
+                format!("The ending {ending} was already reached; its story XP is given once."),
+            ));
+        }
+        self.endings_reached.insert(key);
+        self.push(Pending {
+            round: None,
+            visibility: Visibility::Dm,
+            kind: EventKind::SceneEnded {
+                ending: ending.to_owned(),
+            },
+        });
+        let (xp, party) = self.game_mut()?.award_story_xp(written.xp);
+        if let Some(deed) = &written.remember {
+            self.remember(deed, party);
+        }
+        for entry in xp {
+            self.push(entry);
+        }
+        self.decided = true;
+        Ok(CommandResult::EndScene {
+            ending: ending.to_owned(),
             state: self.state_for(viewer)?,
         })
     }

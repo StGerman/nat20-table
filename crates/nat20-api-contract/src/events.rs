@@ -395,6 +395,9 @@ pub enum EventKind {
         total: u32,
         /// It has the points for its next level.
         can_level_up: bool,
+        /// `story` when a scene's ending gave it (API-79); absent for a won fight's share.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<XpReason>,
     },
     /// A character reached a new level (`level_up`). Public.
     LeveledUp {
@@ -416,6 +419,12 @@ pub enum EventKind {
         minutes: u32,
         /// The world's time after it.
         clock: ClockView,
+    },
+    /// The DM ended the scene on one of its written endings (API-79), before its deed and its
+    /// story XP. DM only.
+    SceneEnded {
+        /// The ending id.
+        ending: String,
     },
     /// The world remembered a deed (Milestone 11, API-52): a road card's choice wrote it, or a
     /// card fight's named NPC died. DM only: deeds never reach a player view, prompt or line
@@ -827,4 +836,12 @@ pub enum ConcentrationEndReason {
     Expired,
     /// Anything else, such as the caster ending it.
     Ended,
+}
+
+/// Why Experience Points were given (API-79).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum XpReason {
+    /// A scene's written ending.
+    Story,
 }

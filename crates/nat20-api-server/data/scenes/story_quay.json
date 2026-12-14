@@ -1,0 +1,57 @@
+{
+    "id": "story_quay",
+    "description": "A stop that ends on a written ending (API-79): Bren and Maren on the quay; `off_the_island` gives each 600 story XP and writes its deed, `carried_out` 300.",
+    "anchors": [
+        {
+            "id": "square",
+            "name": "The town square",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "wagon",
+            "name": "By the wagon",
+            "position_ft": {
+                "x_ft": 10.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "anchor",
+                "anchor": "square"
+            }
+        },
+        {
+            "handle": "maren",
+            "pregen": "cleric_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "anchor",
+                "anchor": "wagon"
+            }
+        }
+    ],
+    "endings": [
+        {
+            "id": "off_the_island",
+            "xp": 600,
+            "remember": "off_the_island"
+        },
+        {
+            "id": "carried_out",
+            "xp": 300
+        }
+    ]
+}

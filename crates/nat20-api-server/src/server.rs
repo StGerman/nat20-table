@@ -327,6 +327,7 @@ impl Server {
             }
             Command::RestNight { actor, lodging } => session.rest_night(&actor.0, *lodging, viewer),
             Command::PassTime { span } => session.pass_time(*span, viewer),
+            Command::EndScene { ending } => session.end_scene(ending, viewer),
             Command::ChooseCard { actor, choice } => session.choose_card(&actor.0, choice, viewer),
             Command::PickCard {
                 card,

@@ -1,7 +1,7 @@
 //! Experience and level-ups in play (API-44): the XP a won fight earns (ENG-31) and core's
 //! `LevelUpSession`, asked one choice at a time of the levelling character's player.
 
-use nat20_api_contract::{LevelUpChoice, PromptId, RosterChoice};
+use nat20_api_contract::{LevelUpChoice, PromptId, RosterChoice, XpReason};
 use nat20_core::{
     components::{level::CharacterLevels, level_up::LevelUpPrompt},
     systems::level_up::{LevelUpDecision, LevelUpSession},
@@ -83,10 +83,47 @@ impl Game {
                         xp: share,
                         total: systems::experience::experience(&self.engine.world, *e),
                         can_level_up: systems::experience::can_level_up(&self.engine.world, *e),
+                        reason: None,
                     },
                 }
             })
             .collect()
+    }
+
+    /// A scene's written ending gives each party character in the scene its story XP (API-79,
+    /// own-hero design §6.3), the full amount each, not a share. Applies it through core and
+    /// returns the `xp_awarded` entries (owner and DM) with reason `story`, and the handles
+    /// that gained it, in scene order.
+    pub fn award_story_xp(&mut self, xp: u32) -> (Vec<Pending>, Vec<String>) {
+        let party: Vec<Entity> = self
+            .scene
+            .creatures
+            .iter()
+            .map(|c| c.entity)
+            .filter(|e| self.side_of(*e) == Some(Side::Party))
+            .filter(|e| self.engine.world.get::<&CharacterLevels>(*e).is_ok())
+            .collect();
+        let mut entries = Vec::new();
+        let mut handles = Vec::new();
+        for e in party {
+            systems::experience::award(&mut self.engine, &[e], xp);
+            let handle = Handle(self.handle_of(e));
+            handles.push(handle.0.clone());
+            entries.push(Pending {
+                round: None,
+                visibility: Visibility::Owner {
+                    handle: handle.clone(),
+                },
+                kind: EventKind::XpAwarded {
+                    actor: handle,
+                    xp,
+                    total: systems::experience::experience(&self.engine.world, e),
+                    can_level_up: systems::experience::can_level_up(&self.engine.world, e),
+                    reason: Some(XpReason::Story),
+                },
+            });
+        }
+        (entries, handles)
     }
 
     /// `level_up`: opens a level-up for a character with the XP for its next level, out of

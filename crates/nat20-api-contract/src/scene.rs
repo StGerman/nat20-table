@@ -53,6 +53,24 @@ pub struct SceneFile {
     /// world, nothing is written. DM-only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_load: Vec<String>,
+    /// The ways this scene can end that earn story XP (API-79, own-hero design §6.3): the DM
+    /// names one with `end_scene` when the story reaches it, and the engine gives the XP the
+    /// file states. The DM picks a written ending and never sets an amount. DM-only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub endings: Vec<SceneEnding>,
+}
+
+/// One written end of a scene: its story XP and the deed it writes (API-79).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SceneEnding {
+    /// Ending id, unique in the scene, e.g. `off_the_island`.
+    pub id: String,
+    /// Experience Points each party character in the scene gains, 1 to 1000.
+    pub xp: u32,
+    /// The deed it writes, in snake_case, by the party in the scene; with no world, nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remember: Option<String>,
 }
 
 /// A named landmark, e.g. the mill gate. Everyone in the scene may see anchors.

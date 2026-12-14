@@ -357,6 +357,8 @@ XP and levels are core's (ENG-31); the engine awards XP and runs core's `LevelUp
 - **Answering.** In a fight, `answer_level_up` is `wrong_mode`; the choice waits until the fight is over.
 - **Not served yet.** A prompt for ability scores or a spell swap (from level 4) is `not_implemented`, and closes the level-up where it stopped, as an `internal` error does, so it never blocks another character's.
 
+- **Story XP** (API-79, own-hero design §6.3). A scene file may list `endings`, each `{id, xp, remember?}`: a plain id used once, story XP 1 to 1000, and a deed in snake_case (`bad_scene` otherwise). Out of a fight the DM sends `end_scene{ending}` (as `dm` only; another viewer `not_visible`, a fight running `wrong_mode`, an id the loaded scene does not list `unknown_ending`). It logs `scene_ended{ending}` (DM only), writes the ending's deed by the party characters in the scene (with no world, nothing), and gives each party character in the scene the ending's `xp` in full, not a share: `xp_awarded{actor, xp, total, can_level_up, reason: "story"}` (owner and DM). The scene stays loaded; the level-up opens as after a fight. Each ending is reached once per session, and never once the world remembers its deed: `rejected`, `ending_taken`. The DM picks a written ending; no command sets an amount of XP (Rule 4).
+
 ### 4.15 The roster between game sessions
 
 A roster carries the party from one game session to the next (API-45). The engine writes it; the game loop keeps it as a file (`rosters/<name>.json`, outside the repository) and records its sha256 going in and coming out.
@@ -516,7 +518,8 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 | `card_advice` | `actor`, `choice` (public): a Blade's advice or vote |
 | `card_resolved` | `choice`, `decided: owner\|majority\|tie\|owner_insists\|default` (public) |
 | `cargo_changed` | `good`, `change` (public): a card added or took goods from the caravan |
-| `xp_awarded` | `actor`, `xp`, `total`, `can_level_up` (owner and DM): a won fight's XP share |
+| `xp_awarded` | `actor`, `xp`, `total`, `can_level_up`, `reason?` (owner and DM): a won fight's XP share, or with `reason: "story"` a scene ending's story XP (§4.14) |
+| `scene_ended` | `ending` (DM only): the DM ended the scene on a written ending (§4.14) |
 | `leveled_up` | `actor`, `level` (public) |
 | `time_lost` | `minutes` (public): a card cost the party time |
 | `time_passed` | `minutes`, `clock` (public): one `pass_time` (§4.18) |

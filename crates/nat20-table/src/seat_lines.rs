@@ -592,6 +592,7 @@ pub fn your_line(event: &Event, human: &str, names: &SeatNames) -> Option<String
             xp,
             total,
             can_level_up,
+            ..
         } if actor.0 == human => Some(format!(
             "You gain {xp} experience, {total} in all{}.",
             if *can_level_up {
@@ -900,6 +901,7 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         | EventKind::CardPicked { .. }
         | EventKind::CardShown { .. }
         | EventKind::DeedRemembered { .. }
+        | EventKind::SceneEnded { .. }
         | EventKind::OwnMoveSet { .. }
         | EventKind::NpcNamed { .. } => return None,
         EventKind::CombatStarted { participants } => {
@@ -1186,6 +1188,7 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             xp,
             total,
             can_level_up,
+            ..
         } => {
             if you(actor) {
                 let enough = if *can_level_up {

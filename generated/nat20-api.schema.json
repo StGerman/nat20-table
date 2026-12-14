@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.84"
+    "version": "1.0.0-dev.85"
   },
   "$defs": {
     "Ability": {
@@ -1969,6 +1969,29 @@
           ]
         },
         {
+          "description": "The ending reached and the state after it.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "end_scene"
+            },
+            "ending": {
+              "description": "The ending id, also in the `scene_ended` event.",
+              "type": "string"
+            },
+            "state": {
+              "description": "Projected for the request's `viewer`.",
+              "$ref": "#/$defs/State"
+            }
+          },
+          "required": [
+            "cmd",
+            "ending",
+            "state"
+          ]
+        },
+        {
           "description": "The time that passed and the state after it.",
           "type": "object",
           "properties": {
@@ -2742,6 +2765,11 @@
           "description": "The check id is not defined by the scene.",
           "type": "string",
           "const": "unknown_check"
+        },
+        {
+          "description": "The ending id is not one of the scene's `endings` (API-79).",
+          "type": "string",
+          "const": "unknown_ending"
         },
         {
           "description": "The anchor id is not defined by the scene.",
@@ -4024,6 +4052,17 @@
               "type": "string",
               "const": "xp_awarded"
             },
+            "reason": {
+              "description": "`story` when a scene's ending gave it (API-79); absent for a won fight's share.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/XpReason"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "total": {
               "description": "Experience Points now.",
               "type": "integer",
@@ -4114,6 +4153,24 @@
             "kind",
             "minutes",
             "clock"
+          ]
+        },
+        {
+          "description": "The DM ended the scene on one of its written endings (API-79), before its deed and its\nstory XP. DM only.",
+          "type": "object",
+          "properties": {
+            "ending": {
+              "description": "The ending id.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "scene_ended"
+            }
+          },
+          "required": [
+            "kind",
+            "ending"
           ]
         },
         {
@@ -6328,6 +6385,11 @@
           "const": "already_attempted"
         },
         {
+          "description": "`end_scene` with an ending already reached this session, or one whose deed the world\nalready remembers (API-79): a stop's story XP is given once.",
+          "type": "string",
+          "const": "ending_taken"
+        },
+        {
           "description": "The running encounter does not allow this way to end it (`end_combat{scenario}` for an\nencounter that does not list `scenario` in its `end_reasons`).",
           "type": "string",
           "const": "condition_not_met"
@@ -7244,6 +7306,24 @@
           "required": [
             "cmd",
             "span"
+          ]
+        },
+        {
+          "description": "Ends the scene on one of its written `endings` (API-79; protocol §4.14): logs\n`scene_ended`, writes the ending's deed and gives each party character in the scene the\nending's story XP (`xp_awarded`, reason `story`). Out of a fight only. The DM's call:\nsent as `dm` only. The scene stays loaded.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "end_scene"
+            },
+            "ending": {
+              "description": "The ending id, from the scene file's `endings`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmd",
+            "ending"
           ]
         },
         {
@@ -9833,6 +9913,16 @@
             "came_from",
             "miles_left"
           ]
+        }
+      ]
+    },
+    "XpReason": {
+      "description": "Why Experience Points were given (API-79).",
+      "oneOf": [
+        {
+          "description": "A scene's written ending.",
+          "type": "string",
+          "const": "story"
         }
       ]
     }
