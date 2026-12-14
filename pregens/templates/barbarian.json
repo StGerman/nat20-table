@@ -25,11 +25,11 @@
     ],
     "recommended": [
       {
-        "_comment": "Primal Knowledge at level 3: Athletics.",
+        "_comment": "Primal Knowledge at level 3: Nature, a Barbarian skill no species or the Soldier already gives.",
         "level": 3,
         "prompt_id": "choice.skills",
         "picks": [
-          "athletics"
+          "nature"
         ]
       }
     ],
