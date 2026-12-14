@@ -22,15 +22,15 @@ Design §7.1, with the lowest layer of each (decision 0080). Row 8 is the pair (
 | --- | --- | --- | --- |
 | 1 | Every template builds at level 1 with every species and levels to 3 on `recommended` | no model (engine) | CHR-16 |
 | 2 | Story XP logs `xp_awarded` and opens the level-up; the Narrator cannot set it | no model (contract fixture) | API-79 |
-| 3 | For each trade the party at Scene 1 is four, the other three trades in it | no model (table) | CON-87 |
+| 3 | For each trade the party at Scene 1 is four, the other three trades in it | no model (table) | CON-92 |
 | 4 | Every answer has its line in both languages and genders; no "Sign." while a field is empty; strike and fixed words hold | no model (table data, form check) | CON-90, CON-89 |
 | 5 | In Darkness no Darkvision attacks as Blinded; a lit Torch ends it | no model (core, then contract fixture) | ENG-54 done, API-80 |
 | 6 | The three stops end at level 2, no `travel` on the bridge road | live run, smaller (`play:scene`) | MAP-58 |
 | 7 | The model's clerk keeps his voice rules on own words | live run, smaller (the visit alone) | CON-90 |
 | 8 | A made hero plays the prologue and the Mill in one sitting; rolls cited; no contradiction of the entry | full run (the pair) | all |
 | 9 | A first-timer makes a hero and reaches the green alone | a person (Vera, then a friend) | CON-88 |
-| 10 | Every legal build stands; illegal picks fall back; the two limits; "Carries" equals the inventory | no model (generated picks) | AGT-178, CON-89 |
-| 11 | On fixed entries the build follows the book; at most two questions, no rules word | live run, smaller (visit and build) | AGT-178 |
+| 10 | Every legal build stands; illegal picks fall back; the two limits; "Carries" equals the inventory | no model (generated picks) | AGT-183, CON-89 |
+| 11 | On fixed entries the build follows the book; at most two questions, no rules word | live run, smaller (visit and build) | AGT-183 |
 
 Rows 1 and 10 count ten species at the pair and thirteen when CHR-18 lands; that needs no new pair.
 
@@ -47,7 +47,7 @@ Design §8: nine of ten phrases get better; "I hide behind the crates" does not 
 
 ## 7. Rows
 
-18 in `tasks/own-hero/` (API-79, API-80, CHR-16 to CHR-18, CON-87 to CON-90, AGT-177, AGT-178, MAP-57 to MAP-63), CON-58 and CON-59 moved in, CON-91 to the backlog. The core half (CHR-13 to CHR-15, ENG-54, ENG-55) is done and pinned.
+18 in `tasks/own-hero/` (API-79, API-80, CHR-16 to CHR-18, CON-88 to CON-90, CON-92, AGT-182, AGT-183, MAP-57 to MAP-63), CON-58 and CON-59 moved in, CON-91 to the backlog. The core half (CHR-13 to CHR-15, ENG-54, ENG-55) is done and pinned.
 
 ## 8. Plan
 
@@ -55,11 +55,11 @@ Every PR waits for one Copilot round, answered, before auto-merge (Stas, 21:01Z)
 
 - **Lane A**, contract: API-79, then API-80.
 - **Lane B**, data: CHR-16 and CHR-17 in parallel.
-- **Lane C**, table and app: CON-87 (after CHR-16), CON-90 (after AGT-177), AGT-178, CON-89, CON-88 (app); beside it CON-58, then CON-59 (app).
-- **Lane D**, content with Zoya and Vera: MAP-57 and AGT-177 first; MAP-59, MAP-58, MAP-60; MAP-61 after CHR-17; MAP-62 after API-80.
+- **Lane C**, table and app: CON-92 (after CHR-16), CON-90 (after AGT-182), AGT-183, CON-89, CON-88 (app); beside it CON-58, then CON-59 (app).
+- **Lane D**, content with Zoya and Vera: MAP-57 and AGT-182 first; MAP-59, MAP-58, MAP-60; MAP-61 after CHR-17; MAP-62 after API-80.
 - **Second build**, after the pair: CHR-18, MAP-63.
 
-Critical path: AGT-177 (Vera's third pass, Zoya, Stas reads) → CON-90 → AGT-178 → CON-89 → CON-88 → small runs (rows 6, 7, 11) → AI half → Stas's half → row 9.
+Critical path: AGT-182 (Vera's third pass, Zoya, Stas reads) → CON-90 → AGT-183 → CON-89 → CON-88 → small runs (rows 6, 7, 11) → AI half → Stas's half → row 9.
 
 Price: 21 PRs (19 in nat20-table with this one, 2 in nat20-app: CON-88, CON-59), 23 to 25 with run fixes; against M11's 27. Thread work 35 to 65 h in four lanes, Copilot rounds 4 to 11 h of it. Stas: 0.5 h this scope, 1 h the clerk's lines, 0.6 h three small-run reports, 0.3 h the bag on the iPhone, 3 to 3.5 h his half of the pair (visit, prologue, Mill), 0.5 h row 9: 6 to 6.5 h, against M11's 1.09 h at the table. Calendar 6 to 10 days from this merge to the pair.
 

@@ -22,8 +22,8 @@ Order: scope §8 "Plan". Every PR waits for one Copilot round, answered, before 
 - Core half, done and pinned (table #730 and later pins): CHR-13 (E3), CHR-14 (E4), CHR-15 (E5), ENG-54 (E11, core PR), ENG-55 (the narrated-spell shell).
 - Lane A, contract: API-79 (E1, story XP), API-80 (E11, table PR: a scene's light).
 - Lane B, data: CHR-16 (E2, the four templates), CHR-17 (E6, the goblin).
-- Lane C, table and app: CON-87 (E7), CON-90 (E17, table half), AGT-178 (E18), CON-89 (E15), CON-88 (E8, app); CON-58, then CON-59 (app), the bag and the sheet's things.
-- Lane D, content with Zoya and Vera: MAP-57 (the bible's A1, A2 and Zoya's two), AGT-177 (E17, the clerk's lines and prompt), MAP-59, MAP-58, MAP-60 (E9 in three), MAP-61 (E10), MAP-62 (E12).
+- Lane C, table and app: CON-92 (E7), CON-90 (E17, table half), AGT-183 (E18), CON-89 (E15), CON-88 (E8, app); CON-58, then CON-59 (app), the bag and the sheet's things.
+- Lane D, content with Zoya and Vera: MAP-57 (the bible's A1, A2 and Zoya's two), AGT-182 (E17, the clerk's lines and prompt), MAP-59, MAP-58, MAP-60 (E9 in three), MAP-61 (E10), MAP-62 (E12).
 - Second build, after the exit pair: CHR-18 (E13), MAP-63 (E14).
 - Out of the milestone: CON-91 (E16, the drawn face), in `tasks/backlog/`, P2.
 

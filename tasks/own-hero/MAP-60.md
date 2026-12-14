@@ -15,4 +15,4 @@ Done: lowest layer a test with no model (pack check, and a check that each mark 
 
 ## Status
 
-todo. Lane D, after MAP-58 and AGT-177 (the marks). Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+todo. Lane D, after MAP-58 and AGT-182 (the marks). Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.

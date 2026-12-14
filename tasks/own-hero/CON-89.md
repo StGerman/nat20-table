@@ -15,4 +15,4 @@ Done: exit row 4's parts on the entry (a struck observation is absent from `look
 
 ## Status
 
-todo. Lane C, after AGT-178 (the chosen arms) and CON-90 (the strike). Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+todo. Lane C, after AGT-183 (the chosen arms) and CON-90 (the strike). Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
