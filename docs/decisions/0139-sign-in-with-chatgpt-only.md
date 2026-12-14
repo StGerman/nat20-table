@@ -26,12 +26,12 @@ The app registers as a dynamic client (`client_id=dynamic_agent_client`), so eac
 
 ## Decision
 
-A. At sign-up the app posts the ChatGPT sign-in's ID token and the nonce it used; the server checks issuer, expiry and nonce and exchanges it for our own account token. The ChatGPT access token never reaches the server. Sign in with Apple is added as a second option only if App Review asks for it under guideline 4.8.
+A. Before the ChatGPT sign-in the app asks the server for a fresh nonce, which the server keeps for a few minutes and accepts once; the app puts it in the sign-in request. At sign-up the app posts the resulting ID token; the server verifies its signature against the issuer's published keys, then checks issuer, expiry and that the token's nonce is one it issued and has not yet consumed, consumes it, and exchanges the token for our own account token. The ChatGPT access token never reaches the server. Sign in with Apple is added as a second option only if App Review asks for it under guideline 4.8.
 
 ## Consequences
 
 - The account record keys on the ChatGPT ID token's subject instead of Apple's `sub`; the rest of 0128's account (`id`, email, display name, `last_seen`, `tables_opened`, deletion) is unchanged. `SignUp` carries a ChatGPT ID token, not an Apple identity token (CON-73, CON-79).
-- With no audience pin, a valid ID token issued to any client could make an account. Acceptable for an account whose only use is telemetry; the nonce stops a replayed token.
+- With no audience pin, a valid ID token issued to any client could make an account. Acceptable for an account whose only use is telemetry; the signature check stops a forged token and the single-use server nonce stops a replayed one.
 - The product spec's R1 already states this (`docs/scope/cloud-deploy-spec.md`).
 
 ## Revisit when
