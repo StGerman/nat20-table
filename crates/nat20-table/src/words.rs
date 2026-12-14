@@ -244,14 +244,14 @@ impl Seat {
     }
     /// The way out of a grapple the hero is better at, on its Escape line (CON-72).
     pub fn strong_side(self) -> &'static str {
-        self.pick(" (your strong side)", " (твоя сильная сторона)")
+        self.pick(" (you do this better)", " (тебе это лучше удаётся)")
     }
     /// A Frightened hero's refused step towards `source`, the one it fears (CON-72).
     pub fn too_afraid_to_near(self, source: &str) -> String {
         if self.ru() {
-            format!("Ближе не подойти: там {source}.")
+            format!("Страх не пускает ближе: там {source}.")
         } else {
-            format!("You can't make yourself go closer: {source} is there.")
+            format!("Fear won't let you closer: {source} is there.")
         }
     }
     /// A Charmed hero's refused blow at `source`, the one who charmed it (CON-72).

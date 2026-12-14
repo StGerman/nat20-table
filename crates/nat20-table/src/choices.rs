@@ -1046,12 +1046,15 @@ mod tests {
             escape_labels(Language::Ru, &sheet(5, 1)),
             [
                 "Попробовать вырваться: ловкостью",
-                "Попробовать вырваться: силой (твоя сильная сторона)",
+                "Попробовать вырваться: силой (тебе это лучше удаётся)",
             ]
         );
         assert_eq!(
             escape_labels(Language::En, &sheet(1, 4)),
-            ["Escape: Acrobatics (your strong side)", "Escape: Athletics",]
+            [
+                "Escape: Acrobatics (you do this better)",
+                "Escape: Athletics",
+            ]
         );
         // A tie marks neither.
         assert_eq!(
@@ -1115,7 +1118,7 @@ mod tests {
                 &feared
             )
             .as_deref(),
-            Some("Ближе не подойти: там волк.")
+            Some("Страх не пускает ближе: там волк.")
         );
         assert_eq!(
             refusal(
@@ -1125,7 +1128,7 @@ mod tests {
                 &feared
             )
             .as_deref(),
-            Some("You can't make yourself go closer: wolf is there.")
+            Some("Fear won't let you closer: wolf is there.")
         );
         assert_eq!(
             refusal(Language::Ru, RejectReason::ConditionPrevents, &walk(), &[]),
