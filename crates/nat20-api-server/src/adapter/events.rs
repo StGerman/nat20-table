@@ -589,6 +589,54 @@ impl LogWriter<'_> {
                     reason,
                 })]
             }
+            // A spent Recharge X–Y action's d6 at its owner's turn start (core #138): a `recharge`
+            // roll with a session id (Rule 4), DM only, since whether the ability is back is
+            // stat-block data (protocol.md §5).
+            EngineKind::RechargeRolled {
+                entity,
+                action,
+                roll,
+                min,
+                recharged,
+            } => {
+                let id = action.id();
+                let word = id.rsplit('.').next().unwrap_or(id).replace('_', " ");
+                let results: Vec<u32> = roll.rolls().to_vec();
+                let total = i32::try_from(roll.total()).unwrap_or(i32::MAX);
+                vec![Pending {
+                    round: self.round,
+                    visibility: Visibility::Dm,
+                    kind: EventKind::Roll {
+                        roll: RollView::Full {
+                            id: RollId(String::new()),
+                            kind: RollKind::Recharge,
+                            label: format!("recharge of {word}"),
+                            roller: Handle(self.who(entity)),
+                            target: None,
+                            dice: vec![DiceRolled {
+                                source: word,
+                                dice: roll.dice().to_string(),
+                                kept: total,
+                                results,
+                            }],
+                            modifiers: Vec::new(),
+                            total,
+                            against: Some(Against {
+                                kind: AgainstKind::Dc,
+                                value: i32::from(*min),
+                            }),
+                            outcome: if *recharged {
+                                RollOutcome::Success
+                            } else {
+                                RollOutcome::Failure
+                            },
+                            advantage: AdvantageState::Normal,
+                            dc_source: Some(DcSource::StatBlock),
+                            advantage_sources: Vec::new(),
+                        },
+                    },
+                }]
+            }
             EngineKind::RestFinished { kind, participants } => {
                 vec![self.public(EventKind::Rest {
                     participants: participants.iter().map(|p| Handle(self.who(p))).collect(),

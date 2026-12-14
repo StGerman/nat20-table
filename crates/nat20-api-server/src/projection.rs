@@ -130,6 +130,14 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
                 .copied()
                 .filter(|c| *c != Condition::Invisible)
                 .collect(),
+            // Who laid a condition the viewer sees: the holder of a grapple is never hidden
+            // from anyone at the table (protocol.md §5).
+            condition_sources: c
+                .condition_sources
+                .iter()
+                .filter(|s| s.condition != Condition::Invisible)
+                .cloned()
+                .collect(),
         })
         .collect();
     Some(State::Player {

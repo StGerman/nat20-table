@@ -147,6 +147,16 @@ pub struct AnchorObserved {
     pub distance_ft: f32,
 }
 
+/// Who laid one of a creature's conditions (CON-71): the holder of a grapple, whoever frightens
+/// or charms it. Shown wherever that creature's `conditions` are, for the conditions shown there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ConditionSource {
+    /// Which condition: `grappled`, `frightened` or `charmed`.
+    pub condition: Condition,
+    /// The creature that laid it.
+    pub by: Handle,
+}
+
 /// A creature as its owner and the DM see it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CreatureFull {
@@ -171,6 +181,10 @@ pub struct CreatureFull {
     /// Active conditions, by name. A creature at 0 Hit Points that is not dead is
     /// `unconscious`.
     pub conditions: Vec<Condition>,
+    /// Who laid each of its conditions that a creature laid (the holder of a grapple, whoever
+    /// frightens or charms it), for the conditions listed here; left out when none (CON-71).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_sources: Vec<ConditionSource>,
     /// Exhaustion level, 0 to 6.
     pub exhaustion: u8,
     /// Conscious, unconscious, stable or dead.
@@ -202,6 +216,10 @@ pub struct CreatureObserved {
     pub health: HealthBand,
     /// Conditions the viewer can see.
     pub conditions: Vec<Condition>,
+    /// Who laid each of its conditions that a creature laid (the holder of a grapple, whoever
+    /// frightens or charms it), for the conditions listed here; left out when none (CON-71).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_sources: Vec<ConditionSource>,
 }
 
 /// A creature's full sheet. Only its owner and the DM receive it.
@@ -264,6 +282,10 @@ pub struct Sheet {
     /// Active conditions, by name. A creature at 0 Hit Points that is not dead is
     /// `unconscious`.
     pub conditions: Vec<Condition>,
+    /// Who laid each of its conditions that a creature laid (the holder of a grapple, whoever
+    /// frightens or charms it), for the conditions listed here; left out when none (CON-71).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub condition_sources: Vec<ConditionSource>,
     /// Lasting effects on it that run out or end, such as Bless or a Help's Advantage, in the
     /// order they began. Features that last for good are in `features` instead.
     pub effects: Vec<EffectLine>,

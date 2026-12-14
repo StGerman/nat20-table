@@ -210,6 +210,7 @@ pub fn sheet(
         concentration: concentration(engine, entity),
         resources,
         conditions: conditions::conditions_of(engine, entity),
+        condition_sources: conditions::sources_of(engine, entity, handles),
         effects: conditions::effects_of(engine, entity, handles)
             .into_iter()
             .map(|e| e.line)

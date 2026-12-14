@@ -999,6 +999,24 @@
         }
       ]
     },
+    "ConditionSource": {
+      "description": "Who laid one of a creature's conditions (CON-71): the holder of a grapple, whoever frightens\nor charms it. Shown wherever that creature's `conditions` are, for the conditions shown there.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "The creature that laid it.",
+          "$ref": "#/$defs/Handle"
+        },
+        "condition": {
+          "description": "Which condition: `grappled`, `frightened` or `charmed`.",
+          "$ref": "#/$defs/Condition"
+        }
+      },
+      "required": [
+        "condition",
+        "by"
+      ]
+    },
     "DamageType": {
       "description": "SRD damage types.",
       "oneOf": [
@@ -1883,6 +1901,17 @@
           "description": "A condition started.",
           "type": "object",
           "properties": {
+            "by": {
+              "description": "The creature that laid it, when one did: the holder of a grapple, whoever frightens\nor charms the target (CON-71). Filled for `grappled`, `frightened` and `charmed`; the\ntarget's `condition_sources` carries the same pair until the condition ends.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Handle"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "condition": {
               "description": "Which.",
               "$ref": "#/$defs/Condition"
@@ -4575,6 +4604,11 @@
           "description": "A roll on a world table, such as a road card draw. Its roller is `world`.",
           "type": "string",
           "const": "table"
+        },
+        {
+          "description": "The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD\n5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.",
+          "type": "string",
+          "const": "recharge"
         }
       ]
     },
@@ -5745,6 +5779,13 @@
               "type": "null"
             }
           ]
+        },
+        "condition_sources": {
+          "description": "Who laid each of its conditions that a creature laid (the holder of a grapple, whoever\nfrightens or charms it), for the conditions listed here; left out when none (CON-71).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConditionSource"
+          }
         },
         "conditions": {
           "description": "Active conditions, by name. A creature at 0 Hit Points that is not dead is\n`unconscious`.",

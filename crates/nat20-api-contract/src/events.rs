@@ -187,6 +187,11 @@ pub enum EventKind {
         /// What caused it, e.g. a spell or feature id.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<String>,
+        /// The creature that laid it, when one did: the holder of a grapple, whoever frightens
+        /// or charms the target (CON-71). Filled for `grappled`, `frightened` and `charmed`; the
+        /// target's `condition_sources` carries the same pair until the condition ends.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<Handle>,
     },
     /// A condition ended.
     ConditionRemoved {
@@ -672,6 +677,9 @@ pub enum RollKind {
     DeathSave,
     /// A roll on a world table, such as a road card draw. Its roller is `world`.
     Table,
+    /// The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD
+    /// 5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.
+    Recharge,
 }
 
 /// One group of dice in a roll.

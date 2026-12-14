@@ -409,11 +409,13 @@ The party is hired to see the caravan to a place (API-47). The terms sit in `cam
 | HP / max HP / temp HP | yes | yes | no; `health: "unhurt" \| "bloodied" \| "down"` instead |
 | AC, saves, stat block, resources, slots; spellcasting (spell save DC, spell attack bonus), spells and the sheet's `concentration` | yes | yes | no |
 | Conditions | yes | yes | only visible ones (all SRD conditions except `invisible` while unseen) |
+| Who laid a condition: `condition_added.by` and `condition_sources` on a creature or sheet (the holder of a grapple, whoever frightens or charms it; CON-71) | yes | yes | yes, for the conditions that viewer sees (the holder of a grapple is never hidden from the held or the table) |
 | Lasting effects on a creature (state and sheet `effects`, the events `effect_started` and `effect_ended`) | yes | yes | no; the table hears the spell or action, not its effect |
 | Position, distance (ft) | yes | yes | yes, for creatures the viewer perceives (all of them until vision exists) |
 | The option a creature takes (`action`), or walks to take and doesn't get to (`action_dropped`) | yes | yes | yes (the table sees the swing, the cast or the walk) |
 | Roll: dice, total, outcome | yes (`full` view) | yes (`player` view) | yes (`player` view) |
 | Roll: modifiers, `against` (AC/DC), `dc_source`, `advantage_sources` | yes | no; own modifiers and AC are on the sheet | no |
+| A `recharge` roll (a monster's d6 for a spent Recharge X–Y action at its turn's start) | yes | no | no (whether an ability is back is stat-block data) |
 | Damage or healing amount | yes | yes | yes (it is said at the table) |
 | Which spell a creature concentrates on, and when it starts and ends (`concentration_started`, `concentration_ended`) | yes | yes | yes (a caster visibly maintains a spell) |
 | An item used up, and on whom (`item_used`) | yes | yes | yes (drinking or handing over a potion is seen) |
@@ -482,7 +484,7 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 | `damage_taken` | `target`, `amount`, `damage_type`, `source_roll?` |
 | `healed` | `target`, `amount`, `source_roll?` |
 | `hit_points` | `target`, `hp`, `hp_max`, `temp_hp` (DM or owner visibility only) |
-| `condition_added` / `condition_removed` | `target`, `condition`, `source` |
+| `condition_added` / `condition_removed` | `target`, `condition`, `source`; `by?` on `condition_added` |
 | `effect_started` / `effect_ended` | `target`, `effect`, `name`, and `source` on start (DM and the target's owner only) |
 | `concentration_started` | `actor`, `spell` (public: a caster visibly maintains a spell) |
 | `concentration_ended` | `actor`, `spell`, `reason: replaced\|failed_save\|incapacitated\|expired\|ended` (public) |
@@ -498,6 +500,7 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 
 - `concentration_started` follows the cast that applied the spell's effect, once per cast however many targets it has. `concentration_ended` comes when the engine ends it: a failed Concentration save after damage (`failed_save`; the save is logged first, a Constitution save with `dc_source: "rule"` and DC 10 or half the damage), dropping to 0 Hit Points (`incapacitated`), or casting another Concentration spell (`replaced`, logged before the new cast's `action` and its `concentration_started`). When the spell's duration runs out (`expired`), its effects end and so does the Concentration: in a fight that is at the start of the caster's turn, and the entry comes right after that `turn_start`; between scenes it comes right before `scene_loaded` (§2).
 - `condition_added`, `condition_removed`, `effect_started` and `effect_ended` are found by comparing each creature with what the log last showed, since core logs none of them. Each comes right after the entry that explains it: Unconscious after the creature's `life_state`; an effect that runs out at a turn boundary after that `turn_start` or `turn_end`; a spell's effect after its caster's `concentration_ended` for that spell. Anything else, such as an effect a spell or Help applies, or a Help's Advantage used up by a roll, comes at the end of the command's entries. Ends come before starts, so a spell cast again shows its old effect ending first. `condition_*` is public with `source` absent for now; `effect_*` goes to the DM and the target's owner.
+- **Who laid a condition (CON-71).** `by` is logged with the condition: a `condition_added` for `grappled`, `frightened` or `charmed` carries `by`, the creature that laid it (the grapple's holder, the source of the fear, the charmer), whenever a creature of the scene did; with two such sources, the first by handle. The creature's state and sheet then carry the same pair in `condition_sources` (`{condition, by}`, sorted by condition then handle, left out when empty) until the condition ends, so a later round reads who holds, frightens or charms whom without remembering the event. It is public, as the condition is: a player viewer gets the pairs for the conditions it sees. No other condition carries `by` yet.
 | `spawned` | `spawn_id`, `handles[]` (DM only) |
 | `creature_placed` | `handle`, `monster` (DM only): a `place_creature` (§4.10) |
 | `traveled` | `leg: {actor, road, pace, miles, minutes, arrived, at}` (public): one `travel` leg (§4.11) |
@@ -522,7 +525,7 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 
 `RollView` with `view: "full"`, unchanged from v0 except for the id format and the added fields (the `player` view drops `modifiers`, `against`, `dc_source` and `advantage_sources`):
 ```json
-{ "view": "full", "id": "r412", "kind": "attack|saving_throw|ability_check|skill_check|initiative|damage|healing|death_save",
+{ "view": "full", "id": "r412", "kind": "attack|saving_throw|ability_check|skill_check|initiative|damage|healing|death_save|table|recharge",
   "label": "Longsword attack vs goblin_1", "roller": "bren", "target": "goblin_1",
   "dice": [{"source":"d20","dice":"1d20","results":[14,6],"kept":14}],
   "modifiers": [{"source":"Strength","value":3},{"source":"Proficiency","value":2}],
@@ -530,7 +533,9 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
   "advantage": "advantage", "dc_source": "scenario|ladder|stat_block|rule|spell_save_dc|passive",
   "advantage_sources": ["Effect: some_effect (advantage)"] }
 ```
-In the `full` view, `against` is always present for `attack` (AC), `saving_throw`, `death_save`, `ability_check` and `skill_check` (DC), and `dc_source` is present for every DC: `rule` for the fixed DC 10 of a death save and of Help's stabilize, and for a Concentration save; `spell_save_dc` for a save against a caster's spell save DC (Sacred Flame, Divine Spark's damage); `stat_block` for a monster's own DC; `passive` for a passive score used as the DC (a `steal`'s target's passive Perception, §4.9). Only `initiative`, `damage` and `healing` rolls have no `against`.
+In the `full` view, `against` is always present for `attack` (AC), `saving_throw`, `death_save`, `ability_check` and `skill_check` (DC), and `dc_source` is present for every DC: `rule` for the fixed DC 10 of a death save and of Help's stabilize, and for a Concentration save; `spell_save_dc` for a save against a caster's spell save DC (Sacred Flame, Divine Spark's damage); `stat_block` for a monster's own DC; `passive` for a passive score used as the DC (a `steal`'s target's passive Perception, §4.9). Only `initiative`, `damage`, `healing` and `table` rolls have no `against`.
+
+A `recharge` roll (CON-71, SRD 5.2.1 Parts of a Stat Block, Recharge X–Y) is the 1d6 the engine rolls at the start of a monster's turn for each of its spent Recharge actions, logged right after that `turn_start` with an `rN` id, the monster as `roller`, `against` the DC X with `dc_source: "stat_block"`, and `outcome` `success` when the action is back. It is **DM only**, as the world `table` roll is (§4.13): whether an ability is back is stat-block data, so it reaches no player view and no seat; the players learn of the ability when it is used.
 
 Audit rule (demo pass criterion): every `[rN]` cited in a transcript exists with the same `total`, and with the same `against` when the transcript states it. Every roll in the session log is cited. A plain transcript (the Milestone 1 to 5 drivers) is audited against the `dm` projection. A game transcript is audited per channel against the projection for whoever hears it, so a line a player saw matches the `player` roll view and gains nothing hidden (decision 0033, `nat20-dev audit`).
 
