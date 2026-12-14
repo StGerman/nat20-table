@@ -98,6 +98,21 @@ const MAX_TICKS: usize = 2_000;
 const MAX_SCRIPTED_STEPS: usize = 200;
 /// Scripted creatures take at most this many actions per turn before ending it.
 const MAX_SCRIPTED_ACTIONS_PER_TURN: usize = 4;
+/// Core's default actions that tend a creature a web holds or an infernal wound hurts (core
+/// #149, #153): the actor may take them on itself as well as on a creature beside it.
+const ON_SELF_TOO: [&str; 2] = [
+    "nat20_core::action.attack_web",
+    "nat20_core::action.stanch_infernal_wound",
+];
+/// Core's default actions every creature has but can take only in a situation: on a burning
+/// creature, a webbed one or an infernal wound (core #149, #150, #153). They are offered when it
+/// holds and never listed as unavailable, so a sheet without a fire does not say "no action left
+/// to put the fire out".
+const SITUATIONAL: [&str; 3] = [
+    "nat20_core::action.attack_web",
+    "nat20_core::action.extinguish_burning",
+    "nat20_core::action.stanch_infernal_wound",
+];
 
 const METERS_PER_FOOT: f32 = 0.3048;
 
@@ -3091,6 +3106,7 @@ impl Game {
         let mut unavailable = Vec::new();
         for (action_id, contexts) in systems::actions::all_actions(engine, entity) {
             if available.contains_key(&action_id)
+                || SITUATIONAL.contains(&action_id.to_string().as_str())
                 || systems::actions::get_action(&action_id).is_none_or(|a| a.is_reaction())
             {
                 continue;
@@ -3579,6 +3595,13 @@ impl Game {
                         .max()
                         .get::<uom::si::length::meter>();
                     let (targeting, max_targets) = match targeting_context.kind {
+                        // Core fills in the actor and checks no allowed target until the
+                        // action is validated: Extinguish (core #150) is only for a burning actor.
+                        TargetingKind::SelfTarget
+                            if engine.validate_action(action, true).is_err() =>
+                        {
+                            continue;
+                        }
                         TargetingKind::SelfTarget => (Targeting::OnSelf, 0),
                         TargetingKind::Single => (Targeting::Single, 1),
                         TargetingKind::Multiple { max_targets, .. } => {
@@ -3626,8 +3649,11 @@ impl Game {
                     if !matches!(targeting, Targeting::OnSelf | Targeting::Area) {
                         for (handle, other, side) in &scene_entities {
                             // A creature at 0 Hit Points stays a target: Help can stabilize it.
-                            // The actor itself is a target only for an item it can drink.
-                            if (*other == entity && context.item.is_none())
+                            // The actor itself is a target only for an item it can drink, or
+                            // for an action that tends what holds or hurts it (a web, a wound).
+                            if (*other == entity
+                                && context.item.is_none()
+                                && !ON_SELF_TOO.contains(&action_id.to_string().as_str()))
                                 || life_state_name(engine, *other) == "dead"
                             {
                                 continue;
@@ -5614,6 +5640,107 @@ mod tests {
             }
         }
         assert!(kept_up > 0, "some seed keeps the zombie up on its save");
+    }
+
+    /// Core #149's infernal wound and #150's Burning (API-78). With nothing to tend, Bren is
+    /// offered neither Stanch nor Extinguish, nor told he can't take them. Wounded, he may stanch
+    /// himself; burning, he may roll out the fire. The wound's Hit Point loss at his turn's start
+    /// (`HitPointsLost`, no damage) keeps the log's last word on him at the engine's numbers.
+    #[test]
+    fn an_infernal_wound_and_a_fire_are_tended_and_the_loss_is_logged() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "zombie_yard").unwrap();
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("zombie_yard loads");
+        };
+        game.start_combat("yard").unwrap();
+        let bren = game.entity("bren").unwrap();
+        let mut entries = game.take_entries();
+        let to_brens_turn = |game: &mut Game, entries: &mut Vec<Pending>| {
+            for _ in 0..10 {
+                let Awaiting::Action { actor } = game.awaiting() else {
+                    panic!("the fight goes on");
+                };
+                let who = game.handle_of(actor);
+                if who == "bren" {
+                    return;
+                }
+                game.end_turn(&who).unwrap();
+                entries.extend(game.take_entries());
+            }
+            panic!("Bren's turn comes");
+        };
+        to_brens_turn(&mut game, &mut entries);
+        let ids = |game: &mut Game| {
+            let (options, unavailable) = game.legal_actions("bren").unwrap();
+            (
+                options
+                    .into_iter()
+                    .map(|o| o.option_id.0)
+                    .collect::<Vec<_>>(),
+                unavailable
+                    .into_iter()
+                    .map(|o| o.option_id.0)
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let (offered, unavailable) = ids(&mut game);
+        for word in ["stanch_infernal_wound", "extinguish_burning", "attack_web"] {
+            assert!(
+                !offered
+                    .iter()
+                    .chain(&unavailable)
+                    .any(|id| id.starts_with(word)),
+                "nothing to tend, so no {word}: {offered:?} {unavailable:?}"
+            );
+        }
+        let lay = |game: &mut Game, effect: &str| {
+            let template = EffectInstanceTemplate {
+                effect_id: EffectId::new("nat20_core", effect),
+                lifetime: EffectLifetimeTemplate::Permanent,
+                end_condition: None,
+                grapple: None,
+            };
+            let zombie = game.entity("zombie").unwrap();
+            systems::effects::add_effect_template(
+                &mut game.engine,
+                zombie,
+                bren,
+                ModifierSource::Custom("Test".into()),
+                &template,
+                None,
+                ActionConditionResolution::Unconditional,
+            );
+        };
+        lay(&mut game, "effect.monster.infernal_wound");
+        let (offered, _) = ids(&mut game);
+        assert!(offered.contains(&"stanch_infernal_wound".to_owned()));
+        assert!(!offered.contains(&"extinguish_burning".to_owned()));
+        let (options, _) = game.legal_actions("bren").unwrap();
+        let stanch = options
+            .iter()
+            .find(|o| o.option_id.0 == "stanch_infernal_wound")
+            .unwrap();
+        assert!(
+            stanch.targets.iter().any(|t| t.handle.0 == "bren"),
+            "Bren may stanch his own wound"
+        );
+        lay(&mut game, "effect.burning");
+        let (offered, _) = ids(&mut game);
+        assert!(offered.contains(&"extinguish_burning".to_owned()));
+
+        let before = hit_points(&game.engine, bren);
+        game.end_turn("bren").unwrap();
+        entries.extend(game.take_entries());
+        to_brens_turn(&mut game, &mut entries);
+        let now = hit_points(&game.engine, bren);
+        assert!(now.0 < before.0, "the wound bled at Bren's turn's start");
+        assert_eq!(
+            last_hit_points(&entries, "bren"),
+            Some(now),
+            "the log's last word on Bren is the engine's"
+        );
     }
 
     /// Frightened holds out of a fight too (Copilot on table #757): a Frightened Bren may not

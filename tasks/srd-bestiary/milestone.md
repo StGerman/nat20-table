@@ -55,3 +55,5 @@ open, no number. Opened 2026-12-11 at Stas's ask («Давай каждый из
 2026-12-13 20:58Z, Stas's decision card («Второй набор частей до MON-16»): the parts in ENG-57's Status become a second kit row, ENG-63 (six core PRs, size L), ahead of MON-16, instead of holding those blocks under B7. Blocks that needed a part now wait on its ENG-63 PR (MON-14 to MON-24 Status); Shrieker Fungus stays held (B7). The box is 33 PRs (28 core, 5 table) where it was 27. Rows: 27, 5 done, 1 partial (MON-14), 21 todo; ENG-58 in transit as core #121.
 
 2026-12-14 07:10Z, Stas's decision card («Третий набор целиком»): the 26 blocks held under B7 after MON-24 get a third kit, ENG-68 (twenty core PRs, size L), and a closing pin, API-78. Shrieker Fungus stays held. Rows: 29.
+
+2026-12-14: the third kit is in. ENG-68 done (core #143 to #155, with #152 the breath-test fix), 25 of the 26 held blocks landed, Shrieker Fungus still held (B7). API-78 done: the table pins faca608 and T3's floor is 129. Open: CON-72.

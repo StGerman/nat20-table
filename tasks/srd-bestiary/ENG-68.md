@@ -5,7 +5,7 @@ title: "Monster kit 3: the parts the held blocks lack"
 pri: P1
 dest: Fork
 size: L
-state: todo
+state: done
 area: "2. Engine correctness (core)"
 ---
 
@@ -42,4 +42,6 @@ Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 
 ## Status
 
-todo. Filed 2026-12-14 on Stas's decision card (07:10Z, «Третий набор целиком»). Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: nothing open (MON-24 and API-71 done). Size L (the largest size the list has): 20 core PRs, each XS to M; the pin and the T3 floor are API-78.
+done 2026-12-14: the twenty parts landed in core #143 to #151 and #153 to #155 (core #152 fixed the breath tests that the parts broke), each merged into `master` with a merge commit; master is faca608. They freed 25 of the 26 held blocks: Violet Fungus, Elephant, Bugbear Warrior, Bugbear Stalker, Giant Constrictor Snake, Chuul, Wight, Ape, Minotaur of Baphomet, Ankheg, Allosaurus, Worg, Mummy, Bearded Devil, Magmin, Vampire Familiar, Death Dog, Giant Toad, Animated Rug of Smothering, Giant Spider, Ettercap, Centaur Trooper, Sea Hag, Doppelganger and Mimic. Shrieker Fungus stays held under B7. Pinned in the table by API-78.
+
+Was todo. Filed 2026-12-14 on Stas's decision card (07:10Z, «Третий набор целиком»). Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: nothing open (MON-24 and API-71 done). Size L (the largest size the list has): 20 core PRs, each XS to M; the pin and the T3 floor are API-78.
