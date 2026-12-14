@@ -1,6 +1,6 @@
 # 0128. One cloud host runs many tables; players sign up with Apple; every merge deploys as a new generation
 
-- **Status:** Accepted (Stas's `/lgtm` on table #718, 2026-12-12)
+- **Status:** Accepted (Stas's `/lgtm` on table #718, 2026-12-12); the sign-up part superseded by [0139](0139-sign-in-with-chatgpt-only.md) (ChatGPT sign-in only)
 - **Date:** 2026-12-12
 - **Decided by:** Proposed by Claude from the scope (`docs/scope/cloud-deploy-scope.md`) and design (`docs/design/cloud-deploy-design.md`). Stas named cloud deploy with several sessions in parallel a v1.0 need on 2026-12-11, accepted drafting it on 2026-12-12, and answered the draft's questions in its thread the same day (11:27Z): a simple sign-up for telemetry, AWS by Terraform, Caddy, 30 minutes idle, continuous deployment with hot reload, the App Store rather than TestFlight. Accepted by Stas's `/lgtm` on table #718, 2026-12-12.
 
