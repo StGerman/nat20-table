@@ -6017,11 +6017,10 @@ mod tests {
                 game.end_turn(&who).unwrap();
                 entries.extend(game.take_entries());
             }
-            let (_, max, _) = hit_points(&game.engine, bren);
-            game.engine
-                .world
-                .insert_one(bren, HitPoints::with_current(12, max))
-                .unwrap();
+            // Death Glare drops a Frightened creature at 20 Hit Points or fewer;
+            // the pregen starts within it, so no Hit Points are set by hand.
+            let (current, _, _) = hit_points(&game.engine, bren);
+            assert!(current > 0 && current <= 20, "bren starts within the glare's reach");
             let template = EffectInstanceTemplate {
                 effect_id: EffectId::new("nat20_core", "effect.condition.frightened"),
                 lifetime: EffectLifetimeTemplate::Permanent,
