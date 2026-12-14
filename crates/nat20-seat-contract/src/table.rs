@@ -148,6 +148,9 @@ pub enum TableEvent {
         /// not searched (CON-58); absent otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         search: Option<SeatSearch>,
+        /// The light over the place, from the scene's header (API-80): absent is Bright Light.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        light: Option<nat20_api_contract::Light>,
     },
     /// Whose turn it is, the round, the scene.
     Status {

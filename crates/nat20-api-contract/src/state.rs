@@ -7,8 +7,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ability, Aim, CheckTest, Condition, Handle, HealthBand, LifeState, MarginNote, MarginNoteDm,
-    Mode, OptionId, PointFt, PromptId, RejectReason, Side, Skill, SpawnWhen, WorldDm, WorldPlayer,
+    Ability, Aim, CheckTest, Condition, Handle, HealthBand, LifeState, Light, MarginNote,
+    MarginNoteDm, Mode, OptionId, PointFt, PromptId, RejectReason, Side, Skill, SpawnWhen, WorldDm,
+    WorldPlayer,
 };
 
 /// The session state, projected for the request's `viewer`, tagged by `view`.
@@ -25,6 +26,10 @@ pub enum State {
         /// The combat round, in combat mode.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         round: Option<u32>,
+        /// The light over the place (API-80): absent is Bright Light. Public; a creature's
+        /// Darkvision is on its own sheet only.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        light: Option<Light>,
         /// Initiative order, in combat mode; empty in explore mode.
         initiative: Vec<Handle>,
         /// Every creature in the scene.
@@ -60,6 +65,10 @@ pub enum State {
         /// The combat round, in combat mode.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         round: Option<u32>,
+        /// The light over the place (API-80): absent is Bright Light. Public; a creature's
+        /// Darkvision is on its own sheet only.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        light: Option<Light>,
         /// Initiative order, in combat mode; empty in explore mode.
         initiative: Vec<Handle>,
         /// The viewer's own creature.

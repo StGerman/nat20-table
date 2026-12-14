@@ -785,8 +785,13 @@ impl TableLoop {
             let search = player
                 .filter(|p| !s.search_said && unsearched(p, &s.searched))
                 .map(|_| crate::things::search_line(s.names.language));
+            let light = match player {
+                Some(State::Player { light, .. }) => *light,
+                _ => None,
+            };
             TableEvent::Situation {
                 search,
+                light,
                 situation: situation.map(Box::new),
                 positions: player.and_then(|p| positions_of(p, &s.names)).map(Box::new),
                 road,

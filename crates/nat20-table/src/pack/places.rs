@@ -198,6 +198,10 @@ pub struct BareScene {
     pub enter: Option<String>,
     /// The header's checks, as written.
     pub checks: Vec<IndexMap<String, Json>>,
+    /// The header's light (API-80); absent is Bright Light.
+    pub light: Option<nat20_api_contract::Light>,
+    /// The header's written endings (API-79).
+    pub endings: Vec<nat20_api_contract::SceneEnding>,
 }
 
 /// A skeleton scene's place links.
@@ -231,6 +235,8 @@ pub fn scene_places(
             bare: text.get(&s.id).map(|t| BareScene {
                 enter: t.header.enter.clone(),
                 checks: t.header.checks.clone(),
+                light: t.header.light,
+                endings: t.header.endings.clone(),
             }),
         })
         .collect()
@@ -281,6 +287,14 @@ fn bare_scene(scene: &str, place: &PlaceRecord, bare: &BareScene) -> Result<Json
             "checks".into(),
             Json::Array(bare.checks.iter().cloned().map(Json::Object).collect()),
         );
+    }
+    let json =
+        |value: serde_json::Value| -> Json { serde_json::from_value(value).unwrap_or(Json::Null) };
+    if !bare.endings.is_empty() {
+        file.insert("endings".into(), json(serde_json::json!(bare.endings)));
+    }
+    if let Some(light) = bare.light {
+        file.insert("light".into(), json(serde_json::json!(light)));
     }
     Ok(Json::Object(file))
 }

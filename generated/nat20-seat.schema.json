@@ -3752,6 +3752,26 @@
         }
       ]
     },
+    "Light": {
+      "description": "The light over a place (API-80; SRD 5.2.1, \"Vision and Light\").",
+      "oneOf": [
+        {
+          "description": "Bright Light: normal illumination.",
+          "type": "string",
+          "const": "bright"
+        },
+        {
+          "description": "Dim Light: Lightly Obscured, Disadvantage on Wisdom (Perception) checks that rely on\nsight.",
+          "type": "string",
+          "const": "dim"
+        },
+        {
+          "description": "Darkness: Heavily Obscured; a creature trying to see something there is Blinded.",
+          "type": "string",
+          "const": "darkness"
+        }
+      ]
+    },
     "Lodging": {
       "description": "Where the party spends a night.",
       "oneOf": [
@@ -7091,6 +7111,17 @@
             "kind": {
               "type": "string",
               "const": "situation"
+            },
+            "light": {
+              "description": "The light over the place, from the scene's header (API-80): absent is Bright Light.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Light"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "map": {
               "description": "The party's map as this seat may draw it (MAP-40): sent when a narration changed it,\nand with the first situation; absent when it is as last sent.",

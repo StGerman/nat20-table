@@ -54,6 +54,17 @@
       "description": "Scene id, a plain name of letters, digits, `-` and `_`. Must match the file name.",
       "type": "string"
     },
+    "light": {
+      "description": "The light over the whole place while the scene is loaded (API-80, own-hero design §5):\nabsent is Bright Light. A light a creature carries brightens it around them. Public.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Light"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "map": {
       "description": "The terrain file under `maps/`, without `.obj`. Omitted: `flat_arena`.",
       "type": [
@@ -90,7 +101,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.85"
+    "version": "1.0.0-dev.86"
   },
   "$defs": {
     "Ability": {
@@ -645,6 +656,26 @@
       "required": [
         "ability",
         "dc"
+      ]
+    },
+    "Light": {
+      "description": "The light over a place (API-80; SRD 5.2.1, \"Vision and Light\").",
+      "oneOf": [
+        {
+          "description": "Bright Light: normal illumination.",
+          "type": "string",
+          "const": "bright"
+        },
+        {
+          "description": "Dim Light: Lightly Obscured, Disadvantage on Wisdom (Perception) checks that rely on\nsight.",
+          "type": "string",
+          "const": "dim"
+        },
+        {
+          "description": "Darkness: Heavily Obscured; a creature trying to see something there is Blinded.",
+          "type": "string",
+          "const": "darkness"
+        }
       ]
     },
     "Placement": {

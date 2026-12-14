@@ -1745,6 +1745,7 @@ impl Session {
             mode: game.mode(),
             scene_id: Some(game.scene_id().to_owned()),
             round: game.round(),
+            light: game.light(),
             initiative: game.initiative(),
             creatures: game.creatures(),
             anchors: game.anchors().to_vec(),

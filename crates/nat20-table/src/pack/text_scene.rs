@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use indexmap::IndexMap;
-use nat20_api_contract::{EndRule, EndWhen};
+use nat20_api_contract::{EndRule, EndWhen, Light, SceneEnding};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -85,6 +85,17 @@ pub struct Header {
     /// Checks a deed or coin hangs on, in the engine's scene-file type, as written.
     #[serde(default)]
     pub checks: Vec<IndexMap<String, Json>>,
+    /// The light over the place (API-80): `bright`, `dim` or `darkness`; absent is Bright
+    /// Light. Said by the header, never by the Narrator.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub light: Option<Light>,
+    /// The written endings that give story XP (API-79), in the engine's scene-file type.
+    #[serde(default)]
+    pub endings: Vec<SceneEnding>,
     /// A drawn scene's draw, in the card's own type.
     #[serde(
         default,

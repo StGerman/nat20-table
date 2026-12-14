@@ -1,0 +1,71 @@
+{
+    "id": "dark_cellar_torch",
+    "description": "The dark cellar of `dark_cellar` (API-80) with a Torch in Bren's pack, to light it.",
+    "light": "darkness",
+    "anchors": [
+        {
+            "id": "stair_foot",
+            "name": "The foot of the stair",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "barrels",
+            "name": "By the barrels",
+            "position_ft": {
+                "x_ft": 5.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "anchor",
+                "anchor": "barrels"
+            },
+            "carries": {
+                "coins": {
+                    "cp": 0,
+                    "ep": 0,
+                    "gp": 0,
+                    "pp": 0,
+                    "sp": 0
+                },
+                "items": [
+                    {
+                        "item": "torch",
+                        "quantity": 1
+                    }
+                ]
+            }
+        },
+        {
+            "handle": "goblin_1",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "anchor",
+                "anchor": "stair_foot"
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "cellar_fight",
+            "participants": [
+                "bren",
+                "goblin_1"
+            ]
+        }
+    ]
+}

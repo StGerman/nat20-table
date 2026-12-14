@@ -13,12 +13,13 @@ use nat20_api_contract::{
     CheckSpec, CheckTest, CheckView, CombatOverReason, ConcentrationEndReason, Condition,
     Consequence, Control, CreatureFull, DcSource, Encounter, EncounterView, EndCombatReason,
     EndRule, EndWhen, ErrorCode, ErrorHint, EventKind, Handle, Hazard, HealthBand, HelpSpec,
-    HitDiceSpend, HitPointsRegained, Mode, MoveTarget, OptionArea, OptionId, OptionVariant,
+    HitDiceSpend, HitPointsRegained, Light, Mode, MoveTarget, OptionArea, OptionId, OptionVariant,
     Placement, PointFt, PregenFile, ReactionOption, RejectReason, RollId, RosterCharacter,
     RosterChoice, ScenarioCheck, SceneFile, Sheet, Side, Spawn, SpawnUnless, SpawnView, SpawnWhen,
     SurrenderCondition, SurrenderTrigger, TargetCandidate, Targeting, TurnBudget,
     UnavailableOption, Visibility,
 };
+use nat20_core::components::vision::LightLevel;
 use nat20_core::hecs::{self, Entity};
 use nat20_core::parry3d::{na::Point3, query::PointQuery};
 use nat20_core::{
@@ -669,6 +670,12 @@ impl Game {
                 .entry(c.entity)
                 .or_insert_with(|| hit_points(&game.engine, c.entity));
         }
+        // The scene's light over the whole place (API-80): absent is Bright Light.
+        game.engine.ambient_light = match scene.light {
+            None | Some(Light::Bright) => LightLevel::Bright,
+            Some(Light::Dim) => LightLevel::Dim,
+            Some(Light::Darkness) => LightLevel::Darkness,
+        };
         game.scene = Scene {
             id: scene.id.clone(),
             handles: creatures
@@ -1113,6 +1120,15 @@ impl Game {
 
     pub fn scene_id(&self) -> &str {
         &self.scene.id
+    }
+
+    /// The light over the place (API-80): `None` for Bright Light.
+    pub fn light(&self) -> Option<Light> {
+        match self.engine.ambient_light {
+            LightLevel::Bright => None,
+            LightLevel::Dim => Some(Light::Dim),
+            LightLevel::Darkness => Some(Light::Darkness),
+        }
     }
 
     /// Combat while an encounter runs and has not ended by itself; explore otherwise.

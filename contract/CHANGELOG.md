@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.86, a scene's light (2026-12-14)
+- Additive (API-80, own-hero design §5 and §7 E11, protocol §2.1 and §5): new `Light` (`bright`|`dim`|`darkness`); `SceneFile.light?` sets core's ambient light when the scene loads; `State` (DM and player views) gains `light?`, left out while Bright, public. The seat's `Situation` gains `light?` from the human's own state; a text scene's header may carry `light` and `endings`, written into the generated scene JSON.
+- New fixture `darkness.jsonl` on the test scene `dark_cellar` (light `darkness`): Bren's state shows the dark, Bren's longsword attack on a goblin he cannot see rolls with Disadvantage, and the goblin's scimitar on him with Advantage (Unseen Attackers both ways, goblins have Darkvision). Then the test scene `dark_cellar_torch`, the same cellar with a Torch in Bren's pack: he lights it (`use/torch`, its `item_used` now reads "lights a Torch", not "drinks") and his next attack rolls without Disadvantage.
+- The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
+
 ## 1.0.0-dev.85, story XP from a scene's written ending (2026-12-14)
 - Additive (API-79, own-hero design §6.3 and §7 E1, protocol §4.14): `SceneFile.endings[]` (`SceneEnding { id, xp, remember? }`); new DM command `end_scene{ending}` with result `end_scene{ending, state}`; new DM-only event `scene_ended{ending}`; `xp_awarded.reason?` with `XpReason::Story`; new `ErrorCode::UnknownEnding` and `RejectReason::EndingTaken`. Each party character in the scene gets the ending's XP in full; each ending once per session and never once its deed is remembered.
 - New fixture `scene_endings.jsonl` on the test scene `story_quay`: a player viewer refused, an unknown ending, `off_the_island` (600 XP each, `can_level_up`), the same ending refused as taken, Bren's own view of his XP only, and `carried_out`. `errors.jsonl`'s list of commands gains `end_scene`.

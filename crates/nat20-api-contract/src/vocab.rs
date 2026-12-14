@@ -54,6 +54,19 @@ pub enum Side {
     Neutral,
 }
 
+/// The light over a place (API-80; SRD 5.2.1, "Vision and Light").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Light {
+    /// Bright Light: normal illumination.
+    Bright,
+    /// Dim Light: Lightly Obscured, Disadvantage on Wisdom (Perception) checks that rely on
+    /// sight.
+    Dim,
+    /// Darkness: Heavily Obscured; a creature trying to see something there is Blinded.
+    Darkness,
+}
+
 /// Whether the session is out of combat or in initiative order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

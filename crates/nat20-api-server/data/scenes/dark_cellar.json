@@ -1,0 +1,56 @@
+{
+    "id": "dark_cellar",
+    "description": "A cellar in Darkness (API-80): Bren, a human with no Darkvision, at the stair's foot beside a Goblin Warrior, who has Darkvision.",
+    "light": "darkness",
+    "anchors": [
+        {
+            "id": "stair_foot",
+            "name": "The foot of the stair",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "barrels",
+            "name": "By the barrels",
+            "position_ft": {
+                "x_ft": 5.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "anchor",
+                "anchor": "barrels"
+            }
+        },
+        {
+            "handle": "goblin_1",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "anchor",
+                "anchor": "stair_foot"
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "cellar_fight",
+            "participants": [
+                "bren",
+                "goblin_1"
+            ]
+        }
+    ]
+}
