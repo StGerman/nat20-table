@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "9a15a2950ed1f282b448c1108e70426484f2743557621a012aa398632e26555b"
+    public static let hash = "3387710924195dbf04b12fc012fbb73b824b9fd9785ee6678051c4297c36a646"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -4988,16 +4988,37 @@ public enum Wire {
         }
     }
 
+    /// The search line: one line for all the fallen, while out of a fight a fallen foe lies in the
+    /// place and the human has not searched (CON-58).
+    public struct SeatSearch: Equatable, Sendable, Codable {
+        /// The line as the dock shows it: «Обыскать павших» / "Search the fallen".
+        public let line: String
+        /// The human's own words a tap sends, as free text: «Обыскиваю павших.» / "I search the fallen."
+        public let says: String
+
+        public init(line: String, says: String) {
+            self.line = line
+            self.says = says
+        }
+    }
+
     /// The human's own sheet, with the seat's names.
     public struct SeatSheet: Equatable, Sendable, Codable {
+        /// The purse in words, in the run's language: «Кошелёк» / "Purse" (CON-58).
+        public let purse: String?
         /// The engine's owner-view sheet.
         public let sheet: Sheet
         /// The seat's name for each id on the sheet.
         public let shown: [String: String]
+        /// The things the human's character has, each in its group with one line of what it is for,
+        /// in the run's language and in «ты» (CON-58); left out when none.
+        public let things: [SeatThing]?
 
-        public init(sheet: Sheet, shown: [String: String]) {
+        public init(purse: String? = nil, sheet: Sheet, shown: [String: String], things: [SeatThing]? = nil) {
+            self.purse = purse
             self.sheet = sheet
             self.shown = shown
+            self.things = things
         }
     }
 
@@ -5011,6 +5032,125 @@ public enum Wire {
         public init(dark: String, light: String) {
             self.dark = dark
             self.light = light
+        }
+    }
+
+    /// One thing the human's character has, as the sheet shows it (CON-58).
+    public struct SeatThing: Equatable, Sendable, Codable {
+        /// For a thing taken from someone: whom it was taken from, in a line.
+        public let from: String?
+        /// Which group it is in: on the character, or in the pack.
+        public let group: SeatThingGroup
+        /// The engine's item id.
+        public let id: String
+        /// What kind of thing it is, for the buttons a reader offers: a potion can be drunk, a carried
+        /// thing can be given, worn and wielded gear never changes hands.
+        public let kind: SeatThingKind
+        /// One line of what it is for, in our own words; absent when the seat has none for it.
+        public let line: String?
+        /// How the seat names it.
+        public let name: String
+        /// How many.
+        public let quantity: Int
+
+        public init(from: String? = nil, group: SeatThingGroup, id: String, kind: SeatThingKind, line: String? = nil, name: String, quantity: Int) {
+            self.from = from
+            self.group = group
+            self.id = id
+            self.kind = kind
+            self.line = line
+            self.name = name
+            self.quantity = quantity
+        }
+    }
+
+    /// Where a thing is (CON-58).
+    public enum SeatThingGroup: Hashable, Sendable, Codable {
+        /// Equipped or wielded: «При тебе» / "On you".
+        case onYou
+        /// Carried: «В мешке» / "In your pack".
+        case inPack
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .onYou: "on_you"
+            case .inPack: "in_pack"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "on_you": self = .onYou
+            case "in_pack": self = .inPack
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
+    /// What kind of thing a thing is (CON-58).
+    public enum SeatThingKind: Hashable, Sendable, Codable {
+        /// A potion: drunk, or poured into someone hurt.
+        case potion
+        /// A weapon.
+        case weapon
+        /// Armour.
+        case armour
+        /// A shield.
+        case shield
+        /// A light: a torch, a lamp, a lantern, oil.
+        case light
+        /// Anything else, a thing taken from a foe included.
+        case other
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .potion: "potion"
+            case .weapon: "weapon"
+            case .armour: "armour"
+            case .shield: "shield"
+            case .light: "light"
+            case .other: "other"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "potion": self = .potion
+            case "weapon": self = .weapon
+            case "armour": self = .armour
+            case "shield": self = .shield
+            case "light": self = .light
+            case "other": self = .other
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
         }
     }
 
@@ -5883,15 +6023,19 @@ public enum Wire {
             public let positions: SeatPositions?
             /// The road as data (AGT-140).
             public let road: SeatRoad?
+            /// The search line, while out of a fight a fallen foe lies in the place and the human has
+            /// not searched (CON-58); absent otherwise.
+            public let search: SeatSearch?
             /// The panel's data; absent when the refresh failed (the panel keeps its last frame).
             public let situation: Situation?
 
-            public init(deathSaves: DeathSaves2? = nil, map: SeatMap? = nil, place: SeatPlace? = nil, positions: SeatPositions? = nil, road: SeatRoad? = nil, situation: Situation? = nil) {
+            public init(deathSaves: DeathSaves2? = nil, map: SeatMap? = nil, place: SeatPlace? = nil, positions: SeatPositions? = nil, road: SeatRoad? = nil, search: SeatSearch? = nil, situation: Situation? = nil) {
                 self.deathSaves = deathSaves
                 self.map = map
                 self.place = place
                 self.positions = positions
                 self.road = road
+                self.search = search
                 self.situation = situation
             }
 
@@ -5901,6 +6045,7 @@ public enum Wire {
                 case place
                 case positions
                 case road
+                case search
                 case situation
             }
         }

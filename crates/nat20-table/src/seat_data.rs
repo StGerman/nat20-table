@@ -183,8 +183,9 @@ pub fn uses_of(sheet: &Sheet, names: &SeatNames) -> Vec<SeatUse> {
 }
 
 /// The human's own sheet as data (owner view), with the seat's name for each id in it (TS
-/// `sheetData`).
-pub fn sheet_data(sheet: &Sheet, names: &SeatNames) -> SeatSheet {
+/// `sheetData`), its things in their groups and its purse in words (CON-58). `taken` names, by
+/// item id, whom the human took each thing from.
+pub fn sheet_data(sheet: &Sheet, names: &SeatNames, taken: &BTreeMap<String, String>) -> SeatSheet {
     let mut shown = BTreeMap::new();
     shown.insert(sheet.handle.0.clone(), names.person(&sheet.handle.0));
     let things = sheet
@@ -206,6 +207,8 @@ pub fn sheet_data(sheet: &Sheet, names: &SeatNames) -> SeatSheet {
     SeatSheet {
         sheet: sheet.clone(),
         shown,
+        things: crate::things::things_of(sheet, names, taken),
+        purse: Some(crate::things::purse_of(sheet, names.language)),
     }
 }
 
@@ -381,6 +384,7 @@ pub fn text_only(event: &TableEvent) -> TableEvent {
             death_saves,
             place,
             map,
+            search,
             ..
         } => {
             *positions = None;
@@ -388,6 +392,7 @@ pub fn text_only(event: &TableEvent) -> TableEvent {
             *death_saves = None;
             *place = None;
             *map = None;
+            *search = None;
         }
         _ => {}
     }

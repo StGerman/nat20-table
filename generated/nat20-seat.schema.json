@@ -5623,10 +5623,35 @@
         "market"
       ]
     },
+    "SeatSearch": {
+      "description": "The search line: one line for all the fallen, while out of a fight a fallen foe lies in the\nplace and the human has not searched (CON-58).",
+      "type": "object",
+      "properties": {
+        "line": {
+          "description": "The line as the dock shows it: «Обыскать павших» / \"Search the fallen\".",
+          "type": "string"
+        },
+        "says": {
+          "description": "The human's own words a tap sends, as free text: «Обыскиваю павших.» / \"I search the fallen.\"",
+          "type": "string"
+        }
+      },
+      "required": [
+        "line",
+        "says"
+      ]
+    },
     "SeatSheet": {
       "description": "The human's own sheet, with the seat's names.",
       "type": "object",
       "properties": {
+        "purse": {
+          "description": "The purse in words, in the run's language: «Кошелёк» / \"Purse\" (CON-58).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "sheet": {
           "description": "The engine's owner-view sheet.",
           "$ref": "#/$defs/Sheet"
@@ -5636,6 +5661,13 @@
           "type": "object",
           "additionalProperties": {
             "type": "string"
+          }
+        },
+        "things": {
+          "description": "The things the human's character has, each in its group with one line of what it is for,\nin the run's language and in «ты» (CON-58); left out when none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeatThing"
           }
         }
       },
@@ -5660,6 +5692,105 @@
       "required": [
         "light",
         "dark"
+      ]
+    },
+    "SeatThing": {
+      "description": "One thing the human's character has, as the sheet shows it (CON-58).",
+      "type": "object",
+      "properties": {
+        "from": {
+          "description": "For a thing taken from someone: whom it was taken from, in a line.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group": {
+          "description": "Which group it is in: on the character, or in the pack.",
+          "$ref": "#/$defs/SeatThingGroup"
+        },
+        "id": {
+          "description": "The engine's item id.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "What kind of thing it is, for the buttons a reader offers: a potion can be drunk, a carried\nthing can be given, worn and wielded gear never changes hands.",
+          "$ref": "#/$defs/SeatThingKind"
+        },
+        "line": {
+          "description": "One line of what it is for, in our own words; absent when the seat has none for it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "How the seat names it.",
+          "type": "string"
+        },
+        "quantity": {
+          "description": "How many.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "quantity",
+        "group",
+        "kind"
+      ]
+    },
+    "SeatThingGroup": {
+      "description": "Where a thing is (CON-58).",
+      "oneOf": [
+        {
+          "description": "Equipped or wielded: «При тебе» / \"On you\".",
+          "type": "string",
+          "const": "on_you"
+        },
+        {
+          "description": "Carried: «В мешке» / \"In your pack\".",
+          "type": "string",
+          "const": "in_pack"
+        }
+      ]
+    },
+    "SeatThingKind": {
+      "description": "What kind of thing a thing is (CON-58).",
+      "oneOf": [
+        {
+          "description": "A potion: drunk, or poured into someone hurt.",
+          "type": "string",
+          "const": "potion"
+        },
+        {
+          "description": "A weapon.",
+          "type": "string",
+          "const": "weapon"
+        },
+        {
+          "description": "Armour.",
+          "type": "string",
+          "const": "armour"
+        },
+        {
+          "description": "A shield.",
+          "type": "string",
+          "const": "shield"
+        },
+        {
+          "description": "A light: a torch, a lamp, a lantern, oil.",
+          "type": "string",
+          "const": "light"
+        },
+        {
+          "description": "Anything else, a thing taken from a foe included.",
+          "type": "string",
+          "const": "other"
+        }
       ]
     },
     "SeatUnavailable": {
@@ -6970,6 +7101,17 @@
               "anyOf": [
                 {
                   "$ref": "#/$defs/SeatRoad"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "search": {
+              "description": "The search line, while out of a fight a fallen foe lies in the place and the human has\nnot searched (CON-58); absent otherwise.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SeatSearch"
                 },
                 {
                   "type": "null"

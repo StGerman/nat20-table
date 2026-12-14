@@ -12,14 +12,16 @@
 //! [`GameState::flush`], [`GameState::commit`], ...) lock, change, unlock and then await, as their
 //! TS twins change the state between two `await`s.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use nat20_api_contract::{Awaiting, Command, Event, EventKind, Handle, Response};
+use nat20_api_contract::{
+    Awaiting, Command, Event, EventKind, Handle, LedgerGoods, LedgerReason, Response,
+};
 use nat20_seat_contract::{Language, PlayerIntent, TableEvent};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -418,6 +420,13 @@ pub struct TableState {
     spoke_this_round: HashSet<Handle>,
     declared_this_round: HashSet<Handle>,
     talk_started: Instant,
+    /// Whom the human took each thing from, by item id, as the seat names them (CON-58).
+    pub taken: BTreeMap<String, String>,
+    /// The fallen the human has searched (CON-58): the search line goes once every fallen foe
+    /// in the place is here.
+    pub searched: HashSet<Handle>,
+    /// The human tapped or typed the search line since the last fight began (CON-58).
+    pub search_said: bool,
     first_shown: Option<Instant>,
     screen: Vec<Event>,
     dm_lines: Vec<Event>,
@@ -510,6 +519,9 @@ impl GameState {
             spoke_this_round: HashSet::new(),
             declared_this_round: HashSet::new(),
             talk_started: Instant::now(),
+            taken: BTreeMap::new(),
+            searched: HashSet::new(),
+            search_said: false,
             first_shown: None,
             screen: Vec::new(),
             dm_lines: Vec::new(),
@@ -843,6 +855,29 @@ struct InputLine<'a> {
 }
 
 impl TableState {
+    /// A loot into the human's hands (CON-58): the body counts as searched, and each thing taken
+    /// remembers whom it came from.
+    fn note_loot(&mut self, kind: &EventKind) {
+        let EventKind::Ledger {
+            from,
+            to,
+            what,
+            reason: LedgerReason::Loot,
+            ..
+        } = kind
+        else {
+            return;
+        };
+        if self.human.as_ref().map(|h| h.0.as_str()) != Some(to.as_str()) {
+            return;
+        }
+        self.searched.insert(Handle(from.clone()));
+        if let LedgerGoods::Item { item, .. } = what {
+            let bare = item.rsplit(['.', ':']).next().unwrap_or(item);
+            self.taken.insert(bare.to_owned(), self.names.who(from));
+        }
+    }
+
     /// Every character at the table: the human's first, when there is one, then the AI players'.
     pub fn party(&self) -> Vec<Handle> {
         self.human.iter().chain(&self.players).cloned().collect()
@@ -998,7 +1033,15 @@ impl TableState {
                     *rolls = Some(told);
                 }
             }
-            TableEvent::Said { .. } => self.last_reaction = None,
+            TableEvent::Said { text, .. } => {
+                self.last_reaction = None;
+                if [Language::Ru, Language::En]
+                    .into_iter()
+                    .any(|l| crate::things::search_line(l).says == *text)
+                {
+                    self.search_said = true;
+                }
+            }
             _ => {}
         }
         if !matches!(event, TableEvent::Said { .. }) {
@@ -1020,6 +1063,7 @@ impl TableState {
             if let EventKind::CardShown { card, .. } = &e.kind {
                 self.cards_shown.push((e.seq, card.clone()));
             }
+            self.note_loot(&e.kind);
             self.dm_lines.push(e.clone());
         }
         let mut limit = self.flush_limit.map_or(i64::MAX, seq_of);
