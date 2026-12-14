@@ -429,6 +429,7 @@ The party is hired to see the caravan to a place (API-47). The terms sit in `cam
 | `budget` in `legal_actions` (actions, Bonus Action, Reaction and movement left) | yes | yes | no (`legal_actions` for another actor is `not_visible`) |
 | `summary` on an option (the rule's own short text, the same for everyone) | yes | yes | no (`legal_actions` for another actor is `not_visible`) |
 | Purse (sheet `purse`: coins by kind and `total_cp`) | yes | yes | no |
+| A scene's written `endings` (`id`, `xp`, `remember`) and the event `scene_ended{ending}` (API-79) | yes | no | no; the party hears the story, and each character's own `xp_awarded` (owner and DM) |
 | What a scene creature `carries` (scene file, or `place_creature`'s) | yes | no | no |
 | Which person of the story a creature is (`npc`: scene file, or `place_creature`'s) | no view carries it; the DM's client sent it | no | no |
 | A `start_fight`'s terms (`surprised`, `surrender`, `end_reasons`, `on_end`) | the DM's client sent them; state shows `surrender_available` and `surrendering` as for any encounter | no; the Disadvantage on an `initiative` roll shows, as under an authored surprise | no; as the owner |
