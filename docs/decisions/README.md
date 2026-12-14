@@ -149,6 +149,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0136](0136-nat20-studio-licences.md) | nat20-studio: content under CC BY-NC 4.0, the tools' code under MIT (fonts stay OFL 1.1), and contribution terms that give the project a commercial right from the first outside PR; answers the three open points of 0127; supersedes in part 0011 (outside contributions as a source) | Proposed | 2026-12-12 | Stas (thread, 2026-12-12 18:22Z and 18:24Z); on merge |
 | [0137](0137-no-required-code-review.md) | No required code review: `green-review` leaves the gate and the rulesets; merges wait on `ci-ok` and, for design paths, `stas-gate`; supersedes 0125 and 0133 in part | Accepted | 2026-12-12 | Stas (project chat, 2026-12-12 18:37Z) |
 | [0138](0138-deed-on-scene-load.md) | A scene can write deeds when it loads (`on_load`); the Mill's wrap-up writes `wenna_saved`, the cellar fight no longer does | Accepted | 2026-12-13 | Stas (thread, 2026-12-13 07:24Z) |
+| [0140](0140-agents-on-the-device.md) | The agents run on the player's device; the tools, engine and loop stay on the server (4b) | Proposed | 2026-12-14 | Stas chose 4b (thread, 2026-12-14); awaits `/lgtm` |
 
 ## Open questions to watch
 
