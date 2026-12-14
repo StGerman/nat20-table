@@ -65,7 +65,13 @@ pub fn known() -> Vec<String> {
 /// Reads and parses `pregens/<id>.json`. The message names what is wrong, for a `bad_scene`.
 pub fn read(id: &str) -> Result<PregenFile, String> {
     let plain = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-    let path = pregens_dir().join(format!("{id}.json"));
+    // A made hero's build (CON-92) comes before a pregen of the same id.
+    let made = crate::paths::characters_dir().join(id).join("build.json");
+    let path = if plain && made.is_file() {
+        made
+    } else {
+        pregens_dir().join(format!("{id}.json"))
+    };
     if !plain || !path.is_file() {
         return Err(format!(
             "There is no pregen {id}; known pregens: {}.",

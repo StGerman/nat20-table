@@ -147,6 +147,7 @@ fn load(client: &mut Client, t: &mut String, scene_id: &str, party: &[&str]) {
         Command::LoadScene {
             scene_id: scene_id.into(),
             party: party.iter().map(|h| Handle((*h).into())).collect(),
+            cast: Vec::new(),
         },
     );
     assert!(response.ok, "load_scene {scene_id}: {:?}", response.error);

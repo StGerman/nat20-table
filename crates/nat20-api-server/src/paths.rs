@@ -42,6 +42,24 @@ pub fn worlds_dir() -> PathBuf {
     resolve(std::env::var_os(WORLDS_DIR_VAR), checkout().join("worlds"))
 }
 
+/// The directory of made heroes, `<id>/build.json` (CON-92, decision 0116's layout):
+/// `$NAT20_CHARACTERS_DIR`, else `characters/` in `$NAT20_HOME`, else `~/.nat20/characters`.
+/// A hero a player made lives with the player, not in the repository.
+pub const CHARACTERS_DIR_VAR: &str = "NAT20_CHARACTERS_DIR";
+
+/// See [`CHARACTERS_DIR_VAR`].
+pub fn characters_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os(CHARACTERS_DIR_VAR).filter(|d| !d.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    if let Some(home) = std::env::var_os("NAT20_HOME").filter(|d| !d.is_empty()) {
+        return PathBuf::from(home).join("characters");
+    }
+    std::env::home_dir()
+        .map(|home| home.join(".nat20/characters"))
+        .unwrap_or_else(|| PathBuf::from(".nat20/characters"))
+}
+
 /// Our registry overlay, `content/registries/` at the repository root: content in our own
 /// namespace `nat20_demo::` that core loads beside its own (the goblin species, CHR-17). Core's
 /// `NAT20_REGISTRY_OVERLAYS` may name more folders.

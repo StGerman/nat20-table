@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.87, who sits in a scene's party seats (2026-12-14)
+- Additive (CON-92, own-hero design §6.2, protocol §2): `load_scene.cast?: CastSeat[]` (`{handle, pregen}`) builds a party creature the scene file places from another pregen, at the same place and handle: a made hero takes the seat of the companion who shares the hero's trade. A pregen id is looked up first as a made hero's `characters/<id>/build.json` in the player's characters folder. New fixture `cast.jsonl` on `dark_cellar`: a hostile seat, a seat twice and a missing pregen refused, then Ilsa's build in Bren's seat.
+- The seat wire's hash changes; the goldens are stamped by `xtask gen`.
+
 ## Engine contract unchanged, the goblin in our registry overlay (2026-12-14)
 - No wire type changes (CHR-17, own-hero design §4.7, protocol §2.2): core loads `content/registries/` beside its own registries (core #158, `add_registry_overlay`), so a pregen or a template may name `nat20_demo::species.goblin`: Small, Darkvision 60 ft. and the Goblin Warrior's Nimble Escape (the Hide half words only). The core pin moves to core #158's head (559bc75), which also carries core's merged Dependabot updates.
 

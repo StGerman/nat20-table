@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.86"
+    "version": "1.0.0-dev.87"
   },
   "$defs": {
     "Ability": {
@@ -1071,6 +1071,25 @@
           }
         }
       }
+    },
+    "CastSeat": {
+      "description": "One party seat of a scene and who sits in it (`load_scene.cast`, CON-92).",
+      "type": "object",
+      "properties": {
+        "handle": {
+          "description": "The party creature's handle in the scene file, e.g. `bren`.",
+          "$ref": "#/$defs/Handle"
+        },
+        "pregen": {
+          "description": "The pregen id the creature is built from instead, e.g. a made hero's.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "handle",
+        "pregen"
+      ]
     },
     "CheckSpec": {
       "description": "Which check `request_check` rolls.",
@@ -6650,6 +6669,13 @@
           "description": "Loads a scene from the scenario and enters explore mode, in the session's one engine.\nCreatures in `party` carry over; every other creature of the previous scene leaves.\nRefused with `wrong_mode` while a fight is running.",
           "type": "object",
           "properties": {
+            "cast": {
+              "description": "Who sits in the scene's own party seats (CON-92, own-hero design §6.2): each entry\nbuilds the party creature the scene places as `handle` from `pregen` instead of the\nscene file's pregen, at the same place. A made hero takes the seat of the companion\nwho shares its trade. Each handle once, a party creature of the scene file with a\npregen; else `bad_request`.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CastSeat"
+              }
+            },
             "cmd": {
               "type": "string",
               "const": "load_scene"

@@ -5,7 +5,7 @@ title: "The made hero is saved and seated: `characters/<id>/`, the party by role
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: partial
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -15,4 +15,13 @@ Done: exit row 3 (for each of the four trades the party at Scene 1 is four, with
 
 ## Status
 
-todo. Lane C, after CHR-16. CON-90, AGT-183 and MAP-58 build on it. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+partial 2026-12-14. Done, with exit row 3 passing (`crates/nat20-table/tests/made_hero.rs`, no model):
+- `nat20_table::made_hero::save` writes a made hero as `characters/<id>/build.json` (a pregen file) and `character.md` (header: name, pronouns, look) in the player's characters folder (`NAT20_CHARACTERS_DIR`, else `$NAT20_HOME/characters`, else `~/.nat20/characters`). The engine looks a pregen id up there first. The four companions stay in `pregens/` until MAP-47 moves them (the recommended option on the card of 2026-12-14; Stas's answer pending).
+- `party_by_role(trade)` is design §6.2's table, and `cast(trade, hero)` seats the hero in the left companion's seat through the new `load_scene.cast` (contract 1.0.0-dev.87, fixture `cast.jsonl`).
+
+Left:
+- The play loop calling it: the visit (CON-90) saves the hero and `play` loads stop 1 and the Mill's Scene 1 with the cast.
+- The stops themselves (MAP-58) and the companions met at Saltmouth and the Halfway.
+- The human's seat follows the hero's handle, and the names come from the hero's header (MAP-58, CON-89).
+
+Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`.
