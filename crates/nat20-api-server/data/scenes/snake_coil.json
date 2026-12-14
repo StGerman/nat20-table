@@ -1,0 +1,43 @@
+{
+    "id": "snake_coil",
+    "description": "Test scene for the monster policy's rule T1 (MON-25): Bren stands beside a Constrictor Snake, whose Constrict (a Strength save) holds a Medium creature. The server drives the snake.",
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "snake",
+            "monster": "constrictor_snake",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 7.5,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "coil",
+            "participants": [
+                "bren",
+                "snake"
+            ]
+        }
+    ]
+}

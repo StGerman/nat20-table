@@ -99,6 +99,18 @@ pub fn sources_of(
     out
 }
 
+/// Whether `holder` holds `entity`: one of its Grappled instances was laid by `holder` (the
+/// monster policy's rule T1, MON-25, read server-side and never through a view).
+pub fn held_by(engine: &EngineState, entity: Entity, holder: Entity) -> bool {
+    let world = &engine.world;
+    world.get::<&EffectManager>(entity).is_ok_and(|effects| {
+        effects.values().any(|instance| {
+            condition_of(instance) == Some(Condition::Grappled)
+                && instance.applier(world) == Some(holder)
+        })
+    })
+}
+
 /// The condition an effect stands for: `effect.condition.poisoned` is `poisoned`.
 fn condition_of(instance: &EffectInstance) -> Option<Condition> {
     let word = instance.effect_id.id().strip_prefix("effect.condition.")?;

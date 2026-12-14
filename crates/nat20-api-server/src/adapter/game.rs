@@ -24,7 +24,7 @@ use nat20_core::parry3d::{na::Point3, query::PointQuery};
 use nat20_core::{
     components::{
         actions::{
-            action::ActionCooldownMap,
+            action::{ActionCooldownMap, ActionPayloadComponent},
             action_builder::{ActionBuilder, ActionBuilderState, ReactionBuilder},
             targeting::{AreaShape, LineOfSight, TargetInstance, TargetingKind},
         },
@@ -50,7 +50,7 @@ use nat20_core::{
         event::{EventKind as EngineKind, EventScope},
         geometry::{WorldGeometry, WorldGeometrySource, WorldPath},
     },
-    registry::registry::ItemsRegistry,
+    registry::registry::{ItemsRegistry, MonstersRegistry},
     systems::{
         self,
         movement::{MovementError, TargetPathFindingResult},
@@ -109,6 +109,9 @@ struct SceneCreature {
     control: Control,
     /// The pregen file it was built from, for a character.
     pregen: Option<String>,
+    /// The scene file's stat block id it was spawned from, for a monster: the monster policy
+    /// reads the block's listed actions from it (MON-25, rule T1).
+    monster: Option<String>,
 }
 
 /// A target the monster policy weighs.
@@ -293,6 +296,12 @@ const ROUNDS_BETWEEN_SCENES: usize = 100;
 
 /// Core's Prone condition (SRD 5.2.1 Rules Glossary › Prone).
 const PRONE: &str = "effect.condition.prone";
+/// The conditions of `docs/design/srd-bestiary-design.md` §5 whose laying action rule T1 takes.
+const T1_CONDITIONS: [&str; 3] = [
+    "effect.condition.grappled",
+    "effect.condition.frightened",
+    "effect.condition.charmed",
+];
 /// Core's Incapacitated condition.
 const INCAPACITATED: &str = "effect.condition.incapacitated";
 /// The Wolf's and Giant Rat's trait: Advantage when an ally is within 5 feet of the target.
@@ -321,6 +330,9 @@ pub struct Game {
     /// Set when combat ended by itself: the side left standing, if any.
     winner: Option<Option<Side>>,
     scripted_turn: Option<(usize, Entity, usize)>,
+    /// Which of its one action and one bonus action under rule T1 (MON-25) the scripted creature
+    /// whose turn it is (round, creature) has already used: `[action, bonus action]`.
+    scripted_block: Option<(usize, Entity, [bool; 2])>,
     /// Scene flags set this session; they outlive the scene that set them.
     flags: BTreeSet<String>,
     /// The spell each creature concentrated on when the log last caught up, so a Concentration
@@ -485,6 +497,7 @@ impl Game {
                             side: c.side,
                             control: c.control,
                             pregen: c.pregen.clone(),
+                            monster: c.monster.clone(),
                         }
                     })
                     .collect();
@@ -514,6 +527,7 @@ impl Game {
                     side: def.side,
                     control: def.control,
                     pregen: def.pregen.clone(),
+                    monster: def.monster.clone(),
                 }),
                 Err(e) => {
                     rollback(&mut game, &spawned);
@@ -534,6 +548,7 @@ impl Game {
                     side: def.side,
                     control: def.control,
                     pregen: def.pregen.clone(),
+                    monster: def.monster.clone(),
                 }),
                 Err(e) => {
                     failed = Some(e);
@@ -658,6 +673,7 @@ impl Game {
         game.scene_encounter = None;
         game.winner = None;
         game.scripted_turn = None;
+        game.scripted_block = None;
         game.spawn_round = 0;
         // Spawning, despawning and ending a fight write nothing the log shows; skip them.
         game.global_seen = game.engine.event_log.events.len();
@@ -693,6 +709,7 @@ impl Game {
             global_seen: 0,
             winner: None,
             scripted_turn: None,
+            scripted_block: None,
             flags: BTreeSet::new(),
             concentrating: HashMap::new(),
             shown: HashMap::new(),
@@ -2070,6 +2087,7 @@ impl Game {
         self.scene.fought.insert(encounter_id.to_owned());
         self.winner = None;
         self.scripted_turn = None;
+        self.scripted_block = None;
         self.drain();
         self.log_initiative();
         self.advance();
@@ -2338,6 +2356,7 @@ impl Game {
                     side: def.side,
                     control: def.control,
                     pregen: def.pregen.clone(),
+                    monster: def.monster.clone(),
                 }),
                 Err(e) => {
                     failed = Some(e);
@@ -2859,6 +2878,7 @@ impl Game {
         self.encounter = None;
         self.scene_encounter = None;
         self.scripted_turn = None;
+        self.scripted_block = None;
         Ok(())
     }
 
@@ -4048,7 +4068,8 @@ impl Game {
         crate::log::log_line!("scripted creatures did not yield within {MAX_SCRIPTED_STEPS} steps");
     }
 
-    /// The monster policy (MON-6, Milestone 5 spec D6). A Bloodied goblin in melee first takes
+    /// The monster policy (MON-6, Milestone 5 spec D6). First its block's own condition and
+    /// Recharge actions under rule T1 (`block_action`, MON-25). A Bloodied goblin in melee first takes
     /// Nimble Escape and steps away, so it shoots instead. Then it attacks, preferring a melee
     /// weapon already in reach, then any weapon already in range, then moving into melee. Melee
     /// goes for a Prone target first, and a creature with Pack Tactics for one an ally is
@@ -4068,6 +4089,11 @@ impl Game {
             Some((r, e, n)) if r == round && e == actor => n,
             _ => 0,
         };
+
+        if taken < MAX_SCRIPTED_ACTIONS_PER_TURN && self.block_action(actor, round) {
+            self.scripted_turn = Some((round, actor, taken + 1));
+            return;
+        }
 
         if taken < MAX_SCRIPTED_ACTIONS_PER_TURN
             && let Some(hostile) = self.should_escape(actor)
@@ -4156,6 +4182,164 @@ impl Game {
             return;
         }
         systems::combat::end_turn(&mut self.engine, actor);
+    }
+
+    /// Rule T1 (MON-25, `docs/design/srd-bestiary-design.md` §5): at most one action and one
+    /// bonus action a turn, each the first its stat block lists (actions, then bonus actions)
+    /// that lays a §5 condition (Grappled, Frightened, Charmed) or carries Recharge, that the
+    /// engine offers, and that has a fitting hostile in range. For a condition action a fitting
+    /// hostile is one the engine accepts as a target, not already under the condition, not held
+    /// by this monster and not immune to it by its block, read here from core's components and
+    /// never through a view (Rule 3). A Recharge action that lays no condition needs only a
+    /// hostile in range. An area is aimed at the nearest fitting hostile. The engine alone says
+    /// what the action costs and whether it is offered: the policy counts no attacks and rolls
+    /// nothing (Rule 4). Returns whether one was taken; the caller then attacks with whatever the
+    /// engine still offers.
+    fn block_action(&mut self, actor: Entity, round: usize) -> bool {
+        let Some(block) = self
+            .scene
+            .creatures
+            .iter()
+            .find(|c| c.entity == actor)
+            .and_then(|c| c.monster.as_deref())
+            .and_then(|m| monster::monster_id(m).ok())
+            .and_then(|id| MonstersRegistry::get(&id))
+        else {
+            return false;
+        };
+        let mut used = match self.scripted_block {
+            Some((r, e, used)) if r == round && e == actor => used,
+            _ => [false; 2],
+        };
+        let available = match ActionBuilder::available(&self.engine, actor).state() {
+            Ok(ActionBuilderState::Action { actions }) => actions.clone(),
+            _ => return false,
+        };
+        let hostiles: Vec<Entity> = self
+            .hostiles_of(actor)
+            .into_iter()
+            .map(|t| t.entity)
+            .collect();
+        for slot in 0..2 {
+            if used[slot] {
+                continue;
+            }
+            for action_id in &block.actions {
+                let Some(action) = systems::actions::get_action(action_id) else {
+                    continue;
+                };
+                let cost = action_cost(&action.resource_cost);
+                let in_slot = if slot == 0 {
+                    cost.action > 0
+                } else {
+                    cost.action == 0 && cost.bonus_action > 0
+                };
+                if !in_slot {
+                    continue;
+                }
+                let laid = laid_conditions(action);
+                let recharge = matches!(action.cooldown, Some(RechargeRule::Roll(_)));
+                if laid.is_empty() && !recharge {
+                    continue;
+                }
+                let Some(contexts) = available.get(action_id).map(|c| c.len()) else {
+                    continue;
+                };
+                let engine = &self.engine;
+                let fitting: Vec<Entity> = hostiles
+                    .iter()
+                    .copied()
+                    .filter(|t| {
+                        laid.is_empty()
+                            || (!conditions::held_by(engine, *t, actor)
+                                && laid.iter().any(|c| {
+                                    !systems::effects::has_effect(engine, *t, c)
+                                        && !systems::effects::is_immune(&engine.world, *t, c)
+                                }))
+                    })
+                    .collect();
+                let Some((context, target, area)) =
+                    self.aim_block_action(actor, action_id, contexts, &fitting)
+                else {
+                    continue;
+                };
+                let targets: Vec<Entity> = if area.is_some() {
+                    Vec::new()
+                } else {
+                    vec![target]
+                };
+                if self
+                    .submit_entity(actor, action_id, None, context, &targets, area)
+                    .is_ok()
+                {
+                    used[slot] = true;
+                    self.scripted_block = Some((round, actor, used));
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// The first of `candidates` (nearest first) that `action_id`, in one of its `contexts`, can
+    /// take where the actor stands: the engine accepts it as a target and it is in range. An
+    /// area is aimed at the candidate's feet. Returns the context, the candidate and the area aim.
+    fn aim_block_action(
+        &mut self,
+        actor: Entity,
+        action_id: &ActionId,
+        contexts: usize,
+        candidates: &[Entity],
+    ) -> Option<(usize, Entity, Option<TargetInstance>)> {
+        let engine = &mut self.engine;
+        for target in candidates {
+            for context in 0..contexts {
+                let mut probe = ActionBuilder::available(engine, actor);
+                probe.action(engine, action_id);
+                if !pick_context(&mut probe, &engine.world, context) {
+                    continue;
+                }
+                let kind = match probe.state() {
+                    Ok(ActionBuilderState::Targets { action, .. }) => {
+                        systems::actions::targeting_context_data(&engine.world, action).kind
+                    }
+                    _ => continue,
+                };
+                let instance = match kind {
+                    TargetingKind::SelfTarget => continue,
+                    TargetingKind::Area { .. } => TargetInstance::Point(
+                        systems::geometry::get_foot_position(&engine.world, *target)?,
+                    ),
+                    _ => {
+                        TargetInstance::entity(EntityIdentifier::from_world(&engine.world, *target))
+                    }
+                };
+                probe.target(engine, instance.clone());
+                let Ok(ActionBuilderState::Targets {
+                    action,
+                    path_to_target: Some(TargetPathFindingResult::AlreadyInRange(_)),
+                }) = probe.state()
+                else {
+                    continue;
+                };
+                let accepted = systems::actions::action_usable_on_targets(
+                    engine,
+                    actor,
+                    &action.action_id,
+                    action.variant.as_ref(),
+                    &action.context,
+                    &action.resource_cost,
+                    &action.targets,
+                    &[],
+                )
+                .is_ok();
+                if accepted {
+                    let area = matches!(instance, TargetInstance::Point(_)).then_some(instance);
+                    return Some((context, *target, area));
+                }
+            }
+        }
+        None
     }
 
     /// The hostile creature a Bloodied `actor` should get away from with Nimble Escape: the
@@ -5165,6 +5349,22 @@ fn side_word(side: Side) -> &'static str {
     }
 }
 
+/// The §5 conditions (Grappled, Frightened, Charmed) an action's own phases lay (rule T1).
+fn laid_conditions(action: &nat20_core::components::actions::action::Action) -> Vec<EffectId> {
+    let mut out: Vec<EffectId> = Vec::new();
+    for phase in action.kind.phases(None) {
+        for component in phase.payload.components() {
+            if let ActionPayloadComponent::Effect(template) = component
+                && T1_CONDITIONS.contains(&template.effect_id.id())
+                && !out.contains(&template.effect_id)
+            {
+                out.push(template.effect_id.clone());
+            }
+        }
+    }
+    out
+}
+
 /// Action economy spent by an option; other resources (Second Wind uses and the like) are on
 /// the sheet.
 fn action_cost(map: &HashMap<ResourceId, ResourceAmount>) -> ActionCost {
@@ -5244,6 +5444,198 @@ mod tests {
         assert_eq!(life_state_name(&game.engine, bren), "unconscious");
         assert_eq!(game.stalls, 0);
         assert!(game.engine.next_prompt(EventScope::Global).is_none());
+    }
+
+    /// Plays a scene fight until `handle` has ended `turns` turns, ending each client
+    /// creature's turn as it comes up; returns every entry logged.
+    fn play_turns(game: &mut Game, handle: &str, turns: usize) -> Vec<Pending> {
+        let mut entries = game.take_entries();
+        for _ in 0..40 {
+            let ended = entries
+                .iter()
+                .filter(|e| matches!(&e.kind, EventKind::TurnEnd { actor } if actor.0 == handle))
+                .count();
+            if ended >= turns || game.winner.is_some() {
+                break;
+            }
+            let Awaiting::Action { actor } = game.awaiting() else {
+                break;
+            };
+            let who = game.handle_of(actor);
+            game.end_turn(&who).unwrap();
+            entries.extend(game.take_entries());
+        }
+        entries
+    }
+
+    /// The `action` entries of each of `handle`'s turns, in order: (option id, targets).
+    fn actions_by_turn(entries: &[Pending], handle: &str) -> Vec<Vec<(String, Vec<String>)>> {
+        let mut turns: Vec<Vec<(String, Vec<String>)>> = Vec::new();
+        let mut inside = false;
+        for entry in entries {
+            match &entry.kind {
+                EventKind::TurnStart { actor } => {
+                    inside = actor.0 == handle;
+                    if inside {
+                        turns.push(Vec::new());
+                    }
+                }
+                EventKind::Action {
+                    actor,
+                    option_id,
+                    targets,
+                    ..
+                } if inside && actor.0 == handle => {
+                    turns.last_mut().expect("inside a turn").push((
+                        option_id.0.clone(),
+                        targets.iter().map(|t| t.0.clone()).collect(),
+                    ));
+                }
+                _ => {}
+            }
+        }
+        turns
+    }
+
+    /// Rule T1 (MON-25): a scripted Constrictor Snake takes its Constrict, at most once a turn,
+    /// until it holds the hero; then it bites the hero it holds instead.
+    #[test]
+    fn a_scripted_constrictor_snake_holds_a_hero() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "snake_coil").unwrap();
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("snake_coil loads");
+        };
+        game.start_combat("coil").unwrap();
+        let snake = game.entity("snake").unwrap();
+        let bren = game.entity("bren").unwrap();
+        let mut entries = game.take_entries();
+        for _ in 0..10 {
+            if conditions::held_by(&game.engine, bren, snake) {
+                break;
+            }
+            entries.extend(play_turns(&mut game, "snake", 1));
+        }
+        assert!(
+            conditions::held_by(&game.engine, bren, snake),
+            "the snake holds Bren"
+        );
+        let turns = actions_by_turn(&entries, "snake");
+        assert!(!turns.is_empty());
+        for turn in &turns {
+            let constricts = turn
+                .iter()
+                .filter(|(id, _)| id.contains("constrictor_snake_constrict"))
+                .count();
+            assert_eq!(
+                constricts, 1,
+                "one Constrict a turn until it holds: {turn:?}"
+            );
+        }
+        // Held now: the next turn the snake bites Bren rather than constrict him again.
+        let done = turns.len();
+        let more = play_turns(&mut game, "snake", 1);
+        let next = actions_by_turn(&more, "snake");
+        let turn = next
+            .first()
+            .unwrap_or_else(|| panic!("the snake took turn {done}"));
+        assert!(
+            turn.iter()
+                .all(|(id, _)| !id.contains("constrictor_snake_constrict")),
+            "no Constrict at a held hero: {turn:?}"
+        );
+        assert!(
+            turn.iter()
+                .any(|(_, targets)| targets == &["bren".to_string()]),
+            "the snake bites Bren: {turn:?}"
+        );
+    }
+
+    /// Rule T1 (MON-25): a scripted Lion roars once at a hero in range, and rends a hero already
+    /// Frightened instead of roaring at him again.
+    #[test]
+    fn a_scripted_lion_roars_once_then_rends_a_frightened_hero() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "lion_den").unwrap();
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("lion_den loads");
+        };
+        game.start_combat("den").unwrap();
+        let bren = game.entity("bren").unwrap();
+        let entries = play_turns(&mut game, "lion", 1);
+        let turns = actions_by_turn(&entries, "lion");
+        assert_eq!(
+            turns.first().map(Vec::as_slice),
+            Some(&[("monster/lion_roar".to_string(), vec!["bren".to_string()])][..]),
+            "the lion's first turn is one Roar at Bren"
+        );
+
+        let frightened = EffectId::new("nat20_core", "effect.condition.frightened");
+        let source = ModifierSource::Custom("Test".into());
+        systems::effects::add_permanent_effect(
+            &mut game.engine,
+            bren,
+            frightened.clone(),
+            &source,
+            None,
+        );
+        assert!(systems::effects::has_effect(
+            &game.engine,
+            bren,
+            &frightened
+        ));
+        let more = play_turns(&mut game, "lion", 1);
+        let turns = actions_by_turn(&more, "lion");
+        let turn = turns.first().expect("the lion took a second turn");
+        assert!(
+            turn.iter().all(|(id, _)| !id.contains("lion_roar")),
+            "no Roar at a Frightened hero: {turn:?}"
+        );
+        assert!(
+            turn.iter().any(
+                |(id, targets)| id.contains("melee_attack") && targets == &["bren".to_string()]
+            ),
+            "the lion rends Bren: {turn:?}"
+        );
+    }
+
+    /// Rule T1 (MON-25): a scripted Lion does not roar at a party-side Knight, whose block is
+    /// immune to Frightened, the only creature in the Roar's range; it rends the Knight.
+    #[test]
+    fn a_scripted_lion_does_not_roar_at_a_block_immune_to_frightened() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "lion_knight").unwrap();
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("lion_knight loads");
+        };
+        game.start_combat("den").unwrap();
+        let knight = game.entity("knight").unwrap();
+        let entries = play_turns(&mut game, "lion", 2);
+        let turns = actions_by_turn(&entries, "lion");
+        assert_eq!(turns.len(), 2, "the lion took two turns");
+        for turn in &turns {
+            assert!(
+                turn.iter().all(|(id, _)| !id.contains("lion_roar")),
+                "no Roar at an immune Knight: {turn:?}"
+            );
+        }
+        assert!(
+            turns
+                .iter()
+                .flatten()
+                .any(|(id, targets)| id.contains("melee_attack")
+                    && targets == &["knight".to_string()]),
+            "the lion rends the Knight: {turns:?}"
+        );
+        let frightened = EffectId::new("nat20_core", "effect.condition.frightened");
+        assert!(!systems::effects::has_effect(
+            &game.engine,
+            knight,
+            &frightened
+        ));
     }
 
     /// A creature whose Speed is 0 can't stand up (SRD 5.2.1, Prone), so it stays Prone when the

@@ -1,0 +1,58 @@
+{
+    "id": "lion_knight",
+    "description": "Test scene for the monster policy's rule T1 (MON-25): a Lion ten feet from a party-side Knight, whose block is immune to Frightened, with Bren beyond the Roar's 15 feet. The server drives the lion; the DM drives the knight.",
+    "creatures": [
+        {
+            "handle": "knight",
+            "monster": "knight",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": -60.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "lion",
+            "monster": "lion",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 10.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "den",
+            "participants": [
+                "knight",
+                "bren",
+                "lion"
+            ]
+        }
+    ]
+}
