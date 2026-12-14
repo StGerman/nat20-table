@@ -16,7 +16,7 @@
       "wisdom": 15,
       "charisma": 12,
       "plus_2": "wisdom",
-      "plus_1": "constitution"
+      "plus_1": "charisma"
     },
     "choices": [
       {
