@@ -1,4 +1,4 @@
-// DEPRECATED(CON-56): drop: the action card's own words; the app writes them (N22 dropped by Stas,
+// DEPRECATED(CON-87): drop: the action card's own words; the app writes them (N22 dropped by Stas,
 // 2026-12-11).
 //! The action card's words for the two lines that are the seat's own, not engine options
 //! (AGT-70): Move… and End turn; and an option's cost in the turn budget's words (TS
