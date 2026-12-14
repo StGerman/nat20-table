@@ -1,6 +1,6 @@
 # 0121. The clerk builds the hero after the visit, to fit the book
 
-- **Status:** Proposed
+- **Status:** Accepted (Stas, 2026-12-14 21:18Z, card "Yes, start code now")
 - **Date:** 2026-12-10
 - **Decided by:** Stas, in the project chat, 2026-12-10 23:04Z, and in the thread, 23:08Z to 23:19Z; on merge. «Да меняет! Но не так как ты ожидаешь: мы наоборот смотрим на то что получилось и выбираем максимально полезные для отыгрыша персонажа числа». Then: «Давай их тоже отдадим Клерку на прокачку. Пусть выберет лучший из возможных вариант под описание персонажа и может даже задать пару уточняющих вопросов».
 

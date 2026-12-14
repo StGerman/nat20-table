@@ -1,6 +1,6 @@
 # Your own hero, and the road to the Mill
 
-Status: Proposed, design only. No task rows and no code until Stas accepts it. Decision: 0119 (Proposed).
+Status: Accepted (Stas, 2026-12-14 21:18Z: his go for the milestone covers the design and decisions 0119 and 0121). Rows: `tasks/own-hero/`, scope `docs/scope/your-own-hero-scope.md`.
 
 This document states the rules as they stand after the thread of 2026-12-10. It is not a record of how they were reached: the round-by-round record, with every withdrawn mechanism, is this file's history up to commit `d3fa7a9`, the Decision paragraph of 0119, and the PR's comments, where Vera's, Zoya's and Lev's pages are quoted in full. Unless §9 says otherwise, a rule here is Stas's decision in that thread.
 

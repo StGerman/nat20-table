@@ -1,6 +1,6 @@
 # Your own hero and the prologue («Свой герой»): scope
 
-Status: Proposed. Written by Yan on Stas's go of 2026-12-14 21:01Z («Запускай "Свой герой" и пролог до 3-го уровня, вместе с сумкой и листом героя (CON-58/59) - но пожалуйста жди ревью от Copilot минимум 1 прогон»), on main a8fae04. Accepted when Stas writes `/lgtm` and this PR merges; the rows in `tasks/own-hero/` ride in the same PR. Design: `docs/design/creation-and-prologue-design.md`; decisions 0119, 0121 (Proposed). No number.
+Status: Proposed. Written by Yan on Stas's go of 2026-12-14 21:01Z («Запускай "Свой герой" и пролог до 3-го уровня, вместе с сумкой и листом героя (CON-58/59) - но пожалуйста жди ревью от Copilot минимум 1 прогон»), on main a8fae04. Accepted when Stas writes `/lgtm` and this PR merges; the rows in `tasks/own-hero/` ride in the same PR. Design: `docs/design/creation-and-prologue-design.md`; decisions 0119, 0121 (Accepted by Stas 2026-12-14 21:18Z, card "Yes, start code now"). No number.
 
 ## 1. Goal
 
@@ -68,6 +68,6 @@ Risks: the lines' reads loop (+1 to 2 days on the critical path); a failed human
 ## 9. Waiting on Stas
 
 1. `/lgtm` on this scope, which lands the rows.
-2. 0119 and 0121 stay Proposed; the design's header says "no code until Stas accepts it". Accept them, or say the go of 21:01Z stands for it.
+2. ~~0119 and 0121~~: accepted by Stas, 2026-12-14 21:18Z ("Yes, start code now"); code starts on the rows.
 3. Row 8: Stas's half in one sitting (3 to 3.5 h), or prologue and Mill on two evenings from the saved party.
 4. `CLAUDE.md` Scope still lists creation, level-up and vision as out; design §2 owes it one line pointing here (the thread's edit, in this PR).
