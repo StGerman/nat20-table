@@ -108,10 +108,15 @@ fn line_of(id: &str, kind: SeatThingKind, taken: bool, language: Language) -> Op
         } else {
             "Gives light while it has oil. Set it down near you, or carry it."
         }),
-        "hooded_lantern" | "bullseye_lantern" => Some(if ru {
-            "Фонарь на масле: светит дальше лампы, а заслонкой его можно притушить."
+        "hooded_lantern" => Some(if ru {
+            "Фонарь на масле: светит дальше лампы, а колпаком его можно притушить."
         } else {
-            "An oil lantern: it reaches further than a lamp, and its shutter can dim it."
+            "An oil lantern: it reaches further than a lamp, and its hood can dim it."
+        }),
+        "bullseye_lantern" => Some(if ru {
+            "Фонарь на масле: бьёт светом вперёд, далеко, узким конусом."
+        } else {
+            "An oil lantern that throws its light forward, far, in a narrow cone."
         }),
         "oil" => Some(if ru {
             "Масло для лампы или фонаря."
@@ -222,6 +227,20 @@ pub fn search_line(language: Language) -> SeatSearch {
     }
 }
 
+/// Whether the human's words are the search line's, in either language, whatever the case,
+/// the spaces around them or the stop at the end.
+pub fn is_search(text: &str) -> bool {
+    let plain = |t: &str| {
+        t.trim()
+            .trim_end_matches(['.', '!', '…'])
+            .trim()
+            .to_lowercase()
+    };
+    [Language::Ru, Language::En]
+        .into_iter()
+        .any(|l| plain(&search_line(l).says) == plain(text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -300,6 +319,13 @@ mod tests {
         assert!(on_you.contains(&SeatThingKind::Weapon));
         assert!(on_you.contains(&SeatThingKind::Shield));
         assert!(purse_of(&sheet, Language::Ru).starts_with("Кошел"));
+    }
+
+    #[test]
+    fn typed_search_words_count_without_the_stop() {
+        assert!(is_search("I search the fallen"));
+        assert!(is_search("  обыскиваю павших "));
+        assert!(!is_search("I search the goblin"));
     }
 
     #[test]
