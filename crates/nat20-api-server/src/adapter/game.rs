@@ -6570,10 +6570,14 @@ mod tests {
     /// Codex review, finding 8: the Shadow's Draining Swipe decreases Bren's Strength by 1d4.
     /// The 1d4 is logged with a key, the Shadow as roller and Bren as target; a drain to
     /// Strength 0 kills him, and the log then says his Hit Points are 0 and that he fell, once.
+    /// He dies holding Temporary Hit Points, which core drops with his life, so the log's last
+    /// numbers are the engine's, Temporary Hit Points at 0 too (Copilot on table #773).
     /// Over seeds until one swipe hits.
     #[test]
     fn a_shadow_drain_logs_its_roll_and_a_drain_to_zero_kills() {
-        use nat20_core::components::{ability::Ability, modifier::KeyedFlatModifiable};
+        use nat20_core::components::{
+            ability::Ability, health::hit_points::TemporaryHitPoints, modifier::KeyedFlatModifiable,
+        };
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "shadow_yard").unwrap();
         let mut hits = 0;
@@ -6600,6 +6604,19 @@ mod tests {
                     1 - strength,
                 );
             }
+            // More Temporary Hit Points than the swipe's damage, so some are left when he dies.
+            // The fighter has no source of them; the batch's end brings the tracker to them.
+            game.engine
+                .world
+                .get::<&mut HitPoints>(bren)
+                .unwrap()
+                .set_temp(TemporaryHitPoints::new(
+                    50,
+                    &ModifierSource::Custom("Test".into()),
+                ));
+            game.drain();
+            game.take_entries();
+            assert_eq!(game.hp.get(&bren).map(|hp| hp.2), Some(50));
             let (options, _) = game.legal_actions("shadow").unwrap();
             let swipe = options
                 .iter()
@@ -6625,10 +6642,12 @@ mod tests {
             assert!(key.starts_with('#'), "the roll has a key: {key}");
             assert_eq!(visibility, Visibility::Public);
             assert!(!systems::health::is_alive(&game.engine.world, bren));
+            let (_, max, _) = hit_points(&game.engine, bren);
+            assert_eq!(hit_points(&game.engine, bren), (0, max, 0));
             assert_eq!(
-                last_hit_points(&batch, "bren").map(|(hp, _, _)| hp),
-                Some(0),
-                "seed {seed}: the log says Bren is at 0: {batch:?}"
+                last_hit_points(&batch, "bren"),
+                Some((0, max, 0)),
+                "seed {seed}: the log says Bren is at 0, with no Temporary Hit Points: {batch:?}"
             );
             let falls = batch
                 .iter()
@@ -6639,70 +6658,138 @@ mod tests {
         assert!(hits > 0, "some seed's swipe hits");
     }
 
-    /// Codex review, finding 9: a decreased Hit Point maximum is logged at both new numbers.
-    /// The Death Dog's 1d10 is logged first with a key; a decrease with no roll of its own (the
-    /// Wight's Life Drain, by the damage it dealt) logs none. A maximum at 0 kills, with one fall.
+    /// Codex review, finding 9: a decreased Hit Point maximum is logged at both new numbers,
+    /// as the engine has them. A Death Dog bites Bren until a failed save while he is already
+    /// Poisoned decreases his maximum by its own 1d10: that roll is logged with a key, the dog as
+    /// roller and Bren as target, and the maximum falls by its total. A Wight's Life Drain lowers
+    /// the maximum by the damage it dealt, with no roll of its own. Both drive the engine over
+    /// seeds (Copilot on table #773).
     #[test]
     fn a_hit_point_maximum_decrease_logs_its_roll_and_both_numbers() {
-        use nat20_core::components::dice::{DiceSet, DiceSetResult};
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
-        let scene = scene::read(&data, "shadow_yard").unwrap();
-        crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
-            panic!("shadow_yard loads");
-        };
-        game.start_combat("yard").unwrap();
-        let bren = game.entity("bren").unwrap();
-        let shadow = game.entity("shadow").unwrap();
-        game.take_entries();
-        let (hp, max, _) = hit_points(&game.engine, bren);
-        assert_eq!(hp, max, "Bren starts unhurt");
+        let label = "hit point maximum decreased";
 
-        let roll = DiceSetResult::new("1d10".parse::<DiceSet>().unwrap(), vec![4]);
-        systems::health::reduce_hit_point_maximum(
-            &mut game.engine,
-            bren,
-            4,
-            Some(shadow),
-            Some(roll),
-        );
-        game.drain();
-        let batch = game.take_entries();
-        let (kind, roller, target, dice, key, _) =
-            roll_labelled(&batch, "hit point maximum decreased").expect("the 1d10 is logged");
-        assert_eq!(kind, RollKind::Damage);
-        assert_eq!(
-            (roller.as_str(), target.as_deref()),
-            ("shadow", Some("bren"))
-        );
-        assert_eq!(dice, vec!["1d10".to_owned()]);
-        assert!(key.starts_with('#'), "{key}");
-        assert_eq!(last_hit_points(&batch, "bren"), Some((max - 4, max - 4, 0)));
-        assert_eq!(hit_points(&game.engine, bren), (max - 4, max - 4, 0));
-
-        systems::health::reduce_hit_point_maximum(&mut game.engine, bren, 3, Some(shadow), None);
-        game.drain();
-        let batch = game.take_entries();
+        let scene = scene::read(&data, "dog_yard").unwrap();
+        let mut by_die = 0;
+        for seed in 1..=30 {
+            crate::adapter::seed_dice(seed);
+            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+                panic!("dog_yard loads");
+            };
+            game.start_combat("yard").unwrap();
+            let bren = game.entity("bren").unwrap();
+            let mut entries = game.take_entries();
+            'fight: for _ in 0..6 {
+                if game.winner.is_some() {
+                    break;
+                }
+                to_turn_of(&mut game, "dog", &mut entries);
+                for _ in 0..2 {
+                    let Some(bite) = option_on(&mut game, "dog", "bite", "bren") else {
+                        break;
+                    };
+                    let before = hit_points(&game.engine, bren);
+                    game.submit("dog", &bite, &["bren".to_owned()], None, None)
+                        .unwrap();
+                    let batch = game.take_entries();
+                    let after = hit_points(&game.engine, bren);
+                    if let Some((kind, roller, target, dice, key, _)) = roll_labelled(&batch, label)
+                    {
+                        by_die += 1;
+                        assert_eq!(kind, RollKind::Damage, "seed {seed}");
+                        assert_eq!((roller.as_str(), target.as_deref()), ("dog", Some("bren")));
+                        assert_eq!(dice, vec!["1d10".to_owned()]);
+                        assert!(key.starts_with('#'), "{key}");
+                        let total = u32::try_from(roll_total(&batch, label).unwrap()).unwrap();
+                        assert_eq!(
+                            after.1,
+                            before.1.saturating_sub(total),
+                            "seed {seed}: the maximum falls by the 1d10: {batch:?}"
+                        );
+                        assert_eq!(
+                            last_hit_points(&batch, "bren"),
+                            Some(after),
+                            "seed {seed}: the log ends on the engine's numbers: {batch:?}"
+                        );
+                        break 'fight;
+                    }
+                    assert_eq!(after.1, before.1, "seed {seed}: no die, no decrease");
+                    if game.winner.is_some() {
+                        break 'fight;
+                    }
+                }
+                game.end_turn("dog").unwrap();
+                entries.extend(game.take_entries());
+            }
+        }
         assert!(
-            !batch
-                .iter()
-                .any(|e| matches!(&e.kind, EventKind::Roll { .. })),
-            "a decrease by damage taken logs no roll of its own: {batch:?}"
+            by_die > 0,
+            "some seed's second failed save decreases the maximum"
         );
-        assert_eq!(last_hit_points(&batch, "bren"), Some((max - 7, max - 7, 0)));
 
-        systems::health::reduce_hit_point_maximum(&mut game.engine, bren, max, Some(shadow), None);
-        game.drain();
-        let batch = game.take_entries();
-        assert!(!systems::health::is_alive(&game.engine.world, bren));
-        assert_eq!(last_hit_points(&batch, "bren"), Some((0, 0, 0)));
-        let falls = batch
+        let scene = scene::read(&data, "wight_yard").unwrap();
+        let mut by_damage = 0;
+        for seed in 1..=20 {
+            crate::adapter::seed_dice(seed);
+            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+                panic!("wight_yard loads");
+            };
+            game.start_combat("yard").unwrap();
+            let bren = game.entity("bren").unwrap();
+            let mut entries = game.take_entries();
+            to_turn_of(&mut game, "wight", &mut entries);
+            let drain = option_on(&mut game, "wight", "life_drain", "bren")
+                .expect("the wight may drain Bren");
+            let before = hit_points(&game.engine, bren);
+            game.submit("wight", &drain, &["bren".to_owned()], None, None)
+                .unwrap();
+            let batch = game.take_entries();
+            let after = hit_points(&game.engine, bren);
+            if after.1 == before.1 {
+                continue;
+            }
+            by_damage += 1;
+            assert!(
+                roll_labelled(&batch, label).is_none(),
+                "seed {seed}: a decrease by damage taken logs no roll of its own: {batch:?}"
+            );
+            if after.0 > 0 {
+                assert_eq!(
+                    before.1 - after.1,
+                    before.0 - after.0,
+                    "seed {seed}: the maximum falls by the damage taken"
+                );
+            }
+            assert_eq!(
+                last_hit_points(&batch, "bren"),
+                Some(after),
+                "seed {seed}: the log ends on the engine's numbers: {batch:?}"
+            );
+        }
+        assert!(by_damage > 0, "some seed's save against Life Drain fails");
+    }
+
+    /// The id of `actor`'s legal option whose id contains `part` and that may target `target`.
+    fn option_on(game: &mut Game, actor: &str, part: &str, target: &str) -> Option<String> {
+        let (options, _) = game.legal_actions(actor).ok()?;
+        options
             .iter()
-            .filter(
-                |e| matches!(&e.kind, EventKind::LifeState { target, .. } if target.0 == "bren"),
-            )
-            .count();
-        assert_eq!(falls, 1, "one fall: {batch:?}");
+            .find(|o| {
+                o.option_id.0.contains(part) && o.targets.iter().any(|t| t.handle.0 == target)
+            })
+            .map(|o| o.option_id.0.clone())
+    }
+
+    /// The total of the roll labelled `label` in `entries`.
+    fn roll_total(entries: &[Pending], label: &str) -> Option<i32> {
+        entries.iter().find_map(|e| match &e.kind {
+            EventKind::Roll {
+                roll: RollView::Full {
+                    label: l, total, ..
+                },
+            } if l == label => Some(*total),
+            _ => None,
+        })
     }
 
     /// The DC origin of a roll labelled `label` by `roller`, in the DM's entries.
@@ -6843,63 +6930,83 @@ mod tests {
     }
 
     /// Core #157's `HealingResult.prevented`: a cursed Bren (the Mummy's curse) can't regain
-    /// Hit Points. His Second Wind's roll is still logged, but no `healed` follows it and his
-    /// Hit Points stay where they were.
+    /// Hit Points. A Death Dog's Bite injures him first, so the log and the engine agree on his
+    /// wound (Copilot on table #773). His Second Wind's roll is still logged, but no `healed`
+    /// follows it and his Hit Points stay where they were, in the engine and in the log. Over
+    /// seeds until a Bite hits and leaves him up.
     #[test]
     fn healing_a_creature_that_cannot_regain_logs_the_roll_only() {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
-        let scene = scene::read(&data, "shadow_yard").unwrap();
-        crate::adapter::seed_dice(1);
-        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
-            panic!("shadow_yard loads");
-        };
-        game.start_combat("yard").unwrap();
-        let mut entries = game.take_entries();
-        to_turn_of(&mut game, "bren", &mut entries);
-        let bren = game.entity("bren").unwrap();
-        let shadow = game.entity("shadow").unwrap();
-        let (_, max, _) = hit_points(&game.engine, bren);
-        game.engine
-            .world
-            .insert_one(bren, HitPoints::with_current(max - 8, max))
-            .unwrap();
-        let template = EffectInstanceTemplate {
-            effect_id: EffectId::new("nat20_core", "effect.monster.mummy_curse"),
-            lifetime: EffectLifetimeTemplate::Permanent,
-            end_condition: None,
-            grapple: None,
-        };
-        systems::effects::add_effect_template(
-            &mut game.engine,
-            shadow,
-            bren,
-            ModifierSource::Custom("Test".into()),
-            &template,
-            None,
-            ActionConditionResolution::Unconditional,
-        );
-        game.take_entries();
-        game.submit("bren", "fighter/second_wind", &[], None, None)
-            .unwrap();
-        let batch = game.take_entries();
-        assert!(
-            batch.iter().any(|e| matches!(
-                &e.kind,
-                EventKind::Roll {
-                    roll: RollView::Full {
-                        kind: RollKind::Healing,
-                        ..
+        let scene = scene::read(&data, "dog_yard").unwrap();
+        let mut cursed = 0;
+        for seed in 1..=20 {
+            crate::adapter::seed_dice(seed);
+            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+                panic!("dog_yard loads");
+            };
+            game.start_combat("yard").unwrap();
+            let bren = game.entity("bren").unwrap();
+            let dog = game.entity("dog").unwrap();
+            let mut entries = game.take_entries();
+            to_turn_of(&mut game, "dog", &mut entries);
+            let bite = option_on(&mut game, "dog", "bite", "bren").expect("the dog may bite Bren");
+            game.submit("dog", &bite, &["bren".to_owned()], None, None)
+                .unwrap();
+            entries.extend(game.take_entries());
+            if game.winner.is_some() {
+                continue;
+            }
+            to_turn_of(&mut game, "bren", &mut entries);
+            let before = hit_points(&game.engine, bren);
+            if before.0 == 0 || before.0 == before.1 {
+                continue;
+            }
+            assert_eq!(game.hp.get(&bren).copied(), Some(before), "seed {seed}");
+            let template = EffectInstanceTemplate {
+                effect_id: EffectId::new("nat20_core", "effect.monster.mummy_curse"),
+                lifetime: EffectLifetimeTemplate::Permanent,
+                end_condition: None,
+                grapple: None,
+            };
+            systems::effects::add_effect_template(
+                &mut game.engine,
+                dog,
+                bren,
+                ModifierSource::Custom("Test".into()),
+                &template,
+                None,
+                ActionConditionResolution::Unconditional,
+            );
+            game.take_entries();
+            game.submit("bren", "fighter/second_wind", &[], None, None)
+                .unwrap();
+            let batch = game.take_entries();
+            cursed += 1;
+            assert!(
+                batch.iter().any(|e| matches!(
+                    &e.kind,
+                    EventKind::Roll {
+                        roll: RollView::Full {
+                            kind: RollKind::Healing,
+                            ..
+                        }
                     }
-                }
-            )),
-            "the healing roll is logged: {batch:?}"
-        );
-        assert!(
-            !batch
-                .iter()
-                .any(|e| matches!(&e.kind, EventKind::Healed { .. })),
-            "nothing was regained: {batch:?}"
-        );
-        assert_eq!(hit_points(&game.engine, bren).0, max - 8);
+                )),
+                "seed {seed}: the healing roll is logged: {batch:?}"
+            );
+            assert!(
+                !batch
+                    .iter()
+                    .any(|e| matches!(&e.kind, EventKind::Healed { .. })),
+                "seed {seed}: nothing was regained: {batch:?}"
+            );
+            assert_eq!(hit_points(&game.engine, bren), before, "seed {seed}");
+            assert_eq!(game.hp.get(&bren).copied(), Some(before), "seed {seed}");
+            assert!(
+                last_hit_points(&batch, "bren").is_none_or(|logged| logged == before),
+                "seed {seed}: the log keeps his Hit Points: {batch:?}"
+            );
+        }
+        assert!(cursed > 0, "some seed's Bite hits and leaves Bren up");
     }
 }
