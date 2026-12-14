@@ -791,7 +791,7 @@ pub fn map_lines(world: &WorldPlayer, form: MapForm) -> Vec<String> {
     lines
 }
 
-// DEPRECATED(CON-56): drop with `format_sheet`: the sheet as the seat's text; the app draws the
+// DEPRECATED(CON-87): drop with `format_sheet`: the sheet as the seat's text; the app draws the
 // sheet (N22 dropped by Stas, 2026-12-11).
 /// How a pool comes back, in words.
 fn recharge(r: &nat20_api_contract::Recharge) -> String {
