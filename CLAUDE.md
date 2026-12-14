@@ -21,6 +21,7 @@ This file holds the rules and points to everything else. When it disagrees with 
 - **Format:** an AI DM, 1 human player and 2-3 AI players. Text interface, 1-2 hours.
 - **Adventure:** *The Silent Mill*, an original one-shot (CC-BY-4.0): 4 level 2 pregens (Human Fighter for the human; Cleric, Wizard and optionally Barbarian for the AIs), 6 scenes, 2 goblin-and-wolf fights, a social hook, an exploration beat and an interrogation. SRD monsters only: Goblin Warrior, Goblin Boss, Wolf, Giant Rat.
 - **Out of scope:** character creation and level-up, long rests, loot and shops, vision and darkvision, Hide and Stealth, grappling, Weapon Mastery, Heroic Inspiration, magic items beyond Potions of Healing, graphics, voice, more than one human, saving a campaign, subclasses.
+- **Own hero (from 2026-12-14):** creation, level 1 to 2 and vision come back in for the human's hero: `docs/scope/your-own-hero-scope.md`.
 - **Acceptance (scope §6):**
   1. One unattended playthrough with every character an AI player, and one played by Stas, each run Scene 1 to 6 in 120 minutes or less, on the same build (decision 0043).
   2. Every roll in the transcript appears in the engine log.

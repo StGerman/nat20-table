@@ -1,6 +1,6 @@
 # Roadmap
 
-As of 2026-12-12 11:13Z, main 5cecc6a5 (table #714 merged); open PRs as they stood at that minute. Cloud deploy's lines updated 2026-12-12 18:20Z after tables #718, #733 and #735 merged (status only, table #736). Kept by Yan (decision 0065); states from `git log origin/main`, `gh api` and the task files. Order, "Order now", "Waiting on Stas" are rewritten from Stas's decisions of 2026-12-11 and 2026-12-12; the November order, its calendar and the Glass Table waits are in `git log -- docs/roadmap.md` (the page of 2026-11-21, main d63e333, with its additions of 2026-11-28 and 2026-12-11). "SRD tier 1", Delivery and Amendments are kept, with notes where a fact changed.
+As of 2026-12-12 11:13Z, main 5cecc6a5 (table #714 merged); open PRs as they stood at that minute. Cloud deploy's lines updated 2026-12-12 18:20Z after tables #718, #733 and #735 merged (status only, table #736). Own hero's lines updated 2026-12-14 on main a8fae04, after Stas's go to build it (21:01Z); the other lines are as of 2026-12-12 and not re-swept. Kept by Yan (decision 0065); states from `git log origin/main`, `gh api` and the task files. Order, "Order now", "Waiting on Stas" are rewritten from Stas's decisions of 2026-12-11 and 2026-12-12; the November order, its calendar and the Glass Table waits are in `git log -- docs/roadmap.md` (the page of 2026-11-21, main d63e333, with its additions of 2026-11-28 and 2026-12-11). "SRD tier 1", Delivery and Amendments are kept, with notes where a fact changed.
 
 ## Order now
 
@@ -23,14 +23,15 @@ Stas, 2026-12-12 08:21Z, in the thread "Plan the road to v1.0": «Ok for all rec
 2. CON-56, the TypeScript leaves. Gate: exit row 6. Waits on CON-55. Owed first: saved parties (`--roster`) on the Rust table (table #713's body; table #715, open), and the four `game/` reads in CON-56's Status.
 3. ENG-53, Restrained, the first core PR. Gate: a core test per clause, then the pin. Waits on nothing; core #103 merged 2026-12-12 10:56Z; the pin is table #723, open.
 4. In the fork, in parallel, beside the cutover: the hero's core half and the SRD bestiary.
-   - The hero's core half is creation design §7 E3, E4, E5, the core PR of E11 and the narrated-spell shell: CHR-13, CHR-14, CHR-15, ENG-54 and ENG-55 in `tasks/own-hero/`, all todo, written on his go of 08:21Z; CHR-14 waits on ENG-55.
+   - The hero's core half is creation design §7 E3, E4, E5, the core PR of E11 and the narrated-spell shell: CHR-13, CHR-14, CHR-15, ENG-54 and ENG-55 in `tasks/own-hero/`, written on his go of 08:21Z; all done 2026-12-12 (core #105 to #109) and in the table's core pin.
+5. Own hero and prologue, the rest (Stas, 2026-12-14 21:01Z: «Запускай "Свой герой" и пролог до 3-го уровня, вместе с сумкой и листом героя (CON-58/59) - но пожалуйста жди ревью от Copilot минимум 1 прогон»). Gate: `docs/scope/your-own-hero-scope.md` §4 (Proposed), design §7.1's eleven rows, row 8 the exit pair. Rows API-79, API-80, CHR-16 to CHR-18, CON-87 to CON-90, AGT-177, AGT-178, MAP-57 to MAP-63, with CON-58 and CON-59 moved in; four lanes and the critical path in scope §8. Waits on the scope's `/lgtm`, which lands the rows. Every PR waits for one Copilot round before auto-merge.
    - The SRD bestiary waits on ENG-53 and on its own scope and design ("regulate first"; ENG-53 is its only row; the scope and design have his go of 08:21Z and are Proposed in table #722, open: Waiting on Stas).
 
 **Next** (after the cutover):
 
 - Agent turns on rig (decision 0123, Proposed; no rows). The describer and suggester come back on it as side agents (CON-54).
-- Own hero and prologue, the table and app half (E7, E8, E15, E17, E18). Waits on rows and the cutover. The other rows of design §7 (E1, E2, E6, E9, E10, E12, E13, E14, E16, and E11's second PR, contract and engine) are placed when the rows are written.
-- Things: its bag is CON-58, CON-59 (P1, Stas 2026-12-11 18:32Z) and API-69. The seat and table side is built on the Rust table after the cutover: until then the TS seat takes no new behaviour and exit row 1 holds both tables to the same seat events. API-69's contract and server half is Rust and not frozen. CON-59 is app work on CON-58's goldens. The narrated-spell shell comes from the hero.
+- Own hero and prologue, second build, after its exit pair: the kobold, hobgoblin and satyr (CHR-18, E13) and their peoples (MAP-63, E14), with no new pair. The drawn face (E16) is CON-91 in the backlog, P2.
+- Things: CON-58 and CON-59 moved into the own hero on 2026-12-14 (Stas, 21:01Z); API-69 stays in the backlog (P2). The narrated-spell shell came from the hero (ENG-55, done).
 - Cards become scenes: the code rows wait on the cutover and AGT-149.
 - Sign in with ChatGPT: nine rows are open (AGT-141, AGT-149, AGT-169, CON-32, CON-34, CON-35, CON-36, CON-38 and the pair AGT-151). CON-32 waits for the cutover and is built in Rust after it (its own Status, 2026-12-06, decision 0118); for CON-34, CON-36 and AGT-149 the rust-table milestone says their rest is built in Rust unless they finish on TS first (`tasks/rust-table/milestone.md`, "What it moves"); what each of the nine still needs, and which of them the port already met, is for the next sweep.
 
@@ -51,9 +52,9 @@ No accepted decision record carries this order or what v1.0 is; both stand on St
 | # | Milestone | Gate (one line) | Status |
 |---|---|---|---|
 | — | The table in Rust (`tasks/rust-table/`) | its exit rows 1 to 6: parity with no model, an all-AI full Mill and Stas on the iPhone on one Rust build, no TS left | open: CON-46, 47, 49, 50, 51, 52, 57 done; CON-48, 53, 54, 55 partial; CON-56 todo. The cutover is table #713, open |
-| — | Own hero and prologue (`tasks/own-hero/`) | design §7.1, first cut | open: design on main (table #648, #662); 0119 and 0121 are Proposed in the index; the core half's five rows todo (CHR-13, CHR-14, CHR-15, ENG-54, ENG-55), the rest of design §7 has no rows. Priority 1 |
+| — | Own hero and prologue (`tasks/own-hero/`) | scope §4 (Proposed, 2026-12-14): design §7.1's eleven rows, ending with the pair, Stas's half after the AI half passed | open: build go 2026-12-14 21:01Z; core half done (5 rows); 18 rows todo with CON-58, CON-59 moved in, landing with the scope's `/lgtm`; 0119 and 0121 Proposed. Plan: 21 PRs, Stas 6 to 6.5 h, 6 to 10 days to the pair. Priority 1 |
 | — | SRD bestiary (`tasks/srd-bestiary/`) | scope and design Proposed in table #722, open | open; ENG-53 todo, its first row, ahead of the scope (Stas 2026-12-12) |
-| — | Things (`tasks/things/`) | no spec yet | open, no rows in the folder; its bag is CON-58, CON-59, API-69 in the backlog, all todo |
+| — | Things (`tasks/things/`) | no spec yet | open, no rows in the folder; its bag moved: CON-58, CON-59 to the own hero (2026-12-14), API-69 in the backlog, todo |
 | — | Cards become scenes (`tasks/cards-become-scenes/`) | its rows 9 to 11: the timed small run, Stas at Wendford and the bridge, then 0043's pair | open, 10 rows todo; rewritten for decision 0124 (table #692) |
 | — | Sign in with ChatGPT (`tasks/sign-in-with-chatgpt/`) | scope §4, the pair on terra through SIWC | open: 6 rows partial, 3 todo |
 | — | People, places and the picture book (`tasks/registries/`) | its exit, ending with Stas playing the Mill on the iPhone (AGT-160) | open: 5 rows partial, 6 todo |
@@ -101,7 +102,7 @@ The Rust port's freeze (row "The table in Rust") holds `game/src/` only. Core wo
 |---|---|---|---|---|
 | Own hero and prologue (existing; design, 0119, 0121; `tasks/own-hero/`) | vision, Darkvision and light (§5, E11), Blinded, Invisible; the narrated-spell shell (core refuses an empty payload today); racial lineage spells | 8 rows: the 7 missing SRD species and one row for the 7 missing Dragonborn ancestries (species in E3 and E4; the ancestries are in no E row yet); the shell carries the 60 narrated items | 6 (3 spells, 3 items) | its own rows |
 | The Godmother (existing; scope and design Proposed) | Recharge (dice), monster spellcasting, forced action (was «Чужая воля»; Command is already in the scope's Fanatic spells); Restrained until 2026-12-12, now ENG-53 | Cultist, Giant Wolf Spider | 21 (15 monsters with the Cultist Fanatic and Giant Spider, 4 spells, 2 class features) | its order |
-| Things (new) | none of its own | 33 data, 16 narrated magic items | 30 after their rules: 3 Own hero, 6 bestiary, 5 Wings, 4 Summons, 4 water, 8 long tail | the bag: CON-58, CON-59 (P1 since 2026-12-11), API-69 (P2), in the backlog; the narrated-spell shell from Own hero |
+| Things (new) | none of its own | 33 data, 16 narrated magic items | 30 after their rules: 3 Own hero, 6 bestiary, 5 Wings, 4 Summons, 4 water, 8 long tail | the bag: CON-58, CON-59 (P1, in the own hero since 2026-12-14), API-69 (P2, backlog); the narrated-spell shell from Own hero |
 | New trades (new) | Weapon Mastery (5 martial classes at level 1), Wild Shape (shape change); level 4 for all classes (ENG-50, ENG-51, ASI) | 8 new classes to level 3 with the SRD subclass; class features of all 12 classes, 44 data and 6 narrated; 39 data and 38 narrated spells | 10 (6 class features, 4 monsters) | Own hero: the clerk offers each new class as a trade |
 | SRD bestiary (new; the SRD road, KR B4) | Grappled, Charmed, Frightened, Unconscious, Petrified, Deafened, condition immunity, swarms; Restrained (ENG-53) | 88 monsters | 38 (24 monsters, 6 spells, 6 items, 2 features) | ENG-53, and its own scope and design before any other row; runs in parallel through a content factory and auto-approval |
 | Wings (new) | flight (56 items, the biggest rule, L, own design); zones and auras that persist, difficult terrain among them | none | 69 (54 monsters, 10 spells, 5 items) | Walls and cover (`tasks/walls-and-cover/`): navmesh and geometry, UPS-24 and UPS-25 first |
@@ -122,6 +123,7 @@ Not priced: no box has a scope. The data counts assume senses, speeds other than
 - The rust-table exit row 5: `nat20 new` in a terminal, Mill scenes 1 and 3 from the iPhone, on the build where row 4's all-AI Mill passed. Play it only after row 4 passes.
 - SRD tier 1: whether the rule-bound boxes gate v1.0, after his colleague's buy-in (2026-12-11 20:47Z).
 - SRD tier 1: climb and jump (8 items) is in none of the boxes; Wings or the long tail? Listed with the long tail until you say.
+- Own hero: `/lgtm` on its scope (lands the 18 rows); 0119 and 0121 still Proposed while the design's header says no code before you accept them; your half of the pair in one sitting (3 to 3.5 h) or two evenings (scope §9).
 - The front door and the store-readiness check: yours or your colleague's (2026-12-12); nothing on the page moves them.
 - UPS-1 (P0, since 2026-10-19): squash merge is still on in the fork (`allow_squash_merge` true on 2026-12-12); Dependabot alerts are not readable from a session.
 
