@@ -52,7 +52,7 @@ nat20-world = { path = "crates/nat20-world" }
 # upstream sync and its follow-ups) below it.
 # b8963a5 = fork `master` after core #109: the own hero's core half, core #104 to #109
 # (narrated spells, Alert and Magic Initiate, seven species, vision).
-nat20_core = { git = "https://github.com/StGerman/nat20", rev = "597277296613fc4b612c524f40846390476d6324" }
+nat20_core = { git = "https://github.com/StGerman/nat20", rev = "b995bafbddff09b0bfda8a85d86921dd9e57768a" }
 schemars = "1.2.1"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
