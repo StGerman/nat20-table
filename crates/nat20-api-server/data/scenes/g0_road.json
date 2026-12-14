@@ -1,0 +1,276 @@
+{
+    "id": "g0_road",
+    "description": "First cut of the Godmother's gate G0 (ENG-67): how its party reaches level 3 with no level 3 pregens. The four level 2 pregens meet twelve Goblin Bosses a long way down the road, who run (`road_rout` allows `fled`); the 2,400 XP take each of the four to the 900 XP of level 3.",
+    "anchors": [
+        {
+            "id": "road",
+            "name": "the road",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "far_bend",
+            "name": "the far bend",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 2000.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "torva",
+            "pregen": "barbarian_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "maren",
+            "pregen": "cleric_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": -5.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "ilsa",
+            "pregen": "wizard_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": -5.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "boss_1",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 2000.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "boss_2",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 10.0,
+                    "y_ft": 2000.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "boss_3",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 20.0,
+                    "y_ft": 2000.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "boss_4",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 30.0,
+                    "y_ft": 2000.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "boss_5",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 2010.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "boss_6",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 10.0,
+                    "y_ft": 2010.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "boss_7",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 20.0,
+                    "y_ft": 2010.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "boss_8",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 30.0,
+                    "y_ft": 2010.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "boss_9",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 2020.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "boss_10",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 10.0,
+                    "y_ft": 2020.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "boss_11",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 20.0,
+                    "y_ft": 2020.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "boss_12",
+            "monster": "goblin_boss",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 30.0,
+                    "y_ft": 2020.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "road_rout",
+            "participants": [
+                "bren",
+                "torva",
+                "maren",
+                "ilsa",
+                "boss_1",
+                "boss_2",
+                "boss_3",
+                "boss_4",
+                "boss_5",
+                "boss_6",
+                "boss_7",
+                "boss_8",
+                "boss_9",
+                "boss_10",
+                "boss_11",
+                "boss_12"
+            ],
+            "end_reasons": [
+                "fled"
+            ]
+        }
+    ]
+}
