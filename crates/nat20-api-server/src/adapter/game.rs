@@ -1741,10 +1741,7 @@ impl Game {
                     ),
                 ),
                 // Frightened (core #135): the route comes closer to the source of its fear.
-                MovementError::ConditionPrevents => rejected(
-                    RejectReason::ConditionPrevents,
-                    format!("{actor} is too frightened to move closer to the source of its fear."),
-                ),
+                MovementError::ConditionPrevents => too_frightened(actor),
                 other => refusal(&other),
             },
         )?;
@@ -1786,6 +1783,17 @@ impl Game {
             });
         }
         let anchor = anchor.filter(|_| reached);
+        // Frightened holds out of a fight too: the walk the creature takes, up to where it stops,
+        // may not come closer to the source of its fear. In a fight the engine checks that walk
+        // itself when it is submitted.
+        if !combat {
+            let walked = route.full_path.trim_to_length(uom::si::f32::Length::new::<
+                uom::si::length::meter,
+            >(walked_m));
+            if systems::frightened::refuses_path(&self.engine, entity, &walked) {
+                return Err(too_frightened(actor));
+            }
+        }
 
         let round = self.round();
         let before = remaining_movement_m(&self.engine, entity);
@@ -4845,16 +4853,39 @@ impl Game {
             entries.insert(at, header);
         }
 
-        // The HP tracker must agree with the engine once the batch is written.
+        // The HP tracker must agree with the engine once the batch is written. A creature the
+        // engine keeps up where the damage alone put it down (Undead Fortitude's 1 Hit Point)
+        // gets a closing `hit_points` with the engine's numbers, so the log never leaves a living
+        // creature at 0. Other drift (a level's new maximum) is fixed silently, as before.
+        let round = encounter.map(|e| e.round() as u32);
         for c in &self.scene.creatures {
             let actual = hit_points(engine, c.entity);
-            if self.hp.get(&c.entity) != Some(&actual) {
+            let Some(&tracked) = self.hp.get(&c.entity) else {
+                self.hp.insert(c.entity, actual);
+                continue;
+            };
+            if tracked != actual {
                 crate::log::log_line!(
-                    "nat20-api-server: HP tracker for {} drifted to {:?}, engine has {actual:?}",
-                    c.handle,
-                    self.hp.get(&c.entity)
+                    "nat20-api-server: HP tracker for {} drifted to {tracked:?}, engine has {actual:?}",
+                    c.handle
                 );
                 self.hp.insert(c.entity, actual);
+                if tracked.0 > 0 || actual.0 == 0 {
+                    continue;
+                }
+                let (hp, hp_max, temp_hp) = actual;
+                entries.push(Pending {
+                    round,
+                    visibility: Visibility::Owner {
+                        handle: Handle(c.handle.clone()),
+                    },
+                    kind: EventKind::HitPoints {
+                        target: Handle(c.handle.clone()),
+                        hp,
+                        hp_max,
+                        temp_hp,
+                    },
+                });
             }
         }
         self.pending.extend(entries);
@@ -5330,6 +5361,15 @@ fn hit_points(engine: &EngineState, entity: Entity) -> (u32, u32, u32) {
     )
 }
 
+/// The refusal of a walk that comes closer to the source of the walker's fear (Frightened,
+/// core #135).
+fn too_frightened(actor: &str) -> ApiError {
+    rejected(
+        RejectReason::ConditionPrevents,
+        format!("{actor} is too frightened to move closer to the source of its fear."),
+    )
+}
+
 /// SRD 5.2.1: Bloodied is half Hit Points or fewer.
 pub fn health_band(hp: u32, hp_max: u32) -> HealthBand {
     if hp == 0 {
@@ -5407,6 +5447,8 @@ mod tests {
     use std::path::Path;
 
     use nat20_api_contract::{RollKind, RollOutcome, RollView};
+    use nat20_core::components::actions::action::ActionConditionResolution;
+    use nat20_core::components::effects::effect::{EffectInstanceTemplate, EffectLifetimeTemplate};
 
     use super::*;
 
@@ -5495,6 +5537,125 @@ mod tests {
             }
         }
         turns
+    }
+
+    /// The last `hit_points` `handle` has in `entries`.
+    fn last_hit_points(entries: &[Pending], handle: &str) -> Option<(u32, u32, u32)> {
+        entries.iter().rev().find_map(|e| match &e.kind {
+            EventKind::HitPoints {
+                target,
+                hp,
+                hp_max,
+                temp_hp,
+            } if target.0 == handle => Some((*hp, *hp_max, *temp_hp)),
+            _ => None,
+        })
+    }
+
+    /// Undead Fortitude (core #127): a blow that drops a Zombie to 0 Hit Points can leave it
+    /// at 1 on its save. The log then closes on the engine's numbers, never on the 0 the damage
+    /// alone made (Copilot on table #755). Bren hits the zombie until it falls, over seeds until
+    /// one save keeps it up.
+    #[test]
+    fn a_zombie_kept_up_by_undead_fortitude_is_logged_at_one_hit_point() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "zombie_yard").unwrap();
+        let mut kept_up = 0;
+        for seed in 1..=30 {
+            crate::adapter::seed_dice(seed);
+            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+                panic!("zombie_yard loads");
+            };
+            game.start_combat("yard").unwrap();
+            let zombie = game.entity("zombie").unwrap();
+            let mut entries = game.take_entries();
+            for _ in 0..40 {
+                if game.winner.is_some() {
+                    break;
+                }
+                let Awaiting::Action { actor } = game.awaiting() else {
+                    break;
+                };
+                let who = game.handle_of(actor);
+                if who == "bren" && game.turn_budget("bren").is_ok_and(|b| b.action > 0) {
+                    let (options, _) = game.legal_actions("bren").unwrap();
+                    let swing = options.iter().find(|o| {
+                        o.option_id.0.contains("melee")
+                            && o.targets.iter().any(|t| t.handle.0 == "zombie")
+                    });
+                    if let Some(swing) = swing {
+                        let id = swing.option_id.0.clone();
+                        game.submit("bren", &id, &["zombie".to_owned()], None, None)
+                            .unwrap();
+                        let batch = game.take_entries();
+                        let downs = batch
+                            .iter()
+                            .filter(|e| {
+                                matches!(&e.kind, EventKind::HitPoints { target, hp: 0, .. }
+                                    if target.0 == "zombie")
+                            })
+                            .count();
+                        if downs > 0 && systems::health::is_alive(&game.engine.world, zombie) {
+                            kept_up += 1;
+                        }
+                        entries.extend(batch);
+                        // Before the first hit the log has no word on the zombie: unhurt.
+                        let (_, hp_max, _) = hit_points(&game.engine, zombie);
+                        assert_eq!(
+                            last_hit_points(&entries, "zombie").unwrap_or((hp_max, hp_max, 0)),
+                            hit_points(&game.engine, zombie),
+                            "seed {seed}: the log's last word on the zombie is the engine's"
+                        );
+                        continue;
+                    }
+                }
+                game.end_turn(&who).unwrap();
+                entries.extend(game.take_entries());
+            }
+        }
+        assert!(kept_up > 0, "some seed keeps the zombie up on its save");
+    }
+
+    /// Frightened holds out of a fight too (Copilot on table #757): a Frightened Bren may not
+    /// walk closer to the Lion that frightened him while exploring, and may walk away.
+    #[test]
+    fn a_frightened_hero_exploring_may_not_walk_closer_to_the_source() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "lion_flight").unwrap();
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("lion_flight loads");
+        };
+        let bren = game.entity("bren").unwrap();
+        let lion = game.entity("lion").unwrap();
+        let template = EffectInstanceTemplate {
+            effect_id: EffectId::new("nat20_core", "effect.condition.frightened"),
+            lifetime: EffectLifetimeTemplate::Permanent,
+            end_condition: None,
+            grapple: None,
+        };
+        systems::effects::add_effect_template(
+            &mut game.engine,
+            lion,
+            bren,
+            ModifierSource::Custom("Test".into()),
+            &template,
+            None,
+            ActionConditionResolution::Unconditional,
+        );
+        let point = |x_ft| MoveTarget::Point {
+            point: PointFt {
+                x_ft,
+                y_ft: 0.0,
+                z_ft: 0.0,
+            },
+        };
+        let refused = game
+            .move_to("bren", &point(15.0), false)
+            .expect_err("a walk toward the lion is refused");
+        assert_eq!(refused.reason, Some(RejectReason::ConditionPrevents));
+        game.move_to("bren", &point(-15.0), false)
+            .expect("a walk away from the lion goes");
     }
 
     /// Rule T1 (MON-25): a scripted Constrictor Snake takes its Constrict, at most once a turn,

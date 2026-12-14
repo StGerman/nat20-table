@@ -1,0 +1,43 @@
+{
+    "id": "zombie_yard",
+    "description": "Test scene for Undead Fortitude on the wire: Bren five feet from a Zombie the server drives. A blow that drops the zombie to 0 Hit Points can leave it at 1 on a Constitution save, and the log closes on the engine's Hit Points.",
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "zombie",
+            "monster": "zombie",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "yard",
+            "participants": [
+                "bren",
+                "zombie"
+            ]
+        }
+    ]
+}
