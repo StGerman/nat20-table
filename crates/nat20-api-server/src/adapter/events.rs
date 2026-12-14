@@ -695,12 +695,15 @@ impl LogWriter<'_> {
                     entries.push(self.hit_points(entity.id(), &handle, 1));
                 }
                 // Dead with Hit Points left, with no damage: a drain that kills (the Shadow's
-                // Strength at 0, a Hit Point maximum at 0). Core sets its Hit Points to 0.
+                // Strength at 0, a Hit Point maximum at 0). Core sets its Hit Points to 0 and
+                // drops any Temporary Hit Points, even when the maximum's fall already put the
+                // current ones at 0.
                 if *new_state == LifeState::Dead
                     && let Some(entry) = self.hp.get_mut(&entity.id())
-                    && entry.0 > 0
+                    && (entry.0 > 0 || entry.2 > 0)
                 {
                     entry.0 = 0;
+                    entry.2 = 0;
                     entries.push(self.hit_points_now(entity.id(), &handle));
                 }
                 entries.push(self.public(EventKind::LifeState {

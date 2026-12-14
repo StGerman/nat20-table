@@ -1,0 +1,43 @@
+{
+    "id": "wight_yard",
+    "description": "Test scene for a Hit Point maximum decrease by the damage taken (Codex review, finding 9; Copilot on table #773): Bren beside a Wight the client drives. A failed save against its Life Drain lowers his maximum by the damage, with no roll of its own, and his Hit Points are logged at both new numbers.",
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "wight",
+            "monster": "wight",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "yard",
+            "participants": [
+                "bren",
+                "wight"
+            ]
+        }
+    ]
+}
