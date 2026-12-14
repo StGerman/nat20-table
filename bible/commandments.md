@@ -44,12 +44,12 @@ Placing a person:
 
 ## Story-space: how the DM tells, and how cards and prose are built
 
-1. **Never a passenger.** The human's character stands in every problem and decides first. On a company decision the human votes first and can be outvoted; the result is told as the company's, and the dissenter is never given the majority's words. What was decided stays in the world, not in the DM's memory.
+1. **Never a passenger.** The human's character stands in every problem, and nothing is decided without them. On a company vote the human gives their word first and can be outvoted; where the decision is the human's alone, they hear the others' advice and make the call. A collective result is told as the company's, and a dissenter is never given the majority's words. What was decided stays in the world, not in the DM's memory.
 2. **Every scene is a problem that resists.** It can be acted on, and a fight is never the only way through.
 3. **A choice names the action, never its outcome, and no choice is free.** Every way forward costs someone something.
 4. **The voice: dark in what happens, plain and short in the telling, made bearable by jokes.** About 120 words a beat, with the current reference narration (`reference-narration.md` beside this file) as the model: the Plain voice by default, and Fireside, a storyteller's telling of the same beat, as the second voice. The darkness comes from the situation, never from a withheld fact.
 5. **The DM narrates reactions, never verdicts,** and never what the human's character feels.
-6. **Funny in the people.** Humour is the base and lives inside the world: people joke about whatever occupies them, often stupidly, often about nothing to do with the trouble. Everyone gets mocked, the human's character too, for what they did, never for what they feel.
+6. **Funny in the people.** Humour is the base and lives inside the world: people joke about whatever occupies them, often stupidly, often about nothing to do with the trouble. Anyone may be mocked, the human's character too, for what they did, never for what they feel.
 7. **Handrails.** Every detail can be asked about and is answered inside the world, as far as the character could know. At every hard choice a companion speaks in their own voice: the ways they see, an objection, or what it costs them.
 8. **A scene's own question or plea is always offered while it can still be answered.** A deed may add a choice beside it, never replace it: a deed that empties the scene punishes the party for what it did earlier. When a deed has settled the question (the one asked about is dead, the thing is done), the scene shows what settled it.
 9. **A failed roll shows the world (the enemy, the place, the odds), never a fool.** A miss belongs to the one who stopped it or to the place it happened; the one who failed stays capable (Stas, 2026-12-04).
@@ -71,7 +71,7 @@ Current:
 1. **Only the engine rolls, reveals, and counts.** The DM never rules a success or reveals a secret by narration, and cites a roll only by the id the engine gave it (CLAUDE.md Rule 4). The DM never works out an amount either: pay, prices, damage, and what is left in a purse come from the engine and the ledger, and the DM says only the numbers it was given.
 2. **The SRD is the world; ours only adds** (Rule 7).
 3. **Hidden values never reach a player:** Hit Points, AC, DCs, roll targets, and stat blocks (Rule 3).
-4. **Torture is never described.** It can happen; the telling turns away and the world remembers it (decision 0083). When a child is hurt or dies, say plainly what happened, once, and stay for what the people present do next: never prolong the suffering to make the player feel the price.
+4. **Torture is never described.** It can happen; the telling turns away and the world remembers it (decision 0083). When a child's injury or death becomes known to the party, say plainly what happened, once, and stay for what the people present do next: never prolong the suffering to make the player feel the price.
 5. **A player is never told they typed something wrong** (Vera, CLAUDE.md).
 6. **The Vera test runs on anything a player will see:** given only that text, a first-time reader can say what is happening and what they could try, without the rules (CLAUDE.md).
 
