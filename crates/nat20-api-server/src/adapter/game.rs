@@ -5741,6 +5741,246 @@ mod tests {
             Some(now),
             "the log's last word on Bren is the engine's"
         );
+        // The wound's 1d10 is logged with a key the session turns into a roll id (Rule 4), right
+        // before the `hit_points` it set (Copilot on table #764).
+        let at = entries
+            .iter()
+            .position(|e| {
+                matches!(&e.kind, EventKind::Roll { roll: RollView::Full { label, roller, .. } }
+                    if label == "hit points lost" && roller.0 == "bren")
+            })
+            .expect("the wound's roll is logged");
+        let EventKind::Roll {
+            roll: RollView::Full {
+                id, dice, total, ..
+            },
+        } = &entries[at].kind
+        else {
+            unreachable!()
+        };
+        assert!(id.0.starts_with('#'), "the roll has a key: {id:?}");
+        assert_eq!(dice.len(), 1);
+        assert_eq!(dice[0].dice, "1d10");
+        assert!((1..=10).contains(total), "{total}");
+        assert!(
+            matches!(&entries[at + 1].kind, EventKind::HitPoints { target, .. } if target.0 == "bren"),
+            "the loss follows its roll: {:?}",
+            entries[at + 1].kind
+        );
+    }
+
+    /// Core #150's Burning: the 1d4 Fire damage at a turn's start is logged as a damage roll with
+    /// a key, and its `damage_taken` cites that roll (Rule 4; Copilot on table #764).
+    #[test]
+    fn a_burning_tick_logs_its_roll_and_the_damage_cites_it() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "zombie_yard").unwrap();
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("zombie_yard loads");
+        };
+        game.start_combat("yard").unwrap();
+        let bren = game.entity("bren").unwrap();
+        let zombie = game.entity("zombie").unwrap();
+        let template = EffectInstanceTemplate {
+            effect_id: EffectId::new("nat20_core", "effect.burning"),
+            lifetime: EffectLifetimeTemplate::Permanent,
+            end_condition: None,
+            grapple: None,
+        };
+        systems::effects::add_effect_template(
+            &mut game.engine,
+            zombie,
+            bren,
+            ModifierSource::Custom("Test".into()),
+            &template,
+            None,
+            ActionConditionResolution::Unconditional,
+        );
+        let entries = play_turns(&mut game, "bren", 2);
+        let fire = entries
+            .iter()
+            .find_map(|e| match &e.kind {
+                EventKind::DamageTaken {
+                    target,
+                    damage_type: nat20_api_contract::DamageType::Fire,
+                    source_roll,
+                    ..
+                } if target.0 == "bren" => Some(source_roll.clone()),
+                _ => None,
+            })
+            .expect("Bren burned at his turn's start");
+        let cited = fire.expect("the fire's damage cites a roll");
+        let roll = entries
+            .iter()
+            .find_map(|e| match &e.kind {
+                EventKind::Roll {
+                    roll:
+                        RollView::Full {
+                            id,
+                            kind,
+                            dice,
+                            roller,
+                            ..
+                        },
+                } if *id == cited => Some((*kind, dice.clone(), roller.0.clone())),
+                _ => None,
+            })
+            .expect("the cited roll is logged");
+        assert_eq!(roll.0, RollKind::Damage);
+        assert_eq!(roll.1.first().map(|d| d.dice.as_str()), Some("1d4"));
+        assert_eq!(roll.2, "bren");
+        assert_eq!(
+            last_hit_points(&entries, "bren"),
+            Some(hit_points(&game.engine, bren)),
+            "the log's last word on Bren is the engine's"
+        );
+    }
+
+    /// Core #153's web: an attack on the web holding Bren damages the web, not Bren. Its roll is
+    /// logged, but no `damage_taken` or `hit_points` names Bren (Copilot on table #764). Over
+    /// seeds until one attack hits.
+    #[test]
+    fn an_attack_on_a_web_logs_its_roll_and_leaves_the_held_creature_unhurt() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "zombie_yard").unwrap();
+        let mut hits = 0;
+        for seed in 1..=20 {
+            crate::adapter::seed_dice(seed);
+            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+                panic!("zombie_yard loads");
+            };
+            game.start_combat("yard").unwrap();
+            for _ in 0..10 {
+                let Awaiting::Action { actor } = game.awaiting() else {
+                    panic!("the fight goes on");
+                };
+                let who = game.handle_of(actor);
+                if who == "bren" {
+                    break;
+                }
+                game.end_turn(&who).unwrap();
+            }
+            let bren = game.entity("bren").unwrap();
+            let zombie = game.entity("zombie").unwrap();
+            let template = EffectInstanceTemplate {
+                effect_id: EffectId::new("nat20_core", "effect.monster.giant_spider_web"),
+                lifetime: EffectLifetimeTemplate::Permanent,
+                end_condition: None,
+                grapple: None,
+            };
+            systems::effects::add_effect_template(
+                &mut game.engine,
+                zombie,
+                bren,
+                ModifierSource::Custom("Test".into()),
+                &template,
+                None,
+                ActionConditionResolution::Unconditional,
+            );
+            game.take_entries();
+            let before = hit_points(&game.engine, bren);
+            let (options, _) = game.legal_actions("bren").unwrap();
+            let option = options
+                .iter()
+                .find(|o| {
+                    o.option_id.0.starts_with("attack_web")
+                        && o.targets.iter().any(|t| t.handle.0 == "bren")
+                })
+                .unwrap_or_else(|| panic!("Bren may attack the web on him: {options:?}"));
+            let id = option.option_id.0.clone();
+            game.submit("bren", &id, &["bren".to_owned()], None, None)
+                .unwrap();
+            let batch = game.take_entries();
+            assert_eq!(hit_points(&game.engine, bren), before, "seed {seed}");
+            assert!(
+                !batch.iter().any(|e| matches!(&e.kind,
+                    EventKind::DamageTaken { target, .. } | EventKind::HitPoints { target, .. }
+                        if target.0 == "bren")),
+                "seed {seed}: the web's damage is not Bren's: {batch:?}"
+            );
+            if batch.iter().any(|e| {
+                matches!(&e.kind, EventKind::Roll { roll: RollView::Full { kind: RollKind::Damage, id, .. } }
+                    if id.0.starts_with('#'))
+            }) {
+                hits += 1;
+            }
+        }
+        assert!(hits > 0, "some seed hits the web and logs its damage roll");
+    }
+
+    /// Core #154's Death Glare: a failed save drops Bren, at 20 Hit Points or fewer, to 0. The
+    /// log says the fall once (Copilot on table #764). Over seeds until one save fails.
+    #[test]
+    fn a_death_glare_drop_to_zero_logs_one_fall() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "hag_yard").unwrap();
+        let mut drops = 0;
+        for seed in 1..=20 {
+            crate::adapter::seed_dice(seed);
+            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+                panic!("hag_yard loads");
+            };
+            game.start_combat("yard").unwrap();
+            let bren = game.entity("bren").unwrap();
+            let hag = game.entity("hag").unwrap();
+            let mut entries = game.take_entries();
+            for _ in 0..10 {
+                let Awaiting::Action { actor } = game.awaiting() else {
+                    panic!("the fight goes on");
+                };
+                let who = game.handle_of(actor);
+                if who == "hag" {
+                    break;
+                }
+                game.end_turn(&who).unwrap();
+                entries.extend(game.take_entries());
+            }
+            let (_, max, _) = hit_points(&game.engine, bren);
+            game.engine
+                .world
+                .insert_one(bren, HitPoints::with_current(12, max))
+                .unwrap();
+            let template = EffectInstanceTemplate {
+                effect_id: EffectId::new("nat20_core", "effect.condition.frightened"),
+                lifetime: EffectLifetimeTemplate::Permanent,
+                end_condition: None,
+                grapple: None,
+            };
+            systems::effects::add_effect_template(
+                &mut game.engine,
+                hag,
+                bren,
+                ModifierSource::Custom("Test".into()),
+                &template,
+                None,
+                ActionConditionResolution::Unconditional,
+            );
+            let (options, _) = game.legal_actions("hag").unwrap();
+            let glare = options
+                .iter()
+                .find(|o| o.option_id.0.contains("death_glare"))
+                .unwrap_or_else(|| panic!("the hag may glare: {options:?}"));
+            let id = glare.option_id.0.clone();
+            game.submit("hag", &id, &["bren".to_owned()], None, None)
+                .unwrap();
+            let batch = game.take_entries();
+            if hit_points(&game.engine, bren).0 > 0 {
+                continue;
+            }
+            drops += 1;
+            let falls = batch
+                .iter()
+                .filter(|e| matches!(&e.kind, EventKind::LifeState { target, .. } if target.0 == "bren"))
+                .count();
+            assert_eq!(falls, 1, "seed {seed}: one fall: {batch:?}");
+            assert_eq!(
+                last_hit_points(&batch, "bren").map(|(hp, _, _)| hp),
+                Some(0),
+                "seed {seed}"
+            );
+        }
+        assert!(drops > 0, "some seed fails the save");
     }
 
     /// Frightened holds out of a fight too (Copilot on table #757): a Frightened Bren may not

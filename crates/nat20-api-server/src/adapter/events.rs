@@ -20,6 +20,7 @@ use nat20_core::{
             AdvantageAware, AdvantageType, D20CheckDC, D20CheckOutcome, D20CheckResult, RollMode,
         },
         damage::{DamageMitigationResult, DamageRollResult},
+        effects::web,
         health::life_state::LifeState,
         id::EntityIdentifier,
         modifier::{FlatModifiable, ModifierKindResult, ModifierResult, ModifierSource},
@@ -427,7 +428,14 @@ impl LogWriter<'_> {
                 }
                 vec![self.public(EventKind::Roll { roll })]
             }
-            EngineKind::ActionResult { result, actor, .. } => {
+            EngineKind::ActionResult {
+                result,
+                actor,
+                action,
+            } => {
+                // An attack on a web (core #153) damages the web that holds the target, not the
+                // target: its roll is logged, the target's Hit Points are not touched.
+                let on_web = action.as_ref().is_some_and(web::attacks_web);
                 let target_entity = result.target.id();
                 let target = self.who(&result.target);
                 // Whoever acted rolls the healing; only an actor-less effect falls back to the
@@ -461,6 +469,11 @@ impl LogWriter<'_> {
                 }
                 for component in &result.components {
                     let new_life_state = match component {
+                        ActionResultComponent::Damage(DamageResult { new_life_state, .. })
+                            if on_web =>
+                        {
+                            new_life_state
+                        }
                         ActionResultComponent::Damage(DamageResult {
                             damage_roll,
                             damage_taken,
@@ -640,17 +653,43 @@ impl LogWriter<'_> {
             // Hit Points lost, not to damage (core #149's infernal wound at a turn's start, #154's Sea
             // Hag's drop to 0): no damage type and no Temporary Hit Points spent, so the wire has
             // no `damage_taken` for it, only the owner's `hit_points` at the engine's numbers.
-            // A fall it causes comes as its own `LifeStateChanged`.
+            // A loss a die set (the wound's 1d10) logs that roll first, with a session id
+            // (Rule 4). A fall it causes comes as its own `LifeStateChanged`.
             EngineKind::HitPointsLost {
-                entity, current, ..
+                entity,
+                current,
+                roll,
+                ..
             } => {
                 let handle = self.who(entity);
+                let mut entries = Vec::new();
+                if let Some(roll) = roll {
+                    let key = self.keys.key();
+                    let total = i32::try_from(roll.total()).unwrap_or(i32::MAX);
+                    let dice = vec![DiceRolled {
+                        source: "hit point loss".into(),
+                        dice: roll.dice().to_string(),
+                        kept: total,
+                        results: roll.rolls().to_vec(),
+                    }];
+                    let view = plain_roll(
+                        RollKind::Damage,
+                        "hit points lost".into(),
+                        handle.clone(),
+                        dice,
+                        Vec::new(),
+                        total,
+                    );
+                    entries.push(self.public(EventKind::Roll {
+                        roll: keyed(view, &key),
+                    }));
+                }
                 let entry = self.hp.entry(entity.id()).or_insert((0, 0, 0));
                 // The tracker is seeded when the scene loads; its maximum stands.
                 entry.0 = *current;
                 entry.1 = entry.1.max(*current);
                 let (hp, hp_max, temp_hp) = *entry;
-                vec![Pending {
+                entries.push(Pending {
                     round: self.round,
                     visibility: Visibility::Owner {
                         handle: Handle(handle.clone()),
@@ -661,7 +700,8 @@ impl LogWriter<'_> {
                         hp_max,
                         temp_hp,
                     },
-                }]
+                });
+                entries
             }
             EngineKind::RestFinished { kind, participants } => {
                 vec![self.public(EventKind::Rest {

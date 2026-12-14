@@ -1,0 +1,43 @@
+{
+    "id": "hag_yard",
+    "description": "Test scene for the Sea Hag's Death Glare on the wire: Bren ten feet from a Sea Hag the client drives. A failed save drops a creature at 20 Hit Points or fewer to 0, and the log says the fall once.",
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "hag",
+            "monster": "sea_hag",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 10.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "yard",
+            "participants": [
+                "bren",
+                "hag"
+            ]
+        }
+    ]
+}
