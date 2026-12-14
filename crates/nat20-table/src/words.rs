@@ -10,7 +10,7 @@ use nat20_api_contract::{Condition, ErrorCode, HealthBand, LifeState, RejectReas
 use nat20_seat_contract::Language;
 use serde::{Deserialize, Serialize};
 
-// DEPRECATED(CON-56): drop down to `numbers`: helpers of the seat's sentences (N22 dropped by Stas,
+// DEPRECATED(CON-87): drop down to `numbers`: helpers of the seat's sentences (N22 dropped by Stas,
 // 2026-12-11).
 /// How a run stopped before its story ended (TS `StopKind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,7 +168,7 @@ impl Seat {
             }
         }
     }
-    // DEPRECATED(CON-56): drop down to `aim_at`: the move menu's words; the app writes them (N22
+    // DEPRECATED(CON-87): drop down to `aim_at`: the move menu's words; the app writes them (N22
     // dropped by Stas, 2026-12-11).
     /// The fight's move pick.
     pub fn move_menu(self) -> &'static str {
@@ -713,7 +713,7 @@ impl Seat {
     }
 }
 
-// DEPRECATED(CON-56): drop down to `condition_ru`: Russian-only words (F08 dropped by Stas,
+// DEPRECATED(CON-87): drop down to `condition_ru`: Russian-only words (F08 dropped by Stas,
 // 2026-12-11).
 fn feet_ru(ft: i64) -> String {
     plural(ft, "фут", "фута", "футов")
@@ -974,7 +974,7 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
     }
 }
 
-// DEPRECATED(CON-56): drop: Russian-only words (F08 dropped by Stas, 2026-12-11).
+// DEPRECATED(CON-87): drop: Russian-only words (F08 dropped by Stas, 2026-12-11).
 /// An engine error's line at a Russian seat (TS `ERROR_RU`).
 fn error_ru(code: ErrorCode) -> &'static str {
     use ErrorCode as E;
@@ -1258,7 +1258,7 @@ impl Ui {
     }
 }
 
-// DEPRECATED(CON-56): drop: the situation panel's labels; the app writes them (N22 dropped by Stas,
+// DEPRECATED(CON-87): drop: the situation panel's labels; the app writes them (N22 dropped by Stas,
 // 2026-12-11).
 /// The situation panel's words (TS `UiWords["panel"]`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

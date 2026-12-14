@@ -15,4 +15,4 @@ Done: by PR with Zoya's read (decision 0127). Lowest layer: a person (Zoya).
 
 ## Status
 
-todo. Lane D, first, beside AGT-177. MAP-58 to MAP-63 and CHR-18 follow it. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+todo. Lane D, first, beside AGT-182. MAP-58 to MAP-63 and CHR-18 follow it. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.

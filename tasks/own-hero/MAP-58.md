@@ -15,4 +15,4 @@ Done: exit row 6. Lowest layer: a live run smaller than the exit run (`play:scen
 
 ## Status
 
-todo. Lane D. Waits on API-79 (story XP), CON-87 (the hero and the party seated), MAP-57 and MAP-59 (the paper and the companions). The longest content row; split by stop in the PR if it grows. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+todo. Lane D. Waits on API-79 (story XP), CON-92 (the hero and the party seated), MAP-57 and MAP-59 (the paper and the companions). The longest content row; split by stop in the PR if it grows. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.

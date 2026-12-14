@@ -15,4 +15,4 @@ Done: exit row 1, for the ten species of the first build (the nine of SRD 5.2.1 
 
 ## Status
 
-todo. Lane B, first. Waits on nothing: CHR-13, CHR-14, CHR-15 and ENG-54 are done and pinned. CON-87 and AGT-178 wait on it. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+todo. Lane B, first. Waits on nothing: CHR-13, CHR-14, CHR-15 and ENG-54 are done and pinned. CON-92 and AGT-183 wait on it. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
