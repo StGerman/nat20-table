@@ -1,0 +1,43 @@
+{
+    "id": "lion_flight",
+    "description": "Test scene for Frightened out of a fight: Bren thirty feet from a Lion. A Frightened Bren may not walk closer to the lion while exploring, and may walk away.",
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "lion",
+            "monster": "lion",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 30.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "den",
+            "participants": [
+                "bren",
+                "lion"
+            ]
+        }
+    ]
+}
