@@ -70,12 +70,12 @@ Stas:
 | R5 | **Encrypted connection** from the app to the server | The app connects over TLS to a name with a valid certificate; a home-network table on Stas's Mac still works |
 | R6 | **Idle limit of 30 minutes**: a table with no player connected for 30 minutes ends and its record is saved | A lock or a dropped connection inside 30 minutes is a pause; past it the table ends, its record is uploaded, and the friend sees one plain line on next open |
 | R7 | **Deploys never end a game**: every merge to main serves the next new table within minutes | With a game open, a merge is deployed; the game goes on, its reconnects still work, and the next new table runs the new build |
-| R8 | **Game records off the server**: every ended table's record goes to the private runs repo, after a secret scan | A record refused by the scan is held and listed for Stas, never sent; a failed upload retries on its own |
+| R8 | **Game records off the server**: every ended table's record is either uploaded to the private runs repo or, if the secret scan refuses it, held on the server for Stas | Each ended record ends up uploaded or held, never lost and never sent unscanned; a held record is listed for Stas and never retried; a failed upload retries on its own |
 | R9 | **No secrets on the server or in records**: the server refuses a ChatGPT token; no token or identity token appears in records or logs | Test over records and logs; the cloud server refuses to start with a ChatGPT token configured |
 | R10 | **Admin stays private**: listing and stopping tables and listing accounts work only from the server itself (over SSH) | No admin request succeeds from the internet |
 | R11 | **Delete account** in the app's Settings (App Store guideline 5.1.1(v)) | After deletion the account and its token are gone; old records keep only an opaque id |
 | R12 | **Plain words for every refusal and ending**: busy, signed out, put away after idle, closed for an update, unknown error | Vera (fallback) reads every line in English and stops nowhere; no line blames the player |
-| R13 | **Telemetry is the account id only**: on each game record and its trace, plus last seen and tables opened | Nothing else about the player is collected |
+| R13 | **Game telemetry is the account id only.** The account record itself holds the Apple id, email, display name, last seen and tables opened; only the opaque account id goes into game records, traces and logs | The record-and-log scan of R9 finds no Apple id, email or display name |
 
 ### P1: nice to have
 
@@ -94,25 +94,26 @@ Stas:
 
 ## 7. Success metrics
 
-Targets are Claude's proposal for Stas to confirm (question 2). Measured from the accounts list and the runs repo; first read 30 days after the App Store release, then monthly.
+Targets are Claude's proposal for Stas to confirm (question 2). Each row names its source; first read 30 days after the App Store release, then monthly.
 
-| Kind | Metric | Target |
-|---|---|---|
-| Leading | Friends who sign up (not Stas) | 5 in 30 days |
-| Leading | Sign-up to first table opened | 90% of accounts open a table |
-| Leading | Tables that open on the first try (no `host_busy`, no error) | 95% |
-| Leading | Games ended by a deploy (24-hour hard limit included) | 0 |
-| Lagging | Friends who reach the end of Mill scene 3 | 3 in 30 days |
-| Lagging | Friends who come back for a second game within 14 days | 2 |
-| Lagging | Weeks with zero hours of Stas's time on the host | 3 of 4 |
-| Guard | Secrets found in a record or log | 0, ever |
-| Guard | Games ended by the idle limit while the player was still there (they say so) | 0 reported |
+| Kind | Metric | Target | Source |
+|---|---|---|---|
+| Leading | Friends who sign up (not Stas) | 5 in 30 days | Accounts list |
+| Leading | Sign-up to first table opened | 90% of accounts open a table | Accounts list (`tables_opened`) |
+| Leading | Open-table refusals (`host_busy` or an error) | under 5% of open-table requests | Server log |
+| Leading | Games ended or disconnected by a deploy | 0 | Run records (end reason) |
+| Leading | Games ended by the 24-hour limit on an old build | counted; expected 0 at a 2-hour game | Run records (end reason) |
+| Lagging | Friends who reach the end of Mill scene 3 | 3 in 30 days | Runs repo |
+| Lagging | Friends who come back for a second game within 14 days | 2 | Runs repo |
+| Lagging | Weeks with zero hours of Stas's time on the host | 3 of 4 | Stas, once a month |
+| Guard | Secrets or identity fields found in a record or log | 0, ever | R9/R13 scan |
+| Guard | Games ended by the idle limit while the player was still there | 0 reported | Players telling Stas |
 
 Vera litmus: would Vera get through this alone? **Yes, with one risk.** Sign-up is one Apple tap and the words are checked (R12); the risk is two sign-ins in a row, Apple for the table and ChatGPT for the model, which she may read as being asked twice. Vera's read of the sign-up screen (scope exit row 7) must cover both in order.
 
 ## 8. Acceptance: the exit
 
-The milestone's exit is scope §4, rows 1 to 10, unchanged; each names its lowest layer (decision 0080). In product terms: tests with no model cover R1 to R11 (rows 1 to 6); Vera covers R12 (row 7); Stas plays Mill scene 1 on his phone away from home while a merge deploys under him (row 8); the all-AI half runs on his Mac at the same commit (row 9); last, a friend who is not a developer installs from the App Store and plays scenes 1 and 3 while a second table runs (row 10).
+The milestone's exit is scope §4, rows 1 to 10, unchanged; each names its lowest layer (decision 0080). In product terms: tests with no model cover R1 to R11 and R13 (rows 1 to 6; row 5's scan of records and logs also looks for the Apple id, email and display name, which CON-73 adds); Vera covers R12 (row 7); Stas plays Mill scene 1 on his phone away from home while a merge deploys under him (row 8); the all-AI half runs on his Mac at the same commit (row 9); last, a friend who is not a developer installs from the App Store and plays scenes 1 and 3 while a second table runs (row 10).
 
 ## 9. Phases and dependencies
 
@@ -127,5 +128,5 @@ The milestone's exit is scope §4, rows 1 to 10, unchanged; each names its lowes
 1. **Host and design.** This page names no provider. The accepted design (§3, 0128) names AWS EC2 by Terraform; the requirements above need only one always-on Linux machine that holds long WebSocket connections and several processes. Recommendation: discuss it in its own design pass before CON-78 starts; a serverless or functions platform (Vercel and the like) is ruled out by R4 and R7, any plain VM fits. Blocking for CON-78 only.
 2. **Success targets** in §7: accept, or give your own? Recommendation: accept as a first bar and revisit after the first 30 days. Non-blocking.
 3. **Who is the first cohort?** Recommendation: you name 3 to 5 friends before row 10, so the §7 targets have people behind them. Non-blocking until row 10.
-4. **Traces of strangers' games** to Langfuse: on or off? Recommendation: on, since it is the same telemetry as the account id and the sign-up line already says the game is recorded; it needs one line in the privacy policy. Non-blocking.
+4. **Traces of strangers' games** to Langfuse: on or off? A trace carries the player's typed lines, the Narrator's prompts and hidden scene data (design §2.10), so it is a third party seeing player content, not just the account id. Recommendation: off for strangers' tables (the design's one flag) until the privacy policy names Langfuse; the run record in the private runs repo already holds what analysis needs. Non-blocking.
 5. **Store-readiness owner**: you or Rozalia, and by when? It gates row 10 (App Store release, privacy policy, OpenAI's terms). Recommendation: name one person now, so row 10 has a date. Blocking for the exit only.
