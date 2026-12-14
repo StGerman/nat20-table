@@ -276,6 +276,57 @@ mod tests {
         assert_eq!(engine.world.len(), before);
     }
 
+    /// The id a scene file writes for a registry block: the short id for core's own blocks,
+    /// the namespaced id otherwise (milestone 5 spec D10).
+    fn scene_id(id: &MonsterId) -> String {
+        if id.namespace() == "nat20_core" {
+            let short = id
+                .id()
+                .strip_prefix(&format!("{}.", MonsterId::PREFIX))
+                .expect("a monster id starts with the monster prefix");
+            short.to_string()
+        } else {
+            id.to_string()
+        }
+    }
+
+    /// Rule T3 of the SRD bestiary design (API-70): every block in the pinned core's registry
+    /// spawns through the id a scene file names it by, and that id leads back to the block.
+    #[test]
+    fn every_registry_block_spawns_through_its_scene_id() {
+        let mut engine = EngineState::new(load_geometry(None));
+        let mut ids: Vec<&MonsterId> = MonstersRegistry::keys().collect();
+        ids.sort_by_key(|id| id.to_string());
+        let mut failed = Vec::new();
+        for id in &ids {
+            let scene = scene_id(id);
+            let spawned = monster_id(&scene)
+                .map_err(|e| format!("no scene id: {e}"))
+                .and_then(|back| {
+                    if back == **id {
+                        Ok(())
+                    } else {
+                        Err(format!("names {back} instead"))
+                    }
+                })
+                .and_then(|()| check(&scene))
+                .and_then(|()| spawn(&mut engine, &scene));
+            match spawned {
+                Ok(entity) => {
+                    let _ = engine.despawn(entity);
+                }
+                Err(e) => failed.push(format!("{scene}: {e}")),
+            }
+        }
+        assert!(failed.is_empty(), "blocks that do not spawn: {failed:#?}");
+        // The landed count at the closing pin (API-71): 99 SRD bestiary blocks plus the five that were on `master` before it.
+        assert!(
+            ids.len() >= 104,
+            "the registry holds {} blocks; the closing pin held 104",
+            ids.len()
+        );
+    }
+
     /// Who is a person (MAP-11): goblins can yield and be spoken to, wolves and rats can't.
     #[test]
     fn beasts_are_not_persons() {

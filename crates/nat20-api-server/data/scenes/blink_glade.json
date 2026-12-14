@@ -1,0 +1,23 @@
+{
+    "id": "blink_glade",
+    "description": "Test scene for the recharge roll (fixture recharge.jsonl, CON-71): a Blink Dog twenty feet from Bren. Its Teleport (Recharge 4-6) is spent once used, and the engine rolls a d6 for it at the start of each of its turns, in DM view only. The DM drives the dog.",
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0 } }
+        },
+        {
+            "handle": "dog",
+            "monster": "blink_dog",
+            "side": "hostile",
+            "control": "client",
+            "at": { "kind": "point", "point": { "x_ft": 20.0, "y_ft": 0.0, "z_ft": 0.0 } }
+        }
+    ],
+    "encounters": [
+        { "id": "glade", "participants": ["bren", "dog"] }
+    ]
+}

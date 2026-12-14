@@ -5,7 +5,7 @@ title: "The other 10 Recharge monsters, Giant Spider's web as written"
 pri: P1
 dest: Fork
 size: M
-state: todo
+state: done
 area: "3. Monsters (E2, E3)"
 ---
 
@@ -14,6 +14,8 @@ Done: the 10 Recharge monsters besides ENG-62's, landed or held. The Giant Spide
 Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 
 ## Status
+
+done 2026-12-14: core #141 merged, 2 of 10 landed (Hell Hound, Winter Wolf: breath as a Recharge 5-6 cone save action). Held (B7): Ape and Minotaur of Baphomet (Recharge on a weapon attack), Centaur Trooper (Trampling Charge), Doppelganger (Multiattack with an action, Shape-Shift, Read Thoughts), Giant Spider and Ettercap (web object with AC and HP; the web is never dropped, so the Giant Spider stays with the Godmother), Sea Hag (condition target filter, HP-threshold drop, aura, spellcasting), Ankheg (MON-22).
 
 todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 21, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-62, ENG-58, ENG-59; ENG-53 (done); and the blocks lane is serial, so it opens after the batch before it (MON-21, then MON-22, MON-23, MON-24). Size: Yan's, from the design's list; the design gives none.
 

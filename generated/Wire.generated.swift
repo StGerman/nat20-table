@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "6f80a34a338a16ba75f7e70579acf7588f1ddfca0ad42ff07dc05e2c2be93640"
+    public static let hash = "9a15a2950ed1f282b448c1108e70426484f2743557621a012aa398632e26555b"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -963,6 +963,20 @@ public enum Wire {
         }
     }
 
+    /// Who laid one of a creature's conditions (CON-71): the holder of a grapple, whoever frightens
+    /// or charms it. Shown wherever that creature's `conditions` are, for the conditions shown there.
+    public struct ConditionSource: Equatable, Sendable, Codable {
+        /// The creature that laid it.
+        public let by: Handle
+        /// Which condition: `grappled`, `frightened` or `charmed`.
+        public let condition: Condition
+
+        public init(by: Handle, condition: Condition) {
+            self.by = by
+            self.condition = condition
+        }
+    }
+
     /// SRD damage types.
     public enum DamageType: Hashable, Sendable, Codable {
         /// Acid.
@@ -1718,6 +1732,10 @@ public enum Wire {
 
         /// A condition started.
         public struct ConditionAddedBody: Equatable, Sendable, Codable {
+            /// The creature that laid it, when one did: the holder of a grapple, whoever frightens
+            /// or charms the target (CON-71). Filled for `grappled`, `frightened` and `charmed`; the
+            /// target's `condition_sources` carries the same pair until the condition ends.
+            public let by: Handle?
             /// Which.
             public let condition: Condition
             /// What caused it, e.g. a spell or feature id.
@@ -1725,7 +1743,8 @@ public enum Wire {
             /// On whom.
             public let target: Handle
 
-            public init(condition: Condition, source: String? = nil, target: Handle) {
+            public init(by: Handle? = nil, condition: Condition, source: String? = nil, target: Handle) {
+                self.by = by
                 self.condition = condition
                 self.source = source
                 self.target = target
@@ -4111,6 +4130,9 @@ public enum Wire {
         case deathSave
         /// A roll on a world table, such as a road card draw. Its roller is `world`.
         case table
+        /// The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD
+        /// 5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.
+        case recharge
         /// A value this build does not know: kept as sent, never made here.
         case unknown(String)
 
@@ -4126,6 +4148,7 @@ public enum Wire {
             case .healing: "healing"
             case .deathSave: "death_save"
             case .table: "table"
+            case .recharge: "recharge"
             case .unknown(let raw): raw
             }
         }
@@ -4142,6 +4165,7 @@ public enum Wire {
             case "healing": self = .healing
             case "death_save": self = .deathSave
             case "table": self = .table
+            case "recharge": self = .recharge
             default: self = .unknown(rawValue)
             }
         }
@@ -5035,6 +5059,9 @@ public enum Wire {
         public let `class`: String?
         /// The spell it is concentrating on, if any.
         public let concentration: SheetConcentration?
+        /// Who laid each of its conditions that a creature laid (the holder of a grapple, whoever
+        /// frightens or charms it), for the conditions listed here; left out when none (CON-71).
+        public let conditionSources: [ConditionSource]?
         /// Active conditions, by name. A creature at 0 Hit Points that is not dead is
         /// `unconscious`.
         public let conditions: [Condition]
@@ -5100,11 +5127,12 @@ public enum Wire {
         /// Experience Points and whether the next level is due. Absent for monsters.
         public let xp: Experience?
 
-        public init(abilities: [AbilityLine], ac: Int, `class`: String? = nil, concentration: SheetConcentration? = nil, conditions: [Condition], deathSaves: DeathSaves, effects: [EffectLine], equipment: [ItemLine], exhaustion: Int, features: [FeatureLine], handle: Handle, hitDice: [HitDicePool], hp: Int, hpMax: Int, initiativeBonus: Int, level: Int? = nil, lifeState: LifeState, name: String, passivePerception: Int, proficiencyBonus: Int, purse: Purse, resources: [ResourcePool], side: Side, skills: [SkillLine], species: String, speedFt: Int, spellSlots: [SpellSlots], spellcasting: [SpellcastingLine], spells: [SpellLine], subclass: String? = nil, tempHp: Int, xp: Experience? = nil) {
+        public init(abilities: [AbilityLine], ac: Int, `class`: String? = nil, concentration: SheetConcentration? = nil, conditionSources: [ConditionSource]? = nil, conditions: [Condition], deathSaves: DeathSaves, effects: [EffectLine], equipment: [ItemLine], exhaustion: Int, features: [FeatureLine], handle: Handle, hitDice: [HitDicePool], hp: Int, hpMax: Int, initiativeBonus: Int, level: Int? = nil, lifeState: LifeState, name: String, passivePerception: Int, proficiencyBonus: Int, purse: Purse, resources: [ResourcePool], side: Side, skills: [SkillLine], species: String, speedFt: Int, spellSlots: [SpellSlots], spellcasting: [SpellcastingLine], spells: [SpellLine], subclass: String? = nil, tempHp: Int, xp: Experience? = nil) {
             self.abilities = abilities
             self.ac = ac
             self.class = `class`
             self.concentration = concentration
+            self.conditionSources = conditionSources
             self.conditions = conditions
             self.deathSaves = deathSaves
             self.effects = effects
@@ -5140,6 +5168,7 @@ public enum Wire {
             case ac
             case `class`
             case concentration
+            case conditionSources = "condition_sources"
             case conditions
             case deathSaves = "death_saves"
             case effects

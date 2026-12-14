@@ -1309,10 +1309,7 @@ impl TableLoop {
         self.st(|st| st.busy.insert(handle.clone()));
         self.quiet(&handle).await;
         self.table(|s| s.record_input(&handle.0, briefing, false));
-        let on = match self.language() {
-            Language::En => format!("{} is thinking", handle.0),
-            _ => words::Ui(Language::Ru).thinking(&self.table(|s| s.names.person(&handle.0))),
-        };
+        let on = words::Ui(self.language()).thinking(&self.table(|s| s.names.person(&handle.0)));
         self.wait_for(&on).await;
         self.st(|st| st.failed_wake.remove(&handle.0));
         let tools = tools.unwrap_or_else(|| self.tools[&handle].clone());

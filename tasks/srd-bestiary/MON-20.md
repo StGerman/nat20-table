@@ -5,7 +5,7 @@ title: "Data blocks of CR 3"
 pri: P1
 dest: Fork
 size: S
-state: todo
+state: done
 area: "3. Monsters (E2, E3)"
 ---
 
@@ -16,6 +16,8 @@ Done: every data block of CR 3 in the seed (DAT-5) landed or held with a reason,
 Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 
 ## Status
+
+done 2026-12-14: core #133 merged, 4 of 7 written (Ankylosaurus, Knight, Owlbear, Warrior Veteran). Parry dropped as none (Bandit Captain's word; the Noble uses long-tail, one word still to pick). Held (B7): Bearded Devil (ENG-63 brought Magic Resistance, but core still has no "can't regain Hit Points" and no infernal wound), Vampire Familiar (no thrown attack, no reduced-to-0 trigger), Wight (Life Drain is a save action that drains the maximum; core drains only on an attack rider; no Multiattack swap). Both were planned on ENG-63's parts (note of 2026-12-13 below); once ENG-63 landed they still lacked the parts named here, so they went back to a B7 hold.
 
 todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 17, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-57; the batches are serial among themselves in CR order. Size: Yan's, from the design's list; the design gives none. One row per batch PR, not one row for all bands: each batch merges on its own and its row closes with it.
 

@@ -5,7 +5,7 @@ title: "Data blocks of CR 1"
 pri: P1
 dest: Fork
 size: S
-state: todo
+state: done
 area: "3. Monsters (E2, E3)"
 ---
 
@@ -16,6 +16,8 @@ Done: every data block of CR 1 in the seed (DAT-5) landed or held with a reason,
 Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 
 ## Status
+
+done 2026-12-14: core #131 merged, 4 of 5 written (Animated Armor, Dire Wolf, Spy, Tiger); Brown Bear and Giant Hyena landed earlier. Held (B7): Death Dog (24-hour poison save, 1d10 Hit Point maximum loss on later failures).
 
 todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 15, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-57; the batches are serial among themselves in CR order. Size: Yan's, from the design's list; the design gives none. One row per batch PR, not one row for all bands: each batch merges on its own and its row closes with it.
 

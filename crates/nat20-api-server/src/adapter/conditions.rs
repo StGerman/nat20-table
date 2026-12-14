@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use nat20_api_contract::{Condition, EffectLine, Handle};
+use nat20_api_contract::{Condition, ConditionSource, EffectLine, Handle};
 use nat20_core::hecs::Entity;
 use nat20_core::{
     components::{
@@ -26,6 +26,8 @@ use super::names;
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {
     pub conditions: Vec<Condition>,
+    /// Who laid which of them, as `sources_of` reads it.
+    pub sources: Vec<ConditionSource>,
     pub effects: Vec<EffectSnap>,
 }
 
@@ -60,6 +62,53 @@ pub fn conditions_of(engine: &EngineState, entity: Entity) -> Vec<Condition> {
     out.sort_by_key(|c| *c as u8);
     out.dedup();
     out
+}
+
+/// Who laid each of the creature's Grappled, Frightened and Charmed conditions (CON-71): the
+/// applier of each such condition instance that a creature of the scene laid and that is still in
+/// the world, as core keeps it (the grappler, `systems::frightened::sources`,
+/// `systems::charmed::charmers`). Sorted by condition, then handle, each pair once.
+pub fn sources_of(
+    engine: &EngineState,
+    entity: Entity,
+    handles: &HashMap<Entity, String>,
+) -> Vec<ConditionSource> {
+    let world = &engine.world;
+    let Ok(effects) = world.get::<&EffectManager>(entity) else {
+        return Vec::new();
+    };
+    let mut out: Vec<ConditionSource> = effects
+        .values()
+        .filter_map(|instance| {
+            let condition = condition_of(instance)?;
+            if !matches!(
+                condition,
+                Condition::Grappled | Condition::Frightened | Condition::Charmed
+            ) {
+                return None;
+            }
+            let by = handles.get(&instance.applier(world)?)?;
+            Some(ConditionSource {
+                condition,
+                by: Handle(by.clone()),
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| (a.condition as u8, &a.by.0).cmp(&(b.condition as u8, &b.by.0)));
+    out.dedup();
+    out
+}
+
+/// Whether `holder` holds `entity`: one of its Grappled instances was laid by `holder` (the
+/// monster policy's rule T1, MON-25, read server-side and never through a view).
+pub fn held_by(engine: &EngineState, entity: Entity, holder: Entity) -> bool {
+    let world = &engine.world;
+    world.get::<&EffectManager>(entity).is_ok_and(|effects| {
+        effects.values().any(|instance| {
+            condition_of(instance) == Some(Condition::Grappled)
+                && instance.applier(world) == Some(holder)
+        })
+    })
 }
 
 /// The condition an effect stands for: `effect.condition.poisoned` is `poisoned`.
@@ -134,4 +183,79 @@ fn effect_name(id: &str) -> String {
         _ => id.rsplit('/').next().unwrap_or(id),
     };
     names::title(&word.replace('_', " "))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::BTreeSet, path::Path};
+
+    use nat20_core::registry::registry::{EffectsRegistry, REGISTRY_ROOT};
+
+    use super::*;
+
+    const PREFIX: &str = "effect.condition.";
+
+    /// A condition word the wire can carry: a contract `Condition`, or an Exhaustion level
+    /// (`exhaustion_1` to `exhaustion_6`), which the wire carries as a number.
+    fn has_a_wire_home(word: &str) -> bool {
+        if let Some(level) = word.strip_prefix("exhaustion_") {
+            return matches!(level.parse::<u8>(), Ok(1..=6));
+        }
+        serde_json::from_value::<Condition>(serde_json::Value::String(word.to_string())).is_ok()
+    }
+
+    /// Every `effect.condition.<word>` named in a registry file under `root`, including the
+    /// ones only a monster, an action or a script refers to.
+    fn words_in_files(root: &Path, words: &mut BTreeSet<String>) {
+        for entry in std::fs::read_dir(root).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                words_in_files(&path, words);
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            for (at, _) in text.match_indices(PREFIX) {
+                let word: String = text[at + PREFIX.len()..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '_')
+                    .collect();
+                // A bare prefix is a script building an id, not a condition.
+                if !word.is_empty() {
+                    words.insert(word);
+                }
+            }
+        }
+    }
+
+    /// Rule T2 of the SRD bestiary design (API-70): every condition the pinned core's
+    /// registry can lay has a home on the wire, so `conditions_of` never drops one.
+    #[test]
+    fn every_registry_condition_is_a_contract_condition_or_an_exhaustion_level() {
+        let mut words: BTreeSet<String> = EffectsRegistry::keys()
+            .filter_map(|id| id.id().strip_prefix(PREFIX).map(str::to_string))
+            .collect();
+        let registered = words.len();
+        words_in_files(&REGISTRY_ROOT, &mut words);
+        assert!(
+            registered >= 15,
+            "the registry has {registered} condition effects; expected the SRD's set"
+        );
+        let homeless: Vec<&String> = words.iter().filter(|w| !has_a_wire_home(w)).collect();
+        assert!(
+            homeless.is_empty(),
+            "condition words with no contract Condition: {homeless:?}"
+        );
+    }
+
+    #[test]
+    fn exhaustion_levels_are_one_to_six() {
+        assert!(has_a_wire_home("exhaustion_1"));
+        assert!(has_a_wire_home("exhaustion_6"));
+        assert!(!has_a_wire_home("exhaustion_7"));
+        assert!(!has_a_wire_home("exhaustion_0"));
+        assert!(has_a_wire_home("frightened"));
+        assert!(!has_a_wire_home("bewildered"));
+    }
 }
