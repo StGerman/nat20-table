@@ -1,10 +1,12 @@
 # Reference narration
 
-Use this page with [Story-space 4](commandments.md#story-space-how-the-dm-tells-and-how-cards-and-prose-are-built). **Plain** is the default and the standard for an unmarked draft. Choose **Fireside** for the pleasure of recognising an old human habit, **Appetite** for the pleasure of being alive in a world with a body of its own.
+Use this page with [Story-space 4](commandments.md#story-space-how-the-dm-tells-and-how-cards-and-prose-are-built). **Plain** is the default and the standard for an unmarked draft. For a shared story use **Fireside**. For the pleasures and indignities of the body use **Appetite**. For a clever argument with a catch use **Defence**. For the joy of taking on something bigger use **Dare**.
 
 ## Choosing a voice
 
-Keep the requested voice through the scene. When asked to choose, use the first two rows. If two fit, start with Plain. In play give one telling in the table's language. The parallel versions below are for writers.
+These are writing models for the current world. In a draft, use the requested voice. When asked to choose, start with the first two rows of each table. If two fit equally well, start with Plain. Write one telling in the requested language. The live table currently offers Plain and Fireside and keeps fight events Plain.
+
+### Plain, Fireside and Appetite
 
 | | Plain · Простой голос | Fireside · У костра | Appetite · Аппетит |
 |---|---|---|---|
@@ -18,19 +20,39 @@ Keep the requested voice through the scene. When asked to choose, use the first 
 | How does it sound? | Concrete verbs. Let the second detail land a little late. | A speaking rhythm, a turn, a short landing. One frame, saying **or** aside at most per beat. | Get close enough to hear, taste or feel something. Follow one physical absurdity just far enough, then get on with it. |
 | When it goes wrong | A report of events. Restore the revealing gesture. | A proverb every paragraph. Keep the one that belongs to this place. | A performer waiting for applause. Cut the second wink. |
 
+### Defence and Dare
+
+Both like a contest. **Defence** can make it sound perfectly fair that the reeve got the better of the miller. **Dare** is looking for somebody who can get the better of the reeve.
+
+| | Defence · Слово защиты | Dare · На спор |
+|---|---|---|
+| What catches the teller's ear? | A perfectly true sentence that will bear a second meaning. | A claim that something is too big, too high or too important to be challenged. |
+| Where does it earn its place? | Debts, testimony, hospitality, a refusal with good reasons on both sides. | A pursuit, an escape, a small act of nerve, the moment a title loses its force. |
+| Who is telling it? | A silver-tongued advocate. Give even the least popular person their best case. | A delighted spectator with a taste for impossible odds. The teller's own boast is fair game. |
+| Where is the reader? | On the jury. For a moment the argument makes good sense. Leave the reader the pleasure of catching the trick. | At the teller's elbow, close enough to see an upset coming a heartbeat early. Leave the cheering to them. |
+| How does the world work? | A promise has an exact wording. Somebody has to live with it. | Rank is a claim. A bucket can outrank a reeve for the length of a sentence. |
+| Where is the laugh? | One small fact turns the defence into evidence for the other side. | A grand opponent meets a very small challenger. Give the challenger the grand verb. |
+| Where does the hurt come through? | There may be no fair answer even when everyone has told the truth. | Some distances are very short and take all the courage a person has. |
+| How does it sound? | A courteous sentence with room to nod along. Put the troublesome word last. | Gather speed, change scale, land short. In grief, let the difficult step take its time. |
+| When it goes wrong | Everyone sounds guilty. Cut the insinuation and keep the inconvenient fact. | Every hill becomes a battle. Cut the fanfare and keep the movement. |
+
+**If the voices blur.** Fireside knows how these matters usually go. Defence can give an excellent reason for making an exception today. Appetite wants to know where the ewe keeps all that noise. Dare sends the ewe downhill and her voice up. Plain gives Gwyn time to count the legs.
+
+**Two limits.** Defence can turn a phrase, never a fact. It cannot invent a loophole, accuse somebody of lying or make a promise for the player. Dare can make an obstacle look grand, never smaller than the danger the player faces. A boast buys no success. If the attempt fails, let the obstacle earn the last word.
+
 ### How to tell the same beat
 
 1. **Keep the facts fixed.** Check who knows what, what the engine has resolved, the visible danger, who chose and what can still be done. Keep the same evidence, speaker, stakes and stopping point in every telling. A simile gives nobody a new clue, power or motive.
 2. **Choose where to stand.** Plain lets the reader put two details together. Fireside can sound as if it knows how this always goes, even when the next choice could change it. Appetite can be earthy, even a little indecent. Share the pleasure of a body behaving badly. Spare anyone in pain. The intimacy is between teller and reader. Leave the human character's hands, words, thoughts and feelings to the player.
 3. **Leave the speakers alone.** A companion keeps their own voice. If the joke is already in a line of dialogue, give it room. At a hard choice have a companion object, name a cost or suggest a way through. Stop before anyone chooses for the human.
-4. **Let the pressure change the volume.** When danger is imminent, give the player a clear warning they can act on. After a loss, say what became known once. Then stay with the living. The three tellings can come very close here. A reader should never have to step over a joke to find out who died.
-5. **Read a run of beats.** About 120 words for a full beat. Keep the voice even when its most conspicuous device goes quiet. If the last beat opened with a saying, let this one start with the sheep. Translate the timing and the target of the joke. Read each language aloud on its own.
+4. **Let the pressure change the volume.** When danger is imminent, give the player a clear warning they can act on. After a loss, say what became known once. Then stay with the living. All five tellings can come very close here. A reader should never have to step over a joke to find out who died.
+5. **Read a run of beats.** About 120 words for a full beat. Keep the voice even when its most conspicuous device goes quiet. If the last beat opened with a saying, let this one start with the sheep. A voice can last several beats on what the teller notices, without another punchline. Translate the timing and the target of the joke. Read each language aloud on its own.
 
 **Quick check.** Strip away the narrator's flourishes. Can a first-time reader still tell what happened and what they could try? Put them back. Has a turn of phrase quietly decided how the player feels, which side is right, or what happens next? If so, cut it.
 
 ## One full beat · The widow on the road
 
-Same road, same refusal, same three ways forward. The boy's confidence is a guess from his face. The veterans who fidget are the companions. Maren gets the last word before the question in every version.
+Same road, same refusal, same three ways forward. What the boy has in mind is a guess from the way he looks. The veterans who fidget are the companions. Maren gets the last word before the question in every version.
 
 ### Plain (sample F) · Простой голос
 
@@ -52,7 +74,7 @@ The boy seems to like his chances. The veterans have trouble standing still. Let
 >
 > Что ты делаешь?
 
-### Fireside (sample G, for play) · У костра
+### Fireside (short telling) · У костра
 
 Keep one turn from the original G. The teller has seen soldiers face worse odds and make a better showing. The comparison is about the companions alone.
 
@@ -60,7 +82,7 @@ Keep one turn from the original G. The teller has seen soldiers face worse odds 
 
 > Narrator:
 >
-> The road climbs to the Highsteads and the wheels sink in clay. Below the ridge a widow in a black shawl bars the track. Her boy's bobble hat slips over his eyes. Goblins slaughtered their flock last summer. She can't pay. Without salt the meat won't keep till spring. No flock, no credit, says Fenn, who owns the cart. He's got three children himself, and all three eat. The boy eyes your weapon as if he reckons he could take it off you. Your companions fidget. They managed better with the war than they do with widows. Maren murmurs, “She won't budge. We pay for her, persuade Fenn or go round her on the grass. Your call.”
+> The road climbs to the Highsteads and the wheels sink in clay. Below the ridge a widow in a black shawl bars the track. Her boy's bobble hat slips over his eyes. Goblins slaughtered their flock last summer. She can't pay. Without salt the meat won't keep till spring. No flock, no credit, says Fenn, who owns the cart. He's got three children himself, and all three eat. The boy seems to be weighing his chances of taking your weapon. Judging by his face, he likes them. Your companions fidget. They managed better with the war than they do with widows. Maren murmurs, “She won't budge. We pay for her, persuade Fenn or go round her on the grass. Your call.”
 >
 > What do you do?
 
@@ -72,7 +94,7 @@ Keep one turn from the original G. The teller has seen soldiers face worse odds 
 >
 > Что ты делаешь?
 
-### Appetite (sample H) · Аппетит
+### Appetite · Аппетит
 
 The mud gets a love life before anyone mentions hunger. Give the reader a moment to enjoy it. Fenn and the widow each get their case in full.
 
@@ -88,7 +110,47 @@ The mud gets a love life before anyone mentions hunger. Give the reader a moment
 
 > Рассказчик:
 >
-> На подъёме к Хайстедсу глина целует колёса взасос. Лошади едва их разнимают. Под хребтом поперёк колеи встаёт женщина в чёрном платке. Рядом мальчишка в шапке с помпоном, сползающей на глаза. Летом гоблины вырезали у них всю отару. Денег у вдовы нет, а мясо без соли до весны не дотянет. Фенн, хозяин телеги, в долг не даёт. Чем она вернёт, без овец-то? У него у самого трое детей. И все трое, заметьте, едят. Мальчишка, похоже, прикидывает, не отнять ли у тебя оружие. Оглядывает сперва оружие, потом тебя. Второй осмотр, судя по лицу, заметно прибавляет ему уверенности. Твои спутники прошли войну. Здесь, перед вдовой, у каждого обнаружилось по две совершенно лишние руки. Марен тихо говорит тебе: «Её не сдвинуть. Платим за неё сами, уговариваем Фенна или объезжаем по траве. Решай».
+> На подъёме к Хайстедсу глина целует колёса взасос. Лошади едва их разнимают. Под хребтом поперёк колеи встаёт женщина в чёрном платке. Рядом мальчишка в шапке с помпоном, сползающей на глаза. Летом гоблины вырезали у них всю отару. Денег у вдовы нет, а мясо без соли до весны не дотянет. Фенн, хозяин телеги, в долг не даёт. Чем она вернёт, без овец-то? У него у самого трое детей. И все трое, заметь, едят. Мальчишка, похоже, прикидывает, не отнять ли у тебя оружие. Оглядывает сперва оружие, потом тебя. Второй осмотр, судя по лицу, заметно прибавляет ему уверенности. Твои спутники прошли войну. Здесь, перед вдовой, у каждого обнаружилось по две совершенно лишние руки. Марен тихо говорит тебе: «Её не сдвинуть. Платим за неё сами, уговариваем Фенна или объезжаем по траве. Решай».
+>
+> Что ты делаешь?
+
+### Defence · Слово защиты
+
+Let Fenn finish his case. Carry one word across the road to the widow. When the hat slips, give the boy his own concerns again.
+
+**English**
+
+> Narrator:
+>
+> On the climb to the Highsteads the wheels sink into clay. Below the ridge a widow in a black shawl blocks the track. Goblins slaughtered her flock last summer. She needs salt to keep the meat till spring and can't pay. Fenn, the cart owner, won't give credit. How could she repay him without sheep? Besides, he says, he has three children to feed. Three excellent arguments. The widow's argument has come in person. He's a boy in a bobble hat that keeps slipping over his eyes. Judging by his face, he fancies his chances of taking your weapon. Your companions survived a war. They fidget before the widow. Maren murmurs, “She won't budge. We pay for her, persuade Fenn or go round her on the grass. Your call.”
+>
+> What do you do?
+
+**Русский**
+
+> Рассказчик:
+>
+> На подъёме к Хайстедсу колёса вязнут в глине. Под хребтом поперёк колеи встаёт вдова в чёрном платке. Летом гоблины вырезали у неё всю отару. Без соли мясо не дотянет до весны, а платить нечем. Фенн, хозяин телеги, в долг не даёт. Чем она отдаст, раз овец нет? К тому же у него, говорит, у самого трое детей. Всех кормить надо. Три веских довода. Довод вдовы явился лично. Шапка с помпоном сползает ему на глаза. Мальчишка поглядывает на твоё оружие так, будто прикидывает, не отнять ли. Судя по лицу, считает, что справится. Твои спутники прошли войну, а перед вдовой мнутся. Марен тихо говорит тебе: «Её не сдвинуть. Платим за неё сами, уговариваем Фенна или объезжаем по траве. Решай».
+>
+> Что ты делаешь?
+
+### Dare · На спор
+
+Give the hill a head start. Let the widow beat it. Once the cart stops, give her trouble as much room as in Plain.
+
+**English**
+
+> Narrator:
+>
+> On the climb to the Highsteads the clay hangs on to the wheels. A whole hill can't stop Fenn's cart. Below the ridge a widow in a black shawl steps into the ruts. She can. Goblins slaughtered her flock last summer. Without salt the meat won't keep till spring. She can't pay. Fenn won't give credit. What could she pay him back with? He has three children of his own to feed, he says. Her boy peers out from under a slipping bobble hat, eyeing your weapon as if taking it would be easy. Your companions have been through a war. They fidget before the widow. Maren murmurs, “She won't budge. We pay for her, persuade Fenn or go round her on the grass. Your call.”
+>
+> What do you do?
+
+**Русский**
+
+> Рассказчик:
+>
+> На подъёме к Хайстедсу глина вцепилась в колёса. Целой горе не под силу остановить телегу Фенна. Под хребтом в колею выходит вдова в чёрном платке. Остановила. Летом гоблины вырезали у неё всю отару. Без соли мясо до весны не дотянет, а платить нечем. Фенн в долг не даёт. Овец нет, чем она отдаст? У него, говорит, у самого трое детей, и все есть хотят. Рядом с вдовой мальчишка. Шапка с помпоном сползает ему на глаза. Косится из-под неё на твоё оружие с таким видом, будто отнять его — раз плюнуть. Твои спутники прошли войну. Перед вдовой они мнутся. Марен тихо говорит тебе: «Её не сдвинуть. Платим за неё сами, уговариваем Фенна или объезжаем по траве. Решай».
 >
 > Что ты делаешь?
 
@@ -100,7 +162,7 @@ These are short passages within beats. Read the shared lines with each version. 
 
 [The Silent Mill, scene 1](../scenarios/the_silent_mill/prose/s1_village_green.md) · Osric offers twenty gold from the common chest for Wenna's safe return. Bertil tries twice to speak. The woman addresses her bucket. The loan is still a secret.
 
-**Before · all three**
+**Before · all five**
 
 > “Twenty gold when Wenna's home,” says Osric. “It is not my money. That is why I count it twice.”
 >
@@ -114,23 +176,35 @@ These are short passages within beats. Read the shared lines with each version. 
 
 **Fireside · У костра**
 
-> Twice Bertil tries to speak and twice Osric talks over him. There's a knack to getting a word in with a reeve. A woman at the well addresses her bucket.
+> Twice Bertil tries to speak and twice Osric talks over him. A woman at the well addresses her bucket. A good listener, a bucket.
 >
-> Дважды Бертил пытается заговорить, и дважды Осрик его перебивает. Со старостой надо уметь разговаривать. Одна из женщин у колодца обращается к ведру.
+> Дважды Бертил пытается заговорить, и дважды Осрик его перебивает. Женщина у колодца обращается к своему ведру. Ведро — слушатель терпеливый.
 
 **Appetite · Аппетит**
 
-> Bertil opens his mouth and, would you believe it, Osric does the talking. Bertil tries again. Osric again. A woman at the well tries her luck with a bucket.
+> Bertil opens his mouth and, would you believe it, Osric does the talking. Bertil tries again. Osric again. At the well a woman speaks straight into her bucket.
 >
-> Бертил открывает рот, и вот ведь штука — говорит Осрик. Бертил открывает рот ещё раз. Опять Осрик. У колодца женщина решает попытать счастья с ведром.
+> Бертил открывает рот, и вот ведь штука — говорит Осрик. Бертил открывает рот ещё раз. Опять Осрик. У колодца женщина говорит прямо в ведро.
 
-**After · all three**
+**Defence · Слово защиты**
+
+> Osric is generous enough to let Bertil start a sentence. Twice, in fact. All he keeps for himself is the rest. A woman at the well addresses her bucket.
+>
+> Осрик охотно уступает Бертилу начало фразы. И так два раза подряд. Себе он оставляет самую малость — всё остальное. У колодца женщина обращается к своему ведру.
+
+**Dare · На спор**
+
+> Bertil starts. Osric cuts in. Bertil tries again. Osric beats him to it. At the well a woman appeals to a higher authority. She addresses her bucket.
+>
+> Бертил начинает. Осрик перебивает. Бертил ещё раз. Осрик опять проворнее. А женщина у колодца обращается к тому, кто здесь поважнее старосты. К своему ведру.
+
+**After · all five**
 
 > “My man cuts hay a hundred days for twenty gold, and the reeve pays it for a walk up the lane.”
 >
 > «Мой за двадцать золотых сто дней сено косит, а староста столько даёт за прогулку до мельницы».
 
-Plain leaves the bucket unexplained. Fireside lets the listener in on local diplomacy. Appetite invites the reader to watch a little ventriloquism. Osric still gets to make his offer in his own words.
+Plain leaves the bucket unexplained. Fireside treats it as a trusted listener. Appetite watches the mouths. Defence almost makes an interruption sound generous. Dare promotes the bucket over the reeve. Leave the reason Osric interrupts for the player to discover.
 
 ### 2. Mistress Pike · Госпожа Пайк
 
@@ -138,35 +212,47 @@ Plain leaves the bucket unexplained. Fireside lets the listener in on local dipl
 
 **Plain · Простой голос**
 
-> Mistress Pike bleats all the way down the slope. Gwyn counts the ewe's legs. Four. She nods to you.
+> Mistress Pike bleats all the way down the slope.
 >
-> Госпожа Пайк блеет всю дорогу вниз по склону. Гвин пересчитывает ей ноги. Четыре. Кивает тебе.
+> Госпожа Пайк блеет всю дорогу вниз по склону.
 
 **Fireside · У костра**
 
-> The trouble with rescuing a sheep in secret is getting the sheep to agree. Mistress Pike bleats all the way down the slope. Gwyn counts the ewe's legs, gets four and nods to you.
+> The trouble with rescuing a sheep in secret is getting the sheep to agree. Mistress Pike bleats all the way down the slope.
 >
-> Спасти овцу втайне от всех нетрудно. Трудно уговорить овцу. Госпожа Пайк блеет всю дорогу вниз по склону. Гвин насчитывает четыре ноги и кивает тебе.
+> Спасти овцу втайне от всех нетрудно. Трудно уговорить овцу. Госпожа Пайк блеет всю дорогу вниз по склону.
 
 **Appetite · Аппетит**
 
-> Mistress Pike bleats all the way down the slope. How does she fit all that noise in there and still have room for grass? Gwyn counts four legs and nods to you.
+> Mistress Pike bleats all the way down the slope. How does she fit all that noise in there and still have room for grass?
 >
-> Госпожа Пайк блеет всю дорогу вниз по склону. Если в неё столько шуму помещается, куда ж она ещё и траву девает? Гвин насчитывает четыре ноги и кивает тебе.
+> Госпожа Пайк блеет всю дорогу вниз по склону. Если в неё столько шуму помещается, куда ж она ещё и траву девает?
 
-**After · all three**
+**Defence · Слово защиты**
 
-> Up on Bald Hill, a lantern stops moving.
+> Mistress Pike bleats all the way down the slope. To her credit, she names no names.
 >
-> На Лысой горе замирает огонёк фонаря.
+> Госпожа Пайк блеет всю дорогу вниз по склону. К её чести, ни одного имени она не назвала.
 
-Plain trusts a shepherd doing a perfectly sensible count. Fireside offers a piece of hard-won wisdom. Appetite has a ridiculous question about the capacity of a sheep. Give the lantern the last line. Leave who saw whom for the scene to establish.
+**Dare · На спор**
+
+> Down the slope goes Mistress Pike, bleating all the way. Her voice takes the hill in a single bound.
+>
+> Госпожа Пайк блеет всю дорогу вниз по склону. А голос её одним махом берёт вершину.
+
+**After · all five**
+
+> Up on Bald Hill, a lantern stops moving. Gwyn counts her ewe's legs, gets four, and nods to you like someone repaid a debt she had meant to collect anyway.
+>
+> На Лысой горе останавливается фонарь. Гвин пересчитывает ноги у своей овцы. Четыре. И кивает тебе, словно ей вернули долг, который она и так собиралась стребовать.
+
+Plain leaves room for Gwyn's count. Fireside knows the difficulty of asking a sheep for discretion. Appetite wonders where the sound fits. Defence gives the ewe credit for discretion. Dare gives her voice the leap. In each, let the lantern stop before Gwyn settles accounts.
 
 ### 3. The lost vote · Голосование под дубом
 
 [The Godmother, scene 6](../docs/design/the-godmother-prototype.md#scene-6-dawn-under-the-oak) · The player chose the east road. Maren and Ilsa voted for the shrine. Torva speaks last. Keep the vote, the destination and the player's dissent audible.
 
-**Before · all three**
+**Before · all five**
 
 > “The shrine,” says Torva. “The steward would hang her and bill the valley for the rope.”
 >
@@ -190,13 +276,25 @@ Plain trusts a shepherd doing a perfectly sensible count. Fireside offers a piec
 >
 > Твой голос — за то, чтобы отпустить Нелл на восток. Остальные трое — за святилище. Туда Нелл и пойдёт. Она вытирает грифельную доску рукавом и встаёт. Осрик выдыхает. Да там воздуха ещё на одного старосту хватит.
 
-**After · all three**
+**Defence · Слово защиты**
+
+> You voted to let Nell go east. The other three voted for the shrine. That's where Nell is going. She wipes her slate with her sleeve and stands up. Osric had no vote. From the way he lets out his breath, he's won.
+>
+> Твой голос — за то, чтобы отпустить Нелл на восток. Остальные трое — за святилище. Туда Нелл и пойдёт. Она вытирает доску рукавом и встаёт. Осрик в голосовании не участвовал. Судя по тому, как он выдыхает, выиграл.
+
+**Dare · На спор**
+
+> You voted to let Nell go east. The other three voted for the shrine. That's where Nell is going. One sweep of Nell's sleeve across the slate. Off comes the chalk. Up gets Nell. Osric lets out a breath.
+>
+> Твой голос — за то, чтобы отпустить Нелл на восток. Остальные трое — за святилище. Туда Нелл и пойдёт. Один взмах рукава — доска чиста, Нелл на ногах. Осрик выдыхает.
+
+**After · all five**
 
 > “The shrine. Good. Nobody writes anything down at a shrine.”
 >
 > «Святилище. Хорошо. В святилище никто ничего не записывает».
 
-Torva owns the joke about the rope in all three. Plain leaves Osric's breath to the reader. Fireside knows when to listen to an official. Appetite measures the man in lungfuls. Keep the joke off the losing voter.
+Torva owns the joke about the rope. Plain leaves Osric's breath to the reader. Fireside hears a village official, Appetite hears a pair of lungs. Defence finds a winner who never voted. Dare gives the movement back to Nell. Keep the joke off the losing voter.
 
 ### 4. A spare bowl · Лишняя миска
 
@@ -220,7 +318,19 @@ Torva owns the joke about the rope in all three. Plain leaves Osric's breath to 
 >
 > «У меня…» Мать Тэнси умолкает. Смотрит на Хесту, пока та не поднимает на неё глаза. Весь завтрак Молл просит мёда. У ворот тихо. Вот сейчас бы ей опять попросить. Не просит.
 
-**After · all three**
+**Defence · Слово защиты**
+
+> “I've…” Tansy's mother stops. She looks at Hesta until Hesta looks back. Nobody at the gate presumes to finish her sentence for her. Even Moll has stopped asking for honey.
+>
+> «У меня…» Мать Тэнси умолкает. Смотрит на Хесту, пока та не поднимает на неё глаза. Никто у ворот не берётся договорить за неё. Даже Молл перестала просить мёда.
+
+**Dare · На спор**
+
+> Tansy's mother gets as far as “I've…” and stops. She looks at Hesta. At last Hesta looks back. Nobody at the gate speaks. Even Moll has stopped asking for honey.
+>
+> Мать Тэнси доходит до слов «У меня…» и останавливается. Смотрит на Хесту. Наконец Хеста поднимает на неё глаза. У ворот все молчат. Даже Молл перестала просить мёда.
+
+**After · all five**
 
 > “I've a bowl going spare.”
 >
@@ -230,11 +340,13 @@ Torva owns the joke about the rope in all three. Plain leaves Osric's breath to 
 >
 > Она протягивает Молл руку. Хеста отпускает девочку.
 
-Plain lets the pause stand. Fireside hears a gathering hold its tongue. Appetite hears the little hunger that has fallen silent. Let the bowl mean what the reader hears in it. End on Hesta's hand. If Tansy lives, cut the bowl line.
+Plain lets the pause stand. Fireside hears a gathering hold its tongue. Appetite hears the request for honey fall silent. Defence, usually so ready with words, leaves the sentence to her. Dare measures how far she gets before she has to stop. End on Hesta's hand. If Tansy lives, cut the bowl line.
 
 ## Where the samples come from
 
-The Russian F and original G come from the Vera narration test of 2026-11-06 (the producer’s `engine/bible/vera-feelings-2026-11-06.md`). F remains the reference. The original G passed one read. Its rhythm over a whole evening is untested. The English tellings, the shorter Fireside treatment, Appetite and the quest comparisons are new writing. The [Commandments](commandments.md) govern play. The linked scenes govern their facts.
+The Russian F and original G come from the Vera narration test of 2026-11-06 (the producer’s `engine/bible/vera-feelings-2026-11-06.md`). F remains the reference. The original G passed one read. Its rhythm over a whole evening is untested.
+
+The [single-voice reads](https://github.com/StGerman/nat20-table/pull/771#issuecomment-7712741701) and [comparisons](https://github.com/StGerman/nat20-table/pull/771#issuecomment-7712924196) cover Plain, the short Fireside and Appetite in both languages at `912536e`. Those reads do not cover later edits or either new voice. Defence and Dare await a blind read. The [Commandments](commandments.md) govern play. The linked scenes govern their facts.
 
 <details>
 <summary>Original G · comparison only · У костра, исходный образец</summary>
