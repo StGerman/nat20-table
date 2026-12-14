@@ -23,7 +23,19 @@ iPhone ──TLS──► front (Fly app nat20-front: nat20 serve --front, scale
 ## 2. Records: journal during play, S3 by account
 
 - A game Machine's disk is thrown away with it, so nothing waits for the end. During play the Machine writes its authoritative record (engine commands and outcomes, accepted tool calls and results, the guarded transcript; 0140 §7) to S3 in chunks, one per wake, under `accounts/<account>/<run>/`, each chunk secret-scanned before it leaves. The end writes `run.json` and a closing marker. A Machine that dies leaves its record up to the last wake.
-- **Deletion (App Store 5.1.1(v)).** `DELETE /account` deletes the account row and everything under `accounts/<account>/` in S3. One operation, no Git history to rewrite.
+- **No chunk lives only on the Machine.** The table starts the next wake only once the last wake's chunk is durable: stored in S3, or handed to the front. The front is the second home because it has a volume that outlives every game Machine.
+  - A chunk the scan refuses goes to the front at once, onto its volume under `held/<account>/<run>/`, never to S3. The front lists held chunks for Stas (`fly ssh console`, then `nat20 held`) and never retries them (R8).
+  - A failed S3 upload retries on the Machine with backoff for about 30 seconds. Then the Machine hands the chunk to the front, and the table goes on. The front keeps those chunks in an upload queue on its volume and owns their retries.
+  - The front stops when idle, so the reconciler (§3) wakes it every 10 minutes while its queue is not empty.
+  - Before a Machine exits (end, idle limit, `/stop`), it hands over anything still unsent and waits for the front's acknowledgement.
+  - A Machine lost with its host ends its game (no restore before CON-93). Its record stops at the last whole wake; only the wake in progress is missing.
+- **Deletion (App Store 5.1.1(v)).** `DELETE /account` runs in this order, so no writer can recreate a record after the purge:
+  1. Mark the account `deleting` in SQLite and revoke its token. This mark is durable. From here `/open`, reconnects and chunk handoffs (§2) refuse the account.
+  2. Destroy the account's game Machine through the Fly API and wait until Fly reports it gone. Its in-flight uploads die with it.
+  3. Drop the account's entries from the front's upload queue and held store.
+  4. Delete everything under `accounts/<account>/` in S3.
+  5. Delete the account row last.
+  A failed step leaves the `deleting` mark, and the reconciler (§3) runs the deletion again from step 2 until it completes. There is no Git history to rewrite.
 - **Stas's own games** (and all-AI runs on his Mac) still go to `nat20-runs` as today. A stranger's game reaches Git only if Stas copies it there by hand.
 - **Langfuse** stays off for strangers' tables, as the spec's question 4 recommends. Under 0140 the model calls happen on the phone anyway, so the server has only tool calls to trace.
 - **Access.** The game Machines hold an AWS key that can only write under the bucket's `accounts/` prefix. The front's key can also list and delete. Stas reads with his own credentials. The bucket is private, encrypted, and blocks public access.
@@ -31,7 +43,7 @@ iPhone ──TLS──► front (Fly app nat20-front: nat20 serve --front, scale
 ## 3. Keeping the bill honest
 
 - **Heartbeat and idle limit.** The phone's sockets are the heartbeat. Thirty minutes with no phone ends the table (R6); the Machine writes its closing marker and exits.
-- **Reconciler.** A scheduled Fly Machine, every 10 minutes, lists `nat20-tables` and stops any Machine with no heartbeat for 40 minutes or no matching open table in the front's database. A stuck game cannot run for days.
+- **Reconciler.** A scheduled Fly Machine, every 10 minutes, lists `nat20-tables` and stops any Machine with no heartbeat for 40 minutes or no matching open table in the front's database. A stuck game cannot run for days. On the same tick it wakes the front when the front's upload queue is not empty or an account is still marked `deleting`, and the front drains the queue and finishes the deletions (§2).
 - **Caps.** At most N open games across the service (`--max-tables`, 8 to start) and one per account; past it, `/open` answers `host_busy`.
 - **Spending alert.** A monthly limit and alert in Fly's billing. A budget alert on the AWS account for S3.
 
