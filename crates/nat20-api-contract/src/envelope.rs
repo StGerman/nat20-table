@@ -65,6 +65,13 @@ pub enum Command {
         /// Empty for a scene that places its own creatures; required by a scene that places none.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         party: Vec<Handle>,
+        /// Who sits in the scene's own party seats (CON-92, own-hero design §6.2): each entry
+        /// builds the party creature the scene places as `handle` from `pregen` instead of the
+        /// scene file's pregen, at the same place. A made hero takes the seat of the companion
+        /// who shares its trade. Each handle once, a party creature of the scene file with a
+        /// pregen; else `bad_request`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        cast: Vec<CastSeat>,
     },
     /// The current state, projected for the request's `viewer`.
     GetState,
@@ -838,4 +845,14 @@ pub struct HitPointsRegained {
     pub handle: Handle,
     /// Hit Points regained.
     pub amount: u32,
+}
+
+/// One party seat of a scene and who sits in it (`load_scene.cast`, CON-92).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CastSeat {
+    /// The party creature's handle in the scene file, e.g. `bren`.
+    pub handle: Handle,
+    /// The pregen id the creature is built from instead, e.g. a made hero's.
+    pub pregen: String,
 }

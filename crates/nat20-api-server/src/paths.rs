@@ -33,11 +33,12 @@ pub fn pregens_dir() -> PathBuf {
     )
 }
 
-/// Every build in the shipped characters' directory, as (the build's `id`, its file): `<folder>/<character>/build.json`, read for its `id` alone. A folder with no
+/// Every build in the shipped characters' directory and the made heroes' one ([`characters_dir`],
+/// CON-92), as (the build's `id`, its file): `<folder>/<character>/build.json`, read for its `id` alone. A folder with no
 /// build (`characters/templates/`) is skipped; a file that does not read is listed under its
 /// folder's name, so [`find_build`] reports it rather than skipping it.
 pub fn builds() -> Vec<(String, PathBuf)> {
-    builds_in(&[pregens_dir()])
+    builds_in(&[pregens_dir(), characters_dir()])
 }
 
 fn builds_in(roots: &[PathBuf]) -> Vec<(String, PathBuf)> {
@@ -101,6 +102,24 @@ pub fn maps_dir() -> PathBuf {
 /// scenario pack's own `worlds/<id>/` comes first.
 pub fn worlds_dir() -> PathBuf {
     resolve(std::env::var_os(WORLDS_DIR_VAR), checkout().join("worlds"))
+}
+
+/// The directory of made heroes, `<id>/build.json` (CON-92, decision 0116's layout):
+/// `$NAT20_CHARACTERS_DIR`, else `characters/` in `$NAT20_HOME`, else `~/.nat20/characters`.
+/// A hero a player made lives with the player, not in the repository.
+pub const CHARACTERS_DIR_VAR: &str = "NAT20_CHARACTERS_DIR";
+
+/// See [`CHARACTERS_DIR_VAR`].
+pub fn characters_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os(CHARACTERS_DIR_VAR).filter(|d| !d.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    if let Some(home) = std::env::var_os("NAT20_HOME").filter(|d| !d.is_empty()) {
+        return PathBuf::from(home).join("characters");
+    }
+    std::env::home_dir()
+        .map(|home| home.join(".nat20/characters"))
+        .unwrap_or_else(|| PathBuf::from(".nat20/characters"))
 }
 
 /// Our registry overlay, `content/registries/` at the repository root: content in our own

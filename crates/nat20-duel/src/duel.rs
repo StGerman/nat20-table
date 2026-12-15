@@ -56,6 +56,7 @@ fn play(client: &mut Client, seed: Option<u32>) -> (String, Vec<Event>) {
         Command::LoadScene {
             scene_id: "duel".into(),
             party: Vec::new(),
+            cast: Vec::new(),
         },
     );
     let mut response = call(

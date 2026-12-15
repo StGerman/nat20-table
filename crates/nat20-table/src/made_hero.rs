@@ -1,0 +1,172 @@
+//! A made hero joins the company (CON-92, own-hero design §4.6, §6.2 and §7 E7): where the hero
+//! is saved, and who sits beside the hero by the role the hero leaves.
+//!
+//! The hero is saved as decision 0116 lays a character out, `characters/<id>/build.json` (a
+//! pregen file the engine builds) and `character.md` (its header), in the player's own
+//! characters folder ([`nat20_api_server::paths::characters_dir`]), not in the repository. At a
+//! scene that seats the company, the hero takes the seat of the companion who shares the
+//! hero's trade (`load_scene.cast`); the other three sit as they are.
+
+use std::{io, path::PathBuf};
+
+use nat20_api_contract::{CastSeat, Handle, PregenFile};
+
+/// One companion of the company: the handle the Mill's scenes give them and their trade.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Companion {
+    /// The creature handle in the Mill's first scene, e.g. `bren`.
+    pub handle: &'static str,
+    /// The trade, as in [`nat20_api_server::template::TRADES`].
+    pub trade: &'static str,
+}
+
+/// The four companions, in the Mill's seat order.
+pub const COMPANY: [Companion; 4] = [
+    Companion {
+        handle: "bren",
+        trade: "fighter",
+    },
+    Companion {
+        handle: "torva",
+        trade: "barbarian",
+    },
+    Companion {
+        handle: "maren",
+        trade: "cleric",
+    },
+    Companion {
+        handle: "ilsa",
+        trade: "wizard",
+    },
+];
+
+/// Who the hero travels with, by the role the hero leaves (design §6.2's table).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartyByRole {
+    /// The one who shares the hero's trade: left the company this autumn at Saltmouth.
+    pub left: &'static str,
+    /// Stayed in Saltmouth to find a fourth hand: met at the second stop.
+    pub saltmouth: &'static str,
+    /// Went ahead: met at the Halfway inn.
+    pub halfway: [&'static str; 2],
+}
+
+/// The company around a hero of `trade`; `None` for a trade the company has no seat for.
+pub fn party_by_role(trade: &str) -> Option<PartyByRole> {
+    let left = COMPANY.iter().find(|c| c.trade == trade)?.handle;
+    // Maren meets the hero at Saltmouth, since the road needs a healer, unless the hero is the
+    // cleric; then Bren covers.
+    let saltmouth = if left == "maren" { "bren" } else { "maren" };
+    let mut halfway = COMPANY
+        .iter()
+        .map(|c| c.handle)
+        .filter(|h| *h != left && *h != saltmouth);
+    let halfway = [halfway.next()?, halfway.next()?];
+    Some(PartyByRole {
+        left,
+        saltmouth,
+        halfway,
+    })
+}
+
+/// The `load_scene.cast` that seats a hero of `trade`, built from the pregen `hero`, in the
+/// seat of the companion who left.
+pub fn cast(trade: &str, hero: &str) -> Option<Vec<CastSeat>> {
+    let party = party_by_role(trade)?;
+    Some(vec![CastSeat {
+        handle: Handle(party.left.to_owned()),
+        pregen: hero.to_owned(),
+    }])
+}
+
+/// What `character.md`'s header says of a made hero.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Header {
+    /// The name in the arrivals book.
+    pub name: String,
+    /// `he/him` or `she/her`, from the book's second question.
+    pub pronouns: String,
+    /// The description the clerk wrote and the player let stand (`look`, design §4.6).
+    pub look: String,
+}
+
+/// Saves a made hero as `characters/<id>/build.json` and `character.md` in the characters
+/// folder; returns the hero's folder. The build's `id` names the folder; it is refused when the
+/// header's name is not the build's, or when another build has the id.
+pub fn save(build: &PregenFile, header: &Header) -> io::Result<PathBuf> {
+    let plain = !build.id.is_empty()
+        && build
+            .id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if !plain {
+        return Err(io::Error::other(format!(
+            "a hero's id is a plain name of letters, digits and _, not {}",
+            build.id
+        )));
+    }
+    if header.name != build.name {
+        return Err(io::Error::other(format!(
+            "a hero's header names {}, and the build names {}: decision 0116 keeps one name",
+            header.name, build.name
+        )));
+    }
+    // The engine finds a build by its id and refuses an id two builds share (MAP-47): never take
+    // one another build has, a shipped companion's above all.
+    let dir = nat20_api_server::paths::characters_dir().join(&build.id);
+    let own = dir.join("build.json");
+    if let Some((_, other)) = nat20_api_server::paths::builds()
+        .into_iter()
+        .find(|(id, file)| *id == build.id && *file != own)
+    {
+        return Err(io::Error::other(format!(
+            "{} is the id of the build {}; a made hero takes another",
+            build.id,
+            other.display()
+        )));
+    }
+    std::fs::create_dir_all(&dir)?;
+    let json = serde_json::to_string_pretty(build).map_err(io::Error::other)?;
+    std::fs::write(dir.join("build.json"), json + "\n")?;
+    std::fs::write(dir.join("character.md"), character_md(header))?;
+    Ok(dir)
+}
+
+/// The header of decision 0116's `character.md`, with no card below it yet: a made hero's
+/// card is the entry the Narrator reads (CON-89).
+fn character_md(header: &Header) -> String {
+    let quote = |s: &str| serde_json::to_string(s).unwrap_or_default();
+    format!(
+        "---\nname: {}\npronouns: {}\nlook: {}\n---\n",
+        quote(&header.name),
+        quote(&header.pronouns),
+        quote(&header.look)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_party_by_role_is_design_six_two() {
+        let table = [
+            ("fighter", "bren", "maren", ["torva", "ilsa"]),
+            ("barbarian", "torva", "maren", ["bren", "ilsa"]),
+            ("cleric", "maren", "bren", ["torva", "ilsa"]),
+            ("wizard", "ilsa", "maren", ["bren", "torva"]),
+        ];
+        for (trade, left, saltmouth, halfway) in table {
+            assert_eq!(
+                party_by_role(trade),
+                Some(PartyByRole {
+                    left,
+                    saltmouth,
+                    halfway
+                }),
+                "{trade}"
+            );
+        }
+        assert_eq!(party_by_role("bard"), None);
+    }
+}

@@ -82,6 +82,11 @@ fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommend
     std::fs::write(scenes.join("hero_yard.json"), SCENE).unwrap();
     // SAFETY: the only test in this binary, so no other thread reads the environment.
     unsafe { std::env::set_var(nat20_api_server::paths::PREGENS_DIR_VAR, &pregens) };
+    // A hero saved on this machine as `hero` would come before the build written here.
+    let characters = dir.join("characters");
+    std::fs::create_dir_all(&characters).unwrap();
+    // SAFETY: as above.
+    unsafe { std::env::set_var(nat20_api_server::paths::CHARACTERS_DIR_VAR, &characters) };
     let data = dir.join("data");
 
     for t in &templates {

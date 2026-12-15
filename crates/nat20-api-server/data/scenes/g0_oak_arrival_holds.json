@@ -1,0 +1,312 @@
+{
+    "id": "g0_oak_arrival_holds",
+    "description": "First cut of the Godmother's gate G0 (ENG-67), a stand-in for fight 2 under the oak on the creatures core has today: the party the caller brings stands at the mouth between the roots; four cocoon places within one move of it; the Godmother (a plain Giant Spider) at the far wall; a second Giant Spider, a Cultist standing in for the Cultist Fanatic, two Cultists and three Giant Wolf Spiders between. Two more Giant Wolf Spiders come through the side crack in round 3. The Godmother is the caller's to play (`client`), so a harness can keep her at the far wall; every other hostile is the engine's. The check `back_way` (DC 1, which the Cleric cannot fail) sets the flag that surprises the hostile side. The fight ends as a surrender when the Godmother is down; the engine does not let a creature that arrives later into the surrender list, so the two that arrive are not in it.",
+    "anchors": [
+        {
+            "id": "root_mouth",
+            "name": "the mouth between the roots",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "root_mouth_2",
+            "name": "a step inside the mouth",
+            "position_ft": {
+                "x_ft": 5.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "root_mouth_3",
+            "name": "the passage behind the mouth",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": -5.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "root_mouth_4",
+            "name": "the passage's far side",
+            "position_ft": {
+                "x_ft": 5.0,
+                "y_ft": -5.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "cocoon_1",
+            "name": "the first cocoon",
+            "position_ft": {
+                "x_ft": -10.0,
+                "y_ft": 15.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "cocoon_2",
+            "name": "the second cocoon",
+            "position_ft": {
+                "x_ft": 10.0,
+                "y_ft": 15.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "cocoon_3",
+            "name": "the third cocoon",
+            "position_ft": {
+                "x_ft": -15.0,
+                "y_ft": 10.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "cocoon_4",
+            "name": "the fourth cocoon",
+            "position_ft": {
+                "x_ft": 15.0,
+                "y_ft": 10.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "far_wall",
+            "name": "the far wall",
+            "position_ft": {
+                "x_ft": 0.0,
+                "y_ft": 60.0,
+                "z_ft": 0.0
+            }
+        },
+        {
+            "id": "side_crack",
+            "name": "the crack in the side wall",
+            "position_ft": {
+                "x_ft": 30.0,
+                "y_ft": 30.0,
+                "z_ft": 0.0
+            }
+        }
+    ],
+    "party_start": [
+        "root_mouth",
+        "root_mouth_2",
+        "root_mouth_3",
+        "root_mouth_4"
+    ],
+    "checks": [
+        {
+            "id": "back_way",
+            "test": {
+                "kind": "skill",
+                "skill": "perception"
+            },
+            "dc": 1,
+            "on_success": [
+                {
+                    "kind": "flag",
+                    "flag": "back_way"
+                }
+            ]
+        }
+    ],
+    "creatures": [
+        {
+            "handle": "godmother",
+            "monster": "giant_spider",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 60.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "spider_2",
+            "monster": "giant_spider",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": -10.0,
+                    "y_ft": 40.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "nell",
+            "monster": "cultist",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 45.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "cultist_1",
+            "monster": "cultist",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": -5.0,
+                    "y_ft": 30.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "cultist_2",
+            "monster": "cultist",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 10.0,
+                    "y_ft": 30.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "wolf_spider_1",
+            "monster": "giant_wolf_spider",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": -20.0,
+                    "y_ft": 30.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "wolf_spider_2",
+            "monster": "giant_wolf_spider",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 20.0,
+                    "y_ft": 35.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "wolf_spider_3",
+            "monster": "giant_wolf_spider",
+            "side": "hostile",
+            "control": "scripted",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 50.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "under_the_oak",
+            "participants": [
+                "bren",
+                "torva",
+                "maren",
+                "ilsa",
+                "godmother",
+                "spider_2",
+                "nell",
+                "cultist_1",
+                "cultist_2",
+                "wolf_spider_1",
+                "wolf_spider_2",
+                "wolf_spider_3"
+            ],
+            "surprise": {
+                "when_flag": "back_way",
+                "surprised": "hostile"
+            },
+            "surrender": {
+                "creatures": [
+                    "godmother",
+                    "spider_2",
+                    "nell",
+                    "cultist_1",
+                    "cultist_2",
+                    "wolf_spider_1",
+                    "wolf_spider_2",
+                    "wolf_spider_3"
+                ],
+                "any_of": [
+                    {
+                        "kind": "leader_down",
+                        "handle": "godmother"
+                    }
+                ]
+            }
+        }
+    ],
+    "spawns": [
+        {
+            "id": "side_crack_arrival",
+            "when": {
+                "kind": "round",
+                "round": 3
+            },
+            "creatures": [
+                {
+                    "handle": "wolf_spider_4",
+                    "monster": "giant_wolf_spider",
+                    "side": "hostile",
+                    "control": "scripted",
+                    "at": {
+                        "kind": "point",
+                        "point": {
+                            "x_ft": 30.0,
+                            "y_ft": 30.0,
+                            "z_ft": 0.0
+                        }
+                    }
+                },
+                {
+                    "handle": "wolf_spider_5",
+                    "monster": "giant_wolf_spider",
+                    "side": "hostile",
+                    "control": "scripted",
+                    "at": {
+                        "kind": "point",
+                        "point": {
+                            "x_ft": 30.0,
+                            "y_ft": 25.0,
+                            "z_ft": 0.0
+                        }
+                    }
+                }
+            ]
+        }
+    ]
+}

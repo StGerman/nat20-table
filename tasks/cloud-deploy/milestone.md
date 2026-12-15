@@ -1,24 +1,24 @@
 ---
 type: Milestone
 title: "Cloud deploy"
-description: "The table on one AWS host, many tables in parallel, players signed up with Apple, every merge deployed as a new generation; a v1.0 need; no number until Stas gives one"
+description: "A Fly Machine per game, players signed up with ChatGPT, the agents on the phone and the tools on the server, records in S3 by account, every merge deployed without touching games in play; a v1.0 need; no number until Stas gives one"
 state: open
 ---
 
 # Goal
 
-Cloud deploy: one of the four v1.0 needs in `docs/roadmap.md` "Order now" ("named a v1.0 need 2026-12-11" in its Order table). Stas, in the thread of 2026-12-11: at 18:18Z cloud deploy and several sessions in parallel were missing from every roadmap and he wants them in; at 18:38Z v1.0 depends on cloud deploy. The sessions are kept in this box as Claude's reading; whether they gate v1.0 is not decided. Architecture, hosting and sign-up are decided in the accepted scope, design and decision 0128.
+Cloud deploy: one of the four v1.0 needs in `docs/roadmap.md` "Order now" ("named a v1.0 need 2026-12-11" in its Order table). Stas, in the thread of 2026-12-11: at 18:18Z cloud deploy and several sessions in parallel were missing from every roadmap and he wants them in; at 18:38Z v1.0 depends on cloud deploy. The sessions are kept in this box as Claude's reading; whether they gate v1.0 is not decided. The product spec is `docs/scope/cloud-deploy-spec.md`. Sign-up is decided in decision 0139 (ChatGPT only), the model call in 0140 (agents on the phone, tools on the server; `docs/design/agents-on-device-design.md`), hosting and records in 0141 (a Fly Machine per game, S3 by account; `docs/design/cloud-host-fly-design.md`). These supersede 0128's sign-up, host and deploy parts.
 
 # Exit criterion
 
-`docs/scope/cloud-deploy-scope.md` §4, rows 1 to 10, each naming its lowest layer (decision 0080); design `docs/design/cloud-deploy-design.md`; decision 0128. Rows 8 to 10 are played on one cloud build, the friend's evening last.
+`docs/scope/cloud-deploy-scope.md` §4, rows 1 to 10, each naming its lowest layer (decision 0080), under the spec `docs/scope/cloud-deploy-spec.md`; designs `docs/design/cloud-host-fly-design.md` and `docs/design/agents-on-device-design.md`; decisions 0139, 0140, 0141. Rows 8 to 10 are played on one cloud build, the friend's evening last.
 
 # Tasks
 
-Scope §9's letters map to ids: CON-a CON-73, CON-b CON-74, CON-c CON-75, CON-d CON-76, CON-e CON-77, CON-i CON-78, CON-f CON-79 (nat20-app), CON-g CON-80 (nat20-app), CON-h CON-81 (the exit). Renumbered from CON-60..CON-69 in table #735 (CON-60 was the studio move's; CON-70 to CON-72 were taken on main or in table #734). Added with the rows: CON-82 (Russian back at the Rust table), which no letter named but answer 3 needs.
+Scope §9's letters map to ids: CON-a CON-73, CON-b CON-74, CON-c CON-75, CON-d CON-76, CON-e CON-77, CON-i CON-78, CON-f CON-79 (nat20-app), CON-g CON-80 (nat20-app), CON-h CON-81 (the exit). Renumbered from CON-60..CON-69 in table #735 (CON-60 was the studio move's; CON-70 to CON-72 were taken on main or in table #734). Added with the rows: CON-82 (Russian back at the Rust table), which no letter named but answer 3 needs. Added 2026-12-15 for decisions 0140 and 0141: CON-94 to CON-99 (the agents on the phone) and CON-100 (the reconciler, caps and spending alerts).
 
-Order (design §4): CON-73 and CON-75 first (they carry the contract), then CON-74, CON-76, CON-77 and CON-78 side by side; CON-79 after CON-75 merges (it needs `tls=1`), CON-80 after CON-73; CON-82 any time after CON-56; CON-81 last. All wait on the cutover (CON-55, CON-56); CON-81 also on the store release, CON-82 and a read of OpenAI's terms (design §2.11).
+Order: CON-94 (rig R2, after AGT-181) first, then CON-95, whose test with no model gates CON-96 to CON-99 (0140 §9). CON-73 and CON-75 carry the seat contract and go early, beside them; CON-74, CON-76, CON-77 and CON-78 side by side after them, CON-100 after CON-77 and CON-78; CON-79 after CON-75 merges (it needs `tls=1`), CON-80 after CON-73; CON-82 any time after CON-56; CON-81 last. All wait on the cutover (CON-55, CON-56); CON-81 also on the store release, CON-82 and OpenAI's answer to the interest form.
 
 # Status
 
-open, no number. Scope, design and decision 0128 merged in table #718 on Stas's `/lgtm` (2026-12-12), with his answers of 11:27Z and 17:55Z and his review comment on the table's language. Rows written the same day. Scope, design and 0128 marked Accepted in table #736. Place in the order: `docs/roadmap.md`, "Order now".
+open, no number. Scope, design and decision 0128 merged in table #718 on Stas's `/lgtm` (2026-12-12), with his answers of 11:27Z and 17:55Z and his review comment on the table's language. Rows written the same day. Scope, design and 0128 marked Accepted in table #736. Place in the order: `docs/roadmap.md`, "Order now". Rows rewritten on 2026-12-15 for decisions 0139, 0140 and 0141.

@@ -7,6 +7,7 @@
 pub mod audit;
 pub mod client;
 pub mod duel;
+pub mod g0;
 pub mod game_audit;
 pub mod leak_scan;
 pub mod trail;

@@ -22,3 +22,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "nat20-duel"
 path = "src/bin/duel.rs"
+
+[[bin]]
+name = "nat20-g0"
+path = "src/bin/g0.rs"
