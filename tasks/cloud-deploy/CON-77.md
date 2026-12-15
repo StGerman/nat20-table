@@ -1,7 +1,7 @@
 ---
 type: Task
 id: CON-77
-title: "Generations, continuous deployment and the live-table test"
+title: "A Fly Machine per game, deploys that keep games, and the deploy test"
 pri: P1
 dest: Ours
 size: L
@@ -9,8 +9,8 @@ state: todo
 area: "8. Agents, game loop, interface (all new)"
 ---
 
-Done: Design §2.6 and §2.8 to §2.9: `nat20 serve --generation <P>` (tables on P in 7100-7199, `/admin` on P+100, ids `g<P>-t<k>`, `number()` changed with its test); 7020 handover on `drain` with the accounts file; the image built on every push to main after `ci-ok` and pushed to GHCR; `deploy.sh`, the Caddyfile and the reaper's systemd units, all kept in the repo under `deploy/host/` (CON-78's cloud-init only installs and places them); `server-<gen>.json` per generation and the CLI's `--gen` (newest by default); `NAT20_RUNS_CLONE` on the volume; Docker `--restart unless-stopped`, `/srv/nat20/current`, the reaper timer; the 24-hour limit and its update line; Caddy's static config with the port-range matcher and `lb_try_duration`. The test with no model: N live tables on recorded answers made fresh at the same commit, resident memory per table at the end of scene 1 (sets `--max-tables`), and each table's roll log equal to a single-table run's.
+Done: `docs/design/cloud-host-fly-design.md` §1 and §4: `nat20 serve` in a front mode that Fly starts on a request and stops when idle; `/open` creates one game Machine in the separate app `nat20-tables` from the image pinned by digest that is current at `/open`; the front answers `fly-replay` to the game's Machine for the link and every reconnect, by table id; a merge to main after `ci-ok` builds the image, pushes it to Fly's registry, records its digest and `fly deploy`s only the front with that digest as the image for new games; game Machines are never updated in place and keep their build and pack version until they end. A test with no model against a fake Machines API: `/open` creates a Machine with the current digest, a later deploy changes the digest for new games only, a reconnect routes to the same Machine.
 
 ## Status
 
-todo. Written 2026-12-12 from `docs/scope/cloud-deploy-scope.md` §9 (CON-e) and `docs/design/cloud-deploy-design.md`, decision 0128 (table #718, merged after Stas's `/lgtm`). Exit rows 2, 6 and 8 (the deploy half). Builds on the Rust table after the cutover (CON-55, CON-56).
+todo. Written 2026-12-12 from `docs/scope/cloud-deploy-scope.md` §9 (CON-e); rewritten 2026-12-15 for decision 0141 (a Fly Machine per game pinned by digest replaces generations, Caddy and the 24-hour limit). Exit rows 2, 6 and 8 (the deploy half). Builds on the Rust table after the cutover (CON-55, CON-56).
