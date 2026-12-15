@@ -228,7 +228,11 @@ impl Server {
         }
         match command {
             Command::Hello | Command::NewSession { .. } => unreachable!("handled above"),
-            Command::LoadScene { scene_id, party } => session.load_scene(scene_id, party, viewer),
+            Command::LoadScene {
+                scene_id,
+                party,
+                cast,
+            } => session.load_scene(scene_id, party, cast, viewer),
             Command::StartCombat { encounter_id } => session.start_combat(encounter_id, viewer),
             Command::GetState => session.state(viewer),
             Command::EndCombat { reason } => session.end_combat(*reason, viewer),

@@ -61,6 +61,7 @@ pub mod http;
 pub mod langfuse;
 pub mod link;
 pub mod live;
+pub mod made_hero;
 pub mod mentions;
 pub mod pack;
 pub mod prompts;

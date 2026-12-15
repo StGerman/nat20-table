@@ -19,3 +19,5 @@ Check: Swift tests against a local fake server for the call, the stream, 401 and
 partial. StGerman/nat20-app #8 (merged 2026-12-03): the relay in `Packages/TableKit/Sources/Relay` and the app's `Carrier`, with Swift tests against a stub server for the call, the stream, 401 and refresh, 429, a drop, signing out, and leaving the screen with calls in flight. The live calls are CON-37's run `full-2026-12-04T14-09-58-920Z` (2026-12-04), every model call carried by Stas's iPhone. Open: a test that the table's `cancel` aborts its call (`RelayClient` handles it; no test shows it). Vera on the app's lines stays with CON-34 and CON-36.
 
 Written 2026-11-28 from decision 0105.
+
+On the cloud the agent wire (CON-96, decision 0140) replaces the relay wire.

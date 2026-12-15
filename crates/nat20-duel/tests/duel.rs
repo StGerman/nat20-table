@@ -119,6 +119,7 @@ fn goblin_warrior_matches_the_srd_stat_block() {
         Command::LoadScene {
             scene_id: "duel".into(),
             party: Vec::new(),
+            cast: Vec::new(),
         },
     );
     let started = client.send(
