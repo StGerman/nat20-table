@@ -13,6 +13,8 @@ Done, nat20-app, as `docs/inventory-design.md` §4.3 and §9 PR 4, drawn on the 
 
 ## Status
 
-todo, after CON-58 (its goldens). Written 2026-12-10.
+todo, after CON-58 (its seat fixtures and the Swift types `xtask gen` makes from them). Written 2026-12-10.
 
 2026-12-12: P1, Stas 2026-12-11 18:32Z («CON-58 и CON-59 = P1»), as part of the own hero; API-69 and AGT-171 not included.
+
+2026-12-14: moved from `tasks/backlog/` into `tasks/own-hero/` on Stas's words of 2026-12-14 21:01Z (quoted in CON-58). Built in nat20-app (`ios/FinePrint/`, `Packages/TableKit/`), a PR there with the `app:` prefix. Stas plays the yard on the iPhone after it merges: about 0.3 h, counted in the milestone's price.

@@ -1,0 +1,18 @@
+---
+type: Task
+id: MAP-58
+title: "The prologue's three stops as text scenes, from the outer quay to Wendford green (own hero, design §7 E9, part 1 of 3)"
+pri: P1
+dest: Ours
+size: L
+state: todo
+area: "7. Maps and scenario (E7)"
+---
+
+Design §6.1 to §6.3 and §7 E9: three text scenes (decision 0115), about 20 minutes each: stop 1, the outer quay on Cork Island, the hero alone, the first roll told once in plain words, a small fight with Giant Rats (50 to 100 XP, all the hero's) and a written loss end; stop 2, Saltmouth, the first companion, the fare and the company's paper read aloud and marked; stop 3, the Halfway inn and the road told, `word_sent_ahead`, a check that fails and moves the story, a short rest, story XP to 300 and level 2. One opening paragraph per origin (twelve). The 40 miles are told, never a `travel` (the bridge card stays unspent). The limits of §6.1 hold.
+
+Done: exit row 6. Lowest layer: a live run smaller than the exit run (`play:scene` on the three stops, ending at level 2, no `travel` on the bridge road). Zoya's board check and Vera's read of a stop sample quoted in the PR.
+
+## Status
+
+todo. Lane D. Waits on API-79 (story XP), CON-92 (the hero and the party seated), MAP-57 and MAP-59 (the paper and the companions). The longest content row; split by stop in the PR if it grows. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.

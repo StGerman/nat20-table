@@ -1,6 +1,6 @@
 # 0119. The human makes their own hero and plays a prologue to the Mill
 
-- **Status:** Proposed
+- **Status:** Accepted (Stas, 2026-12-14 21:18Z, card "Yes, start code now")
 - **Date:** 2026-12-10
 - **Decided by:** Stas, in the thread, 2026-12-10 17:29Z to 22:52Z; on merge. He asked in the thread "Design character creation and a prologue to level 3", 2026-12-10 17:01Z: «А давай подумаем над созданием персонажа и онбордингом-обучением, что-то типа кампейна до мельницы, где мы прокачаем героя до третьего уровня.»
 

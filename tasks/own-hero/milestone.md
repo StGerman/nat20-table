@@ -7,18 +7,32 @@ state: open
 
 # Goal
 
-Design `docs/design/creation-and-prologue-design.md` §1: the player makes their own hero in a visit to a clerk who writes them into a book; the first hour teaches the game without a tutorial screen; a short prologue before *The Silent Mill* takes the hero from level 1 to level 2 and gathers the company, and the Mill's end brings level 3. Decisions 0119 (the hero and the prologue) and 0121 (the clerk builds the hero after the book closes), both Proposed in `docs/decisions/README.md`; the design and 0119 merged in table #648, 0121 in table #662, both on 2026-12-10.
+Design `docs/design/creation-and-prologue-design.md` §1: the player makes their own hero in a visit to a clerk who writes them into a book; the first hour teaches the game without a tutorial screen; a short prologue before *The Silent Mill* takes the hero from level 1 to level 2 and gathers the company, and the Mill's end brings level 3. Decisions 0119 (the hero and the prologue) and 0121 (the clerk builds the hero after the book closes), both Accepted by Stas on 2026-12-14 21:18Z; the design and 0119 merged in table #648, 0121 in table #662, both on 2026-12-10.
 
 Stas's priority 1 for v1.0 (2026-12-11 18:18Z, as `docs/roadmap.md` "Order now" quotes it).
 
 # Exit criterion
 
-The design's first cut: §7.1 "Exit rows, first cut", eleven rows, each naming its lowest layer (decision 0080). Read them there; they are not copied here, and they are the design's draft, not an agreed exit. Design §2 asks for a scope doc (`docs/scope/your-own-hero-scope.md`) with Stas's agreement before rows; it is not on main.
+`docs/scope/your-own-hero-scope.md` §4 (Proposed, written 2026-12-14): design §7.1's eleven rows, each with its lowest layer (decision 0080) and the row that carries it. Row 8 is the exit pair (0043): the all-AI half first, Stas's half only after it passed, on one build. Rows 1 and 10 count ten species at the pair and thirteen when CHR-18 lands, with no new pair.
 
 # Tasks
 
-The hero's core half only, in the fork: CHR-13 (design §7 E3), CHR-14 (E4), CHR-15 (E5), ENG-54 (the core PR of E11) and ENG-55 (the narrated-spell shell). Written 2026-12-12 on Stas's go of 08:21Z (ask 1), ahead of the scope doc and of the design's acceptance: the design's header still reads "No task rows and no code until Stas accepts it", and his go covers these five rows only. The core work on them runs now (his «Оба паралельно» of 07:45Z); the design's other rows still wait for its acceptance. The other rows of design §7 (E1, E2, E6 to E10, E12 to E18, and E11's second PR, contract and engine) are written later, the table and app ones after the cutover, as `docs/roadmap.md` "Next" says.
+Order: scope §8 "Plan". Every PR waits for one Copilot round, answered, before auto-merge (Stas, 2026-12-14 21:01Z).
+
+- Core half, done and pinned (table #730 and later pins): CHR-13 (E3), CHR-14 (E4), CHR-15 (E5), ENG-54 (E11, core PR), ENG-55 (the narrated-spell shell).
+- Lane A, contract: API-79 (E1, story XP), API-80 (E11, table PR: a scene's light).
+- Lane B, data: CHR-16 (E2, the four templates), CHR-17 (E6, the goblin).
+- Lane C, table and app: CON-92 (E7), CON-90 (E17, table half), AGT-183 (E18), CON-89 (E15), CON-88 (E8, app); CON-58, then CON-59 (app), the bag and the sheet's things.
+- Lane D, content with Zoya and Vera: MAP-57 (the bible's A1, A2 and Zoya's two), AGT-182 (E17, the clerk's lines and prompt), MAP-59, MAP-58, MAP-60 (E9 in three), MAP-61 (E10), MAP-62 (E12).
+- Second build, after the exit pair: CHR-18 (E13), MAP-63 (E14).
+- Out of the milestone: CON-91 (E16, the drawn face), in `tasks/backlog/`, P2.
 
 # Status
 
-open, no number. Folder made 2026-12-12 with the core half's rows, on Stas's answer in the thread "Plan the road to v1.0" (named "Map dependencies between milestones" until 2026-12-12), 08:21Z: «Ok for all recommendation», to six asks; ask 1 was whether to write the tasks for the hero's core half (species, Alert and Magic Initiate, vision, the spell shell), recommendation yes. These rows run in the fork in parallel with the SRD bestiary, beside the Rust table's cutover (Stas, 2026-12-12 07:45Z, «Оба паралельно», quoted in `tasks/srd-bestiary/milestone.md`). Place in the order: `docs/roadmap.md`, "Order now". The Dragonborn ancestries core lacks are in no E row of the design and have no task here (`docs/roadmap.md`, "SRD tier 1"). The same table lists Invisible among this box's rules; the design names it in no E row, and it has no task here either. The Goliath's giant ancestries beyond the one CHR-13 needs are the same kind of gap if its core PR leaves them out.
+open, no number. Folder made 2026-12-12 with the core half's rows, on Stas's answer in the thread "Plan the road to v1.0", 08:21Z: «Ok for all recommendation» (ask 1: write the tasks for the hero's core half). Those five rows are done (core #105 to #109, pinned).
+
+2026-12-14: Stas's go to build the milestone, 21:01Z: «Запускай "Свой герой" и пролог до 3-го уровня, вместе с сумкой и листом героя (CON-58/59) - но пожалуйста жди ревью от Copilot минимум 1 прогон». On it Yan wrote the scope draft `docs/scope/your-own-hero-scope.md` (design §2 and §9 owe it before rows), the eighteen rows for the rest of design §7 (E1, E2, E6 to E10, E12 to E15, E17, E18, and E11's table PR; E9 in three content rows, E17 in a content half and a table half, and MAP-57 for the bible rules design §4.7 owes), CON-91 for E16 in the backlog, and moved CON-58 and CON-59 here from the backlog. The rows reach main only in the scope's PR, on Stas's `/lgtm`. At 21:18Z Stas accepted decisions 0119 and 0121 and the design on a card ("Yes, start code now"), so code starts on the rows beside the scope's `/lgtm`. The table is Rust since CON-55 (`game/` removed by table #726), so no row waits on the cutover.
+
+Price (scope §8): 21 PRs, thread work 35 to 65 h in four lanes, Stas 6 to 6.5 h (3 to 3.5 h of it his half of the pair), 6 to 10 calendar days from the scope's merge to the pair.
+
+Not in any row: the Dragonborn ancestries core lacks, Invisible, and the Goliath's giant ancestries beyond Hill (CHR-13 landed Hill only); see `docs/roadmap.md`, "SRD tier 1".
