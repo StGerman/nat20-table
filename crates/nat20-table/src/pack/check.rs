@@ -407,20 +407,24 @@ fn character_checks_in(
                 c.header.name
             ));
         }
-        let pregen = scene.as_ref().and_then(|s| {
-            s["creatures"]
-                .as_array()?
-                .iter()
-                .find(|cr| cr["handle"] == id)?["pregen"]
-                .as_str()
-                .map(str::to_owned)
-        });
-        if let Some(pregen) = pregen
-            && pregen != build_id
-        {
-            problem(format!(
+        // The first scene builds the seat from this character's build, or it has no class.
+        let Some(scene) = &scene else { continue };
+        let creature = scene["creatures"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|cr| cr["handle"] == id);
+        match creature.map(|cr| cr["pregen"].as_str()) {
+            None => problem(format!(
+                "the first scene places no {id}, whom the table seats"
+            )),
+            Some(None) => problem(format!(
+                "the first scene builds {id} from no pregen, and characters/{id} is {build_id}"
+            )),
+            Some(Some(pregen)) if pregen != build_id => problem(format!(
                 "the first scene builds {id} from {pregen}, and characters/{id} is {build_id}"
-            ));
+            )),
+            Some(Some(_)) => {}
         }
     }
 }
@@ -1056,6 +1060,31 @@ mod tests {
         );
         assert!(has("has no \"## Goal\" section"), "{found:#?}");
         assert!(!found.iter().any(|p| p.contains("bren")), "{found:#?}");
+
+        // A seat the first scene builds from no pregen, or doesn't place, is refused too.
+        let pack = root.join("pack");
+        std::fs::create_dir_all(pack.join("scenes")).unwrap();
+        let first = &adventure.scenes[0].id;
+        let mut scene: serde_json::Value =
+            crate::pack::read_json(&mill.join("scenes").join(format!("{first}.json"))).unwrap();
+        let creatures = scene["creatures"].as_array_mut().unwrap();
+        let bren = creatures
+            .iter_mut()
+            .find(|c| c["handle"] == "bren")
+            .unwrap();
+        bren.as_object_mut().unwrap().remove("pregen");
+        bren["monster"] = serde_json::json!("commoner");
+        creatures.retain(|c| c["handle"] != "maren");
+        std::fs::write(
+            pack.join("scenes").join(format!("{first}.json")),
+            scene.to_string(),
+        )
+        .unwrap();
+        let mut found = Vec::new();
+        character_checks_in(&root, &pack, &adventure, &mut |p| found.push(p));
+        let has = |needle: &str| found.iter().any(|p| p.contains(needle));
+        assert!(has("builds bren from no pregen"), "{found:#?}");
+        assert!(has("places no maren"), "{found:#?}");
         let _ = std::fs::remove_dir_all(&root);
     }
 

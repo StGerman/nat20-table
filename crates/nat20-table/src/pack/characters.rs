@@ -20,8 +20,10 @@ use super::read_json;
 use super::text_scene::split;
 
 /// The folder the characters live in: where the engine reads their builds.
+/// Absolute, so a card's path reads the same from any pack folder.
 pub fn characters_dir() -> PathBuf {
-    nat20_api_server::paths::pregens_dir()
+    let dir = nat20_api_server::paths::pregens_dir();
+    std::path::absolute(&dir).unwrap_or(dir)
 }
 
 /// What `character.md`'s header says, everyone's to see (Rule 3: a player view).
