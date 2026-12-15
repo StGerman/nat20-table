@@ -1,10 +1,7 @@
-//! Pregenerated characters, read from `pregens/<id>.json` and built through the engine's normal
-//! level-up path (contract/protocol.md §2.2).
+//! Pregenerated characters, read from `characters/<character>/build.json` and built through the
+//! engine's normal level-up path (contract/protocol.md §2.2).
 
-use std::{
-    collections::{HashMap, HashSet},
-    path::PathBuf,
-};
+use std::collections::{HashMap, HashSet};
 
 use nat20_api_contract::{EquipSlot, PregenFile, RosterCharacter};
 use nat20_core::hecs::Entity;
@@ -37,53 +34,35 @@ use super::{
     sheet::{core_ability, core_skill},
 };
 
-/// Pregens live in `pregens/` at the repository root, with the rest of our adventure content,
-/// unless `NAT20_PREGENS_DIR` names another directory ([`crate::paths`]).
-fn pregens_dir() -> PathBuf {
-    crate::paths::pregens_dir()
-}
-
-/// The ids of every pregen file, sorted.
+/// The ids of every build, sorted: the shipped characters' `characters/<character>/build.json`
+/// ([`crate::paths::builds`]).
 pub fn known() -> Vec<String> {
-    let mut ids: Vec<String> = std::fs::read_dir(pregens_dir())
-        .map(|entries| {
-            entries
-                .filter_map(|e| e.ok())
-                .filter_map(|e| {
-                    e.file_name()
-                        .to_str()
-                        .and_then(|n| n.strip_suffix(".json"))
-                        .map(str::to_owned)
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut ids: Vec<String> = crate::paths::builds()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
     ids.sort();
+    ids.dedup();
     ids
 }
 
-/// Reads and parses `pregens/<id>.json`. The message names what is wrong, for a `bad_scene`.
+/// Reads and parses the build whose `id` is `id` ([`crate::paths::find_build`]). The message
+/// names what is wrong, for a `bad_scene`.
 pub fn read(id: &str) -> Result<PregenFile, String> {
     let plain = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-    // A made hero's build (CON-92) comes before a pregen of the same id.
-    let made = crate::paths::characters_dir().join(id).join("build.json");
-    let path = if plain && made.is_file() {
-        made
-    } else {
-        pregens_dir().join(format!("{id}.json"))
-    };
-    if !plain || !path.is_file() {
+    if !plain {
         return Err(format!(
             "There is no pregen {id}; known pregens: {}.",
             known().join(", ")
         ));
     }
+    let path = crate::paths::find_build(id)?;
     let text = std::fs::read_to_string(&path).map_err(|e| format!("Pregen {id}: {e}."))?;
     let file: PregenFile = serde_json::from_str(&text).map_err(|e| format!("Pregen {id}: {e}."))?;
     if file.id != id {
         return Err(format!(
-            "Pregen {id}: the file's id is {}, not its file name.",
-            file.id
+            "Pregen {id}: {} does not read as a build with that id.",
+            path.display()
         ));
     }
     Ok(file)

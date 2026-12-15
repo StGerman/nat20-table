@@ -8,7 +8,8 @@ use std::{ffi::OsString, path::PathBuf};
 
 /// The data directory: `scenes/<scene_id>.json` is read from it. A scenario pack is one.
 pub const DATA_DIR_VAR: &str = "NAT20_DATA_DIR";
-/// The directory of pregen files, `<id>.json` (protocol §2.2).
+/// The directory of the shipped characters, `<character>/build.json` (protocol §2.2; MAP-47).
+/// Its name is from when they were flat pregen files.
 pub const PREGENS_DIR_VAR: &str = "NAT20_PREGENS_DIR";
 /// The directory of terrain meshes, `<map>.obj`.
 pub const MAPS_DIR_VAR: &str = "NAT20_MAPS_DIR";
@@ -23,12 +24,73 @@ pub fn data_dir() -> PathBuf {
     )
 }
 
-/// The pregen directory: `$NAT20_PREGENS_DIR`, else `pregens/` at the repository root.
+/// The shipped characters' directory: `$NAT20_PREGENS_DIR`, else `characters/` at the
+/// repository root. Each character is a folder with its build, `<character>/build.json`.
 pub fn pregens_dir() -> PathBuf {
     resolve(
         std::env::var_os(PREGENS_DIR_VAR),
-        checkout().join("pregens"),
+        checkout().join("characters"),
     )
+}
+
+/// Every build in the shipped characters' directory and the made heroes' one ([`characters_dir`],
+/// CON-92), as (the build's `id`, its file): `<folder>/<character>/build.json`, read for its `id` alone. A folder with no
+/// build (`characters/templates/`) is skipped; a file that does not read is listed under its
+/// folder's name, so [`find_build`] reports it rather than skipping it.
+pub fn builds() -> Vec<(String, PathBuf)> {
+    builds_in(&[pregens_dir(), characters_dir()])
+}
+
+fn builds_in(roots: &[PathBuf]) -> Vec<(String, PathBuf)> {
+    let mut out = Vec::new();
+    for root in roots {
+        let Ok(entries) = std::fs::read_dir(root) else {
+            continue;
+        };
+        let mut files: Vec<PathBuf> = entries
+            .filter_map(|e| e.ok().map(|e| e.path().join("build.json")))
+            .filter(|f| f.is_file())
+            .collect();
+        files.sort();
+        for file in files {
+            let id = std::fs::read_to_string(&file)
+                .ok()
+                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                .and_then(|v| v["id"].as_str().map(str::to_owned))
+                .unwrap_or_else(|| {
+                    let folder = file.parent().and_then(|p| p.file_name());
+                    folder.map_or_else(String::new, |f| f.to_string_lossy().into_owned())
+                });
+            out.push((id, file));
+        }
+    }
+    out
+}
+
+/// The build file whose `id` is `id`, among [`builds`]; refused when none has it or two do.
+pub fn find_build(id: &str) -> Result<PathBuf, String> {
+    find_in(builds(), id)
+}
+
+fn find_in(all: Vec<(String, PathBuf)>, id: &str) -> Result<PathBuf, String> {
+    let mut found = all.iter().filter(|(b, _)| b == id).map(|(_, f)| f);
+    match (found.next(), found.next()) {
+        (Some(file), None) => Ok(file.clone()),
+        (Some(a), Some(b)) => Err(format!(
+            "Two builds have the id {id}: {} and {}.",
+            a.display(),
+            b.display()
+        )),
+        _ => {
+            let mut ids: Vec<&str> = all.iter().map(|(b, _)| b.as_str()).collect();
+            ids.sort_unstable();
+            ids.dedup();
+            Err(format!(
+                "There is no pregen {id}; known pregens: {}.",
+                ids.join(", ")
+            ))
+        }
+    }
 }
 
 /// The terrain directory: `$NAT20_MAPS_DIR`, else `maps/` at the repository root.
@@ -103,5 +165,34 @@ mod tests {
         );
         assert!(checkout().join("pregens").is_dir());
         assert!(checkout().join("maps").is_dir());
+    }
+
+    /// A build is found by its `id`, not its folder; a folder with no build is skipped; two
+    /// builds with one id are refused, naming both.
+    #[test]
+    fn a_build_is_found_by_its_id_and_two_with_one_id_are_refused() {
+        let root = std::env::temp_dir().join(format!("nat20-builds-{}", std::process::id()));
+        let put = |folder: &str, id: &str| {
+            let dir = root.join(folder);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("build.json"), format!(r#"{{"id": "{id}"}}"#)).unwrap();
+        };
+        put("bren", "fighter_l2");
+        std::fs::create_dir_all(root.join("templates")).unwrap();
+        let all = builds_in(std::slice::from_ref(&root));
+        assert_eq!(all.len(), 1);
+        assert_eq!(
+            find_in(all.clone(), "fighter_l2").unwrap(),
+            root.join("bren/build.json")
+        );
+        let none = find_in(all, "bren").unwrap_err();
+        assert!(none.contains("known pregens: fighter_l2"), "{none}");
+        put("bren_again", "fighter_l2");
+        let two = find_in(builds_in(std::slice::from_ref(&root)), "fighter_l2").unwrap_err();
+        assert!(
+            two.starts_with("Two builds have the id fighter_l2"),
+            "{two}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

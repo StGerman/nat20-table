@@ -92,7 +92,7 @@ pub struct Header {
 
 /// Saves a made hero as `characters/<id>/build.json` and `character.md` in the characters
 /// folder; returns the hero's folder. The build's `id` names the folder; it is refused when the
-/// header's name is not the build's, or when the id is a shipped pregen's.
+/// header's name is not the build's, or when another build has the id.
 pub fn save(build: &PregenFile, header: &Header) -> io::Result<PathBuf> {
     let plain = !build.id.is_empty()
         && build
@@ -111,16 +111,20 @@ pub fn save(build: &PregenFile, header: &Header) -> io::Result<PathBuf> {
             header.name, build.name
         )));
     }
-    // A saved build comes before a pregen of the same id: never shadow a shipped one, which the
-    // fixtures and the companions are read from.
-    let shipped = nat20_api_server::paths::pregens_dir().join(format!("{}.json", build.id));
-    if shipped.is_file() {
+    // The engine finds a build by its id and refuses an id two builds share (MAP-47): never take
+    // one another build has, a shipped companion's above all.
+    let dir = nat20_api_server::paths::characters_dir().join(&build.id);
+    let own = dir.join("build.json");
+    if let Some((_, other)) = nat20_api_server::paths::builds()
+        .into_iter()
+        .find(|(id, file)| *id == build.id && *file != own)
+    {
         return Err(io::Error::other(format!(
-            "{} is a shipped pregen's id; a made hero takes another",
-            build.id
+            "{} is the id of the build {}; a made hero takes another",
+            build.id,
+            other.display()
         )));
     }
-    let dir = nat20_api_server::paths::characters_dir().join(&build.id);
     std::fs::create_dir_all(&dir)?;
     let json = serde_json::to_string_pretty(build).map_err(io::Error::other)?;
     std::fs::write(dir.join("build.json"), json + "\n")?;

@@ -783,7 +783,7 @@ fn the_binary_reads_content_from_the_directories_its_environment_names() {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let root = std::env::temp_dir().join(format!("nat20-paths-{}", std::process::id()));
     let (data, pregens, maps) = (root.join("pack"), root.join("pregens"), root.join("maps"));
-    for dir in [data.join("scenes"), pregens.clone(), maps.clone()] {
+    for dir in [data.join("scenes"), pregens.join("bren"), maps.clone()] {
         std::fs::create_dir_all(dir).unwrap();
     }
     // The pack's own scene, under an id the checkout doesn't have.
@@ -795,8 +795,8 @@ fn the_binary_reads_content_from_the_directories_its_environment_names() {
     scene["id"] = json!("pack_duel");
     std::fs::write(data.join("scenes/pack_duel.json"), scene.to_string()).unwrap();
     std::fs::copy(
-        checkout.join("pregens/fighter_l2.json"),
-        pregens.join("fighter_l2.json"),
+        checkout.join("characters/bren/build.json"),
+        pregens.join("bren/build.json"),
     )
     .unwrap();
     std::fs::copy(

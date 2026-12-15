@@ -2,7 +2,7 @@
 //! every species and every set of arms, and levels to 3 on its `recommended` picks alone.
 //!
 //! One test in its own binary: it points `NAT20_PREGENS_DIR` at a temporary directory, writes
-//! each composed hero there as `hero.json`, and plays it through the engine's own commands.
+//! each composed hero there as `hero/build.json`, and plays it through the engine's own commands.
 
 use std::path::Path;
 
@@ -161,8 +161,10 @@ fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommend
 }
 
 fn write(dir: &Path, hero: &nat20_api_contract::PregenFile) {
+    let folder = dir.join("hero");
+    std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
-        dir.join("hero.json"),
+        folder.join("build.json"),
         serde_json::to_string_pretty(hero).unwrap(),
     )
     .unwrap();
