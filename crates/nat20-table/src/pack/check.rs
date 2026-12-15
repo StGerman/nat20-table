@@ -479,8 +479,15 @@ fn files_checks(dir: &Path, adventure: &Adventure, problem: &mut impl FnMut(Stri
         let Some(card) = member.card.as_ref() else {
             continue;
         };
-        let Ok(text) = std::fs::read(lexical(&base.join(card))) else {
-            continue;
+        let text = match std::fs::read(lexical(&base.join(card))) {
+            Ok(text) => text,
+            // A relative card was reported above; a character's own card (absolute) is read only
+            // here, and the game reads it at the seat, so a missing one fails the check.
+            Err(e) if Path::new(card.as_str()).is_absolute() => {
+                problem(format!("{card} can't be read: {}", node_code(&e)));
+                continue;
+            }
+            Err(_) => continue,
         };
         let found = headings(&super::characters::card_of(&String::from_utf8_lossy(&text)));
         for section in CARD_SECTIONS {
@@ -1060,6 +1067,18 @@ mod tests {
         );
         assert!(has("has no \"## Goal\" section"), "{found:#?}");
         assert!(!found.iter().any(|p| p.contains("bren")), "{found:#?}");
+
+        // A character's own card that is gone fails the check, as it would fail the seat.
+        let missing = root.join("nobody").join("character.md");
+        adventure.party[0].card = Some(missing.to_string_lossy().into_owned());
+        let mut found = Vec::new();
+        files_checks(&mill, &adventure, &mut |p| found.push(p));
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains("nobody") && p.contains("can't be read")),
+            "{found:#?}"
+        );
 
         // A seat the first scene builds from no pregen, or doesn't place, is refused too.
         let pack = root.join("pack");
