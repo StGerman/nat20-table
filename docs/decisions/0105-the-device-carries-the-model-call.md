@@ -1,6 +1,6 @@
 # 0105. The player's device carries the model call; the table server holds no ChatGPT token
 
-- **Status:** Proposed
+- **Status:** Superseded by [0140](0140-agents-on-the-device.md) (agents on the device, 2026-12-14)
 - **Date:** 2026-11-28
 - **Decided by:** Stas picked "4a: table server, device relays" on a card in the Sign in with ChatGPT thread, 2026-11-28, after the iPhone sign-in spike passed. Claude laid out the variants on the page "Где живёт стол" (https://claude.ai/artifact/CkzNe7mDgJvx8wektSNP3z) and recommended 4a. Stas answered the brief's questions the same day (13:28Z): the iPhone first and then the Mac; the client in StGerman/nat20-app, new code kept apart from old, with the legacy cleaned up; no limit on a locked phone. Accepted on merge.
 
