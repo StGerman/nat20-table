@@ -73,7 +73,8 @@ pub struct Adventure {
     /// Setting text the Narrator reads; paths may leave the pack.
     #[serde(default)]
     pub lore: Vec<String>,
-    /// The party, in seat order.
+    /// The party, in seat order: the world's table and `characters/` when the file lists none
+    /// (MAP-47, filled in by [`super::text_scene::expand`]).
     pub party: Vec<PartyMember>,
     /// Named NPCs.
     #[serde(default)]

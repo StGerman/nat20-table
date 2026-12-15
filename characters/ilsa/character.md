@@ -1,3 +1,12 @@
+---
+name: "Ilsa"
+name_ru: "Ильза"
+names: ["Ilsa", "Ильса", "Ильсы", "Ильсе", "Ильсу", "Ильсой", "Ильза", "Ильзы", "Ильзе", "Ильзу", "Ильзой"]
+pronouns: she/her
+look: "A red-scaled dragonborn with a small notebook she writes everything in, insults included."
+look_ru: "Драконорождённая с красной чешуёй и маленькой записной книжкой; пишет в неё всё подряд, даже ругань."
+---
+
 # Ilsa
 
 A red Dragonborn Wizard, the company's quartermaster and scribe, who learned her first spells from its battle-mages.

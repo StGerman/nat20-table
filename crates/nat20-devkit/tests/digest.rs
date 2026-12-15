@@ -34,7 +34,8 @@ fn the_planted_fixture_replays_and_its_digest_shows_both_contradictions() {
     assert_eq!(run.requests_replayed, log.lines().count());
     assert_eq!(run.digests.len(), run.narrations);
 
-    // The party as the pack names it, with coins from the pregens and the pack's pronouns.
+    // The party as the world's table seats it, with coins from the builds and the headers'
+    // pronouns (MAP-47).
     let torva = run.party.iter().find(|m| m.handle == "torva").unwrap();
     assert_eq!(torva.pronouns.as_deref(), Some("she/her"));
     assert!(
@@ -42,7 +43,9 @@ fn the_planted_fixture_replays_and_its_digest_shows_both_contradictions() {
         "{:?}",
         torva.names
     );
-    assert_eq!(run.party[0].coins.as_deref(), Some("54 GP"));
+    let bren = run.party.iter().find(|m| m.handle == "bren").unwrap();
+    assert_eq!(bren.coins.as_deref(), Some("54 GP"));
+    assert_eq!(bren.pronouns, None);
 
     // Planted 1: Bren "toe to toe" with a goblin the engine has 20 ft or more away.
     let adjacent = run

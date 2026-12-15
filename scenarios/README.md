@@ -8,11 +8,12 @@ An adventure is a scenario pack: a folder the game loads from any path (decision
                    target times, the prose files it uses (schema: scenarios/adventure.schema.json)
   prose/           Markdown the DM reads as written; prose/npcs/ has one file per named NPC
   scenes/          the engine's scene files, one per scene (contract-typed, protocol §2.1)
-  cards/           personality cards, one per party member an AI may play
   README.md        credits, licence, scene list
 ```
 
 Shared setting text goes in `lore/` at the repo root; a pack names the lore it uses in its skeleton.
+
+A pack lists no party: the world's `world.json` names its default table, who sits in seat order and whose seat is the human's, and each character is `characters/<id>/` at the repository root: `build.json` (what the engine builds) and `character.md`, a header everyone may see (`name`, `name_ru`, `names`, `pronouns`, `look`, `look_ru`) above the character's card (MAP-47, characters design §6).
 
 A personality card is the only character text in an AI player's prompt besides its sheet. It is a `# Name` heading, a sentence on who the character is, and these `##` sections (`CARD_SECTIONS` in `crates/nat20-table/src/pack/adventure.rs`; the pack check refuses a card that lacks one):
 
@@ -25,7 +26,7 @@ A personality card is the only character text in an AI player's prompt besides i
 
 A card may add `## Voice in Russian`: how the character sounds in Russian, in our own Russian words, with a line or two of example speech and the words it never uses. The cards are English and a Russian run (`--lang ru`) otherwise translates the voice word for word ("my dears" becomes a grandmother's «мои дорогие»). Only a Russian run's prompt carries the section, after its language rule; an English prompt never sees it.
 
-Any character may be played by an AI, so the human's character gets a card too. `cards/torva.md` is a worked example.
+Any character may be played by an AI, so the human's character gets a card too. `characters/torva/character.md` is a worked example.
 
 To make a pack, copy an existing one and change it. To check one, here or anywhere else:
 

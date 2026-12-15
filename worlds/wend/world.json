@@ -1,0 +1,7 @@
+{
+  "_comment": "The world's own file (characters design §6.1). Today only the default table (§6.3): who sits, in seat order (the first AI is asked first on a drawn scene's decision; Fair in Wend's order, Torva first, since M12 exit run 1), and whose seat is the human's. The play command may name others.",
+  "table": {
+    "party": ["torva", "bren", "maren", "ilsa"],
+    "human": "bren"
+  }
+}

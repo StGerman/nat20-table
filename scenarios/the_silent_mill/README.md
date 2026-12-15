@@ -20,7 +20,6 @@ Everything in this folder is for the DM. Players see only what the DM narrates a
 - `adventure.json`: the skeleton (decision 0031). Scene order, exits, NPCs, which check fits which player intent, target times and the prose each part uses. Its schema is `scenarios/adventure.schema.json`.
 - `scenes/`: the engine's scene files: anchors, creatures, checks and DCs, the snare, both fights with their surprise, surrender and reinforcements.
 - `prose/`: the adventure's premise and truth, one file per scene (read-aloud opening, what the characters can notice, how to run it) and one per named NPC in `prose/npcs/`.
-- `cards/`: the personality cards for the four pregens (`pregens/` in the repo root), each read by the agent playing that character.
 - The setting is in the shared `lore/the_wend_valley.md`.
 
 ## Check it

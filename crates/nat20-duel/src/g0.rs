@@ -176,6 +176,7 @@ impl Table {
     fn load(&mut self, scene: &str, party: &[&str]) {
         let response = self.dm(Command::LoadScene {
             scene_id: scene.into(),
+            cast: Vec::new(),
             party: party.iter().map(|h| Handle((*h).into())).collect(),
         });
         assert!(response.ok, "load_scene {scene}: {:?}", response.error);

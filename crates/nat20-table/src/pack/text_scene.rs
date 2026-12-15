@@ -169,7 +169,7 @@ pub fn parse(scene: &str, text: &str) -> Result<TextScene, Vec<String>> {
 }
 
 /// The header and the rest, split as `^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$` splits them.
-fn split(text: &str) -> Option<(&str, &str)> {
+pub(crate) fn split(text: &str) -> Option<(&str, &str)> {
     let rest = text
         .strip_prefix("---\n")
         .or_else(|| text.strip_prefix("---\r\n"))?;
@@ -287,7 +287,8 @@ pub struct Expanded {
     pub problems: Vec<String>,
 }
 
-/// Fills in the skeleton's id-only scene entries from `scenes/<id>.md` in `dir`.
+/// Fills in the skeleton's id-only scene entries from `scenes/<id>.md` in `dir`, and its party
+/// from the world's table and `characters/` when it lists none (MAP-47).
 pub fn expand(dir: &Path, raw: &Json) -> Expanded {
     let mut scenes = IndexMap::new();
     let mut problems = Vec::new();
@@ -328,6 +329,18 @@ pub fn expand(dir: &Path, raw: &Json) -> Expanded {
     let mut raw = raw.clone();
     if let Json::Object(map) = &mut raw {
         map.insert("scenes".into(), Json::Array(filled));
+        // The party is the world's table, not the pack's (MAP-47).
+        if !map.contains_key("party") {
+            match super::characters::world_table(dir)
+                .and_then(|t| t.map(|t| super::characters::party_records(&t)).transpose())
+            {
+                Ok(Some(party)) => {
+                    map.insert("party".into(), Json::Array(party));
+                }
+                Ok(None) => {}
+                Err(e) => problems.push(format!("the world's table: {e}")),
+            }
+        }
     }
     Expanded {
         raw,

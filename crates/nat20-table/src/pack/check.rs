@@ -300,6 +300,7 @@ fn static_checks(
         ));
     }
     files_checks(dir, adventure, &mut problem);
+    character_checks(dir, adventure, &mut problem);
     if campaign {
         russian_checks(dir, adventure, &mut problem);
     }
@@ -352,13 +353,96 @@ fn static_checks(
     true
 }
 
+/// Characters design §6.7 item 1 (MAP-47): every character the world's table seats has a build
+/// and a header whose `name` is the build's (its card's sections are checked with the other
+/// cards), and the pack's first scene builds each seat from that character's build.
+fn character_checks(dir: &Path, adventure: &Adventure, problem: &mut impl FnMut(String)) {
+    character_checks_in(
+        &super::characters::characters_dir(),
+        dir,
+        adventure,
+        problem,
+    );
+}
+
+fn character_checks_in(
+    root: &Path,
+    dir: &Path,
+    adventure: &Adventure,
+    problem: &mut impl FnMut(String),
+) {
+    let seated: Vec<&str> = adventure
+        .party
+        .iter()
+        .filter(|p| {
+            p.card
+                .as_deref()
+                .is_some_and(|c| Path::new(c).is_absolute())
+        })
+        .map(|p| p.handle.as_str())
+        .collect();
+    if seated.is_empty() {
+        return;
+    }
+    let first = adventure
+        .scenes
+        .first()
+        .map(|s| dir.join("scenes").join(format!("{}.json", s.id)));
+    let scene: Option<serde_json::Value> = first.and_then(|f| super::read_json(&f).ok());
+    for id in seated {
+        let c = match super::characters::read_character_in(root, id) {
+            Ok(c) => c,
+            Err(e) => {
+                problem(e);
+                continue;
+            }
+        };
+        let Some((build_id, build_name)) = c.build else {
+            problem(format!("characters/{id} has no build.json that reads"));
+            continue;
+        };
+        if c.header.name != build_name {
+            problem(format!(
+                "characters/{id}: the header names {}, the build {build_name}",
+                c.header.name
+            ));
+        }
+        // The first scene builds the seat from this character's build, or it has no class.
+        let Some(scene) = &scene else { continue };
+        let creature = scene["creatures"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|cr| cr["handle"] == id);
+        match creature.map(|cr| cr["pregen"].as_str()) {
+            None => problem(format!(
+                "the first scene places no {id}, whom the table seats"
+            )),
+            Some(None) => problem(format!(
+                "the first scene builds {id} from no pregen, and characters/{id} is {build_id}"
+            )),
+            Some(Some(pregen)) if pregen != build_id => problem(format!(
+                "the first scene builds {id} from {pregen}, and characters/{id} is {build_id}"
+            )),
+            Some(Some(_)) => {}
+        }
+    }
+}
+
 /// Every file the skeleton names: inside the pack (lore may be outside), there, and readable; and
 /// every party card with every section.
 fn files_checks(dir: &Path, adventure: &Adventure, problem: &mut impl FnMut(String)) {
     let own: Vec<&String> = adventure
         .prose
         .iter()
-        .chain(adventure.party.iter().filter_map(|p| p.card.as_ref()))
+        .chain(
+            // A card under `characters/` is the character's, not the pack's (MAP-47).
+            adventure
+                .party
+                .iter()
+                .filter_map(|p| p.card.as_ref())
+                .filter(|c| !Path::new(c.as_str()).is_absolute()),
+        )
         .chain(adventure.npcs.iter().map(|n| &n.prose))
         .chain(adventure.scenes.iter().map(|s| &s.prose))
         .collect();
@@ -395,10 +479,17 @@ fn files_checks(dir: &Path, adventure: &Adventure, problem: &mut impl FnMut(Stri
         let Some(card) = member.card.as_ref() else {
             continue;
         };
-        let Ok(text) = std::fs::read(lexical(&base.join(card))) else {
-            continue;
+        let text = match std::fs::read(lexical(&base.join(card))) {
+            Ok(text) => text,
+            // A relative card was reported above; a character's own card (absolute) is read only
+            // here, and the game reads it at the seat, so a missing one fails the check.
+            Err(e) if Path::new(card.as_str()).is_absolute() => {
+                problem(format!("{card} can't be read: {}", node_code(&e)));
+                continue;
+            }
+            Err(_) => continue,
         };
-        let found = headings(&String::from_utf8_lossy(&text));
+        let found = headings(&super::characters::card_of(&String::from_utf8_lossy(&text)));
         for section in CARD_SECTIONS {
             if !found.contains(section) {
                 problem(format!("{card} has no \"## {section}\" section"));
@@ -919,6 +1010,103 @@ fn run_engine(
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
+    /// Characters design §6.7 item 1 (MAP-47): a planted character fails each part.
+    #[test]
+    fn a_planted_character_fails_each_part_of_item_one() {
+        let mill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/the_silent_mill");
+        let raw: crate::pack::json::Json =
+            serde_json::from_str(&std::fs::read_to_string(mill.join("adventure.json")).unwrap())
+                .unwrap();
+        let mut adventure =
+            crate::pack::adventure::parse(&crate::pack::text_scene::expand(&mill, &raw).raw)
+                .unwrap();
+        let root = std::env::temp_dir().join(format!("nat20-planted-{}", std::process::id()));
+        let plant = |id: &str, header_name: &str, build: Option<(&str, &str)>, card: &str| {
+            let dir = root.join(id);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(
+                dir.join("character.md"),
+                format!("---\nname: {header_name}\n---\n\n{card}"),
+            )
+            .unwrap();
+            if let Some((bid, name)) = build {
+                std::fs::write(
+                    dir.join("build.json"),
+                    format!(r#"{{"id": "{bid}", "name": "{name}"}}"#),
+                )
+                .unwrap();
+            }
+        };
+        let full = "# X\n\n## Goal\n## Temperament\n## Quirk\n## With the party\n## Voice\n## Talk and silence\n## Voice in Russian\n";
+        plant("bren", "Bren", Some(("fighter_l2", "Bren")), full);
+        plant("torva", "Torva", None, full);
+        plant("maren", "Marian", Some(("cleric_l2", "Maren")), full);
+        plant("ilsa", "Ilsa", Some(("barbarian_l2", "Ilsa")), "# Ilsa\n");
+        for member in &mut adventure.party {
+            member.card = Some(
+                root.join(&member.handle)
+                    .join("character.md")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+        let mut found = Vec::new();
+        character_checks_in(&root, &mill, &adventure, &mut |p| found.push(p));
+        files_checks(&mill, &adventure, &mut |p| found.push(p));
+        let has = |needle: &str| found.iter().any(|p| p.contains(needle));
+        assert!(has("characters/torva has no build.json"), "{found:#?}");
+        assert!(
+            has("characters/maren: the header names Marian, the build Maren"),
+            "{found:#?}"
+        );
+        assert!(
+            has("builds ilsa from wizard_l2, and characters/ilsa is barbarian_l2"),
+            "{found:#?}"
+        );
+        assert!(has("has no \"## Goal\" section"), "{found:#?}");
+        assert!(!found.iter().any(|p| p.contains("bren")), "{found:#?}");
+
+        // A character's own card that is gone fails the check, as it would fail the seat.
+        let missing = root.join("nobody").join("character.md");
+        adventure.party[0].card = Some(missing.to_string_lossy().into_owned());
+        let mut found = Vec::new();
+        files_checks(&mill, &adventure, &mut |p| found.push(p));
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains("nobody") && p.contains("can't be read")),
+            "{found:#?}"
+        );
+
+        // A seat the first scene builds from no pregen, or doesn't place, is refused too.
+        let pack = root.join("pack");
+        std::fs::create_dir_all(pack.join("scenes")).unwrap();
+        let first = &adventure.scenes[0].id;
+        let mut scene: serde_json::Value =
+            crate::pack::read_json(&mill.join("scenes").join(format!("{first}.json"))).unwrap();
+        let creatures = scene["creatures"].as_array_mut().unwrap();
+        let bren = creatures
+            .iter_mut()
+            .find(|c| c["handle"] == "bren")
+            .unwrap();
+        bren.as_object_mut().unwrap().remove("pregen");
+        bren["monster"] = serde_json::json!("commoner");
+        creatures.retain(|c| c["handle"] != "maren");
+        std::fs::write(
+            pack.join("scenes").join(format!("{first}.json")),
+            scene.to_string(),
+        )
+        .unwrap();
+        let mut found = Vec::new();
+        character_checks_in(&root, &pack, &adventure, &mut |p| found.push(p));
+        let has = |needle: &str| found.iter().any(|p| p.contains(needle));
+        assert!(has("builds bren from no pregen"), "{found:#?}");
+        assert!(has("places no maren"), "{found:#?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     use super::*;
 
     #[test]

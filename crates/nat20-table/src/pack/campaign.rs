@@ -464,7 +464,19 @@ pub fn roster_problems(pack: &Path) -> Result<Vec<String>, String> {
     let Some(file) = campaign_file(pack) else {
         return Ok(vec![]);
     };
-    let campaign: RosterFile = read(&file)?;
+    let mut campaign: RosterFile = read(&file)?;
+    // A pack seats its world's table (MAP-47): the party's names are the characters'.
+    if campaign.party.is_empty()
+        && let Some(table) = super::characters::world_table(pack)?
+    {
+        for id in &table.party {
+            let c = super::characters::read_character(id)?;
+            campaign.party.push(PartyNames {
+                handle: id.clone(),
+                names: c.header.names,
+            });
+        }
+    }
     let dir = world_dir(pack, &campaign.world.map);
     let npcs_file = dir.join("npcs.json");
     let people: Vec<WorldNpc> = if npcs_file.exists() {

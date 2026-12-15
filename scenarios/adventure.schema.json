@@ -123,7 +123,7 @@
         "additionalProperties": false,
         "description": "One party member."
       },
-      "description": "The party, in seat order. The first scene's file places them."
+      "description": "The party, in seat order. The first scene's file places them. Left out (every pack since MAP-47), the world's world.json table seats the characters in characters/<id>/."
     },
     "npcs": {
       "default": [],
@@ -662,7 +662,6 @@
     "licence",
     "credit",
     "prose",
-    "party",
     "scenes"
   ],
   "additionalProperties": false,
