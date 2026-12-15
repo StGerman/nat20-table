@@ -5,7 +5,7 @@ title: "Characters are anyone's: characters/<id>/ with build, header and card, w
 pri: P2
 dest: Ours
 size: L
-state: todo
+state: partial
 area: "7. Maps and scenario (E7)"
 ---
 
@@ -27,6 +27,8 @@ Not here: `worlds/wend/company.md` and world-free cards (MAP-51); the lore line 
 Waits on: table #604 (MAP-45, the text scene reader), which changes the same pack reader.
 
 ## Status
+
+partial (2026-12-15, part 1, pulled into the own-hero build by Stas's card «Pull MAP-47 in first», 2026-12-14 22:30Z, so a made hero and a companion are read the same way): the four builds are `characters/<character>/build.json` word for word, ids unchanged; the engine's `adapter/pregen.rs` `read`, the table's cast (`live.rs` `classes`) and the digest's `pack_party` find a build by its `id` (`nat20_api_server::paths::find_build`, refused on two builds with one id), and so does the known-id list; `pregens/` is gone, the templates are in `characters/templates/`; protocol.md §2.1 and §2.2 say so; no wire change. The TS reader `pregenSheets` the row names went with CON-56. Part 2 (its own PR): `character.md` (header and card), `worlds/wend/world.json`'s table and the play command's seats, each pack's `party[]` and `cards/` gone, the pack check's item 1.
 
 todo; design table #617 (decision 0116). Written 2026-12-05 from `docs/design/characters-design.md` §8, after Stas answered its §7 (10:05Z, «по вопросам все Ок идем по рекомендациям»); rewritten the same day for §6 v2 (Stas's three inputs, 10:30Z, and q7 to q9, 10:40Z). Lands only after table #617 merges. Price 33 to 48 USD (was 25 to 35 for v1: plus the builds' move with the server's default directory, `world.json`'s table and the play command's seats); Stas's review 0.75 to 1.0 h (was 0.5 to 0.75: a server path and a protocol line). Open table #614 copies Wend's looks into the Mill's `party[]`; this row replaces those copies with the header whether it merges first or not.
 

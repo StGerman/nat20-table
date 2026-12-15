@@ -1,7 +1,8 @@
 //! The pregen file: one pregenerated character, built by the engine through core's level-up path.
 //!
-//! A scene names a pregen by id (`SceneCreature.pregen`); the engine reads `pregens/<id>.json`
-//! at the repository root and builds the character when the scene loads. The file is our
+//! A scene names a pregen by id (`SceneCreature.pregen`); the engine reads the
+//! `characters/<character>/build.json` whose `id` it is and builds the character when the scene
+//! loads. The file is our
 //! adventure content (CC-BY-4.0), exported as its own schema
 //! (`generated/nat20-pregen.schema.json`). Not sent on the wire.
 //!

@@ -163,6 +163,7 @@ impl Session {
         &mut self,
         scene_id: &str,
         party: &[Handle],
+        cast: &[nat20_api_contract::CastSeat],
         viewer: &Viewer,
     ) -> Result<CommandResult, ApiError> {
         if let Some(game) = &self.game
@@ -176,7 +177,8 @@ impl Session {
                 ),
             ));
         }
-        let scene = scene::read(&self.data_dir, scene_id)?;
+        let mut scene = scene::read(&self.data_dir, scene_id)?;
+        seat_cast(&mut scene, cast)?;
         let mut seen = std::collections::HashSet::new();
         for handle in party {
             if !seen.insert(handle) {
@@ -1996,4 +1998,35 @@ fn describe(awaiting: &Awaiting) -> String {
         Awaiting::CombatOver { .. } => "nothing, because combat is over".into(),
         Awaiting::LevelUp { actor, .. } => format!("{}'s level-up choice", actor.0),
     }
+}
+
+/// Builds each cast seat's party creature from its pregen instead of the scene file's
+/// (`load_scene.cast`, CON-92). A handle twice, or one that is not a party creature of the
+/// scene file with a pregen, is `bad_request` and changes nothing.
+fn seat_cast(scene: &mut SceneFile, cast: &[nat20_api_contract::CastSeat]) -> Result<(), ApiError> {
+    let mut seen = std::collections::HashSet::new();
+    for seat in cast {
+        if !seen.insert(&seat.handle) {
+            return Err(error(
+                ErrorCode::BadRequest,
+                format!("The cast lists {} twice.", seat.handle.0),
+            ));
+        }
+        let Some(creature) = scene.creatures.iter_mut().find(|c| {
+            c.handle == seat.handle
+                && c.side == nat20_api_contract::Side::Party
+                && c.pregen.is_some()
+        }) else {
+            return Err(error(
+                ErrorCode::BadRequest,
+                format!(
+                    "{} is not a party seat of scene {}: cast names a party creature the scene \
+                     builds from a pregen.",
+                    seat.handle.0, scene.id
+                ),
+            ));
+        };
+        creature.pregen = Some(seat.pregen.clone());
+    }
+    Ok(())
 }

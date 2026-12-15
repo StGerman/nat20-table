@@ -237,8 +237,6 @@ fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, Strin
     };
     let file = dir.join("scenes").join(format!("{}.json", first.id));
     let scene: Value = read_json(&file)?;
-    // Where the engine reads them, so the cast and the sheets agree.
-    let pregens = nat20_api_server::paths::pregens_dir();
     let mut out = HashMap::new();
     for p in &adv.party {
         let pregen = scene["creatures"]
@@ -248,7 +246,8 @@ fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, Strin
             .find(|c| c["handle"] == json!(p.handle))
             .and_then(|c| c["pregen"].as_str());
         let Some(pregen) = pregen else { continue };
-        let sheet: Value = read_json(&pregens.join(format!("{pregen}.json")))?;
+        // Where the engine reads it, so the cast and the sheets agree.
+        let sheet: Value = read_json(&nat20_api_server::paths::find_build(pregen)?)?;
         if let Some(class) = sheet["class"].as_str() {
             out.insert(
                 p.handle.clone(),

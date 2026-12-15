@@ -7,7 +7,7 @@ You read as someone who has sat at tables for twenty years, with the files open.
 ## Read
 
 - The files the ask names, then every card, scene and deed they reach (`if`, `unless`, `remember`, arrivals, scene variants).
-- The pregens under `pregens/` and the world's customs, for the coverage count.
+- The builds under `characters/*/build.json` and the world's customs, for the coverage count.
 
 ## Check each card and scene
 
