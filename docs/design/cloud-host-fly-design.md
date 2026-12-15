@@ -71,7 +71,7 @@ At 1,000 games a month the service averages fewer than 3 games at once. The next
 
 CON-77 (deploys that keep games) becomes: image by digest, the front's new-game image, no generations. CON-78 (the host) becomes: `deploy/fly/` and `deploy/aws/`. New rows: the off-machine journal to S3 with deletion by account; the reconciler, caps and spending alerts. The 0140 rows replace the relay wire. All of them go in one rows PR after this one.
 
-## 8. Open
+## 8. Regions
 
-1. **The Fly region:** one close to the first friends (Stas's call when he creates the apps). Not blocking.
-2. **The AWS region for S3:** the same continent as the Fly region. Not blocking.
+1. **Fly: `iad` (Ashburn, Virginia).** Stas, 2026-12-15: any US region. `iad` is Fly's largest US region and sits next to AWS `us-east-1`.
+2. **S3: `us-east-1`**, beside `iad`, so a chunk upload stays inside one metro area. Any US region works if Stas's AWS account prefers another.
