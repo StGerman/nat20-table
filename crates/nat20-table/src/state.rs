@@ -12,14 +12,16 @@
 //! [`GameState::flush`], [`GameState::commit`], ...) lock, change, unlock and then await, as their
 //! TS twins change the state between two `await`s.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use nat20_api_contract::{Awaiting, Command, Event, EventKind, Handle, Response};
+use nat20_api_contract::{
+    Awaiting, Command, Event, EventKind, Handle, LedgerGoods, LedgerReason, Response,
+};
 use nat20_seat_contract::{Language, PlayerIntent, TableEvent};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -418,6 +420,13 @@ pub struct TableState {
     spoke_this_round: HashSet<Handle>,
     declared_this_round: HashSet<Handle>,
     talk_started: Instant,
+    /// Whom the human took each thing from, by item id, as the seat names them (CON-58).
+    pub taken: BTreeMap<String, String>,
+    /// The fallen the human has searched (CON-58): the search line goes once every fallen foe
+    /// in the place is here.
+    pub searched: HashSet<Handle>,
+    /// The human tapped or typed the search line since the last fight began (CON-58).
+    pub search_said: bool,
     first_shown: Option<Instant>,
     screen: Vec<Event>,
     dm_lines: Vec<Event>,
@@ -510,6 +519,9 @@ impl GameState {
             spoke_this_round: HashSet::new(),
             declared_this_round: HashSet::new(),
             talk_started: Instant::now(),
+            taken: BTreeMap::new(),
+            searched: HashSet::new(),
+            search_said: false,
             first_shown: None,
             screen: Vec::new(),
             dm_lines: Vec::new(),
@@ -843,6 +855,50 @@ struct InputLine<'a> {
 }
 
 impl TableState {
+    /// What the human's things went through (CON-58): a loot into their pack remembers whom each
+    /// thing came from and counts that body as searched; a thing of that id that leaves them, is
+    /// used, or comes to them any other way forgets it, so a mixed or new stack never claims a
+    /// foe it did not come from. A new scene clears who was searched: handles are reused there.
+    fn note_loot(&mut self, kind: &EventKind) {
+        let Some(human) = self.human.as_ref().map(|h| h.0.clone()) else {
+            return;
+        };
+        let bare = |item: &str| item.rsplit(['.', ':']).next().unwrap_or(item).to_owned();
+        match kind {
+            EventKind::SceneLoaded { .. } => {
+                self.searched.clear();
+                self.search_said = false;
+            }
+            EventKind::Ledger {
+                from,
+                to,
+                what,
+                reason,
+                ..
+            } => {
+                if *to == human && *reason == LedgerReason::Loot {
+                    self.searched.insert(Handle(from.clone()));
+                }
+                let LedgerGoods::Item { item, .. } = what else {
+                    return;
+                };
+                if *to == human
+                    && *reason == LedgerReason::Loot
+                    && !self.taken.contains_key(&bare(item))
+                {
+                    let who = self.names.who(from);
+                    self.taken.insert(bare(item), who);
+                } else if *to == human || *from == human {
+                    self.taken.remove(&bare(item));
+                }
+            }
+            EventKind::ItemUsed { actor, item, .. } if actor.0 == human => {
+                self.taken.remove(&bare(item));
+            }
+            _ => {}
+        }
+    }
+
     /// Every character at the table: the human's first, when there is one, then the AI players'.
     pub fn party(&self) -> Vec<Handle> {
         self.human.iter().chain(&self.players).cloned().collect()
@@ -998,7 +1054,12 @@ impl TableState {
                     *rolls = Some(told);
                 }
             }
-            TableEvent::Said { .. } => self.last_reaction = None,
+            TableEvent::Said { text, .. } => {
+                self.last_reaction = None;
+                if crate::things::is_search(text) {
+                    self.search_said = true;
+                }
+            }
             _ => {}
         }
         if !matches!(event, TableEvent::Said { .. }) {
@@ -1020,6 +1081,7 @@ impl TableState {
             if let EventKind::CardShown { card, .. } = &e.kind {
                 self.cards_shown.push((e.seq, card.clone()));
             }
+            self.note_loot(&e.kind);
             self.dm_lines.push(e.clone());
         }
         let mut limit = self.flush_limit.map_or(i64::MAX, seq_of);
@@ -1601,6 +1663,56 @@ mod tests {
         let writer = tokio::spawn(write_out(emits, Some(nowhere), None, None));
         assert!(game.delivered().await.is_err());
         assert!(writer.await.expect("the writer").is_err());
+    }
+
+    /// An engine event of `kind`, as JSON writes it.
+    fn kind(v: serde_json::Value) -> EventKind {
+        serde_json::from_value(v).expect("an event kind")
+    }
+
+    fn loot(item: &str, from: &str) -> EventKind {
+        kind(
+            serde_json::json!({"kind": "ledger", "from": from, "to": "bren",
+            "what": {"kind": "item", "item": item, "quantity": 1}, "reason": "loot"}),
+        )
+    }
+
+    #[test]
+    fn a_new_scene_forgets_who_was_searched_since_handles_come_back() {
+        let (game, _emits) = table();
+        game.with(|s| s.note_loot(&loot("bowler_hat", "goblin_1")));
+        assert!(game.with(|s| s.searched.contains(&Handle("goblin_1".into()))));
+        game.with(|s| {
+            s.note_loot(&kind(
+                serde_json::json!({"kind": "scene_loaded", "scene_id": "s2", "mode": "explore"}),
+            ))
+        });
+        assert!(game.with(|s| s.searched.is_empty()));
+    }
+
+    #[test]
+    fn a_looted_thing_used_and_got_again_no_longer_names_the_foe() {
+        let (game, _emits) = table();
+        game.with(|s| s.note_loot(&loot("potion_of_healing", "goblin_1")));
+        assert!(game.with(|s| s.taken.contains_key("potion_of_healing")));
+        game.with(|s| {
+            s.note_loot(&kind(
+                serde_json::json!({"kind": "item_used", "actor": "bren",
+                "item": "potion_of_healing", "target": "bren"}),
+            ))
+        });
+        assert!(game.with(|s| !s.taken.contains_key("potion_of_healing")));
+        game.with(|s| {
+            s.note_loot(&kind(serde_json::json!({"kind": "ledger", "from": "maren", "to": "bren",
+                "what": {"kind": "item", "item": "potion_of_healing", "quantity": 1}, "reason": "trade"})))
+        });
+        assert!(game.with(|s| !s.taken.contains_key("potion_of_healing")));
+        // A second loot of the same thing from another foe makes a mixed stack: no foe is named.
+        game.with(|s| s.note_loot(&loot("dagger", "goblin_1")));
+        let first = game.with(|s| s.taken.get("dagger").cloned());
+        assert!(first.is_some());
+        game.with(|s| s.note_loot(&loot("dagger", "goblin_2")));
+        assert_eq!(game.with(|s| s.taken.get("dagger").cloned()), None);
     }
 
     fn table() -> (Arc<GameState>, mpsc::UnboundedReceiver<Emit>) {

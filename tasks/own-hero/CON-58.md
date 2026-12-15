@@ -5,7 +5,7 @@ title: "The hero's things at the seat: three groups, a line for each, the search
 pri: P1
 dest: Ours
 size: S
-state: todo
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -20,3 +20,5 @@ todo. Written 2026-12-10. Dependency text of 2026-12-14: the TS seat is gone (CO
 2026-12-12: P1, Stas 2026-12-11 18:32Z («CON-58 и CON-59 = P1»), as part of the own hero; API-69 and AGT-171 not included.
 
 2026-12-14: moved from `tasks/backlog/` into `tasks/own-hero/` on Stas's words of 2026-12-14 21:01Z: «Запускай "Свой герой" и пролог до 3-го уровня, вместе с сумкой и листом героя (CON-58/59) - но пожалуйста жди ревью от Copilot минимум 1 прогон». Lane C in `docs/scope/your-own-hero-scope.md` §8; waits on nothing else.
+
+2026-12-14: done in table PR "The hero's things on the sheet" (branch `table/own-hero-con-58-bag-on-the-sheet`). The split: the seat sends the data and its lines (`SeatSheet.things`, `purse`; `Situation.search`; the found line), the app lays them out (CON-59: the groups under the health row, the rows that open, the buttons). The foe-taken line comes from the human's own `loot` ledger entries, so it does not wait on API-69. A foe that surrendered and still stands gets no search line (the seat can't tell it from the view); the player can say it in words. The place of the loot is not in the line yet. Vera read the lines (verbatim in the PR); her fixes are in.

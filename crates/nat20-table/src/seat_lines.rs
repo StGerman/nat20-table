@@ -600,6 +600,23 @@ pub fn your_line(event: &Event, human: &str, names: &SeatNames) -> Option<String
                 ""
             }
         )),
+        // A thing looted into the human's pack: the quiet found line (CON-58).
+        EventKind::Ledger {
+            to,
+            what: LedgerGoods::Item { item, quantity },
+            reason: LedgerReason::Loot,
+            ..
+        } if to == human => {
+            let more = if *quantity > 1 {
+                format!(" ×{quantity}")
+            } else {
+                String::new()
+            };
+            Some(format!(
+                "New in your pack: {}{more}.",
+                names.thing(item, &titled(item))
+            ))
+        }
         EventKind::Ledger {
             from,
             to,
@@ -1345,6 +1362,9 @@ fn ledger_ru(
     if Some(to) == human {
         return match reason {
             R::Wage => format!("Тебе платят жалованье: {goods}."),
+            R::Loot if matches!(what, LedgerGoods::Item { .. }) => {
+                format!("В мешке новое: {goods}.")
+            }
             R::Loot | R::Theft => format!("Ты забираешь: {goods}."),
             R::Reward => format!("Тебе дают награду: {goods}."),
             _ if thing(from) => format!("Ты получаешь: {goods}."),

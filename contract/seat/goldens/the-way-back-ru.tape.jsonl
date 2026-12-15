@@ -1,4 +1,4 @@
-{"message":{"handle":"bren","hash":"9a15a2950ed1f282b448c1108e70426484f2743557621a012aa398632e26555b","language":"ru","names":{"bren":"Bren"},"run":"the-way-back-ru","title":"","type":"hello","wire":1}}
+{"message":{"handle":"bren","hash":"3387710924195dbf04b12fc012fbb73b824b9fd9785ee6678051c4297c36a646","language":"ru","names":{"bren":"Bren"},"run":"the-way-back-ru","title":"","type":"hello","wire":1}}
 {"message":{"on":"Рассказчик думает","type":"busy"},"seat":"bren"}
 {"message":{"type":"busy"},"seat":"bren"}
 {"event":{"event":{"days":0,"from":"wendmouth","kind":"trip_to_start","scene":"twb_wendmouth","seq":4,"text":"The new contract starts where the last one ended, at wendmouth.","visibility":{"scope":"public"}},"kind":"engine","names":{},"seq":4,"text":"Новый подряд начинается там, где кончился прошлый: Солтмут."},"seat":"bren","seq":1}

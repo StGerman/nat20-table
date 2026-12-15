@@ -649,7 +649,7 @@ impl TableLoop {
                         } else {
                             sheet_ru(sheet, &s.names)
                         };
-                        (text, Some(Box::new(sheet_data(sheet, &s.names))))
+                        (text, Some(Box::new(sheet_data(sheet, &s.names, &s.taken))))
                     }
                     None => {
                         let text = match &r.error {
@@ -777,7 +777,16 @@ impl TableLoop {
                 }) => Some(Box::new(road_data(world, &s.names))),
                 _ => None,
             };
+            if let Some(State::Player { round: Some(r), .. }) = player
+                && *r > 0
+            {
+                s.search_said = false;
+            }
+            let search = player
+                .filter(|p| !s.search_said && unsearched(p, &s.searched))
+                .map(|_| crate::things::search_line(s.names.language));
             TableEvent::Situation {
+                search,
                 situation: situation.map(Box::new),
                 positions: player.and_then(|p| positions_of(p, &s.names)).map(Box::new),
                 road,
@@ -1021,5 +1030,25 @@ fn turn_over(human: &Handle) -> HoldFn {
         EventKind::CombatOver { .. } => true,
         EventKind::TurnEnd { actor, .. } => actor == &human,
         _ => false,
+    })
+}
+
+/// Whether a fallen foe lies in the human's place, out of a fight, that the human has not
+/// searched (CON-58, nat20-app `docs/inventory-design.md` §4.2): dead or at 0 Hit Points. A
+/// foe that surrendered and stands is not offered: the player can still say it in words.
+fn unsearched(
+    state: &State,
+    searched: &std::collections::HashSet<nat20_api_contract::Handle>,
+) -> bool {
+    let State::Player { others, round, .. } = state else {
+        return false;
+    };
+    if round.is_some_and(|r| r > 0) {
+        return false;
+    }
+    others.iter().any(|c| {
+        c.side == nat20_api_contract::Side::Hostile
+            && c.health == nat20_api_contract::HealthBand::Down
+            && !searched.contains(&c.handle)
     })
 }

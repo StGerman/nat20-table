@@ -144,6 +144,10 @@ pub enum TableEvent {
         /// and with the first situation; absent when it is as last sent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         map: Option<Box<SeatMap>>,
+        /// The search line, while out of a fight a fallen foe lies in the place and the human has
+        /// not searched (CON-58); absent otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        search: Option<SeatSearch>,
     },
     /// Whose turn it is, the round, the scene.
     Status {
@@ -349,6 +353,73 @@ pub struct SeatSheet {
     pub sheet: Sheet,
     /// The seat's name for each id on the sheet.
     pub shown: BTreeMap<String, String>,
+    /// The things the human's character has, each in its group with one line of what it is for,
+    /// in the run's language and in «ты» (CON-58); left out when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub things: Vec<SeatThing>,
+    /// The purse in words, in the run's language: «Кошелёк» / "Purse" (CON-58).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purse: Option<String>,
+}
+
+/// One thing the human's character has, as the sheet shows it (CON-58).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SeatThing {
+    /// The engine's item id.
+    pub id: String,
+    /// How the seat names it.
+    pub name: String,
+    /// How many.
+    pub quantity: u32,
+    /// Which group it is in: on the character, or in the pack.
+    pub group: SeatThingGroup,
+    /// What kind of thing it is, for the buttons a reader offers: a potion can be drunk, a carried
+    /// thing can be given, worn and wielded gear never changes hands.
+    pub kind: SeatThingKind,
+    /// One line of what it is for, in our own words; absent when the seat has none for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    /// For a thing taken from someone: whom it was taken from, in a line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+}
+
+/// Where a thing is (CON-58).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SeatThingGroup {
+    /// Equipped or wielded: «При тебе» / "On you".
+    OnYou,
+    /// Carried: «В мешке» / "In your pack".
+    InPack,
+}
+
+/// What kind of thing a thing is (CON-58).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SeatThingKind {
+    /// A potion: drunk, or poured into someone hurt.
+    Potion,
+    /// A weapon.
+    Weapon,
+    /// Armour.
+    Armour,
+    /// A shield.
+    Shield,
+    /// A light: a torch, a lamp, a lantern, oil.
+    Light,
+    /// Anything else, a thing taken from a foe included.
+    Other,
+}
+
+/// The search line: one line for all the fallen, while out of a fight a fallen foe lies in the
+/// place and the human has not searched (CON-58).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SeatSearch {
+    /// The line as the dock shows it: «Обыскать павших» / "Search the fallen".
+    pub line: String,
+    /// The human's own words a tap sends, as free text: «Обыскиваю павших.» / "I search the fallen."
+    pub says: String,
 }
 
 /// A road card as the human's world view has it.

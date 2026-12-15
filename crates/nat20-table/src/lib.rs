@@ -82,6 +82,7 @@ pub mod situation;
 pub mod state;
 pub mod table_loop;
 mod text;
+pub mod things;
 pub mod token;
 pub mod tools;
 pub mod tracing;
