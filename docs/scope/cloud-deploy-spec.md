@@ -1,8 +1,8 @@
 # Cloud deploy: product spec
 
-- **Status:** Proposed. Waits for Stas's `/lgtm`.
-- **What this page is:** the product requirements for cloud deploy: who it is for, what they get, how we know it worked. It says *what*, never *how*. The host, its provider and the build are design, discussed separately (Stas, 2026-12-14); nothing here names a provider.
-- **Builds on:** `docs/scope/cloud-deploy-scope.md` (scope and exit rows), `docs/design/cloud-deploy-design.md` and decision 0128 (one design that meets this page; its host section reopens in the design discussion). Rows: `tasks/cloud-deploy/`, CON-73 to CON-82. The exit rows stay the scope's (§8).
+- **Status:** Accepted (Stas's `/lgtm` on table #775, 2026-12-14).
+- **What this page is:** the product requirements for cloud deploy: who it is for, what they get, how we know it worked. It says *what*, never *how*. The host, its provider and the build are design (Stas, 2026-12-14); the requirements name a provider only where Stas chose one (S3 in R8, decision 0141).
+- **Builds on:** `docs/scope/cloud-deploy-scope.md` (scope and exit rows), the designs that meet this page: `docs/design/cloud-host-fly-design.md` (decision 0141, host and records), `docs/design/agents-on-device-design.md` (decision 0140, the model call), decision 0139 (sign-in), and what is left of `docs/design/cloud-deploy-design.md` and decision 0128. Rows: `tasks/cloud-deploy/`, CON-73 to CON-82 and CON-94 to CON-100. The exit rows stay the scope's (§8).
 
 ## 1. Problem
 
@@ -132,6 +132,6 @@ The milestone's exit is scope §4, rows 1 to 10, unchanged; each names its lowes
 Decided:
 
 - **Sign-in** (Stas, 2026-12-14, decision 0139): the ChatGPT sign-in only, its ID token exchanged at sign-up for our account token; the server checks the token's signature against OpenAI's keys, its issuer, its audience against the client id the app was issued, its expiry and a single-use nonce it issued. Sign in with Apple is added only if App Review asks under guideline 4.8. Supersedes 0128's sign-up part.
-- **Host and design** (Stas, 2026-12-14 and 2026-12-15, decisions 0140 and 0141): the agents run on the phone and the tools, engine and loop stay on the server (`docs/design/agents-on-device-design.md`); one Fly Machine per game in region `iad`, strangers' records in S3 `us-east-1` by account (`docs/design/cloud-host-fly-design.md`). Supersedes 0128's host and deploy parts. OpenAI's terms §3.1 are answered by the agents on the phone, and Stas filed OpenAI's interest form for a remotely hosted app on 2026-12-14.
+- **Host and design** (Stas, 2026-12-14, decisions 0140 and 0141; the regions 2026-12-15): the agents run on the phone and the tools, engine and loop stay on the server (`docs/design/agents-on-device-design.md`); one Fly Machine per game in region `iad`, strangers' records in S3 `us-east-1` by account (`docs/design/cloud-host-fly-design.md`). Supersedes 0128's host and deploy parts. OpenAI's terms §3.1 are answered by the agents on the phone, and Stas filed OpenAI's interest form for a remotely hosted app on 2026-12-14.
 - **Traces of strangers' games** stay off Langfuse (0141).
 - **Store-readiness owner** (Stas, 2026-12-15): Rozalia. It gates row 10: the App Store release, the privacy policy and OpenAI's answer to the interest form.
