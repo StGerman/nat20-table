@@ -21,7 +21,7 @@ fn fixture(file: &str) -> String {
 
 fn digest(engine_log: &str) -> RunDigest {
     let pack = repo().join("scenarios/the_silent_mill");
-    let party = pack_party(&pack, &repo().join("pregens")).unwrap();
+    let party = pack_party(&pack).unwrap();
     let transcript = read_transcript(&fixture("transcript.jsonl")).unwrap();
     digest_run(&pack, party, engine_log, &transcript).unwrap()
 }

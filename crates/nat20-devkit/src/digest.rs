@@ -94,8 +94,8 @@ pub struct RunDigest {
     pub diverged: Option<String>,
 }
 
-/// The party as the pack names it, with coins from the pregens in `pregens`.
-pub fn pack_party(pack: &Path, pregens: &Path) -> Result<Vec<PartyMember>, String> {
+/// The party as the pack names it, with coins from their builds (where the engine reads them).
+pub fn pack_party(pack: &Path) -> Result<Vec<PartyMember>, String> {
     let read = |path: &Path| -> Result<Value, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
@@ -141,7 +141,8 @@ pub fn pack_party(pack: &Path, pregens: &Path) -> Result<Vec<PartyMember>, Strin
             .find(|c| c["handle"] == handle.as_str())
             .and_then(|c| c["pregen"].as_str());
         let coins = pregen
-            .and_then(|id| read(&pregens.join(format!("{id}.json"))).ok())
+            .and_then(|id| nat20_api_server::paths::find_build(id).ok())
+            .and_then(|file| read(&file).ok())
             .and_then(|p| p["money"].as_str().map(str::to_owned));
         party.push(PartyMember {
             handle,

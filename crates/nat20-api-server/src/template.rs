@@ -2,7 +2,7 @@
 //! every pick SRD 5.2.1 leaves open at level 1, the sets of arms the trade can start with, the
 //! class pack with its light, and the `recommended` picks for levels 2 and 3.
 //!
-//! The files live in `pregens/templates/`: `<trade>.json` (a [`HeroTemplate`]) and
+//! The files live in `characters/templates/`: `<trade>.json` (a [`HeroTemplate`]) and
 //! `species.json` (the [`SpeciesDefaults`] every trade shares). A template is not a pregen and
 //! not on the wire: [`compose`] turns one, a species and a set of arms into the [`PregenFile`]
 //! the engine builds. The clerk's build (AGT-183) overrides picks; the template is its default
@@ -79,12 +79,12 @@ pub struct SpeciesFile {
     pub species: Vec<SpeciesDefaults>,
 }
 
-/// `pregens/templates/` in the pregen directory.
+/// `characters/templates/`, in the shipped characters' directory (no build there, so no character).
 pub fn dir() -> PathBuf {
     crate::paths::pregens_dir().join("templates")
 }
 
-/// Reads `pregens/templates/<trade>.json`.
+/// Reads `characters/templates/<trade>.json`.
 pub fn read(trade: &str) -> Result<HeroTemplate, String> {
     if !TRADES.contains(&trade) {
         return Err(format!(
@@ -105,7 +105,7 @@ pub fn read(trade: &str) -> Result<HeroTemplate, String> {
     Ok(template)
 }
 
-/// Reads `pregens/templates/species.json`.
+/// Reads `characters/templates/species.json`.
 pub fn read_species() -> Result<SpeciesFile, String> {
     let path = dir().join("species.json");
     let text = std::fs::read_to_string(&path).map_err(|e| format!("Species defaults: {e}."))?;

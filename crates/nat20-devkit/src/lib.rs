@@ -16,7 +16,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use digest::{digest_run, pack_party};
-use nat20_api_server::paths::pregens_dir;
 use nat20_duel::{
     game_audit::{audit_game, read_session_log, read_transcript},
     leak_scan::{Secrets, scan_inputs, scan_seat_wire},
@@ -156,7 +155,7 @@ fn leak_scan(pack: &Path, run: &Path, lines: &mut Vec<String>) -> Result<bool, S
 /// is written all the same, up to where it did).
 pub fn digest(pack: &Path, run: &Path) -> Result<Outcome, String> {
     let transcript = read_transcript(&read(run, "transcript.jsonl")?)?;
-    let party = pack_party(pack, &pregens_dir())?;
+    let party = pack_party(pack)?;
     let digest = digest_run(pack, party, &read(run, "engine-log.jsonl")?, &transcript)?;
     let mut out = vec![
         json!({
