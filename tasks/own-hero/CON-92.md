@@ -16,7 +16,7 @@ Done: exit row 3 (for each of the four trades the party at Scene 1 is four, with
 ## Status
 
 partial 2026-12-14. Done, with exit row 3 passing (`crates/nat20-table/tests/made_hero.rs`, no model):
-- `nat20_table::made_hero::save` writes a made hero as `characters/<id>/build.json` (a pregen file) and `character.md` (header: name, pronouns, look) in the player's characters folder (`NAT20_CHARACTERS_DIR`, else `$NAT20_HOME/characters`, else `~/.nat20/characters`). The engine looks a pregen id up there first. The four companions stay in `pregens/` until MAP-47 moves them (the recommended option on the card of 2026-12-14; Stas's answer pending).
+- `nat20_table::made_hero::save` writes a made hero as `characters/<id>/build.json` (a pregen file) and `character.md` (header: name, pronouns, look) in the player's characters folder (`NAT20_CHARACTERS_DIR`, else `$NAT20_HOME/characters`, else `~/.nat20/characters`). The engine finds a build by its `id` among the made heroes' and the companions' (`characters/<character>/build.json`, MAP-47 part 1, table #791, pulled in first on Stas's card of 2026-12-14 22:30Z) alike, and refuses an id two builds share; `save` refuses an id another build has and a header name that is not the build's.
 - `party_by_role(trade)` is design §6.2's table, and `cast(trade, hero)` seats the hero in the left companion's seat through the new `load_scene.cast` (contract 1.0.0-dev.87, fixture `cast.jsonl`).
 
 Left:
