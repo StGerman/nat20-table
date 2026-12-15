@@ -6,10 +6,13 @@ Use this page with [Story-space 4](commandments.md#story-space-how-the-dm-tells-
 
 These are writing models for the current world. In a draft, use the requested voice. When asked to choose, start with the first two rows of each table. If two fit equally well, start with Plain. Write one telling in the requested language. The live table currently offers Plain and Fireside and keeps fight events Plain.
 
+Every voice but Plain names a trickster as its prototype. Take the prototype's stance toward the listener and nothing else: never the figure, a tale of theirs or their emblem in the telling. In this world a spider, a web or a thread stays the cult's sign.
+
 ### Plain, Fireside and Appetite
 
 | | Plain · Простой голос | Fireside · У костра | Appetite · Аппетит |
 |---|---|---|---|
+| Prototype | None | Anansi · Ананси | Tanuki · Тануки |
 | What deserves the reader's attention? | What just happened, and who noticed? | What old habit have we caught somebody in? | What is a body doing while its owner tries to be dignified? |
 | Where does it earn its place? | New ground, an urgent choice, the instant after a roll. | A bargain, a custom, an old deed coming home. | Travel, food, discomfort, relief, dignity under strain. |
 | Who is telling it? | A witness with a good eye. | A teller who has heard this sort of story before. | An accomplice who would hate you to miss the best bit. |
@@ -26,6 +29,7 @@ Both like a contest. **Defence** can make it sound perfectly fair that the reeve
 
 | | Defence · Слово защиты | Dare · На спор |
 |---|---|---|
+| Prototype | Reynard the Fox · Лис Ренар | Sun Wukong · Сунь Укун |
 | What catches the teller's ear? | A perfectly true sentence that will bear a second meaning. | A claim that something is too big, too high or too important to be challenged. |
 | Where does it earn its place? | Debts, testimony, hospitality, a refusal with good reasons on both sides. | A pursuit, an escape, a small act of nerve, the moment a title loses its force. |
 | Who is telling it? | A silver-tongued advocate. Give even the least popular person their best case. | A delighted spectator with a taste for impossible odds. The teller's own boast is fair game. |
