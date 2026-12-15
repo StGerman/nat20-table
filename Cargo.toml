@@ -57,7 +57,7 @@ nat20-world = { path = "crates/nat20-world" }
 # bf976be = core #156 (head): the rolls of Burning and the infernal wound logged, one fall for
 # the Sea Hag's drop (table #764's Copilot findings).
 # c8c56b4 = core #157 (head): Codex review fixes.
-nat20_core = { git = "https://github.com/StGerman/nat20", rev = "c8c56b4e695ca5b8ed95c69ade49800998e04d38" }
+nat20_core = { git = "https://github.com/StGerman/nat20", rev = "da56fd1377fa6abe83e0d5f15ec67cd7cdbf0cf0" }
 schemars = "1.2.1"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"

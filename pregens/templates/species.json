@@ -1,5 +1,5 @@
 {
-  "_comment": "What each species asks at level 1, the same for every trade (CHR-16). Skill picks avoid every template's class and background skills (acrobatics, animal handling, arcana, athletics, history, insight, intimidation, investigation, medicine, nature, perception, persuasion, religion), so they never repeat one.",
+  "_comment": "What each species a made hero can be asks at level 1, the same for every trade (CHR-16). Skill picks avoid every template's class and background skills (acrobatics, animal handling, arcana, athletics, history, insight, intimidation, investigation, medicine, nature, perception, persuasion, religion), so they never repeat one.",
   "species": [
     {
       "species": "nat20_core::species.human",
@@ -66,6 +66,10 @@
     {
       "species": "nat20_core::species.tiefling",
       "subspecies": "nat20_core::subspecies.tiefling.infernal"
+    },
+    {
+      "_comment": "Ours, from SRD pieces (CHR-17): content/registries/species/goblin.json.",
+      "species": "nat20_demo::species.goblin"
     }
   ]
 }

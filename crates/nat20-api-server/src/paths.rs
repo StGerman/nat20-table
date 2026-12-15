@@ -42,6 +42,13 @@ pub fn worlds_dir() -> PathBuf {
     resolve(std::env::var_os(WORLDS_DIR_VAR), checkout().join("worlds"))
 }
 
+/// Our registry overlay, `content/registries/` at the repository root: content in our own
+/// namespace `nat20_demo::` that core loads beside its own (the goblin species, CHR-17). Core's
+/// `NAT20_REGISTRY_OVERLAYS` may name more folders.
+pub fn registry_overlay_dir() -> PathBuf {
+    checkout().join("content/registries")
+}
+
 /// The repository root this binary was built in.
 fn checkout() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
