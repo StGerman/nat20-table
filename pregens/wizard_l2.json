@@ -1,5 +1,5 @@
 {
-  "_comment": "The Wizard for an AI seat (Milestone 4 spec §3, decisions D5 and D6): a red Dragonborn Soldier, AC 11 and 14 Hit Points, spell save DC 12 and spell attack +4. One Potion of Healing, as each pregen carries (spec §3).",
+  "_comment": "The Wizard for an AI seat (Milestone 4 spec §3, decisions D5 and D6): a red Dragonborn Soldier, AC 11 and 14 Hit Points, spell save DC 12 and spell attack +4. One Potion of Healing, as each pregen carries (spec §3), and the Scholar's Pack's Lamp and 10 flasks of Oil (own-hero design §5, CHR-16).",
   "id": "wizard_l2",
   "name": "Ilsa",
   "species": "nat20_core::species.dragonborn",
@@ -55,7 +55,9 @@
   ],
   "equipment": [
     { "item": "nat20_core::item.quarterstaff", "quantity": 1, "equip": "melee_main_hand" },
-    { "item": "nat20_core::item.potion_of_healing", "quantity": 1 }
+    { "item": "nat20_core::item.potion_of_healing", "quantity": 1 },
+    { "item": "nat20_core::item.lamp", "quantity": 1 },
+    { "item": "nat20_core::item.oil", "quantity": 10 }
   ],
   "money": "5 GP"
 }

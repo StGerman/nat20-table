@@ -1,0 +1,159 @@
+//! CHR-16, own-hero exit row 1 (design §7.1): every trade's template builds at level 1 with
+//! every species and every set of arms, and levels to 3 on its `recommended` picks alone.
+//!
+//! One test in its own binary: it points `NAT20_PREGENS_DIR` at a temporary directory, writes
+//! each composed hero there as `hero.json`, and plays it through the engine's own commands.
+
+use std::path::Path;
+
+use nat20_api_server::{
+    Server,
+    template::{self, TRADES},
+};
+use serde_json::{Value, json};
+
+const SCENE: &str = r#"{
+    "id": "hero_yard",
+    "description": "A yard where a made hero stands alone (CHR-16): two written endings carry it to level 3.",
+    "anchors": [
+        { "id": "yard", "name": "The yard", "position_ft": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0 } }
+    ],
+    "creatures": [
+        { "handle": "hero", "pregen": "hero", "side": "party", "control": "client",
+          "at": { "kind": "anchor", "anchor": "yard" } }
+    ],
+    "endings": [
+        { "id": "to_two", "xp": 300 },
+        { "id": "to_three", "xp": 600 }
+    ]
+}"#;
+
+struct Api {
+    server: Server,
+    next_id: u64,
+}
+
+impl Api {
+    fn call(&mut self, viewer: &str, mut request: Value) -> Value {
+        self.next_id += 1;
+        request["v"] = json!(1);
+        request["id"] = json!(format!("h-{}", self.next_id));
+        request["viewer"] = json!(viewer);
+        serde_json::from_str(&self.server.handle_line(&request.to_string())).unwrap()
+    }
+
+    fn ok(&mut self, viewer: &str, request: Value, what: &str) -> Value {
+        let response = self.call(viewer, request);
+        assert_eq!(response["ok"], true, "{what}: {response}");
+        response
+    }
+}
+
+/// Levels `hero` up once, answering every choice with its recommended picks.
+fn level_up(api: &mut Api, what: &str) {
+    let mut response = api.ok("hero", json!({ "cmd": "level_up", "actor": "hero" }), what);
+    while let Some(choice) = response["result"]["choice"].as_object().cloned() {
+        response = api.ok(
+            "hero",
+            json!({
+                "cmd": "answer_level_up",
+                "actor": "hero",
+                "prompt_id": choice["prompt_id"],
+                "picks": [],
+            }),
+            what,
+        );
+    }
+}
+
+#[test]
+fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommended_picks() {
+    let species = template::read_species().expect("species defaults");
+    let templates: Vec<_> = TRADES
+        .iter()
+        .map(|t| template::read(t).unwrap_or_else(|e| panic!("{e}")))
+        .collect();
+
+    let dir = std::env::temp_dir().join(format!("hero-templates-{}", std::process::id()));
+    let pregens = dir.join("pregens");
+    let scenes = dir.join("data/scenes");
+    std::fs::create_dir_all(&pregens).unwrap();
+    std::fs::create_dir_all(&scenes).unwrap();
+    std::fs::write(scenes.join("hero_yard.json"), SCENE).unwrap();
+    // SAFETY: the only test in this binary, so no other thread reads the environment.
+    unsafe { std::env::set_var(nat20_api_server::paths::PREGENS_DIR_VAR, &pregens) };
+    let data = dir.join("data");
+
+    for t in &templates {
+        for s in &species.species {
+            for (i, arms) in t.arms.iter().enumerate() {
+                let what = format!("{} / {} / {}", t.trade, s.species, arms.id);
+                let hero = template::compose(t, s, Some(&arms.id), "hero", "Hero")
+                    .unwrap_or_else(|e| panic!("{what}: {e}"));
+                write(&pregens, &hero);
+                let mut api = Api {
+                    server: Server::with_data_dir(data.clone()),
+                    next_id: 0,
+                };
+                api.ok("dm", json!({ "cmd": "new_session" }), &what);
+                api.ok(
+                    "dm",
+                    json!({ "cmd": "load_scene", "scene_id": "hero_yard" }),
+                    &what,
+                );
+                if i > 0 {
+                    // The other sets of arms only need to stand at level 1.
+                    continue;
+                }
+                api.ok(
+                    "dm",
+                    json!({ "cmd": "end_scene", "ending": "to_two" }),
+                    &what,
+                );
+                level_up(&mut api, &format!("{what}, level 2"));
+                api.ok(
+                    "dm",
+                    json!({ "cmd": "end_scene", "ending": "to_three" }),
+                    &what,
+                );
+                level_up(&mut api, &format!("{what}, level 3"));
+
+                let sheet = api.ok(
+                    "hero",
+                    json!({ "cmd": "get_sheet", "actor": "hero" }),
+                    &what,
+                );
+                assert_eq!(sheet["result"]["sheet"]["level"], 3, "{what}: {sheet}");
+                let saved = api.ok("dm", json!({ "cmd": "save_roster" }), &what);
+                let chosen = saved["result"]["roster"]["characters"][0]["choices"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+                for c in chosen {
+                    let level = c["level"].as_u64().unwrap();
+                    let prompt = c["prompt_id"].as_str().unwrap();
+                    let picks: Vec<String> = serde_json::from_value(c["picks"].clone()).unwrap();
+                    assert!(
+                        t.hero
+                            .recommended
+                            .iter()
+                            .any(|r| u64::from(r.level) == level
+                                && r.prompt_id == prompt
+                                && r.picks == picks),
+                        "{what}: level {level} asked {prompt} and the template recommends \
+                         nothing for it, so the first options were taken: {picks:?}"
+                    );
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn write(dir: &Path, hero: &nat20_api_contract::PregenFile) {
+    std::fs::write(
+        dir.join("hero.json"),
+        serde_json::to_string_pretty(hero).unwrap(),
+    )
+    .unwrap();
+}
