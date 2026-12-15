@@ -1,5 +1,6 @@
 # Cloud deploy, with several tables in parallel: system design
 
+- **Superseded in part (2026-12-14):** §2.7, §2.9 and §3 by `cloud-host-fly-design.md` (decision 0141); sign-up by decision 0139; the model call by decision 0140.
 - **Status:** Accepted by Stas, 2026-12-12 (his `/lgtm` on table #718), with decision [0128](../decisions/0128-one-cloud-host-with-sign-up.md). Rows: `tasks/cloud-deploy/`, CON-73 to CON-82.
 - **Scope:** `docs/scope/cloud-deploy-scope.md` (Accepted). This page answers its §7 questions, in its order.
 - **Builds on:** the Rust table after the cutover (CON-55, CON-56); `docs/design/rust-table-design.md` §5.3 (many games in one process) and §5.4 (`nat20` and `/admin`); decision 0105 (the device carries the model call).
