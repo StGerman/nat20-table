@@ -38,7 +38,7 @@ What ships:
 - Korean, and any language but English and Russian.
 - More than one host, autoscaling, a load balancer, regions.
 - A second human at one table (Demo scope, out of scope).
-- The App Store submission, App Review and the privacy policy page: the store-readiness check owned by Stas or his PR and marketing colleague (`docs/roadmap.md`, "Later"). Row 10 waits on it: the friend installs from the store (Stas, 2026-12-12).
+- The App Store submission, App Review and the privacy policy page: the store-readiness check owned by Rozalia, after the New Year (Stas, 2026-12-15; `docs/roadmap.md`, "Later"). Row 10 waits on it: the friend installs from the store (Stas, 2026-12-12).
 - The Mac app as a cloud client: iPhone first (nat20-app `CLAUDE.md`).
 - A landing page and the front door: "Later", no owner here.
 
