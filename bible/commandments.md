@@ -10,6 +10,8 @@ This file is the repository copy of the bible's Commandments tab. A change reach
 
 Every rule below serves this line. It is the brief for authors and never reaches a player whole: on screen there is at most the epigraph «Мир меняется быстрее, чем мы успеваем в нём жить.», and the "decide" half arrives as the first real choice. Nobody says the theme aloud; the situation says it.
 
+**Post-dark.** Horror is an ordinary fact here; decent people keep monstrous things going for reasons anyone would understand, and a kindness still matters when it comes too late. The world does not care about its own darkness: people haggle over wool and boundary stones, fall in love, cheat, raise children and laugh at stupid jokes, and nobody speaks about the fall of mankind. The genre is never defined by its places (Stas, 2026-12-12).
+
 ## World: how we build the world
 
 1. **Less is more.** Say only what the world needs to be defined; cut a line that gives a player nothing to picture, ask about, laugh at or act on.
@@ -29,8 +31,8 @@ Placing a people or a faction:
 
 1. **Ask how it lives:** by custom, by trade, or both. That picks the columns.
 2. **Ask who takes from it, and whom it takes from.** That picks the rows.
-3. **Draw an outline over two to six cells, never a point.** A people holds more than one view.
-4. **Give it a fair face and a dark one,** and a nickname for each neighbour, in its own words.
+3. **Draw an outline, never a point.** A people holds more than one view.
+4. **Give it a fair face and a dark one,** both things it really does, and a nickname for each neighbour, in its own words. An accusation is the accuser's dark face.
 5. **Leave the cells nobody holds empty.** They are ideas that have not reached this world yet; a change by the road can bring one in.
 
 Placing a person:
@@ -40,7 +42,6 @@ Placing a person:
 3. **The cell's name is their politics in one phrase:** write one for every member of the party. A party of four is four views, not one.
 4. **A person between two outlines is torn, and stories start there:** one who holds another people's custom, or wants what only the other side sells.
 5. **A person can move during a story,** only by an act of their own, and one who ends it in another cell is its clearest result.
-6. **Proposed, not yet a rule:** distance on the compass sets a stranger's first attitude, Indifferent from a neighbouring block and Hostile from the opposite corner; deeds move it from there.
 
 ## Story-space: how the DM tells, and how cards and prose are built
 
@@ -56,17 +57,15 @@ Placing a person:
 
 ## Consequence: how the world changes
 
-1. **Problems come from change, not scarcity.** The change itself stays off the map and arrives as prices, rumors, and strangers.
+1. **Problems come from change, not scarcity alone.** An old arrangement can run on hunger for generations; the trouble at the door is the day a change brings it due. The change itself stays off the map and arrives as prices, rumors, and strangers.
 2. **Deeds come back.** The world remembers; only those who saw or heard react, one step at a time, and a later scene reads the deed back as a cause the table hears. A card born of a player's wish opens on deeds the world saw; the wish itself is never read aloud as a cause (decision 0071). A deed carries a pay-off only if another outcome of the same scene or card writes a different deed; a deed every path writes is a marker, not a cause: it may gate prose, such as a greeting, but never counts as a carried pay-off.
-3. **Every story has a half-blind choice, a consequence on the young, and something learned that goes out of date.** Half blind: before the choice the character sees the stake and the cost already known; at least one consequence stays unknown, and nothing the character could see or ask about is held back to make a surprise. Where a child bears a consequence, give the player something the child wanted, did or refused independently of the rescue, and let it matter after the danger has passed.
+3. **Every story has a half-blind choice, a consequence on the young, and something learned that goes out of date.** Half blind: before the choice the character sees the stake and the cost already known; at least one consequence stays unknown, and nothing the character could see or ask about is held back to make a surprise. Where a child bears a consequence, give the player something the child wanted, did or refused independently of the rescue, and let it matter after the danger has passed. Before a death the player could prevent, the scene shows a sign they can act on while there is still time; the count stays hidden. After a rescue the story shows whether what put them in danger still holds; no line hands the saved back as if the matter were closed. If nobody was saved, somebody still has to be told.
 4. **Losing is a consequence, never the end of the game.** Death is final, by price and distance; only a story brings someone back. A total party loss ends the quest, never the world: the engine writes a loss deed on the fight's lost end, and the next quest there reads it as a cause (Stas, 2026-12-06). On a loss, carry forward each fate the engine has settled and leave the others unknown: a later telling must distinguish what happened from what anyone there could know.
-5. **The engine writes the deed.** A deed that one of the engine's own outcomes decides (a fight's end, a check's success, a choice taken) is written by the engine on that outcome; the DM never says a deed happened (Stas, 2026-12-04). One exception: a fact a scene lets a player earn without a roll (asked straight, called out, a door forced) is named in the scene's sentence with the deed it stands for; the DM `remember`s it under that sentence, and every later reader takes it as that deed, as if the check had passed (amendment A, Stas, 2026-12-06).
+5. **The engine writes the deed.** A deed that one of the engine's own outcomes decides (a fight's end, a check's success, a choice taken) is written by the engine on that outcome; the DM never says a deed happened (Stas, 2026-12-04). One exception: a fact a scene lets a player earn without a roll (asked straight, called out, a door forced) is named in the scene's sentence with the deed it stands for; the DM `remember`s it under that sentence, and every later reader takes it as that deed, as if the check had passed (amendment A, Stas, 2026-12-06). A promise is the speaker's act, not the roll's: the scene names it in a sentence, the DM `remember`s it when a player makes it, pass or fail, and a check decides only the listener's answer.
 
 ## Guardrails
 
 Lines no story crosses. Most are already law elsewhere and are listed here so an author sees them in one place.
-
-Current:
 
 1. **Only the engine rolls, reveals, and counts.** The DM never rules a success or reveals a secret by narration, and cites a roll only by the id the engine gave it (CLAUDE.md Rule 4). The DM never works out an amount either: pay, prices, damage, and what is left in a purse come from the engine and the ledger, and the DM says only the numbers it was given.
 2. **The SRD is the world; ours only adds** (Rule 7).
@@ -75,9 +74,7 @@ Current:
 5. **A player is never told they typed something wrong** (Vera, CLAUDE.md).
 6. **The Vera test runs on anything a player will see:** given only that text, a first-time reader can say what is happening and what they could try, without the rules (CLAUDE.md).
 
-New, proposed:
-
-7. **A player's progress is never lost.** The party, its deeds, and the world carry over between evenings (Vera quits at lost progress).
+7. **A player's progress is never lost.** The party, its deeds, and the world carry over between evenings, losses included: resuming play restores the last settled state (Vera quits at lost progress).
 8. **The DM never acts, speaks, or feels for the human's character.** It narrates what the engine did with what the human chose.
 9. **We take mechanisms, never characters.** From books and games we borrow how things work, never their people, names, or inventions (Rule 7; Gaiman and Pratchett, 2026-11-06).
 
