@@ -35,7 +35,7 @@ Who gets in at v1.0: friends and family. Anyone who has the app may sign up; the
 | Scaling: more than one server, autoscaling, regions | Friends and family; traffic is "a good problem to solve later" (Stas) |
 | Passwords, profiles, any use of the account beyond telemetry | The account exists only to know who plays |
 | Languages other than English and Russian; Android, web, the Mac app as a cloud client | iPhone first; Korean maybe later |
-| App Store submission, privacy policy page, landing page | The store-readiness check, owned by Stas or Rozalia (roadmap); this milestone feeds it the data list |
+| App Store submission, privacy policy page, landing page | The store-readiness check, owned by Rozalia (Stas, 2026-12-15); this milestone feeds it the data list |
 | A second human at one table | Demo scope |
 
 ## 5. User stories
@@ -118,17 +118,20 @@ The milestone's exit is scope §4, rows 1 to 10, unchanged; each names its lowes
 ## 9. Phases and dependencies
 
 1. **Contract and server** (CON-73, CON-75, then CON-74, CON-76, CON-77): sign-up, open-table, TLS link, idle limit, records off the server, deploys that keep games. Waits on CON-56 (TypeScript leaves; partial).
-2. **The server itself** (CON-78): waits on the host design discussion (question 1).
+2. **The server itself** (CON-78, CON-100): Fly and S3 as code, the reconciler, caps and spending alerts (0141).
 3. **The app** (CON-79, CON-80): TLS link, sign-up, deletion, language, the lines.
 4. **Russian at the Rust table** (CON-82): any time after CON-56.
-5. **Exit** (CON-81): rows 8 to 10. Row 10 also waits on the App Store release and a read of OpenAI's terms for calls a server composes and a player's device sends; both belong to the store-readiness owner.
+5. **Exit** (CON-81): rows 8 to 10. Row 10 also waits on the agents on the phone (CON-94 to CON-99, 0140), the App Store release and OpenAI's answer to the interest form; the last two belong to the store-readiness owner, Rozalia.
 
 ## 10. Open questions for Stas
 
-1. **Host and design.** This page names no provider. The accepted design (§3, 0128) names AWS EC2 by Terraform; the requirements above need only one always-on Linux machine that holds long WebSocket connections and several processes. Recommendation: discuss it in its own design pass before CON-78 starts; a serverless or functions platform (Vercel and the like) is ruled out by R4 and R7, any plain VM fits. Also for that pass: OpenAI's Sign in with ChatGPT terms §3.1 say plan requests "must originate from the user's local runtime or a remote runtime only that user controls"; a hosted table composes them and the phone sends them, so whether a shared host fits those words decides the host's shape (design §2.11). Blocking for CON-78, and for the exit.
-2. **Success targets** in §7: accept, or give your own? Recommendation: accept as a first bar and revisit after the first 30 days. Non-blocking.
-3. **Who is the first cohort?** Recommendation: you name 3 to 5 friends before row 10, so the §7 targets have people behind them. Non-blocking until row 10.
-4. **Traces of strangers' games** to Langfuse: on or off? A trace carries the player's typed lines, the Narrator's prompts and hidden scene data (design §2.10), so it is a third party seeing player content, not just the account id. Recommendation: off for strangers' tables (the design's one flag) until the privacy policy names Langfuse; the run record in the private runs repo already holds what analysis needs. Non-blocking.
-5. **Store-readiness owner**: you or Rozalia, and by when? It gates row 10 (App Store release, privacy policy, OpenAI's terms). Recommendation: name one person now, so row 10 has a date. Blocking for the exit only.
+1. **Success targets** in §7: accept, or give your own? Recommendation: accept as a first bar and revisit after the first 30 days. Non-blocking.
+2. **Who is the first cohort?** Recommendation: you name 3 to 5 friends before row 10, so the §7 targets have people behind them. Non-blocking until row 10.
+3. **The store-readiness date.** Rozalia owns it (below); by when? Recommendation: a date before row 10 is planned. Blocking for the exit only.
 
-Decided (Stas, 2026-12-14): sign-in is the ChatGPT one only, its ID token exchanged at sign-up for our account token; Sign in with Apple is added only if App Review asks under guideline 4.8. The app signs in as a dynamically registered client, so the server cannot pin the token's audience to one client id; it checks issuer, expiry and nonce. This supersedes 0128's sign-up part, recorded in the design pass.
+Decided:
+
+- **Sign-in** (Stas, 2026-12-14, decision 0139): the ChatGPT sign-in only, its ID token exchanged at sign-up for our account token; the server checks the token's signature against OpenAI's keys, its issuer, its audience against the client id the app was issued, its expiry and a single-use nonce it issued. Sign in with Apple is added only if App Review asks under guideline 4.8. Supersedes 0128's sign-up part.
+- **Host and design** (Stas, 2026-12-14 and 2026-12-15, decisions 0140 and 0141): the agents run on the phone and the tools, engine and loop stay on the server (`docs/design/agents-on-device-design.md`); one Fly Machine per game in region `iad`, strangers' records in S3 `us-east-1` by account (`docs/design/cloud-host-fly-design.md`). Supersedes 0128's host and deploy parts. OpenAI's terms §3.1 are answered by the agents on the phone, and Stas filed OpenAI's interest form for a remotely hosted app on 2026-12-14.
+- **Traces of strangers' games** stay off Langfuse (0141).
+- **Store-readiness owner** (Stas, 2026-12-15): Rozalia. It gates row 10: the App Store release, the privacy policy and OpenAI's answer to the interest form.
