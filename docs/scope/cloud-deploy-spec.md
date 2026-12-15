@@ -35,7 +35,7 @@ Who gets in at v1.0: friends and family. Anyone who has the app may sign up; the
 | Scaling: more than one server, autoscaling, regions | Friends and family; traffic is "a good problem to solve later" (Stas) |
 | Passwords, profiles, any use of the account beyond telemetry | The account exists only to know who plays |
 | Languages other than English and Russian; Android, web, the Mac app as a cloud client | iPhone first; Korean maybe later |
-| App Store submission, privacy policy page, landing page | The store-readiness check, owned by Rozalia (Stas, 2026-12-15); this milestone feeds it the data list |
+| App Store submission, privacy policy page, landing page | The store-readiness check, owned by Rozalia, after the New Year (Stas, 2026-12-15); this milestone feeds it the data list |
 | A second human at one table | Demo scope |
 
 ## 5. User stories
@@ -94,17 +94,16 @@ Stas:
 
 ## 7. Success metrics
 
-Targets are Claude's proposal for Stas to confirm (question 2). Each row names its source; first read 30 days after the App Store release, then monthly.
+Targets are Claude's proposal, sized for the first cohort, Stas's family of 3 to 5 people (Stas, 2026-12-15), for Stas to confirm (question 1). Each row names its source; first read 30 days after the App Store release, then monthly.
 
 | Kind | Metric | Target | Source |
 |---|---|---|---|
-| Leading | Friends who sign up (not Stas) | 5 in 30 days | Accounts list |
+| Leading | Family members who sign up (not Stas) | 3 in 30 days | Accounts list |
 | Leading | Sign-up to first table opened | 90% of accounts open a table | Accounts list (`tables_opened`) |
 | Leading | Open-table refusals (`host_busy` or an error) | under 5% of open-table requests | Server log |
 | Leading | Games ended or disconnected by a deploy | 0 | Run records (end reason) |
-| Leading | Games ended by the 24-hour limit on an old build | counted; expected 0 at a 2-hour game | Run records (end reason) |
-| Lagging | Friends who reach the end of Mill scene 3 | 3 in 30 days | Runs repo |
-| Lagging | Friends who come back for a second game within 14 days | 2 | Runs repo |
+| Lagging | Family members who reach the end of Mill scene 3 | 2 in 30 days | Records in S3 |
+| Lagging | Family members who come back for a second game within 14 days | 2 | Records in S3 |
 | Lagging | Weeks with zero hours of Stas's time on the host | 3 of 4 | Stas, once a month |
 | Guard | Secrets or identity fields found in a record or log | 0, ever | R9/R13 scan |
 | Guard | Games ended by the idle limit while the player was still there | 0 reported | Players telling Stas |
@@ -126,12 +125,11 @@ The milestone's exit is scope §4, rows 1 to 10, unchanged; each names its lowes
 ## 10. Open questions for Stas
 
 1. **Success targets** in §7: accept, or give your own? Recommendation: accept as a first bar and revisit after the first 30 days. Non-blocking.
-2. **Who is the first cohort?** Recommendation: you name 3 to 5 friends before row 10, so the §7 targets have people behind them. Non-blocking until row 10.
-3. **The store-readiness date.** Rozalia owns it (below); by when? Recommendation: a date before row 10 is planned. Blocking for the exit only.
 
 Decided:
 
 - **Sign-in** (Stas, 2026-12-14, decision 0139): the ChatGPT sign-in only, its ID token exchanged at sign-up for our account token; the server checks the token's signature against OpenAI's keys, its issuer, its audience against the client id the app was issued, its expiry and a single-use nonce it issued. Sign in with Apple is added only if App Review asks under guideline 4.8. Supersedes 0128's sign-up part.
 - **Host and design** (Stas, 2026-12-14, decisions 0140 and 0141; the regions 2026-12-15): the agents run on the phone and the tools, engine and loop stay on the server (`docs/design/agents-on-device-design.md`); one Fly Machine per game in region `iad`, strangers' records in S3 `us-east-1` by account (`docs/design/cloud-host-fly-design.md`). Supersedes 0128's host and deploy parts. OpenAI's terms §3.1 are answered by the agents on the phone, and Stas filed OpenAI's interest form for a remotely hosted app on 2026-12-14.
 - **Traces of strangers' games** stay off Langfuse (0141).
-- **Store-readiness owner** (Stas, 2026-12-15): Rozalia. It gates row 10: the App Store release, the privacy policy and OpenAI's answer to the interest form.
+- **Store-readiness owner** (Stas, 2026-12-15): Rozalia, after the New Year. It gates row 10: the App Store release, the privacy policy and OpenAI's answer to the interest form.
+- **The first cohort** (Stas, 2026-12-15): Stas's family, 3 to 5 people.
