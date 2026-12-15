@@ -2519,6 +2519,17 @@
               "type": "string",
               "const": "xp_awarded"
             },
+            "reason": {
+              "description": "`story` when a scene's ending gave it (API-79); absent for a won fight's share.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/XpReason"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "total": {
               "description": "Experience Points now.",
               "type": "integer",
@@ -2609,6 +2620,24 @@
             "kind",
             "minutes",
             "clock"
+          ]
+        },
+        {
+          "description": "The DM ended the scene on one of its written endings (API-79), before its deed and its\nstory XP. DM only.",
+          "type": "object",
+          "properties": {
+            "ending": {
+              "description": "The ending id.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "scene_ended"
+            }
+          },
+          "required": [
+            "kind",
+            "ending"
           ]
         },
         {
@@ -7813,6 +7842,16 @@
             "came_from",
             "miles_left"
           ]
+        }
+      ]
+    },
+    "XpReason": {
+      "description": "Why Experience Points were given (API-79).",
+      "oneOf": [
+        {
+          "description": "A scene's written ending.",
+          "type": "string",
+          "const": "story"
         }
       ]
     }

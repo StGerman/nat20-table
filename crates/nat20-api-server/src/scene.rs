@@ -85,6 +85,26 @@ pub fn check(scene: &SceneFile) -> Result<(), ApiError> {
         }
     }
 
+    // The written endings (API-79): plain ids, once each; story XP 1 to 1000; a deed as any.
+    let mut endings = HashSet::new();
+    for ending in &scene.endings {
+        if !is_plain_name(&ending.id) || !endings.insert(ending.id.as_str()) {
+            return bad(format!(
+                "The ending id {:?} must be a plain name, used once.",
+                ending.id
+            ));
+        }
+        if !(1..=1000).contains(&ending.xp) {
+            return bad(format!(
+                "The ending {} gives {} XP; story XP is 1 to 1000.",
+                ending.id, ending.xp
+            ));
+        }
+        if let Some(deed) = &ending.remember {
+            check_deed(deed)?;
+        }
+    }
+
     if let Some(map) = &scene.map
         && !is_plain_name(map)
     {

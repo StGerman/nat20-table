@@ -349,6 +349,14 @@ pub enum Command {
         /// How long.
         span: TimeSpan,
     },
+    /// Ends the scene on one of its written `endings` (API-79; protocol §4.14): logs
+    /// `scene_ended`, writes the ending's deed and gives each party character in the scene the
+    /// ending's story XP (`xp_awarded`, reason `story`). Out of a fight only. The DM's call:
+    /// sent as `dm` only. The scene stays loaded.
+    EndScene {
+        /// The ending id, from the scene file's `endings`.
+        ending: String,
+    },
     /// Speaks on the road card on the table (API-43; protocol §4.13): a Hired Blade's advice
     /// on a caravan card or vote on a Blade card, or a player owner's call on a caravan card
     /// once every Blade has advised. As the actor itself, never `dm`.
@@ -790,6 +798,13 @@ pub enum CommandResult {
     RestNight {
         /// The night, also in the `night` event.
         night: NightView,
+        /// Projected for the request's `viewer`.
+        state: State,
+    },
+    /// The ending reached and the state after it.
+    EndScene {
+        /// The ending id, also in the `scene_ended` event.
+        ending: String,
         /// Projected for the request's `viewer`.
         state: State,
     },

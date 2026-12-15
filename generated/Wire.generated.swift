@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "3387710924195dbf04b12fc012fbb73b824b9fd9785ee6678051c4297c36a646"
+    public static let hash = "05b8ed9c4055641436613821633846d2bef5ddfc6eb305140f231377da3e99b3"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1412,6 +1412,9 @@ public enum Wire {
         /// Time passed out of combat at the DM's call (`pass_time`, API-50): the clock moved on and
         /// the day's travel shrank, as a road card's lost time does. Public.
         case timePassed(TimePassedBody)
+        /// The DM ended the scene on one of its written endings (API-79), before its deed and its
+        /// story XP. DM only.
+        case sceneEnded(SceneEndedBody)
         /// The world remembered a deed (Milestone 11, API-52): a road card's choice wrote it, or a
         /// card fight's named NPC died. DM only: deeds never reach a player view, prompt or line
         /// (Rule 3); the players remember what they did through the story.
@@ -2114,14 +2117,17 @@ public enum Wire {
             public let actor: Handle
             /// It has the points for its next level.
             public let canLevelUp: Bool
+            /// `story` when a scene's ending gave it (API-79); absent for a won fight's share.
+            public let reason: XpReason?
             /// Experience Points now.
             public let total: Int
             /// Experience Points gained.
             public let xp: Int
 
-            public init(actor: Handle, canLevelUp: Bool, total: Int, xp: Int) {
+            public init(actor: Handle, canLevelUp: Bool, reason: XpReason? = nil, total: Int, xp: Int) {
                 self.actor = actor
                 self.canLevelUp = canLevelUp
+                self.reason = reason
                 self.total = total
                 self.xp = xp
             }
@@ -2129,6 +2135,7 @@ public enum Wire {
             private enum CodingKeys: String, CodingKey {
                 case actor
                 case canLevelUp = "can_level_up"
+                case reason
                 case total
                 case xp
             }
@@ -2169,6 +2176,17 @@ public enum Wire {
             public init(clock: ClockView, minutes: Int) {
                 self.clock = clock
                 self.minutes = minutes
+            }
+        }
+
+        /// The DM ended the scene on one of its written endings (API-79), before its deed and its
+        /// story XP. DM only.
+        public struct SceneEndedBody: Equatable, Sendable, Codable {
+            /// The ending id.
+            public let ending: String
+
+            public init(ending: String) {
+                self.ending = ending
             }
         }
 
@@ -2471,6 +2489,7 @@ public enum Wire {
             case "leveled_up": self = .leveledUp(try LeveledUpBody(from: decoder))
             case "time_lost": self = .timeLost(try TimeLostBody(from: decoder))
             case "time_passed": self = .timePassed(try TimePassedBody(from: decoder))
+            case "scene_ended": self = .sceneEnded(try SceneEndedBody(from: decoder))
             case "deed_remembered": self = .deedRemembered(try DeedRememberedBody(from: decoder))
             case "cards_offered": self = .cardsOffered(try CardsOfferedBody(from: decoder))
             case "trip_to_start": self = .tripToStart(try TripToStartBody(from: decoder))
@@ -2617,6 +2636,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .timePassed(let body):
                 try container.encode("time_passed", forKey: .kind)
+                try body.encode(to: encoder)
+            case .sceneEnded(let body):
+                try container.encode("scene_ended", forKey: .kind)
                 try body.encode(to: encoder)
             case .deedRemembered(let body):
                 try container.encode("deed_remembered", forKey: .kind)
@@ -6460,6 +6482,39 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .unknown(let tag): try container.encode(tag, forKey: .kind)
             }
+        }
+    }
+
+    /// Why Experience Points were given (API-79).
+    public enum XpReason: Hashable, Sendable, Codable {
+        /// A scene's written ending.
+        case story
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .story: "story"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "story": self = .story
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
         }
     }
 }

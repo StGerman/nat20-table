@@ -357,6 +357,8 @@ XP and levels are core's (ENG-31); the engine awards XP and runs core's `LevelUp
 - **Answering.** In a fight, `answer_level_up` is `wrong_mode`; the choice waits until the fight is over.
 - **Not served yet.** A prompt for ability scores or a spell swap (from level 4) is `not_implemented`, and closes the level-up where it stopped, as an `internal` error does, so it never blocks another character's.
 
+- **Story XP** (API-79, own-hero design §6.3). A scene file may list `endings`, each `{id, xp, remember?}`: a plain id used once, story XP 1 to 1000, and a deed in snake_case (`bad_scene` otherwise). Out of a fight the DM sends `end_scene{ending}` (as `dm` only; another viewer `not_visible`, a fight running `wrong_mode`, an id the loaded scene does not list `unknown_ending`). It logs `scene_ended{ending}` (DM only), writes the ending's deed by the party characters in the scene (with no world, nothing), and gives each party character in the scene the ending's `xp` in full, not a share: `xp_awarded{actor, xp, total, can_level_up, reason: "story"}` (owner and DM). The scene stays loaded; the level-up opens as after a fight. Each ending is reached once per session, and never once the world remembers its deed: `rejected`, `ending_taken`. The DM picks a written ending; no command sets an amount of XP (Rule 4).
+
 ### 4.15 The roster between game sessions
 
 A roster carries the party from one game session to the next (API-45). The engine writes it; the game loop keeps it as a file (`rosters/<name>.json`, outside the repository) and records its sha256 going in and coming out.
@@ -427,6 +429,7 @@ The party is hired to see the caravan to a place (API-47). The terms sit in `cam
 | `budget` in `legal_actions` (actions, Bonus Action, Reaction and movement left) | yes | yes | no (`legal_actions` for another actor is `not_visible`) |
 | `summary` on an option (the rule's own short text, the same for everyone) | yes | yes | no (`legal_actions` for another actor is `not_visible`) |
 | Purse (sheet `purse`: coins by kind and `total_cp`) | yes | yes | no |
+| A scene's written `endings` (`id`, `xp`, `remember`) and the event `scene_ended{ending}` (API-79) | yes | no | no; the party hears the story, and each character's own `xp_awarded` (owner and DM) |
 | What a scene creature `carries` (scene file, or `place_creature`'s) | yes | no | no |
 | Which person of the story a creature is (`npc`: scene file, or `place_creature`'s) | no view carries it; the DM's client sent it | no | no |
 | A `start_fight`'s terms (`surprised`, `surrender`, `end_reasons`, `on_end`) | the DM's client sent them; state shows `surrender_available` and `surrendering` as for any encounter | no; the Disadvantage on an `initiative` roll shows, as under an authored surprise | no; as the owner |
@@ -516,7 +519,8 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 | `card_advice` | `actor`, `choice` (public): a Blade's advice or vote |
 | `card_resolved` | `choice`, `decided: owner\|majority\|tie\|owner_insists\|default` (public) |
 | `cargo_changed` | `good`, `change` (public): a card added or took goods from the caravan |
-| `xp_awarded` | `actor`, `xp`, `total`, `can_level_up` (owner and DM): a won fight's XP share |
+| `xp_awarded` | `actor`, `xp`, `total`, `can_level_up`, `reason?` (owner and DM): a won fight's XP share, or with `reason: "story"` a scene ending's story XP (§4.14) |
+| `scene_ended` | `ending` (DM only): the DM ended the scene on a written ending (§4.14) |
 | `leveled_up` | `actor`, `level` (public) |
 | `time_lost` | `minutes` (public): a card cost the party time |
 | `time_passed` | `minutes`, `clock` (public): one `pass_time` (§4.18) |

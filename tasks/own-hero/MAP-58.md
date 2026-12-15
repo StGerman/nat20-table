@@ -16,3 +16,5 @@ Done: exit row 6. Lowest layer: a live run smaller than the exit run (`play:scen
 ## Status
 
 todo. Lane D. Waits on API-79 (story XP), CON-92 (the hero and the party seated), MAP-57 and MAP-59 (the paper and the companions). The longest content row; split by stop in the PR if it grows. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+
+2026-12-14: API-79 built story XP as a scene's `endings[]` and the DM command `end_scene{ending}` (protocol §4.14). This row also adds `endings` to the text-scene header (`crates/nat20-table/src/pack/text_scene.rs`, expanded into the scene file) and the Narrator's `end_scene` tool (`agents/dm.rs`, `tools.rs`, the text-scene check's tool list).

@@ -36,6 +36,13 @@
         "$ref": "#/$defs/Encounter"
       }
     },
+    "endings": {
+      "description": "The ways this scene can end that earn story XP (API-79, own-hero design §6.3): the DM\nnames one with `end_scene` when the story reaches it, and the engine gives the XP the\nfile states. The DM picks a written ending and never sets an amount. DM-only.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SceneEnding"
+      }
+    },
     "hazards": {
       "description": "Hazards a check's consequence can set off.",
       "type": "array",
@@ -83,7 +90,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.84"
+    "version": "1.0.0-dev.85"
   },
   "$defs": {
     "Ability": {
@@ -809,6 +816,34 @@
         "side",
         "control",
         "at"
+      ]
+    },
+    "SceneEnding": {
+      "description": "One written end of a scene: its story XP and the deed it writes (API-79).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Ending id, unique in the scene, e.g. `off_the_island`.",
+          "type": "string"
+        },
+        "remember": {
+          "description": "The deed it writes, in snake_case, by the party in the scene; with no world, nothing.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "xp": {
+          "description": "Experience Points each party character in the scene gains, 1 to 1000.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "xp"
       ]
     },
     "Side": {

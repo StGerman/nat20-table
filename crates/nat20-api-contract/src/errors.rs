@@ -56,6 +56,8 @@ pub enum ErrorCode {
     UnknownOption,
     /// The check id is not defined by the scene.
     UnknownCheck,
+    /// The ending id is not one of the scene's `endings` (API-79).
+    UnknownEnding,
     /// The anchor id is not defined by the scene.
     UnknownAnchor,
     /// The spawn id is not declared by the scene.
@@ -120,6 +122,9 @@ pub enum RejectReason {
     NoPath,
     /// The scenario check was already rolled in this scene, by anyone.
     AlreadyAttempted,
+    /// `end_scene` with an ending already reached this session, or one whose deed the world
+    /// already remembers (API-79): a stop's story XP is given once.
+    EndingTaken,
     /// The running encounter does not allow this way to end it (`end_combat{scenario}` for an
     /// encounter that does not list `scenario` in its `end_reasons`).
     ConditionNotMet,

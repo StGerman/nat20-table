@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.85, story XP from a scene's written ending (2026-12-14)
+- Additive (API-79, own-hero design §6.3 and §7 E1, protocol §4.14): `SceneFile.endings[]` (`SceneEnding { id, xp, remember? }`); new DM command `end_scene{ending}` with result `end_scene{ending, state}`; new DM-only event `scene_ended{ending}`; `xp_awarded.reason?` with `XpReason::Story`; new `ErrorCode::UnknownEnding` and `RejectReason::EndingTaken`. Each party character in the scene gets the ending's XP in full; each ending once per session and never once its deed is remembered.
+- New fixture `scene_endings.jsonl` on the test scene `story_quay`: a player viewer refused, an unknown ending, `off_the_island` (600 XP each, `can_level_up`), the same ending refused as taken, Bren's own view of his XP only, and `carried_out`. `errors.jsonl`'s list of commands gains `end_scene`.
+- The seat wire's hash changes, since it carries the engine views; the goldens are stamped by `xtask gen`.
+
 ## Seat contract 1, the hero's things on the sheet and the search line (2026-12-14; engine contract unchanged)
 - Additive (CON-58, nat20-app `docs/inventory-design.md` §4.2 and §4.3): `SeatSheet` gains `things?: SeatThing[]` (`id`, `name`, `quantity`, `group` `on_you`|`in_pack`, `kind` `potion`|`weapon`|`armour`|`shield`|`light`|`other`, `line?` what it is for in our own words in «ты», `from?` whom a looted thing was taken from) and `purse?`, the purse in words. `Situation` gains `search?: SeatSearch { line, says }`, sent out of a fight while a fallen hostile lies in the place and the human has neither searched it nor said the search words since the last fight began. A loot into the human's pack now reads «В мешке новое: …» / "New in your pack: …". The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
 

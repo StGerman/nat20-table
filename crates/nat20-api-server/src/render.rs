@@ -356,6 +356,7 @@ pub fn text(kind: &EventKind) -> String {
                 format!("{} looks ahead and misses what waits there.", actor.0)
             }
         }
+        EventKind::SceneEnded { ending } => format!("The scene ends: {ending}."),
         EventKind::DeedRemembered { deed, by, .. } => {
             if by.is_empty() {
                 format!("The world remembers {deed}.")
@@ -382,9 +383,15 @@ pub fn text(kind: &EventKind) -> String {
             xp,
             total,
             can_level_up,
+            reason,
         } => format!(
-            "{} gains {xp} XP, {total} in all{}.",
+            "{} gains {xp} XP{}, {total} in all{}.",
             actor.0,
+            if reason.is_some() {
+                " for the story"
+            } else {
+                ""
+            },
             if *can_level_up {
                 ", enough for the next level"
             } else {

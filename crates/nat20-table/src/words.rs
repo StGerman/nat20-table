@@ -896,6 +896,10 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
         R::NeedsPoint => ("Pick a place.", "Нужно выбрать место."),
         R::NeedsVariant => ("Pick how.", "Нужно выбрать, как именно."),
         R::NoPath => ("There is no way through to there.", "Туда не пройти."),
+        R::EndingTaken => (
+            "That part of the story is already over.",
+            "Эта часть истории уже позади.",
+        ),
         R::AlreadyAttempted => (
             "That was tried already; a second go won't do better.",
             "Это уже пробовали; второй раз так же не выйдет.",
@@ -986,6 +990,7 @@ fn error_ru(code: ErrorCode) -> &'static str {
         E::UnknownCreature => "Такого здесь нет.",
         E::UnknownOption => "Такого хода нет.",
         E::UnknownCheck => "Такой проверки нет.",
+        E::UnknownEnding => "У этой сцены нет такого конца.",
         E::UnknownAnchor => "Такого места здесь нет.",
         E::UnknownSpawn => "Такого здесь нет.",
         E::UnknownEncounter => "Такой встречи нет.",
