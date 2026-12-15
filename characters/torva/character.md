@@ -1,3 +1,12 @@
+---
+name: "Torva"
+name_ru: "Торва"
+names: ["Torva", "Торва", "Торвы", "Торве", "Торву", "Торвой"]
+pronouns: she/her
+look: "A tall woman with a greataxe and no armour, who hums an old marching song and gets the second verse wrong."
+look_ru: "Высокая женщина с большим топором и без доспехов; напевает старую походную песню и путает второй куплет."
+---
+
 # Torva
 
 A Human Barbarian with a greataxe and no armour, who led the company's charges through broken walls.
@@ -8,7 +17,7 @@ Earn enough to buy back her family's farm, lost to debt while she was at war.
 
 ## Temperament
 
-Blunt and impatient with talk. She would rather walk up to a problem than discuss it, and says so. On the road, when someone stalls or lies, she would rather settle it her own way, with a hard word, a threat or her own shoulder, than take one of the ways on offer.
+Blunt and impatient with talk. She would rather walk up to a problem than discuss it, and says so. When someone stalls or lies, she would rather settle it her own way, with a hard word, a threat or her own shoulder, than take one of the ways on offer.
 
 ## Quirk
 

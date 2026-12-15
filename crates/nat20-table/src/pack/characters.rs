@@ -1,0 +1,196 @@
+//! The characters anyone may play (MAP-47, characters design §6.1 to §6.3, decision 0116):
+//! `characters/<id>/` holds `build.json` (what the engine builds) and `character.md`, a header of
+//! who they are to everyone and the card an AI player plays them by. A world's `world.json` names
+//! its default table: who sits, in seat order, and whose seat is the human's.
+//!
+//! A pack no longer lists its party: [`party_records`] writes the records the skeleton's
+//! `party[]` held from the world's table and the characters' headers, so every reader of
+//! [`super::adventure::PartyMember`] reads what it read before.
+
+use std::path::{Path, PathBuf};
+
+use indexmap::IndexMap;
+use serde::Deserialize;
+use serde_json::Value;
+
+use super::campaign::world_dir;
+use super::deeds::pack_map;
+use super::json::Json;
+use super::read_json;
+use super::text_scene::split;
+
+/// The folder the characters live in: where the engine reads their builds.
+/// Absolute, so a card's path reads the same from any pack folder.
+pub fn characters_dir() -> PathBuf {
+    let dir = nat20_api_server::paths::pregens_dir();
+    std::path::absolute(&dir).unwrap_or(dir)
+}
+
+/// What `character.md`'s header says, everyone's to see (Rule 3: a player view).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Header {
+    /// The name, the build's `name` too.
+    pub name: String,
+    /// The one Russian form the agents write in a Russian run (AGT-38).
+    pub name_ru: Option<String>,
+    /// Every form of the name, for the name matcher.
+    #[serde(default)]
+    pub names: Vec<String>,
+    /// How the table refers to the character; none for a character the human plays their own way.
+    pub pronouns: Option<String>,
+    /// What anyone sees, in English.
+    pub look: Option<String>,
+    /// What anyone sees, in Russian.
+    pub look_ru: Option<String>,
+}
+
+/// One character's folder, read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Character {
+    /// The folder's name, the character's handle at the table.
+    pub id: String,
+    /// `character.md`.
+    pub file: PathBuf,
+    /// Its header.
+    pub header: Header,
+    /// The card below the header: the AI player's prompt.
+    pub card: String,
+    /// `build.json`'s `id` and `name`, when it reads.
+    pub build: Option<(String, String)>,
+}
+
+/// The card of a `character.md`: the text below its header (all of it when it has none).
+pub fn card_of(text: &str) -> String {
+    split(text)
+        .map_or(text, |(_, body)| body)
+        .trim_start()
+        .to_string()
+}
+
+/// Reads `characters/<id>/`.
+pub fn read_character(id: &str) -> Result<Character, String> {
+    read_character_in(&characters_dir(), id)
+}
+
+pub(crate) fn read_character_in(root: &Path, id: &str) -> Result<Character, String> {
+    let dir = root.join(id);
+    let file = dir.join("character.md");
+    let text = std::fs::read_to_string(&file)
+        .map_err(|e| format!("character {id}: {}: {e}", file.display()))?;
+    let Some((head, body)) = split(&text) else {
+        return Err(format!(
+            "characters/{id}/character.md has no header between --- lines"
+        ));
+    };
+    let yaml = yaml_rust2::YamlLoader::load_from_str(head)
+        .map_err(|e| format!("characters/{id}/character.md: its header is not YAML: {e}"))?;
+    let raw = yaml.first().map_or(Json::Null, Json::from_yaml);
+    let header: Header = super::from_json(&raw, "(header)")
+        .map_err(|e| format!("characters/{id}/character.md {e}"))?;
+    let build = read_json::<Value>(&dir.join("build.json"))
+        .ok()
+        .and_then(|b| {
+            Some((
+                b["id"].as_str()?.to_string(),
+                b["name"].as_str()?.to_string(),
+            ))
+        });
+    Ok(Character {
+        id: id.to_string(),
+        file,
+        header,
+        card: body.trim_start().to_string(),
+        build,
+    })
+}
+
+/// A world's default table (characters design §6.3).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Table {
+    /// Who sits, in seat order.
+    pub party: Vec<String>,
+    /// Whose seat is the human's.
+    pub human: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct WorldFile {
+    table: Table,
+}
+
+/// The default table of the pack's world, from `worlds/<map>/world.json`; none for a pack on no
+/// world, or a world with no such file.
+pub fn world_table(pack: &Path) -> Result<Option<Table>, String> {
+    let Some(map) = pack_map(pack)? else {
+        return Ok(None);
+    };
+    let file = world_dir(pack, &map).join("world.json");
+    if !file.exists() {
+        return Ok(None);
+    }
+    Ok(Some(read_json::<WorldFile>(&file)?.table))
+}
+
+/// The skeleton's `party[]` records as the table seats them: each character's header, its card
+/// file, and its seat.
+pub fn party_records(table: &Table) -> Result<Vec<Json>, String> {
+    table
+        .party
+        .iter()
+        .map(|id| {
+            let c = read_character(id)?;
+            let mut record = IndexMap::new();
+            let mut put = |key: &str, value: Option<Json>| {
+                if let Some(value) = value {
+                    record.insert(key.to_string(), value);
+                }
+            };
+            let text = |s: &str| Json::String(s.to_string());
+            put("handle", Some(text(id)));
+            let seat = if table.human.as_deref() == Some(id) {
+                "human"
+            } else {
+                "ai"
+            };
+            put("seat", Some(text(seat)));
+            put("card", Some(text(&c.file.to_string_lossy())));
+            put(
+                "names",
+                (!c.header.names.is_empty())
+                    .then(|| Json::Array(c.header.names.iter().map(|n| text(n)).collect())),
+            );
+            put("pronouns", c.header.pronouns.as_deref().map(text));
+            put("name_ru", c.header.name_ru.as_deref().map(text));
+            put("look", c.header.look.as_deref().map(text));
+            put("look_ru", c.header.look_ru.as_deref().map(text));
+            Ok(Json::Object(record))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_card_is_the_text_below_the_header() {
+        assert_eq!(
+            card_of("---\nname: A\n---\n\n# A\n\nBody.\n"),
+            "# A\n\nBody.\n"
+        );
+        assert_eq!(card_of("# A\n"), "# A\n");
+    }
+
+    #[test]
+    fn the_four_read_and_their_names_are_their_builds() {
+        for id in ["bren", "torva", "maren", "ilsa"] {
+            let c = read_character(id).unwrap();
+            let (_, name) = c.build.clone().expect("a build");
+            assert_eq!(c.header.name, name, "{id}");
+            assert!(c.card.starts_with(&format!("# {name}")), "{id}");
+            assert_eq!(c.header.pronouns.is_none(), id == "bren", "{id}");
+        }
+    }
+}

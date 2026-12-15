@@ -111,15 +111,25 @@ pub fn pack_party(pack: &Path) -> Result<Vec<PartyMember>, String> {
         .as_str()
         .ok_or("the skeleton has no scenes")?;
     let scene = read(&pack.join("scenes").join(format!("{first}.json")))?;
+    // A pack seats its world's table (MAP-47) unless it still lists its own party.
+    let records = match adventure["party"].as_array() {
+        Some(own) => own.clone(),
+        None => {
+            let table = nat20_table::pack::characters::world_table(pack)?
+                .ok_or("the skeleton has no party and its world no table")?;
+            nat20_table::pack::characters::party_records(&table)?
+                .iter()
+                .map(|r| r.to_value())
+                .collect()
+        }
+    };
     let mut party = Vec::new();
-    for member in adventure["party"]
-        .as_array()
-        .ok_or("the skeleton has no party")?
-    {
+    for member in &records {
         let handle = member["handle"].as_str().unwrap_or_default().to_owned();
         let card = member["card"]
             .as_str()
             .and_then(|c| std::fs::read_to_string(pack.join(c)).ok())
+            .map(|text| nat20_table::pack::characters::card_of(&text))
             .unwrap_or_default();
         let card_name = card
             .lines()
