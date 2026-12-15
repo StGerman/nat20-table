@@ -176,10 +176,11 @@ pub fn text_scene_problems(
     shared.extend(written.markers);
     for scene in text_scenes.values() {
         let anchors = place_anchors(world, &scene.header.place)?;
+        let endings: BTreeSet<&str> = scene.header.endings.iter().map(|e| e.id.as_str()).collect();
         for id in backticked(&scene.prose) {
-            if !shared.contains(&id) && !anchors.contains(&id) {
+            if !shared.contains(&id) && !anchors.contains(&id) && !endings.contains(id.as_str()) {
                 problems.push(format!(
-                    "scenes/{}.md names `{id}`, which is no creature-list entry, anchor of {}, person, scene, check, flag or deed",
+                    "scenes/{}.md names `{id}`, which is no creature-list entry, anchor of {}, ending, person, scene, check, flag or deed",
                     scene.id, scene.header.place
                 ));
             }
@@ -209,4 +210,35 @@ pub fn text_scene_problems(
         }
     }
     Ok(problems)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pack::{adventure, text_scene};
+
+    /// A scene's prose may name one of its own header's endings (API-79), as the Narrator's
+    /// `end_scene` does; another scene's ending stays unknown.
+    #[test]
+    fn a_scene_may_name_its_own_endings() {
+        let mill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/the_silent_mill");
+        let raw: Json =
+            serde_json::from_str(&std::fs::read_to_string(mill.join("adventure.json")).unwrap())
+                .unwrap();
+        let expanded = text_scene::expand(&mill, &raw);
+        let adventure = adventure::parse(&expanded.raw).expect("the Mill parses");
+        let text = "---\nplace: island\ntitle: The island\nbeat: exploration\nendings:\n  - id: off_the_island\n    xp: 100\n---\n\nWhen they row away, `off_the_island`. Not `on_the_moon`.\n";
+        let scene = text_scene::parse("island", text).expect("the header parses");
+        let scenes: IndexMap<String, TextScene> = [("island".to_string(), scene)].into();
+        let nowhere = std::env::temp_dir().join(format!("nat20-endings-{}", std::process::id()));
+        let problems = text_scene_problems(&nowhere, &adventure, &scenes, None).unwrap();
+        assert!(
+            !problems.iter().any(|p| p.contains("`off_the_island`")),
+            "{problems:#?}"
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("`on_the_moon`")),
+            "{problems:#?}"
+        );
+    }
 }

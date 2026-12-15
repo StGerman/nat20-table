@@ -7,10 +7,10 @@
 
 use nat20_api_contract::{
     Anchor, AnchorObserved, AnchorView, CardChoiceView, CardPlayer, CheckView, Condition,
-    CreatureFull, CreatureObserved, DeedDm, EncounterView, Event, EventKind, Handle, MarginNote,
-    MarginNoteDm, Mode, NpcDm, NpcHeard, NpcKnown, OwnMovePlayer, PlaceKnown, PointFt, ReachView,
-    RoadKnown, RoadUnexplored, RollView, Sheet, SpawnView, State, TripView, Visibility, WorldDm,
-    WorldPlayer,
+    CreatureFull, CreatureObserved, DeedDm, EncounterView, Event, EventKind, Handle, Light,
+    MarginNote, MarginNoteDm, Mode, NpcDm, NpcHeard, NpcKnown, OwnMovePlayer, PlaceKnown, PointFt,
+    ReachView, RoadKnown, RoadUnexplored, RollView, Sheet, SpawnView, State, TripView, Visibility,
+    WorldDm, WorldPlayer,
 };
 
 use crate::render;
@@ -40,6 +40,8 @@ pub struct FullState {
     pub mode: Mode,
     pub scene_id: Option<String>,
     pub round: Option<u32>,
+    /// The light over the place; `None` for Bright Light (API-80).
+    pub light: Option<Light>,
     pub initiative: Vec<Handle>,
     pub creatures: Vec<CreatureFull>,
     pub anchors: Vec<Anchor>,
@@ -75,6 +77,7 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
         mode,
         scene_id,
         round,
+        light,
         initiative,
         creatures,
         anchors,
@@ -91,6 +94,7 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
                 mode,
                 scene_id,
                 round,
+                light,
                 initiative,
                 creatures,
                 anchors: anchors
@@ -145,6 +149,7 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
         mode,
         scene_id,
         round,
+        light,
         initiative,
         anchors: anchors
             .into_iter()

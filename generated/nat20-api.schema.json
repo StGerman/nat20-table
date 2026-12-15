@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.85"
+    "version": "1.0.0-dev.86"
   },
   "$defs": {
     "Ability": {
@@ -5101,6 +5101,26 @@
         }
       ]
     },
+    "Light": {
+      "description": "The light over a place (API-80; SRD 5.2.1, \"Vision and Light\").",
+      "oneOf": [
+        {
+          "description": "Bright Light: normal illumination.",
+          "type": "string",
+          "const": "bright"
+        },
+        {
+          "description": "Dim Light: Lightly Obscured, Disadvantage on Wisdom (Perception) checks that rely on\nsight.",
+          "type": "string",
+          "const": "dim"
+        },
+        {
+          "description": "Darkness: Heavily Obscured; a creature trying to see something there is Blinded.",
+          "type": "string",
+          "const": "darkness"
+        }
+      ]
+    },
     "Lodging": {
       "description": "Where the party spends a night.",
       "oneOf": [
@@ -8970,6 +8990,17 @@
                 "$ref": "#/$defs/Handle"
               }
             },
+            "light": {
+              "description": "The light over the place (API-80): absent is Bright Light. Public; a creature's\nDarkvision is on its own sheet only.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Light"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "mode": {
               "description": "Explore or combat.",
               "$ref": "#/$defs/Mode"
@@ -9049,6 +9080,17 @@
               "items": {
                 "$ref": "#/$defs/Handle"
               }
+            },
+            "light": {
+              "description": "The light over the place (API-80): absent is Bright Light. Public; a creature's\nDarkvision is on its own sheet only.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Light"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "me": {
               "description": "The viewer's own creature.",

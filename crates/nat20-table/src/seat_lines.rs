@@ -1048,7 +1048,11 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             target,
         } => {
             let thing = n.thing(item, &titled(item));
-            if target == actor {
+            if target == actor
+                && crate::things::kind_of(item) == nat20_seat_contract::SeatThingKind::Light
+            {
+                format!("{} зажигает: {thing}.", who(actor))
+            } else if target == actor {
                 format!("{} выпивает: {thing}.", who(actor))
             } else {
                 format!("{} даёт {thing}; берёт {}.", who(actor), n.who(&target.0))

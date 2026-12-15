@@ -11,7 +11,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Ability, Coins, DamageType, EndCombatReason, Handle, PointFt, Side, Skill};
+use crate::{Ability, Coins, DamageType, EndCombatReason, Handle, Light, PointFt, Side, Skill};
 
 /// One scene: where it happens, who is there, and what the engine resolves in it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -58,6 +58,10 @@ pub struct SceneFile {
     /// file states. The DM picks a written ending and never sets an amount. DM-only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub endings: Vec<SceneEnding>,
+    /// The light over the whole place while the scene is loaded (API-80, own-hero design §5):
+    /// absent is Bright Light. A light a creature carries brightens it around them. Public.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light: Option<Light>,
 }
 
 /// One written end of a scene: its story XP and the deed it writes (API-79).

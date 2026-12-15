@@ -186,7 +186,9 @@ pub fn text(kind: &EventKind) -> String {
             item,
             target,
         } => {
-            if actor == target {
+            if actor == target && lights(item) {
+                format!("{} lights a {}.", actor.0, item_name(item))
+            } else if actor == target {
                 format!("{} drinks a {}.", actor.0, item_name(item))
             } else {
                 format!("{} gives {} a {}.", actor.0, target.0, item_name(item))
@@ -572,4 +574,13 @@ fn goods_words(what: &LedgerGoods) -> String {
             }
         }
     }
+}
+
+/// Whether an item is a light one lights rather than drinks (a Torch, a Lamp, a Lantern).
+fn lights(item: &str) -> bool {
+    let bare = item.rsplit(['.', ':']).next().unwrap_or(item);
+    matches!(
+        bare,
+        "torch" | "lamp" | "hooded_lantern" | "bullseye_lantern"
+    )
 }

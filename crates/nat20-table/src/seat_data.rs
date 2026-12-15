@@ -385,6 +385,7 @@ pub fn text_only(event: &TableEvent) -> TableEvent {
             place,
             map,
             search,
+            light,
             ..
         } => {
             *positions = None;
@@ -393,6 +394,7 @@ pub fn text_only(event: &TableEvent) -> TableEvent {
             *place = None;
             *map = None;
             *search = None;
+            *light = None;
         }
         _ => {}
     }

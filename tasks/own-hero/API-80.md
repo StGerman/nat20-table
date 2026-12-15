@@ -5,7 +5,7 @@ title: "A scene's light: the header sets the engine's ambient light, in the stat
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: done
 area: "1. API contract and server (E1 follow-ups)"
 ---
 
@@ -15,4 +15,6 @@ Done: exit row 5's contract half (a creature without Darkvision attacks as Blind
 
 ## Status
 
-todo. Lane A, after API-79 (both touch the contract and `generated/`; serial saves a rebase). The core half, ENG-54, is done. MAP-62 waits on it. Kobold Sunlight Sensitivity (CHR-18) needs sun told from other Bright Light, which core's one light does not do; that stays words until a row asks for it. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+done 2026-12-14 (contract 1.0.0-dev.86). A scene file's `light` (`bright`, `dim`, `darkness`) sets core's ambient light on load; `get_state` carries it in every view, left out while Bright; the seat's `Situation` carries the human's; a text scene's header takes `light` (and API-79's `endings`) into the generated scene JSON. Fixture `darkness.jsonl`: in `dark_cellar` Bren (no Darkvision) attacks a goblin with Disadvantage and the goblin (Darkvision) hits back with Advantage; in `dark_cellar_torch` Bren lights a Torch from his pack and attacks normally. `item_used` reads "lights a Torch" / «зажигает» for a light. Left: one light per scene, no walls or shadows (core); Kobold Sunlight Sensitivity stays words (CHR-18); the Narrator gets the light from the header in MAP-62.
+
+Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`.

@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "05b8ed9c4055641436613821633846d2bef5ddfc6eb305140f231377da3e99b3"
+    public static let hash = "b54527e14bcf6909559888f7626352953749973bb80e5dcbc23b90725b790c8f"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -3289,6 +3289,48 @@ public enum Wire {
         }
     }
 
+    /// The light over a place (API-80; SRD 5.2.1, "Vision and Light").
+    public enum Light: Hashable, Sendable, Codable {
+        /// Bright Light: normal illumination.
+        case bright
+        /// Dim Light: Lightly Obscured, Disadvantage on Wisdom (Perception) checks that rely on
+        /// sight.
+        case dim
+        /// Darkness: Heavily Obscured; a creature trying to see something there is Blinded.
+        case darkness
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .bright: "bright"
+            case .dim: "dim"
+            case .darkness: "darkness"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "bright": self = .bright
+            case "dim": self = .dim
+            case "darkness": self = .darkness
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// Where the party spends a night.
     public enum Lodging: Hashable, Sendable, Codable {
         /// The inn of the place the caravan is in: each party member pays the place's `inn_cp`
@@ -6036,6 +6078,8 @@ public enum Wire {
         public struct SituationBody: Equatable, Sendable, Codable {
             /// The human's death saves while they are down.
             public let deathSaves: DeathSaves2?
+            /// The light over the place, from the scene's header (API-80): absent is Bright Light.
+            public let light: Light?
             /// The party's map as this seat may draw it (MAP-40): sent when a narration changed it,
             /// and with the first situation; absent when it is as last sent.
             public let map: SeatMap?
@@ -6051,8 +6095,9 @@ public enum Wire {
             /// The panel's data; absent when the refresh failed (the panel keeps its last frame).
             public let situation: Situation?
 
-            public init(deathSaves: DeathSaves2? = nil, map: SeatMap? = nil, place: SeatPlace? = nil, positions: SeatPositions? = nil, road: SeatRoad? = nil, search: SeatSearch? = nil, situation: Situation? = nil) {
+            public init(deathSaves: DeathSaves2? = nil, light: Light? = nil, map: SeatMap? = nil, place: SeatPlace? = nil, positions: SeatPositions? = nil, road: SeatRoad? = nil, search: SeatSearch? = nil, situation: Situation? = nil) {
                 self.deathSaves = deathSaves
+                self.light = light
                 self.map = map
                 self.place = place
                 self.positions = positions
@@ -6063,6 +6108,7 @@ public enum Wire {
 
             private enum CodingKeys: String, CodingKey {
                 case deathSaves = "death_saves"
+                case light
                 case map
                 case place
                 case positions
