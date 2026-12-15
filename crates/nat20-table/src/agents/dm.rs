@@ -1202,7 +1202,9 @@ mod tests {
                         if Some(member.handle.as_str()) == human {
                             continue;
                         }
-                        let card = std::fs::read_to_string(dir.join(card)).expect("the card");
+                        let card = crate::pack::characters::card_of(
+                            &std::fs::read_to_string(dir.join(card)).expect("the card"),
+                        );
                         let mut config =
                             ModelPlayerConfig::new(&member.handle, &card, "fighter", "m", "low");
                         config.living_world = living;
@@ -1377,8 +1379,9 @@ mod tests {
             1 => call("say", r#"{"text": "Stay close.", "extra": 1}"#),
             _ => text("ACT: Maren watches the lane."),
         }));
-        let card = std::fs::read_to_string(repo().join("scenarios/the_silent_mill/cards/maren.md"))
-            .expect("the card");
+        let card = crate::pack::characters::read_character("maren")
+            .expect("the card")
+            .card;
         let mut config = ModelPlayerConfig::new("maren", &card, "cleric", "m", "low");
         let transport = fake.clone();
         config.open = Some(Arc::new(move |mut c: SessionConfig, set| {

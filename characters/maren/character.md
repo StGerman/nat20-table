@@ -1,3 +1,12 @@
+---
+name: "Maren"
+name_ru: "Марен"
+names: ["Maren", "Марен", "Мэрен", "Марена", "Марене", "Марену", "Мареной"]
+pronouns: she/her
+look: "A priest in chain mail with a mace and a shield, a heel of bread always wrapped in a cloth on her."
+look_ru: "Жрица в кольчуге, с булавой и щитом; при ней всегда горбушка хлеба в тряпице."
+---
+
 # Maren
 
 A Human Cleric of Embra, the Hearth Mother, in chain mail with a mace and shield, who was the company's chaplain and field healer through the whole war.

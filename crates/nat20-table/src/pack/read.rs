@@ -192,9 +192,34 @@ pub fn read_pack(dir: &Path) -> Result<PackText, String> {
         raw.trim().into(),
         "```".into(),
         String::new(),
-        "## The adventure".into(),
-        String::new(),
     ];
+    // The party is the world's table now (MAP-47): who sits, their names, pronouns and looks, as
+    // the skeleton's `party[]` carried them; a card stays its AI player's.
+    if !json
+        .get("party")
+        .is_some_and(|p| matches!(p, Json::Array(_)))
+    {
+        let party: Vec<serde_json::Value> = adventure
+            .party
+            .iter()
+            .map(|p| {
+                let mut v = serde_json::to_value(p).unwrap_or_default();
+                if let Some(map) = v.as_object_mut() {
+                    map.remove("card");
+                }
+                v
+            })
+            .collect();
+        lines.extend([
+            "## The party (the world's table, from `characters/`)".into(),
+            String::new(),
+            "```json".into(),
+            serde_json::to_string_pretty(&party).unwrap_or_default(),
+            "```".into(),
+            String::new(),
+        ]);
+    }
+    lines.extend(["## The adventure".into(), String::new()]);
     for prose in &adventure.prose {
         lines.push(file(prose)?);
     }

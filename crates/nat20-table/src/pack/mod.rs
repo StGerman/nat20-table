@@ -8,6 +8,7 @@
 //! - [`pick`]: which picture and plan of a scene's place the window shows (AGT-159, CON-30).
 //! - [`chapter`]: the drawing a new place opens its chapter page with (MAP-52).
 //! - [`campaign`]: a living-world pack's campaign and its world's names (M9, MAP-19, MAP-24).
+//! - [`characters`]: `characters/<id>/` and the world's default table (MAP-47).
 //! - [`read`]: the pack read whole.
 //! - [`deed_index`]: every deed of a world, who writes it and who reads it.
 //! - [`check`]: the pack check, with an engine in process; [`deeds`] and [`text_scene_check`]
@@ -17,6 +18,7 @@
 pub mod adventure;
 pub mod campaign;
 pub mod chapter;
+pub mod characters;
 pub mod check;
 pub mod deed_index;
 pub mod deeds;

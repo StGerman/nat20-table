@@ -166,7 +166,9 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
     let adv = &pack.adventure;
     let card_of = |card: &Option<String>| -> Result<String, String> {
         card.as_ref().map_or(Ok(String::new()), |c| {
-            std::fs::read_to_string(dir.join(c)).map_err(|e| format!("{c}: {e}"))
+            std::fs::read_to_string(dir.join(c))
+                .map(|text| crate::pack::characters::card_of(&text))
+                .map_err(|e| format!("{c}: {e}"))
         })
     };
     let human = if seated {
