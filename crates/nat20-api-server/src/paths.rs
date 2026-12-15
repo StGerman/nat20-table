@@ -144,7 +144,7 @@ mod tests {
                 .join("crates/nat20-api-server/data/scenes")
                 .is_dir()
         );
-        assert!(checkout().join("pregens").is_dir());
+        assert!(checkout().join("characters").is_dir());
         assert!(checkout().join("maps").is_dir());
     }
 
