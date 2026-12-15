@@ -12,6 +12,8 @@ What each commandment looks like when it is done, taken from our own cards, peop
 
 > "I've a bowl going spare."
 
+The moment in each of the Narrator's voices is in `reference-narration.md` beside this file ("A spare bowl").
+
 ## World
 
 Numbers follow the rules in Commandments. Card ids are from the deck *Faces of the Road* (`worlds/wend/deck/`), people from `worlds/wend/npcs.json`.
