@@ -25,7 +25,7 @@ Each outline covers a rectangle of cells. The nickname is what the others call t
 | People | Cells | Called |
 | --- | --- | --- |
 | Hill bands | rows 1-2, C1-C3 | nettle-teeth |
-| Arachas cult | rows 1-2, C4-C5 | web-kneelers |
+| The Godmother's cult | rows 1-2, C4-C5 | web-kneelers |
 | The realm | rows 1-3, C6-C9 | the lord's teeth |
 | Valley folk | rows 4-7, C1-C3 | tally-sticks |
 | Saltmouth houses | rows 4-7, C7-C9 | paper men |
