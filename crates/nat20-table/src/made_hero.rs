@@ -91,7 +91,8 @@ pub struct Header {
 }
 
 /// Saves a made hero as `characters/<id>/build.json` and `character.md` in the characters
-/// folder; returns the hero's folder. The build's `id` names the folder.
+/// folder; returns the hero's folder. The build's `id` names the folder; it is refused when the
+/// header's name is not the build's, or when the id is a shipped pregen's.
 pub fn save(build: &PregenFile, header: &Header) -> io::Result<PathBuf> {
     let plain = !build.id.is_empty()
         && build
@@ -101,6 +102,21 @@ pub fn save(build: &PregenFile, header: &Header) -> io::Result<PathBuf> {
     if !plain {
         return Err(io::Error::other(format!(
             "a hero's id is a plain name of letters, digits and _, not {}",
+            build.id
+        )));
+    }
+    if header.name != build.name {
+        return Err(io::Error::other(format!(
+            "a hero's header names {}, and the build names {}: decision 0116 keeps one name",
+            header.name, build.name
+        )));
+    }
+    // A saved build comes before a pregen of the same id: never shadow a shipped one, which the
+    // fixtures and the companions are read from.
+    let shipped = nat20_api_server::paths::pregens_dir().join(format!("{}.json", build.id));
+    if shipped.is_file() {
+        return Err(io::Error::other(format!(
+            "{} is a shipped pregen's id; a made hero takes another",
             build.id
         )));
     }

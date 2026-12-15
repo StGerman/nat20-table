@@ -89,5 +89,19 @@ fn each_trade_sits_in_its_companions_seat_and_the_party_is_four_trades() {
         let all: BTreeSet<String> = TRADES.iter().map(|t| (*t).to_owned()).collect();
         assert_eq!(trades, all, "{trade}");
     }
+
+    // One name in both files, and never a shipped pregen's id.
+    let header = |name: &str| Header {
+        name: name.into(),
+        pronouns: "she/her".into(),
+        look: String::new(),
+    };
+    let fighter = template::read("fighter").unwrap();
+    let ann = template::compose(&fighter, human, None, "made_ann", "Ann").unwrap();
+    assert!(made_hero::save(&ann, &header("Beth")).is_err());
+    assert!(!dir.join("made_ann").exists());
+    let shadow = template::compose(&fighter, human, None, "fighter_l2", "Ann").unwrap();
+    assert!(made_hero::save(&shadow, &header("Ann")).is_err());
+    assert!(!dir.join("fighter_l2").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }

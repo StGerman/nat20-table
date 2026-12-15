@@ -809,6 +809,7 @@ fn the_binary_reads_content_from_the_directories_its_environment_names() {
         let mut child = Command::new(env!("CARGO_BIN_EXE_nat20-api-server"))
             .env("NAT20_DATA_DIR", &data)
             .env("NAT20_PREGENS_DIR", &pregens)
+            .env("NAT20_CHARACTERS_DIR", root.join("characters"))
             .env("NAT20_MAPS_DIR", &maps)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
