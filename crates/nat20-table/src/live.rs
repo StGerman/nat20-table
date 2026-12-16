@@ -400,6 +400,7 @@ pub async fn play(
         game.with(|s| s.log(RecordKind::System, &party.line(), "table", About::default()));
     }
     let asking = seat.clone();
+    let voice = seat.as_ref().map(SeatHandle::voice);
     let seat: Option<Arc<dyn Seat>> = seat.map(|s| Arc::new(s) as Arc<dyn Seat>);
     let writer = tokio::spawn(write_out(
         emits,
@@ -435,6 +436,7 @@ pub async fn play(
     );
     config.open = Some(open);
     config.living_world = living_world;
+    config.voice = voice;
     let dm: Arc<dyn DmAgent> = Arc::new(ModelDm::new(config, &cast.pack, &cast.prompts)?);
     let mut lo = LoopOptions::new(game.clone(), dm, players, seat);
     let scenes = &adventure.scenes;

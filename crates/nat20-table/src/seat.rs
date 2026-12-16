@@ -15,12 +15,12 @@ use std::{
 };
 
 use nat20_seat_contract::{
-    CLOSE_REPLACED, HostMessage, HumanPrompt, Language, PageCommand, PageMessage, PlayerIntent,
-    SeatCommand, SuggestState, TableEvent,
+    CLOSE_REPLACED, HostMessage, HumanPrompt, Language, NarratorVoice, PageCommand, PageMessage,
+    PlayerIntent, SeatCommand, SuggestState, TableEvent,
 };
 use serde::Serialize;
 use serde_json::Value;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::{art::ArtGate, wire};
@@ -120,6 +120,7 @@ enum SeatMsg {
 pub struct SeatHandle {
     tx: mpsc::Sender<SeatMsg>,
     gate: ArtGate,
+    voice: watch::Receiver<Option<NarratorVoice>>,
 }
 
 /// The intent a stopped seat answers every ask with.
@@ -134,8 +135,16 @@ impl SeatHandle {
     pub fn spawn(config: SeatConfig, stop: CancellationToken) -> Self {
         let (tx, rx) = mpsc::channel(256);
         let gate = ArtGate::default();
-        tokio::spawn(Seat::new(config, gate.clone()).run(rx, stop));
-        Self { tx, gate }
+        let (chosen, voice) = watch::channel(None);
+        tokio::spawn(Seat::new(config, gate.clone(), chosen).run(rx, stop));
+        Self { tx, gate, voice }
+    }
+
+    /// The Narrator's voice the window last chose. `None` until the first window's `resume`, which
+    /// settles on Plain when no choice came before it: the Narrator waits for that, or the first
+    /// scene would be told before the phone has said which voice.
+    pub fn voice(&self) -> watch::Receiver<Option<NarratorVoice>> {
+        self.voice.clone()
     }
 
     /// The art this seat's events have named, which `/art/` may serve it.
@@ -267,6 +276,7 @@ struct Seat {
     config: SeatConfig,
     log: SeatLog,
     gate: ArtGate,
+    voice: watch::Sender<Option<NarratorVoice>>,
     /// `seat-wire.jsonl`, opened at the first line; `None` once it failed, said once.
     tape: Option<Tape>,
     client: Option<(u64, Outbox)>,
@@ -281,12 +291,13 @@ struct Seat {
 }
 
 impl Seat {
-    fn new(config: SeatConfig, gate: ArtGate) -> Self {
+    fn new(config: SeatConfig, gate: ArtGate, voice: watch::Sender<Option<NarratorVoice>>) -> Self {
         let tape = config.tape.clone().map(Tape::Unopened);
         Self {
             config,
             log: SeatLog::default(),
             gate,
+            voice,
             tape,
             client: None,
             resumed: false,
@@ -421,6 +432,11 @@ impl Seat {
             }
             PageMessage::Resume { seq } => {
                 self.resumed = true;
+                self.voice.send_if_modified(|v| {
+                    let unsaid = v.is_none();
+                    v.get_or_insert_default();
+                    unsaid
+                });
                 let texts = self.log.resume(seq).iter().map(to_text).collect();
                 self.put(Outgoing::Batch(texts));
             }
@@ -434,6 +450,9 @@ impl Seat {
                     self.refuse(&format!("no open ask {id}"));
                 }
             },
+            PageMessage::Voice { voice } => {
+                self.voice.send_replace(Some(voice));
+            }
             PageMessage::Command {
                 name: PageCommand::Quit,
             } => {
@@ -671,6 +690,66 @@ mod tests {
         seat.stop_asking(Some("The time is up.".into())).await;
         assert_eq!(open.wait().await, quit());
         assert_eq!(seat.ask(HumanPrompt::Explore {}).await, quit());
+    }
+
+    #[tokio::test]
+    async fn the_window_chooses_the_narrators_voice() {
+        let seat = SeatHandle::spawn(
+            SeatConfig {
+                run: "r".into(),
+                language: Language::En,
+                handle: "bren".into(),
+                title: String::new(),
+                names: None,
+                tape: None,
+            },
+            CancellationToken::new(),
+        );
+        let mut voice = seat.voice();
+        assert_eq!(*voice.borrow_and_update(), None, "no window yet");
+        let (out, mut rx) = mpsc::channel(OUTBOX);
+        seat.connect(1, out).await;
+        seat.frame(1, r#"{"type":"voice","voice":"dare"}"#.into())
+            .await;
+        voice.changed().await.expect("the seat is there");
+        assert_eq!(*voice.borrow_and_update(), Some(NarratorVoice::Dare));
+        // The resume after it settles nothing anew.
+        seat.frame(1, r#"{"type":"resume","seq":0}"#.into()).await;
+        // A voice the table does not know is refused, and the last one stands.
+        seat.frame(1, r#"{"type":"voice","voice":"shout"}"#.into())
+            .await;
+        assert!(matches!(rx.recv().await, Some(Outgoing::Text(_))), "hello");
+        assert!(
+            matches!(rx.recv().await, Some(Outgoing::Batch(_))),
+            "resume"
+        );
+        let Some(Outgoing::Text(refused)) = rx.recv().await else {
+            panic!("an unknown voice is refused");
+        };
+        assert!(refused.contains("not a seat-wire message"), "{refused}");
+        assert_eq!(*voice.borrow(), Some(NarratorVoice::Dare));
+    }
+
+    /// A window that says no voice is Plain from its `resume` on.
+    #[tokio::test]
+    async fn a_window_with_no_choice_is_plain() {
+        let seat = SeatHandle::spawn(
+            SeatConfig {
+                run: "r".into(),
+                language: Language::En,
+                handle: "bren".into(),
+                title: String::new(),
+                names: None,
+                tape: None,
+            },
+            CancellationToken::new(),
+        );
+        let mut voice = seat.voice();
+        let (out, _rx) = mpsc::channel(OUTBOX);
+        seat.connect(1, out).await;
+        seat.frame(1, r#"{"type":"resume","seq":0}"#.into()).await;
+        voice.changed().await.expect("the seat is there");
+        assert_eq!(*voice.borrow(), Some(NarratorVoice::Plain));
     }
 
     #[tokio::test]

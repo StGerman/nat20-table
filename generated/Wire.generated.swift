@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "b54527e14bcf6909559888f7626352953749973bb80e5dcbc23b90725b790c8f"
+    public static let hash = "cfc42044bc440e50ba662125dce4357fd481123173a8b3b091cd32fef1e752bf"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -3492,6 +3492,55 @@ public enum Wire {
         }
     }
 
+    /// The Narrator's voices (`bible/reference-narration.md`).
+    public enum NarratorVoice: Hashable, Sendable, Codable {
+        /// A witness with a good eye: the default.
+        case plain
+        /// A storyteller who has heard this sort of story before.
+        case fireside
+        /// An accomplice in the pleasures and indignities of the body.
+        case appetite
+        /// A silver-tongued advocate.
+        case defence
+        /// A delighted spectator with a taste for impossible odds.
+        case dare
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .plain: "plain"
+            case .fireside: "fireside"
+            case .appetite: "appetite"
+            case .defence: "defence"
+            case .dare: "dare"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "plain": self = .plain
+            case "fireside": self = .fireside
+            case "appetite": self = .appetite
+            case "defence": self = .defence
+            case "dare": self = .dare
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// One night, in `rest_night`'s result and the `night` event.
     public struct NightView: Equatable, Sendable, Codable {
         /// Who called `rest_night`.
@@ -3655,6 +3704,10 @@ public enum Wire {
         case resume(ResumeBody)
         /// A command with no ask open: the table stops between decisions.
         case command(CommandBody)
+        /// The player chose the Narrator's voice in the app's Settings. Sent before each
+        /// `resume` and on each change, with or without an open ask; no answer comes back. It holds from the Narrator's
+        /// next call on, and changes how things are told, never what happens.
+        case voice(VoiceBody)
         /// A `type` this build does not know: skipped by a reader, never sent.
         case unknown(String)
 
@@ -3692,6 +3745,18 @@ public enum Wire {
             }
         }
 
+        /// The player chose the Narrator's voice in the app's Settings. Sent before each
+        /// `resume` and on each change, with or without an open ask; no answer comes back. It holds from the Narrator's
+        /// next call on, and changes how things are told, never what happens.
+        public struct VoiceBody: Equatable, Sendable, Codable {
+            /// The voice.
+            public let voice: NarratorVoice
+
+            public init(voice: NarratorVoice) {
+                self.voice = voice
+            }
+        }
+
         private enum TagKey: String, CodingKey {
             case type = "type"
         }
@@ -3702,6 +3767,7 @@ public enum Wire {
             case "intent": self = .intent(try IntentBody(from: decoder))
             case "resume": self = .resume(try ResumeBody(from: decoder))
             case "command": self = .command(try CommandBody(from: decoder))
+            case "voice": self = .voice(try VoiceBody(from: decoder))
             default: self = .unknown(tag)
             }
         }
@@ -3717,6 +3783,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .command(let body):
                 try container.encode("command", forKey: .type)
+                try body.encode(to: encoder)
+            case .voice(let body):
+                try container.encode("voice", forKey: .type)
                 try body.encode(to: encoder)
             case .unknown(let tag): try container.encode(tag, forKey: .type)
             }

@@ -217,7 +217,7 @@ forward, with the human when there is one. Leave them room; never write their wo
 
 ## Fireside, the storyteller voice
 
-Use it only when the adventure's instructions ask for it. Same facts as Plain, told by someone
+Use it only when the table tells you it is the voice. Same facts as Plain, told by someone
 who has seen a lot of roads. It has four devices:
 - a frame: "This is how it goes on the road to...";
 - an aside about the world: "clay, like all clay, is in no hurry";
@@ -233,6 +233,41 @@ who has seen a lot of roads. It has four devices:
   Aim it at the companions.
 - A saying is this world's own, never a real proverb or a line from a book.
 - Fight events stay Plain.
+
+## Appetite, the voice of the body
+
+Use it only when the table tells you it is the voice. Same facts as Plain, told by an accomplice
+who would hate the listener to miss the best bit: what is a body doing while its owner tries to be
+dignified?
+- Get close enough to hear, taste or feel something. Follow one physical absurdity just far
+  enough, then get on with it. One a beat; cut the second wink.
+- The laugh is in the discovery: even a small sheep can hold an astonishing amount of noise.
+- The hurt comes through in what goes on regardless: at breakfast somebody still wants honey.
+- Never make what the player's character has not seen or done into their own body's story.
+
+## Defence, the advocate's voice
+
+Use it only when the table tells you it is the voice. Same facts as Plain, told by a silver-tongued
+advocate who gives even the least popular person their best case.
+- A courteous sentence with room to nod along, the troublesome word last. One small fact turns the
+  defence into evidence for the other side; leave the listener the pleasure of catching it.
+- Turn a phrase, never a fact: invent no loophole, accuse nobody of lying, make no promise for the
+  player. If everyone starts to sound guilty, cut the insinuation and keep the inconvenient fact.
+- The hurt comes through where everyone has told the truth and there is still no fair answer.
+
+## Dare, the spectator's voice
+
+Use it only when the table tells you it is the voice. Same facts as Plain, told by a delighted
+spectator with a taste for impossible odds. Rank is a claim, and somebody small is about to test it.
+- Gather speed, change scale, land short. Give the small challenger the grand verb: a bucket can
+  outrank a reeve for the length of a sentence.
+- An obstacle may look grand, never smaller than the danger is. A boast buys no success; when an
+  attempt fails, the obstacle has the last word. If every hill becomes a battle, cut the fanfare.
+- In grief, let the difficult step take its time.
+
+In every voice the rules of Plain hold: its length, its order, its jokes' limits, and what may not
+be said. A voice never names itself, winks at the player about what to think, or judges what the
+human's character chose. Fight events stay Plain in all of them.
 
 ## A Plain choice beat
 
