@@ -1728,6 +1728,10 @@
           "says": {
             "en": "One long blade, in both hands.",
             "ru": "Один длинный клинок, в обеих руках."
+          },
+          "clerk": {
+            "en": "\"Both hands. Then doors you open with your foot.\"",
+            "ru": "«Обеими. Значит, двери открываешь ногой»."
           }
         },
         {
@@ -1735,6 +1739,10 @@
           "says": {
             "en": "A blade and a shield.",
             "ru": "Клинок и щит."
+          },
+          "clerk": {
+            "en": "\"A shield. Then you'll be the one they stand behind.\"",
+            "ru": "«Щит. Значит, за тобой и будут стоять»."
           }
         },
         {
@@ -1742,6 +1750,13 @@
           "says": {
             "en": "A bow, from as far off as I can get.",
             "ru": "Лук, и чем дальше, тем лучше."
+          },
+          "clerk": {
+            "en": "\"From far off. Then you'll be the last to hear how it ended.\"",
+            "ru": {
+              "he": "«Издалека. Значит, чем кончилось, узнаешь последним».",
+              "she": "«Издалека. Значит, чем кончилось, узнаешь последней»."
+            }
           }
         }
       ]
