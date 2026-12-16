@@ -123,6 +123,7 @@ Run `xtask gen` (and commit what changed), `check-breaking`, `tasks check` and t
 | `contract/seat/goldens/` | The seat's recorded tapes and the screens, words and wire the Fine Print app is checked against (`ci/pull-goldens.sh` there); written by the TS page, gone with CON-56, so frozen until the app owns its words (N22); `xtask gen` stamps a changed wire hash into them | **Never** by hand |
 | `crates/nat20-duel/tests/fixtures/` | Recorded games of the TS table the roll audit and the leak scan are tested on; frozen since CON-56 | **Never** |
 | `scenarios/`, `characters/`, `maps/` | Our adventure content, CC-BY-4.0; a character is a folder, `characters/<id>/` with `build.json` and `character.md` (header and card; MAP-47), and `characters/templates/` holds the made hero's templates | Yes |
+| `arrivals/` | The arrivals book's written lines (`lines.json`): the clerk's questions, every answer the screen offers, his line and an objection for each, English and Russian by pronoun (AGT-182); his prompt is `prompts/clerk.md` | Yes |
 | `worlds/` | Shared world maps and goods for the living world (`<id>/map.json`, `goods.json`), CC-BY-4.0; a pack fills a `pack_slot` and never redraws the map | Yes |
 | `lore/` | Original setting and lore, kept apart from rules content | Yes |
 | `bible/` | The storytelling bible: Commandments, Examples, the current world's compass, the reference narration | Yes, by PR with Zoya's read (decision 0127) |

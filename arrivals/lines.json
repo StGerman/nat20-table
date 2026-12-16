@@ -1,0 +1,1750 @@
+{
+  "format": 1,
+  "about": "The arrivals book's written lines: everything the clerk says from the book and every answer the screen offers (AGT-182; design docs/design/creation-and-prologue-design.md §4.1 to §4.8). A text is a string, or one form per pronoun: en {he, she, they}, ru {he, she} (a Russian run offers he and she only). In the clerk's lines what is said stands in quotes and what he does stands outside them. {name} is the hero's name as written. Kinds (§4.3): favour gets a trouble, neutral gets \"Noted.\" and nothing, against gets a kindness.",
+  "pen": {
+    "as_you_say": {
+      "en": "Just as you say.",
+      "ru": "Так и запишем."
+    },
+    "noted": {
+      "en": "Noted.",
+      "ru": "Записано."
+    },
+    "struck": {
+      "en": "Struck.",
+      "ru": "Вычеркнул."
+    }
+  },
+  "moments": {
+    "opening": {
+      "en": "\"I ask, you answer.\"",
+      "ru": "«Я спрашиваю, ты отвечаешь»."
+    },
+    "asked_his_name": {
+      "en": "\"Clerk. It's done for the book so far.\"",
+      "ru": "«Писарь. Книге пока хватало»."
+    },
+    "not_fair": {
+      "en": "\"Noted. Fair is another book; this one is accurate.\"",
+      "ru": "«Записано. Справедливость в другой книге. Эта точная»."
+    },
+    "sign": {
+      "en": "He turns the book round and holds out the pen. \"Sign.\"",
+      "ru": "Он поворачивает книгу и протягивает перо. «Подпиши»."
+    },
+    "asked_to_read": {
+      "en": "He turns the book back. \"Aloud, then. It's better aloud.\"",
+      "ru": "Он поворачивает книгу обратно. «Вслух так вслух. Вслух оно даже лучше»."
+    },
+    "reading_own_account": {
+      "en": {
+        "he": "By his own account",
+        "she": "By her own account",
+        "they": "By their own account"
+      },
+      "ru": {
+        "he": "С его слов",
+        "she": "С её слов"
+      }
+    },
+    "reading_observations": {
+      "en": "The clerk's observations",
+      "ru": "Наблюдения писаря"
+    },
+    "after_strike": {
+      "en": "\"Don't ask for a second. The ink's not mine to waste.\"",
+      "ru": "«Вторую не проси. Чернила казённые»."
+    },
+    "the_face": {
+      "en": "\"Hold still for him. A description fits ten men. A face fits one. His sheet goes into the town on the same boat as you.\"",
+      "ru": "«Не вертись. Под приметы подойдут десятеро. А лицо одно. Его лист уйдёт в город на той же лодке, что и ты»."
+    },
+    "leaving": {
+      "en": "\"Come back and tell me how it ends. I've left the column open.\"",
+      "ru": "«Вернёшься — расскажешь, чем кончилось. Графу в книге я оставил пустой»."
+    }
+  },
+  "offers": {
+    "sign": {
+      "en": "Sign.",
+      "ru": "Подписываю."
+    },
+    "read_first": {
+      "en": "Read it to me first.",
+      "ru": "Сперва прочти."
+    },
+    "strike": {
+      "en": "Strike: {line}",
+      "ru": "Вычеркни: {line}"
+    },
+    "sign_as_it_stands": {
+      "en": "Sign as it stands.",
+      "ru": "Подписываю как есть."
+    },
+    "say_nothing": {
+      "en": "Say nothing.",
+      "ru": "Промолчать."
+    },
+    "own_words": {
+      "en": "Say it in my own words.",
+      "ru": "Сказать своими словами."
+    }
+  },
+  "fields": [
+    {
+      "id": "name",
+      "ask": {
+        "en": "\"We'll start with the name. It's what you'll be called.\"",
+        "ru": "«Начнём с имени. Так тебя и будут звать»."
+      },
+      "offers": [
+        {
+          "id": "ann",
+          "name": {
+            "en": "Ann",
+            "ru": "Анна"
+          },
+          "pronoun": "she"
+        },
+        {
+          "id": "tom",
+          "name": {
+            "en": "Tom",
+            "ru": "Том"
+          },
+          "pronoun": "he"
+        },
+        {
+          "id": "kit",
+          "name": {
+            "en": "Kit",
+            "ru": "Кит"
+          }
+        }
+      ],
+      "line": {
+        "kind": "favour",
+        "mark": "taken for the namesake",
+        "clerk": {
+          "en": "\"Good name. It owes money in three taverns already.\" He writes. \"{name} the Second. The debts are the first {name}'s.\"",
+          "ru": {
+            "he": "«Хорошее имя. На него в трёх трактирах уже записан долг». Пишет. «{name} Второй. Долги остались от первого».",
+            "she": "«Хорошее имя. На него в трёх трактирах уже записан долг». Пишет. «{name} Вторая. Долги остались от первой»."
+          }
+        },
+        "objection": {
+          "clerk": {
+            "en": {
+              "he": "\"Noted: never met him. He says the same of you.\"",
+              "she": "\"Noted: never met her. She says the same of you.\"",
+              "they": "\"Noted: never met them. They say the same of you.\""
+            },
+            "ru": {
+              "he": "«Записано: не знаком. Он про тебя говорит то же самое».",
+              "she": "«Записано: не знакома. Она про тебя говорит то же самое»."
+            }
+          },
+          "says": {
+            "en": "I've never even met the first {name}.",
+            "ru": {
+              "he": "Я того, первого, даже не знаю.",
+              "she": "Я ту, первую, даже не знаю."
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "pronoun",
+      "ask": {
+        "en": "\"How should the story speak of you?\"",
+        "ru": "«Как о тебе рассказывать?»"
+      },
+      "offers": [
+        {
+          "id": "he",
+          "says": {
+            "en": "He.",
+            "ru": "Он."
+          }
+        },
+        {
+          "id": "she",
+          "says": {
+            "en": "She.",
+            "ru": "Она."
+          }
+        },
+        {
+          "id": "they",
+          "says": {
+            "en": "They."
+          },
+          "en_only": true
+        }
+      ],
+      "plain_from_name": {
+        "en": {
+          "he": "\"I'll put 'he', same as the first.\"",
+          "she": "\"I'll put 'she', same as the first.\"",
+          "they": "\"I'll put 'they', same as the first.\""
+        },
+        "ru": {
+          "he": "«Пишу „он“, как первого».",
+          "she": "«Пишу „она“, как первую»."
+        }
+      },
+      "correct_him": [
+        {
+          "id": "he",
+          "says": {
+            "en": "Put 'he'.",
+            "ru": "Пиши „он“."
+          },
+          "clerk": {
+            "en": "\"Noted: 'he'.\"",
+            "ru": "«Записано: „он“»."
+          }
+        },
+        {
+          "id": "she",
+          "says": {
+            "en": "Put 'she'.",
+            "ru": "Пиши „она“."
+          },
+          "clerk": {
+            "en": "\"Noted: 'she'.\"",
+            "ru": "«Записано: „она“»."
+          }
+        },
+        {
+          "id": "they",
+          "says": {
+            "en": "Put 'they'."
+          },
+          "clerk": {
+            "en": "\"Noted: 'they'.\""
+          },
+          "en_only": true
+        }
+      ]
+    },
+    {
+      "id": "species",
+      "ask": {
+        "en": "He looks up, for the only time. \"What are you?\"",
+        "ru": "Он поднимает глаза, в первый и последний раз. «Кто ты?»"
+      },
+      "more": {
+        "en": "Someone less common",
+        "ru": "Кто-то, кого встретишь нечасто"
+      }
+    },
+    {
+      "id": "trade",
+      "ask": {
+        "en": "\"What's your trade?\"",
+        "ru": "«Чем зарабатываешь?»"
+      }
+    },
+    {
+      "id": "origin",
+      "ask": {
+        "en": "\"And before you came here?\"",
+        "ru": {
+          "he": "«А до того, как попал сюда?»",
+          "she": "«А до того, как попала сюда?»"
+        }
+      }
+    },
+    {
+      "id": "one_thing",
+      "ask": {
+        "en": "\"Now tell me one thing about yourself. What you're good at, what you get by on, what you're remembered for.\"",
+        "ru": {
+          "he": "«Теперь скажи о себе одну вещь. Чем ты хорош, чем берёшь, за что тебя помнят».",
+          "she": "«Теперь скажи о себе одну вещь. Чем ты хороша, чем берёшь, за что тебя помнят»."
+        }
+      }
+    },
+    {
+      "id": "description",
+      "ask": {
+        "en": "\"The description I write myself. I've seen you.\"",
+        "ru": "«Приметы пишу сам. Я тебя видел»."
+      },
+      "that_you": {
+        "en": "\"That you?\"",
+        "ru": "«Похоже?»"
+      },
+      "offers": [
+        {
+          "id": "yes",
+          "says": {
+            "en": "That's me.",
+            "ru": "Похоже."
+          }
+        },
+        {
+          "id": "write",
+          "says": {
+            "en": "No. Write: …",
+            "ru": "Нет. Пиши: …"
+          }
+        },
+        {
+          "id": "again",
+          "says": {
+            "en": "Look again.",
+            "ru": "Посмотри ещё раз."
+          }
+        }
+      ],
+      "carries": {
+        "en": "Carries: {things}.",
+        "ru": "При себе: {things}."
+      }
+    }
+  ],
+  "species": [
+    {
+      "id": "human",
+      "offered_first": true,
+      "word": {
+        "en": "Human",
+        "ru": "Человек"
+      },
+      "line": {
+        "en": "Like the people you pass in any market.",
+        "ru": "Как те, кого встречаешь на любом рынке."
+      },
+      "kind": "neutral",
+      "clerk": {
+        "en": "\"Human. Noted.\"",
+        "ru": "«Человек. Записано»."
+      }
+    },
+    {
+      "id": "halfling",
+      "offered_first": true,
+      "word": {
+        "en": "Halfling",
+        "ru": "Полурослик"
+      },
+      "line": {
+        "en": "Half a grown man's height, barefoot on any road, and luck tends to like you.",
+        "ru": "Ростом взрослому по пояс, босиком по любой дороге, и удача тебя любит."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"A halfling. The harbour due is not halved.\"",
+        "ru": "«Полурослик. Пошлину беру сполна»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: half the boat. The due is by the head, not by the boat.\"",
+          "ru": "«Записано: половину лодки. Пошлина с головы, а не с лодки»."
+        },
+        "says": {
+          "en": "I'm small. I take up half the boat.",
+          "ru": {
+            "he": "Я маленький, места в лодке занимаю половину.",
+            "she": "Я маленькая, места в лодке занимаю половину."
+          }
+        }
+      }
+    },
+    {
+      "id": "dwarf",
+      "offered_first": true,
+      "word": {
+        "en": "Dwarf",
+        "ru": "Дварф"
+      },
+      "line": {
+        "en": "Short and broad as a barrel, with a smith's hands, and hard to put down.",
+        "ru": {
+          "he": "Низкий и широкий, как бочка, руки как у кузнеца, и свалить тебя трудно.",
+          "she": "Низкая и широкая, как бочка, руки как у кузнеца, и свалить тебя трудно."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"A dwarf. Hard to put down, just as you say. So when you do go down, it takes four to carry you. Make friends.\"",
+        "ru": "«Дварф. Так и запишем: свалить трудно. Зато если свалят, нести будут вчетвером. Заводи друзей»."
+      },
+      "objection": {
+        "clerk": {
+          "en": {
+            "he": "\"Noted: no carrying. They'll cut it on the stone: 'Walked off on his own.'\"",
+            "she": "\"Noted: no carrying. They'll cut it on the stone: 'Walked off on her own.'\"",
+            "they": "\"Noted: no carrying. They'll cut it on the stone: 'Walked off on their own.'\""
+          },
+          "ru": {
+            "he": "«Записано: не придётся. Так и выбьют на камне: „Ушёл сам“».",
+            "she": "«Записано: не придётся. Так и выбьют на камне: „Ушла сама“»."
+          }
+        },
+        "says": {
+          "en": "Nobody will need to carry me.",
+          "ru": "Меня носить не придётся."
+        }
+      }
+    },
+    {
+      "id": "elf",
+      "offered_first": true,
+      "word": {
+        "en": "Elf",
+        "ru": "Эльф"
+      },
+      "line": {
+        "en": "Slender, with pointed ears; you live long, sleep lightly and see in the dark.",
+        "ru": {
+          "he": "Стройный, с острыми ушами; живёшь долго, спишь чутко и видишь в темноте.",
+          "she": "Стройная, с острыми ушами; живёшь долго, спишь чутко и видишь в темноте."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"An elf. The column for age is narrow. I'll put: long ago.\"",
+        "ru": "«Эльф. Графа „возраст“ у меня узкая. Пишу: давно»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: not that old. The column is no wider for it.\"",
+          "ru": {
+            "he": "«Записано: не такой уж. Графа от этого шире не стала».",
+            "she": "«Записано: не такая уж. Графа от этого шире не стала»."
+          }
+        },
+        "says": {
+          "en": "I'm not that old.",
+          "ru": {
+            "he": "Я не такой уж старый.",
+            "she": "Я не такая уж старая."
+          }
+        }
+      }
+    },
+    {
+      "id": "orc",
+      "offered_first": true,
+      "word": {
+        "en": "Orc",
+        "ru": "Орк"
+      },
+      "line": {
+        "en": "Big and broad-jawed, with tusks like a boar's, and you get up again when others stay down.",
+        "ru": {
+          "he": "Большой, широкоскулый, с клыками, как у кабана, и встаёшь, когда другие остаются лежать.",
+          "she": "Большая, широкоскулая, с клыками, как у кабана, и встаёшь, когда другие остаются лежать."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"An orc. You get up again, just as you say. So when the watch comes to the brawl, you're the one still standing.\"",
+        "ru": {
+          "he": "«Орк. Так и запишем: встаёшь. Значит, когда в драку придёт стража, на ногах останешься один ты».",
+          "she": "«Орк. Так и запишем: встаёшь. Значит, когда в драку придёт стража, на ногах останешься одна ты»."
+        }
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: doesn't start them. The watch never asks who started. Only who's standing.\"",
+          "ru": "«Записано: не начинает. Стража не спрашивает, кто начал. Только кто стоит»."
+        },
+        "says": {
+          "en": "I don't start brawls.",
+          "ru": "Драк я не начинаю."
+        }
+      }
+    },
+    {
+      "id": "dragonborn",
+      "offered_first": false,
+      "word": {
+        "en": "Dragonborn",
+        "ru": "Драконорождённый"
+      },
+      "line": {
+        "en": "Tall and scaled, with a dragon's head on your shoulders and fire in your chest.",
+        "ru": {
+          "he": "Высокий, в чешуе, с драконьей головой на плечах и огнём в груди.",
+          "she": "Высокая, в чешуе, с драконьей головой на плечах и огнём в груди."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Dragonborn. Just as you say. Don't breathe on the book.\"",
+        "ru": "«Драконорождённый. Так и запишем. На книгу не дыши»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: holds the breath. Hold it till Wendford.\"",
+          "ru": "«Записано: умеет задерживать. Задержи до Вендфорда»."
+        },
+        "says": {
+          "en": "I can hold my breath.",
+          "ru": "Я умею задерживать дыхание."
+        }
+      }
+    },
+    {
+      "id": "goliath",
+      "offered_first": false,
+      "word": {
+        "en": "Goliath",
+        "ru": "Голиаф"
+      },
+      "line": {
+        "en": "Head and shoulders above everyone, mottled like river stone, with a giant somewhere in the family.",
+        "ru": "На голову выше всех, кожа пятнистая, как речной камень, и где-то в роду великан."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"A goliath. The doorways here were cut for the rest of us. You'll learn every lintel in Saltmouth by the forehead.\"",
+        "ru": "«Голиаф. Двери тут прорубали под остальных. Все притолоки Солтмута ты выучишь лбом»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: stoops. A big one stooping is the first thing a town turns round to look at.\"",
+          "ru": "«Записано: пригибается. На большого, который пригибается, город оборачивается первым делом»."
+        },
+        "says": {
+          "en": "I'll stoop.",
+          "ru": "Я буду пригибаться."
+        }
+      }
+    },
+    {
+      "id": "gnome",
+      "offered_first": false,
+      "word": {
+        "en": "Gnome",
+        "ru": "Гном"
+      },
+      "line": {
+        "en": "Small, long-nosed and quick-eyed, and very hard to fool.",
+        "ru": {
+          "he": "Маленький, длинноносый, быстроглазый, и обмануть тебя очень трудно.",
+          "she": "Маленькая, длинноносая, быстроглазая, и обмануть тебя очень трудно."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"A gnome. Hard to fool, just as you say. Then the card-sharps in the port will stand you drinks to keep you away from the table.\"",
+        "ru": {
+          "he": "«Гном. Так и запишем: обмануть трудно. Значит, шулеры в порту будут тебя поить, лишь бы ты не садился за стол».",
+          "she": "«Гном. Так и запишем: обмануть трудно. Значит, шулеры в порту будут тебя поить, лишь бы ты не садилась за стол»."
+        }
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: doesn't play. They'll pour all the same. It's cheaper than losing to you.\"",
+          "ru": "«Записано: не играет. Нальют всё равно. Это дешевле, чем тебе проиграть»."
+        },
+        "says": {
+          "en": "I don't play cards.",
+          "ru": "Я в карты не играю."
+        }
+      }
+    },
+    {
+      "id": "tiefling",
+      "offered_first": false,
+      "word": {
+        "en": "Tiefling",
+        "ru": "Тифлинг"
+      },
+      "line": {
+        "en": "Horned and tailed, with something old and not quite human in your blood.",
+        "ru": "С рогами и хвостом, и в крови у тебя что-то древнее и не совсем человеческое."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Something old in the blood, just as you say. The priests in town will want a word. All of them. At length.\"",
+        "ru": "«Так и запишем: что-то древнее в крови. Жрецы в городе захотят поговорить. Все. Подолгу»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted. They'll do the talking. Yours is the listening; I'm told it's restful.\"",
+          "ru": "«Записано. Говорить будут они. Твоё дело слушать. Говорят, это успокаивает»."
+        },
+        "says": {
+          "en": "I don't talk to priests.",
+          "ru": "Я со жрецами не разговариваю."
+        }
+      }
+    },
+    {
+      "id": "goblin",
+      "offered_first": false,
+      "word": {
+        "en": "Goblin",
+        "ru": "Гоблин"
+      },
+      "line": {
+        "en": "Small and green, with long ears and sharp teeth, and people look at you twice.",
+        "ru": {
+          "he": "Маленький, зелёный, длинноухий, с острыми зубами, и на тебя оглядываются.",
+          "she": "Маленькая, зелёная, длинноухая, с острыми зубами, и на тебя оглядываются."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"A goblin. Purses in town get counted twice now: before you, and after.\"",
+        "ru": "«Гоблин. Кошельки в городе теперь считают дважды: до тебя и после»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: never in your life. They'll count twice regardless. Now you know it isn't personal.\"",
+          "ru": "«Записано: ни разу в жизни. Считать всё равно будут дважды. Зато теперь ты знаешь, что дело не в тебе»."
+        },
+        "says": {
+          "en": "I've never taken a purse in my life.",
+          "ru": {
+            "he": "Я в жизни кошелька не взял.",
+            "she": "Я в жизни кошелька не взяла."
+          }
+        }
+      }
+    },
+    {
+      "id": "kobold",
+      "offered_first": false,
+      "word": {
+        "en": "Kobold",
+        "ru": "Кобольд"
+      },
+      "line": {
+        "en": "Scaled like a little dragon, child-sized, squinting at daylight; your people call a dragon kin.",
+        "ru": "В чешуе, как маленький дракон, ростом с ребёнка, щуришься на дневной свет; твой народ зовёт дракона роднёй."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"You squint at the day, just as you say. The island's watch will take it that you're winking at them.\"",
+        "ru": "«Так и запишем: щуришься на свету. Стража на острове решит, что ты им подмигиваешь»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: squinting. The watch will take it that you're squinting at them.\"",
+          "ru": "«Записано: щурится. Стража решит, что ты щуришься на неё»."
+        },
+        "says": {
+          "en": "I'm not winking. I'm squinting.",
+          "ru": "Я не подмигиваю, я щурюсь."
+        }
+      }
+    },
+    {
+      "id": "hobgoblin",
+      "offered_first": false,
+      "word": {
+        "en": "Hobgoblin",
+        "ru": "Хобгоблин"
+      },
+      "line": {
+        "en": "Tall as a man, rust-red, kin to the goblins, and you keep step with whoever stands beside you.",
+        "ru": "Ростом с человека, кожа цвета ржавчины, родня гоблинам, и шагаешь в ногу с тем, кто стоит рядом."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"A hobgoblin. March in step, do you? There's no rank here. There's a queue.\"",
+        "ru": "«Хобгоблин. В ногу ходишь? Строя тут нет. Есть очередь»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: doesn't queue. Then you'll stand at the front on your own, and be served last.\"",
+          "ru": {
+            "he": "«Записано: без очереди. Значит, впереди будешь один. Обслужат последним».",
+            "she": "«Записано: без очереди. Значит, впереди будешь одна. Обслужат последней»."
+          }
+        },
+        "says": {
+          "en": "I don't queue.",
+          "ru": "В очередях я не стою."
+        }
+      }
+    },
+    {
+      "id": "satyr",
+      "offered_first": false,
+      "word": {
+        "en": "Satyr",
+        "ru": "Сатир"
+      },
+      "line": {
+        "en": "Goat-legged, with little horns, quick on your feet, from a country on no map, and magic rarely takes hold of you.",
+        "ru": {
+          "he": "Козлоногий, с рожками, быстрый на ногу, из страны, которой нет на картах, и колдовство к тебе редко пристаёт.",
+          "she": "Козлоногая, с рожками, быстрая на ногу, из страны, которой нет на картах, и колдовство к тебе редко пристаёт."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"A satyr. Under 'from' I'll put: behind the door. Which door I don't ask; each of you names another.\"",
+        "ru": "«Сатир. В графе „откуда“ пишу: из-за двери. Какой двери, не спрашиваю: каждый из вас называет свою»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: a ship's hold. The one before you said a well. The two of you can compare.\"",
+          "ru": "«Записано: трюм. Предыдущий говорил: колодец. Сверитесь»."
+        },
+        "says": {
+          "en": "My door was a ship's hold.",
+          "ru": "Моя дверь была в трюме корабля."
+        }
+      }
+    }
+  ],
+  "trades": [
+    {
+      "id": "fighter",
+      "class": "fighter",
+      "line": {
+        "en": "I stand in front and hold the line.",
+        "ru": "Я стою впереди, и мимо меня не пройти."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"In front, just as you say. Those behind asked me to thank you. In advance.\"",
+        "ru": "«Так и запишем: впереди. Те, кто сзади, просили передать спасибо. Заранее»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: didn't ask. They sent it all the same. It's cheaper than standing in front.\"",
+          "ru": {
+            "he": "«Записано: не просил. Передали всё равно. Это дешевле, чем самим вставать вперёд».",
+            "she": "«Записано: не просила. Передали всё равно. Это дешевле, чем самим вставать вперёд»."
+          }
+        },
+        "says": {
+          "en": "I didn't ask for thanks.",
+          "ru": {
+            "he": "Я спасибо не просил.",
+            "she": "Я спасибо не просила."
+          }
+        }
+      }
+    },
+    {
+      "id": "cleric",
+      "class": "cleric",
+      "line": {
+        "en": "I keep the others alive, and keep faith.",
+        "ru": "Я не даю своим умереть и не теряю веры."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Just as you say. They'll wake you at night. Always at night.\"",
+        "ru": "«Так и запишем. Будить тебя будут ночью. Всегда ночью»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: sleeps at night. Until the first knock.\"",
+          "ru": "«Записано: спит. До первого стука»."
+        },
+        "says": {
+          "en": "I sleep at night.",
+          "ru": "Ночью я сплю."
+        }
+      }
+    },
+    {
+      "id": "wizard",
+      "class": "wizard",
+      "line": {
+        "en": "I know words that bend the world a little.",
+        "ru": "Я знаю слова, от которых мир чуть-чуть гнётся."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"A little. Just as you say. When a barn burns down, nobody will call it a little.\"",
+        "ru": "«Чуть-чуть. Так и запишем. Когда сгорит сарай, никто не скажет „чуть-чуть“»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: never. Not yet. I've left a line.\"",
+          "ru": "«Записано: ни одного. Пока. Строчку я оставил»."
+        },
+        "says": {
+          "en": "I've never burned a barn.",
+          "ru": {
+            "he": "Я ни одного сарая не сжёг.",
+            "she": "Я ни одного сарая не сожгла."
+          }
+        }
+      }
+    },
+    {
+      "id": "barbarian",
+      "class": "barbarian",
+      "line": {
+        "en": "When the fight starts, nobody holds me back.",
+        "ru": "Когда начинается драка, меня не удержать."
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Nobody holds you back, just as you say. So fights will be started by whoever needs you to come.\"",
+        "ru": {
+          "he": "«Так и запишем: не удержать. Значит, драку начнёт тот, кому надо, чтобы ты пришёл».",
+          "she": "«Так и запишем: не удержать. Значит, драку начнёт тот, кому надо, чтобы ты пришла»."
+        }
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: when you choose. They'll see to it that you choose to.\"",
+          "ru": "«Записано: когда захочешь. Об этом позаботятся»."
+        },
+        "says": {
+          "en": "I come only when I choose.",
+          "ru": {
+            "he": "Я прихожу, только когда сам захочу.",
+            "she": "Я прихожу, только когда сама захочу."
+          }
+        }
+      }
+    }
+  ],
+  "origins": [
+    {
+      "n": 1,
+      "background": "soldier",
+      "where": "off a ship from a far port, out of quarantine",
+      "line": {
+        "en": "I carried a pike for a lord over the sea.",
+        "ru": {
+          "he": "Я служил пикинёром у одного лорда за морем.",
+          "she": "Я служила пикинёром у одного лорда за морем."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"The lord's name stayed over the sea. His creditors didn't; they ask every ship who served him.\"",
+        "ru": "«Имя лорда осталось за морем. А кредиторы его — нет: на каждом корабле спрашивают, кто ему служил»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: not yours. Tell the creditors. They collect stories too.\"",
+          "ru": "«Записано: не твои. Расскажи кредиторам. Истории они тоже собирают»."
+        },
+        "says": {
+          "en": "His debts aren't mine.",
+          "ru": "Долги лорда — не мои."
+        }
+      }
+    },
+    {
+      "n": 2,
+      "background": "soldier",
+      "where": "looking for those who did sign",
+      "line": {
+        "en": "My company was paid off at a barrel last winter. Thirty-three never came to sign. I was alive. I was late.",
+        "ru": {
+          "he": "Прошлой зимой нашу роту рассчитали у бочки. Тридцать три человека так и не пришли расписаться. Я был жив. Я опоздал.",
+          "she": "Прошлой зимой нашу роту рассчитали у бочки. Тридцать три человека так и не пришли расписаться. Я была жива. Я опоздала."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Late, just as you say. On the steward's sheet your line is still empty. The dead are paid nothing. Nothing is asked of them either.\"",
+        "ru": {
+          "he": "«Так и запишем: опоздал. На листе у бочки твоя строка до сих пор пустая. Мёртвым не платят. Зато и с мёртвых не спрашивают».",
+          "she": "«Так и запишем: опоздала. На листе у бочки твоя строка до сих пор пустая. Мёртвым не платят. Зато и с мёртвых не спрашивают»."
+        }
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: as soon as you could. The line will wait. Lines do.\"",
+          "ru": {
+            "he": "«Записано: как только смог. Строка подождёт. Строки ждать умеют».",
+            "she": "«Записано: как только смогла. Строка подождёт. Строки ждать умеют»."
+          }
+        },
+        "says": {
+          "en": "I came as soon as I could.",
+          "ru": {
+            "he": "Я пришёл, как только смог.",
+            "she": "Я пришла, как только смогла."
+          }
+        }
+      }
+    },
+    {
+      "n": 3,
+      "background": "soldier",
+      "where": "walked in off the flats, by the caravanserai",
+      "line": {
+        "en": "I guarded the surveyors who set the border stones, and watched the stones vanish by morning.",
+        "ru": {
+          "he": "Я охранял землемеров, которые ставили межевые камни, и видел, как к утру камни пропадали.",
+          "she": "Я охраняла землемеров, которые ставили межевые камни, и видела, как к утру камни пропадали."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Gone by morning. Whoever moves them will want to know what else you saw.\"",
+        "ru": {
+          "he": "«К утру пропадали. Тот, кто их двигает, захочет узнать, что ещё ты видел».",
+          "she": "«К утру пропадали. Тот, кто их двигает, захочет узнать, что ещё ты видела»."
+        }
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: nothing else. They'll want to hear that from you in person.\"",
+          "ru": "«Записано: ничего. Это захотят услышать от тебя лично»."
+        },
+        "says": {
+          "en": "I saw nothing else.",
+          "ru": {
+            "he": "Больше я ничего не видел.",
+            "she": "Больше я ничего не видела."
+          }
+        }
+      }
+    },
+    {
+      "n": 4,
+      "background": "criminal",
+      "where": "let out of the Lord's Larder across the strait",
+      "line": {
+        "en": "I carried salt across the flats at low tide, past the lord's count, until a prison door shut behind me.",
+        "ru": {
+          "he": "Я возил соль через отмели в отлив, в обход лордова счёта, пока за мной не закрылась дверь тюрьмы.",
+          "she": "Я возила соль через отмели в отлив, в обход лордова счёта, пока за мной не закрылась дверь тюрьмы."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Past the lord's count, just as you say. The lord's men can count. To one, at least. They'll count you twice a day.\"",
+        "ru": "«Так и запишем: в обход лордова счёта. Люди лорда считать умеют. Хотя бы до одного. Тебя будут пересчитывать дважды в день»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: free. The free are counted too. It's how the lord knows how many he has.\"",
+          "ru": "«Записано: на свободе. Свободных тоже считают. Так лорд и знает, сколько их у него»."
+        },
+        "says": {
+          "en": "I'm free now.",
+          "ru": "Я теперь на свободе."
+        }
+      }
+    },
+    {
+      "n": 5,
+      "background": "criminal",
+      "where": "let out of the Lord's Larder",
+      "line": {
+        "en": "I ran south with a debt behind me, for the country where debts don't follow, and nearly got there.",
+        "ru": {
+          "he": "Я бежал на юг от долга, в страну, куда долги не доходят, и почти добрался.",
+          "she": "Я бежала на юг от долга, в страну, куда долги не доходят, и почти добралась."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Just as you say: the debt stayed behind. Debts walk slower than people. They don't stop for the night.\"",
+        "ru": "«Так и запишем: долг остался позади. Долги ходят медленнее людей. Зато не останавливаются на ночь»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: nobody yet.\"",
+          "ru": "«Записано: пока никто»."
+        },
+        "says": {
+          "en": "Nobody followed me.",
+          "ru": "За мной никто не шёл."
+        }
+      }
+    },
+    {
+      "n": 6,
+      "background": "criminal",
+      "where": "over from the caravanserai",
+      "line": {
+        "en": "I knew which night the island's watch drinks, and who paid to know it.",
+        "ru": {
+          "he": "Я знал, в какую ночь пьёт стража на острове, и кто платил, чтобы это знать.",
+          "she": "Я знала, в какую ночь пьёт стража на острове, и кто платил, чтобы это знать."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"The watch still drinks. Now it also knows who knows.\"",
+        "ru": "«Стража пьёт до сих пор. Теперь она ещё и знает, кто об этом знает»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: never sold it. Then you're the only one on the island who didn't. They'll wonder what you wanted instead.\"",
+          "ru": {
+            "he": "«Записано: не торговал. Значит, ты на острове такой один. Будут гадать, чего ты хотел вместо денег».",
+            "she": "«Записано: не торговала. Значит, ты на острове такая одна. Будут гадать, чего ты хотела вместо денег»."
+          }
+        },
+        "says": {
+          "en": "I never sold it.",
+          "ru": {
+            "he": "Я этим не торговал.",
+            "she": "Я этим не торговала."
+          }
+        }
+      }
+    },
+    {
+      "n": 7,
+      "background": "acolyte",
+      "where": "off a coaster",
+      "line": {
+        "en": "I baked the Hearth Mother's loaves at a shrine up the coast and gave them to whoever came.",
+        "ru": {
+          "he": "Я пёк хлебы Матери Очага в святилище на побережье и раздавал их всем, кто приходил.",
+          "she": "Я пекла хлебы Матери Очага в святилище на побережье и раздавала их всем, кто приходил."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"To whoever came. Word travels. Whoever comes will now come to you.\"",
+        "ru": "«Всем, кто приходил. Слух бежит быстро. Теперь все, кто приходит, будут приходить к тебе»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: for the hungry. Here that is the crowd.\"",
+          "ru": "«Записано: для голодных. Здесь это и есть толпа»."
+        },
+        "says": {
+          "en": "I baked for the hungry, not for crowds.",
+          "ru": {
+            "he": "Я пёк для голодных, а не для толпы.",
+            "she": "Я пекла для голодных, а не для толпы."
+          }
+        }
+      }
+    },
+    {
+      "n": 8,
+      "background": "acolyte",
+      "where": "off a ship from a far port",
+      "line": {
+        "en": "I served a god from over the sea, and came to hear whether it is heard here.",
+        "ru": {
+          "he": "Я служил богу из-за моря и приехал узнать, слышат ли его здесь.",
+          "she": "Я служила богу из-за моря и приехала узнать, слышат ли его здесь."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Just as you say. Whether it's heard here is not mine to write. That you asked, I have. The temple wardens read this book.\"",
+        "ru": {
+          "he": "«Так и запишем. Слышат ли его здесь — не мне писать. А что ты спрашивал — записано. Храмовые старосты эту книгу читают».",
+          "she": "«Так и запишем. Слышат ли его здесь — не мне писать. А что ты спрашивала — записано. Храмовые старосты эту книгу читают»."
+        }
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: only listened. The wardens only read.\"",
+          "ru": {
+            "he": "«Записано: только слушал. Старосты тоже только читают».",
+            "she": "«Записано: только слушала. Старосты тоже только читают»."
+          }
+        },
+        "says": {
+          "en": "I only listened.",
+          "ru": {
+            "he": "Я только слушал.",
+            "she": "Я только слушала."
+          }
+        }
+      }
+    },
+    {
+      "n": 9,
+      "background": "acolyte",
+      "where": "the quarantine yard, across the bay",
+      "line": {
+        "en": "I washed the drowned the tide brought in, and said the words nobody else on the island knew.",
+        "ru": {
+          "he": "Я обмывал утопленников, которых приносил прилив, и говорил над ними слова, которых больше никто на острове не знал.",
+          "she": "Я обмывала утопленников, которых приносил прилив, и говорила над ними слова, которых больше никто на острове не знал."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"The island will want those words again. The tide keeps no hours.\"",
+        "ru": "«Эти слова острову ещё понадобятся. Прилив по часам не ходит»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: done with them. Nobody has told the sea.\"",
+          "ru": "«Записано: покончено. Морю пока не сказали»."
+        },
+        "says": {
+          "en": "I'm done with the drowned.",
+          "ru": {
+            "he": "С утопленниками я покончил.",
+            "she": "С утопленниками я покончила."
+          }
+        }
+      }
+    },
+    {
+      "n": 10,
+      "background": "sage",
+      "where": "off a ship from a far port",
+      "line": {
+        "en": "I copied maps for a council of mages, and once drew a border I had never seen.",
+        "ru": {
+          "he": "Я перерисовывал карты для совета магов и однажды провёл границу, которой никогда не видел.",
+          "she": "Я перерисовывала карты для совета магов и однажды провела границу, которой никогда не видела."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Just as you say. Somebody has lived on the wrong side of it ever since. They know your hand.\"",
+        "ru": "«Так и запишем. Кто-то с тех пор живёт не по ту сторону. Твой почерк там знают»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: only copied. The hand is still yours.\"",
+          "ru": {
+            "he": "«Записано: только перерисовывал. Почерк всё равно твой».",
+            "she": "«Записано: только перерисовывала. Почерк всё равно твой»."
+          }
+        },
+        "says": {
+          "en": "I only copied what I was given.",
+          "ru": {
+            "he": "Я только перерисовывал то, что дали.",
+            "she": "Я только перерисовывала то, что дали."
+          }
+        }
+      }
+    },
+    {
+      "n": 11,
+      "background": "sage",
+      "where": "the harbourmaster's tower",
+      "line": {
+        "en": "I kept the harbourmaster's books, and know what every ship really carried.",
+        "ru": {
+          "he": "Я вёл книги начальника порта и знаю, что на самом деле вёз каждый корабль.",
+          "she": "Я вела книги начальника порта и знаю, что на самом деле вёз каждый корабль."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"Two floors down. I never once heard you on the stair. The ships' masters know you know; they'll be very generous with you, and very careful.\"",
+        "ru": "«Двумя этажами ниже. Ни разу не слышал тебя на лестнице. Шкиперы знают, что ты знаешь: будут с тобой очень щедры. И очень осторожны»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: never told. That's what the masters are paying for.\"",
+          "ru": "«Записано: никому. За это шкиперы и платят»."
+        },
+        "says": {
+          "en": "I never told anyone.",
+          "ru": {
+            "he": "Я никому не рассказывал.",
+            "she": "Я никому не рассказывала."
+          }
+        }
+      }
+    },
+    {
+      "n": 12,
+      "background": "sage",
+      "where": "over from the caravanserai",
+      "line": {
+        "en": "I read every paper aloud for a village that couldn't, until I read one it didn't like.",
+        "ru": {
+          "he": "Я читал вслух все бумаги деревне, которая сама читать не умела, пока не прочёл ту, что ей не понравилась.",
+          "she": "Я читала вслух все бумаги деревне, которая сама читать не умела, пока не прочла ту, что ей не понравилась."
+        }
+      },
+      "kind": "favour",
+      "clerk": {
+        "en": "\"A village remembers who read it the bad news. Nobody has read it the good news half so well since.\"",
+        "ru": "«Деревня помнит, кто читал ей плохие новости. Хорошие ей с тех пор читают хуже»."
+      },
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: only what was written. They know. It doesn't help.\"",
+          "ru": "«Записано: только написанное. Они знают. Это не помогает»."
+        },
+        "says": {
+          "en": "I only read what was written.",
+          "ru": {
+            "he": "Я читал только то, что написано.",
+            "she": "Я читала только то, что написано."
+          }
+        }
+      }
+    }
+  ],
+  "answers": [
+    {
+      "id": "nobody_notices",
+      "at": 6,
+      "kind": "favour",
+      "says": {
+        "en": "Nobody notices me.",
+        "ru": "Меня никто не замечает."
+      },
+      "clerk": {
+        "en": "\"Just as you say.\" The pen stops. \"Remind me. Who?\"",
+        "ru": "«Так и запишем». Перо останавливается. «Напомни. Кого?»"
+      },
+      "mark": "people forget the hero: an order, a name, to wake them",
+      "thirteen": true,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: looking at you.\" He writes. \"At whom?\"",
+          "ru": "«Записано: смотрю». Пишет. «На кого?»"
+        },
+        "says": {
+          "en": "You're looking right at me.",
+          "ru": "Ты же на меня смотришь."
+        }
+      }
+    },
+    {
+      "id": "sing_cry",
+      "at": 6,
+      "kind": "favour",
+      "says": {
+        "en": "I sing so that people cry.",
+        "ru": "Пою так, что плачут."
+      },
+      "clerk": {
+        "en": "\"Just as you say: they cry.\" He writes. \"At the drinking songs too. You won't be asked to weddings. You'll always be asked to funerals.\"",
+        "ru": "«Так и запишем: плачут». Пишет. «От застольных тоже. На свадьбы тебя звать не будут. На похороны будут всегда»."
+      },
+      "mark": "every song brings tears",
+      "thirteen": true,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: merry ones too. They cry louder at those.\"",
+          "ru": "«Записано: и весёлые. На весёлых плачут громче»."
+        },
+        "says": {
+          "en": "I sing merry songs too.",
+          "ru": "Я и весёлые пою."
+        }
+      }
+    },
+    {
+      "id": "no_marks",
+      "at": 7,
+      "kind": "favour",
+      "says": {
+        "en": "No distinguishing marks.",
+        "ru": "Особых примет нет."
+      },
+      "clerk": {
+        "en": "\"Just as you say: none.\" He writes. \"That's the description of the three they're looking for up the whole valley.\"",
+        "ru": "«Так и запишем: нет». Пишет. «По таким приметам по всей долине ищут троих»."
+      },
+      "mark": "the watch looks twice",
+      "thirteen": true,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: a mole, left cheek.\" He adds it. \"Now the book knows you.\"",
+          "ru": "«Записано: родинка, левая щека». Дописывает. «Теперь похоже»."
+        },
+        "says": {
+          "en": "I've a mole on my left cheek.",
+          "ru": "У меня родинка на левой щеке."
+        }
+      }
+    },
+    {
+      "id": "expensive_scent",
+      "at": 7,
+      "kind": "favour",
+      "says": {
+        "en": "I smell of expensive scent.",
+        "ru": "От меня пахнет дорогими духами."
+      },
+      "clerk": {
+        "en": "\"Just as you say. Real scent, from over the sea. Whale oil.\" He writes. \"The cats here know quality.\"",
+        "ru": "«Так и запишем. Духи настоящие, заморские. На ворвани». Пишет. «Кошки тут разбираются»."
+      },
+      "mark": "cats follow",
+      "thirteen": true,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: rose. On whale oil.\"",
+          "ru": "«Записано: роза. На ворвани»."
+        },
+        "says": {
+          "en": "It isn't whale oil. It's rose.",
+          "ru": "Это не ворвань, это роза."
+        }
+      }
+    },
+    {
+      "id": "dont_talk",
+      "at": 6,
+      "kind": "favour",
+      "says": {
+        "en": "I don't talk much.",
+        "ru": "Я мало говорю."
+      },
+      "clerk": {
+        "en": "\"Just as you say. In these parts silence gives consent.\" He writes for some time. \"While I was writing you stood surety for a stranger, and took a goat till Thursday.\"",
+        "ru": {
+          "he": "«Так и запишем. В наших краях молчание — знак согласия». Пишет довольно долго. «Пока я писал, ты поручился за незнакомца и взял козла до четверга».",
+          "she": "«Так и запишем. В наших краях молчание — знак согласия». Пишет довольно долго. «Пока я писал, ты поручилась за незнакомца и взяла козла до четверга»."
+        }
+      },
+      "mark": "silence is taken as yes",
+      "thirteen": true,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: said nothing. The goat took it his own way.\"",
+          "ru": {
+            "he": "«Записано: ничего не говорил. Козёл понял по-своему».",
+            "she": "«Записано: ничего не говорила. Козёл понял по-своему»."
+          }
+        },
+        "says": {
+          "en": "I said nothing about a goat.",
+          "ru": {
+            "he": "Я про козла ничего не говорил.",
+            "she": "Я про козла ничего не говорила."
+          }
+        }
+      }
+    },
+    {
+      "id": "got_money",
+      "at": 6,
+      "kind": "favour",
+      "says": {
+        "en": "I've got money.",
+        "ru": "Я при деньгах."
+      },
+      "clerk": {
+        "en": "\"Just as you say. The book lies open; that's the rule.\" He turns a page. \"The pickpockets here can read.\"",
+        "ru": "«Так и запишем. Книга лежит открытой, порядок такой». Переворачивает страницу. «Карманники тут грамотные»."
+      },
+      "mark": "the purse is known",
+      "thirteen": true,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: in the boot. The book lies open, as I said.\"",
+          "ru": "«Записано: в сапоге. Книга лежит открытой, я говорил»."
+        },
+        "says": {
+          "en": "I keep it in my boot.",
+          "ru": "Я держу их в сапоге."
+        }
+      }
+    },
+    {
+      "id": "coin_ring",
+      "at": 6,
+      "kind": "favour",
+      "says": {
+        "en": "I can tell any coin by its ring.",
+        "ru": "Любую монету узнаю по звону."
+      },
+      "clerk": {
+        "en": "\"Just as you say. So can the blind man by the chapel. Bear it in mind when you tell people what you gave.\"",
+        "ru": "«Так и запишем. Слепой у часовни тоже узнаёт. Помни об этом, когда станешь рассказывать о своей щедрости»."
+      },
+      "mark": "someone always knows what was really given",
+      "thirteen": true,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: generous. The blind man will tell them how generous.\"",
+          "ru": {
+            "he": "«Записано: щедрый. Слепой расскажет, насколько».",
+            "she": "«Записано: щедрая. Слепой расскажет, насколько»."
+          }
+        },
+        "says": {
+          "en": "I'm generous.",
+          "ru": {
+            "he": "Я щедрый.",
+            "she": "Я щедрая."
+          }
+        }
+      }
+    },
+    {
+      "id": "low_notes",
+      "at": 7,
+      "kind": "favour",
+      "says": {
+        "en": "My low notes make the windows rattle.",
+        "ru": "Беру такую низкую ноту, что стёкла дрожат."
+      },
+      "clerk": {
+        "en": "\"Just as you say. Get paid before the serenade. Especially if the glazier's paying.\"",
+        "ru": "«Так и запишем. Под окнами пой только за плату вперёд. Особенно если платит стекольщик»."
+      },
+      "mark": "glass does not last near the hero",
+      "thirteen": true,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: out of doors. The glazier lives on the square.\"",
+          "ru": "«Записано: на улице. Стекольщик живёт на площади»."
+        },
+        "says": {
+          "en": "I only sing out of doors.",
+          "ru": "Я пою только на улице."
+        }
+      }
+    },
+    {
+      "id": "quiet_step",
+      "at": 6,
+      "kind": "favour",
+      "says": {
+        "en": "Nobody ever hears me come into a room.",
+        "ru": "Хожу так тихо, что никто не слышит, как я вхожу."
+      },
+      "clerk": {
+        "en": "\"Just as you say. My grandfather walked like that. Took to wearing his keys on his belt.\"",
+        "ru": "«Так и запишем. Мой дед так ходил. Потом стал носить ключи на поясе»."
+      },
+      "mark": "the hero hears what was not meant for them",
+      "thirteen": true,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: doesn't. They'll stop talking when you come in all the same. Only late.\"",
+          "ru": "«Записано: не подслушивает. Замолкать при тебе всё равно будут. Только поздно»."
+        },
+        "says": {
+          "en": "I don't eavesdrop.",
+          "ru": "Я не подслушиваю."
+        }
+      }
+    },
+    {
+      "id": "no_enemy",
+      "at": 6,
+      "kind": "favour",
+      "says": {
+        "en": "I haven't an enemy left alive.",
+        "ru": "У меня не осталось ни одного живого врага."
+      },
+      "clerk": {
+        "en": "\"Just as you say. I'll leave room for the widows. You haven't met them yet.\"",
+        "ru": "«Так и запишем. Для вдов оставлю место. Знакомство с ними у тебя впереди»."
+      },
+      "mark": "widows",
+      "thirteen": true,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: no wives. Mothers, then. Mothers live longer.\"",
+          "ru": "«Записано: жён не было. Значит, матери. Матери живут дольше»."
+        },
+        "says": {
+          "en": "They had no wives.",
+          "ru": "Жён у них не было."
+        }
+      }
+    },
+    {
+      "id": "hold_door",
+      "at": 6,
+      "kind": "favour",
+      "says": {
+        "en": "I hold the door until the last lady's through.",
+        "ru": "Дверь я держу, пока не пройдёт последняя дама."
+      },
+      "clerk": {
+        "en": "\"Just as you say. On Sundays, take the long way round the convent.\"",
+        "ru": "«Так и запишем. Женский монастырь по воскресеньям обходи огородами»."
+      },
+      "mark": "the hero cannot leave a door",
+      "thirteen": true,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: for everyone. Then keep away from the market on fair day.\"",
+          "ru": "«Записано: всем. Тогда в ярмарочный день к рынку не подходи»."
+        },
+        "says": {
+          "en": "I hold it for everyone, not only ladies.",
+          "ru": "Я держу её всем, не только дамам."
+        }
+      }
+    },
+    {
+      "id": "turned_earth",
+      "at": 7,
+      "kind": "favour",
+      "says": {
+        "en": "I smell of freshly turned earth.",
+        "ru": "От меня пахнет свежевскопанной землёй."
+      },
+      "clerk": {
+        "en": "\"Just as you say. If you get stuck in a cellar, call up and give your name. Don't start by scratching at the lid.\"",
+        "ru": "«Так и запишем. Если застрянешь в погребе, сперва назовись. Скрестись в крышку не советую»."
+      },
+      "mark": "taken for the risen dead",
+      "thirteen": true,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: a gardener. Say just that through the lid, then. Clearly.\"",
+          "ru": {
+            "he": "«Записано: садовник. Вот так через крышку и скажи. Разборчиво».",
+            "she": "«Записано: садовница. Вот так через крышку и скажи. Разборчиво»."
+          }
+        },
+        "says": {
+          "en": "I'm a gardener, that's all.",
+          "ru": {
+            "he": "Я просто садовник.",
+            "she": "Я просто садовница."
+          }
+        }
+      }
+    },
+    {
+      "id": "coward",
+      "at": 6,
+      "kind": "against",
+      "says": {
+        "en": "I'm a coward.",
+        "ru": {
+          "he": "Я трус.",
+          "she": "Я трусиха."
+        }
+      },
+      "clerk": {
+        "en": "\"Just as you say. Cowards here live to see grandchildren. The brave get a good stone.\"",
+        "ru": "«Так и запишем. Трусы тут доживают до внуков. Храбрым ставят хороший камень»."
+      },
+      "mark": "the careful are glad to have the hero along",
+      "thirteen": false,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: the good stone. I'll put your name down with the mason. He's in no hurry.\"",
+          "ru": "«Записано: хороший камень. Запишу тебя к каменщику. Он не торопится»."
+        },
+        "says": {
+          "en": "I'd rather have the good stone.",
+          "ru": {
+            "he": "Я бы предпочёл хороший камень.",
+            "she": "Я бы предпочла хороший камень."
+          }
+        }
+      }
+    },
+    {
+      "id": "liar",
+      "at": 6,
+      "kind": "against",
+      "says": {
+        "en": "I lie.",
+        "ru": "Я вру."
+      },
+      "clerk": {
+        "en": "\"Just as you say. Nobody here calls a liar as witness, or asks one to stand surety. You'll sleep better than most of the street.\"",
+        "ru": "«Так и запишем. Лжеца тут не зовут в свидетели и не просят поручиться. Спать будешь лучше всей улицы»."
+      },
+      "mark": "nobody ties the hero to another's trouble",
+      "thirteen": false,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: only to strangers. Here you're one. So is everyone you'll meet.\"",
+          "ru": {
+            "he": "«Записано: только чужим. Здесь ты чужой. И все, кого встретишь, тоже».",
+            "she": "«Записано: только чужим. Здесь ты чужая. И все, кого встретишь, тоже»."
+          }
+        },
+        "says": {
+          "en": "I only lie to strangers.",
+          "ru": "Я вру только чужим."
+        }
+      }
+    },
+    {
+      "id": "unlucky",
+      "at": 6,
+      "kind": "against",
+      "says": {
+        "en": "I'm unlucky.",
+        "ru": "Мне не везёт."
+      },
+      "clerk": {
+        "en": "\"Just as you say. They'll be glad of you at the dice. You'll be fed and stood a drink before you sit down.\"",
+        "ru": "«Так и запишем. За кости тебя посадят охотно. Накормят и нальют ещё до игры»."
+      },
+      "mark": "gamblers treat the hero",
+      "thirteen": false,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: doesn't play. They'll feed you all the same, and sit you behind the other side. For luck.\"",
+          "ru": "«Записано: не играет. Накормят всё равно и посадят за спиной у соперника. На удачу»."
+        },
+        "says": {
+          "en": "I don't play dice.",
+          "ru": "Я в кости не играю."
+        }
+      }
+    },
+    {
+      "id": "plain",
+      "at": 6,
+      "kind": "against",
+      "says": {
+        "en": "I'm plain to look at.",
+        "ru": {
+          "he": "Я некрасивый.",
+          "she": "Я некрасивая."
+        }
+      },
+      "clerk": {
+        "en": "\"Just as you say. People tell a plain face the truth. A handsome one gets told what it likes.\"",
+        "ru": "«Так и запишем. Некрасивым тут говорят правду. Красивым говорят приятное»."
+      },
+      "mark": "people are straight with the hero",
+      "thirteen": false,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: your mother. She told you what you'd like.\"",
+          "ru": "«Записано: мама. Мама говорила приятное»."
+        },
+        "says": {
+          "en": {
+            "he": "My mother said I was handsome.",
+            "she": "My mother said I was pretty.",
+            "they": "My mother said I was good-looking."
+          },
+          "ru": {
+            "he": "Мама говорила, что я красивый.",
+            "she": "Мама говорила, что я красивая."
+          }
+        }
+      }
+    },
+    {
+      "id": "owe_everybody",
+      "at": 6,
+      "kind": "against",
+      "says": {
+        "en": "I owe everybody.",
+        "ru": {
+          "he": "Я всем должен.",
+          "she": "Я всем должна."
+        }
+      },
+      "clerk": {
+        "en": "\"Just as you say. Whoever you owe wants you alive. You'll be the best-guarded stranger in the port.\"",
+        "ru": {
+          "he": "«Так и запишем. Кому ты должен, тому ты нужен живым. Охранять тебя будут лучше всех в порту».",
+          "she": "«Так и запишем. Кому ты должна, тому ты нужна живой. Охранять тебя будут лучше всех в порту»."
+        }
+      },
+      "mark": "creditors look after the hero",
+      "thirteen": false,
+      "objection": {
+        "clerk": {
+          "en": "\"Noted: means to. Don't hurry. Paid up, you're a stranger like any other.\"",
+          "ru": {
+            "he": "«Записано: собирается. Не спеши. Расплатишься — станешь чужим, как все».",
+            "she": "«Записано: собирается. Не спеши. Расплатишься — станешь чужой, как все»."
+          }
+        },
+        "says": {
+          "en": "I mean to pay it all back.",
+          "ru": "Я собираюсь всё вернуть."
+        }
+      }
+    },
+    {
+      "id": "mole",
+      "at": 7,
+      "kind": "neutral",
+      "says": {
+        "en": "A mole on my left cheek.",
+        "ru": "Родинка на левой щеке."
+      },
+      "clerk": {
+        "en": "\"Noted: a mole, left cheek.\"",
+        "ru": "«Записано: родинка, левая щека»."
+      },
+      "thirteen": false
+    }
+  ],
+  "questions": [
+    {
+      "id": "wizard_words",
+      "to": "wizard",
+      "ask": {
+        "en": "\"When it goes badly, what do your words do first: burn, shield you, or get you out?\"",
+        "ru": "«Когда дело плохо, что твои слова делают сперва: жгут, берегут тебя или уносят тебя оттуда?»"
+      },
+      "offers": [
+        {
+          "id": "burn",
+          "says": {
+            "en": "Burn.",
+            "ru": "Жгут."
+          },
+          "clerk": {
+            "en": "\"Burn. Then the barn stays in the book.\"",
+            "ru": "«Жгут. Значит, сарай из книги не убираю»."
+          }
+        },
+        {
+          "id": "shield",
+          "says": {
+            "en": "Shield me.",
+            "ru": "Берегут меня."
+          },
+          "clerk": {
+            "en": "\"Shield. The barn stays in the book all the same.\"",
+            "ru": "«Берегут. Сарай из книги всё равно не убираю»."
+          }
+        },
+        {
+          "id": "out",
+          "says": {
+            "en": "Get me out.",
+            "ru": "Уносят меня оттуда."
+          },
+          "clerk": {
+            "en": "\"Out. Then the barn will be someone else's.\"",
+            "ru": "«Уносят. Значит, сарай будет чужой»."
+          }
+        }
+      ]
+    },
+    {
+      "id": "fighter_hands",
+      "to": "fighter",
+      "ask": {
+        "en": "\"What's in your hands when the fighting starts?\"",
+        "ru": "«Что у тебя в руках, когда начинается драка?»"
+      },
+      "offers": [
+        {
+          "id": "two_handed",
+          "says": {
+            "en": "One long blade, in both hands.",
+            "ru": "Один длинный клинок, в обеих руках."
+          }
+        },
+        {
+          "id": "blade_shield",
+          "says": {
+            "en": "A blade and a shield.",
+            "ru": "Клинок и щит."
+          }
+        },
+        {
+          "id": "bow",
+          "says": {
+            "en": "A bow, from as far off as I can get.",
+            "ru": "Лук, и чем дальше, тем лучше."
+          }
+        }
+      ]
+    }
+  ]
+}
