@@ -8,3 +8,5 @@
 {"admin":{"method":"GET","path":"/admin/tables/t1"},"answer":{"status":200,"body":{"table":{"id":"t1","title":"The Silent Mill","kind":"adventure","state":"waiting","seated":false},"link":"fineprint://table?host=127.0.0.1&port=$PORT&token=$TOKEN&relay=$RELAY&table=t1"}}}
 {"admin":{"method":"DELETE","path":"/admin/tables/t1"},"answer":{"status":200,"body":{"id":"t1"}}}
 {"admin":{"method":"GET","path":"/admin/tables"},"answer":{"status":200,"body":{"tables":[]}}}
+{"admin":{"method":"POST","path":"/admin/tables","body":{"source":{"kind":"adventure","adventure":"the_silent_mill","table":{"party":["bren","torva","maren"],"human":"bren"}}}},"answer":{"status":422,"body":{"code":"bad_adventure","message":"This adventure's first scene stands ilsa, and the table leaves ilsa out: name every one it stands."}}}
+{"admin":{"method":"POST","path":"/admin/tables","body":{"source":{"kind":"adventure","adventure":"the_silent_mill","table":{"party":["bren","torva","maren","ilsa","rufus"],"human":"bren"}}}},"answer":{"status":422,"body":{"code":"bad_adventure","message":"There is no character rufus in `characters/`."}}}

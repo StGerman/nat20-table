@@ -7450,6 +7450,30 @@
         }
       ]
     },
+    "TableSeats": {
+      "description": "Who sits at a live game's table.",
+      "type": "object",
+      "properties": {
+        "human": {
+          "description": "Whose seat is the human's, one of `party`; the AI plays it at an all-AI table. None: the\ntable has no human seat, so only an all-AI table can play it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "party": {
+          "description": "The characters, in seat order: each a folder under `characters/`, each once, each one the\nadventure's first scene stands, and every one it stands.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "party"
+      ]
+    },
     "TableSource": {
       "description": "What a table plays.",
       "oneOf": [
@@ -7520,6 +7544,17 @@
               "anyOf": [
                 {
                   "$ref": "#/$defs/TableSeat"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "table": {
+              "description": "Who sits, in seat order (MAP-47, characters design §6.3): characters by their folder\nunder `characters/`; the adventure's world's default table when absent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TableSeats"
                 },
                 {
                   "type": "null"

@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, a live game names who sits (2026-12-16; engine contract unchanged)
+- Additive, admin only (MAP-47, characters design §6.3, protocol §10): `TableSource::Adventure` gains `table?: TableSeats { party, human? }`: the characters by their `characters/<id>/` folder, in seat order, and whose seat is the human's, instead of the world's default table. `nat20 new` and `nat20-dev play` take `--table <human>,<ai>,…`. A table that names nobody, a character twice, a bad name, someone not in `characters/`, a human not at the table, a character the first scene doesn't stand from their own build, or one it stands left out is 422 `bad_adventure` before the table opens; `adventure.jsonl` gains two. The seat and relay wires, their hashes and the Swift types are unchanged.
+
 ## 1.0.0-dev.87, who sits in a scene's party seats (2026-12-14)
 - Additive (CON-92, own-hero design §6.2, protocol §2): `load_scene.cast?: CastSeat[]` (`{handle, pregen}`) builds a party creature the scene file places from another pregen, at the same place and handle: a made hero takes the seat of the companion who shares the hero's trade. A made hero's build is `<id>/build.json` in the player's characters folder, found by its `id` with the companions' (MAP-47); two builds with one id are refused. New fixture `cast.jsonl` on `dark_cellar`: a hostile seat, a seat twice and a missing pregen refused, then Ilsa's build in Bren's seat.
 - The seat wire's hash changes; the goldens are stamped by `xtask gen`.
