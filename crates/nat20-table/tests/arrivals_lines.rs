@@ -34,11 +34,29 @@ fn text_ok(value: &Value, language: &str) -> bool {
     }
 }
 
-/// Walks every `{en, ru}` pair; one marked `en_only` (the English "they") has no Russian.
+/// Keys whose value is always a text pair; `line` is one too, except a field's own line, which is
+/// an answer (it carries a `kind`).
+const TEXT_KEYS: &[&str] = &["ask", "clerk", "line", "says", "word"];
+
+/// Whether `value`, found under `key`, must be an `{en, ru}` pair.
+fn must_be_text(key: &str, parent: &str, value: &Value) -> bool {
+    ["pen", "moments", "offers"].contains(&parent)
+        || (TEXT_KEYS.contains(&key) && !(key == "line" && value.get("kind").is_some()))
+}
+
+/// Walks every `{en, ru}` pair; one marked `en_only` (the English "they") has no Russian. A
+/// value that must be a pair and holds neither language is a fault too.
 fn check(value: &Value, at: &str, en_only: bool, faults: &mut Vec<String>) {
     match value {
         Value::Object(map) => {
             let en_only = en_only || map.get("en_only") == Some(&Value::Bool(true));
+            for (k, v) in map {
+                let parent = at.rsplit('.').next().unwrap_or("");
+                let is_pair = v.get("en").is_some() || v.get("ru").is_some();
+                if must_be_text(k, parent, v) && !is_pair {
+                    faults.push(format!("{at}.{k}: no text"));
+                }
+            }
             if map.contains_key("en") || map.contains_key("ru") {
                 if !map.get("en").is_some_and(|v| text_ok(v, "en")) {
                     faults.push(format!("{at}: en"));
@@ -66,6 +84,46 @@ fn every_line_is_in_both_languages_and_both_genders() {
     let mut faults = Vec::new();
     check(&book(), "", false, &mut faults);
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The walker refuses a missing or empty text, not only a missing language.
+#[test]
+fn an_empty_or_missing_text_is_refused() {
+    let mut b = book();
+    b["species"][1]["clerk"] = serde_json::json!({});
+    let mut faults = Vec::new();
+    check(&b, "", false, &mut faults);
+    assert_eq!(faults, [".species[1].clerk: no text"]);
+
+    let mut b = book();
+    b["moments"]["opening"] = Value::Null;
+    let mut faults = Vec::new();
+    check(&b, "", false, &mut faults);
+    assert_eq!(faults, [".moments.opening: no text"]);
+}
+
+/// Every written answer the screen offers has his written line: species, trades, origins, the
+/// thirteen and the rest, and the answers to his own two questions (design exit row 4).
+#[test]
+fn every_written_answer_has_his_line() {
+    let b = book();
+    let mut answers: Vec<(String, &Value)> = Vec::new();
+    for key in ["species", "trades", "origins", "answers"] {
+        for (i, e) in b[key].as_array().unwrap().iter().enumerate() {
+            answers.push((format!("{key}[{i}]"), e));
+        }
+    }
+    for q in b["questions"].as_array().unwrap() {
+        for o in q["offers"].as_array().unwrap() {
+            answers.push((format!("{}.{}", q["id"], o["id"]), o));
+        }
+    }
+    let missing: Vec<&String> = answers
+        .iter()
+        .filter(|(_, e)| e.get("clerk").is_none())
+        .map(|(at, _)| at)
+        .collect();
+    assert!(missing.is_empty(), "no line of his: {missing:#?}");
 }
 
 #[test]
