@@ -13,3 +13,20 @@ dialing a table on the Mac by its endpoint id, off the home network, through n0'
 
 Pass (design §7): connects off-LAN in under 3 s; reconnects on return in under 2 s; tool round trip
 p95 under 400 ms relayed; `cargo deny check` clean.
+
+## Results, 2026-12-17 (Stas's iPhone 14 Pro Max on cellular, table on his MacBook Air at home)
+
+Through n0's public relays (`euc1`). The same numbers from Mac to Mac first, then the phone.
+
+| Measure | Pass | Phone, direct | Phone, relay only (a cloud table) | Verdict |
+|---|---|---|---|---|
+| Connect off the home network, by endpoint id | < 3 s | 0.76 s (relay first, direct after 1.17 s) | 0.46 s | pass |
+| Reconnect on return from 2 min in the background | < 2 s | 0.45 s (direct after 0.96 s) | | pass |
+| 1 KB round trip (a tool call), p95 of 50 | < 400 ms | 97 ms, then 39 ms | 152 ms | pass |
+| 318 KB picture | none set | 164 ms | 2.76 s (Mac to Mac 2.6 s) | needs our relay |
+| Wi-Fi ↔ cellular while connected | survives | | stayed up, no reconnect | pass |
+| `cargo deny check bans licenses sources` | clean | | | fails on `webpki-roots` (CDLA-Permissive-2.0, not on the allow-list) |
+
+- The connection does not survive 2 minutes in the background (`timed out`), as expected on iOS; the reconnect is what counts.
+- The app is 16 MB with the iroh library (unstripped `.a` 151 MB before linking).
+- The relayed picture is the one miss. It is the same from the Mac, so it is the public relay's throughput, not the phone. Re-measure on our own relay on Fly before cloud art goes through it.
