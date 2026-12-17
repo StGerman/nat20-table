@@ -740,71 +740,9 @@ pub fn problems(a: &Adventure) -> Vec<String> {
     f.0
 }
 
-// DEPRECATED(CON-56): drop with `russian_names`: one language in the table's code (F08 dropped by
-// Stas, 2026-12-11).
-/// The declined forms of a Russian name among `names` (AGT-85), as ` (Брена, Брену, Бреном)`:
-/// the forms that share the name's stem and are Cyrillic only. Empty when there are none.
-fn declined(name: &str, names: &[String]) -> String {
-    let stem = name
-        .strip_suffix(|c: char| "аяоеёыиуюй".contains(c))
-        .unwrap_or(name);
-    let forms: Vec<&str> = names
-        .iter()
-        .map(String::as_str)
-        .filter(|form| {
-            *form != name
-                && form.starts_with(stem)
-                && !form.is_empty()
-                && form.chars().all(cyrillic)
-        })
-        .collect();
-    if forms.is_empty() {
-        String::new()
-    } else {
-        format!(" ({})", forms.join(", "))
-    }
-}
-
-/// Whether a character is of the Cyrillic script (`\p{Script=Cyrillic}`).
-fn cyrillic(c: char) -> bool {
-    matches!(c as u32,
-        0x0400..=0x052F | 0x1C80..=0x1C8F | 0x1D2B | 0x1D78 | 0x2DE0..=0x2DFF | 0xA640..=0xA69F
-        | 0xFE2E..=0xFE2F | 0x1E030..=0x1E08F)
-}
-
-/// The pack's canonical Russian names (AGT-38): party members by handle, then the NPCs by id when
-/// `npcs` is set. NPCs are scenario data, so a player's prompt gets the party's names alone
-/// (Rule 3).
-pub fn russian_names(adventure: &Adventure, npcs: bool) -> Vec<String> {
-    let party = adventure.party.iter().filter_map(|p| {
-        p.name_ru.as_ref().map(|ru| {
-            format!(
-                "{}: {ru}{}",
-                p.handle,
-                declined(ru, p.names.as_deref().unwrap_or_default())
-            )
-        })
-    });
-    let others = adventure
-        .npcs
-        .iter()
-        .filter(|_| npcs)
-        .filter_map(|n| n.name_ru.as_ref().map(|ru| format!("{}: {ru}", n.id)));
-    party.chain(others).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn declined_forms_share_the_stem_and_script() {
-        let names = ["Брен", "Брена", "Брену", "Бреном", "Bren", "Брен-2"].map(String::from);
-        assert_eq!(declined("Брен", &names), " (Брена, Брену, Бреном)");
-        let names = ["Ильза", "Ильзы", "Ильса"].map(String::from);
-        assert_eq!(declined("Ильза", &names), " (Ильзы)");
-        assert_eq!(declined("Ильза", &[]), "");
-    }
 
     #[test]
     fn the_skeleton_rules_name_their_path() {
