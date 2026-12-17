@@ -38,4 +38,4 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_OBJC_BRIDGING_HEADER: ../iroh_spike.h
         LIBRARY_SEARCH_PATHS: $(SRCROOT)/../target/aarch64-apple-ios/release
-        OTHER_LDFLAGS: -liroh_spike
+        OTHER_LDFLAGS: -liroh_spike -lresolv

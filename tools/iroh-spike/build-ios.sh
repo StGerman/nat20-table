@@ -15,7 +15,9 @@ xcodebuild -project ios/IrohSpike.xcodeproj -scheme IrohSpike -configuration Rel
   build | tail -3
 app="ios/build/Build/Products/Release-iphoneos/IrohSpike.app"
 du -sh "$app"
-device="$(xcrun devicectl list devices 2>/dev/null | awk '/available/ && /iPhone/ {print $3; exit}')"
+# The paired phone's identifier: the UUID-shaped field of the first available iPhone row.
+device="$(xcrun devicectl list devices 2>/dev/null | grep -i iphone | grep -i available \
+  | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | head -1)"
 if [[ -n "$device" ]]; then
   xcrun devicectl device install app --device "$device" "$app"
 else
