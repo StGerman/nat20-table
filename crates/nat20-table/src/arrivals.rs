@@ -144,6 +144,9 @@ struct Written {
     clerk: Pair,
     #[serde(default)]
     objection: Option<Objection>,
+    /// An origin's background, by core's short id (`soldier`, `criminal`, …; design §4.8).
+    #[serde(default)]
+    background: Option<String>,
 }
 
 impl Written {
@@ -1351,6 +1354,9 @@ pub struct Made {
     pub species: String,
     /// The trade, by the book's id (`fighter`, …).
     pub trade: String,
+    /// The background of the written origin chosen (design §4.8), by core's short id; `None` for
+    /// an origin in the hero's own words, where the trade's follows.
+    pub background: Option<String>,
     /// His picks, unchecked.
     pub picks: Picks,
 }
@@ -1364,6 +1370,10 @@ impl Visit<'_> {
             pronoun: self.pronoun,
             species: self.field(Field::Species).unwrap_or_default().to_string(),
             trade: self.field(Field::Trade).unwrap_or_default().to_string(),
+            background: self
+                .field(Field::Origin)
+                .and_then(|id| self.book.written(Field::Origin, id))
+                .and_then(|w| w.background.clone()),
             picks,
         }
     }

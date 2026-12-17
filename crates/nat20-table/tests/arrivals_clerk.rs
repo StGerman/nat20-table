@@ -244,3 +244,31 @@ async fn a_script_that_loops_is_an_error() {
     let looped = script(&book, Lang::En, &mut ByTheBook, &again).await;
     assert!(looped.is_err_and(|why| why.contains("did not close")));
 }
+
+/// A written origin carries its background into what the book made (design §4.8); until it is
+/// built, a background other than the trade's is said in the build's refusals.
+#[tokio::test]
+async fn a_written_origin_carries_its_background() {
+    use nat20_table::arrivals::ByTheBook;
+    let book = Book::read(&repo()).expect("the book");
+    let mut seen = Vec::new();
+    for pick in 1..=4 {
+        let answers = vec![("origin".to_string(), Answer::Pick(pick))];
+        let (_, made) = script(&book, Lang::En, &mut ByTheBook, &answers)
+            .await
+            .expect("the book closes");
+        let fitted = nat20_table::made_hero::fitted(&made, "hero").expect("fitted");
+        let noted = fitted.refused.iter().any(|r| r.contains("(the origin's)"));
+        match &made.background {
+            Some(bg) => assert_eq!(
+                noted,
+                fitted.hero.background != format!("nat20_core::background.{bg}"),
+                "{bg}: {:?}",
+                fitted.refused
+            ),
+            None => assert!(!noted),
+        }
+        seen.push(made.background.clone());
+    }
+    assert!(seen.iter().any(Option::is_some), "{seen:?}");
+}

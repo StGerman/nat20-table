@@ -782,8 +782,11 @@ fn arrivals_game(
             match model {
                 Some((config, open)) => {
                     let mut clerk = ModelClerk::new(config, &open);
+                    // A quit while his call waits on the relay ends the visit too, not only one
+                    // that answers an ask.
                     let made = tokio::select! {
                         made = arrivals::run(&seat, &book, lang, &mut clerk) => made,
+                        () = seat.quit_asked() => None,
                         () = stop.cancelled() => None,
                     };
                     clerk.close().await;
