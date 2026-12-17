@@ -29,11 +29,13 @@ The name is *studio*, not *content*, because `content/registries/` already means
 | `nat20_table::pack::repo()` joined with `scenarios/` (play, the server's `/open`, devkit, tests) | `studio_root().join("scenarios")`; `repo()` stays for `prompts/`, `arrivals/`, `maps/` |
 | `paths::pregens_dir()` default `characters/` | `studio_root()/characters`; `$NAT20_PREGENS_DIR` still wins |
 | `paths::worlds_dir()` default `worlds/` | `studio_root()/worlds`; `$NAT20_WORLDS_DIR` still wins |
-| `pack::campaign::world_dir(pack, map)`, fallback `repo()/worlds/<map>` | fallback `studio_root()/worlds/<map>`; a pack's own `worlds/` still comes first |
+| `pack::campaign::world_dir(pack, map)`, fallback `repo()/worlds/<map>` | fallback `paths::worlds_dir().join(map)`, so `$NAT20_WORLDS_DIR` wins here too; a pack's own `worlds/` still comes first |
 | `ArtRoots::of_repo(repo)` (`worlds/`, `portraits/`) | `ArtRoots::of_studio(root)` |
 | `paths::data_dir()`, `maps_dir()`, `characters_dir()` (made heroes, CON-92), the prompts' lookups | unchanged: not writers' content |
 
 The per-directory variables stay as overrides, so the Fly image and the tests that point at a temporary folder keep working. No other variable is added.
+
+`$NAT20_REPO` narrows: today it reaches packs and worlds (`pack::repo()`, `nat20-dev`'s pack lookup in `main.rs`, `world_dir`); after the move it reaches only `prompts/`, `arrivals/` and `maps/`, and packs and worlds follow `$NAT20_STUDIO`. The doc comments of `pack::repo()` and `nat20-dev`'s `main.rs` and the `nat20` command's help say so in PR 2, so nobody sets `$NAT20_REPO` to play another checkout's packs and gets the build's studio instead.
 
 ## 2. How studio's CI loads a pack
 
@@ -58,7 +60,7 @@ A format change lands as an additive change first, as Rule 2 does for the wire:
 2. **Studio PR:** the content moves to the new format. Its CI loads it with table `main`, which now reads both.
 3. **Table PR, the bump:** `content.lock` names that studio commit, and the old reader goes if nothing reads it. The suite runs on the new content.
 
-A change that cannot be read both ways runs the two PRs together instead: studio's PR stays open, the table PR sets `content.lock` to the studio PR's head, and studio merges first, so the commit the lock names is reachable from studio's `main`. A merge commit keeps it so (studio merges by merge commit, like the fork).
+A change that cannot be read both ways runs the two PRs together instead, table first: studio's PR stays open, the table PR sets `content.lock` to the studio PR's head (CI fetches it by commit, which GitHub serves for an open PR's head) and merges; studio's PR then re-runs its CI against the new table `main`, which reads the new format, and merges by merge commit (like the fork), so the commit the lock names stays reachable from studio's `main`. Studio's `main` is never red, and the table's `main` is never red either, because its lock already names content it reads. The studio PR's branch is not deleted before it merges.
 
 Who bumps: the thread that merges a studio PR opens the bump PR in the same turn. A weekly non-blocking `studio-drift` job here, like `core-drift`, runs the suite against studio's `main` and says when the lock falls behind.
 
@@ -72,13 +74,13 @@ Who bumps: the thread that merges a studio PR opens the bump PR in the same turn
 
 ## 5. `run.json`
 
-`build` gets `studio_commit` and `studio_lock` (from `content.lock`, stamped by `build.rs` as the table commit is). `dirty` becomes true also when the studio checkout has changes or sits on a commit other than the lock. `runs upload` already reads `table_commit`; it reads `studio_commit` beside it. A run is clean only at the pair the lock names, as 0127 says, so an exit run is played after `xtask studio`.
+`build` gets `studio_commit` and `studio_lock` (from `content.lock`, stamped by `build.rs` as the table commit is). `dirty` becomes true also when the studio checkout has changes or sits on a commit other than the lock. A studio folder with no `.git` (the Fly image, §7) is read from its `COMMIT` file and counts as clean when that commit equals the lock: the image is built only from a clean `xtask studio` checkout. A folder with neither is `unknown` and dirty, as a failed `git` is today. `runs upload` already reads `table_commit`; it reads `studio_commit` beside it. A run is clean only at the pair the lock names, as 0127 says, so an exit run is played after `xtask studio`.
 
 ## 6. The tests
 
-The suite reads the real packs: 12 integration test files and unit tests in `nat20-table`, `nat20-devkit`, `nat20-world` and `nat20-duel` read *The Silent Mill*, *Fair in Wend*, *The Way Back*, Wend and the four characters. They keep doing so through `studio_root()`; a test that finds no root fails with the `xtask studio` line, never skips (CLAUDE.md Rule 8). No copy of the content stays here for tests: two copies drift, and the lock already names the one the suite passed on.
+The suite reads the real packs: 12 integration test files and unit tests in `nat20-table`, `nat20-devkit`, `nat20-world` and `nat20-duel` read *The Silent Mill*, *Fair in Wend*, *The Way Back*, Wend and the four characters. They keep doing so through `studio_root()`; a test that finds no root fails with the `xtask studio` line, never skips (CLAUDE.md Rule 8). No copy of the packs or worlds stays here for tests: two copies drift, and the lock already names the one the suite passed on.
 
-`contract/fixtures/` and `crates/nat20-api-server/data/` do not read studio and are unchanged. `contract/seat/goldens/` stays here; nat20-app's `ci/pull-goldens.sh` already reads it (app #61), so the app's only change is its Credits licence line (0127).
+**The contract fixtures are the exception.** Seven of them (`cast`, `escort`, `margin_notes`, `own_move`, `place_npcs`, `roster`, `site`) load `fighter_l2`, `cleric_l2`, `wizard_l2` and `barbarian_l2` through `pregens_dir()`, and `cast` records the error text that lists every known character. They test the wire, not the writers' characters, so they must not change when studio adds one. The four builds as they are at the move become fixture input at `contract/fixtures/characters/`, owned by the contract like `crates/nat20-api-server/data/scenes/`, and the conformance test points `$NAT20_PREGENS_DIR` there. That folder changes only with a fixture, under Rule 1; it is the one copy kept, and it is input to the wire's tests, not the game's content. `crates/nat20-api-server/data/` does not read studio and is unchanged. `contract/seat/goldens/` stays here; nat20-app's `ci/pull-goldens.sh` already reads it (app #61), so the app's only change is its Credits licence line (0127).
 
 ## 7. The Fly image (0141)
 
@@ -86,8 +88,8 @@ The image is built from a table commit, so it carries the studio checkout at tha
 
 ## 8. The PRs, in order
 
-1. **Studio, first push** (Stas creates the repository public under 0136, or a thread creates it private on his word and he makes it public): the moved paths with their history (`git filter-repo` of this repository), the licence files, `CONTRIBUTING.md`, the PR template, Zoya's and Vera's agent files, the CI of §2. Its CI can't pass until PR 2 merges here; the first push is the one commit it runs on afterwards.
-2. **Table, the root:** `studio_root()` and the table of §1, defaulting to this repository's root while `content.lock` does not exist. No behaviour change; the suite stays green.
+1. **Studio, first push** (Stas creates the repository public under 0136, or a thread creates it private on his word and he makes it public): the moved paths with their history (`git filter-repo` of this repository), the licence files, `CONTRIBUTING.md`, the PR template, Zoya's and Vera's agent files, the CI of §2. Its CI can't pass until PR 3 merges here, since `pack load` arrives there; the first push is re-run then.
+2. **Table, the root:** `studio_root()` and the table of §1, defaulting to this repository's root while `content.lock` does not exist; the contract fixtures' characters of §6. No behaviour change; the suite stays green.
 3. **Table, `pack load`:** §2's command; the pack check and its marks go.
 4. **Table, the move:** the paths leave, `content.lock`, `xtask studio`, CI, `run.json`, `studio-drift`, and every path and licence line 0127 lists (CLAUDE.md, `README.md`, `NOTICE.md`, `.github/`, live docs, open tasks, agent files). Accepted decisions, closed tasks and `docs/tasks-done.md` stay as written.
 5. **App:** the Credits licence line.
