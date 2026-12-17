@@ -5,7 +5,7 @@ title: "The visit at the table: the seven-field form, «Sign.» only when filled
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: partial
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -15,4 +15,4 @@ Done: exit row 4 (every written answer has its line in both languages and both g
 
 ## Status
 
-todo. Lane C, after AGT-182 (the lines and the prompt) and CON-92. CON-88 and CON-89 wait on it. Critical path. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+partial (2026-12-17). PR 1, the table's side with no model: `crates/nat20-table/src/arrivals.rs` reads `arrivals/lines.json` and runs a visit (the seven fields; what his turn may ask, his leave to change the order and his own two questions; the offers after every question and every "but"; the name's pronoun joke and the way to correct him; the description with the species word and the carried line by code; the reading in two parts; one strike; the entry for `look`), and `tests/arrivals_visit.rs` holds exit row 4's form half: "Sign." never offered with a field empty, in all 5,040 orders and both languages; a struck observation absent from the entry; own words cannot change the species word or the carried line. Left for PR 2: the seat events and intents for the book page (Rule 1), the clerk's turn on the model with `prompts/clerk.md` in `PromptName`, and exit row 7's live run. Was todo. Lane C, after AGT-182 (the lines and the prompt) and CON-92. CON-88 and CON-89 wait on it. Critical path. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
