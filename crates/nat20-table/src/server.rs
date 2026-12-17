@@ -44,6 +44,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::roster::{Party, PartyChoice};
 use crate::{
+    arrivals,
     art::{self, ArtRoots, Etags},
     link, live, relay,
     relay::RelayHandle,
@@ -624,6 +625,7 @@ async fn new_table(
             )
             .await
         }
+        TableSource::Arrivals { language } => arrivals_game(&shared, language, &stop),
     };
     let game = opened_game?;
     unopened.disarm();
@@ -703,6 +705,62 @@ fn replay_game(
     Ok(Game {
         title,
         kind: TableKind::Replay,
+        seat,
+        phone: true,
+        calls: false,
+        task,
+    })
+}
+
+/// A visit to the arrivals book (CON-90): the clerk asks, the phone answers. No model yet: own
+/// words get his pen word ([`arrivals::ByTheBook`]).
+fn arrivals_game(
+    shared: &Arc<Shared>,
+    language: Option<Language>,
+    stop: &CancellationToken,
+) -> Result<Game, (StatusCode, Json<AdminError>)> {
+    let book = arrivals::Book::read(&shared.config.repo).map_err(|why| {
+        refusal(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            AdminErrorCode::BadAdventure,
+            why,
+        )
+    })?;
+    let language = language.unwrap_or(Language::En);
+    let title = match language {
+        Language::En => "The arrivals book",
+        Language::Ru => "Книга прибытий",
+    }
+    .to_string();
+    let seat = SeatHandle::spawn(
+        SeatConfig {
+            run: "arrivals".into(),
+            language,
+            handle: "hero".into(),
+            title: title.clone(),
+            names: None,
+            tape: None,
+        },
+        stop.clone(),
+    );
+    let task = tokio::spawn({
+        let (seat, stop) = (seat.clone(), stop.clone());
+        async move {
+            let mut clerk = arrivals::ByTheBook;
+            // He opens the book when the phone sits down, as a tape starts.
+            tokio::select! {
+                () = seat.seated() => {}
+                () = stop.cancelled() => return,
+            }
+            tokio::select! {
+                _ = arrivals::run(&seat, &book, language.into(), &mut clerk) => {}
+                () = stop.cancelled() => {}
+            }
+        }
+    });
+    Ok(Game {
+        title,
+        kind: TableKind::Arrivals,
         seat,
         phone: true,
         calls: false,

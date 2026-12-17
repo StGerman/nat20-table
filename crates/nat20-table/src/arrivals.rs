@@ -13,7 +13,13 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use nat20_seat_contract::{
+    BookField, BookObservation, BookPage, Choice, HumanPrompt, Language, PlayerIntent, SeatCommand,
+    TableEvent,
+};
 use serde::Deserialize;
+
+use crate::seat::SeatHandle;
 
 /// The book's language: the run's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -509,6 +515,65 @@ impl<'b> Visit<'b> {
         &self.picks
     }
 
+    /// Whether the player is dictating the description's lines ("No. Write: …").
+    pub fn dictating(&self) -> bool {
+        self.stage == Stage::Dictating
+    }
+
+    /// The run's language.
+    pub fn lang(&self) -> Lang {
+        self.lang
+    }
+
+    /// His pen word to anything the hero says of themself: "Just as you say."
+    pub fn as_you_say(&self) -> String {
+        self.say(&self.book.pen.as_you_say)
+    }
+
+    /// The page as the seat sends it.
+    pub fn page(&self) -> BookPage {
+        BookPage {
+            fields: Field::ALL
+                .into_iter()
+                .map(|f| BookField {
+                    field: f.id().to_string(),
+                    written: self.written_text(f),
+                })
+                .collect(),
+            description: self.description_lines(),
+            observations: self
+                .observations
+                .iter()
+                .map(|o| BookObservation {
+                    text: o.text.clone(),
+                    struck: o.struck,
+                })
+                .collect(),
+            closed: self.closed(),
+        }
+    }
+
+    /// A field as the page shows it: a written answer's words, not its id.
+    fn written_text(&self, field: Field) -> Option<String> {
+        let value = self.filled.get(&field)?;
+        let shown = match field {
+            Field::Pronoun => serde_offers(&self.book.field(Field::Pronoun).offers)
+                .into_iter()
+                .find(|s| &s.id == value)
+                .map(|s| self.say(&s.says)),
+            Field::Species => self
+                .book
+                .species
+                .iter()
+                .find(|s| &s.key() == value)
+                .and_then(|s| s.word.as_ref())
+                .map(|w| self.say(w)),
+            Field::Description => Some(self.description_lines().join("\n")),
+            _ => self.book.written(field, value).map(|w| self.say(w.said())),
+        };
+        Some(shown.unwrap_or_else(|| value.clone()))
+    }
+
     /// Whether the book is closed.
     pub fn closed(&self) -> bool {
         self.stage == Stage::Closed
@@ -794,7 +859,7 @@ impl<'b> Visit<'b> {
         self.description = Some(lines);
         let written = self.description_lines().join("\n");
         self.filled.insert(Field::Description, written);
-        let noted = self.say(&self.book.pen.noted);
+        let noted = quoted(self.lang, &self.say(&self.book.pen.noted));
         self.said.push(noted);
         self.stage = Stage::Between;
         Ok(())
@@ -812,11 +877,17 @@ impl<'b> Visit<'b> {
             .and_then(|s| s.word.as_ref())
             .map(|w| self.say(w));
         let first = match species {
+            Some(word) if body.is_empty() => format!("{word}."),
             Some(word) => format!("{word}. {body}"),
             None => body.clone(),
         };
-        let mut lines = vec![first, mark.clone()];
-        if let Some(carries) = &self.book.field(Field::Description).carries {
+        let mut lines = vec![first];
+        if !mark.is_empty() {
+            lines.push(mark.clone());
+        }
+        if !self.carries.is_empty()
+            && let Some(carries) = &self.book.field(Field::Description).carries
+        {
             lines.push(
                 self.say(carries)
                     .replace("{things}", &self.carries.join(", ")),
@@ -934,7 +1005,7 @@ impl<'b> Visit<'b> {
             (Stage::AtSign, Move::ReadFirst) => self.read_aloud(),
             (Stage::Read, Move::Strike(i)) if i < self.observations.len() => {
                 self.observations[i].struck = true;
-                let struck = self.say(&self.book.pen.struck);
+                let struck = quoted(self.lang, &self.say(&self.book.pen.struck));
                 let left: Vec<&str> = self
                     .observations
                     .iter()
@@ -1041,7 +1112,7 @@ impl<'b> Visit<'b> {
         self.said.push(asked);
         let own = self.say(&self.book.moments.reading_own_account);
         self.said
-            .push(format!("{own}: {}", self.own_account.join("; ")));
+            .push(format!("{own}: {}", account(&self.own_account)));
         let obs = self.say(&self.book.moments.reading_observations);
         let lines: Vec<&str> = self.observations.iter().map(|o| o.text.as_str()).collect();
         self.said.push(format!("{obs}: {}", lines.join(" ")));
@@ -1061,7 +1132,7 @@ impl<'b> Visit<'b> {
         let mut parts = Vec::new();
         parts.extend(self.description_lines());
         let own = self.say(&self.book.moments.reading_own_account);
-        parts.push(format!("{own}: {}", self.own_account.join("; ")));
+        parts.push(format!("{own}: {}", account(&self.own_account)));
         let kept: Vec<&str> = self
             .observations
             .iter()
@@ -1076,6 +1147,25 @@ impl<'b> Visit<'b> {
     }
 }
 
+/// His words as spoken: in quotes, the run's own.
+pub fn quoted(lang: Lang, words: &str) -> String {
+    match lang {
+        Lang::En => format!("\"{words}\""),
+        Lang::Ru => format!("«{words}»"),
+    }
+}
+
+/// The hero's own account read aloud: each thing said, one after another.
+fn account(parts: &[String]) -> String {
+    parts
+        .iter()
+        .map(|p| p.trim().trim_end_matches('.'))
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("; ")
+        + "."
+}
+
 fn pronoun_of(id: &str) -> Option<Pronoun> {
     match id {
         "he" => Some(Pronoun::He),
@@ -1087,4 +1177,186 @@ fn pronoun_of(id: &str) -> Option<Pronoun> {
 
 fn serde_offers(value: &serde_json::Value) -> Vec<Says> {
     serde_json::from_value(value.clone()).unwrap_or_default()
+}
+
+impl From<Language> for Lang {
+    fn from(language: Language) -> Lang {
+        match language {
+            Language::En => Lang::En,
+            Language::Ru => Lang::Ru,
+        }
+    }
+}
+
+/// The clerk's turn: what he asks next, his line on own words, and the description's two lines.
+/// The model's clerk plays it with `prompts/clerk.md`; [`ByTheBook`] plays it with no model.
+pub trait Clerk: Send {
+    /// His next move between questions: one of [`Visit::clerk_moves`].
+    fn next(&mut self, visit: &Visit<'_>) -> impl Future<Output = Move> + Send;
+    /// His line on the player's own words, and which way it cut.
+    fn own_line(&mut self, visit: &Visit<'_>) -> impl Future<Output = (String, Kind)> + Send;
+    /// The description's two lines (body, mark) and what the hero carries.
+    fn describe(
+        &mut self,
+        visit: &Visit<'_>,
+    ) -> impl Future<Output = ([String; 2], Vec<String>)> + Send;
+}
+
+/// The clerk with no model: he asks in his usual order and nothing of his own, answers own words
+/// with his pen word alone, and leaves the description to the species word until the build
+/// (AGT-183) gives him the arms. The fallback of the model's clerk, and the seat fixtures' clerk.
+#[derive(Debug, Default)]
+pub struct ByTheBook;
+
+impl Clerk for ByTheBook {
+    async fn next(&mut self, visit: &Visit<'_>) -> Move {
+        let moves = visit.clerk_moves();
+        moves
+            .iter()
+            .find(|m| matches!(m, Move::Ask(_)))
+            .or(moves.iter().find(|m| **m == Move::Sign))
+            .cloned()
+            .unwrap_or(Move::Sign)
+    }
+
+    async fn own_line(&mut self, visit: &Visit<'_>) -> (String, Kind) {
+        (quoted(visit.lang(), &visit.as_you_say()), Kind::Neutral)
+    }
+
+    async fn describe(&mut self, _visit: &Visit<'_>) -> ([String; 2], Vec<String>) {
+        ([String::new(), String::new()], Vec::new())
+    }
+}
+
+/// Runs one visit at the seat: his lines as `narration` from `clerk`, the page after every move,
+/// the offers as `options`, and a `book` ask until the book closes. Returns the entry (`look`),
+/// or `None` when the player quit.
+pub async fn run<C: Clerk>(
+    seat: &SeatHandle,
+    book: &Book,
+    lang: Lang,
+    clerk: &mut C,
+) -> Option<String> {
+    let mut visit = Visit::open(book, lang);
+    let mut shown = 0;
+    let mut page = None;
+    loop {
+        for line in &visit.said()[shown..] {
+            seat.show(TableEvent::Narration {
+                speaker: "clerk".into(),
+                text: line.clone(),
+                to: None,
+                rolls: None,
+            })
+            .await;
+        }
+        shown = visit.said().len();
+        let now = visit.page();
+        if page.as_ref() != Some(&now) {
+            seat.show(TableEvent::Book { book: now.clone() }).await;
+            page = Some(now);
+        }
+        if visit.closed() {
+            let text = match lang {
+                Lang::En => "The book is closed.",
+                Lang::Ru => "Книга закрыта.",
+            };
+            seat.show(TableEvent::End { text: text.into() }).await;
+            return Some(visit.look());
+        }
+        match visit.clerk_moves().first() {
+            Some(Move::OwnLine) => {
+                let (line, kind) = clerk.own_line(&visit).await;
+                visit
+                    .own_line(&line, kind)
+                    .expect("own words wait for his line");
+                continue;
+            }
+            Some(Move::Describe) => {
+                let ([body, mark], carries) = clerk.describe(&visit).await;
+                visit
+                    .describe([&body, &mark], &carries)
+                    .expect("he is writing the description");
+                continue;
+            }
+            Some(_) => {
+                let m = clerk.next(&visit).await;
+                if visit.play(m).is_err() {
+                    // A move off the list falls back to the first he may make.
+                    let first = visit.clerk_moves()[0].clone();
+                    visit.play(first).expect("a move on his list");
+                }
+                continue;
+            }
+            None => {}
+        }
+        let offers = visit.offers();
+        if !offers.is_empty() {
+            seat.show(TableEvent::Options {
+                title: None,
+                lines: offers
+                    .iter()
+                    .enumerate()
+                    .map(|(i, o)| format!("{}. {}", i + 1, o.says))
+                    .collect(),
+                choices: offers
+                    .iter()
+                    .enumerate()
+                    .map(|(i, o)| Choice {
+                        number: u32::try_from(i + 1).unwrap_or(u32::MAX),
+                        label: o.says.clone(),
+                        name: None,
+                        act: None,
+                        next: None,
+                        target: None,
+                        about: None,
+                    })
+                    .collect(),
+                budget: None,
+                preset: None,
+                unavailable: None,
+                uses: None,
+                card: None,
+            })
+            .await;
+        }
+        loop {
+            match seat.ask(HumanPrompt::Book {}).await {
+                PlayerIntent::Option { number } => {
+                    let Some(offer) = usize::try_from(number)
+                        .ok()
+                        .and_then(|n| n.checked_sub(1))
+                        .and_then(|i| offers.get(i))
+                    else {
+                        continue;
+                    };
+                    // "In my own words" waits for the words themselves.
+                    if offer.move_ == Move::OwnWords {
+                        continue;
+                    }
+                    if visit.play(offer.move_.clone()).is_ok() {
+                        break;
+                    }
+                }
+                PlayerIntent::Text { text, .. } => {
+                    let done = if visit.dictating() {
+                        let mut parts = text.splitn(2, '\n');
+                        let body = parts.next().unwrap_or("").to_string();
+                        let mark = parts.next().unwrap_or("").to_string();
+                        visit.dictate([&body, &mark]).is_ok()
+                    } else {
+                        offers.iter().any(|o| o.move_ == Move::OwnWords)
+                            && visit.own_words(&text).is_ok()
+                    };
+                    if done {
+                        break;
+                    }
+                }
+                PlayerIntent::Command {
+                    name: SeatCommand::Quit,
+                } => return None,
+                _ => {}
+            }
+        }
+    }
 }
