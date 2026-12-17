@@ -443,6 +443,9 @@ pub struct Visit<'b> {
     pronoun: Option<Pronoun>,
     pronoun_guessed: bool,
     filled: BTreeMap<Field, String>,
+    /// The fields answered in the player's own words: the page shows them as said, never as an
+    /// id of the book.
+    own: std::collections::BTreeSet<Field>,
     /// The hero's own account: what the player said, objections included, in order.
     own_account: Vec<String>,
     observations: Vec<Observation>,
@@ -468,6 +471,7 @@ impl<'b> Visit<'b> {
             pronoun: None,
             pronoun_guessed: false,
             filled: BTreeMap::new(),
+            own: std::collections::BTreeSet::new(),
             own_account: Vec::new(),
             observations: Vec::new(),
             objection: None,
@@ -559,6 +563,9 @@ impl<'b> Visit<'b> {
     /// A field as the page shows it: a written answer's words, not its id.
     fn written_text(&self, field: Field) -> Option<String> {
         let value = self.filled.get(&field)?;
+        if self.own.contains(&field) {
+            return Some(value.clone());
+        }
         let shown = match field {
             Field::Pronoun => serde_offers(&self.book.field(Field::Pronoun).offers)
                 .into_iter()
@@ -840,6 +847,7 @@ impl<'b> Visit<'b> {
             // hero is and the trade are chosen from the list, so the field holds an id the build
             // can use.
             Stage::Asked(Asked::Field(field)) if takes_own_words(field) => {
+                self.own.insert(field);
                 self.filled.insert(field, words.to_string());
                 self.own_account.push(words.to_string());
                 self.stage = Stage::AwaitingOwnLine(field);
@@ -1114,6 +1122,7 @@ impl<'b> Visit<'b> {
             _ => {
                 let w = self.book.written(field, id).expect("offered");
                 let said = self.say(w.said());
+                self.own.remove(&field);
                 self.filled.insert(field, id.to_string());
                 self.own_account.push(said);
                 let text = self.say(&w.clerk);
