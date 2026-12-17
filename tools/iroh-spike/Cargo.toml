@@ -1,0 +1,24 @@
+# Throwaway spike for decision 0142 (docs/design/iroh-transport-design.md §7). Not a workspace
+# member: it never ships, and its dependency tree is checked by its own `cargo deny check`.
+[package]
+name = "iroh-spike"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[lib]
+# `staticlib` for the iPhone harness (nat20-app `ios/IrohSpike/`), `rlib` for the binaries.
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+iroh = "1.7"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util", "time", "fs", "sync"] }
+serde_json = "1"
+anyhow = "1"
+
+[profile.release]
+strip = true
+lto = "thin"
