@@ -408,7 +408,7 @@ In Russian:
 - The drawing is made from the species, he / she and the entry, own words included, in the style of the drawn-face set the people of the Wend already have (portraits-drawn-v1). It is saved as the hero's `face.jpg`.
 - If the drawing is not ready or was refused, the watchman has no sheets, nothing is said, and the outline stays.
 - A town that keeps the sheet the player did not pick is a debt, owed to the first Saltmouth quest after the Mill. For origin 2, whoever of the company stayed in Saltmouth looks at the sheet longer than at the hero.
-- **Making the drawing is a task of its own**: the image model of the player's OpenAI subscription, through the sign-in the table already uses. Not verified: whether that sign-in can make images through the phone's relay, what it costs the player's plan, whether the model holds our drawn style for a goblin, a kobold or a satyr. Until it lands, everything above works without it. The fallback if it fails its bench is a set of ready drawn faces.
+- **Making the drawing is a task of its own** (decision 0143): Seedream 5.5 on our fal key, drawn by the table server from the entry with our drawn faces as style references. A ChatGPT sign-in can't make images (spike, 2026-12-17). Until it lands, everything above works without it.
 - Not now: the player's own photograph redrawn (a real face leaving the device needs its own consent and decision); a later redraw (a painter at the Saltmouth fair is a hook with no row).
 
 ### 4.7 Species: the nine of SRD 5.2.1, and four of our own

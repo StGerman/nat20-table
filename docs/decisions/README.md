@@ -153,6 +153,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0140](0140-agents-on-the-device.md) | The agents run on the player's device; the tools, engine and loop stay on the server (4b); supersedes 0105's 4a | Accepted | 2026-12-14 | Stas (thread, 2026-12-14 22:15Z and 22:26Z) |
 | [0141](0141-fly-machine-per-game.md) | One Fly Machine per game from an image pinned by digest, a front that scales to zero, no generations; strangers' records in S3 by account, deleted with it; supersedes 0128's host and deploy | Accepted | 2026-12-14 | Stas (thread, 2026-12-14 21:55Z and 22:30Z) |
 | [0142](0142-iroh-carries-the-table-wires.md) | iroh carries the seat and agent wires, art and packs to every table, local and cloud, through our relay on Fly (remote play, the QR code as pairing); never a model call or token | Accepted | 2026-12-17 | Stas (thread, 2026-12-17 11:28Z) |
+| [0143](0143-hero-face-on-our-image-key.md) | The own hero's two drawn sheets come from Seedream 5.5 on our fal key, drawn by the table server from the entry (A), because a ChatGPT sign-in can't make images; not the player's API key (B), ready faces (C) or parking it (D) | Accepted | 2026-12-17 | Stas (decision card, 2026-12-17 22:04Z) |
 
 ## Open questions to watch
 
