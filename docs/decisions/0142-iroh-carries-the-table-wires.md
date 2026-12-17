@@ -1,0 +1,50 @@
+# 0142. iroh carries the seat and agent wires to a table on the player's own machine
+
+- **Status:** Proposed
+- **Date:** 2026-12-17
+- **Decided by:** awaits Stas. He asked for iroh between the iPhone app and the table, for remote play, with tables both on a player's machine and in the cloud (2026-12-17). Design: `docs/design/iroh-transport-design.md`.
+
+## Context
+
+A local table (`nat20 serve` on the player's Mac) is reached today by a QR link holding the Mac's LAN address and seat token, over plain `ws://`: it does not work off the home network and is not encrypted. A cloud table (0141) is reached over HTTPS through the Fly front's `fly-replay`. Under 0140 the phone runs the agents in a Rust crate and calls OpenAI itself; the table carries only wakes, tool calls and seat events.
+
+iroh 1.7 (MIT or Apache-2.0) dials peers by public key, encrypts end to end, goes direct about 9 times in 10 and through a relay otherwise. Its Swift binding is at 1.2; its Rust crate can live in our phone runtime crate. Fly cannot deliver UDP to one named Machine, so a cloud table over iroh is always relayed.
+
+## Options
+
+### A. Don't adopt: keep WebSocket, add what is missing by hand
+- Pro: no new dependency; the cloud path is built.
+- Con: a local table stays LAN-only, or we write our own rendezvous (the Mac dials out to our front, which forwards); TLS and pairing still to build for the LAN.
+
+### B. iroh for a table on the player's machine; the cloud keeps Fly's routing
+- Pro: remote play on a local table with no router setting; the QR code becomes the pairing (the Mac's key); encryption for free; the cloud path unchanged.
+- Con: two carriers behind one seam; a relay we run (or $19 a month).
+
+### C. iroh for both, one path for the phone
+- Pro: one connection code path in the app; the front no longer needs `fly-replay`.
+- Con: every cloud game always goes through our relay, which becomes a part whose outage stops all cloud games; fly-replay is free and designed.
+
+## Decision
+
+Proposed: B, after a spike on Stas's Mac and iPhone (design §7) meets its numbers; C decided on the spike's relayed numbers. iroh never carries a model request, a model answer or a ChatGPT token.
+
+## Consequences
+
+- The table server gets an iroh endpoint beside `axum`, behind one carrier seam; the wires' messages do not change.
+- The link gains `peer` (the Mac's endpoint id) and `via` (the relay); the seat token stays. The link format change goes through Rule 1.
+- The phone's endpoint lives in the agent runtime crate (CON-98), not in Swift.
+- `nat20 serve` keeps the Mac awake while a table has a seat, and keeps its key in `~/.nat20/`.
+- A table whose agents run on `DirectTransport` refuses a remote seat (SIWC terms §3.1).
+- A relay on Fly in `iad`, self-hosted, once the spike passes.
+
+## Revisit when
+
+- The spike fails its numbers: back to A.
+- Relayed round trips push the Narrator past 6 s (CON-99): keep the cloud on Fly's routing.
+- Fly adds UDP to a named Machine, or the relay's uptime proves itself: C.
+- OpenAI's terms start to cover transport or intermediaries.
+
+## Sources
+
+- `docs/design/iroh-transport-design.md` and its sources: iroh.computer (1.7.0, relays and prices), iroh.computer/blog/v1, docs.iroh.computer FAQ, docs.rs `iroh-relay` 1.7.0, Swift Package Index IrohLib 1.2.0, cmux's iOS iroh design, orca #11266, docs.fly.io "Running apps on UDP and TCP", OpenAI Sign in with ChatGPT terms (§1, §2.3, §3.1).
+- Decisions 0139, 0140, 0141.
