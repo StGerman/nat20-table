@@ -119,6 +119,9 @@ async fn serve_stream(
     match kind {
         b'P' => {
             while let Ok(len) = recv.read_u32().await {
+                if len as usize > PING_BYTES * 64 {
+                    return Err(anyhow!("ping of {len} bytes refused"));
+                }
                 let mut buf = vec![0; len as usize];
                 recv.read_exact(&mut buf).await?;
                 send.write_u32(len).await?;
