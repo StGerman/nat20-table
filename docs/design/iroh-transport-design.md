@@ -1,6 +1,6 @@
 # Remote play over iroh: one way for the phone to reach a table
 
-- **Status:** Proposed, with decision [0142](../decisions/0142-iroh-carries-the-table-wires.md). No rows and no code until Stas accepts it.
+- **Status:** Accepted by Stas (thread, 2026-12-17 11:28Z: "1. C 2. Fly 3. Now"), with decision [0142](../decisions/0142-iroh-carries-the-table-wires.md): iroh for local and cloud tables alike, our own relay on Fly, the spike now. Rows follow the spike.
 - **Asked by:** Stas, 2026-12-17: use iroh (https://www.iroh.computer/) for the connection between the iPhone app and the table, for remote play, with the table running both on a player's own machine and in the cloud. Align with the Sign in with ChatGPT terms.
 - **Builds on:** decision 0140 and `agents-on-device-design.md` (agents on the phone, tools on the server: the agent wire); decision 0141 and `cloud-host-fly-design.md` (one Fly Machine per game behind a front); nat20-app `docs/picture-book-spec.md` §5.3 (the table link is a QR code the app scans); decision 0139 (ChatGPT sign-in only).
 
@@ -70,7 +70,7 @@ Here iroh buys less, and costs something.
 - That is fine for latency if the relay sits in `iad` beside the Machines (one hop in one metro). It changes routing: the front returns the Machine's endpoint id from `/open` instead of answering `fly-replay`, and the Machine dials the relay outward.
 - What it costs: the relay becomes one more always-on part. If it is down, every cloud game is down; today only Fly's own proxy has to be up. fly-replay is free and already designed.
 
-So the one-path idea holds, but in the cloud it trades a free, built-in route for a part we run. Option C in 0142 does that; the recommendation waits for numbers.
+So the one-path idea holds, but in the cloud it trades a free, built-in route for a part we run. Stas chose that (0142, option C): one connection path for the phone, wherever the table runs. The relay's uptime is therefore watched like the front's (the reconciler checks it), and the spike's relayed numbers are the cloud's numbers.
 
 ## 4. The relay
 
@@ -81,7 +81,7 @@ Remote play on a local table cannot ride n0's public relays in production (no up
 | Self-hosted `iroh-relay` as a Fly app in `iad` (one small always-on Machine, HTTPS on the shared IPv4; QUIC address discovery needs UDP, so a dedicated IPv4, or run without it) | a few dollars a month (estimate from Fly's published rates; not measured) | a `deploy/fly/relay/` config, a certificate, a check in the reconciler |
 | n0's managed relay | $19 a month plus usage past the included limits | none |
 
-Recommendation: n0's public relays for the spike, then self-hosted on Fly. The relay only ever sees encrypted bytes and two IP addresses. It sits next to everything else we run on Fly, and it scales down to one Machine.
+Decided (Stas, 2026-12-17): n0's public relays for the spike, then self-hosted on Fly. The relay only ever sees encrypted bytes and two IP addresses. It sits next to everything else we run on Fly, and it scales down to one Machine.
 
 ## 5. Sign in with ChatGPT (terms of 2026-12-17)
 
@@ -113,8 +113,8 @@ Pass: connects off-LAN with no router setting in under 3 s; reconnects on return
 1. The spike (§7).
 2. The carrier seam in the table server and the link format (Rule 1, seat contract).
 3. The phone's endpoint inside the runtime crate, with CON-98.
-4. The relay on Fly.
-5. The cloud question (0142 option C), decided on the spike's relayed numbers.
+4. The relay on Fly (`iad`).
+5. The cloud path: `/open` returns the game Machine's endpoint id, the Machine dials our relay outward, `fly-replay` leaves the seat and agent routes.
 
 The local-table half does not wait on the cloud milestone, but it reaches players only through the runtime crate (CON-98), so it lands with it.
 
@@ -122,8 +122,8 @@ The local-table half does not wait on the cloud milestone, but it reaches player
 
 None change in this design: the Table link screen still says "Start the game on your Mac and scan the square code it shows." A line for a Mac that is asleep or unreachable will come with the rows, and goes to Vera then.
 
-## 10. Questions for Stas
+## 10. Decided (Stas, 2026-12-17 11:28Z)
 
-1. Option B (iroh for tables on a player's own machine; the cloud stays on Fly's routing for now) or C (iroh for both from the start)? Recommended: B, with C decided on the spike's numbers.
-2. The relay: self-hosted on Fly after the spike (recommended) or n0's managed one at $19 a month?
-3. Run the spike now on your Mac and iPhone, or after CON-98's runtime crate exists? Recommended: now; it is small and it settles question 1.
+1. **C:** iroh for both, one path for the phone (Claude had recommended B, with C on the spike's numbers).
+2. **Relay:** self-hosted on Fly.
+3. **Spike:** now, on Stas's Mac and iPhone, before CON-98.
