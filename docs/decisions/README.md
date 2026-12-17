@@ -152,6 +152,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0139](0139-sign-in-with-chatgpt-only.md) | Players sign up with their ChatGPT sign-in only; Sign in with Apple only if App Review asks under 4.8 | Accepted | 2026-12-14 | Stas (decision card, 2026-12-14 21:09Z) |
 | [0140](0140-agents-on-the-device.md) | The agents run on the player's device; the tools, engine and loop stay on the server (4b); supersedes 0105's 4a | Accepted | 2026-12-14 | Stas (thread, 2026-12-14 22:15Z and 22:26Z) |
 | [0141](0141-fly-machine-per-game.md) | One Fly Machine per game from an image pinned by digest, a front that scales to zero, no generations; strangers' records in S3 by account, deleted with it; supersedes 0128's host and deploy | Accepted | 2026-12-14 | Stas (thread, 2026-12-14 21:55Z and 22:30Z) |
+| [0142](0142-iroh-carries-the-table-wires.md) | iroh carries the seat and agent wires, art and packs to every table, local and cloud, through our relay on Fly (remote play, the QR code as pairing); never a model call or token | Accepted | 2026-12-17 | Stas (thread, 2026-12-17 11:28Z) |
 
 ## Open questions to watch
 

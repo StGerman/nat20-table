@@ -31,7 +31,7 @@ use nat20_devkit::check::{read_answers, write_batches};
 use nat20_devkit::play::{PlayOptions, STAY_OPEN, UploadTo};
 use nat20_devkit::runs::{RUNS_REPO_ENV, Uploaded, default_clone};
 use nat20_devkit::{Outcome, audit, digest, pack_of};
-use nat20_seat_contract::{PartyStart, TableParty, TableSeat};
+use nat20_seat_contract::{PartyStart, TableParty, TableSeat, TableSeats};
 
 #[derive(Parser)]
 #[command(name = "nat20-dev", about = "Checks over the Rust table's runs.")]
@@ -82,6 +82,10 @@ enum Cmd {
         /// every exit.
         #[arg(long, value_name = "NAME")]
         roster: Option<String>,
+        /// Who sits, by character (`characters/<id>/`): the human's seat first, then the AI
+        /// seats in order (`bren,torva,maren,ilsa`); the adventure's world's table when absent.
+        #[arg(long, value_name = "HUMAN,AI…", value_parser = parse_table)]
+        table: Option<TableSeats>,
         /// Start the saved party over with the adventure's own characters.
         #[arg(long, requires = "roster", conflicts_with = "replay_journey")]
         new_party: bool,
@@ -166,6 +170,7 @@ fn main() -> ExitCode {
             adventure,
             seat,
             roster,
+            table,
             new_party,
             replay_journey,
             local,
@@ -192,6 +197,7 @@ fn main() -> ExitCode {
                         None
                     },
                 }),
+                table,
                 local,
                 runs: repo.join("runs"),
                 repo: repo.clone(),
@@ -345,6 +351,18 @@ fn seat(id: &str, from: u64, take: bool) -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// `--table bren,torva,maren,ilsa`: the human's seat first, then the AI seats in order.
+fn parse_table(list: &str) -> Result<TableSeats, String> {
+    let party: Vec<String> = list.split(',').map(|id| id.trim().to_owned()).collect();
+    if party.iter().any(String::is_empty) {
+        return Err("name the characters with commas between them, the human's seat first".into());
+    }
+    Ok(TableSeats {
+        human: party.first().cloned(),
+        party,
+    })
 }
 
 fn parse_seat(seat: &str) -> Result<TableSeat, String> {

@@ -1,0 +1,5 @@
+// A real phone needs an Apple team, kept in Local.xcconfig next to this file (not committed):
+//   DEVELOPMENT_TEAM = ABCDE12345
+// ../build-ios.sh copies it from nat20-app's ios/FinePrint/Local.xcconfig when that exists.
+CODE_SIGN_STYLE = Automatic
+#include? "Local.xcconfig"
