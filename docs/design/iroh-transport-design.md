@@ -53,7 +53,7 @@ The seat wire and the agent wire are JSON messages with their own schemas and ha
 - `peer` is the Mac's endpoint id. It is the Mac's identity: the phone only completes a connection to the holder of that key, so the QR code is the pairing. No four-digit code.
 - `via` names our relay (§4) so the first dial does not depend on discovery.
 - The seat token stays: iroh proves the phone reached the right Mac; the token proves to the Mac that this phone may sit. After the first sit, the Mac may remember the phone's endpoint id so "Last table" works without the code.
-- The Mac keeps its secret key in `~/.nat20/`, so its id, and every printed QR code, survives a restart.
+- The Mac keeps its secret key in `~/.nat20/`, so its identity survives a restart. A printed QR code does not: a restarted server holds no tables, and a new table gets a new id and seat token. A game still lives only as long as its server process (saves are CON-93).
 - `host` and `port` stay valid for a developer on the LAN (the Developer screen's "Paste a link"). The link format is part of the seat contract: the change goes through Rule 1 when the rows come.
 
 ### 3.4 The local table away from home
