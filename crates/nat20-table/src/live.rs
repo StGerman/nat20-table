@@ -401,6 +401,23 @@ pub async fn play(
     }
     let asking = seat.clone();
     let voice = seat.as_ref().map(SeatHandle::voice);
+    // The run says which voice the window chose, and each change, so a reader can tell whether the
+    // phone's choice reached the table (AGT-184).
+    if let Some(mut chosen) = voice.clone() {
+        let game = game.clone();
+        tokio::spawn(async move {
+            while chosen.changed().await.is_ok() {
+                let Some(now) = *chosen.borrow_and_update() else {
+                    continue;
+                };
+                let line = format!(
+                    "The Narrator's voice: {}.",
+                    crate::agents::dm::voice_name(now)
+                );
+                game.with(|s| s.log(RecordKind::System, &line, "table", About::default()));
+            }
+        });
+    }
     let seat: Option<Arc<dyn Seat>> = seat.map(|s| Arc::new(s) as Arc<dyn Seat>);
     let writer = tokio::spawn(write_out(
         emits,

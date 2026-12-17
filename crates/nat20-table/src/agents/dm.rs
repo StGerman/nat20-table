@@ -113,19 +113,47 @@ pub fn craft_skills(prompts: &Prompts) -> Result<Vec<(String, String)>, String> 
         .collect()
 }
 
-/// What the DM is told when the player's chosen voice is not the one it last heard of. It rides on a
-/// wake and not in the system prompt, so a change in mid-game keeps the session and its cache; the
-/// voices themselves are in the prompt's `voice` part.
-fn voice_line(voice: NarratorVoice) -> String {
-    let name = match voice {
+/// A voice's name as the craft's headings spell it.
+pub fn voice_name(voice: NarratorVoice) -> &'static str {
+    match voice {
         NarratorVoice::Plain => "Plain",
         NarratorVoice::Fireside => "Fireside",
         NarratorVoice::Appetite => "Appetite",
         NarratorVoice::Defence => "Defence",
         NarratorVoice::Dare => "Dare",
+    }
+}
+
+/// The voice's own section of the craft's `voice` part (`## Appetite, the voice of the body` to the
+/// next heading); empty when the part has none.
+fn voice_section(craft: &str, voice: NarratorVoice) -> String {
+    let heading = format!("## {}, ", voice_name(voice));
+    let Some(start) = craft.find(&heading) else {
+        return String::new();
+    };
+    let rest = &craft[start..];
+    let end = rest[heading.len()..]
+        .find("\n## ")
+        .map_or(rest.len(), |i| i + heading.len());
+    rest[..end].trim().to_string()
+}
+
+/// What the DM is told when the player's chosen voice is not the one it last heard of. It rides on a
+/// wake and not in the system prompt, so a change in mid-game keeps the session and its cache. It
+/// carries the voice's whole section of the craft: a name alone was not enough to change the telling
+/// (Stas's Appetite run of 2026-12-17 read as Plain).
+fn voice_line(voice: NarratorVoice, section: &str) -> String {
+    let name = voice_name(voice);
+    let how = match voice {
+        NarratorVoice::Plain => {
+            "Tell everything from here on in Plain, the default voice.".to_string()
+        }
+        _ => format!(
+            "The player chose the {name} voice. From here on, tell every beat but a fight event in it: each opening, each choice beat and each answer should sound unmistakably {name}, not Plain with a touch of it. The rules of Plain still hold."
+        ),
     };
     format!(
-        "The Narrator's voice from now on is {name}, as DM craft describes it. Keep to it until you are told another. Never mention the voice or the change to the table."
+        "{how} Keep to it until you are told another; never mention the voice or the change to the table.\n\n{section}"
     )
 }
 
@@ -953,6 +981,8 @@ pub struct ModelDm {
     summaries: Mutex<Vec<String>>,
     /// The voice its open session was last told; a new session starts Plain.
     told_voice: Mutex<NarratorVoice>,
+    /// The craft's `voice` part, whose sections a chosen voice is told with.
+    voice_craft: String,
 }
 
 impl ModelDm {
@@ -991,6 +1021,7 @@ impl ModelDm {
             config,
             summaries: Mutex::new(Vec::new()),
             told_voice: Mutex::new(NarratorVoice::Plain),
+            voice_craft: prompts.part(PromptName::Dm, "voice", &[])?,
         })
     }
 
@@ -1085,7 +1116,10 @@ impl ModelDm {
             None => briefing.to_string(),
         };
         let message = match self.new_voice().await {
-            Some(voice) => format!("{}\n\n{message}", voice_line(voice)),
+            Some(voice) => format!(
+                "{}\n\n{message}",
+                voice_line(voice, &voice_section(&self.voice_craft, voice))
+            ),
             None => message,
         };
         let result = session.turn(&message, dm_wake_name(wake)).await;
@@ -1367,9 +1401,30 @@ mod tests {
         let craft = prompts()
             .part(PromptName::Dm, "voice", &[])
             .expect("the voice part");
-        for voice in ["Plain", "Fireside", "Appetite", "Defence", "Dare"] {
-            assert!(craft.contains(&format!("## {voice}, ")), "{voice}");
+        for voice in [
+            NarratorVoice::Plain,
+            NarratorVoice::Fireside,
+            NarratorVoice::Appetite,
+            NarratorVoice::Defence,
+            NarratorVoice::Dare,
+        ] {
+            let section = voice_section(&craft, voice);
+            assert!(
+                section.starts_with(&format!("## {}, ", voice_name(voice))),
+                "{voice:?}"
+            );
+            assert!(
+                !section[3..].contains("\n## "),
+                "{voice:?}: one section only"
+            );
+            let line = voice_line(voice, &section);
+            assert!(line.contains(&section), "{voice:?}: told with its section");
         }
+        let appetite = voice_section(&craft, NarratorVoice::Appetite);
+        assert!(
+            appetite.contains("rumbling") || appetite.contains("taste"),
+            "{appetite}"
+        );
     }
 
     /// Arguments the schema passes but the wire can't carry are a refusal that spends the
