@@ -376,6 +376,9 @@ fn the_page_shows_own_words_as_said_even_when_they_match_an_id() {
     let page = v.page();
     let one = page.fields.iter().find(|f| f.field == "one_thing").unwrap();
     assert_eq!(one.written.as_deref(), Some("plain"));
+}
+
+#[test]
 fn reopening_what_the_hero_is_takes_the_description_out_again() {
     let b = book();
     let mut v = Visit::open(&b, Lang::En);
