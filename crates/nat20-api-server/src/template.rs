@@ -129,6 +129,41 @@ fn set_score(scores: &mut PregenAbilityScores, a: Ability, v: u8) {
     }
 }
 
+/// A score with its background bonus.
+fn effective(scores: &PregenAbilityScores, a: Ability) -> u8 {
+    let base = match a {
+        Ability::Strength => scores.strength,
+        Ability::Dexterity => scores.dexterity,
+        Ability::Constitution => scores.constitution,
+        Ability::Intelligence => scores.intelligence,
+        Ability::Wisdom => scores.wisdom,
+        Ability::Charisma => scores.charisma,
+    };
+    let bonus = if scores.plus_2 == a {
+        2
+    } else if scores.plus_1 == a {
+        1
+    } else {
+        0
+    };
+    base + bonus
+}
+
+/// Why the scores the hero ends with (background bonus included) break a limit: the trade's
+/// ability below the second-best, or Constitution the lowest or tied for it; `None` when they hold.
+pub fn limits(scores: &PregenAbilityScores, main: Ability) -> Option<&'static str> {
+    let of = |a: Ability| effective(scores, a);
+    let above_main = ABILITIES.iter().filter(|a| of(**a) > of(main)).count();
+    if above_main > 1 {
+        return Some("the trade's ability below the second-best score");
+    }
+    let con = of(Ability::Constitution);
+    if !ABILITIES.iter().any(|a| of(*a) < con) {
+        return Some("Constitution the lowest");
+    }
+    None
+}
+
 /// Distinct picks, as many as asked, each on the list, none in `taken`.
 fn legal<T: PartialEq + std::fmt::Debug>(
     picks: &[T],
@@ -153,9 +188,9 @@ fn legal<T: PartialEq + std::fmt::Debug>(
 }
 
 /// The hero of `template`, `species` and the clerk's `picks`, given the id and the name. Each
-/// pick is checked against the template's open lists and the two limits (the trade's ability
-/// never below the second-best score; Constitution never the lowest); a pick that fails takes
-/// the template's and is listed in [`Fitted::refused`]. The engine builds the result; nobody
+/// pick is checked against the template's open lists, and the scores the hero ends with (the
+/// background bonus included) against the two limits ([`limits`]); a pick that fails takes the
+/// template's and is listed in [`Fitted::refused`]. The engine builds the result; nobody
 /// rolls.
 pub fn fit(
     template: &HeroTemplate,
@@ -176,41 +211,75 @@ pub fn fit(
     };
     let mut hero = compose(template, species, arms, id, name)?;
 
-    if let Some(order) = &picks.order {
+    // The clerk's order and bonus are each checked on their own, then the two limits on the
+    // scores the hero ends with (bonus included): his order with his bonus, else with the
+    // template's bonus, else the template's order with his bonus, else the template's.
+    let order = picks.order.as_ref().and_then(|order| {
         let distinct = order.len() == 6 && ABILITIES.iter().all(|a| order.contains(a));
-        let main = order.iter().position(|a| *a == open.ability);
-        let con = order.iter().position(|a| *a == Ability::Constitution);
-        let why = if !distinct {
-            Some("not the six abilities once each")
-        } else if main.is_none_or(|i| i > 1) {
-            Some("the trade's ability below the second-best score")
-        } else if con == Some(5) {
-            Some("Constitution the lowest")
+        if distinct {
+            Some(order.clone())
         } else {
+            refused.push(format!("scores {order:?}: not the six abilities once each"));
             None
-        };
-        match why {
-            Some(why) => refused.push(format!("scores {order:?}: {why}")),
-            None => {
-                for (a, v) in order.iter().zip(STANDARD_ARRAY) {
-                    set_score(&mut hero.ability_scores, *a, v);
-                }
+        }
+    });
+    let bonus = (picks.plus_2.is_some() || picks.plus_1.is_some())
+        .then(|| {
+            let p2 = picks.plus_2.unwrap_or(hero.ability_scores.plus_2);
+            let p1 = picks.plus_1.unwrap_or(hero.ability_scores.plus_1);
+            let on = |a: Ability| open.background_abilities.contains(&a);
+            if p2 != p1 && on(p2) && on(p1) {
+                Some((p2, p1))
+            } else {
+                refused.push(format!(
+                    "background bonus +2 {p2:?} +1 {p1:?}: two different abilities of the background's three"
+                ));
+                None
+            }
+        })
+        .flatten();
+    let with = |order: Option<&Vec<Ability>>, bonus: Option<(Ability, Ability)>| {
+        let mut scores = hero.ability_scores.clone();
+        if let Some(order) = order {
+            for (a, v) in order.iter().zip(STANDARD_ARRAY) {
+                set_score(&mut scores, *a, v);
             }
         }
-    }
-
-    if picks.plus_2.is_some() || picks.plus_1.is_some() {
-        let p2 = picks.plus_2.unwrap_or(hero.ability_scores.plus_2);
-        let p1 = picks.plus_1.unwrap_or(hero.ability_scores.plus_1);
-        let on = |a: Ability| open.background_abilities.contains(&a);
-        if p2 != p1 && on(p2) && on(p1) {
-            hero.ability_scores.plus_2 = p2;
-            hero.ability_scores.plus_1 = p1;
-        } else {
-            refused.push(format!(
-                "background bonus +2 {p2:?} +1 {p1:?}: two different abilities of the background's three"
-            ));
+        if let Some((p2, p1)) = bonus {
+            scores.plus_2 = p2;
+            scores.plus_1 = p1;
         }
+        scores
+    };
+    let tries = [
+        (order.as_ref(), bonus),
+        (order.as_ref(), None),
+        (None, bonus),
+        (None, None),
+    ];
+    let mut kept = None;
+    for (o, b) in tries {
+        let scores = with(o, b);
+        if limits(&scores, open.ability).is_none() {
+            kept = Some((o.is_some(), b.is_some(), scores));
+            break;
+        }
+    }
+    match kept {
+        Some((kept_order, kept_bonus, scores)) => {
+            let why = limits(&with(order.as_ref(), bonus), open.ability).unwrap_or_default();
+            if let Some(order) = order.as_ref().filter(|_| !kept_order) {
+                refused.push(format!("scores {order:?}: {why}"));
+            }
+            if let Some((p2, p1)) = bonus.filter(|_| !kept_bonus) {
+                refused.push(format!("background bonus +2 {p2:?} +1 {p1:?}: {why}"));
+            }
+            hero.ability_scores = scores;
+        }
+        None => refused.push(format!(
+            "scores: the template's own break the limits ({})",
+            limits(&hero.ability_scores, open.ability).unwrap_or_default()
+        )),
     }
 
     if let Some(skills) = &picks.skills {

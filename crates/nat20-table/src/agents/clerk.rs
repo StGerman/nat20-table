@@ -450,7 +450,7 @@ pub fn build_message(visit: &Visit<'_>) -> String {
         Ok(t) => {
             let o = &t.open;
             lines.push(format!(
-                "- order: the six abilities best first (strength, dexterity, constitution, intelligence, wisdom, charisma). Two limits: {} is first or second; constitution is never last.",
+                "- order: the six abilities best first (strength, dexterity, constitution, intelligence, wisdom, charisma). Two limits on the scores with the bonus added: {} is first or second (a tie counts); constitution is never last or tied for last.",
                 ability_id(o.ability)
             ));
             lines.push(format!(

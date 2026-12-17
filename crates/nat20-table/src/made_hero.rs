@@ -181,6 +181,16 @@ pub fn fitted(made: &crate::arrivals::Made, id: &str) -> Result<template::Fitted
     };
     let mut fitted = template::fit(&t, &species, &made.picks, id, &made.name)?;
     fitted.refused.extend(missing);
+    // A written origin's own background is not built yet: the trade's stands and says so.
+    if let Some(bg) = &made.background {
+        let want = format!("nat20_core::background.{bg}");
+        if fitted.hero.background != want {
+            fitted.refused.push(format!(
+                "background {bg} (the origin's): not built yet (AGT-183), the trade's {} stands",
+                fitted.hero.background
+            ));
+        }
+    }
     Ok(fitted)
 }
 

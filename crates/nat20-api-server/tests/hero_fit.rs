@@ -60,41 +60,98 @@ fn score(h: &nat20_api_contract::PregenFile, a: Ability) -> u8 {
     }
 }
 
-/// Every one of the 720 orders, for every trade: the fitted hero always keeps both limits, and
-/// an order is taken exactly when it keeps them.
+/// Every one of the 720 orders with every bonus of the background's three, for every trade: the
+/// fitted hero always keeps both limits on the scores it ends with (bonus included), and the
+/// clerk's order and bonus are both taken exactly when together they keep them.
 #[test]
-fn every_order_of_the_scores_keeps_the_two_limits() {
+fn every_order_and_bonus_keeps_the_two_limits() {
     let species = human();
     for t in &templates() {
+        let bg = &t.open.background_abilities;
+        let mut bonuses = Vec::new();
+        for p2 in bg {
+            for p1 in bg {
+                if p2 != p1 {
+                    bonuses.push((*p2, *p1));
+                }
+            }
+        }
         for order in permutations(&ABILITIES) {
-            let picks = Picks {
-                order: Some(order.clone()),
-                ..Picks::default()
-            };
-            let fitted = template::fit(t, &species, &picks, "hero", "Hero").unwrap();
-            let h = &fitted.hero;
-            let mut scores: Vec<u8> = ABILITIES.iter().map(|a| score(h, *a)).collect();
-            scores.sort_unstable_by(|a, b| b.cmp(a));
-            assert_eq!(scores, STANDARD_ARRAY, "{} {order:?}", t.trade);
-            let main = score(h, t.open.ability);
-            assert!(
-                main >= scores[1],
-                "{} {order:?}: the trade's ability is low",
-                t.trade
-            );
-            assert!(
-                score(h, Ability::Constitution) > scores[5],
-                "{} {order:?}: Constitution is the lowest",
-                t.trade
-            );
-            let keeps = order.iter().position(|a| *a == t.open.ability) <= Some(1)
-                && order[5] != Ability::Constitution;
-            assert_eq!(fitted.refused.is_empty(), keeps, "{} {order:?}", t.trade);
-            if keeps {
-                assert_eq!(score(h, order[0]), 15);
+            for (p2, p1) in &bonuses {
+                let picks = Picks {
+                    order: Some(order.clone()),
+                    plus_2: Some(*p2),
+                    plus_1: Some(*p1),
+                    ..Picks::default()
+                };
+                let fitted = template::fit(t, &species, &picks, "hero", "Hero").unwrap();
+                let h = &fitted.hero;
+                let mut scores: Vec<u8> = ABILITIES.iter().map(|a| score(h, *a)).collect();
+                scores.sort_unstable_by(|a, b| b.cmp(a));
+                assert_eq!(scores, STANDARD_ARRAY, "{} {order:?}", t.trade);
+                assert_eq!(
+                    template::limits(&h.ability_scores, t.open.ability),
+                    None,
+                    "{} {order:?} +2 {p2:?} +1 {p1:?}",
+                    t.trade
+                );
+                let mut wanted = h.ability_scores.clone();
+                for (a, v) in order.iter().zip(STANDARD_ARRAY) {
+                    match a {
+                        Ability::Strength => wanted.strength = v,
+                        Ability::Dexterity => wanted.dexterity = v,
+                        Ability::Constitution => wanted.constitution = v,
+                        Ability::Intelligence => wanted.intelligence = v,
+                        Ability::Wisdom => wanted.wisdom = v,
+                        Ability::Charisma => wanted.charisma = v,
+                    }
+                }
+                wanted.plus_2 = *p2;
+                wanted.plus_1 = *p1;
+                let keeps = template::limits(&wanted, t.open.ability).is_none();
+                assert_eq!(
+                    fitted.refused.is_empty(),
+                    keeps,
+                    "{} {order:?} +2 {p2:?} +1 {p1:?}: {:?}",
+                    t.trade,
+                    fitted.refused
+                );
+                if keeps {
+                    assert_eq!(h.ability_scores, wanted);
+                }
             }
         }
     }
+}
+
+/// The case Copilot found: a Fighter's Dexterity first and +2 Constitution +1 Dexterity would
+/// end Strength third, so it is not taken as asked.
+#[test]
+fn a_bonus_that_drops_the_trades_ability_to_third_is_refused() {
+    let species = human();
+    let fighter = templates()
+        .into_iter()
+        .find(|t| t.trade == "fighter")
+        .unwrap();
+    let picks = Picks {
+        order: Some(vec![
+            Ability::Dexterity,
+            Ability::Strength,
+            Ability::Constitution,
+            Ability::Intelligence,
+            Ability::Wisdom,
+            Ability::Charisma,
+        ]),
+        plus_2: Some(Ability::Constitution),
+        plus_1: Some(Ability::Dexterity),
+        ..Picks::default()
+    };
+    let fitted = template::fit(&fighter, &species, &picks, "hero", "Hero").unwrap();
+    assert!(!fitted.refused.is_empty());
+    assert_eq!(
+        template::limits(&fitted.hero.ability_scores, Ability::Strength),
+        None
+    );
 }
 
 /// Every legal pick of every list is taken; each kind of illegal pick is refused and the
