@@ -3,10 +3,10 @@
     "peoples": [
         {
             "id": "roadfolk",
-            "name": "the Corrins",
-            "name_ru": "коррины",
-            "line": "The Corrins are a small roving people: they live by families in painted carts and mend kettles all over the valley.",
-            "line_ru": "Коррины — невысокий кочевой народ: семьями живут в расписных повозках и латают котлы по всей долине."
+            "name": "the roadfolk",
+            "name_ru": "дорожный люд",
+            "line": "The roadfolk are a small roving people: they live by families in painted carts and mend kettles all over the valley.",
+            "line_ru": "Дорожный люд — невысокий кочевой народ: живёт семьями в расписных повозках и латает котлы по всей долине."
         }
     ],
     "npcs": [
@@ -415,7 +415,7 @@
             "monster": "commoner",
             "attitude": "friendly",
             "look": "A small roadfolk woman in a work smock, who mends pots by the fire of a painted cart.",
-            "look_ru": "Маленькая женщина из корринов в рабочем халате; латает котлы у костра расписной повозки.",
+            "look_ru": "Маленькая женщина из дорожного люда в рабочем халате; латает котлы у костра расписной повозки.",
             "heard": "They say a seat at her fire costs no coin, only a story.",
             "heard_ru": "Говорят, место у её костра стоит не монету, а историю.",
             "portrait": "bel_corrin.jpg",
@@ -513,7 +513,7 @@
             "look": "A barefoot boy with a satchel and an empty sword belt of cracked leatherette, who cannot take his eyes off other people's swords.",
             "look_ru": "Босой мальчишка с котомкой и пустой перевязью из потрескавшегося кожзама; глаз не сводит с чужих мечей.",
             "heard": "They say the roadfolk boy talks of nothing but swords.",
-            "heard_ru": "Говорят, мальчишка корринов только и говорит, что о мечах.",
+            "heard_ru": "Говорят, у дорожного люда есть мальчишка, у которого только и разговору, что о мечах.",
             "portrait": "tam.jpg",
             "remembers": [
                 {

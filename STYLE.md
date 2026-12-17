@@ -32,7 +32,7 @@ A rule with a date is Stas's, given that day. A rule with a file or a bible sect
 
 - The game is Fine Print, «Мелкий шрифт». The party's company is the Undersigned, «Нижеподписавшиеся» (decision 0092).
 - Places keep one spelling in each language, as in `lore/the_wend_valley.md` and `worlds/wend/`: Saltmouth, «Солтмут» (its id in files is `wendmouth`); Wendford, «Вендфорд»; Highsteads, «Хайстедс»; Midwend, «Мидвенд».
-- The Corrins, «Коррины», are a small roving people (`worlds/wend/npcs.json`).
+- The roadfolk, «дорожный люд», are a small roving people (`worlds/wend/npcs.json`); the Corrins, «Коррины», are one family of them, and Corrin, «Коррин», is a family name, never the people's (2026-12-17).
 - A new person gets a short name, one or two syllables, easy to say in Russian, and starting with a letter no other person in the cast starts with (2026-11-03).
 - A person has one detail you remember: a worn, everyday thing of the 1970s to 90s, never technology, with no brand and no lettering (bible, World 6).
 - A person has no pet phrase. A line said once is a line; said in every answer it is a tic (2026-12-06).
