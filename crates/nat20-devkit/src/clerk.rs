@@ -6,10 +6,12 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use nat20_api_server::template::Fitted;
 use nat20_table::agents::clerk::ModelClerk;
 use nat20_table::agents::player::OpenSession;
-use nat20_table::arrivals::{Answer, Book, Lang, script};
+use nat20_table::arrivals::{Answer, Book, Lang, Made, script};
 use nat20_table::live::MODEL;
+use nat20_table::made_hero::fitted;
 use nat20_table::prompts::Prompts;
 use nat20_table::responses::{DirectTransport, SessionHandle, SharedTransport};
 
@@ -54,14 +56,15 @@ pub fn parse_answers(text: &str) -> Result<Vec<(String, Answer)>, String> {
         .collect()
 }
 
-/// Plays the visit: its lines, the entry, and how many of his turns fell back to the book.
+/// Plays the visit and his build: its lines, what the book made, the hero fitted to his picks
+/// (exit row 11), and how many of his turns fell back to the book.
 pub async fn visit(
     repo: &Path,
     lang: Lang,
     answers: &[(String, Answer)],
     token_file: &Path,
     effort: &str,
-) -> Result<(Vec<String>, String, u32), String> {
+) -> Result<(Vec<String>, Made, Fitted, u32), String> {
     let book = Book::read(repo)?;
     let prompts = Prompts::from_files(&repo.join("prompts"))?;
     let transport: SharedTransport = Arc::new(DirectTransport::new(token_file)?);
@@ -71,8 +74,43 @@ pub async fn visit(
     let mut clerk = ModelClerk::new(config, &open);
     let played = script(&book, lang, &mut clerk, answers).await;
     clerk.close().await;
-    let (lines, entry) = played?;
-    Ok((lines, entry, clerk.fell_back))
+    let (lines, made) = played?;
+    let fitted = fitted(&made, "made_hero")?;
+    Ok((lines, made, fitted, clerk.fell_back))
+}
+
+/// The fitted hero as a person reads it: his picks with their reasons, what the sheet got, and
+/// each pick code refused.
+pub fn sheet_lines(made: &Made, fitted: &Fitted) -> Vec<String> {
+    let h = &fitted.hero;
+    let s = &h.ability_scores;
+    let mut out = vec![
+        format!("{} ({}, {})", h.name, made.species, made.trade),
+        format!(
+            "scores: str {} dex {} con {} int {} wis {} cha {}; +2 {:?}, +1 {:?}",
+            s.strength,
+            s.dexterity,
+            s.constitution,
+            s.intelligence,
+            s.wisdom,
+            s.charisma,
+            s.plus_2,
+            s.plus_1
+        ),
+        format!("skills: {:?}", h.skills),
+    ];
+    for c in &h.choices {
+        out.push(format!("{}: {}", c.prompt_id, c.picks.join(", ")));
+    }
+    let carried: Vec<&str> = h.equipment.iter().map(|i| i.item.as_str()).collect();
+    out.push(format!("carries: {}", carried.join(", ")));
+    for (key, why) in &made.picks.because {
+        out.push(format!("because {key}: {why}"));
+    }
+    for r in &fitted.refused {
+        out.push(format!("refused, the template's taken: {r}"));
+    }
+    out
 }
 
 #[cfg(test)]

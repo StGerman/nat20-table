@@ -11,6 +11,9 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 
 use super::player::OpenSession;
+use nat20_api_contract::Ability;
+use nat20_api_server::template::{self, Picks};
+
 use crate::arrivals::{ByTheBook, Clerk, Field, Kind, Lang, Move, Pronoun, Visit, quoted};
 use crate::prompts::{PromptName, Prompts};
 use crate::responses::{
@@ -160,6 +163,9 @@ impl ClerkTools {
                 }
                 Ok(())
             }
+            "build" => serde_json::from_value::<Picks>(args.clone())
+                .map(|_| ())
+                .map_err(|e| format!("build: {e}. Use the ids exactly as listed.")),
             other => Err(format!("No tool {other}.")),
         }
     }
@@ -200,6 +206,22 @@ impl ToolSet for ClerkTools {
                         "mark": text("Line 2: the mark the past left."),
                     },
                     "required": ["body", "mark"],
+                }),
+            },
+            FunctionTool {
+                name: "build".into(),
+                description: "Once the book is closed: your picks for the hero, from the lists in the message, each with the line of the entry it rests on in `because`. Leave out what you would not change.".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "order": {"type": "array", "items": {"type": "string"}, "description": "The six abilities, best first: they take 15, 14, 13, 12, 10, 8."},
+                        "plus_2": {"type": "string", "description": "The background's +2: one of its three abilities."},
+                        "plus_1": {"type": "string", "description": "The background's +1: another of its three."},
+                        "skills": {"type": "array", "items": {"type": "string"}},
+                        "choices": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}, "description": "By prompt id, the ids picked."},
+                        "arms": {"type": "string", "description": "The id of one set of arms."},
+                        "because": {"type": "object", "additionalProperties": {"type": "string"}, "description": "For each pick's key (order, plus_2, skills, a prompt id, arms), the line of the entry it rests on."},
+                    },
                 }),
             },
         ]
@@ -244,6 +266,7 @@ impl ModelClerk {
             ("next", "choose"),
             ("own_line", "say"),
             ("describe", "describe"),
+            ("build", "build"),
         ]
         .into_iter()
         .map(|(purpose, tool)| (purpose.to_string(), vec![tool.to_string()]))
@@ -413,6 +436,78 @@ pub fn describe_message(visit: &Visit<'_>) -> String {
     .join("\n")
 }
 
+/// His message once the book is closed: what the trade leaves open, from its template.
+pub fn build_message(visit: &Visit<'_>) -> String {
+    let mut lines = vec![the_book_now(visit), String::new()];
+    lines.push(format!("The book is closed. Now build the hero the entry describes, so that the hero is good to play as written. Nothing you pick is said aloud. The entry:\n{}", visit.look()));
+    for (q, a) in visit.picks() {
+        lines.push(format!("Your own question {q}: they answered {a}."));
+    }
+    let trade = visit.field(Field::Trade).unwrap_or_default();
+    match template::read(trade) {
+        Ok(t) => {
+            let o = &t.open;
+            lines.push(format!(
+                "- order: the six abilities best first (strength, dexterity, constitution, intelligence, wisdom, charisma). Two limits: {} is first or second; constitution is never last.",
+                ability_id(o.ability)
+            ));
+            lines.push(format!(
+                "- plus_2 and plus_1: two different ones of {}.",
+                o.background_abilities
+                    .iter()
+                    .map(|a| ability_id(*a))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+            lines.push(format!(
+                "- skills: {} of {}.",
+                o.skills.count,
+                o.skills
+                    .from
+                    .iter()
+                    .map(|s| json!(s).as_str().unwrap_or_default().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+            for (prompt, list) in &o.choices {
+                lines.push(format!(
+                    "- choices.{prompt}: {} of {}.",
+                    list.count,
+                    list.from.join(", ")
+                ));
+            }
+            lines.push(format!(
+                "- arms: one of {}.",
+                t.arms
+                    .iter()
+                    .map(|a| format!(
+                        "{} ({})",
+                        a.id,
+                        a.items
+                            .iter()
+                            .map(|i| i
+                                .item
+                                .rsplit('.')
+                                .next()
+                                .unwrap_or_default()
+                                .replace('_', " "))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ));
+        }
+        Err(why) => lines.push(format!("(No template: {why}. Call `build` with nothing.)")),
+    }
+    lines.push("Call `build`.".into());
+    lines.join("\n")
+}
+
+fn ability_id(a: Ability) -> String {
+    json!(a).as_str().unwrap_or_default().to_string()
+}
+
 impl Clerk for ModelClerk {
     async fn next(&mut self, visit: &Visit<'_>) -> Move {
         let moves = visit.clerk_moves();
@@ -480,6 +575,20 @@ impl Clerk for ModelClerk {
             None => {
                 self.fell_back += 1;
                 self.book.describe(visit).await
+            }
+        }
+    }
+
+    async fn build(&mut self, visit: &Visit<'_>) -> Picks {
+        let picks = self
+            .turn(build_message(visit), "build", "build")
+            .await
+            .and_then(|args| serde_json::from_value::<Picks>(args).ok());
+        match picks {
+            Some(picks) => picks,
+            None => {
+                self.fell_back += 1;
+                self.book.build(visit).await
             }
         }
     }

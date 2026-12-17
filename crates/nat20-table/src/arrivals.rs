@@ -19,6 +19,8 @@ use nat20_seat_contract::{
 };
 use serde::Deserialize;
 
+use nat20_api_server::template::Picks;
+
 use crate::seat::SeatHandle;
 
 /// The book's language: the run's.
@@ -1331,6 +1333,40 @@ pub trait Clerk: Send {
         &mut self,
         visit: &Visit<'_>,
     ) -> impl Future<Output = ([String; 2], Vec<String>)> + Send;
+    /// His build of the hero once the book is closed (AGT-183, design §4.9): every pick he
+    /// makes, each with the line of the entry it rests on. Code checks them (`template::fit`).
+    fn build(&mut self, visit: &Visit<'_>) -> impl Future<Output = Picks> + Send;
+}
+
+/// What a closed book leaves: the entry, who the hero is by the form, and the clerk's build.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Made {
+    /// The entry (`look`).
+    pub entry: String,
+    /// The name.
+    pub name: String,
+    /// He, she or they.
+    pub pronoun: Option<Pronoun>,
+    /// What the hero is, by the book's id (`human`, `goblin`, …).
+    pub species: String,
+    /// The trade, by the book's id (`fighter`, …).
+    pub trade: String,
+    /// His picks, unchecked.
+    pub picks: Picks,
+}
+
+impl Visit<'_> {
+    /// What the closed book leaves, with his picks.
+    pub fn made(&self, picks: Picks) -> Made {
+        Made {
+            entry: self.look(),
+            name: self.name.clone().unwrap_or_default(),
+            pronoun: self.pronoun,
+            species: self.field(Field::Species).unwrap_or_default().to_string(),
+            trade: self.field(Field::Trade).unwrap_or_default().to_string(),
+            picks,
+        }
+    }
 }
 
 /// The clerk with no model: he asks in his usual order and nothing of his own, answers own words
@@ -1362,17 +1398,22 @@ impl Clerk for ByTheBook {
     async fn describe(&mut self, _visit: &Visit<'_>) -> ([String; 2], Vec<String>) {
         ([String::new(), String::new()], Vec::new())
     }
+
+    /// No picks: the template's for all.
+    async fn build(&mut self, _visit: &Visit<'_>) -> Picks {
+        Picks::default()
+    }
 }
 
 /// Runs one visit at the seat: his lines as `narration` from `clerk`, the page after every move,
-/// the offers as `options`, and a `book` ask until the book closes. Returns the entry (`look`),
-/// or `None` when the player quit.
+/// the offers as `options`, and a `book` ask until the book closes; then his build. Returns what
+/// the book made, or `None` when the player quit.
 pub async fn run<C: Clerk>(
     seat: &SeatHandle,
     book: &Book,
     lang: Lang,
     clerk: &mut C,
-) -> Option<String> {
+) -> Option<Made> {
     let mut visit = Visit::open(book, lang);
     let mut shown = 0;
     let mut page = None;
@@ -1393,12 +1434,13 @@ pub async fn run<C: Clerk>(
             page = Some(now);
         }
         if visit.closed() {
+            let picks = clerk.build(&visit).await;
             let text = match lang {
                 Lang::En => "The book is closed.",
                 Lang::Ru => "Книга закрыта.",
             };
             seat.show(TableEvent::End { text: text.into() }).await;
-            return Some(visit.look());
+            return Some(visit.made(picks));
         }
         match visit.clerk_moves().first() {
             Some(Move::OwnLine) => {
@@ -1521,15 +1563,15 @@ fn default_offer(offers: &[Offer]) -> Option<&Offer> {
 /// takes the first unused answer for it, and where there is none, the default (the first written
 /// answer, nothing to a "but", "That's me.", "Sign."), so the visit closes whatever order the
 /// clerk asks in and whichever way his lines cut. Returns the visit's lines as a reader sees them
-/// (his, and `> ` before the player's) and the entry, or an error when the book is still open
-/// after 200 steps (a script that loops). An answer not on offer is skipped and said so (exit
-/// row 7's live run reads it).
+/// (his, and `> ` before the player's) and what the book made (with his build), or an error when
+/// the book is still open after 200 steps (a script that loops). An answer not on offer is
+/// skipped and said so (exit row 7's live run reads it).
 pub async fn script<C: Clerk>(
     book: &Book,
     lang: Lang,
     clerk: &mut C,
     answers: &[(String, Answer)],
-) -> Result<(Vec<String>, String), String> {
+) -> Result<(Vec<String>, Made), String> {
     let mut visit = Visit::open(book, lang);
     let mut out = Vec::new();
     let mut shown = 0;
@@ -1616,5 +1658,6 @@ pub async fn script<C: Clerk>(
             out.join("\n")
         ));
     }
-    Ok((out, visit.look()))
+    let picks = clerk.build(&visit).await;
+    Ok((out, visit.made(picks)))
 }
