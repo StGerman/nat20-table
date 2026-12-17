@@ -50,7 +50,7 @@ The per-directory variables stay as overrides, so the Fly image and the tests th
 
 It builds from source rather than downloading a binary that this repository's CI publishes: no release machinery, and no binary on a public release page. Revisit if the job passes 10 minutes warm.
 
-Pictures are checked only for being where a record names them, which the load already does. Studio's CI never calls a model.
+A missing picture does not refuse a load, so `pack load` also keeps the checks that every file a record names is there: a person's portrait (`check.rs`, the people checks) and a place's pictures and plans (`places.rs`, `pack_place_problems`). They move with the load, as reader functions that `pack load` calls, before the rest of the check goes. Studio's CI never calls a model.
 
 ## 3. The order of a format change across two repositories
 
@@ -60,7 +60,7 @@ A format change lands as an additive change first, as Rule 2 does for the wire:
 2. **Studio PR:** the content moves to the new format. Its CI loads it with table `main`, which now reads both.
 3. **Table PR, the bump:** `content.lock` names that studio commit, and the old reader goes if nothing reads it. The suite runs on the new content.
 
-A change that cannot be read both ways runs the two PRs together instead, table first: studio's PR stays open, the table PR sets `content.lock` to the studio PR's head (CI fetches it by commit, which GitHub serves for an open PR's head) and merges; studio's PR then re-runs its CI against the new table `main`, which reads the new format, and merges by merge commit (like the fork), so the commit the lock names stays reachable from studio's `main`. Studio's `main` is never red, and the table's `main` is never red either, because its lock already names content it reads. The studio PR's branch is not deleted before it merges.
+A change that cannot be read both ways runs the two PRs together instead, table first: studio's PR stays open, the table PR sets `content.lock` to the studio PR's head (CI fetches it by commit, which GitHub serves for an open PR's head) and merges; studio's PR then re-runs its CI against the new table `main`, which reads the new format, and merges by merge commit (like the fork), so the commit the lock names stays reachable from studio's `main`. The table PR's own CI is where the pair is tested: it runs the suite and `pack load` with the new reader on the studio PR's head. The studio PR's CI stays red until the table PR merges, and it does not merge red. Studio's `main` is never red, and the table's `main` is never red either, because its lock already names content it reads. The studio PR's branch is not deleted before it merges.
 
 Who bumps: the thread that merges a studio PR opens the bump PR in the same turn. A weekly non-blocking `studio-drift` job here, like `core-drift`, runs the suite against studio's `main` and says when the lock falls behind.
 
