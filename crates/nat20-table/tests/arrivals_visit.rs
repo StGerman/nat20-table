@@ -376,4 +376,22 @@ fn the_page_shows_own_words_as_said_even_when_they_match_an_id() {
     let page = v.page();
     let one = page.fields.iter().find(|f| f.field == "one_thing").unwrap();
     assert_eq!(one.written.as_deref(), Some("plain"));
+fn reopening_what_the_hero_is_takes_the_description_out_again() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    for field in [Field::Species, Field::Trade, Field::Description] {
+        fill(&mut v, field);
+    }
+    assert!(v.field(Field::Description).unwrap().starts_with("Human."));
+    v.play(Move::Ask(Field::Species)).unwrap();
+    v.play(Move::Written("halfling".into())).unwrap();
+    v.play(Move::SayNothing).unwrap();
+    assert_eq!(v.field(Field::Description), None);
+    assert!(v.clerk_moves().contains(&Move::Ask(Field::Description)));
+    fill(&mut v, Field::Description);
+    assert!(
+        v.field(Field::Description)
+            .unwrap()
+            .starts_with("Halfling.")
+    );
 }

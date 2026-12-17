@@ -950,8 +950,12 @@ impl<'b> Visit<'b> {
             (Stage::Between, Move::Ask(field)) => {
                 let ask = self.say(&self.book.field(field).ask);
                 self.said.push(ask);
-                if field == Field::Description {
+                // The description is written from what the hero is and the trade (its arms):
+                // reopening either, or the description itself, takes it out of the book to be
+                // written again.
+                if matches!(field, Field::Species | Field::Trade | Field::Description) {
                     self.description = None;
+                    self.filled.remove(&Field::Description);
                 }
                 self.stage = Stage::Asked(Asked::Field(field));
             }
