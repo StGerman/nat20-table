@@ -43,7 +43,8 @@ pub enum Pronoun {
 }
 
 impl Pronoun {
-    fn id(self) -> &'static str {
+    /// Its id in the book: `he`, `she`, `they`.
+    pub fn id(self) -> &'static str {
         match self {
             Pronoun::He => "he",
             Pronoun::She => "she",
@@ -590,6 +591,50 @@ impl<'b> Visit<'b> {
             Stage::AwaitingOwnLine(field) => Some(field),
             _ => None,
         }
+    }
+
+    /// Where the player stands, as a script names it: a field's id while he asks it (`own` for
+    /// one of his own questions), `<field>.but` after a "but", `that_you`, `dictate`, `sign`,
+    /// `read`, `struck`; empty on his turn or once the book is closed.
+    pub fn moment(&self) -> String {
+        match &self.stage {
+            Stage::Asked(Asked::Field(f)) => f.id().to_string(),
+            Stage::Asked(Asked::Own(_)) => "own".into(),
+            Stage::But(f) => format!("{}.but", f.id()),
+            Stage::ThatYou => "that_you".into(),
+            Stage::Dictating => "dictate".into(),
+            Stage::AtSign => "sign".into(),
+            Stage::Read => "read".into(),
+            Stage::Struck => "struck".into(),
+            _ => String::new(),
+        }
+    }
+
+    /// The own question whose own-words answer waits for his reply, if any.
+    pub fn awaiting_reply(&self) -> Option<&str> {
+        match &self.stage {
+            Stage::AwaitingOwnReply(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// The hero's own account so far: what the player said, objections included, in order.
+    pub fn own_account(&self) -> &[String] {
+        &self.own_account
+    }
+
+    /// One of his own questions as he asks it, by id.
+    pub fn own_question(&self, id: &str) -> Option<String> {
+        self.book
+            .questions
+            .iter()
+            .find(|q| q.id == id)
+            .map(|q| self.say(&q.ask))
+    }
+
+    /// The hero's pronoun, once chosen.
+    pub fn pronoun(&self) -> Option<Pronoun> {
+        self.pronoun
     }
 
     /// His pen word to an objection or a plain detail: "Noted."
@@ -1446,4 +1491,118 @@ pub async fn run<C: Clerk>(
             }
         }
     }
+}
+
+/// One answer of a scripted player: an offer by its number from 1, or own words (for "No. Write:
+/// …", the two lines joined by a newline).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    /// The offer with this number.
+    Pick(usize),
+    /// The player's own words.
+    Words(String),
+}
+
+/// What a scripted player does where the script says nothing: the first written answer to a
+/// question, nothing to a "but", "That's me.", and "Sign.".
+fn default_offer(offers: &[Offer]) -> Option<&Offer> {
+    [Move::SayNothing, Move::ThatsMe, Move::Sign]
+        .iter()
+        .find_map(|m| offers.iter().find(|o| &o.move_ == m))
+        .or_else(|| offers.iter().find(|o| o.move_ != Move::OwnWords))
+}
+
+/// Plays one visit with no seat. The script is a list of (moment, answer), the moment as
+/// [`Visit::moment`] names it (`origin`, `trade.but`, `dictate`, …): at each moment the player
+/// takes the first unused answer for it, and where there is none, the default (the first written
+/// answer, nothing to a "but", "That's me.", "Sign."), so the visit closes whatever order the
+/// clerk asks in and whichever way his lines cut. Returns the visit's lines as a reader sees them
+/// (his, and `> ` before the player's) and the entry. An answer not on offer is skipped and said
+/// so (exit row 7's live run reads it).
+pub async fn script<C: Clerk>(
+    book: &Book,
+    lang: Lang,
+    clerk: &mut C,
+    answers: &[(String, Answer)],
+) -> (Vec<String>, String) {
+    let mut visit = Visit::open(book, lang);
+    let mut out = Vec::new();
+    let mut shown = 0;
+    let mut used = vec![false; answers.len()];
+    for _ in 0..200 {
+        out.extend(visit.said()[shown..].iter().cloned());
+        shown = visit.said().len();
+        if visit.closed() {
+            break;
+        }
+        match visit.clerk_moves().first() {
+            Some(Move::OwnLine) => {
+                let (line, kind) = clerk.own_line(&visit).await;
+                visit
+                    .own_line(&line, kind)
+                    .expect("own words wait for his line");
+                continue;
+            }
+            Some(Move::Describe) => {
+                let ([body, mark], carries) = clerk.describe(&visit).await;
+                visit
+                    .describe([&body, &mark], &carries)
+                    .expect("he is writing the description");
+                continue;
+            }
+            Some(_) => {
+                let m = clerk.next(&visit).await;
+                if visit.play(m).is_err() {
+                    let first = visit.clerk_moves()[0].clone();
+                    visit.play(first).expect("a move on his list");
+                }
+                continue;
+            }
+            None => {}
+        }
+        let offers = visit.offers();
+        let moment = visit.moment();
+        let scripted = answers
+            .iter()
+            .zip(used.iter_mut())
+            .find(|((at, _), used)| !**used && *at == moment)
+            .map(|((_, answer), used)| {
+                *used = true;
+                answer
+            });
+        let played = match scripted {
+            Some(Answer::Pick(n)) => match n.checked_sub(1).and_then(|i| offers.get(i)) {
+                Some(o) if o.move_ != Move::OwnWords => {
+                    out.push(format!("> {}", o.says));
+                    visit.play(o.move_.clone()).is_ok()
+                }
+                _ => false,
+            },
+            Some(Answer::Words(words)) => {
+                out.push(format!("> {}", words.replace('\n', " / ")));
+                if visit.dictating() {
+                    let mut parts = words.splitn(2, '\n');
+                    let body = parts.next().unwrap_or("").to_string();
+                    let mark = parts.next().unwrap_or("").to_string();
+                    visit.dictate([&body, &mark]).is_ok()
+                } else {
+                    offers.iter().any(|o| o.move_ == Move::OwnWords)
+                        && visit.own_words(words).is_ok()
+                }
+            }
+            None => match default_offer(&offers) {
+                Some(o) => {
+                    out.push(format!("> {}", o.says));
+                    visit.play(o.move_.clone()).is_ok()
+                }
+                None => false,
+            },
+        };
+        if !played {
+            out.push(format!(
+                "(the script's answer at {moment} was not on offer; skipped)"
+            ));
+        }
+    }
+    (out, visit.look())
 }

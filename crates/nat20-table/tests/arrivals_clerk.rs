@@ -1,0 +1,200 @@
+//! The model's clerk (CON-90 part 3) on a scripted model, no network: his session reads
+//! `prompts/clerk.md`, each turn ends on its tool, his own-words lines go into the book as he said
+//! them, a line with a word his voice never uses is refused and said again, and a turn that fails
+//! or picks a move off his list falls back to the book's clerk, so the book always closes.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use nat20_table::agents::clerk::ModelClerk;
+use nat20_table::agents::player::OpenSession;
+use nat20_table::arrivals::{Answer, Book, Lang, script};
+use nat20_table::prompts::{PromptName, Prompts};
+use nat20_table::responses::{CallEnd, CallItem, FakeTransport, ScriptedAnswer, SessionHandle};
+use serde_json::{Value, json};
+
+fn repo() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn call(name: &str, args: Value) -> ScriptedAnswer {
+    let item = json!({"type": "function_call", "call_id": format!("c_{name}"), "name": name, "arguments": args.to_string()});
+    ScriptedAnswer {
+        events: vec![CallItem::Data(
+            json!({"type": "response.completed", "response": {"output": [item]}}).to_string(),
+        )],
+        end: None,
+    }
+}
+
+/// The last thing the table sent the model: its message, or the answer to its last call.
+fn last(body: &Value) -> String {
+    let item = body["input"].as_array().and_then(|a| a.last()).cloned();
+    let item = item.unwrap_or_default();
+    item["content"]
+        .as_str()
+        .or(item["output"].as_str())
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// A model that does what each message asks: the first move listed, a line by `line`, and a plain
+/// description.
+fn model(line: impl Fn(&str) -> (String, &'static str) + Send + Sync + 'static) -> FakeTransport {
+    FakeTransport::new(move |body, _| {
+        let text = last(body);
+        if text.contains("Call `choose`") {
+            let first = text
+                .lines()
+                .skip_while(|l| !l.contains("Call `choose`"))
+                .find_map(|l| l.strip_prefix("- "))
+                .map(|l| l.split(':').take(2).collect::<Vec<_>>().join(":"))
+                .unwrap_or_default();
+            // `ask:name: ask for the name` → `ask:name`; `sign: …` → `sign`.
+            let id = if first.starts_with("sign") {
+                "sign".to_string()
+            } else {
+                first
+            };
+            call("choose", json!({"move": id}))
+        } else if text.contains("call `describe`") {
+            call(
+                "describe",
+                json!({"body": "Narrow in the shoulder.", "mark": "Salt in the hems."}),
+            )
+        } else {
+            let (said, kind) = line(&text);
+            call("say", json!({"line": said, "kind": kind}))
+        }
+    })
+}
+
+fn clerk(transport: Arc<FakeTransport>) -> ModelClerk {
+    let prompts = Prompts::from_files(&repo().join("prompts")).expect("the prompts");
+    let mut config = ModelClerk::session_config(&prompts, "m", "medium");
+    config.retry_delays_ms = [0, 0, 0];
+    let open: OpenSession =
+        Arc::new(move |c, tools| SessionHandle::open(c, transport.clone(), tools));
+    ModelClerk::new(config, &open)
+}
+
+/// Own words after the trade's "but", for the past and for the one thing, and a dictated
+/// description; the rest by default (first written answers, nothing to a "but", "Sign.").
+fn answers() -> Vec<(String, Answer)> {
+    let words = |at: &str, w: &str| (at.to_string(), Answer::Words(w.into()));
+    vec![
+        words("trade.but", "I'd rather be thanked in coin."),
+        words("origin", "I was a ferryman's daughter."),
+        words("one_thing", "I sing so that people cry."),
+        ("that_you".into(), Answer::Pick(2)),
+        words(
+            "dictate",
+            "Tall, and thin as a mast.\nA burn on the left hand.",
+        ),
+    ]
+}
+
+/// A whole visit: the book closes, his session read the clerk's prompt, and his own lines are in
+/// the entry as he said them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_models_clerk_keeps_a_whole_visit() {
+    let book = Book::read(&repo()).expect("the book");
+    let fake = Arc::new(model(|_| {
+        ("Just as you say. The cats came with it.".into(), "favour")
+    }));
+    let mut clerk = clerk(fake.clone());
+    let (lines, entry) = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        script(&book, Lang::En, &mut clerk, &answers()),
+    )
+    .await
+    .expect("the visit ends");
+    let prompt = Prompts::from_files(&repo().join("prompts")).unwrap();
+    let bodies = fake.bodies();
+    assert!(!bodies.is_empty());
+    assert_eq!(
+        bodies[0]["instructions"],
+        prompt.get(PromptName::Clerk).text
+    );
+    let tools: Vec<&str> = bodies[0]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(tools, ["choose", "say", "describe"]);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l == "\"Just as you say. The cats came with it.\""),
+        "{lines:#?}"
+    );
+    assert!(
+        lines.iter().any(|l| l.contains("Narrow in the shoulder.")),
+        "{lines:#?}"
+    );
+    assert!(entry.contains("Tall, and thin as a mast."), "{entry}");
+    assert!(entry.contains("The cats came with it."), "{entry}");
+    assert!(entry.contains("I was a ferryman's daughter"), "{entry}");
+    assert!(entry.contains("I sing so that people cry"), "{entry}");
+    assert!(
+        lines.last().is_some_and(|l| l.contains("Come back")),
+        "{lines:#?}"
+    );
+    assert_eq!(clerk.fell_back, 0, "{lines:#?}");
+    clerk.close().await;
+}
+
+/// A line with a word his voice never uses is refused, and the line he says again is the one the
+/// book keeps.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_never_word_is_refused_and_said_again() {
+    let book = Book::read(&repo()).expect("the book");
+    let fake = Arc::new(model(|text| {
+        if text.contains("never use") {
+            ("Noted. The river keeps its own count.".into(), "against")
+        } else {
+            ("Just as you say. A fair deal.".into(), "favour")
+        }
+    }));
+    let mut clerk = clerk(fake.clone());
+    let (lines, entry) = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        script(&book, Lang::En, &mut clerk, &answers()),
+    )
+    .await
+    .expect("the visit ends");
+    assert!(lines.iter().all(|l| !l.contains("deal")), "{lines:#?}");
+    assert!(entry.contains("The river keeps its own count."), "{entry}");
+    let refusals = fake
+        .bodies()
+        .iter()
+        .filter(|b| last(b).contains("\"deal\" is a word you never use"))
+        .count();
+    assert!(refusals >= 1);
+    clerk.close().await;
+}
+
+/// A model that is down: every turn falls back to the book's clerk, and the book still closes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failing_model_falls_back_to_the_book() {
+    let book = Book::read(&repo()).expect("the book");
+    let fake = Arc::new(FakeTransport::new(|_, _| ScriptedAnswer {
+        events: Vec::new(),
+        end: Some(CallEnd::of(400, Some("bad_request"))),
+    }));
+    let mut clerk = clerk(fake);
+    let (lines, entry) = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        script(&book, Lang::Ru, &mut clerk, &answers()),
+    )
+    .await
+    .expect("the visit ends");
+    assert!(clerk.fell_back > 0);
+    assert!(
+        lines.last().is_some_and(|l| l.contains("Вернёшься")),
+        "{lines:#?}"
+    );
+    assert!(!entry.is_empty());
+    clerk.close().await;
+}
