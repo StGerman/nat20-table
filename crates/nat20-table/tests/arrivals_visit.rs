@@ -364,3 +364,24 @@ fn own_words_to_his_own_question_wait_for_his_reply() {
     );
     assert!(v.clerk_moves().iter().any(|m| matches!(m, Move::Ask(_))));
 }
+
+#[test]
+fn reopening_what_the_hero_is_takes_the_description_out_again() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    for field in [Field::Species, Field::Trade, Field::Description] {
+        fill(&mut v, field);
+    }
+    assert!(v.field(Field::Description).unwrap().starts_with("Human."));
+    v.play(Move::Ask(Field::Species)).unwrap();
+    v.play(Move::Written("halfling".into())).unwrap();
+    v.play(Move::SayNothing).unwrap();
+    assert_eq!(v.field(Field::Description), None);
+    assert!(v.clerk_moves().contains(&Move::Ask(Field::Description)));
+    fill(&mut v, Field::Description);
+    assert!(
+        v.field(Field::Description)
+            .unwrap()
+            .starts_with("Halfling.")
+    );
+}
