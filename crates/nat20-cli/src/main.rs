@@ -53,12 +53,17 @@ enum Command {
     New {
         /// The adventure, a folder of the checkout's `scenarios/` (`the_silent_mill`); a live game
         /// whose Narrator and AI players are the model.
-        #[arg(required_unless_present = "replay", conflicts_with = "replay")]
+        #[arg(required_unless_present_any = ["replay", "arrivals"], conflicts_with_all = ["replay", "arrivals"])]
         adventure: Option<String>,
-        /// A replay's language, `en` or `ru`. Left out, a replay keeps its tape's `hello`; a run
-        /// folder's `seat-wire.jsonl` has none and plays in `en`. A live game plays in English.
-        #[arg(long, value_parser = parse_language, requires = "replay")]
+        /// A replay's or the arrivals book's language, `en` or `ru`. Left out, a replay keeps its
+        /// tape's `hello`; a run folder's `seat-wire.jsonl` has none and plays in `en`. A live
+        /// game plays in English, and so does the book when no language is given.
+        #[arg(long, value_parser = parse_language)]
         lang: Option<Language>,
+        /// A visit to the arrivals book: the clerk on the model asks and writes the hero down; the
+        /// phone at the table makes his calls (CON-90).
+        #[arg(long, conflicts_with_all = ["replay", "seat", "roster", "table"])]
+        arrivals: bool,
         /// Who sits at the human's seat: `phone` (the phone also makes the model calls) or `ai`
         /// (every character an AI player, the calls made with the server's ChatGPT sign-in).
         #[arg(long, value_parser = parse_seat, conflicts_with = "replay")]
@@ -116,10 +121,15 @@ async fn main() -> ExitCode {
             table,
             new_party,
             replay_journey,
+            arrivals,
             replay,
             pace,
         } => match (replay, adventure) {
             (Some(tape), _) => new_replay(tape, pace, lang).await,
+            (None, _) if arrivals => new_arrivals(lang).await,
+            (None, Some(_)) if lang.is_some() => {
+                Err("--lang names a replay's or the arrivals book's language; a live game plays in English.".to_owned())
+            }
             (None, Some(adventure)) => {
                 let party = roster.map(|roster| TableParty {
                     roster,
@@ -127,7 +137,7 @@ async fn main() -> ExitCode {
                 });
                 new_game(adventure, seat, party, table).await
             }
-            (None, None) => Err("name an adventure, or a tape with --replay.".to_owned()),
+            (None, None) => Err("name an adventure, a tape with --replay, or --arrivals.".to_owned()),
         },
         Command::Ls => ls().await,
         Command::Qr { id } => {
@@ -267,6 +277,16 @@ async fn new_replay(
         tape: tape.to_string_lossy().into_owned(),
         pace_ms,
         language,
+    })
+    .await?;
+    print_opened(&opened);
+    Ok(())
+}
+
+async fn new_arrivals(language: Option<Language>) -> Result<(), String> {
+    let opened = open(TableSource::Arrivals {
+        language,
+        clerk: None,
     })
     .await?;
     print_opened(&opened);

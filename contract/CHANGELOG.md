@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, the arrivals book's clerk on the model (2026-12-17; engine contract unchanged)
+- Additive, admin only (CON-90 part 4, protocol §10): `TableSource::Arrivals` gains `clerk?: ArrivalsClerk` (`model`|`book`). Absent or `model`, the clerk plays on the model with `prompts/clerk.md` and the phone makes his calls, so the table's link carries `relay` and `calls` is on; `book` keeps the clerk with no model. The fixture `contract/seat/arrivals.jsonl` opens its table with `clerk: book`.
+
 ## Seat contract 1, the arrivals book (2026-12-17; engine contract unchanged)
 - Additive (CON-90, own-hero design §4.1 to §4.6, protocol §10; Stas picked the seat writing the page's words, 2026-12-17): `TableSource::Arrivals { language? }` opens a visit to the arrivals book (`TableKind::Arrivals`); new `TableEvent::Book { book: BookPage }` (`fields[] {field, written?}`, `description[]`, `observations[] {text, struck}`, `closed`) and `HumanPrompt::Book {}`. The clerk's lines are `narration` from `clerk`, the answers `options`. New fixture `contract/seat/arrivals.jsonl`: one whole visit in English with Ann, an objection, a number off the list, own words, "No. Write: …", the reading and one strike.
 - The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
