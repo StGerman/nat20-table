@@ -120,6 +120,7 @@ enum SeatMsg {
 pub struct SeatHandle {
     tx: mpsc::Sender<SeatMsg>,
     gate: ArtGate,
+    quit: CancellationToken,
 }
 
 /// The intent a stopped seat answers every ask with.
@@ -134,8 +135,15 @@ impl SeatHandle {
     pub fn spawn(config: SeatConfig, stop: CancellationToken) -> Self {
         let (tx, rx) = mpsc::channel(256);
         let gate = ArtGate::default();
-        tokio::spawn(Seat::new(config, gate.clone()).run(rx, stop));
-        Self { tx, gate }
+        let quit = CancellationToken::new();
+        tokio::spawn(Seat::new(config, gate.clone(), quit.clone()).run(rx, stop));
+        Self { tx, gate, quit }
+    }
+
+    /// Ends when the window has quit, with or without an ask open: a table waiting on something
+    /// other than the human (a model call held on the relay) stops on it.
+    pub async fn quit_asked(&self) {
+        self.quit.cancelled().await;
     }
 
     /// The art this seat's events have named, which `/art/` may serve it.
@@ -278,10 +286,12 @@ struct Seat {
     open: Option<OpenAsk>,
     asks: u64,
     quitting: bool,
+    /// Cancelled when the window quits.
+    quit: CancellationToken,
 }
 
 impl Seat {
-    fn new(config: SeatConfig, gate: ArtGate) -> Self {
+    fn new(config: SeatConfig, gate: ArtGate, quit: CancellationToken) -> Self {
         let tape = config.tape.clone().map(Tape::Unopened);
         Self {
             config,
@@ -295,6 +305,7 @@ impl Seat {
             open: None,
             asks: 0,
             quitting: false,
+            quit,
         }
     }
 
@@ -438,6 +449,7 @@ impl Seat {
                 name: PageCommand::Quit,
             } => {
                 self.log.closed();
+                self.quit.cancel();
                 match self.open.take() {
                     Some(open) => {
                         let _ = open.reply.send(quit());
@@ -670,6 +682,30 @@ mod tests {
         let open = seat.ask_open(HumanPrompt::Explore {}).await;
         seat.stop_asking(Some("The time is up.".into())).await;
         assert_eq!(open.wait().await, quit());
+        assert_eq!(seat.ask(HumanPrompt::Explore {}).await, quit());
+    }
+
+    /// The window's quit with no ask open still reaches a table waiting on something else.
+    #[tokio::test]
+    async fn a_quit_with_no_ask_open_is_heard() {
+        let seat = SeatHandle::spawn(
+            SeatConfig {
+                run: "r".into(),
+                language: Language::En,
+                handle: "bren".into(),
+                title: String::new(),
+                names: None,
+                tape: None,
+            },
+            CancellationToken::new(),
+        );
+        let (out, _rx) = mpsc::channel(OUTBOX);
+        seat.connect(1, out).await;
+        seat.frame(1, r#"{"type":"command","name":"quit"}"#.into())
+            .await;
+        tokio::time::timeout(std::time::Duration::from_secs(5), seat.quit_asked())
+            .await
+            .expect("the quit is heard");
         assert_eq!(seat.ask(HumanPrompt::Explore {}).await, quit());
     }
 
