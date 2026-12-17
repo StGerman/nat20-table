@@ -1272,7 +1272,11 @@ impl<'b> Visit<'b> {
 pub fn quoted(lang: Lang, words: &str) -> String {
     match lang {
         Lang::En => format!("\"{words}\""),
-        Lang::Ru => format!("«{words}»"),
+        // A Russian full stop goes after the closing quote, as the book's own lines have it.
+        Lang::Ru => match words.strip_suffix('.').filter(|w| !w.ends_with('.')) {
+            Some(bare) => format!("«{bare}»."),
+            None => format!("«{words}»"),
+        },
     }
 }
 

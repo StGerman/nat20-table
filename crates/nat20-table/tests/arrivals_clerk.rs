@@ -198,3 +198,13 @@ async fn a_failing_model_falls_back_to_the_book() {
     assert!(!entry.is_empty());
     clerk.close().await;
 }
+
+/// His Russian lines put the full stop after the closing quote, as the book's do.
+#[test]
+fn a_russian_full_stop_goes_after_the_quote() {
+    use nat20_table::arrivals::quoted;
+    assert_eq!(quoted(Lang::Ru, "Так и запишем."), "«Так и запишем».");
+    assert_eq!(quoted(Lang::Ru, "Кто ты?"), "«Кто ты?»");
+    assert_eq!(quoted(Lang::Ru, "Ну..."), "«Ну...»");
+    assert_eq!(quoted(Lang::En, "Noted."), "\"Noted.\"");
+}
