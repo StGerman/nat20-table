@@ -290,6 +290,12 @@ pub struct Expanded {
 /// Fills in the skeleton's id-only scene entries from `scenes/<id>.md` in `dir`, and its party
 /// from the world's table and `characters/` when it lists none (MAP-47).
 pub fn expand(dir: &Path, raw: &Json) -> Expanded {
+    expand_seated(dir, raw, None)
+}
+
+/// [`expand`], the party from `table` instead of the world's when one is named (the play
+/// command's table, MAP-47); a skeleton that lists its own party can't take one.
+pub fn expand_seated(dir: &Path, raw: &Json, table: Option<&super::characters::Table>) -> Expanded {
     let mut scenes = IndexMap::new();
     let mut problems = Vec::new();
     let Some(Json::Array(list)) = raw.get("scenes") else {
@@ -330,10 +336,18 @@ pub fn expand(dir: &Path, raw: &Json) -> Expanded {
     if let Json::Object(map) = &mut raw {
         map.insert("scenes".into(), Json::Array(filled));
         // The party is the world's table, not the pack's (MAP-47).
-        if !map.contains_key("party") {
-            match super::characters::world_table(dir)
-                .and_then(|t| t.map(|t| super::characters::party_records(&t)).transpose())
-            {
+        if map.contains_key("party") {
+            if table.is_some() {
+                problems.push(
+                    "this adventure lists its own party, so it can't seat a named table".into(),
+                );
+            }
+        } else {
+            let seats = match table {
+                Some(t) => Ok(Some(t.clone())),
+                None => super::characters::world_table(dir),
+            };
+            match seats.and_then(|t| t.map(|t| super::characters::party_records(&t)).transpose()) {
                 Ok(Some(party)) => {
                     map.insert("party".into(), Json::Array(party));
                 }

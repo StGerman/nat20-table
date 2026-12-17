@@ -36,7 +36,7 @@ use axum::{
 use futures_util::{SinkExt, StreamExt};
 use nat20_seat_contract::{
     AdminError, AdminErrorCode, Language, NewTable, PartyStart, TableInfo, TableKind, TableList,
-    TableOpened, TableParty, TableSeat, TableSource, TableState, TableStopped,
+    TableOpened, TableParty, TableSeat, TableSeats, TableSource, TableState, TableStopped,
 };
 use serde::Deserialize;
 use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
@@ -611,7 +611,19 @@ async fn new_table(
             adventure,
             seat,
             party,
-        } => live_game(&shared, &adventure, seat, party.as_ref(), &relay, &stop).await,
+            table,
+        } => {
+            live_game(
+                &shared,
+                &adventure,
+                seat,
+                party.as_ref(),
+                table.as_ref(),
+                &relay,
+                &stop,
+            )
+            .await
+        }
     };
     let game = opened_game?;
     unopened.disarm();
@@ -706,6 +718,7 @@ async fn live_game(
     adventure: &str,
     seat: Option<TableSeat>,
     party: Option<&TableParty>,
+    table: Option<&TableSeats>,
     relay: &RelayHandle,
     stop: &CancellationToken,
 ) -> Result<Game, (StatusCode, Json<AdminError>)> {
@@ -717,7 +730,7 @@ async fn live_game(
         )
     };
     let phone = seat.unwrap_or(TableSeat::Phone) == TableSeat::Phone;
-    let cast = live::cast(&shared.config.repo, adventure, phone).map_err(bad)?;
+    let cast = live::cast_seated(&shared.config.repo, adventure, phone, table).map_err(bad)?;
     // The saved party is taken for this game, read and checked before anything starts: a bad one
     // costs nothing, and one another game plays (in any process) is refused before it is read.
     let party = party

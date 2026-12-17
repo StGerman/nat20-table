@@ -14,7 +14,7 @@ use std::{
 use clap::{Parser, Subcommand};
 use nat20_seat_contract::{
     AdminError, Language, NewTable, PartyStart, ServerFile, TableInfo, TableList, TableOpened,
-    TableParty, TableSeat, TableSource, TableStopped,
+    TableParty, TableSeat, TableSeats, TableSource, TableStopped,
 };
 use nat20_table::{art::ArtRoots, home, link, qr, server, token};
 use reqwest::{Method, StatusCode};
@@ -67,6 +67,10 @@ enum Command {
         /// there on every exit.
         #[arg(long, value_name = "NAME", conflicts_with = "replay")]
         roster: Option<String>,
+        /// Who sits, by character (`characters/<id>/`): the human's seat first, then the AI
+        /// seats in order (`bren,torva,maren,ilsa`); the adventure's world's table when absent.
+        #[arg(long, value_name = "HUMAN,AI…", value_parser = parse_table, conflicts_with = "replay")]
+        table: Option<TableSeats>,
         /// Start the saved party over with the adventure's own characters.
         #[arg(long, requires = "roster", conflicts_with = "replay_journey")]
         new_party: bool,
@@ -109,6 +113,7 @@ async fn main() -> ExitCode {
             lang,
             seat,
             roster,
+            table,
             new_party,
             replay_journey,
             replay,
@@ -120,7 +125,7 @@ async fn main() -> ExitCode {
                     roster,
                     start: party_start(new_party, replay_journey),
                 });
-                new_game(adventure, seat, party).await
+                new_game(adventure, seat, party, table).await
             }
             (None, None) => Err("name an adventure, or a tape with --replay.".to_owned()),
         },
@@ -230,6 +235,18 @@ fn parse_seat(word: &str) -> Result<TableSeat, String> {
     }
 }
 
+/// `--table bren,torva,maren,ilsa`: the human's seat first, then the AI seats in order.
+fn parse_table(list: &str) -> Result<TableSeats, String> {
+    let party: Vec<String> = list.split(',').map(|id| id.trim().to_owned()).collect();
+    if party.iter().any(String::is_empty) {
+        return Err("name the characters with commas between them, the human's seat first".into());
+    }
+    Ok(TableSeats {
+        human: party.first().cloned(),
+        party,
+    })
+}
+
 fn parse_language(word: &str) -> Result<Language, String> {
     match word {
         "en" => Ok(Language::En),
@@ -271,11 +288,13 @@ async fn new_game(
     adventure: String,
     seat: Option<TableSeat>,
     party: Option<TableParty>,
+    table: Option<TableSeats>,
 ) -> Result<(), String> {
     let opened = open(TableSource::Adventure {
         adventure,
         seat,
         party,
+        table,
     })
     .await?;
     if seat == Some(TableSeat::Ai) {

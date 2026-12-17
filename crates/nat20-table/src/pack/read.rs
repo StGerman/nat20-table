@@ -139,8 +139,9 @@ pub fn with_people(dir: &Path, mut adventure: Adventure) -> Result<Adventure, St
 fn parse_skeleton(
     dir: &Path,
     raw: &Json,
+    table: Option<&super::characters::Table>,
 ) -> Result<(Adventure, IndexMap<String, TextScene>), String> {
-    let expanded = text_scene::expand(dir, raw);
+    let expanded = text_scene::expand_seated(dir, raw, table);
     if !expanded.problems.is_empty() {
         return Err(expanded.problems.join("\n"));
     }
@@ -150,7 +151,7 @@ fn parse_skeleton(
 
 /// The pack's skeleton, parsed, its text scenes and its people filled in.
 pub fn read_skeleton(dir: &Path) -> Result<Adventure, String> {
-    Ok(parse_skeleton(dir, &read_json::<Json>(&skeleton_file(dir))?)?.0)
+    Ok(parse_skeleton(dir, &read_json::<Json>(&skeleton_file(dir))?, None)?.0)
 }
 
 /// The pack's scenes that are text (MAP-45), by id; empty when the pack has no skeleton.
@@ -164,12 +165,20 @@ pub fn read_text_scenes(dir: &Path) -> Result<IndexMap<String, TextScene>, Strin
 
 /// Reads the pack in `dir` whole, as the Narrator's prompt carries it.
 pub fn read_pack(dir: &Path) -> Result<PackText, String> {
+    read_pack_seated(dir, None)
+}
+
+/// [`read_pack`], its party the named table's instead of the world's (MAP-47).
+pub fn read_pack_seated(
+    dir: &Path,
+    table: Option<&super::characters::Table>,
+) -> Result<PackText, String> {
     let skeleton = skeleton_file(dir);
     let raw =
         std::fs::read_to_string(&skeleton).map_err(|e| format!("{}: {e}", skeleton.display()))?;
     let json: Json =
         serde_json::from_str(&raw).map_err(|e| format!("{}: {e}", skeleton.display()))?;
-    let (adventure, text_scenes) = parse_skeleton(dir, &json)?;
+    let (adventure, text_scenes) = parse_skeleton(dir, &json, table)?;
     let file = |name: &str| -> Result<String, String> {
         let path = dir.join(name);
         std::fs::read_to_string(&path)

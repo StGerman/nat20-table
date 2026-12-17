@@ -51,7 +51,24 @@ pub enum TableSource {
         /// characters, saved nowhere, when absent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         party: Option<TableParty>,
+        /// Who sits, in seat order (MAP-47, characters design §6.3): characters by their folder
+        /// under `characters/`; the adventure's world's default table when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        table: Option<TableSeats>,
     },
+}
+
+/// Who sits at a live game's table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TableSeats {
+    /// The characters, in seat order: each a folder under `characters/`, each once, each one the
+    /// adventure's first scene stands, and every one it stands.
+    pub party: Vec<String>,
+    /// Whose seat is the human's, one of `party`; the AI plays it at an all-AI table. None: the
+    /// table has no human seat, so only an all-AI table can play it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub human: Option<String>,
 }
 
 /// The saved party a live game plays: `rosters/<roster>.json` in the server's checkout.
