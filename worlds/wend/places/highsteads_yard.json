@@ -89,5 +89,24 @@
             }
         }
     ],
-    "plans": []
+    "plans": [
+        {
+            "file": "highsteads-yard-day-light.jpg",
+            "time": "day",
+            "theme": "light",
+            "frame_ft": {"west_ft": -45.0, "east_ft": 55.0, "south_ft": -30.0, "north_ft": 45.0}
+        },
+        {
+            "file": "highsteads-yard-day-dark.jpg",
+            "time": "day",
+            "theme": "dark",
+            "frame_ft": {"west_ft": -45.0, "east_ft": 55.0, "south_ft": -30.0, "north_ft": 45.0}
+        },
+        {
+            "file": "highsteads-yard-night-light.jpg",
+            "time": "night",
+            "theme": "light",
+            "frame_ft": {"west_ft": -45.0, "east_ft": 55.0, "south_ft": -30.0, "north_ft": 45.0}
+        }
+    ]
 }
