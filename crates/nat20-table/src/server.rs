@@ -751,6 +751,8 @@ fn arrivals_game(
         }
     };
     let calls = model.is_some();
+    // A test table (`book`) keeps nothing; a real one saves the hero the book made.
+    let save = model.is_some();
     let language = language.unwrap_or(Language::En);
     let title = match language {
         Language::En => "The arrivals book",
@@ -780,18 +782,20 @@ fn arrivals_game(
             match model {
                 Some((config, open)) => {
                     let mut clerk = ModelClerk::new(config, &open);
-                    tokio::select! {
-                        _ = arrivals::run(&seat, &book, lang, &mut clerk) => {}
-                        () = stop.cancelled() => {}
-                    }
+                    let made = tokio::select! {
+                        made = arrivals::run(&seat, &book, lang, &mut clerk) => made,
+                        () = stop.cancelled() => None,
+                    };
                     clerk.close().await;
+                    keep(made.as_ref(), save);
                 }
                 None => {
                     let mut clerk = arrivals::ByTheBook;
-                    tokio::select! {
-                        _ = arrivals::run(&seat, &book, lang, &mut clerk) => {}
-                        () = stop.cancelled() => {}
-                    }
+                    let made = tokio::select! {
+                        made = arrivals::run(&seat, &book, lang, &mut clerk) => made,
+                        () = stop.cancelled() => None,
+                    };
+                    keep(made.as_ref(), save);
                 }
             }
         }
@@ -804,6 +808,28 @@ fn arrivals_game(
         calls,
         task,
     })
+}
+
+/// Saves the hero a closed book made, when `save`, and says on the server's console where and how
+/// to play them (CON-92).
+fn keep(made: Option<&arrivals::Made>, save: bool) {
+    let Some(made) = made.filter(|_| save) else {
+        return;
+    };
+    match crate::made_hero::save_made(made) {
+        Ok(saved) => {
+            eprintln!(
+                "nat20: {} is saved as {} ({}).",
+                made.name,
+                saved.id,
+                saved.dir.display()
+            );
+            for r in &saved.refused {
+                eprintln!("nat20:   the template's pick was kept: {r}");
+            }
+        }
+        Err(why) => eprintln!("nat20: the hero {} was not saved: {why}", made.name),
+    }
 }
 
 /// A live game of an adventure (CON-54): the phone at the human's seat makes the model calls, or

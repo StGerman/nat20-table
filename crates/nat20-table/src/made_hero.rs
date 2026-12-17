@@ -184,6 +184,108 @@ pub fn fitted(made: &crate::arrivals::Made, id: &str) -> Result<template::Fitted
     Ok(fitted)
 }
 
+/// A plain id for a made hero from the name: Latin letters and digits, a Russian name spelled in
+/// them, `_` between words; `hero` when nothing is left. The first one no build has yet, with
+/// `_2`, `_3`, … after it when taken.
+pub fn hero_id(name: &str) -> String {
+    const RU: [(char, &str); 33] = [
+        ('а', "a"),
+        ('б', "b"),
+        ('в', "v"),
+        ('г', "g"),
+        ('д', "d"),
+        ('е', "e"),
+        ('ё', "e"),
+        ('ж', "zh"),
+        ('з', "z"),
+        ('и', "i"),
+        ('й', "y"),
+        ('к', "k"),
+        ('л', "l"),
+        ('м', "m"),
+        ('н', "n"),
+        ('о', "o"),
+        ('п', "p"),
+        ('р', "r"),
+        ('с', "s"),
+        ('т', "t"),
+        ('у', "u"),
+        ('ф', "f"),
+        ('х', "kh"),
+        ('ц', "ts"),
+        ('ч', "ch"),
+        ('ш', "sh"),
+        ('щ', "shch"),
+        ('ъ', ""),
+        ('ы', "y"),
+        ('ь', ""),
+        ('э', "e"),
+        ('ю', "yu"),
+        ('я', "ya"),
+    ];
+    let mut plain = String::new();
+    for c in name.to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            plain.push(c);
+        } else if let Some((_, latin)) = RU.iter().find(|(r, _)| *r == c) {
+            plain.push_str(latin);
+        } else if !plain.ends_with('_') {
+            plain.push('_');
+        }
+    }
+    let base = plain.trim_matches('_').to_owned();
+    let base = if base.is_empty() {
+        "hero".to_owned()
+    } else {
+        base
+    };
+    let taken: Vec<String> = nat20_api_server::paths::builds()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    std::iter::once(base.clone())
+        .chain((2..).map(|n| format!("{base}_{n}")))
+        .find(|id| !taken.contains(id))
+        .expect("an id is free")
+}
+
+/// What saving a closed book did: the hero's id and folder, and each pick code refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Saved {
+    /// The id the hero is found by (`--table`, `--hero`).
+    pub id: String,
+    /// `characters/<id>/` in the player's characters folder.
+    pub dir: PathBuf,
+    /// The clerk's picks the template's replaced, with why.
+    pub refused: Vec<String>,
+}
+
+/// Saves the hero a closed book made (CON-92, design §4.6 and §4.9): the clerk's build checked
+/// and fitted, taken to level 2 as the table levels it for the Mill, written as
+/// `characters/<id>/` with its header (name, pronouns, the entry as `look`).
+pub fn save_made(made: &crate::arrivals::Made) -> Result<Saved, String> {
+    let id = hero_id(&made.name);
+    let fitted = fitted(made, &id)?;
+    let t = template::read(&made.trade)?;
+    let build = template::at_level_two(&t, &fitted.hero);
+    let pronouns = match made.pronoun {
+        Some(crate::arrivals::Pronoun::He) => "he/him",
+        Some(crate::arrivals::Pronoun::She) => "she/her",
+        Some(crate::arrivals::Pronoun::They) | None => "they/them",
+    };
+    let header = Header {
+        name: made.name.clone(),
+        pronouns: pronouns.to_owned(),
+        look: made.entry.clone(),
+    };
+    let dir = save(&build, &header).map_err(|e| e.to_string())?;
+    Ok(Saved {
+        id,
+        dir,
+        refused: fitted.refused,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

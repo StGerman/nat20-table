@@ -207,6 +207,46 @@ fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommend
             );
         }
     }
+    // CON-92: a made hero taken to level 2 for the Mill builds, also when the clerk's level 1
+    // picks already hold the template's level 2 one (a cleric who prepared Shield of Faith).
+    for t in &templates {
+        let mut tries = vec![template::Picks::default()];
+        if let Some(list) = t.open.choices.get("choice.spells") {
+            tries.push(template::Picks {
+                choices: [(
+                    "choice.spells".to_string(),
+                    list.from.iter().rev().take(list.count).cloned().collect(),
+                )]
+                .into_iter()
+                .collect(),
+                ..template::Picks::default()
+            });
+        }
+        for picks in tries {
+            let what = format!("{} at level 2, {picks:?}", t.trade);
+            let fitted = template::fit(t, human, &picks, "hero", "Hero").unwrap();
+            assert!(fitted.refused.is_empty(), "{what}: {:?}", fitted.refused);
+            let two = template::at_level_two(t, &fitted.hero);
+            assert_eq!(two.level, 2);
+            write(&pregens, &two);
+            let mut api = Api {
+                server: Server::with_data_dir(data.clone()),
+                next_id: 0,
+            };
+            api.ok("dm", json!({ "cmd": "new_session" }), &what);
+            api.ok(
+                "dm",
+                json!({ "cmd": "load_scene", "scene_id": "hero_yard" }),
+                &what,
+            );
+            let sheet = api.ok(
+                "hero",
+                json!({ "cmd": "get_sheet", "actor": "hero" }),
+                &what,
+            );
+            assert_eq!(sheet["result"]["sheet"]["level"], 2, "{what}: {sheet}");
+        }
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

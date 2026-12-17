@@ -301,10 +301,22 @@ impl ModelClerk {
             *slot = None;
         }
         // A turn cut after its tool call still answered: the call is what counts.
-        let _ = self.session.turn(&message, purpose).await;
+        let answered = self.session.turn(&message, purpose).await;
         let call = self.slot.lock().ok().and_then(|mut s| s.take());
         // Only the tool this turn asked for answers it; another one's fields never become his words.
-        call.filter(|(name, _)| name == tool).map(|(_, args)| args)
+        let args = call.filter(|(name, _)| name == tool).map(|(_, args)| args);
+        if args.is_none() {
+            // One line per lost turn, so a run that fell back says why (a dead sign-in, a timeout).
+            match answered {
+                Err(why) => {
+                    eprintln!("nat20: the clerk's {purpose} turn fell back to the book: {why:?}")
+                }
+                Ok(_) => eprintln!(
+                    "nat20: the clerk's {purpose} turn fell back to the book: no {tool} call"
+                ),
+            }
+        }
+        args
     }
 }
 
