@@ -30,7 +30,7 @@ Proposed: B, after a spike on Stas's Mac and iPhone (design §7) meets its numbe
 
 ## Consequences
 
-- The table server gets an iroh endpoint beside `axum`, behind one carrier seam; the wires' messages do not change.
+- The table server gets an iroh endpoint beside `axum`, behind one carrier seam; the wires' messages do not change. Art and prompt-pack fetches ride the same connection through the same handler, seat token and `ArtGate`.
 - The link gains `peer` (the Mac's endpoint id) and `via` (the relay); the seat token stays. The link format change goes through Rule 1.
 - The phone's endpoint lives in the agent runtime crate (CON-98), not in Swift.
 - `nat20 serve` keeps the Mac awake while a table has a seat, and keeps its key in `~/.nat20/`.

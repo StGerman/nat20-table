@@ -43,7 +43,8 @@ The seat wire and the agent wire are JSON messages with their own schemas and ha
 
 - One connection per table, ALPN `fineprint/1`. One bidirectional stream per wire, each message a line, exactly as on the WebSocket today.
 - The table server keeps both carriers behind one seam: `axum` WebSocket (the browser-free LAN path, the cloud path, tests) and an iroh endpoint. The messages, ordering and resume rules (`agents-on-device-design.md` §3) do not know which one carried them.
-- The front's HTTP routes (`/signup`, `/open`, `/account`, `/pack/{version}`) stay HTTPS. They are request and answer, not a session.
+- **Art and packs ride the same connection.** On the LAN the phone fetches pictures, plans and portraits from the Mac with `GET /table/{id}/art/<path>` and the seat token (`art.rs`, `ArtGate`), and under 0140 the prompt pack from `/table/{id}/pack/{version}`. An off-LAN phone has no HTTP route to the Mac, so the iroh connection carries these too: a third stream kind, one per request, holding the same path and seat token and answering with the file's bytes, its ETag, or the same 404. It goes through the same handler, so `ArtGate`'s rule (only what this seat's events have named) and the token check do not change. Iroh's HTTP-over-QUIC is one way to do it; a small request line and a length-prefixed answer is another; the spike picks.
+- The front's HTTP routes (`/signup`, `/open`, `/account`) stay HTTPS. They are request and answer, not a session, and the front is reachable anyway.
 
 ### 3.3 The link
 
@@ -100,9 +101,9 @@ iroh does not change iOS. With the app in the background the endpoint closes, as
 
 One afternoon of Stas's Mac and iPhone through Remote Control, no model:
 
-1. `nat20 serve` with an iroh endpoint beside `axum`; the scripted seat over iroh; n0's public relays.
+1. `nat20 serve` with an iroh endpoint beside `axum`; the scripted seat over iroh, with its pictures fetched over the same connection through `ArtGate`; n0's public relays.
 2. The phone's endpoint in a throwaway Rust static library (not the runtime crate yet).
-3. Measure on cellular, away from the home network: time to connect, direct or relayed and when it switched, the round trip of a scripted `ToolCall`, reconnect after foregrounding and after Wi-Fi to cellular, the app's size change.
+3. Measure on cellular, away from the home network: time to connect, direct or relayed and when it switched, the round trip of a scripted `ToolCall`, the time to fetch a scene's picture, reconnect after foregrounding and after Wi-Fi to cellular, the app's size change.
 4. `cargo deny check` with iroh in the table's tree.
 
 Pass: connects off-LAN with no router setting in under 3 s; reconnects on return in under 2 s; tool round trip p95 under 400 ms relayed; deny clean. A fail on any of these goes back to Stas with the numbers before rows.
