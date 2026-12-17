@@ -57,6 +57,8 @@ const NEVER: [&str; 25] = [
 /// The most sentences a line of his may have: the pen word and two short sentences (design §4.2
 /// rule 2).
 const MAX_SENTENCES: usize = 3;
+/// A description line (`describe`'s body or mark): two sentences at most.
+const MAX_LINE_SENTENCES: usize = 2;
 
 /// The tool call his turn ended on: its name and arguments.
 type Slot = Arc<Mutex<Option<(String, Value)>>>;
@@ -147,9 +149,9 @@ impl ClerkTools {
                 let body = text_arg(args, "body").ok_or("describe needs `body`.")?;
                 let mark = text_arg(args, "mark").ok_or("describe needs `mark`.")?;
                 for line in [body, mark] {
-                    if line.chars().count() > MAX_LINE {
+                    if line.chars().count() > MAX_LINE || sentences(line) > MAX_LINE_SENTENCES {
                         return Err(format!(
-                            "Too long: one short line each (under {MAX_LINE} characters)."
+                            "Too long: one short line each, two sentences at most (under {MAX_LINE} characters)."
                         ));
                     }
                     if let Some(word) = never_word(line) {
@@ -533,6 +535,14 @@ mod tests {
             &json!({"body": "Душа нараспашку.", "mark": "Шрам."}),
         );
         assert!(describe.is_err());
+        let describe = |body: &str| {
+            ClerkTools::check(
+                "describe",
+                &json!({"body": body, "mark": "Ink on the nose."}),
+            )
+        };
+        assert!(describe("Narrow shoulders. Red hair. Pale cheeks. Ink on the nose.").is_err());
+        assert!(describe("Narrow shoulders, red hair. Pale cheeks.").is_ok());
     }
 
     #[test]
