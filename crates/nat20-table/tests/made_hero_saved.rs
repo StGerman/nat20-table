@@ -1,6 +1,7 @@
 //! CON-92: a closed arrivals book saves the hero it made, no model. The book's own clerk runs a
 //! whole visit, `save_made` writes `characters/<id>/` (build and header) at level 2, the hero is
-//! found by the same scan as the companions, and a second hero of the same name gets `_2`.
+//! found by the same scan as the companions, a second hero of the same name gets `_2`, and
+//! four saved at once take four folders.
 //!
 //! One test in its own binary: it points `NAT20_CHARACTERS_DIR` at a temporary folder.
 
@@ -41,5 +42,17 @@ async fn a_closed_book_saves_its_hero_at_level_two() {
 
     let again = made_hero::save_made(&made).expect("saved again");
     assert_eq!(again.id, format!("{}_2", saved.id));
+
+    // Four books with the same name closing at once take four folders.
+    let at_once: Vec<String> = std::thread::scope(|s| {
+        let all: Vec<_> = (0..4)
+            .map(|_| s.spawn(|| made_hero::save_made(&made).expect("saved at once").id))
+            .collect();
+        all.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let mut distinct = at_once.clone();
+    distinct.sort();
+    distinct.dedup();
+    assert_eq!(distinct.len(), 4, "{at_once:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }

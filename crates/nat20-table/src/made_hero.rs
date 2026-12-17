@@ -194,10 +194,9 @@ pub fn fitted(made: &crate::arrivals::Made, id: &str) -> Result<template::Fitted
     Ok(fitted)
 }
 
-/// A plain id for a made hero from the name: Latin letters and digits, a Russian name spelled in
-/// them, `_` between words; `hero` when nothing is left. The first one no build has yet, with
-/// `_2`, `_3`, … after it when taken.
-pub fn hero_id(name: &str) -> String {
+/// The name in plain Latin letters and digits (a Russian name spelled in them), `_` between
+/// words; `hero` when nothing is left.
+fn plain_name(name: &str) -> String {
     const RU: [(char, &str); 33] = [
         ('а', "a"),
         ('б', "b"),
@@ -244,19 +243,54 @@ pub fn hero_id(name: &str) -> String {
         }
     }
     let base = plain.trim_matches('_').to_owned();
-    let base = if base.is_empty() {
+    if base.is_empty() {
         "hero".to_owned()
     } else {
         base
-    };
-    let taken: Vec<String> = nat20_api_server::paths::builds()
-        .into_iter()
-        .map(|(id, _)| id)
-        .collect();
-    std::iter::once(base.clone())
-        .chain((2..).map(|n| format!("{base}_{n}")))
+    }
+}
+
+/// The ids a hero of this name may take, in order: the plain name, then `_2`, `_3`, ….
+fn candidates(name: &str) -> impl Iterator<Item = String> {
+    let base = plain_name(name);
+    std::iter::once(base.clone()).chain((2..).map(move |n| format!("{base}_{n}")))
+}
+
+/// A plain id for a made hero from the name: Latin letters and digits, a Russian name spelled in
+/// them, `_` between words; `hero` when nothing is left. The first one no build has yet, with
+/// `_2`, `_3`, … after it when taken.
+pub fn hero_id(name: &str) -> String {
+    let taken = taken();
+    candidates(name)
         .find(|id| !taken.contains(id))
         .expect("an id is free")
+}
+
+fn taken() -> Vec<String> {
+    nat20_api_server::paths::builds()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// Takes the made hero's folder for itself: the first id from [`hero_id`] whose folder it can
+/// create, so two books closing at once with the same name never share one (`_2` and on).
+fn reserve(name: &str) -> io::Result<(String, PathBuf)> {
+    let root = nat20_api_server::paths::characters_dir();
+    std::fs::create_dir_all(&root)?;
+    let taken = taken();
+    for id in candidates(name).take(1000) {
+        if taken.contains(&id) {
+            continue;
+        }
+        let dir = root.join(&id);
+        match std::fs::create_dir(&dir) {
+            Ok(()) => return Ok((id, dir)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::Error::other(format!("no free id for {name}")))
 }
 
 /// What saving a closed book did: the hero's id and folder, and each pick code refused.
@@ -274,10 +308,19 @@ pub struct Saved {
 /// and fitted, taken to level 2 as the table levels it for the Mill, written as
 /// `characters/<id>/` with its header (name, pronouns, the entry as `look`).
 pub fn save_made(made: &crate::arrivals::Made) -> Result<Saved, String> {
-    let id = hero_id(&made.name);
-    let fitted = fitted(made, &id)?;
-    let t = template::read(&made.trade)?;
-    let build = template::at_level_two(&t, &fitted.hero);
+    let (id, reserved) = reserve(&made.name).map_err(|e| e.to_string())?;
+    let built = fitted(made, &id).and_then(|fitted| {
+        let t = template::read(&made.trade)?;
+        Ok((template::at_level_two(&t, &fitted.hero), fitted))
+    });
+    let (build, fitted) = match built {
+        Ok(b) => b,
+        Err(why) => {
+            // The empty folder it took goes back.
+            let _ = std::fs::remove_dir(&reserved);
+            return Err(why);
+        }
+    };
     let pronouns = match made.pronoun {
         Some(crate::arrivals::Pronoun::He) => "he/him",
         Some(crate::arrivals::Pronoun::She) => "she/her",
@@ -288,7 +331,10 @@ pub fn save_made(made: &crate::arrivals::Made) -> Result<Saved, String> {
         pronouns: pronouns.to_owned(),
         look: made.entry.clone(),
     };
-    let dir = save(&build, &header).map_err(|e| e.to_string())?;
+    let dir = save(&build, &header).map_err(|e| {
+        let _ = std::fs::remove_dir_all(&reserved);
+        e.to_string()
+    })?;
     Ok(Saved {
         id,
         dir,
