@@ -69,8 +69,9 @@ pub async fn visit(
         Arc::new(move |c, tools| SessionHandle::open(c, transport.clone(), tools));
     let config = ModelClerk::session_config(&prompts, MODEL, effort);
     let mut clerk = ModelClerk::new(config, &open);
-    let (lines, entry) = script(&book, lang, &mut clerk, answers).await;
+    let played = script(&book, lang, &mut clerk, answers).await;
     clerk.close().await;
+    let (lines, entry) = played?;
     Ok((lines, entry, clerk.fell_back))
 }
 

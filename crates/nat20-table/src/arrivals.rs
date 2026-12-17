@@ -1521,14 +1521,15 @@ fn default_offer(offers: &[Offer]) -> Option<&Offer> {
 /// takes the first unused answer for it, and where there is none, the default (the first written
 /// answer, nothing to a "but", "That's me.", "Sign."), so the visit closes whatever order the
 /// clerk asks in and whichever way his lines cut. Returns the visit's lines as a reader sees them
-/// (his, and `> ` before the player's) and the entry. An answer not on offer is skipped and said
-/// so (exit row 7's live run reads it).
+/// (his, and `> ` before the player's) and the entry, or an error when the book is still open
+/// after 200 steps (a script that loops). An answer not on offer is skipped and said so (exit
+/// row 7's live run reads it).
 pub async fn script<C: Clerk>(
     book: &Book,
     lang: Lang,
     clerk: &mut C,
     answers: &[(String, Answer)],
-) -> (Vec<String>, String) {
+) -> Result<(Vec<String>, String), String> {
     let mut visit = Visit::open(book, lang);
     let mut out = Vec::new();
     let mut shown = 0;
@@ -1608,5 +1609,12 @@ pub async fn script<C: Clerk>(
             ));
         }
     }
-    (out, visit.look())
+    if !visit.closed() {
+        return Err(format!(
+            "the visit did not close in 200 steps; it stands at {:?}:\n{}",
+            visit.moment(),
+            out.join("\n")
+        ));
+    }
+    Ok((out, visit.look()))
 }

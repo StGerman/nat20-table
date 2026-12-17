@@ -23,9 +23,10 @@ pub const CLERK_TURN_TIMEOUT_MS: u64 = 60_000;
 /// The longest line he may say: his pen word and two short sentences fit well inside it.
 const MAX_LINE: usize = 320;
 
-/// Words his voice never uses (design §4.2 rule 7), checked whole-word and in any case. A Russian
-/// entry is a stem: any word that starts with it.
-const NEVER: [&str; 20] = [
+/// Words his voice never uses (design §4.2 rule 7), checked in any case. An English entry is
+/// whole words (with its plural); a Russian entry is stems, each matching the start of a word,
+/// so every case form is caught («мелким шрифтом», «душу»).
+const NEVER: [&str; 25] = [
     "devil",
     "deal",
     "bargain",
@@ -43,10 +44,19 @@ const NEVER: [&str; 20] = [
     "сделк",
     "договор",
     "контракт",
-    "мелкий шрифт",
+    "душ",
+    "мелк шрифт",
     "спасброс",
     "преимуществ",
+    "бонус мастерств",
+    "ячейк заклин",
+    "класс доспех",
+    "хиты",
 ];
+
+/// The most sentences a line of his may have: the pen word and two short sentences (design §4.2
+/// rule 2).
+const MAX_SENTENCES: usize = 3;
 
 /// The tool call his turn ended on: its name and arguments.
 type Slot = Arc<Mutex<Option<(String, Value)>>>;
@@ -62,16 +72,22 @@ pub fn never_word(line: &str) -> Option<&'static str> {
         let parts: Vec<&str> = never.split(' ').collect();
         let cyrillic = never.chars().any(|c| ('а'..='я').contains(&c));
         words.windows(parts.len()).any(|run| {
-            run.iter().zip(&parts).enumerate().all(|(i, (w, p))| {
-                // A Russian stem matches a word's start; its last word may run on.
-                if cyrillic && i + 1 == parts.len() {
+            run.iter().zip(&parts).all(|(w, p)| {
+                if cyrillic {
                     w.starts_with(p)
                 } else {
-                    w == p
+                    w == p || w.strip_suffix('s') == Some(p)
                 }
             })
         })
     })
+}
+
+/// How many sentences a line has: runs of words ended by `.`, `!`, `?` or `…`.
+pub fn sentences(line: &str) -> usize {
+    line.split(['.', '!', '?', '…'])
+        .filter(|s| s.chars().any(char::is_alphanumeric))
+        .count()
 }
 
 /// His line as the table says it: the words alone, with any quotes he put round them taken off.
@@ -117,7 +133,7 @@ impl ClerkTools {
                 ) {
                     return Err("say needs `kind`: favour, neutral or against.".into());
                 }
-                if line.chars().count() > MAX_LINE {
+                if line.chars().count() > MAX_LINE || sentences(line) > MAX_SENTENCES {
                     return Err(format!(
                         "Too long: your pen word and at most two short sentences (under {MAX_LINE} characters)."
                     ));
@@ -194,7 +210,10 @@ impl ToolSet for ClerkTools {
             if let Err(why) = Self::check(name, &args) {
                 return refused(why);
             }
-            if let Ok(mut slot) = self.slot.lock() {
+            // The first good call of a turn is its answer; a second in the same response is not.
+            if let Ok(mut slot) = self.slot.lock()
+                && slot.is_none()
+            {
                 *slot = Some((name.to_string(), args));
             }
             ToolResult {
@@ -229,7 +248,8 @@ impl ModelClerk {
         .into_iter()
         .map(|(purpose, tool)| (purpose.to_string(), vec![tool.to_string()]))
         .collect();
-        config.settle_on = ends.clone();
+        // Stop, not settle: the turn answers once the response's calls have all run, so nothing
+        // writes the slot after it is read.
         config.stop_on = ends;
         config.turn_timeout_ms = Some(CLERK_TURN_TIMEOUT_MS);
         config
@@ -253,13 +273,15 @@ impl ModelClerk {
     }
 
     /// One turn: the tool call it ended on, if any.
-    async fn turn(&mut self, message: String, purpose: &str) -> Option<(String, Value)> {
+    async fn turn(&mut self, message: String, purpose: &str, tool: &str) -> Option<Value> {
         if let Ok(mut slot) = self.slot.lock() {
             *slot = None;
         }
         // A turn cut after its tool call still answered: the call is what counts.
         let _ = self.session.turn(&message, purpose).await;
-        self.slot.lock().ok().and_then(|mut s| s.take())
+        let call = self.slot.lock().ok().and_then(|mut s| s.take());
+        // Only the tool this turn asked for answers it; another one's fields never become his words.
+        call.filter(|(name, _)| name == tool).map(|(_, args)| args)
     }
 }
 
@@ -395,9 +417,9 @@ impl Clerk for ModelClerk {
     async fn next(&mut self, visit: &Visit<'_>) -> Move {
         let moves = visit.clerk_moves();
         let chosen = self
-            .turn(next_message(visit), "next")
+            .turn(next_message(visit), "next", "choose")
             .await
-            .and_then(|(_, args)| args["move"].as_str().map(str::trim).map(String::from))
+            .and_then(|args| args["move"].as_str().map(str::trim).map(String::from))
             .and_then(|id| {
                 moves
                     .iter()
@@ -415,11 +437,11 @@ impl Clerk for ModelClerk {
 
     async fn own_line(&mut self, visit: &Visit<'_>) -> (String, Kind) {
         let said = self
-            .turn(own_line_message(visit), "own_line")
+            .turn(own_line_message(visit), "own_line", "say")
             .await
-            .and_then(|(_, args)| {
+            .and_then(|args| {
                 let line = bare(args["line"].as_str()?);
-                let kind = match args["kind"].as_str()? {
+                let kind = match args["kind"].as_str()?.trim() {
                     "favour" => Kind::Favour,
                     "against" => Kind::Against,
                     _ => Kind::Neutral,
@@ -445,9 +467,9 @@ impl Clerk for ModelClerk {
 
     async fn describe(&mut self, visit: &Visit<'_>) -> ([String; 2], Vec<String>) {
         let lines = self
-            .turn(describe_message(visit), "describe")
+            .turn(describe_message(visit), "describe", "describe")
             .await
-            .and_then(|(_, args)| {
+            .and_then(|args| {
                 let body = text_arg(&args, "body")?.to_string();
                 let mark = text_arg(&args, "mark")?.to_string();
                 Some([body, mark])
@@ -474,6 +496,43 @@ mod tests {
         assert_eq!(never_word("Read the fine print."), Some("fine print"));
         assert_eq!(never_word("Это наша сделка."), Some("сделк"));
         assert_eq!(never_word("Так и запишем."), None);
+        assert_eq!(never_word("Twin souls."), Some("soul"));
+        assert_eq!(never_word("Твоя душа остаётся здесь."), Some("душ"));
+        assert_eq!(never_word("Записано мелким шрифтом."), Some("мелк шрифт"));
+        assert_eq!(
+            never_word("Бонус мастерства поможет."),
+            Some("бонус мастерств")
+        );
+        assert_eq!(
+            never_word("Ячейка заклинания пригодится."),
+            Some("ячейк заклин")
+        );
+        assert_eq!(never_word("Мелкий торговец."), None);
+    }
+
+    #[test]
+    fn a_line_counts_its_sentences() {
+        assert_eq!(
+            sentences("Noted. The river rises. The quay floods. The boats wait."),
+            4
+        );
+        assert_eq!(sentences("Noted: a mole, left cheek."), 1);
+        assert_eq!(sentences("«Так и запишем». Пишет. «Ну...»"), 3);
+    }
+
+    #[test]
+    fn a_say_too_long_in_sentences_or_with_a_never_word_is_refused() {
+        let say = |line: &str| ClerkTools::check("say", &json!({"line": line, "kind": "favour"}));
+        assert!(say("Noted. The river rises. The quay floods. The boats wait.").is_err());
+        assert!(say("Записано мелким шрифтом.").is_err());
+        assert!(say("Just as you say. The cats came with it.").is_ok());
+        let kind = ClerkTools::check("say", &json!({"line": "Noted.", "kind": " against "}));
+        assert!(kind.is_ok());
+        let describe = ClerkTools::check(
+            "describe",
+            &json!({"body": "Душа нараспашку.", "mark": "Шрам."}),
+        );
+        assert!(describe.is_err());
     }
 
     #[test]

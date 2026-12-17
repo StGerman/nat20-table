@@ -108,7 +108,8 @@ async fn the_models_clerk_keeps_a_whole_visit() {
         script(&book, Lang::En, &mut clerk, &answers()),
     )
     .await
-    .expect("the visit ends");
+    .expect("the visit ends")
+    .expect("the book closes");
     let prompt = Prompts::from_files(&repo().join("prompts")).unwrap();
     let bodies = fake.bodies();
     assert!(!bodies.is_empty());
@@ -163,7 +164,8 @@ async fn a_never_word_is_refused_and_said_again() {
         script(&book, Lang::En, &mut clerk, &answers()),
     )
     .await
-    .expect("the visit ends");
+    .expect("the visit ends")
+    .expect("the book closes");
     assert!(lines.iter().all(|l| !l.contains("deal")), "{lines:#?}");
     assert!(entry.contains("The river keeps its own count."), "{entry}");
     let refusals = fake
@@ -189,7 +191,8 @@ async fn a_failing_model_falls_back_to_the_book() {
         script(&book, Lang::Ru, &mut clerk, &answers()),
     )
     .await
-    .expect("the visit ends");
+    .expect("the visit ends")
+    .expect("the book closes");
     assert!(clerk.fell_back > 0);
     assert!(
         lines.last().is_some_and(|l| l.contains("Вернёшься")),
@@ -207,4 +210,16 @@ fn a_russian_full_stop_goes_after_the_quote() {
     assert_eq!(quoted(Lang::Ru, "Кто ты?"), "«Кто ты?»");
     assert_eq!(quoted(Lang::Ru, "Ну..."), "«Ну...»");
     assert_eq!(quoted(Lang::En, "Noted."), "\"Noted.\"");
+}
+
+/// A script that never lets the book close is an error, not a visit.
+#[tokio::test]
+async fn a_script_that_loops_is_an_error() {
+    use nat20_table::arrivals::ByTheBook;
+    let book = Book::read(&repo()).expect("the book");
+    let again: Vec<(String, Answer)> = (0..150)
+        .map(|_| ("that_you".to_string(), Answer::Pick(3)))
+        .collect();
+    let looped = script(&book, Lang::En, &mut ByTheBook, &again).await;
+    assert!(looped.is_err_and(|why| why.contains("did not close")));
 }
