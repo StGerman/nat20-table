@@ -14,3 +14,5 @@ Done: `docs/design/cloud-host-fly-design.md` §1 and §4: `nat20 serve` in a fro
 ## Status
 
 todo. Written 2026-12-12 from `docs/scope/cloud-deploy-scope.md` §9 (CON-e); rewritten 2026-12-15 for decision 0141 (a Fly Machine per game pinned by digest replaces generations, Caddy and the 24-hour limit). Exit rows 2, 6 and 8 (the deploy half). Builds on the Rust table after the cutover (CON-55, CON-56).
+
+Amended 2026-12-17 by decision 0142: the seat and agent routes reach the game Machine over iroh (CON-104), so `fly-replay` keeps only what is still HTTP.
