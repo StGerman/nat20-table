@@ -401,6 +401,9 @@ enum Stage {
     Asked(Asked),
     /// The player answered in own words: his line comes from the model.
     AwaitingOwnLine(Field),
+    /// The player answered one of his own questions in own words: his reply comes from the
+    /// model, and it is no observation (his questions are not fields of the form).
+    AwaitingOwnReply(String),
     /// After a "but": objection, own words, or nothing.
     But(Field),
     /// He wrote the description and asked "That you?".
@@ -509,6 +512,19 @@ impl<'b> Visit<'b> {
         &self.picks
     }
 
+    /// The field whose own words wait for his line, if any.
+    pub fn awaiting_line(&self) -> Option<Field> {
+        match self.stage {
+            Stage::AwaitingOwnLine(field) => Some(field),
+            _ => None,
+        }
+    }
+
+    /// His pen word to an objection or a plain detail: "Noted."
+    pub fn noted(&self) -> String {
+        self.say(&self.book.pen.noted)
+    }
+
     /// Whether the book is closed.
     pub fn closed(&self) -> bool {
         self.stage == Stage::Closed
@@ -520,7 +536,7 @@ impl<'b> Visit<'b> {
     pub fn clerk_moves(&self) -> Vec<Move> {
         if self.stage != Stage::Between {
             return match self.stage {
-                Stage::AwaitingOwnLine(_) => vec![Move::OwnLine],
+                Stage::AwaitingOwnLine(_) | Stage::AwaitingOwnReply(_) => vec![Move::OwnLine],
                 Stage::Asked(Asked::Field(Field::Description)) => vec![Move::Describe],
                 _ => Vec::new(),
             };
@@ -559,7 +575,7 @@ impl<'b> Visit<'b> {
         match &self.stage {
             Stage::Asked(Asked::Field(field)) => {
                 let mut list = self.written_offers(*field);
-                if !matches!(field, Field::Pronoun | Field::Trade | Field::Description) {
+                if takes_own_words(*field) {
                     list.push(own());
                 }
                 list
@@ -584,6 +600,18 @@ impl<'b> Visit<'b> {
                 }
                 list.push(own());
                 list.push(offer(Move::SayNothing, self.say(&o.say_nothing)));
+                list
+            }
+            // "No. Write: …": the marks of §4.4 as written answers, or the player's own lines.
+            Stage::Dictating => {
+                let mut list: Vec<Offer> = self
+                    .book
+                    .answers
+                    .iter()
+                    .filter(|a| a.at == Some(7))
+                    .map(|a| offer(Move::Written(a.key()), self.say(a.said())))
+                    .collect();
+                list.push(own());
                 list
             }
             Stage::ThatYou => {
@@ -719,8 +747,14 @@ impl<'b> Visit<'b> {
     /// His line on the player's own words, from the model: what he says, and which way it cut.
     /// A "but" (favour or against) becomes an observation and opens the objection offers.
     pub fn own_line(&mut self, line: &str, kind: Kind) -> Result<(), Refused> {
-        let Stage::AwaitingOwnLine(field) = self.stage else {
-            return Err(Refused("no own words wait for his line".into()));
+        let field = match self.stage.clone() {
+            Stage::AwaitingOwnLine(field) => field,
+            Stage::AwaitingOwnReply(_) => {
+                self.said.push(line.to_string());
+                self.stage = Stage::Between;
+                return Ok(());
+            }
+            _ => return Err(Refused("no own words wait for his line".into())),
         };
         self.said.push(line.to_string());
         self.objection = None;
@@ -737,15 +771,18 @@ impl<'b> Visit<'b> {
         }
         match self.stage.clone() {
             Stage::Asked(Asked::Field(Field::Name)) => self.answer_name(words.to_string(), None),
-            Stage::Asked(Asked::Field(field)) if field != Field::Description => {
+            // Only the name, the past and the one thing take own words: the pronoun, what the
+            // hero is and the trade are chosen from the list, so the field holds an id the build
+            // can use.
+            Stage::Asked(Asked::Field(field)) if takes_own_words(field) => {
                 self.filled.insert(field, words.to_string());
                 self.own_account.push(words.to_string());
                 self.stage = Stage::AwaitingOwnLine(field);
             }
             Stage::Asked(Asked::Own(id)) => {
-                self.picks.insert(id, format!("own: {words}"));
+                self.picks.insert(id.clone(), format!("own: {words}"));
                 self.own_account.push(words.to_string());
-                self.stage = Stage::Between;
+                self.stage = Stage::AwaitingOwnReply(id);
             }
             Stage::But(field) => {
                 self.own_account.push(words.to_string());
@@ -794,9 +831,9 @@ impl<'b> Visit<'b> {
         self.description = Some(lines);
         let written = self.description_lines().join("\n");
         self.filled.insert(Field::Description, written);
-        let noted = self.say(&self.book.pen.noted);
-        self.said.push(noted);
-        self.stage = Stage::Between;
+        // What the player dictates is the hero's own account, taken by the three kinds: his line
+        // comes from the model, a claim gets its "but" (design §4.6).
+        self.stage = Stage::AwaitingOwnLine(Field::Description);
         Ok(())
     }
 
@@ -888,7 +925,17 @@ impl<'b> Visit<'b> {
                 let says = self.say(&obj.says);
                 self.own_account.push(says);
                 let line = self.say(&obj.clerk);
-                self.said.push(line);
+                self.said.push(line.clone());
+                // His answer to an objection is his observation too: it is read, and may be struck.
+                let at = match self.stage {
+                    Stage::But(field) => field,
+                    _ => Field::Name,
+                };
+                self.observations.push(Observation {
+                    at,
+                    text: line,
+                    struck: false,
+                });
                 self.pronoun_guessed = false;
                 self.stage = Stage::Between;
             }
@@ -926,6 +973,22 @@ impl<'b> Visit<'b> {
                 self.stage = Stage::Between;
             }
             (Stage::ThatYou, Move::WriteIt) => self.stage = Stage::Dictating,
+            (Stage::Dictating, Move::Written(id)) => {
+                let Some(w) = self.book.written(Field::Description, &id) else {
+                    return refuse(&Move::Written(id));
+                };
+                let said = self.say(w.said());
+                if let Some(d) = &mut self.description {
+                    d[1] = said.clone();
+                }
+                let written = self.description_lines().join("\n");
+                self.filled.insert(Field::Description, written);
+                self.own_account.push(said);
+                let text = self.say(&w.clerk);
+                self.said.push(text.clone());
+                self.objection = w.objection.as_ref();
+                self.after_line(Field::Description, &text, w.kind);
+            }
             (Stage::ThatYou, Move::LookAgain) => {
                 self.description = None;
                 self.stage = Stage::Asked(Asked::Field(Field::Description));
@@ -1074,6 +1137,12 @@ impl<'b> Visit<'b> {
         }
         parts.join("\n")
     }
+}
+
+/// The fields whose question takes the player's own words (design §4.1's table): the name, the
+/// past and the one thing. The description takes them only at "No. Write: …".
+fn takes_own_words(field: Field) -> bool {
+    matches!(field, Field::Name | Field::Origin | Field::OneThing)
 }
 
 fn pronoun_of(id: &str) -> Option<Pronoun> {

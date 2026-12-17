@@ -267,10 +267,100 @@ fn someone_less_common_unfolds_the_other_eight() {
     let mut v = Visit::open(&b, Lang::En);
     v.play(Move::Ask(Field::Species)).unwrap();
     let first: Vec<Move> = v.offers().into_iter().map(|o| o.move_).collect();
-    assert_eq!(first.len(), 5 + 2, "{first:?}");
+    // Five, and the unfolding: what the hero is is never own words (an id the build uses).
+    assert_eq!(first.len(), 5 + 1, "{first:?}");
+    assert!(v.own_words("I am a goblin.").is_err());
     assert!(v.play(Move::Written("goblin".into())).is_err());
     v.play(Move::MoreSpecies).unwrap();
-    assert_eq!(v.offers().len(), 13 + 1);
+    assert_eq!(v.offers().len(), 13);
     v.play(Move::Written("goblin".into())).unwrap();
     assert_eq!(v.field(Field::Species), Some("goblin"));
+}
+
+#[test]
+fn the_pronoun_and_the_trade_take_no_own_words() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    for field in [Field::Pronoun, Field::Trade] {
+        v.play(Move::Ask(field)).unwrap();
+        assert!(!v.offers().iter().any(|o| o.move_ == Move::OwnWords));
+        assert!(v.own_words("She.").is_err());
+        assert_eq!(v.field(field), None);
+        let first = v.offers()[0].move_.clone();
+        v.play(first).unwrap();
+        if v.offers().iter().any(|o| o.move_ == Move::SayNothing) {
+            v.play(Move::SayNothing).unwrap();
+        }
+    }
+}
+
+#[test]
+fn his_answer_to_a_written_objection_is_an_observation_to_strike() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::OneThing)).unwrap();
+    v.play(Move::Written("sing_cry".into())).unwrap();
+    let said = v.play(Move::Object).unwrap();
+    assert_eq!(v.observations().len(), 2);
+    assert_eq!(v.observations()[1].text, said[0]);
+}
+
+#[test]
+fn no_write_offers_the_marks_and_a_dictated_claim_waits_for_his_line() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    for field in [Field::Species, Field::Trade] {
+        fill(&mut v, field);
+    }
+    v.play(Move::Ask(Field::Description)).unwrap();
+    v.describe(["Slight, dry.", "Ink on the fingers."], &carries())
+        .unwrap();
+    v.play(Move::WriteIt).unwrap();
+    let offers: Vec<Move> = v.offers().into_iter().map(|o| o.move_).collect();
+    assert!(offers.contains(&Move::Written("mole".into())), "{offers:?}");
+    assert!(offers.contains(&Move::OwnWords), "{offers:?}");
+    // The mole, neutral: "Noted." and nothing added; line 2 is the mole, the species word stays.
+    let before = v.observations().len();
+    v.play(Move::Written("mole".into())).unwrap();
+    assert_eq!(v.observations().len(), before);
+    assert!(v.description_lines()[0].starts_with("Human. "));
+    assert!(v.field(Field::Description).unwrap().contains("mole"));
+
+    // Own lines: his line comes next, and a claim gets its "but".
+    let mut v = Visit::open(&b, Lang::En);
+    for field in [Field::Species, Field::Trade] {
+        fill(&mut v, field);
+    }
+    v.play(Move::Ask(Field::Description)).unwrap();
+    v.describe(["Slight, dry.", "Ink on the fingers."], &carries())
+        .unwrap();
+    v.play(Move::WriteIt).unwrap();
+    v.dictate(["Tall.", "I smell of expensive scent."]).unwrap();
+    assert_eq!(v.clerk_moves(), [Move::OwnLine]);
+    assert_eq!(v.awaiting_line(), Some(Field::Description));
+    let before = v.observations().len();
+    v.own_line("\"Just as you say. The cats will find you.\"", Kind::Favour)
+        .unwrap();
+    assert_eq!(v.observations().len(), before + 1);
+}
+
+#[test]
+fn own_words_to_his_own_question_wait_for_his_reply() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::Trade)).unwrap();
+    v.play(Move::Written("wizard".into())).unwrap();
+    v.play(Move::SayNothing).unwrap();
+    v.play(Move::AskOwn("wizard_words".into())).unwrap();
+    v.own_words("They make the room go quiet.").unwrap();
+    assert_eq!(v.clerk_moves(), [Move::OwnLine]);
+    let before = v.observations().len();
+    v.own_line("\"Quiet. Then the barn stays standing.\"", Kind::Neutral)
+        .unwrap();
+    assert_eq!(
+        v.observations().len(),
+        before,
+        "his questions are not fields"
+    );
+    assert!(v.clerk_moves().iter().any(|m| matches!(m, Move::Ask(_))));
 }
