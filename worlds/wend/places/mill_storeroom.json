@@ -184,5 +184,30 @@
             }
         }
     ],
-    "plans": []
+    "plans": [
+        {
+            "file": "mill-storeroom-day-light.jpg",
+            "time": "day",
+            "theme": "light",
+            "frame_ft": {"west_ft": -8.0, "east_ft": 36.0, "south_ft": -21.0, "north_ft": 12.0}
+        },
+        {
+            "file": "mill-storeroom-day-dark.jpg",
+            "time": "day",
+            "theme": "dark",
+            "frame_ft": {"west_ft": -8.0, "east_ft": 36.0, "south_ft": -21.0, "north_ft": 12.0}
+        },
+        {
+            "file": "mill-storeroom-day-light.jpg",
+            "time": "night",
+            "theme": "light",
+            "frame_ft": {"west_ft": -8.0, "east_ft": 36.0, "south_ft": -21.0, "north_ft": 12.0}
+        },
+        {
+            "file": "mill-storeroom-day-dark.jpg",
+            "time": "night",
+            "theme": "dark",
+            "frame_ft": {"west_ft": -8.0, "east_ft": 36.0, "south_ft": -21.0, "north_ft": 12.0}
+        }
+    ]
 }
