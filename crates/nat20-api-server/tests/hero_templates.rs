@@ -279,6 +279,57 @@ fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommend
                     "{what}: {s:?} off the list"
                 );
             }
+            assert_eq!(on.open.background_skills, b.skills, "{what}");
+            // The old background's Magic Initiate spells of the trade's class are open again;
+            // the new one's are on no list, and no spell is given twice.
+            let given: Vec<&String> = b.choices.iter().flat_map(|c| &c.picks).collect();
+            for (prompt, list) in &on.open.choices {
+                for p in &list.from {
+                    assert!(!given.contains(&p), "{what}: {prompt} offers {p}");
+                }
+                assert!(list.from.len() >= list.count, "{what}: {prompt} too short");
+            }
+            let own = backgrounds
+                .backgrounds
+                .iter()
+                .find(|o| o.background == t.hero.background)
+                .unwrap();
+            let class = t.hero.class.rsplit('.').next().unwrap();
+            for c in &own.choices {
+                let list = match c
+                    .prompt_id
+                    .strip_prefix(&format!("choice.magic_initiate.{class}."))
+                {
+                    Some("cantrips") => "choice.cantrips",
+                    Some("spell") => "choice.spells",
+                    _ => continue,
+                };
+                for p in c.picks.iter().filter(|p| !given.contains(p)) {
+                    assert!(
+                        on.open.choices[list].from.contains(p),
+                        "{what}: {p} not open again on {list}"
+                    );
+                }
+            }
+            let spells: Vec<&String> = on.hero.choices.iter().flat_map(|c| &c.picks).collect();
+            for (i, p) in spells.iter().enumerate() {
+                assert!(!spells[..i].contains(p), "{what}: {p} given twice");
+            }
+            // Copilot on table #835: every species' skill picks keep clear of the background's
+            // and the class's, so each proficiency counts once.
+            for s in &species.species {
+                let hero = template::compose(&on, s, None, "hero", "Hero")
+                    .unwrap_or_else(|e| panic!("{what} / {}: {e}", s.species));
+                let all: Vec<_> = hero
+                    .skills
+                    .iter()
+                    .chain(&b.skills)
+                    .chain(hero.skill_choices.iter().flat_map(|c| &c.skills))
+                    .collect();
+                for (i, k) in all.iter().enumerate() {
+                    assert!(!all[..i].contains(k), "{what} / {}: {k:?} twice", s.species);
+                }
+            }
             let fitted =
                 template::fit(&on, human, &template::Picks::default(), "hero", "Hero").unwrap();
             assert!(fitted.refused.is_empty(), "{what}: {:?}", fitted.refused);
