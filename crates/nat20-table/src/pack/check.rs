@@ -497,10 +497,18 @@ fn files_checks(dir: &Path, adventure: &Adventure, problem: &mut impl FnMut(Stri
                 problem(format!("{card} has no \"## {section}\" section"));
             }
         }
-        if !CARD_SPEAKS.iter().any(|section| found.contains(*section)) {
-            problem(format!(
+        match CARD_SPEAKS
+            .iter()
+            .filter(|section| found.contains(**section))
+            .count()
+        {
+            1 => {}
+            0 => problem(format!(
                 "{card} has neither a \"## What I play for\" nor a \"## Talk and silence\" section"
-            ));
+            )),
+            _ => problem(format!(
+                "{card} has both \"## What I play for\" and \"## Talk and silence\": keep one"
+            )),
         }
     }
     // A Russian run's one name for a character is one the table's name matcher knows (AGT-38).
@@ -1055,7 +1063,13 @@ mod tests {
             None,
             &full.replace("## Talk and silence", "## What I play for"),
         );
-        plant("maren", "Marian", Some(("cleric_l2", "Maren")), full);
+        // Both sections at once are two rules for one voice.
+        plant(
+            "maren",
+            "Marian",
+            Some(("cleric_l2", "Maren")),
+            &format!("{full}## What I play for\n"),
+        );
         plant("ilsa", "Ilsa", Some(("barbarian_l2", "Ilsa")), "# Ilsa\n");
         for member in &mut adventure.party {
             member.card = Some(
@@ -1089,6 +1103,7 @@ mod tests {
                 .any(|p| p.contains("torva") && p.contains("neither")),
             "{found:#?}"
         );
+        assert!(has("maren") && has("keep one"), "{found:#?}");
         assert!(!found.iter().any(|p| p.contains("bren")), "{found:#?}");
 
         // A character's own card that is gone fails the check, as it would fail the seat.

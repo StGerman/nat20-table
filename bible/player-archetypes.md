@@ -47,7 +47,7 @@ Each AI player has:
 - **A good evening:** the story they would want to tell afterwards.
 - **When they stay quiet:** when watching is more interesting than speaking.
 
-The two motivations come from the eight. The other four are our own, and still to be tested. The archetype, and nothing else on the card, says when the player speaks and when they would rather watch. In a company's table the rows after them spell the motivations out for one character: what they love, what a failure, the absurd and danger are to them, when they are quiet and what to beware of.
+The two motivations come from the eight. The other four are our own, and still to be tested. In a company's table the rows after them spell the motivations out for one character: what they love, what a failure, the absurd and danger are to them, when they are quiet and what to beware of.
 
 On the card write the archetype as prose in the player's own voice, under "What I play for", never as levels: a model told "initiative: high" speaks to fill a quota. Turn each row of the writer's table into something the player would say: high initiative is "I like to be the one who starts it", low spotlight is "I'd rather they looked at what I found than at me". The tables on this page are for the writer.
 
