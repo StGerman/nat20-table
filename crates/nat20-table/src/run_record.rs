@@ -69,8 +69,16 @@ pub struct RunRecord {
 pub struct Build {
     /// The commit the table was built from.
     pub table_commit: String,
-    /// Whether the build's Rust code had changes, or the pack's checkout has changes or another
-    /// commit: such a run isn't eligible for acceptance.
+    /// The nat20-studio commit the writers' content was read at (CON-60): its checkout's `HEAD`,
+    /// or a copy's `COMMIT` file (the Fly image); absent while the content lived in this repository.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub studio_commit: Option<String>,
+    /// The studio commit the build's `content.lock` names; absent before the lock.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub studio_lock: Option<String>,
+    /// Whether the build's Rust code had changes, the pack's checkout has changes or another
+    /// commit, or the studio content has changes or another commit than the lock: such a run isn't
+    /// eligible for acceptance.
     pub dirty: bool,
     /// The engine's core revision.
     pub engine_rev: String,
@@ -147,15 +155,47 @@ pub fn checkout(repo: &Path) -> (String, bool) {
 /// The commit this binary was built from (`build.rs`).
 pub const BUILD_COMMIT: &str = env!("NAT20_TABLE_BUILD_COMMIT");
 
-/// What ran, for `run.json`: the commit the table was built from. The run is dirty when the
-/// build's Rust code had changes, or the checkout the pack is read from has changes or sits on
-/// another commit (a binary built at A playing a checkout pulled to B).
-pub fn build(repo: &Path) -> Build {
-    let (content_commit, content_dirty) = checkout(repo);
+/// The studio commit this build's `content.lock` names (`build.rs`); empty before the lock.
+pub const STUDIO_LOCK: &str = env!("NAT20_TABLE_STUDIO_LOCK");
+
+/// The writers' content at `studio` (CON-60 design §5): a git checkout's commit and whether its
+/// tracked files changed; a copy without `.git` (the Fly image) by its `COMMIT` file, clean; else
+/// `unknown` and dirty.
+pub fn studio_checkout(studio: &Path) -> (String, bool) {
+    if studio.join(".git").exists() {
+        return checkout(studio);
+    }
+    match std::fs::read_to_string(studio.join("COMMIT")) {
+        Ok(text) => (text.trim().to_string(), false),
+        Err(_) => ("unknown".into(), true),
+    }
+}
+
+/// What ran, for `run.json`: the commit the table was built from. `content` is the folder the
+/// pack was read under (its `scenarios/<pack>`'s parent): the studio checkout once `content.lock`
+/// exists, the table's checkout before. The run is dirty when the build's Rust code had changes,
+/// or the table's checkout has changes or sits on another commit (a binary built at A playing a
+/// checkout pulled to B), or the writers' content has changes or sits on another commit than the
+/// build's `content.lock` (CON-60 design §5).
+pub fn build(content: &Path) -> Build {
     let built_dirty = env!("NAT20_TABLE_BUILD_DIRTY") == "true";
+    let (table, studio_commit, studio_dirty) = if STUDIO_LOCK.is_empty() {
+        (checkout(content), None, false)
+    } else {
+        let (commit, dirty) = studio_checkout(content);
+        let off_lock = commit != STUDIO_LOCK;
+        (
+            checkout(&crate::pack::repo()),
+            Some(commit),
+            dirty || off_lock,
+        )
+    };
+    let (content_commit, content_dirty) = table;
     Build {
         table_commit: BUILD_COMMIT.into(),
-        dirty: built_dirty || content_dirty || content_commit != BUILD_COMMIT,
+        studio_commit,
+        studio_lock: (!STUDIO_LOCK.is_empty()).then(|| STUDIO_LOCK.to_string()),
+        dirty: built_dirty || content_dirty || content_commit != BUILD_COMMIT || studio_dirty,
         engine_rev: nat20_api_server::adapter::engine_rev().into(),
         contract: nat20_api_contract::CONTRACT_VERSION.into(),
         schema_sha256: nat20_api_server::server::SCHEMA_SHA256.trim().into(),
@@ -230,6 +270,18 @@ impl EngineLogFile {
 mod tests {
     use super::*;
 
+    /// A studio copy without `.git` is read by its `COMMIT` file and counts as clean; a folder with
+    /// neither is unknown and dirty (CON-60 design §5).
+    #[test]
+    fn a_studio_copy_names_its_commit() {
+        let dir = std::env::temp_dir().join(format!("studio-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        assert_eq!(studio_checkout(&dir), ("unknown".to_string(), true));
+        std::fs::write(dir.join("COMMIT"), "0123abc\n").expect("COMMIT");
+        assert_eq!(studio_checkout(&dir), ("0123abc".to_string(), false));
+        std::fs::remove_dir_all(&dir).expect("clean up");
+    }
+
     fn record(run_id: &str) -> RunRecord {
         RunRecord {
             run_format: RUN_FORMAT,
@@ -239,6 +291,8 @@ mod tests {
             settings: Value::Null,
             build: Build {
                 table_commit: String::new(),
+                studio_commit: None,
+                studio_lock: None,
                 dirty: false,
                 engine_rev: String::new(),
                 contract: String::new(),

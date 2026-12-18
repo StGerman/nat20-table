@@ -1,6 +1,6 @@
 # Writing for Fine Print
 
-This page is for someone who writes scenes, people, places or lore for the game and does not write code. It says which files are yours, which rules they follow, and how a change gets in.
+This page is for someone who writes scenes, people, places or lore for the game and does not write code. It says which files are yours, which rules they follow, and how a change gets in. The files are in [nat20-studio](https://github.com/StGerman/nat20-studio), and the paths below are that repository's.
 
 ## What a writer touches
 
@@ -50,15 +50,10 @@ Road cards are being turned into scenes (decisions 0109 and 0124): write a scene
 
 ## How a change gets in
 
-- One concern per pull request, on a branch named `table/<milestone>-<task-id>-<short-description>` (leave out the milestone and task id when the work has none), titled `table: …` in plain English, described as Before / After / How (CLAUDE.md Rule 8).
-- A pull request that changes only Markdown skips the code checks. Every pull request gets a Claude review, and merges by itself once that review is 🟢 and the checks are green.
-- A change to the bible (`bible/`) needs Zoya's read of it in the pull request (`/zoya amend <rule>`, with the diff of your change), quoted there, and then merges like any other (decision 0127).
-- A change to anything under `.claude/`, `docs/design/`, `docs/decisions/` or `docs/scope/` also waits for Stas to read it.
+- One concern per pull request to nat20-studio, on a branch named `studio/<short-description>`, titled `studio: …` in plain English, described as Before / After / How (CLAUDE.md Rule 8). Its CI loads every pack the way the table does (`pack load`); a pack that does not load does not merge. A studio pull request merges by merge commit, never squash.
+- A change to the bible (`bible/`) needs Zoya's read of it in the pull request (`/zoya amend <rule>`, with the diff of your change), quoted there (decision 0127).
+- The table plays your change once a pull request here moves `content.lock` to it; the thread that merged yours opens that one. A change of format lands here first, reading both formats, then in nat20-studio (design `docs/design/studio-content-root-design.md` §3).
 
 ## Licence
 
-Our adventure content is CC-BY-4.0, with the credit and the SRD notice in `NOTICE.md`.
-
-## Where this is going
-
-The writers' files are planned to move to a repository of their own, nat20-studio, together with the map generator, which `tasks/rust-table/CON-56.md` already sends there. This page will become that repository's front page.
+Our adventure content is CC BY-NC 4.0 in nat20-studio, with the credit and the SRD notice in its `NOTICE.md`; a contribution there follows its `CONTRIBUTING.md`.

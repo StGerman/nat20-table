@@ -13,9 +13,11 @@
 //!
 //! `cargo run -p xtask -- check-breaking [--base <ref>]` holds the schemas against a base
 //! revision (Rule 2, [`breaking`]); `cargo run -p xtask -- tasks [list|check|next …]` reads the
-//! task list ([`tasks`]).
+//! task list ([`tasks`]); `cargo run -p xtask -- studio [--check]` checks out the writers' content
+//! at the commit `content.lock` names ([`studio`], CON-60).
 
 mod breaking;
+mod studio;
 mod swift;
 mod tasks;
 
@@ -59,6 +61,17 @@ fn main() -> ExitCode {
         }
         ["check-breaking"] => report(breaking::run(&root(), "origin/main")),
         ["check-breaking", "--base", base] => report(breaking::run(&root(), base)),
+        ["studio", rest @ ..] => {
+            let out = studio::run(&root(), rest);
+            out.lines.iter().for_each(|line| {
+                if out.code == 0 {
+                    println!("{line}")
+                } else {
+                    eprintln!("{line}")
+                }
+            });
+            ExitCode::from(out.code)
+        }
         ["tasks", rest @ ..] => {
             let out = tasks::run(&root(), rest);
             out.stdout.iter().for_each(|line| println!("{line}"));
@@ -67,7 +80,7 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- gen | check-breaking [--base <ref>] | tasks [list [--all] [<folder>] | check | next <PREFIX>]"
+                "usage: cargo run -p xtask -- gen | check-breaking [--base <ref>] | studio [--check] | tasks [list [--all] [<folder>] | check | next <PREFIX>]"
             );
             ExitCode::from(2)
         }

@@ -53,9 +53,10 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           # --no-renames: a moved file counts at both paths, so moving code into docs/ still builds.
-          # The table reads the Markdown under prompts/, scenarios/ and worlds/, so it counts as code.
+          # The table reads the Markdown under prompts/, so it counts as code; the writers' content
+          # is in nat20-studio and reaches here as content.lock (CON-60).
           files=$(git diff --name-only --no-renames "origin/$BASE...HEAD")
-          code=$({ grep -E '^(prompts|scenarios|worlds)/' <<<"$files"; grep -vE '^docs/|\.md$' <<<"$files"; } || true)
+          code=$({ grep -E '^prompts/' <<<"$files"; grep -vE '^docs/|\.md$' <<<"$files"; } || true)
           if [ -n "$code" ]; then echo "code=true"; else echo "code=false"; fi >> "$GITHUB_OUTPUT"
           echo "Files outside Markdown and docs/:"; echo "${code:-(none)}"
 
@@ -191,6 +192,8 @@ jobs:
         with:
           shared-key: test
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: The writers' content at content.lock (nat20-studio, CON-60)
+        run: cargo run --locked -p xtask -- studio
       - name: Build tests and the engine
         run: cargo test --locked --workspace --all-features --no-run
       - name: Tests, conformance fixture replay, visibility scan
@@ -235,6 +238,8 @@ jobs:
         with:
           shared-key: test-arm64
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: The writers' content at content.lock (nat20-studio, CON-60)
+        run: cargo run --locked -p xtask -- studio
       - name: Tests and conformance fixture replay on arm64
         run: cargo test --locked --workspace --all-features
 

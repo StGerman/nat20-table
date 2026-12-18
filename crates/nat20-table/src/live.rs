@@ -146,9 +146,10 @@ impl Cast {
     }
 }
 
-/// Reads `scenarios/<adventure>` of `repo` and casts its party (TS `castParty`): the human on the
-/// pack's human seat when `seated`, every other member an AI player with its card and its class
-/// from its pregen in the first scene.
+/// Reads `scenarios/<adventure>` of the writers' content ([`crate::pack::studio`]) and casts its
+/// party (TS `castParty`): the human on the pack's human seat when `seated`, every other member an
+/// AI player with its card and its class from its pregen in the first scene. `repo` gives the
+/// prompts.
 pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> {
     cast_seated(repo, adventure, seated, None)
 }
@@ -212,9 +213,8 @@ fn cast_with(
             "{adventure:?} is not an adventure's name: lowercase letters, digits, `_` and `-`."
         ));
     }
-    let dir = crate::pack::studio_of(repo)
-        .join("scenarios")
-        .join(adventure);
+    // The message is on the /admin wire (contract/seat/adventure.jsonl): no path of this machine.
+    let dir = crate::pack::studio().join("scenarios").join(adventure);
     if !dir.is_dir() {
         return Err(format!(
             "No adventure {adventure} in the server's checkout (`scenarios/`)."
@@ -876,8 +876,8 @@ fn run_record(
         .iter()
         .map(|s| s.id.clone())
         .collect();
-    // The checkout the pack is in: `<repo>/scenarios/<adventure>`.
-    let repo = cast
+    // The content root the pack is in: `<root>/scenarios/<adventure>`.
+    let content = cast
         .dir
         .parent()
         .and_then(Path::parent)
@@ -891,7 +891,7 @@ fn run_record(
         command: "nat20 new".into(),
         profile: None,
         settings: settings(cast, options),
-        build: run_record::build(repo),
+        build: run_record::build(content),
         seed,
         seats: Seats {
             human: cast.human.as_ref().map(|h| h.0.clone()),

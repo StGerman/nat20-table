@@ -41,10 +41,10 @@ fn read(run: &Path, name: &str) -> Result<String, String> {
 }
 
 /// The pack a run played: `pack` when given, else the one its `run.json` names when that path is
-/// on this machine, else the checkout's `scenarios/<adventure>` of the same name (a run from the
+/// on this machine, else the writers' content's `scenarios/<adventure>` of the same name (a run from the
 /// Mac read elsewhere). A TS card-bench run played a cut of its pack in a folder that is gone and
 /// whose name is the whole pack's: it needs `--pack`, since the whole pack replays differently.
-pub fn pack_of(run: &Path, pack: Option<&Path>, repo: &Path) -> Result<PathBuf, String> {
+pub fn pack_of(run: &Path, pack: Option<&Path>) -> Result<PathBuf, String> {
     if let Some(pack) = pack {
         return Ok(pack.to_path_buf());
     }
@@ -63,11 +63,7 @@ pub fn pack_of(run: &Path, pack: Option<&Path>, repo: &Path) -> Result<PathBuf, 
     }
     let here = named
         .file_name()
-        .map(|name| {
-            nat20_table::pack::studio_of(repo)
-                .join("scenarios")
-                .join(name)
-        })
+        .map(|name| nat20_table::pack::studio().join("scenarios").join(name))
         .filter(|p| p.is_dir());
     here.ok_or_else(|| {
         format!(
@@ -217,25 +213,25 @@ mod tests {
             json!({"settings": {"pack": {"value": "/Users/someone/Code/nat20-table/scenarios/the_silent_mill", "from": "flag"}}}),
         );
         assert_eq!(
-            pack_of(&run, None, &repo()),
-            Ok(nat20_table::pack::studio_of(&repo()).join("scenarios/the_silent_mill"))
+            pack_of(&run, None),
+            Ok(nat20_table::pack::studio().join("scenarios/the_silent_mill"))
         );
         assert_eq!(
-            pack_of(&run, Some(Path::new("/elsewhere")), &repo()),
+            pack_of(&run, Some(Path::new("/elsewhere"))),
             Ok(PathBuf::from("/elsewhere"))
         );
-        let here = nat20_table::pack::studio_of(&repo()).join("scenarios/fair_in_wend");
+        let here = nat20_table::pack::studio().join("scenarios/fair_in_wend");
         write(json!({"settings": {"pack": {"value": here.display().to_string()}}}));
-        assert_eq!(pack_of(&run, None, Path::new("/nowhere")), Ok(here));
+        assert_eq!(pack_of(&run, None), Ok(here));
         write(json!({"settings": {}}));
-        assert!(pack_of(&run, None, &repo()).is_err());
+        assert!(pack_of(&run, None).is_err());
         write(
             json!({"bench": {"card": "x"}, "settings": {"pack": {"value": "/tmp/card-bench-1/fair_in_wend"}}}),
         );
-        let bench = pack_of(&run, None, &repo()).expect_err("a bench run needs --pack");
+        let bench = pack_of(&run, None).expect_err("a bench run needs --pack");
         assert!(bench.contains("--pack"), "{bench}");
         fs::remove_file(run.join("run.json")).expect("removed");
-        let none = pack_of(&run, None, &repo()).expect_err("no run.json");
+        let none = pack_of(&run, None).expect_err("no run.json");
         assert!(none.ends_with("give --pack"), "{none}");
         let _ = fs::remove_dir_all(&run);
     }

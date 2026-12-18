@@ -398,8 +398,12 @@ fn subject(run_id: &str, run: &Path) -> String {
     } else {
         ""
     };
+    let studio = record["build"]["studio_commit"]
+        .as_str()
+        .map(|c| format!(", studio {}", c.chars().take(7).collect::<String>()))
+        .unwrap_or_default();
     format!(
-        "{run_id}: table {}{dirty}, seed {}",
+        "{run_id}: table {}{studio}{dirty}, seed {}",
         commit.chars().take(7).collect::<String>(),
         record["seed"]
     )
@@ -492,6 +496,23 @@ pub fn upload(run: &Path, repo: &str, clone: &Path) -> Result<Uploaded, String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The upload's commit names the studio commit beside the table's when the run has one.
+    #[test]
+    fn the_subject_names_the_studio_commit() {
+        let run = std::env::temp_dir().join(format!("runs-subject-{}", std::process::id()));
+        fs::create_dir_all(&run).expect("run");
+        fs::write(
+            run.join("run.json"),
+            r#"{"seed": 7, "build": {"table_commit": "abcdef0123", "studio_commit": "0123456789", "dirty": true}}"#,
+        )
+        .expect("run.json");
+        assert_eq!(
+            subject("r1", &run),
+            "r1: table abcdef0, studio 0123456 (dirty), seed 7"
+        );
+        fs::remove_dir_all(&run).expect("clean up");
+    }
 
     fn run_git(cwd: &Path, args: &[&str]) {
         let out = git(cwd, args).expect("git");
