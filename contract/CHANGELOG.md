@@ -3,8 +3,8 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
-## Seat contract 1, the arrivals book's offers say what they are (2026-12-18; engine contract unchanged)
-- Additive (CON-88, protocol §10): `ChoiceAct` gains `own_words {}` and `strike {observation}`. In the arrivals book, the "Say it in my own words." option carries `own_words`, so the app draws a field in its place, and each "Strike: …" option at the reading carries `strike` with the line's place in the page's `observations`, so the app strikes the line the player touches. Picking either by number does what it did. `contract/seat/arrivals.jsonl` gains the nine options' `act`.
+## Seat contract 1, the arrivals book says what it asks and what its offers are (2026-12-18; engine contract unchanged)
+- Additive (CON-88, protocol §10): `ChoiceAct` gains `own_words {}` and `strike {observation}`, and `BookPage` gains `asking?`, the field he asks now, so the app marks that line of the form. In the arrivals book, the "Say it in my own words." option carries `own_words`, so the app draws a field in its place, and each "Strike: …" option at the reading carries `strike` with the line's place in the page's `observations`, so the app strikes the line the player touches. Picking either by number does what it did. `contract/seat/arrivals.jsonl` gains the nine options' `act`, and six more `book` events, each the page before it with `asking` set (re-recorded; every other line is the same but its `seq`).
 - The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
 
 ## Engine contract unchanged, Escape names its grappler (2026-12-18)

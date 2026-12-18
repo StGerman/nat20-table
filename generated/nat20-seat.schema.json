@@ -416,6 +416,13 @@
       "description": "The arrivals book's page: the form's seven fields, the description, his observations, and\nwhether the book is closed. Every text is in the run's language, written by the table.",
       "type": "object",
       "properties": {
+        "asking": {
+          "description": "The field he asks now (CON-88): one of `fields`' ids, `description` at \"That you?\" and\nwhile the player writes its lines; absent between questions, at his \"but\" and at the\nsigning.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "closed": {
           "description": "The book is signed and closed.",
           "type": "boolean"

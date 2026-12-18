@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "f361ff5e01752259f4393e854875b7c3a817750df9c1c051e19b5c4c8ead07b0"
+    public static let hash = "19f4f7fc288cd386b9fd2c79ea39cf96109d7383edc324bb8727dbe2b6e81300"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -359,6 +359,10 @@ public enum Wire {
     /// The arrivals book's page: the form's seven fields, the description, his observations, and
     /// whether the book is closed. Every text is in the run's language, written by the table.
     public struct BookPage: Equatable, Sendable, Codable {
+        /// The field he asks now (CON-88): one of `fields`' ids, `description` at "That you?" and
+        /// while the player writes its lines; absent between questions, at his "but" and at the
+        /// signing.
+        public let asking: String?
         /// The book is signed and closed.
         public let closed: Bool
         /// The description's lines as they stand: the body with the species word first, the mark,
@@ -370,7 +374,8 @@ public enum Wire {
         /// His observations, the "but"s, in order; a struck one stays, marked.
         public let observations: [BookObservation]
 
-        public init(closed: Bool, description: [String], fields: [BookField], observations: [BookObservation]) {
+        public init(asking: String? = nil, closed: Bool, description: [String], fields: [BookField], observations: [BookObservation]) {
+            self.asking = asking
             self.closed = closed
             self.description = description
             self.fields = fields

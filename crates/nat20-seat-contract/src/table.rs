@@ -195,6 +195,11 @@ pub struct BookPage {
     pub observations: Vec<BookObservation>,
     /// The book is signed and closed.
     pub closed: bool,
+    /// The field he asks now (CON-88): one of `fields`' ids, `description` at "That you?" and
+    /// while the player writes its lines; absent between questions, at his "but" and at the
+    /// signing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asking: Option<String>,
 }
 
 /// One field of the arrivals book's form.

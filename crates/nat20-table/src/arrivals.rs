@@ -577,6 +577,11 @@ impl<'b> Visit<'b> {
                 })
                 .collect(),
             closed: self.closed(),
+            asking: match &self.stage {
+                Stage::Asked(Asked::Field(f)) => Some(f.id().to_string()),
+                Stage::ThatYou | Stage::Dictating => Some(Field::Description.id().to_string()),
+                _ => None,
+            },
         }
     }
 
