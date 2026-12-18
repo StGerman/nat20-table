@@ -117,7 +117,7 @@
         },
         {
             "id": "prisoner_post",
-            "name": "the post the prisoner is tied to",
+            "name": "the post by the hearth",
             "name_ru": "столб для пленника",
             "kind": "prop",
             "position_ft": {

@@ -346,6 +346,94 @@ Torva owns the joke about the rope. Plain leaves Osric's breath to the reader. F
 
 Plain lets the pause stand. Fireside hears a gathering hold its tongue. Appetite hears the request for honey fall silent. Defence, usually so ready with words, leaves the sentence to her. Dare measures how far she gets before she has to stop. End on Hesta's hand. If Tansy lives, cut the bowl line.
 
+## When the player surprises you
+
+These are writing samples for *The Silent Mill*. Each takes a possible turn from the table. The failed deception comes from a reported engine result. The dialogue and later turns are illustrations. Use the facts of the run in front of you.
+
+### A boast falls flat
+
+The human's character claims to be the Hollow King's herald and asks after the tribute collectors. Within Bertil’s hearing, the speaker calls the goblins “my collectors”. The engine has settled whether Osric believes it. He doesn't.
+
+> “If you’re here to collect tribute,” says the reeve, “we’ve got people for that already.”
+>
+> When the goblins come up again, Bertil shifts his crutch. “These goblins of yours. Can you get Wenna back?”
+
+> «Если за данью, — говорит староста, — то зря. Тут и без тебя есть кому собирать».
+>
+> Когда речь опять заходит о гоблинах, Бертил переставляет костыль. «Раз гоблины твои, ты можешь Венну вернуть?»
+
+Bertil can ask for help without knowing who took the girl. Let the player answer him. An apology from the company can't answer for them.
+
+### Inside, as promised
+
+The party asked who was downstairs. The captive asked to talk indoors. The party agreed to move and no answer has yet been earned. If the party already got the answer in the yard, skip this exchange.
+
+> At the scrape of stone Snitt digs his heels in. “You wanted names, big masters.”
+>
+> He looks at the rope. “If I tell you, will you let me go?”
+
+> Внизу скребёт камень о камень. Снитт упирается пятками в пол. «Вам же имена нужны, большие хозяева».
+>
+> Он косится на верёвку. «А скажу — отпустите?»
+
+Snitt has picked up the question. He has yet to give up his secret. Nobody has promised him anything in return.
+
+### Two people, one rope
+
+Torva has said she means to untie the captive. The human wants him left tied. Both are at the foot of the stairs.
+
+> You and Torva are at the foot of the stairs. She means to go up and untie the goblin. What do you do?
+
+> Вы с Торвой внизу у лестницы. Она собирается подняться и отвязать гоблина. Что ты делаешь?
+
+If the human has already stepped aside, go on. If they bar the way, give Torva that fact before the rope comes off. Waiting can give her time. It never supplies the human's consent.
+
+### A name comes back
+
+On the green Wenna names the Hollow King. Osric heard the boast that morning. Wenna was upriver then.
+
+> “The Hollow King,” says Wenna. “Gritch hit the one who said it.”
+>
+> Osric looks up at you. “I heard that name from you this morning. Who told you?”
+
+> «Полый король, — говорит Венна. — Гритч тому, кто это сказал, врезал».
+>
+> Осрик поднимает голову и смотрит на тебя. «А я ещё утром от тебя это имя слышал. Тебе-то кто сказал?»
+
+Keep the disbelief. Cut Osric’s question if he never heard the claim. The player can continue the lie, drop it or do something else.
+
+To try another voice, replace just the sentence where Osric looks up. Leave Wenna’s words, Osric’s audience and his question alone.
+
+| Voice | English | Русский |
+|---|---|---|
+| Plain | Osric looks up at you. | Осрик поднимает голову и смотрит на тебя. |
+| Fireside | Twice in a day is enough to make a reeve look up. | На второй раз и староста голову поднимет. |
+| Appetite | Up comes Osric’s chin, free of that fine brown collar. | Подбородок Осрика выбирается на волю из коричневого воротника. |
+| Defence | A man can be forgiven for looking up at the second mention. | Когда такое имя слышишь второй раз, простительно и голову поднять. |
+| Dare | Two words, and even the head of the village looks up. | Двух слов хватило, чтобы сам староста поднял голову. |
+
+### Everybody came home
+
+Wenna has returned. Bertil has been on his feet since noon. The player stays for cider and asks Bertil how his leg is. Leave the next problem alone.
+
+> “Bad,” says Bertil. “I’ve been standing on it since noon.”
+>
+> Wenna slips a stool behind him. He sits down halfway through saying he doesn’t need one.
+
+> «Болит, — говорит Бертил. — Я ж с обеда на ногах».
+>
+> Венна подставляет ему табуретку. К концу фразы «Да я и так постою» он уже сидит.
+
+Stop there. Nobody owes the player another job.
+
+### Can two players tell their stories apart?
+
+Give two people the same character, opening and company. Let each play their own way. Collect their retellings separately, before showing either the other run. Give a reader the two retellings and shuffled excerpts with player identities, the humans' own lines and the Narrator's flourishes removed. Can a reader still match each retelling to a different response from the world?
+
+For each run, point to a player initiative, who could know of it and a later difference in what someone does, asks, offers or refuses. Check the private engine record alongside the dialogue before attributing a decision to the Narrator. A failed attempt counts if the fact of the attempt matters later. A different die roll alone, a renamed character or a repeated catchphrase earns nothing.
+
+Try exchanging the two responses. If they fit equally well, the table still owes the players a consequence. If the runs never diverged in what the humans tried, or stopped before a return was possible, the comparison is inconclusive. The same rescue and the same reward can end two different stories.
+
 ## Where the samples come from
 
 The Russian F and original G come from the Vera narration test of 2026-11-06 (the producer’s `engine/bible/vera-feelings-2026-11-06.md`). F remains the reference. The original G passed one read. Its rhythm over a whole evening is untested.
