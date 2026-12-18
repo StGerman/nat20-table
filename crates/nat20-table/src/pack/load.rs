@@ -49,6 +49,17 @@ pub fn load_pack(dir: &Path) -> LoadReport {
     };
     report.title = Some(pack.adventure.title.clone());
     report.problems = file_problems(&pack);
+    // The table reads each seat's card before play (`live.rs`); one that is missing stops it.
+    for seat in &pack.adventure.party {
+        if let Some(card) = &seat.card
+            && let Err(e) = std::fs::read_to_string(dir.join(card))
+        {
+            report.problems.push(format!(
+                "party {}'s card {card} does not read: {e}",
+                seat.handle
+            ));
+        }
+    }
     if report.problems.is_empty() {
         engine_load(dir, &pack.adventure, &mut report);
     }

@@ -27,10 +27,13 @@ pub struct ArtRoots {
 }
 
 impl ArtRoots {
-    /// The roots under a content root ([`crate::pack::studio_of`]).
+    /// The roots under a content root ([`crate::pack::studio_of`]); the worlds' pictures come
+    /// from `$NAT20_WORLDS_DIR` when it is set, where the table reads the worlds' records.
     pub fn of_studio(studio: &Path) -> Self {
         Self {
-            worlds: studio.join("worlds"),
+            worlds: std::env::var_os(nat20_api_server::paths::WORLDS_DIR_VAR)
+                .filter(|dir| !dir.is_empty())
+                .map_or_else(|| studio.join("worlds"), std::path::PathBuf::from),
             portraits: studio.join("portraits"),
         }
     }

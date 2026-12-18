@@ -9,16 +9,20 @@ use std::path::{Path, PathBuf};
 
 use nat20_table::pack::{load, places, read};
 
-/// Every pack in the repository: each folder of `scenarios/`, by name.
+/// Every pack under the content root: each folder of `scenarios/`, by name. A root with no
+/// readable `scenarios/` (a mistyped `$NAT20_STUDIO`) ends the command, never passes as no packs.
 fn repo_packs(root: &Path) -> Vec<PathBuf> {
-    let mut packs: Vec<PathBuf> =
-        std::fs::read_dir(nat20_table::pack::studio_of(root).join("scenarios"))
-            .map(|dir| {
-                dir.filter_map(|entry| entry.ok().map(|e| e.path()))
-                    .filter(|p| p.is_dir())
-                    .collect()
-            })
-            .unwrap_or_default();
+    let scenarios = nat20_table::pack::studio_of(root).join("scenarios");
+    let mut packs: Vec<PathBuf> = match std::fs::read_dir(&scenarios) {
+        Ok(dir) => dir
+            .filter_map(|entry| entry.ok().map(|e| e.path()))
+            .filter(|p| p.is_dir())
+            .collect(),
+        Err(e) => {
+            eprintln!("{}: {e}", scenarios.display());
+            std::process::exit(2);
+        }
+    };
     packs.sort();
     packs
 }
@@ -129,13 +133,16 @@ pub fn run(root: &Path, args: &[&str]) {
         ["deeds"] => {
             // Every world's deed index (`worlds/<world>/deeds.md`): who writes each deed, who reads it.
             let worlds = nat20_table::pack::studio_of(root).join("worlds");
-            let mut dirs: Vec<PathBuf> = std::fs::read_dir(&worlds)
-                .map(|d| {
-                    d.filter_map(|e| e.ok().map(|e| e.path()))
-                        .filter(|p| p.join("map.json").exists())
-                        .collect()
-                })
-                .unwrap_or_default();
+            let mut dirs: Vec<PathBuf> = match std::fs::read_dir(&worlds) {
+                Ok(d) => d
+                    .filter_map(|e| e.ok().map(|e| e.path()))
+                    .filter(|p| p.join("map.json").exists())
+                    .collect(),
+                Err(e) => {
+                    eprintln!("{}: {e}", worlds.display());
+                    std::process::exit(2);
+                }
+            };
             dirs.sort();
             for world in dirs {
                 let id = world
