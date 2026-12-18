@@ -334,7 +334,7 @@ fn story_space_prompt(human: Option<&str>) -> String {
         put,
         "- The players are co-writers: offer them a problem and its stakes, never decide for them what their characters do, feel or say.".into(),
         "- Tie every consequence to a deed or a roll: something the party did, or a roll the engine made. Nothing happens to them from nowhere.".into(),
-        "- No \"pleasant nothing\": a scene or a stop that asks nothing of the party is told in one or two sentences and left behind.".into(),
+        "- No \"pleasant nothing\": a scene or a stop that asks nothing of the party is told in one or two sentences; leave it behind unless a player chooses to stay.".into(),
     ]
     .join("\n")
 }
