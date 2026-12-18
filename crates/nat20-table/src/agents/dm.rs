@@ -1169,7 +1169,7 @@ mod tests {
             .part(PromptName::Dm, "pacing", &[])
             .expect("the pacing part");
         for rule in [
-            "notice what the human starts, what they return to",
+            "never take a player for their character",
             "When the human says the party goes, it goes",
         ] {
             assert!(pacing.contains(rule), "{rule}");
