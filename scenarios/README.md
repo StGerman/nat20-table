@@ -22,7 +22,7 @@ A personality card is the only character text in an AI player's prompt besides i
 - `## Quirk`: one habit the others notice.
 - `## With the party`: its view of each companion at the start.
 - `## Voice`: how it talks.
-- `## Talk and silence`: four lines, "Speaks when…", "Acts without a word when…", "Stays silent when…", "Turns to the others…" (party talk §4.5).
+- `## What I play for`: the player's archetype, in the player's own voice (`bible/player-archetypes.md`); it says what they take up and when they would rather watch. A card with no archetype has `## Talk and silence` in its place: four lines, "Speaks when…", "Acts without a word when…", "Stays silent when…", "Turns to the others…" (party talk §4.5).
 
 A card may add `## Voice in Russian`: how the character sounds in Russian, in our own Russian words, with a line or two of example speech and the words it never uses. The cards are English and a Russian run (`--lang ru`) otherwise translates the voice word for word ("my dears" becomes a grandmother's «мои дорогие»). Only a Russian run's prompt carries the section, after its language rule; an English prompt never sees it.
 

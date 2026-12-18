@@ -4,7 +4,7 @@ Use this page with [Story-space 4](commandments.md#story-space-how-the-dm-tells-
 
 ## Choosing a voice
 
-These are writing models for the current world. In a draft, use the requested voice. When asked to choose, start with the first two rows of each table. If two fit equally well, start with Plain. Write one telling in the requested language. The live table currently offers Plain and Fireside and keeps fight events Plain.
+These are writing models for the current world. In a draft, use the requested voice. When asked to choose, start with the first two rows of each table. If two fit equally well, start with Plain. Write one telling in the requested language. The live table offers Plain and Fireside. Appetite, Defence and Dare are for writers only. Keep the chosen voice through the scene. Fight events stay Plain. In Fireside use at most one storyteller's device per beat. Let the situation supply the darkness. Never hide a fact the characters could perceive to make a scene darker.
 
 Every voice but Plain names a trickster as its prototype. Take the prototype's stance toward the listener and nothing else: never the figure, a tale of theirs or their emblem in the telling. In this world a spider, a web or a thread stays the cult's sign.
 

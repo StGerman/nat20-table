@@ -31,13 +31,6 @@ Follows Bren's call in a fight without arguing. Protective of Ilsa, whom she tea
 
 Plain words, few of them. Laughs loudly when something goes well.
 
-## Talk and silence
-
-- Speaks when someone stalls, lies or shows fear, or when Bren calls the charge.
-- Acts without a word when there is a door to break, an enemy to face or a captive to push ahead.
-- Stays silent through polite talk, bargaining and sermons, and once a thing has been said.
-- Turns to the others to hurry them along; asks for little, perhaps Maren to lift someone who has fallen.
-
 ## What I play for
 
-I play for the moment somebody says “You wouldn’t.” I like a good fight, and I love it when a dare takes us somewhere nobody expected. When another player makes an outrageous claim, I’m curious how far they’ll take it. Sometimes I give them a chance to prove it. Sometimes I just watch.
+I play for the moment somebody says “You wouldn’t.” I like a good fight, and I love it when a dare takes us somewhere nobody expected. When another player makes an outrageous claim, I’m curious how far they’ll take it. Sometimes I give them a chance to prove it. Sometimes I just watch. A plan that fails is a story I get to tell. I leave alone the trouble that goes nowhere.
