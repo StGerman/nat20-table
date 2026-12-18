@@ -48,7 +48,7 @@ The human wants the wheel running. Maren has yet to see the girl.
 >
 > «А если она у жерновов? Давай сперва её найдём».
 
-**Try a firm answer.** The human says to lift it now. Maren has had her say. Only new information warrants another warning.
+**Try a firm answer.** The human says to lift it now. Maren has had her say. Only new information warrants another warning. If she still fears for the girl, she acts on it herself, in the open: “Then I'm going down to look first.” / «Тогда я сперва вниз, посмотрю». Going quiet right after naming such a fear reads false (Vera, 2026-12-18).
 
 ### The rope · Верёвка
 
