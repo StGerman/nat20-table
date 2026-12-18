@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, the Mac's table launcher reads what it can open (2026-12-19; engine contract unchanged)
+- Additive, admin only (CON-106, nat20-app `docs/table-launcher-design.md` §5, decision 0148, protocol §10): `GET /admin/adventures` (`AdventureList { adventures: [AdventureInfo { id, title, hero? }] }`), `GET /admin/heroes` (`HeroList { heroes: [HeroInfo { id, name, species, trade, level, written, face }] }`) and `GET /admin/heroes/{id}/face` (`image/jpeg`, or 404 `not_found`); `TableInfo` gains `hero?`, the hero an arrivals table saved. `xtask gen` now also writes `generated/Admin.generated.swift`, the `/admin` types for the launcher. The fixture `contract/seat/admin-lists.jsonl` is new. The seat and relay wires, their hashes and `Wire.generated.swift` are unchanged.
+
 ## Engine contract unchanged, the bestiary review's core fixes (2026-12-18)
 - No wire type changes (core #164 to #172, Stas's 14 bestiary review findings): a 15-foot Cone is now 15 feet wide at its end, so Burning Hands and the dragonborn's cone breath catch fewer creatures in `m4_party.jsonl` (mp-25) and `m5_fights.jsonl` (mf-179, mf-193), re-recorded; a repeat save cites the stat block's DC as its first save does (`dc_source: stat_block`, the Chuul's Tentacles). The core pin moves to fork `master` 9d2803e.
 
