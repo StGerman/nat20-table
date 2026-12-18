@@ -36,13 +36,13 @@ C, with Stas's three answers:
 
 The design is not closed on the author's play: its closing rows are played by real players who are not Stas.
 
-Proposed by Lev and not yet ruled on by Stas (design §11, N1): D is not built as a second system. Its three mechanisms, ladder and guard rules go into C's rules; its eight interests, three-scene window, trial automaton and session store are left. Within a run the only addition is one sentence in the Narrator's scene-end ask (what the human's hero started on their own, and whether anyone answered), tested blind before anything is built.
+Proposed by Lev and not yet ruled on by Stas (design §11, N1): D is not built as a second system. Its three mechanisms, ladder and guard rules go into C's rules; its eight interests, three-scene window, trial automaton and session store are left. Within a run nothing reaches the page: the Narrator's scene-end ask gains one sentence (what the human's hero did unasked in the scene, where, who heard and who spoke back; never a belief, a promise or a trait), tested blind before anything is built, and the transcript holds the marks and the one offer. Two of the guard rules are open again after Zoya's check of the fourth draft (design §11, Z9a and Z9b): whether taking offered room counts as coming back, and whether a spoken "drop it" strikes the lead.
 
 ## Consequences
 
 - 0034 still holds for what agents write: the Narrator's notes and the companions' notes last one run, the added sentence in the scene summary included. What outlives the run is the human's own lines.
 - AGT-22's part about the human becomes this design; its part about the companions' notes stays open.
-- No engine wire change. `remember` gains an optional `lead`; the transcript's `memory:dm` record gains an optional `lead`; a page file; two operations beside the account for the owner's view, with an owner-only view type that has no check result (Rule 3); one event to the human's seat when an adventure's end adds an entry.
+- No engine wire change. `remember` gains an optional `lead` and, with it, `offered` (room is offered once an adventure, and the offer is a record the table checks); the transcript's `memory:dm` record gains an optional `lead`; a page file; two operations beside the account for the owner's view, with an owner-only view type that has no check result (Rule 3) and tells a page set aside from an empty one; one event to the human's seat when an adventure's end adds an entry.
 - The page is personal data: kept under the account and deleted with it (decision 0141).
 - New words on a player's screen, which go to Vera before they are built.
 - The design can be built and reported before Friends and Family, and closed only there.
