@@ -39,7 +39,7 @@ pub const AI_FALLS_MAX: u32 = 2;
 pub const OWN_MOVE_RULE: &str = "Answer with own_move_or_answer. First, when the words simply are one of the card's choices, say so in the scene and let the card wait for that choice, with no move: you never decide a card for a player. Otherwise, if one of the card's choices is what the words bring when they work, make them a move: the check they call for, that choice as success, and your narration. Name a failure only when another choice is plainly what happens when the attempt fails, never one that breaks a custom and never a deliberate act the words did not ask for; with no failure named, a failed roll runs no choice and the move is spent. If no choice is what the words would bring, give only the narration, one or two sentences, and the card waits. A success brings a fight only when the words asked for one. Your narration answers the attempt only, never how it turns out: nobody in the scene agrees to it, refuses it or gives way, and nothing is won or lost by it; the engine's roll and the card's choices decide that. The scene still answers: a person on the card, if there is one, says what the plan would cost them or asks something back, and a companion may speak. When you answer a player's words with own_move_or_answer, never call remember for how the attempt turned out.";
 
 /// Commands that change the session. The rest only read it.
-const CHANGES: [&str; 24] = [
+const CHANGES: [&str; 27] = [
     "submit",
     "move",
     "end_turn",
@@ -56,6 +56,9 @@ const CHANGES: [&str; 24] = [
     "give",
     "steal",
     "loot",
+    "drop",
+    "place_item",
+    "pick_up",
     "travel",
     "rest_night",
     "pass_time",
@@ -1998,6 +2001,41 @@ impl DmTools {
         .await
     }
 
+    /// Puts one item a creature carries, wields or wears down at its feet (protocol §4.19), in a
+    /// fight or out of one.
+    pub async fn drop_item(&self, actor: &str, item: &str) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "drop", "actor": actor, "item": item});
+        self.send(cmd, |r| {
+            let res = result(r);
+            match res["handle"].as_str() {
+                Some(handle) => format!("it lies on the ground as {handle}"),
+                None => "dropped".into(),
+            }
+        })
+        .await
+    }
+
+    /// Lays one item at one of the scene's anchors, as the scene has it there (protocol §4.19).
+    pub async fn place_item(&self, item: &str, handle: &str, at: &str) -> Outcome {
+        let cmd = json!({"cmd": "place_item", "item": item, "handle": handle, "at": at});
+        self.send(cmd, |_| format!("{handle} lies at {at}")).await
+    }
+
+    /// Out of combat: a creature picks up an item lying within 5 feet (protocol §4.19).
+    pub async fn pick_up(&self, actor: &str, item: &str) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "pick_up", "actor": actor, "item": item});
+        self.send(cmd, |_| {
+            format!("{actor} holds it now; it is on their sheet")
+        })
+        .await
+    }
+
     /// Out of combat: takes everything a fallen or surrendered creature within 5 feet carries.
     pub async fn loot(&self, actor: &str, from: &str) -> Outcome {
         if let Some(missing) = self.in_scene(actor).await? {
@@ -2756,5 +2794,35 @@ mod tests {
             assert!(!said.ok, "narrated over a fresh load: {}", said.text);
             assert!(said.text.contains("next wake"), "{}", said.text);
         }
+    }
+
+    /// The Narrator's ground tools: a goblin drops its scimitar, a Hired Blade picks it up, a
+    /// torch is laid at the post; each answer names what the table needs next (API-81).
+    #[tokio::test]
+    async fn the_narrator_drops_places_and_picks_up_items() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("ground", &pack, Some(1))
+            .await
+            .expect("the engine");
+        let options = TableOptions::new(Arc::new(engine), None, Vec::new());
+        let (game, _emits) = GameState::new(options);
+        let dm = DmTools::new(game, None);
+        dm.start_wake();
+        assert!(dm.load_scene("ground_yard", None).await.expect("loaded").ok);
+        let dropped = dm.drop_item("goblin", "scimitar").await.expect("answered");
+        assert!(dropped.ok, "{}", dropped.text);
+        assert!(dropped.text.contains("scimitar_1"), "{}", dropped.text);
+        let taken = dm.pick_up("bren", "scimitar_1").await.expect("answered");
+        assert!(taken.ok, "{}", taken.text);
+        assert!(taken.text.contains("bren holds it now"), "{}", taken.text);
+        let placed = dm
+            .place_item("torch", "torch_1", "post")
+            .await
+            .expect("answered");
+        assert!(placed.ok, "{}", placed.text);
+        let far = dm.pick_up("maren", "torch_1").await.expect("answered");
+        assert!(!far.ok, "{}", far.text);
+        let nobody = dm.drop_item("rufus", "torch").await.expect("answered");
+        assert!(!nobody.ok, "{}", nobody.text);
     }
 }
