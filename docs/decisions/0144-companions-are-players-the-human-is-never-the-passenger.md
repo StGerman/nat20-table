@@ -33,7 +33,7 @@ C. A companion may act against the human's wish, in the open: they say what they
 
 ## Consequences
 
-- The bible says it in two places: Story-space 10 to 14 for the DM (`bible/commandments.md`: follow the player's lead, nobody knows the script, leave room to intervene, attention belongs to the character, a roll needs a stake) and the players' book for the companions (`bible/players.md`).
+- The bible says it in two places: Story-space 10 to 15 for the DM (`bible/commandments.md`: follow the player's lead, nobody knows the script, leave room to intervene, attention belongs to the character, a roll needs a stake, know your players) and the players' book for the companions (`bible/players.md`).
 - `prompts/dm.md` (pacing, social-scenes), `prompts/player.md` (team) and the players' frame in `crates/nat20-table/src/agents/player.rs` carry the same rules to the table. Task AGT-185.
 - No roll decides what a player's character believes or agrees to, a companion's included. A clash that neither gives way on is one character physically stopping another's act, rolled as far as the engine supports it; a contest between two party members in the engine is owed.
 - Each companion's personality card says what its player plays for ("What I play for", from table #829), and the raised hand reads it: the line the human throws out is taken up by the companion whose taste it fits.
