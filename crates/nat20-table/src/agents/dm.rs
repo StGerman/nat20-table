@@ -1029,7 +1029,11 @@ impl ModelDm {
             summaries: Mutex::new(Vec::new()),
             told_voice: Mutex::new(NarratorVoice::Plain),
             voice_unsure: Mutex::new(false),
-            voice_craft: prompts.part(PromptName::Dm, "voice", &[])?,
+            // A DM prompt with no `# voice` part still plays Plain: the part is read only to
+            // tell a chosen voice (an older Langfuse label has `# craft` and `# model` alone).
+            voice_craft: prompts
+                .part(PromptName::Dm, "voice", &[])
+                .unwrap_or_default(),
         })
     }
 
@@ -1172,10 +1176,13 @@ impl ModelDm {
         };
         let ended = self.config.seat_ended.clone().unwrap_or_default();
         tokio::select! {
-            // A table that stopped before anyone sat has no voice to say.
             said = voice.wait_for(Option::is_some) => match said {
                 Ok(said) => Ok(*said),
-                Err(_) => Ok(None),
+                // The seat is gone and took the choice with it: the table is stopping, so no
+                // model turn opens, whichever of the two signals came first.
+                Err(_) => Err(WakeError::Timeout(
+                    "the seat ended before a voice was chosen".into(),
+                )),
             },
             // The seat quit or the table stopped asking before any window said a voice: nothing
             // is told, and no model turn opens.
@@ -1504,17 +1511,50 @@ mod tests {
         );
     }
 
+    /// A DM prompt with no `# voice` part still makes a Narrator, who tells in Plain.
+    #[test]
+    fn a_prompt_with_no_voice_part_still_plays_plain() {
+        let dir = std::env::temp_dir().join(format!("nat20-no-voice-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        for file in ["clerk.md", "player.md"] {
+            std::fs::copy(repo().join("prompts").join(file), dir.join(file)).expect("a copy");
+        }
+        let dm = std::fs::read_to_string(repo().join("prompts/dm.md")).expect("the prompt");
+        let (start, end) = (
+            dm.find("\n# voice\n").expect("the voice part"),
+            dm.find("\n# model\n").expect("the model part"),
+        );
+        std::fs::write(dir.join("dm.md"), format!("{}{}", &dm[..start], &dm[end..]))
+            .expect("the prompt without its voice part");
+        let prompts = Prompts::from_files(&dir).expect("the prompt files");
+        let pack = read_pack(&repo().join("scenarios/the_silent_mill")).expect("the pack");
+        let config = ModelDmConfig::new(None, &["maren".into()], "m", "medium");
+        let dm = ModelDm::new(config, &pack, &prompts).expect("a Narrator without the voice part");
+        assert!(
+            !dm.session_config()
+                .system_prompt
+                .contains("voice of this table")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A seat that ended before any window said a voice ends the wait, with no model turn.
     #[tokio::test]
     async fn the_wait_for_a_voice_ends_with_the_seat() {
         let pack = read_pack(&repo().join("scenarios/the_silent_mill")).expect("the pack");
-        let (_choose, voice) = watch::channel(None);
+        let (choose, voice) = watch::channel(None);
         let ended = tokio_util::sync::CancellationToken::new();
         let mut config = ModelDmConfig::new(Some("bren"), &["maren".into()], "m", "medium");
         config.voice = Some(voice);
         config.seat_ended = Some(ended.clone());
         let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
         ended.cancel();
+        let waited = tokio::time::timeout(std::time::Duration::from_secs(5), dm.chosen_voice())
+            .await
+            .expect("the wait ended");
+        assert!(matches!(waited, Err(WakeError::Timeout(_))), "{waited:?}");
+        // A seat that ended drops its sender too: that alone ends the wait the same way.
+        drop(choose);
         let waited = tokio::time::timeout(std::time::Duration::from_secs(5), dm.chosen_voice())
             .await
             .expect("the wait ended");
