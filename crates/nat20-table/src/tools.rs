@@ -1236,6 +1236,8 @@ pub struct DmTools {
     game: Arc<GameState>,
     passes: Option<ScenePasses>,
     inner: Mutex<DmInner>,
+    /// Seats a made hero takes (CON-92): each scene load builds them from the hero's pregen.
+    cast: Vec<nat20_api_contract::CastSeat>,
 }
 
 impl DmTools {
@@ -1245,7 +1247,15 @@ impl DmTools {
             game,
             passes,
             inner: Mutex::new(DmInner::default()),
+            cast: Vec::new(),
         }
+    }
+
+    /// These tools with `cast` (CON-92): a made hero sits in a companion's seat, so every scene
+    /// load that does not carry that seat in builds it from the hero's pregen.
+    pub fn with_cast(mut self, cast: Vec<nat20_api_contract::CastSeat>) -> Self {
+        self.cast = cast;
+        self
     }
 
     fn with<R>(&self, f: impl FnOnce(&mut DmInner) -> R) -> R {
@@ -1453,6 +1463,15 @@ impl DmTools {
         let mut cmd = json!({"cmd": "load_scene", "scene_id": target});
         if let Some(party) = party {
             cmd["party"] = json!(party);
+        }
+        // A seat carried in is the hero already; one not carried is built from the hero's pregen.
+        let cast: Vec<_> = self
+            .cast
+            .iter()
+            .filter(|c| !party.unwrap_or_default().contains(&c.handle.0))
+            .collect();
+        if !cast.is_empty() {
+            cmd["cast"] = json!(cast);
         }
         // The reminder is read in the DM's turn, so a start_combat sent in parallel still follows the load.
         // The load is written down inside that turn too (`ok_text` runs before the DM's permit is

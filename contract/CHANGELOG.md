@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, a made hero sits at a live game (2026-12-18; engine contract unchanged)
+- Additive, admin only (CON-92, own-hero design §6.2, protocol §10): `TableSource::Adventure` gains `hero?: string`, a hero the arrivals book saved in the characters folder. The hero takes the phone's seat in the seat of the companion who shares the hero's trade, built from the hero's build at every scene load (`load_scene.cast`), with the hero's name and look; `nat20 new <adventure> --hero <id>`. A hero that is not saved, or one with `table`, `party` or `seat: ai`, is 422 `bad_adventure`; `adventure.jsonl` gains two.
+
 ## Seat contract 1, the arrivals book's clerk on the model (2026-12-17; engine contract unchanged)
 - Additive, admin only (CON-90 part 4, protocol §10): `TableSource::Arrivals` gains `clerk?: ArrivalsClerk` (`model`|`book`). Absent or `model`, the clerk plays on the model with `prompts/clerk.md` and the phone makes his calls, so the table's link carries `relay` and `calls` is on; `book` keeps the clerk with no model. The fixture `contract/seat/arrivals.jsonl` opens its table with `clerk: book`.
 

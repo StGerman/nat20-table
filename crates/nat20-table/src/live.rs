@@ -116,6 +116,8 @@ pub struct Cast {
     /// Each scene's place pictures, the world's party map and its chapter drawings, for the
     /// human's seat; empty at an all-AI table, as nobody looks.
     pub art: CastArt,
+    /// The seat a made hero takes (CON-92), sent with the scene loads; empty without one.
+    pub seats: Vec<nat20_api_contract::CastSeat>,
 }
 
 /// What the human's seat draws of the pack's world (TS `driver.ts` with a web seat).
@@ -151,6 +153,35 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
     cast_seated(repo, adventure, seated, None)
 }
 
+/// [`cast`] with the made hero `hero` (CON-92, own-hero design §6.2) at the human's seat: the
+/// hero, a character saved in the characters folder, takes the seat of the companion who shares
+/// their trade, built from the hero's own build at every scene load; the table reads the hero's
+/// name and look for that seat. The rest is the world's default table.
+pub fn cast_hero(repo: &Path, adventure: &str, hero: &str) -> Result<Cast, String> {
+    let character = characters::read_character(hero)
+        .map_err(|_| format!("There is no hero {hero} in the characters folder."))?;
+    let build: Value = read_json(&nat20_api_server::paths::find_build(hero)?)?;
+    let class = build["class"].as_str().unwrap_or_default();
+    let trade = class.rsplit('.').next().unwrap_or(class);
+    let seats = crate::made_hero::cast(trade, hero).ok_or_else(|| {
+        format!(
+            "{} is a {trade}: no companion's seat fits that trade.",
+            character.header.name
+        )
+    })?;
+    let seat = seats[0].handle.0.clone();
+    let mut cast = cast_with(repo, adventure, true, None, Some((&seat, hero)))?;
+    let mut names = vec![seat.clone(), character.header.name.clone()];
+    for n in &character.header.names {
+        if !names.contains(n) {
+            names.push(n.clone());
+        }
+    }
+    cast.names.insert(Handle(seat), names);
+    cast.seats = seats;
+    Ok(cast)
+}
+
 /// [`cast`], seating `table` instead of the world's default (MAP-47, characters design §6.3):
 /// who sits, in seat order, and whose seat is the human's. Each character once, each one the
 /// first scene stands, and every one it stands: a first scene that seats whoever the table names
@@ -160,6 +191,17 @@ pub fn cast_seated(
     adventure: &str,
     seated: bool,
     table: Option<&TableSeats>,
+) -> Result<Cast, String> {
+    cast_with(repo, adventure, seated, table, None)
+}
+
+/// The cast, with `hero` = (the seat, the made hero who takes it, the human's) when given.
+fn cast_with(
+    repo: &Path,
+    adventure: &str,
+    seated: bool,
+    table: Option<&TableSeats>,
+    hero: Option<(&str, &str)>,
 ) -> Result<Cast, String> {
     if adventure.is_empty()
         || !adventure
@@ -178,9 +220,22 @@ pub fn cast_seated(
             "No adventure {adventure} in the server's checkout (`scenarios/`)."
         ));
     }
-    let table = table.map(named_table).transpose()?;
+    let mut table = table.map(named_table).transpose()?;
     if let Some(table) = &table {
         stands_the_table(&dir, table)?;
+    }
+    if let Some((seat, id)) = hero {
+        let mut world = characters::world_table(&dir)?.ok_or_else(|| {
+            format!("{adventure} has no world table, so a made hero has no seat in it yet.")
+        })?;
+        if !world.party.iter().any(|p| p == seat) {
+            return Err(format!(
+                "{adventure}'s table has no {seat}, the seat a hero of this trade takes."
+            ));
+        }
+        world.human = Some(seat.to_owned());
+        world.stands_in.insert(seat.to_owned(), id.to_owned());
+        table = Some(world);
     }
     let pack = read_pack_seated(&dir, table.as_ref())?;
     let campaign = read_campaign(&dir)?;
@@ -249,6 +304,7 @@ pub fn cast_seated(
         prompts,
         campaign,
         art,
+        seats: Vec::new(),
     })
 }
 
@@ -285,6 +341,7 @@ fn named_table(seats: &TableSeats) -> Result<characters::Table, String> {
     Ok(characters::Table {
         party: seats.party.clone(),
         human: seats.human.clone(),
+        stands_in: BTreeMap::new(),
     })
 }
 
@@ -565,6 +622,7 @@ pub async fn play(
         .collect();
     lo.situation = lo.seat.is_some();
     lo.names = cast.names.clone();
+    lo.cast = cast.seats.clone();
     lo.max_steps = options.max_steps;
     lo.stall_rounds = options.stall_rounds;
     lo.run_dir = Some(run_dir.to_path_buf());
@@ -970,6 +1028,7 @@ mod tests {
         let table = |party: &[&str]| characters::Table {
             party: party.iter().map(|p| (*p).to_string()).collect(),
             human: None,
+            stands_in: BTreeMap::new(),
         };
         let lacks = stands_the_table(&dir, &table(&["torva", "ilsa"])).unwrap_err();
         assert!(lacks.contains("Ilsa doesn't stand"), "{lacks}");

@@ -617,13 +617,17 @@ async fn new_table(
             seat,
             party,
             table,
+            hero,
         } => {
             live_game(
                 &shared,
                 &adventure,
-                seat,
-                party.as_ref(),
-                table.as_ref(),
+                Seating {
+                    seat,
+                    party: party.as_ref(),
+                    table: table.as_ref(),
+                    hero: hero.as_deref(),
+                },
                 &relay,
                 &stop,
             )
@@ -822,10 +826,11 @@ fn keep(made: Option<&arrivals::Made>, save: bool) {
     match crate::made_hero::save_made(made) {
         Ok(saved) => {
             eprintln!(
-                "nat20: {} is saved as {} ({}).",
+                "nat20: {} is saved as {} ({}). Play them: nat20 new the_silent_mill --hero {}",
                 made.name,
                 saved.id,
-                saved.dir.display()
+                saved.dir.display(),
+                saved.id
             );
             for r in &saved.refused {
                 eprintln!("nat20:   the template's pick was kept: {r}");
@@ -835,18 +840,30 @@ fn keep(made: Option<&arrivals::Made>, save: bool) {
     }
 }
 
+/// Who sits at a live game: the human's seat, a saved party, a named table, a made hero.
+struct Seating<'a> {
+    seat: Option<TableSeat>,
+    party: Option<&'a TableParty>,
+    table: Option<&'a TableSeats>,
+    hero: Option<&'a str>,
+}
+
 /// A live game of an adventure (CON-54): the phone at the human's seat makes the model calls, or
 /// nobody sits there and the server makes them with its ChatGPT sign-in. Its run folder is
 /// `<adventure>-<time>/` in the server's runs folder.
 async fn live_game(
     shared: &Arc<Shared>,
     adventure: &str,
-    seat: Option<TableSeat>,
-    party: Option<&TableParty>,
-    table: Option<&TableSeats>,
+    seating: Seating<'_>,
     relay: &RelayHandle,
     stop: &CancellationToken,
 ) -> Result<Game, (StatusCode, Json<AdminError>)> {
+    let Seating {
+        seat,
+        party,
+        table,
+        hero,
+    } = seating;
     let bad = |why: String| {
         refusal(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -855,7 +872,15 @@ async fn live_game(
         )
     };
     let phone = seat.unwrap_or(TableSeat::Phone) == TableSeat::Phone;
-    let cast = live::cast_seated(&shared.config.repo, adventure, phone, table).map_err(bad)?;
+    let cast = match hero {
+        None => live::cast_seated(&shared.config.repo, adventure, phone, table),
+        // A made hero is the human's, in the world's table, with no saved party (CON-92).
+        Some(_) if table.is_some() || party.is_some() || !phone => Err(
+            "A made hero sits at a phone's seat in the world's table: not with a table, a saved party or an all-AI seat.".to_string(),
+        ),
+        Some(hero) => live::cast_hero(&shared.config.repo, adventure, hero),
+    }
+    .map_err(bad)?;
     // The saved party is taken for this game, read and checked before anything starts: a bad one
     // costs nothing, and one another game plays (in any process) is refused before it is read.
     let party = party

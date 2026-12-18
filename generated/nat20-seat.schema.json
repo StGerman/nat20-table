@@ -7650,6 +7650,13 @@
               "description": "The adventure's folder under the checkout's `scenarios/`, e.g. `the_silent_mill`.",
               "type": "string"
             },
+            "hero": {
+              "description": "A made hero at the human's seat (CON-92, own-hero design §6.2): the id of a hero the\narrivals book saved in the characters folder. The hero takes the seat of the companion\nwho shares the hero's trade in the world's default table, at a phone's seat; not with\n`table`, `party` or `seat: ai`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "kind": {
               "type": "string",
               "const": "adventure"

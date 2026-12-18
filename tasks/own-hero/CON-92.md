@@ -23,9 +23,10 @@ Done 2026-12-17, the save after the book (`crates/nat20-table/tests/made_hero_sa
 - `made_hero::save_made` takes a closed book's `Made`: the clerk's picks fitted and checked (AGT-183), taken to level 2 on the template's level-2 recommendations (`template::at_level_two`; a pick the clerk already gave is swapped for the first unused one on the open list), saved with the header (name, pronouns from he/she/they, the entry as `look`). The id is the name in plain Latin letters (a Russian name spelled out), `hero` when nothing is left, `_2`, `_3`, … when taken.
 - A model table of `nat20 new --arrivals` saves the hero when the book closes and prints its id and folder; the book's own clerk (`clerk: book`, the fixtures) saves nothing.
 
+Done 2026-12-18, the saved hero plays (`crates/nat20-table/tests/hero_at_the_mill.rs`, no model): `nat20 new <adventure> --hero <id>` (admin `TableSource::Adventure.hero`, protocol §10) seats the hero at the phone's seat in the seat of the companion who shares the hero's trade in the world's default table; the Narrator's party text and the seat's names read the hero's header (name, look); the DM's tools send `load_scene.cast` with every load that does not carry that seat, so the engine builds it from the hero's build. A hero is found in the player's characters folder as well as the companions'. The arrivals table prints the command when it saves the hero.
+
 Left:
-- `play` loading stop 1 and the Mill's Scene 1 with the saved hero in the cast.
-- The stops themselves (MAP-58) and the companions met at Saltmouth and the Halfway.
-- The human's seat follows the hero's handle, and the names come from the hero's header (MAP-58, CON-89).
+- The stops themselves (MAP-58) and the companions met at Saltmouth and the Halfway: today the hero sits at the Mill's Scene 1 with the three other companions.
+- The hero's card for an AI player (a made hero at an all-AI table) and the hero in a saved party (roster).
 
 Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`.

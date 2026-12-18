@@ -68,9 +68,18 @@ pub fn card_of(text: &str) -> String {
         .to_string()
 }
 
-/// Reads `characters/<id>/`.
+/// Reads `characters/<id>/`: a companion in the checkout's characters folder, else a hero the
+/// arrivals book saved in the player's (`NAT20_CHARACTERS_DIR`, CON-92).
 pub fn read_character(id: &str) -> Result<Character, String> {
-    read_character_in(&characters_dir(), id)
+    let companions = characters_dir();
+    if companions.join(id).is_dir() {
+        return read_character_in(&companions, id);
+    }
+    let made = nat20_api_server::paths::characters_dir();
+    if made.join(id).is_dir() {
+        return read_character_in(&made, id);
+    }
+    read_character_in(&companions, id)
 }
 
 pub(crate) fn read_character_in(root: &Path, id: &str) -> Result<Character, String> {
@@ -113,6 +122,10 @@ pub struct Table {
     pub party: Vec<String>,
     /// Whose seat is the human's.
     pub human: Option<String>,
+    /// A seat another character takes (CON-92): the seat's handle to the character who sits in
+    /// it, whose header the table reads (a made hero in a companion's seat). Never in a world file.
+    #[serde(skip)]
+    pub stands_in: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -140,7 +153,7 @@ pub fn party_records(table: &Table) -> Result<Vec<Json>, String> {
         .party
         .iter()
         .map(|id| {
-            let c = read_character(id)?;
+            let c = read_character(table.stands_in.get(id).unwrap_or(id))?;
             let mut record = IndexMap::new();
             let mut put = |key: &str, value: Option<Json>| {
                 if let Some(value) = value {
