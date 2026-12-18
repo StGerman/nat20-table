@@ -687,6 +687,13 @@
           "description": "The option's id, or `move` and `end_turn`.",
           "type": "string"
         },
+        "recommended": {
+          "description": "`true` on a level-up option the engine suggests (CON-88), so the app marks it. Absent\notherwise; never sent as `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "summary": {
           "description": "The rule's own summary from the engine.",
           "type": [

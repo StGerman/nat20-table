@@ -382,6 +382,10 @@ pub struct ChoiceAbout {
     /// `true` when it heals. Absent otherwise; never sent as `false`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heals: Option<bool>,
+    /// `true` on a level-up option the engine suggests (CON-88), so the app marks it. Absent
+    /// otherwise; never sent as `false`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recommended: Option<bool>,
 }
 
 /// An engine option that is not open now, and why.

@@ -142,6 +142,7 @@ pub(crate) fn about_id(id: &str) -> ChoiceAbout {
         cost: None,
         summary: None,
         heals: None,
+        recommended: None,
     }
 }
 
@@ -163,6 +164,7 @@ fn about_of(option: &ActionOption, names: &SeatNames) -> ChoiceAbout {
             .summary(&option.option_id.0, english)
             .filter(|s| !s.is_empty()),
         heals: heals(option).then_some(true),
+        recommended: None,
     }
 }
 
@@ -522,13 +524,21 @@ pub fn level_up_choices(
             .level_up_line(&o.id, o.summary.as_deref())
             .filter(|s| !s.is_empty());
         let named = name(&o.id).unwrap_or_default();
+        // The name and the summary apart too, and the suggested picks marked, for the app's
+        // level-up page (CON-88).
+        let about = ChoiceAbout {
+            summary: summary.clone(),
+            recommended: choice.recommended.contains(&o.id).then_some(true),
+            ..about_id(&o.id)
+        };
         out.push(Choice {
             number,
             label: match summary {
                 Some(s) => format!("{named}: {s}"),
-                None => named,
+                None => named.clone(),
             },
-            about: Some(about_id(&o.id)),
+            name: Some(named),
+            about: Some(about),
             ..blank()
         });
     }
@@ -998,6 +1008,37 @@ mod tests {
 
     fn names(language: Language) -> SeatNames {
         SeatNames::new(language, Vec::new(), PeopleBook::default())
+    }
+
+    /// A level-up's options carry their name and summary apart, and the suggested pick is marked
+    /// (CON-88); the list's first line still takes the suggestion.
+    #[test]
+    fn a_level_up_marks_its_suggested_pick() {
+        let choice: LevelUpChoice = serde_json::from_value(json!({
+            "prompt_id": "l1", "actor": "hero", "level": 2, "label": "Spell Selection", "picks": 1,
+            "options": [
+                {"id": "ice_knife", "name": "Ice Knife", "summary": "A shard of ice that bursts."},
+                {"id": "longstrider", "name": "Longstrider", "summary": "Walk farther."}
+            ],
+            "recommended": ["ice_knife"]
+        }))
+        .expect("a level-up choice");
+        let names = names(Language::En);
+        let talk = SeatTalk {
+            words: Seat(Language::En),
+            names: &names,
+        };
+        let choices = level_up_choices(&choice, &[], talk);
+        let about = |i: usize| choices[i].about.clone().expect("about");
+        assert_eq!(about(0).id, "recommended");
+        assert_eq!(choices[1].name.as_deref(), Some("Ice Knife"));
+        assert_eq!(
+            about(1).summary.as_deref(),
+            Some("A shard of ice that bursts.")
+        );
+        assert_eq!(about(1).recommended, Some(true));
+        assert_eq!(choices[2].label, "Longstrider: Walk farther.");
+        assert_eq!(about(2).recommended, None);
     }
 
     /// The Escape option as `legal_actions` lists it (`contract/fixtures/grapple.jsonl`).

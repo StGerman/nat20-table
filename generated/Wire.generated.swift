@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "19f4f7fc288cd386b9fd2c79ea39cf96109d7383edc324bb8727dbe2b6e81300"
+    public static let hash = "3498c07be2e4debbd88f1271c5a0d29198b650197a22507bcfd1bc8e90ba6fae"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -623,13 +623,17 @@ public enum Wire {
         public let heals: Bool?
         /// The option's id, or `move` and `end_turn`.
         public let id: String
+        /// `true` on a level-up option the engine suggests (CON-88), so the app marks it. Absent
+        /// otherwise; never sent as `false`.
+        public let recommended: Bool?
         /// The rule's own summary from the engine.
         public let summary: String?
 
-        public init(cost: ActionCost? = nil, heals: Bool? = nil, id: String, summary: String? = nil) {
+        public init(cost: ActionCost? = nil, heals: Bool? = nil, id: String, recommended: Bool? = nil, summary: String? = nil) {
             self.cost = cost
             self.heals = heals
             self.id = id
+            self.recommended = recommended
             self.summary = summary
         }
     }
