@@ -21,6 +21,20 @@ fn fixtures() -> Vec<PathBuf> {
     files
 }
 
+/// Points the shipped characters' directory at the fixtures' own (`contract/fixtures/characters/`,
+/// CON-60): the wire's tests read the builds as they were when the fixtures were recorded, not the
+/// writers' current characters in nat20-studio. Every test here calls it first.
+fn fixture_characters() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let dir =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contract/fixtures/characters");
+        // SAFETY: set once, inside the `Once` every test of this binary waits on before it reads
+        // the environment.
+        unsafe { std::env::set_var(nat20_api_server::paths::PREGENS_DIR_VAR, dir) };
+    });
+}
+
 fn substitute(expected: &str) -> String {
     expected
         .replace("$SCHEMA_SHA256", SCHEMA_SHA256.trim())
@@ -30,6 +44,7 @@ fn substitute(expected: &str) -> String {
 
 #[test]
 fn fixtures_replay_exactly() {
+    fixture_characters();
     let filter = std::env::args().skip(1).find(|arg| !arg.starts_with('-'));
     let mut ran = 0;
     for path in fixtures() {
@@ -84,6 +99,7 @@ fn fixtures_replay_exactly() {
 /// read it (`card_drawn` once had a `text` of its own, and the game audit failed on it).
 #[test]
 fn fixture_events_read_into_events() {
+    fixture_characters();
     let mut read = 0;
     for path in fixtures() {
         let text = fs::read_to_string(&path).unwrap();
@@ -118,5 +134,6 @@ fn fixture_events_read_into_events() {
 
 #[test]
 fn core_registries_load_through_the_adapter() {
+    fixture_characters();
     assert!(adapter::loaded_class_count() > 0);
 }

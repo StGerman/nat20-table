@@ -526,7 +526,7 @@ mod tests {
     fn a_null_where_a_key_may_be_left_out_is_refused() {
         let world = std::env::temp_dir().join(format!("nat20-places-null-{}", std::process::id()));
         std::fs::create_dir_all(world.join("places")).unwrap();
-        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../worlds/wend/places");
+        let repo = crate::pack::studio().join("worlds/wend/places");
         let text = std::fs::read_to_string(repo.join("mill_cellar.json")).unwrap();
         let mut record: serde_json::Value = serde_json::from_str(&text).unwrap();
         record["pictures"][0]["when"] = serde_json::Value::Null;

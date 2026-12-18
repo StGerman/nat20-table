@@ -170,7 +170,9 @@ pub fn cast_seated(
             "{adventure:?} is not an adventure's name: lowercase letters, digits, `_` and `-`."
         ));
     }
-    let dir = repo.join("scenarios").join(adventure);
+    let dir = crate::pack::studio_of(repo)
+        .join("scenarios")
+        .join(adventure);
     if !dir.is_dir() {
         return Err(format!(
             "No adventure {adventure} in the server's checkout (`scenarios/`)."

@@ -35,7 +35,7 @@ async fn the_terminal_seat_prints_the_table_raw() {
         port: 0,
         link_host: "127.0.0.1".into(),
         admin_token: ADMIN.into(),
-        art: ArtRoots::of_repo(&root),
+        art: ArtRoots::of_studio(&root),
         repo: root.clone(),
         runs: root.join("runs"),
         token_file: None,

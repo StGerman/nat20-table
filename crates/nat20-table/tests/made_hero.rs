@@ -4,7 +4,7 @@
 //!
 //! One test in its own binary: it points `NAT20_CHARACTERS_DIR` at a temporary folder.
 
-use std::{collections::BTreeSet, path::PathBuf};
+use std::collections::BTreeSet;
 
 use nat20_api_server::{
     Server,
@@ -35,7 +35,7 @@ fn each_trade_sits_in_its_companions_seat_and_the_party_is_four_trades() {
     let dir = std::env::temp_dir().join(format!("made-hero-{}", std::process::id()));
     // SAFETY: the only test in this binary, so no other thread reads the environment.
     unsafe { std::env::set_var(nat20_api_server::paths::CHARACTERS_DIR_VAR, &dir) };
-    let mill = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/the_silent_mill");
+    let mill = nat20_table::pack::studio().join("scenarios/the_silent_mill");
 
     for trade in TRADES {
         let id = format!("made_{trade}");

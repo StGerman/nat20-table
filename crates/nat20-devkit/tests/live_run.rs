@@ -43,7 +43,9 @@ async fn played_and_checked(adventure: &str) {
     .await
     .expect("the run ends")
     .expect("the run");
-    let pack = repo().join("scenarios").join(adventure);
+    let pack = nat20_table::pack::studio_of(&repo())
+        .join("scenarios")
+        .join(adventure);
     let audited = audit(Ok(&pack), &dir).expect("the audit reads the folder");
     assert!(audited.passed, "{:#?}", audited.lines);
     let digested = digest(&pack, &dir).expect("the digest reads the folder");

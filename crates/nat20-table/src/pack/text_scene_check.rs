@@ -221,7 +221,7 @@ mod tests {
     /// `end_scene` does; another scene's ending stays unknown.
     #[test]
     fn a_scene_may_name_its_own_endings() {
-        let mill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/the_silent_mill");
+        let mill = crate::pack::studio().join("scenarios/the_silent_mill");
         let raw: Json =
             serde_json::from_str(&std::fs::read_to_string(mill.join("adventure.json")).unwrap())
                 .unwrap();

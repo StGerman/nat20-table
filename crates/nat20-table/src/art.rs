@@ -20,18 +20,18 @@ use sha2::{Digest, Sha256};
 /// map sheets and faces under `worlds/`, and the party's and the kinds' faces beside the page.
 #[derive(Debug, Clone)]
 pub struct ArtRoots {
-    /// `worlds/` of the table's checkout.
+    /// `worlds/` under the content root.
     pub worlds: PathBuf,
     /// The page's portraits, `portraits/`.
     pub portraits: PathBuf,
 }
 
 impl ArtRoots {
-    /// The roots of a checkout of this repository.
-    pub fn of_repo(repo: &Path) -> Self {
+    /// The roots under a content root ([`crate::pack::studio_of`]).
+    pub fn of_studio(studio: &Path) -> Self {
         Self {
-            worlds: repo.join("worlds"),
-            portraits: repo.join("portraits"),
+            worlds: studio.join("worlds"),
+            portraits: studio.join("portraits"),
         }
     }
 }

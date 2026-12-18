@@ -55,7 +55,7 @@ async fn a_party_is_checked_before_its_table_opens_and_plays_at_one_table() {
         port: 0,
         link_host: "127.0.0.1".into(),
         admin_token: ADMIN.into(),
-        art: ArtRoots::of_repo(&root),
+        art: ArtRoots::of_studio(&nat20_table::pack::studio_of(&root)),
         repo: root.clone(),
         runs: root.join("runs"),
         token_file: None,

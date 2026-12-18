@@ -40,11 +40,12 @@ enum Command {
         /// The host a table's link names; this machine's address on the home network by default.
         #[arg(long)]
         host: Option<String>,
-        /// The nat20-table checkout: its adventures and prompts, the pictures `/art/` serves, and
-        /// `runs/` where each live game writes its run folder; the one this binary was built
-        /// from by default. The engine reads pregens, maps and shared worlds from the build
-        /// checkout unless `NAT20_PREGENS_DIR`, `NAT20_MAPS_DIR` or `NAT20_WORLDS_DIR` say
-        /// otherwise. An all-AI table calls the model with the ChatGPT sign-in in
+        /// The nat20-table checkout: its prompts, and `runs/` where each live game writes its run
+        /// folder; the one this binary was built from by default. Adventures and the pictures
+        /// `/art/` serves are read under its content root: `NAT20_STUDIO`, else its `studio/`
+        /// once it has a `content.lock`, else the checkout (CON-60). The engine reads pregens and
+        /// shared worlds from the build's content root and maps from the build checkout unless
+        /// `NAT20_PREGENS_DIR`, `NAT20_MAPS_DIR` or `NAT20_WORLDS_DIR` say otherwise. An all-AI table calls the model with the ChatGPT sign-in in
         /// `NAT20_CHATGPT_TOKEN_FILE`.
         #[arg(long)]
         repo: Option<PathBuf>,
@@ -177,7 +178,7 @@ async fn serve(
         }
     });
     let repo = repo.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
-    let art = ArtRoots::of_repo(&repo);
+    let art = ArtRoots::of_studio(&nat20_table::pack::studio_of(&repo));
     if !art.worlds.is_dir() {
         eprintln!(
             "nat20: no worlds/ at {}: tables will show no pictures; `--repo` names the nat20-table checkout.",
