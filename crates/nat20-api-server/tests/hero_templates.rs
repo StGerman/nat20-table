@@ -73,6 +73,8 @@ fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommend
         .iter()
         .map(|t| template::read(t).unwrap_or_else(|e| panic!("{e}")))
         .collect();
+    // Read before the test points the characters folder elsewhere.
+    let backgrounds = template::read_backgrounds().expect("backgrounds");
 
     let dir = std::env::temp_dir().join(format!("hero-templates-{}", std::process::id()));
     let pregens = dir.join("pregens");
@@ -163,7 +165,17 @@ fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommend
         .iter()
         .find(|s| s.species == "nat20_core::species.human")
         .expect("human");
-    for t in &templates {
+    // Each trade on each background: another background changes the class skills left open.
+    let on_each: Vec<_> = templates
+        .iter()
+        .flat_map(|t| {
+            backgrounds
+                .backgrounds
+                .iter()
+                .map(|b| template::with_background(t, &backgrounds, &b.id).unwrap())
+        })
+        .collect();
+    for t in &on_each {
         let mut tries: Vec<template::Picks> = Vec::new();
         for (prompt, list) in &t.open.choices {
             for start in 0..list.from.len() {
@@ -191,7 +203,7 @@ fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommend
             });
         }
         for picks in tries {
-            let what = format!("{} {picks:?}", t.trade);
+            let what = format!("{} on {} {picks:?}", t.trade, t.hero.background);
             let fitted = template::fit(t, human, &picks, "hero", "Hero").unwrap();
             assert!(fitted.refused.is_empty(), "{what}: {:?}", fitted.refused);
             write(&pregens, &fitted.hero);
@@ -245,6 +257,57 @@ fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommend
                 &what,
             );
             assert_eq!(sheet["result"]["sheet"]["level"], 2, "{what}: {sheet}");
+        }
+    }
+    // AGT-183, design §4.8: every trade on every background a written origin can carry builds
+    // at level 1 with its defaults, keeps the two limits, and stands at level 2.
+    for t in &templates {
+        for b in &backgrounds.backgrounds {
+            let what = format!("{} on {}", t.trade, b.id);
+            let on = template::with_background(t, &backgrounds, &b.id)
+                .unwrap_or_else(|e| panic!("{what}: {e}"));
+            assert_eq!(on.hero.background, b.background, "{what}");
+            assert_eq!(
+                template::limits(&on.hero.ability_scores, on.open.ability),
+                None,
+                "{what}"
+            );
+            for s in &on.hero.skills {
+                assert!(!b.skills.contains(s), "{what}: {s:?} twice");
+                assert!(
+                    on.open.skills.from.contains(s),
+                    "{what}: {s:?} off the list"
+                );
+            }
+            let fitted =
+                template::fit(&on, human, &template::Picks::default(), "hero", "Hero").unwrap();
+            assert!(fitted.refused.is_empty(), "{what}: {:?}", fitted.refused);
+            for hero in [
+                fitted.hero.clone(),
+                template::at_level_two(&on, &fitted.hero),
+            ] {
+                let what = format!("{what} at level {}", hero.level);
+                write(&pregens, &hero);
+                let mut api = Api {
+                    server: Server::with_data_dir(data.clone()),
+                    next_id: 0,
+                };
+                api.ok("dm", json!({ "cmd": "new_session" }), &what);
+                api.ok(
+                    "dm",
+                    json!({ "cmd": "load_scene", "scene_id": "hero_yard" }),
+                    &what,
+                );
+                let sheet = api.ok(
+                    "hero",
+                    json!({ "cmd": "get_sheet", "actor": "hero" }),
+                    &what,
+                );
+                assert_eq!(
+                    sheet["result"]["sheet"]["level"], hero.level,
+                    "{what}: {sheet}"
+                );
+            }
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
