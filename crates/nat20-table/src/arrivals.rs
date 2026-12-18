@@ -1748,6 +1748,8 @@ pub async fn run<C: Clerk>(
     let mut visit = Visit::open(book, lang);
     let mut shown = 0;
     let mut page = None;
+    // Options went out after the last `book`: the seat holds them until the next one.
+    let mut options_out = false;
     loop {
         for line in &visit.said()[shown..] {
             seat.show(TableEvent::Narration {
@@ -1762,7 +1764,8 @@ pub async fn run<C: Clerk>(
         let now = visit.page();
         if page.as_ref() != Some(&now) {
             seat.show(TableEvent::Book { book: now.clone() }).await;
-            page = Some(now);
+            page = Some(now.clone());
+            options_out = false;
         }
         if visit.closed() {
             let picks = clerk.build(&visit).await;
@@ -1813,7 +1816,15 @@ pub async fn run<C: Clerk>(
         let (rows, options): (Vec<&Offer>, Vec<&Offer>) = offers
             .iter()
             .partition(|o| matches!(o.move_, Move::Written(_) | Move::Offered(_)));
+        if options.is_empty() && options_out {
+            // A move that leaves the page as it was and the offers all answers ("Someone less
+            // common.") sends neither a new page nor new options: the page goes again, so the
+            // seat lets the old options go.
+            seat.show(TableEvent::Book { book: now.clone() }).await;
+            options_out = false;
+        }
         if !options.is_empty() {
+            options_out = true;
             seat.show(TableEvent::Options {
                 title: None,
                 lines: options
