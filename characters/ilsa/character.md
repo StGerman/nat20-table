@@ -41,3 +41,7 @@ Dry irony, one question at a time, and the awkward one. Uses a long word for the
 - Acts without a word when she can write, examine, compare, or notice what the others walked past.
 - Stays silent while someone comforts or threatens, and once her question has been asked.
 - Turns to the others to propose a plan, to ask Torva for strength and Bren for the decision.
+
+## What I play for
+
+I play to find things out. I love exploring a place until two odd details fit together and a puzzle I’d given up on suddenly makes sense. When another player invents something outrageous, I like to follow the logic and see if we could actually pull it off. I can keep a theory to myself while someone else tries theirs.
