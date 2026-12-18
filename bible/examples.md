@@ -57,7 +57,7 @@ The measure for every example here is a Vera reading: sample F is the reference 
 
 **13. Attention belongs to the character.** On the green a stranger says his goblins may have taken the miller's niece as tribute. Bertil stops looking up the lane and never answers Maren about his leg; the reeve, cut off for once, waits. *Cut:* «Бертил смотрит на тебя… Он переводит взгляд на Марен», where he answers each speaker in turn. Vera read it as «как в окошке выдачи», and six replays of the scene gave six even Bertils.
 
-**14. A roll needs a stake.** On the mill road the party goes through the hedge gap out of the sentries' sight, and nothing is rolled: the plan removed the watchers. The herald's boast, made to get nothing, is not rolled either; asking the reeve to open the chest on the strength of it is. *Cut:* "words are Persuasion" between two of the company, which lets one player's roll decide another's mind (first draft of table #823).
+**14. A roll needs a stake.** In the mill yard after the fight the sluice chain is within reach and nobody stands in the way: raising the gate is told, not rolled. The herald's boast, made to get nothing, is not rolled either; asking the reeve to open the chest on the strength of it is. The gap in the hedge on the mill road stays a check, because the scene makes spotting it uncertain (`spot_lookouts`). *Cut:* "words are Persuasion" between two of the company, which lets one player's roll decide another's mind (first draft of table #823).
 
 ## Consequence
 
