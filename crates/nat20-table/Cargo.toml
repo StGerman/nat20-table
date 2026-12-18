@@ -31,7 +31,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["raw_value"] }
 serde_path_to_error = "0.1.20"
-sha2 = "0.10"
+sha2 = "0.11"
 tokio = { workspace = true, features = ["fs"] }
 tokio-util = { workspace = true }
 unicode-segmentation = "1.13.3"
