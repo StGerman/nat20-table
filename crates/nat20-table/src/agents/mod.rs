@@ -2,6 +2,7 @@
 //! the AI players and the seat each answer through a trait, so the loop plays the same with model
 //! agents, scripted stand-ins (CON-54 PR 1) or a phone at the seat.
 
+pub mod clerk;
 pub mod dm;
 pub mod player;
 pub mod schema;

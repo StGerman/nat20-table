@@ -1,0 +1,96 @@
+//! `nat20-dev clerk`: one visit to the arrivals book with the model's clerk and a fixed set of
+//! answers, no phone and no seat (CON-90 exit row 7: on own words the model's clerk keeps his
+//! voice rules, checked on a live run smaller than the exit run). The calls go out with
+//! `NAT20_CHATGPT_TOKEN_FILE`; the visit is printed for a person to read.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use nat20_table::agents::clerk::ModelClerk;
+use nat20_table::agents::player::OpenSession;
+use nat20_table::arrivals::{Answer, Book, Lang, script};
+use nat20_table::live::MODEL;
+use nat20_table::prompts::Prompts;
+use nat20_table::responses::{DirectTransport, SessionHandle, SharedTransport};
+
+/// The fixed answers in English, as `<moment>: <answer>` lines (moments as
+/// [`nat20_table::arrivals::Visit::moment`] names them): own words after the trade's "but", for
+/// the past, for the one thing, an objection in own words to his line on it, and a dictated
+/// description; the rest by default.
+pub const ANSWERS_EN: &str = "trade.but: I'd rather be thanked in coin.
+origin: I was a ferryman's daughter.
+one_thing: I sing so that people cry.
+one_thing.but: Only at funerals.
+that_you: 2
+dictate: Tall, and thin as a mast.\\nA burn on the left hand.
+";
+
+/// The same in Russian.
+pub const ANSWERS_RU: &str = "trade.but: Лучше бы спасибо монетой.
+origin: Я была дочерью перевозчика.
+one_thing: Я пою так, что люди плачут.
+one_thing.but: Только на похоронах.
+that_you: 2
+dictate: Высокая, худая, как мачта.\\nОжог на левой руке.
+";
+
+/// One answer per line, `<moment>: <answer>`: a number picks that offer, anything else is own
+/// words (`\\n` inside a line splits dictated lines). A line with no moment is refused.
+pub fn parse_answers(text: &str) -> Result<Vec<(String, Answer)>, String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(|l| {
+            let (at, answer) = l
+                .split_once(':')
+                .ok_or_else(|| format!("\"{l}\": expected <moment>: <answer>"))?;
+            let answer = answer.trim();
+            let answer = match answer.parse::<usize>() {
+                Ok(n) => Answer::Pick(n),
+                Err(_) => Answer::Words(answer.replace("\\n", "\n")),
+            };
+            Ok((at.trim().to_string(), answer))
+        })
+        .collect()
+}
+
+/// Plays the visit: its lines, the entry, and how many of his turns fell back to the book.
+pub async fn visit(
+    repo: &Path,
+    lang: Lang,
+    answers: &[(String, Answer)],
+    token_file: &Path,
+    effort: &str,
+) -> Result<(Vec<String>, String, u32), String> {
+    let book = Book::read(repo)?;
+    let prompts = Prompts::from_files(&repo.join("prompts"))?;
+    let transport: SharedTransport = Arc::new(DirectTransport::new(token_file)?);
+    let open: OpenSession =
+        Arc::new(move |c, tools| SessionHandle::open(c, transport.clone(), tools));
+    let config = ModelClerk::session_config(&prompts, MODEL, effort);
+    let mut clerk = ModelClerk::new(config, &open);
+    let played = script(&book, lang, &mut clerk, answers).await;
+    clerk.close().await;
+    let (lines, entry) = played?;
+    Ok((lines, entry, clerk.fell_back))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn answers_are_numbers_or_words_at_a_moment() {
+        assert_eq!(
+            parse_answers("name: 1\n\n origin : Own words \ndictate: A\\nB").unwrap(),
+            vec![
+                ("name".to_string(), Answer::Pick(1)),
+                ("origin".to_string(), Answer::Words("Own words".into())),
+                ("dictate".to_string(), Answer::Words("A\nB".into())),
+            ]
+        );
+        assert!(parse_answers("no moment").is_err());
+        assert_eq!(parse_answers(ANSWERS_EN).unwrap().len(), 6);
+        assert_eq!(parse_answers(ANSWERS_RU).unwrap().len(), 6);
+    }
+}
