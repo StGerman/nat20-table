@@ -536,10 +536,10 @@ fn a_russian_run_takes_two_pronoun_answers() {
     assert_eq!(v.offers().len(), 2);
     v.play(Move::Offered(0)).unwrap();
     assert_eq!(v.pronoun(), Some(Pronoun::She));
-    assert_eq!(
-        v.page().fields[1].written.as_deref(),
-        Some("Она. Спроси на пароме.")
-    );
+    // The page keeps the book's short word, written beside the name; the words taken are the
+    // hero's own account.
+    assert_eq!(v.page().fields[1].written.as_deref(), Some("Она."));
+    assert!(v.look().contains("Она. Спроси на пароме."), "{}", v.look());
     assert!(v.awaiting_line().is_none(), "the pronoun gets his pen word");
     let mut v = Visit::open(&b, Lang::En);
     v.play(Move::Ask(Field::Pronoun)).unwrap();

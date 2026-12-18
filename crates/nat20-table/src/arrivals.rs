@@ -1348,7 +1348,6 @@ impl<'b> Visit<'b> {
                     return refuse(&Move::CorrectHim(p));
                 };
                 self.pronoun = Some(p);
-                self.worded.remove(&Field::Pronoun);
                 self.filled.insert(Field::Pronoun, p.id().to_string());
                 if let Some(clerk) = &c.clerk {
                     let line = self.say(clerk);
@@ -1423,8 +1422,9 @@ impl<'b> Visit<'b> {
             (Field::Name, _) => self.answer_name(text.clone(), text, None),
             (Field::Pronoun, Some(id)) => {
                 self.pronoun = pronoun_of(&id);
+                // The page keeps the book's short word ("She."): it is written beside the name.
+                // The words taken go into the hero's own account, and so into the reading.
                 self.filled.insert(Field::Pronoun, id);
-                self.worded.insert(Field::Pronoun, text.clone());
                 self.own_account.push(text);
                 let noted = self.say(&self.book.pen.as_you_say);
                 self.said.push(noted);
@@ -1502,7 +1502,6 @@ impl<'b> Visit<'b> {
             && (self.lang == Lang::En || p != Pronoun::They)
         {
             self.pronoun = Some(p);
-            self.worded.remove(&Field::Pronoun);
             self.filled.insert(Field::Pronoun, p.id().to_string());
             self.pronoun_guessed = true;
         }
