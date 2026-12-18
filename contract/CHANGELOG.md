@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, the arrivals book (2026-12-17; engine contract unchanged)
+- Additive (CON-90, own-hero design §4.1 to §4.6, protocol §10; Stas picked the seat writing the page's words, 2026-12-17): `TableSource::Arrivals { language? }` opens a visit to the arrivals book (`TableKind::Arrivals`); new `TableEvent::Book { book: BookPage }` (`fields[] {field, written?}`, `description[]`, `observations[] {text, struck}`, `closed`) and `HumanPrompt::Book {}`. The clerk's lines are `narration` from `clerk`, the answers `options`. New fixture `contract/seat/arrivals.jsonl`: one whole visit in English with Ann, an objection, a number off the list, own words, "No. Write: …", the reading and one strike.
+- The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
+
 ## Seat contract 1, a live game names who sits (2026-12-16; engine contract unchanged)
 - Additive, admin only (MAP-47, characters design §6.3, protocol §10): `TableSource::Adventure` gains `table?: TableSeats { party, human? }`: the characters by their `characters/<id>/` folder, in seat order, and whose seat is the human's, instead of the world's default table. `nat20 new` and `nat20-dev play` take `--table <human>,<ai>,…`. A table that names nobody, a character twice, a bad name, someone not in `characters/`, a human not at the table, a character the first scene doesn't stand from their own build, or one it stands left out is 422 `bad_adventure` before the table opens; `adventure.jsonl` gains two. The seat and relay wires, their hashes and the Swift types are unchanged.
 

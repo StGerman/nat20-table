@@ -56,6 +56,14 @@ pub enum TableSource {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         table: Option<TableSeats>,
     },
+    /// A visit to the arrivals book (CON-90, own-hero design §4.1): the clerk asks, the phone
+    /// answers, and the book closes on the hero's entry. Written answers only until the clerk's
+    /// turn runs on the model; own words get his pen word.
+    Arrivals {
+        /// The run's language; English when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<Language>,
+    },
 }
 
 /// Who sits at a live game's table.
@@ -114,6 +122,8 @@ pub enum TableKind {
     Replay,
     /// A live game of an adventure.
     Adventure,
+    /// A visit to the arrivals book.
+    Arrivals,
 }
 
 /// Where a table's game is.

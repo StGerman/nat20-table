@@ -366,6 +366,19 @@ fn own_words_to_his_own_question_wait_for_his_reply() {
 }
 
 #[test]
+fn the_page_shows_own_words_as_said_even_when_they_match_an_id() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::OneThing)).unwrap();
+    // "plain" is also the id of a written answer: the page must show what was said.
+    v.own_words("plain").unwrap();
+    v.own_line("\"Just as you say.\"", Kind::Neutral).unwrap();
+    let page = v.page();
+    let one = page.fields.iter().find(|f| f.field == "one_thing").unwrap();
+    assert_eq!(one.written.as_deref(), Some("plain"));
+}
+
+#[test]
 fn reopening_what_the_hero_is_takes_the_description_out_again() {
     let b = book();
     let mut v = Visit::open(&b, Lang::En);
