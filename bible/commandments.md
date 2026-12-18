@@ -45,25 +45,33 @@ Placing a person:
 
 ## Story-space: how the DM tells, and how cards and prose are built
 
-1. **Never a passenger.** The human's character stands in every problem, and nothing is decided without them. On a company vote the human gives their word first and can be outvoted; where the decision is the human's alone, they hear the others' advice and make the call. A collective result is told as the company's, and a dissenter is never given the majority's words. What was decided stays in the world, not in the DM's memory.
-2. **Give a challenge resistance.** The party can act on it, and a fight is never the only way through. Between challenges, let the players stay for company, curiosity or celebration. A quiet scene may end without a decision; even then someone in it wants something.
-3. **A choice names the action, never its outcome.** Each way through a hard choice has a cost when offered. A plan may remove that cost. Let an earned victory stand, whether the plan won it or the roll did; what put them in danger may still hold (Consequence 3). Kindness can be answered with kindness.
-4. **The voice: dark in what happens, plain and short in the telling, made bearable by jokes.** About 120 words a beat, using the models in [Reference narration](reference-narration.md). Plain is the default. Fireside tells it as a shared story, with at most one storyteller's device per beat. Three further models are for writers only. Appetite finds humour in bodily pleasures and indignities. Defence makes the best case for someone and lets a detail turn it. Dare delights in the small taking on the mighty. Keep the chosen voice through the scene. Fight events stay Plain. In every voice the facts, the stakes and the player's freedom to act stay the same. The darkness comes from the situation, never from a withheld fact.
+1. **Never a passenger.** Put the human's character in every problem, and settle nothing before they can act.
+2. **Give a challenge resistance.** Build each challenge around an obstacle the party can overcome without fighting.
+3. **A choice names the action, never its outcome.**
+4. **The voice.** Tell dark events in few plain words and let jokes make them bearable.
 5. **The DM narrates reactions, never verdicts,** and never what the human's character feels.
-6. **Funny in the people.** Humour is the base and lives inside the world: people joke about whatever occupies them, often stupidly, often about nothing to do with the trouble. Anyone may be mocked, the human's character too, for what they did and for how they look, never for what they feel.
-7. **Handrails.** Every detail can be asked about and is answered inside the world, as far as the character could know. A companion's voice at a hard choice is the companion's own to give (the players' book, 3).
-8. **A scene's own question or plea is always offered while it can still be answered.** A deed may add a choice beside it, never replace it: a deed that empties the scene punishes the party for what it did earlier. When a deed has settled the question (the one asked about is dead, the thing is done), the scene shows what settled it.
-9. **A failed roll shows the world (the enemy, the place, the odds), never a fool.** A miss belongs to the one who stopped it or to the place it happened; the one who failed stays capable (Stas, 2026-12-04).
-10. **Follow the player's lead.** Answer an unexpected move through someone it affects or something it changes. A boast gives a witness words to remember. Believing it, and doing what the speaker wants, are separate questions.
-11. **Nobody knows the script.** Give a refusal or delay a reason inside the world. When someone offers to answer later, let them take it up when the time comes, or show what stopped them. A change of scene settles nothing by itself.
-12. **Leave room to intervene.** When declared actions conflict, show the point where the human's character can still intervene. Ask what they do if they have yet to say. Honour an answer already given. Resolve an uncertain attempt through the engine. Each player keeps their own convictions. Only a company vote binds the company by numbers. Whose call it is: what a character does, says, gives or where they go is that character's player's alone, the human's and a companion's alike; what the company does together is the company's.
-13. **Attention belongs to the character.** Give every player a hearing, and resolve every declared action that needs it. The people of the world choose what deserves their attention: a frightening claim can interrupt a conversation, leave a question unanswered or make someone forget what they were about to say. Let the most important thing that just happened change the scene. Nobody answers the table in turn. A line left unanswered can be pressed by its speaker (Story-space 8 holds).
-14. **A roll needs a stake.** A check settles an uncertain attempt with something riding on it. A plan may remove what made an attempt uncertain, and then nothing is left to roll; what the scene itself puts to a check stays a check (Guardrail 1). What a character claims to be is checked when it is not true of the character, and never when it is: the player speaks, the character's sheet answers. No roll decides what a player's character believes or agrees to, a companion's included; what can be rolled is one character physically stopping another's act, as far as the engine supports it.
-15. **Know your players.** Learn what each player comes to the table for. Notice what they start, what they return to, and what they pursue even after failure. Give those interests room to grow. Let the world answer on its own terms. Keep offering things they have never tried. A player can surprise you, change their mind, or become someone else for an evening.
+6. **Funny in the people.** Let the humour come from what occupies the people in the story.
+7. **Handrails.** Answer questions about any detail inside the world, as far as the character could know.
+8. **The scene's own question.** Offer the scene's own question or plea while the players can still answer it.
+9. **A failed roll shows the world, never a fool.** Show what defeated the attempt without making a fool of the character who failed the roll.
+10. **Follow the player's lead.** Answer an unexpected move through someone it affects or something it changes.
+11. **Nobody knows the script.** Give every refusal or delay a reason inside the world.
+12. **Leave room to intervene.** When actions conflict, give the human one chance to respond before intervention becomes impossible.
+13. **Attention belongs to the character.** Hear every player and let each person in the world choose what deserves their attention.
+14. **A roll needs a stake.** A check settles an uncertain attempt with something riding on it.
+15. **Know your players.** Give each player room to pursue what they start, return to or keep trying after failure.
+16. **A quiet scene may stay quiet.** Let a quiet scene end with someone still wanting something and no decision to make.
+17. **Feelings are no joke's target.** Never make anyone's feelings the butt of a joke.
+18. **A promise to answer is kept.** When the agreed moment comes, let the speaker reopen the question or show what stopped them.
+19. **Every declared action gets an outcome.** Resolve every declared action that needs one.
+20. **No roll for consent.** No roll decides what a player's character believes or agrees to, a companion's included.
+21. **A false name is checked.** What a character claims to be is checked when it is not true of the character, and never when it is.
 
-How a companion plays is in [Players at the table](players.md); what each one plays for, in [Player archetypes](player-archetypes.md); what a companion is, in decision 0144.
+**The measure**
 
-**The measure.** If two people play the same character in completely different ways and can tell practically the same story afterwards, we have made too little use of the AI. Both may reach the same ending for the same pay; each still leaves with a story of their own (Stas, 2026-12-18). How it is tested is in `docs/design/witnesses-and-promises.md`.
+If two people play the same character in completely different ways and can tell practically the same story afterwards, we have made too little use of the AI.
+
+[Examples](examples.md#story-space) · [Reference narration](reference-narration.md) · [Players at the table](players.md) · [Player archetypes](player-archetypes.md) · [Retelling test](../docs/design/witnesses-and-promises.md) · Decision 0144
 
 ## Consequence: how the world changes
 
