@@ -104,5 +104,39 @@
         }
       ]
     }
-  ]
+  ],
+  "open": {
+    "_comment": "What the clerk may pick at level 1 (AGT-183, design §4.9): each list is SRD 5.2.1 and in core, the class skills less the background's, the class spells less the Magic Initiate ones the template keeps.",
+    "ability": "strength",
+    "background_abilities": [
+      "strength",
+      "dexterity",
+      "constitution"
+    ],
+    "background_skills": [
+      "athletics",
+      "intimidation"
+    ],
+    "skills": {
+      "count": 2,
+      "from": [
+        "acrobatics",
+        "animal_handling",
+        "history",
+        "insight",
+        "perception",
+        "survival"
+      ]
+    },
+    "choices": {
+      "choice.fighting_style": {
+        "count": 1,
+        "from": [
+          "nat20_core::feat.fighting_style.archery",
+          "nat20_core::feat.fighting_style.defense",
+          "nat20_core::feat.fighting_style.great_weapon_fighting"
+        ]
+      }
+    }
+  }
 }

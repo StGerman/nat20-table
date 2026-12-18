@@ -8,6 +8,8 @@
 
 **Knows and tells.** When the wheel stopped (two days ago, mid-morning), that Wenna went up alone because Bertil is laid up, the way to the mill. He offers twenty gold pieces from the common chest for her safe return. The chest holds forty. Pressed with a good reason he goes to thirty ("Thirty, then, and the village will hear it was my idea."); only a hard bargain gets all forty ("The whole chest, then. Don't let the widows hear of it."). His first answer on the pay is his last.
 
+**Would give, and cannot lose.** The chest's forty are the most he will give for the girl, and they are not his. He cannot lose the mill's takings, with his own coin in its stone, or the village's calm: talk of tribute, kings or collectors on the green threatens both, and he takes its measure before he does anything else.
+
 **Hides.** The loan, which makes him look like he cares more for money than for the girl (Insight). That Abel the shepherd saw clawed tracks and big dog prints on the mill lane two days ago, which he kept quiet so the village wouldn't panic (Persuasion).
 
 **Scenes.** 1 and 6.

@@ -359,6 +359,103 @@
         }
       ]
     },
+    "ArrivalsClerk": {
+      "description": "Who plays the clerk of the arrivals book.",
+      "oneOf": [
+        {
+          "description": "The model, with `prompts/clerk.md`; the phone at the table makes his calls (decision\n0105), so the table's link carries the relay's token.",
+          "type": "string",
+          "const": "model"
+        },
+        {
+          "description": "The book alone, no model: he asks in his usual order and answers own words with his pen\nword. For tests and a table with no phone signed in.",
+          "type": "string",
+          "const": "book"
+        }
+      ]
+    },
+    "BookField": {
+      "description": "One field of the arrivals book's form.",
+      "type": "object",
+      "properties": {
+        "field": {
+          "description": "The field's id.",
+          "type": "string"
+        },
+        "written": {
+          "description": "What is written in it, as the page shows it; absent while it is empty.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "field"
+      ]
+    },
+    "BookObservation": {
+      "description": "One observation of the clerk's.",
+      "type": "object",
+      "properties": {
+        "struck": {
+          "description": "Struck at the reading.",
+          "type": "boolean"
+        },
+        "text": {
+          "description": "His line.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "struck"
+      ]
+    },
+    "BookPage": {
+      "description": "The arrivals book's page: the form's seven fields, the description, his observations, and\nwhether the book is closed. Every text is in the run's language, written by the table.",
+      "type": "object",
+      "properties": {
+        "asking": {
+          "description": "The field he asks now (CON-88): one of `fields`' ids, `description` at \"That you?\" and\nwhile the player writes its lines; absent between questions, at his \"but\" and at the\nsigning.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "closed": {
+          "description": "The book is signed and closed.",
+          "type": "boolean"
+        },
+        "description": {
+          "description": "The description's lines as they stand: the body with the species word first, the mark,\nand what the hero carries. Empty until he writes it.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fields": {
+          "description": "The seven fields in his usual order: `name`, `pronoun`, `species`, `trade`, `origin`,\n`one_thing`, `description`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BookField"
+          }
+        },
+        "observations": {
+          "description": "His observations, the \"but\"s, in order; a struck one stays, marked.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BookObservation"
+          }
+        }
+      },
+      "required": [
+        "fields",
+        "description",
+        "observations",
+        "closed"
+      ]
+    },
     "CardCame": {
       "description": "How a road card came to the table (API-53).",
       "oneOf": [
@@ -590,6 +687,13 @@
           "description": "The option's id, or `move` and `end_turn`.",
           "type": "string"
         },
+        "recommended": {
+          "description": "`true` on a level-up option the engine suggests (CON-88), so the app marks it. Absent\notherwise; never sent as `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "summary": {
           "description": "The rule's own summary from the engine.",
           "type": [
@@ -760,6 +864,39 @@
           "required": [
             "kind",
             "handles"
+          ]
+        },
+        {
+          "description": "The arrivals book (CON-88): the screen opens a field for the player's own words, sent as a\n`text` intent; this number alone answers nothing.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "own_words"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "The arrivals book's reading (CON-88): strike his observation at this place in the book\npage's `observations`, from 0.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "strike"
+            },
+            "observation": {
+              "description": "The observation's place, from 0.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "observation"
           ]
         }
       ]
@@ -3531,6 +3668,19 @@
           ]
         },
         {
+          "description": "The arrivals book waits on the hero's answer (CON-90): an option of the list shown, or own\nwords where the list offers them.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "book"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
           "description": "A kind this reader does not know: a reader answers it as an open question in words\n(Rule 2). Never sent.",
           "type": "object",
           "properties": {
@@ -3880,6 +4030,36 @@
         }
       ]
     },
+    "NarratorVoice": {
+      "description": "The Narrator's voices (`bible/reference-narration.md`).",
+      "oneOf": [
+        {
+          "description": "A witness with a good eye: the default.",
+          "type": "string",
+          "const": "plain"
+        },
+        {
+          "description": "A storyteller who has heard this sort of story before.",
+          "type": "string",
+          "const": "fireside"
+        },
+        {
+          "description": "An accomplice in the pleasures and indignities of the body.",
+          "type": "string",
+          "const": "appetite"
+        },
+        {
+          "description": "A silver-tongued advocate.",
+          "type": "string",
+          "const": "defence"
+        },
+        {
+          "description": "A delighted spectator with a taste for impossible odds.",
+          "type": "string",
+          "const": "dare"
+        }
+      ]
+    },
     "NewTable": {
       "description": "Asks the server for a new table.",
       "type": "object",
@@ -4117,6 +4297,25 @@
           "required": [
             "type",
             "name"
+          ]
+        },
+        {
+          "description": "The player chose the Narrator's voice in the app's Settings. Sent before each\n`resume` and on each change, with or without an open ask; no answer comes back. It holds from the Narrator's\nnext call on, and changes how things are told, never what happens.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "voice"
+            },
+            "voice": {
+              "description": "The voice.",
+              "$ref": "#/$defs/NarratorVoice"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "voice"
           ]
         }
       ]
@@ -7254,6 +7453,24 @@
           ]
         },
         {
+          "description": "The arrivals book's page as it stands (CON-90, own-hero design §4.1 to §4.6): sent after\nevery move of the visit. The clerk's lines come as `narration` with speaker `clerk`, the\nanswers the screen offers as `options`, and the ask as `book`.",
+          "type": "object",
+          "properties": {
+            "book": {
+              "description": "The page.",
+              "$ref": "#/$defs/BookPage"
+            },
+            "kind": {
+              "type": "string",
+              "const": "book"
+            }
+          },
+          "required": [
+            "kind",
+            "book"
+          ]
+        },
+        {
           "description": "A kind this reader does not know: a reader skips it (Rule 2). Never sent.",
           "type": "object",
           "properties": {
@@ -7313,6 +7530,11 @@
           "description": "A live game of an adventure.",
           "type": "string",
           "const": "adventure"
+        },
+        {
+          "description": "A visit to the arrivals book.",
+          "type": "string",
+          "const": "arrivals"
         }
       ]
     },
@@ -7524,6 +7746,13 @@
               "description": "The adventure's folder under the checkout's `scenarios/`, e.g. `the_silent_mill`.",
               "type": "string"
             },
+            "hero": {
+              "description": "A made hero at the human's seat (CON-92, own-hero design §6.2): the id of a hero the\narrivals book saved in the characters folder. The hero takes the seat of the companion\nwho shares the hero's trade in the world's default table, at a phone's seat; not with\n`table`, `party` or `seat: ai`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "kind": {
               "type": "string",
               "const": "adventure"
@@ -7566,6 +7795,42 @@
           "required": [
             "kind",
             "adventure"
+          ]
+        },
+        {
+          "description": "A visit to the arrivals book (CON-90, own-hero design §4.1): the clerk asks, the phone\nanswers, and the book closes on the hero's entry.",
+          "type": "object",
+          "properties": {
+            "clerk": {
+              "description": "Who plays the clerk; the model when absent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ArrivalsClerk"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "arrivals"
+            },
+            "language": {
+              "description": "The run's language; English when absent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Language"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
           ]
         }
       ]

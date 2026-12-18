@@ -35,20 +35,25 @@ use axum::{
 };
 use futures_util::{SinkExt, StreamExt};
 use nat20_seat_contract::{
-    AdminError, AdminErrorCode, Language, NewTable, PartyStart, TableInfo, TableKind, TableList,
-    TableOpened, TableParty, TableSeat, TableSeats, TableSource, TableState, TableStopped,
+    AdminError, AdminErrorCode, ArrivalsClerk, Language, NewTable, PartyStart, TableInfo,
+    TableKind, TableList, TableOpened, TableParty, TableSeat, TableSeats, TableSource, TableState,
+    TableStopped,
 };
 use serde::Deserialize;
 use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
+use crate::agents::clerk::ModelClerk;
+use crate::agents::player::OpenSession;
+use crate::prompts::Prompts;
 use crate::roster::{Party, PartyChoice};
 use crate::{
+    arrivals,
     art::{self, ArtRoots, Etags},
     link, live, relay,
     relay::RelayHandle,
     replay::{self, Tape},
-    responses::{DirectTransport, RelayTransport, SharedTransport, read_token_file},
+    responses::{DirectTransport, RelayTransport, SessionHandle, SharedTransport, read_token_file},
     seat::{self, Outbox, Outgoing, SeatConfig, SeatHandle},
     token,
 };
@@ -612,17 +617,24 @@ async fn new_table(
             seat,
             party,
             table,
+            hero,
         } => {
             live_game(
                 &shared,
                 &adventure,
-                seat,
-                party.as_ref(),
-                table.as_ref(),
+                Seating {
+                    seat,
+                    party: party.as_ref(),
+                    table: table.as_ref(),
+                    hero: hero.as_deref(),
+                },
                 &relay,
                 &stop,
             )
             .await
+        }
+        TableSource::Arrivals { language, clerk } => {
+            arrivals_game(&shared, language, clerk, &relay, &stop)
         }
     };
     let game = opened_game?;
@@ -710,15 +722,12 @@ fn replay_game(
     })
 }
 
-/// A live game of an adventure (CON-54): the phone at the human's seat makes the model calls, or
-/// nobody sits there and the server makes them with its ChatGPT sign-in. Its run folder is
-/// `<adventure>-<time>/` in the server's runs folder.
-async fn live_game(
+/// A visit to the arrivals book (CON-90): the clerk asks, the phone answers. No model yet: own
+/// words get his pen word ([`arrivals::ByTheBook`]).
+fn arrivals_game(
     shared: &Arc<Shared>,
-    adventure: &str,
-    seat: Option<TableSeat>,
-    party: Option<&TableParty>,
-    table: Option<&TableSeats>,
+    language: Option<Language>,
+    clerk: Option<ArrivalsClerk>,
     relay: &RelayHandle,
     stop: &CancellationToken,
 ) -> Result<Game, (StatusCode, Json<AdminError>)> {
@@ -729,8 +738,149 @@ async fn live_game(
             why,
         )
     };
+    let book = arrivals::Book::read(&shared.config.repo).map_err(bad)?;
+    // The model's clerk: his prompt read now, so a bad checkout is refused before the table
+    // opens; his calls go through the phone's relay (decision 0105).
+    let model = match clerk.unwrap_or(ArrivalsClerk::Model) {
+        ArrivalsClerk::Book => None,
+        ArrivalsClerk::Model => {
+            let prompts = Prompts::from_files(&shared.config.repo.join("prompts")).map_err(bad)?;
+            let transport: SharedTransport = Arc::new(RelayTransport::new(relay.clone()));
+            let open: OpenSession =
+                Arc::new(move |c, tools| SessionHandle::open(c, transport.clone(), tools));
+            Some((
+                ModelClerk::session_config(&prompts, live::MODEL, "medium"),
+                open,
+            ))
+        }
+    };
+    let calls = model.is_some();
+    // A test table (`book`) keeps nothing; a real one saves the hero the book made.
+    let save = model.is_some();
+    let language = language.unwrap_or(Language::En);
+    let title = match language {
+        Language::En => "The arrivals book",
+        Language::Ru => "Книга прибытий",
+    }
+    .to_string();
+    let seat = SeatHandle::spawn(
+        SeatConfig {
+            run: "arrivals".into(),
+            language,
+            handle: "hero".into(),
+            title: title.clone(),
+            names: None,
+            tape: None,
+        },
+        stop.clone(),
+    );
+    let task = tokio::spawn({
+        let (seat, stop) = (seat.clone(), stop.clone());
+        async move {
+            // He opens the book when the phone sits down, as a tape starts.
+            tokio::select! {
+                () = seat.seated() => {}
+                () = stop.cancelled() => return,
+            }
+            let lang = language.into();
+            match model {
+                Some((config, open)) => {
+                    let mut clerk = ModelClerk::new(config, &open);
+                    // A quit while his call waits on the relay ends the visit too, not only one
+                    // that answers an ask.
+                    let made = tokio::select! {
+                        made = arrivals::run(&seat, &book, lang, &mut clerk) => made,
+                        () = seat.quit_asked() => None,
+                        () = stop.cancelled() => None,
+                    };
+                    clerk.close().await;
+                    keep(made.as_ref(), save);
+                }
+                None => {
+                    let mut clerk = arrivals::ByTheBook;
+                    let made = tokio::select! {
+                        made = arrivals::run(&seat, &book, lang, &mut clerk) => made,
+                        () = stop.cancelled() => None,
+                    };
+                    keep(made.as_ref(), save);
+                }
+            }
+        }
+    });
+    Ok(Game {
+        title,
+        kind: TableKind::Arrivals,
+        seat,
+        phone: true,
+        calls,
+        task,
+    })
+}
+
+/// Saves the hero a closed book made, when `save`, and says on the server's console where and how
+/// to play them (CON-92).
+fn keep(made: Option<&arrivals::Made>, save: bool) {
+    let Some(made) = made.filter(|_| save) else {
+        return;
+    };
+    match crate::made_hero::save_made(made) {
+        Ok(saved) => {
+            eprintln!(
+                "nat20: {} is saved as {} ({}). Play them: nat20 new the_silent_mill --hero {}",
+                made.name,
+                saved.id,
+                saved.dir.display(),
+                saved.id
+            );
+            for r in &saved.refused {
+                eprintln!("nat20:   the template's pick was kept: {r}");
+            }
+        }
+        Err(why) => eprintln!("nat20: the hero {} was not saved: {why}", made.name),
+    }
+}
+
+/// Who sits at a live game: the human's seat, a saved party, a named table, a made hero.
+struct Seating<'a> {
+    seat: Option<TableSeat>,
+    party: Option<&'a TableParty>,
+    table: Option<&'a TableSeats>,
+    hero: Option<&'a str>,
+}
+
+/// A live game of an adventure (CON-54): the phone at the human's seat makes the model calls, or
+/// nobody sits there and the server makes them with its ChatGPT sign-in. Its run folder is
+/// `<adventure>-<time>/` in the server's runs folder.
+async fn live_game(
+    shared: &Arc<Shared>,
+    adventure: &str,
+    seating: Seating<'_>,
+    relay: &RelayHandle,
+    stop: &CancellationToken,
+) -> Result<Game, (StatusCode, Json<AdminError>)> {
+    let Seating {
+        seat,
+        party,
+        table,
+        hero,
+    } = seating;
+    let bad = |why: String| {
+        refusal(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            AdminErrorCode::BadAdventure,
+            why,
+        )
+    };
     let phone = seat.unwrap_or(TableSeat::Phone) == TableSeat::Phone;
-    let cast = live::cast_seated(&shared.config.repo, adventure, phone, table).map_err(bad)?;
+    let cast = match hero {
+        None => live::cast_seated(&shared.config.repo, adventure, phone, table),
+        // A made hero is the human's, in the world's table, with no saved party (CON-92).
+        Some(_) if table.is_some() || party.is_some() || !phone => Err(
+            "A made hero sits at a phone's seat in the world's table: not with a table, a saved party or an all-AI seat.".to_string(),
+        ),
+        Some(hero) => live::cast_hero(&shared.config.repo, adventure, hero),
+    }
+    .map_err(bad)?;
     // The saved party is taken for this game, read and checked before anything starts: a bad one
     // costs nothing, and one another game plays (in any process) is refused before it is read.
     let party = party

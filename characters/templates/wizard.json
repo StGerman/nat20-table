@@ -111,5 +111,51 @@
         }
       ]
     }
-  ]
+  ],
+  "open": {
+    "_comment": "What the clerk may pick at level 1 (AGT-183, design §4.9): each list is SRD 5.2.1 and in core, the class skills less the background's, the class spells less the Magic Initiate ones the template keeps.",
+    "ability": "intelligence",
+    "background_abilities": [
+      "constitution",
+      "intelligence",
+      "wisdom"
+    ],
+    "background_skills": [
+      "arcana",
+      "history"
+    ],
+    "skills": {
+      "count": 2,
+      "from": [
+        "insight",
+        "investigation",
+        "medicine",
+        "religion"
+      ]
+    },
+    "choices": {
+      "choice.cantrips": {
+        "count": 3,
+        "from": [
+          "nat20_core::spell.acid_splash",
+          "nat20_core::spell.fire_bolt",
+          "nat20_core::spell.poison_spray",
+          "nat20_core::spell.ray_of_frost"
+        ]
+      },
+      "choice.spells": {
+        "count": 4,
+        "from": [
+          "nat20_core::spell.burning_hands",
+          "nat20_core::spell.expeditious_retreat",
+          "nat20_core::spell.ice_knife",
+          "nat20_core::spell.longstrider",
+          "nat20_core::spell.magic_missile",
+          "nat20_core::spell.ray_of_sickness",
+          "nat20_core::spell.shield",
+          "nat20_core::spell.thunderwave"
+        ]
+      }
+    }
+  }
 }

@@ -1,0 +1,678 @@
+//! The clerk of the arrivals book on the model (CON-90 part 3): `prompts/clerk.md` as his
+//! instructions, one session for the whole visit, and three tools, one per thing his turn owes the
+//! visit: `choose` (what he asks next, from [`Visit::clerk_moves`]), `say` (his line on the
+//! player's own words, and which way it cut) and `describe` (the description's two lines). The
+//! visit stays the table's: a move off his list, a line that breaks his voice's hard rules, or a
+//! turn that fails falls back to [`ByTheBook`] for that one turn, so the book always closes.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+
+use super::player::OpenSession;
+use nat20_api_contract::Ability;
+use nat20_api_server::template::{self, Picks};
+
+use crate::arrivals::{ByTheBook, Clerk, Field, Kind, Lang, Move, Pronoun, Visit, quoted};
+use crate::prompts::{PromptName, Prompts};
+use crate::responses::{
+    FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture,
+};
+
+/// A clerk's turn runs no longer than this; then the turn falls back to the book.
+pub const CLERK_TURN_TIMEOUT_MS: u64 = 60_000;
+
+/// The longest line he may say: his pen word and two short sentences fit well inside it.
+const MAX_LINE: usize = 320;
+
+/// Words his voice never uses (design §4.2 rule 7), checked in any case. An English entry is
+/// whole words (with its plural); a Russian entry is stems, each matching the start of a word,
+/// so every case form is caught («мелким шрифтом», «душу»).
+const NEVER: [&str; 25] = [
+    "devil",
+    "deal",
+    "bargain",
+    "contract",
+    "soul",
+    "fine print",
+    "small print",
+    "advantage",
+    "proficiency",
+    "hit points",
+    "armor class",
+    "saving throw",
+    "spell slot",
+    "дьявол",
+    "сделк",
+    "договор",
+    "контракт",
+    "душ",
+    "мелк шрифт",
+    "спасброс",
+    "преимуществ",
+    "бонус мастерств",
+    "ячейк заклин",
+    "класс доспех",
+    "хиты",
+];
+
+/// The most sentences a line of his may have: the pen word and two short sentences (design §4.2
+/// rule 2).
+const MAX_SENTENCES: usize = 3;
+/// A description line (`describe`'s body or mark): two sentences at most.
+const MAX_LINE_SENTENCES: usize = 2;
+
+/// The tool call his turn ended on: its name and arguments.
+type Slot = Arc<Mutex<Option<(String, Value)>>>;
+
+/// The never-word a line holds, if any.
+pub fn never_word(line: &str) -> Option<&'static str> {
+    let lower = line.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    NEVER.into_iter().find(|never| {
+        let parts: Vec<&str> = never.split(' ').collect();
+        let cyrillic = never.chars().any(|c| ('а'..='я').contains(&c));
+        words.windows(parts.len()).any(|run| {
+            run.iter().zip(&parts).all(|(w, p)| {
+                if cyrillic {
+                    w.starts_with(p)
+                } else {
+                    w == p || w.strip_suffix('s') == Some(p)
+                }
+            })
+        })
+    })
+}
+
+/// How many sentences a line has: runs of words ended by `.`, `!`, `?` or `…`.
+pub fn sentences(line: &str) -> usize {
+    line.split(['.', '!', '?', '…'])
+        .filter(|s| s.chars().any(char::is_alphanumeric))
+        .count()
+}
+
+/// His line as the table says it: the words alone, with any quotes he put round them taken off.
+fn bare(line: &str) -> String {
+    line.trim()
+        .trim_matches(|c| matches!(c, '"' | '«' | '»' | '“' | '”'))
+        .trim()
+        .to_string()
+}
+
+/// The three tools. Each checks its arguments' shape and his voice's hard rules; what a call
+/// carries is the turn's answer, read by [`ModelClerk`].
+struct ClerkTools {
+    slot: Slot,
+}
+
+fn text_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+    args.get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+fn refused(text: String) -> ToolResult {
+    ToolResult {
+        text,
+        is_error: true,
+        settles_as: None,
+    }
+}
+
+impl ClerkTools {
+    fn check(name: &str, args: &Value) -> Result<(), String> {
+        match name {
+            "choose" => text_arg(args, "move")
+                .map(|_| ())
+                .ok_or_else(|| "choose needs `move`, one of the moves listed.".to_string()),
+            "say" => {
+                let line = text_arg(args, "line").ok_or("say needs `line`, your words.")?;
+                if !matches!(
+                    text_arg(args, "kind"),
+                    Some("favour" | "neutral" | "against")
+                ) {
+                    return Err("say needs `kind`: favour, neutral or against.".into());
+                }
+                if line.chars().count() > MAX_LINE || sentences(line) > MAX_SENTENCES {
+                    return Err(format!(
+                        "Too long: your pen word and at most two short sentences (under {MAX_LINE} characters)."
+                    ));
+                }
+                if let Some(word) = never_word(line) {
+                    return Err(format!("\"{word}\" is a word you never use. Say it again."));
+                }
+                Ok(())
+            }
+            "describe" => {
+                let body = text_arg(args, "body").ok_or("describe needs `body`.")?;
+                let mark = text_arg(args, "mark").ok_or("describe needs `mark`.")?;
+                for line in [body, mark] {
+                    if line.chars().count() > MAX_LINE || sentences(line) > MAX_LINE_SENTENCES {
+                        return Err(format!(
+                            "Too long: one short line each, two sentences at most (under {MAX_LINE} characters)."
+                        ));
+                    }
+                    if let Some(word) = never_word(line) {
+                        return Err(format!(
+                            "\"{word}\" is a word you never use. Write it again."
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            "build" => serde_json::from_value::<Picks>(args.clone())
+                .map(|_| ())
+                .map_err(|e| format!("build: {e}. Use the ids exactly as listed.")),
+            other => Err(format!("No tool {other}.")),
+        }
+    }
+}
+
+impl ToolSet for ClerkTools {
+    fn tools(&self) -> Vec<FunctionTool> {
+        let text = |about: &str| json!({"type": "string", "description": about});
+        vec![
+            FunctionTool {
+                name: "choose".into(),
+                description: "Your turn between questions: what you do next, one of the moves the message lists.".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {"move": text("The move, exactly as listed: ask:<field>, own:<question>, or sign.")},
+                    "required": ["move"],
+                }),
+            },
+            FunctionTool {
+                name: "say".into(),
+                description: "Your line on the player's own words: your pen word and at most two short sentences, and which kind of answer it was.".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "line": text("What you say, in the run's language, without quotes."),
+                        "kind": {"type": "string", "enum": ["favour", "neutral", "against"], "description": "favour: a claim in the hero's favour, with its trouble; neutral: noted, nothing added; against: a claim against the hero, with what came bundled to their good."},
+                    },
+                    "required": ["line", "kind"],
+                }),
+            },
+            FunctionTool {
+                name: "describe".into(),
+                description: "The description's first two lines. The table puts what the hero is before the first and what they carry after the second.".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "body": text("Line 1: the body and face."),
+                        "mark": text("Line 2: the mark the past left."),
+                    },
+                    "required": ["body", "mark"],
+                }),
+            },
+            FunctionTool {
+                name: "build".into(),
+                description: "Once the book is closed: your picks for the hero, from the lists in the message, each with the line of the entry it rests on in `because`. Leave out what you would not change.".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "order": {"type": "array", "items": {"type": "string"}, "description": "The six abilities, best first: they take 15, 14, 13, 12, 10, 8."},
+                        "plus_2": {"type": "string", "description": "The background's +2: one of its three abilities."},
+                        "plus_1": {"type": "string", "description": "The background's +1: another of its three."},
+                        "skills": {"type": "array", "items": {"type": "string"}},
+                        "choices": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}, "description": "By prompt id, the ids picked."},
+                        "arms": {"type": "string", "description": "The id of one set of arms."},
+                        "because": {"type": "object", "additionalProperties": {"type": "string"}, "description": "For each pick's key (order, plus_2, skills, a prompt id, arms), the line of the entry it rests on."},
+                    },
+                }),
+            },
+        ]
+    }
+
+    fn run<'a>(&'a self, name: &'a str, args: Value) -> ToolsFuture<'a> {
+        Box::pin(async move {
+            if let Err(why) = Self::check(name, &args) {
+                return refused(why);
+            }
+            // The first good call of a turn is its answer; a second in the same response is not.
+            if let Ok(mut slot) = self.slot.lock()
+                && slot.is_none()
+            {
+                *slot = Some((name.to_string(), args));
+            }
+            ToolResult {
+                text: "Written.".into(),
+                is_error: false,
+                settles_as: None,
+            }
+        })
+    }
+}
+
+/// The model's clerk: one session for the visit, a fallback to the book for any turn that fails.
+pub struct ModelClerk {
+    session: SessionHandle,
+    slot: Slot,
+    book: ByTheBook,
+    /// Turns that fell back to the book, for the run's console.
+    pub fell_back: u32,
+}
+
+impl ModelClerk {
+    /// His session's config: `prompts/clerk.md` whole, each purpose ending on its tool.
+    pub fn session_config(prompts: &Prompts, model: &str, effort: &str) -> SessionConfig {
+        let prompt = &prompts.get(PromptName::Clerk).text;
+        let mut config = SessionConfig::new("clerk", model, effort, prompt);
+        config.role = Some("clerk".into());
+        let ends: HashMap<String, Vec<String>> = [
+            ("next", "choose"),
+            ("own_line", "say"),
+            ("describe", "describe"),
+            ("build", "build"),
+        ]
+        .into_iter()
+        .map(|(purpose, tool)| (purpose.to_string(), vec![tool.to_string()]))
+        .collect();
+        // Stop, not settle: the turn answers once the response's calls have all run, so nothing
+        // writes the slot after it is read.
+        config.stop_on = ends;
+        config.turn_timeout_ms = Some(CLERK_TURN_TIMEOUT_MS);
+        config
+    }
+
+    /// A clerk whose session `open` makes.
+    pub fn new(config: SessionConfig, open: &OpenSession) -> Self {
+        let slot: Slot = Arc::default();
+        let tools = Arc::new(ClerkTools { slot: slot.clone() });
+        ModelClerk {
+            session: open(config, tools),
+            slot,
+            book: ByTheBook,
+            fell_back: 0,
+        }
+    }
+
+    /// Closes his session.
+    pub async fn close(&self) {
+        self.session.close().await;
+    }
+
+    /// One turn: the tool call it ended on, if any.
+    async fn turn(&mut self, message: String, purpose: &str, tool: &str) -> Option<Value> {
+        if let Ok(mut slot) = self.slot.lock() {
+            *slot = None;
+        }
+        // A turn cut after its tool call still answered: the call is what counts.
+        let answered = self.session.turn(&message, purpose).await;
+        let call = self.slot.lock().ok().and_then(|mut s| s.take());
+        // Only the tool this turn asked for answers it; another one's fields never become his words.
+        let args = call.filter(|(name, _)| name == tool).map(|(_, args)| args);
+        if args.is_none() {
+            // One line per lost turn, so a run that fell back says why (a dead sign-in, a timeout).
+            match answered {
+                Err(why) => {
+                    eprintln!("nat20: the clerk's {purpose} turn fell back to the book: {why:?}")
+                }
+                Ok(_) => eprintln!(
+                    "nat20: the clerk's {purpose} turn fell back to the book: no {tool} call"
+                ),
+            }
+        }
+        args
+    }
+}
+
+/// A move as his message lists it, and back.
+pub fn move_id(m: &Move) -> Option<String> {
+    match m {
+        Move::Ask(field) => Some(format!("ask:{}", field.id())),
+        Move::AskOwn(id) => Some(format!("own:{id}")),
+        Move::Sign => Some("sign".into()),
+        _ => None,
+    }
+}
+
+fn field_name(field: Field) -> &'static str {
+    match field {
+        Field::Name => "the name",
+        Field::Pronoun => "he, she or they",
+        Field::Species => "what the hero is",
+        Field::Trade => "the trade",
+        Field::Origin => "where the hero was before",
+        Field::OneThing => "one thing about the hero",
+        Field::Description => "the description",
+    }
+}
+
+/// The book as it stands, for his message: the form, the hero's own account, his observations,
+/// and what he said last.
+pub fn the_book_now(visit: &Visit<'_>) -> String {
+    let mut lines = vec![match visit.lang() {
+        Lang::En => "The run is in English.".to_string(),
+        Lang::Ru => "The run is in Russian: say every line in Russian, to the hero on «ты».".into(),
+    }];
+    if let Some(p) = visit.pronoun() {
+        let word = match (visit.lang(), p) {
+            (Lang::Ru, Pronoun::He) => "он",
+            (Lang::Ru, _) => "она",
+            _ => p.id(),
+        };
+        lines.push(format!("The hero is \"{word}\"."));
+    }
+    lines.push("The form:".into());
+    let page = visit.page();
+    for (field, entry) in Field::ALL.into_iter().zip(&page.fields) {
+        let value = entry.written.as_deref().unwrap_or("(empty)");
+        lines.push(format!("- {}: {value}", field_name(field)));
+    }
+    let own = visit.own_account();
+    if !own.is_empty() {
+        lines.push(format!("The hero's own account: {}", own.join(" / ")));
+    }
+    let obs: Vec<&str> = visit
+        .observations()
+        .iter()
+        .filter(|o| !o.struck)
+        .map(|o| o.text.as_str())
+        .collect();
+    if !obs.is_empty() {
+        lines.push(format!("Your observations: {}", obs.join(" ")));
+    }
+    let said = visit.said();
+    let last: Vec<&str> = said
+        .iter()
+        .skip(said.len().saturating_sub(3))
+        .map(String::as_str)
+        .collect();
+    lines.push(format!("Your last words: {}", last.join(" ")));
+    lines.join("\n")
+}
+
+/// His message between questions.
+pub fn next_message(visit: &Visit<'_>) -> String {
+    let mut lines = vec![the_book_now(visit), String::new()];
+    lines.push("Your turn between questions. Call `choose` with one of these moves (the table says a written question as written):".into());
+    for m in visit.clerk_moves() {
+        let Some(id) = move_id(&m) else { continue };
+        let about = match &m {
+            Move::Ask(field) => format!("ask for {}", field_name(*field)),
+            Move::AskOwn(q) => format!(
+                "your own question: {}",
+                visit.own_question(q).unwrap_or_default()
+            ),
+            _ => "\"Sign.\": the form is full".to_string(),
+        };
+        lines.push(format!("- {id}: {about}"));
+    }
+    lines.join("\n")
+}
+
+/// His message when own words wait for his line.
+pub fn own_line_message(visit: &Visit<'_>) -> String {
+    let words = visit.own_account().last().cloned().unwrap_or_default();
+    let what = if let Some(q) = visit.awaiting_reply() {
+        format!(
+            "The player answered your own question {} in their own words: \"{words}\". Answer it in one short line; it is no observation, so call it neutral.",
+            visit.own_question(q).unwrap_or_default()
+        )
+    } else if visit.awaiting_line() == Some(Field::Description) {
+        format!(
+            "The player said \"No. Write: …\" and dictated the description's lines: \"{words}\". Take it by the three kinds."
+        )
+    } else {
+        let field = visit.awaiting_line().map_or("what you asked", field_name);
+        format!(
+            "The player answered {field} in their own words (or objected): \"{words}\". Decide which kind it is and answer by it."
+        )
+    };
+    let pen = format!(
+        "Your pen words here: {} {}",
+        quoted(visit.lang(), &visit.as_you_say()),
+        quoted(visit.lang(), &visit.noted())
+    );
+    [
+        the_book_now(visit),
+        String::new(),
+        what,
+        pen,
+        "Call `say` with your line and its kind.".into(),
+    ]
+    .join("\n")
+}
+
+/// His message when he writes the description.
+pub fn describe_message(visit: &Visit<'_>) -> String {
+    [
+        the_book_now(visit),
+        String::new(),
+        "Write the description: call `describe` with line 1, the body and face (the table puts what the hero is before it), and line 2, the mark the past left. The table writes what the hero carries.".into(),
+    ]
+    .join("\n")
+}
+
+/// His message once the book is closed: what the trade leaves open, from its template.
+pub fn build_message(visit: &Visit<'_>) -> String {
+    let mut lines = vec![the_book_now(visit), String::new()];
+    lines.push(format!("The book is closed. Now build the hero the entry describes, so that the hero is good to play as written. Nothing you pick is said aloud. The entry:\n{}", visit.look()));
+    for (q, a) in visit.picks() {
+        lines.push(format!("Your own question {q}: they answered {a}."));
+    }
+    let trade = visit.field(Field::Trade).unwrap_or_default();
+    let template = template::read(trade).and_then(|t| match visit.background() {
+        Some(bg) => template::with_background(&t, &template::read_backgrounds()?, &bg),
+        None => Ok(t),
+    });
+    match template {
+        Ok(t) => {
+            let o = &t.open;
+            lines.push(format!(
+                "- order: the six abilities best first (strength, dexterity, constitution, intelligence, wisdom, charisma). Two limits on the scores with the bonus added: {} is first or second (a tie counts); constitution is never last or tied for last.",
+                ability_id(o.ability)
+            ));
+            lines.push(format!(
+                "- plus_2 and plus_1: two different ones of {}.",
+                o.background_abilities
+                    .iter()
+                    .map(|a| ability_id(*a))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+            lines.push(format!(
+                "- skills: {} of {}.",
+                o.skills.count,
+                o.skills
+                    .from
+                    .iter()
+                    .map(|s| json!(s).as_str().unwrap_or_default().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+            for (prompt, list) in &o.choices {
+                lines.push(format!(
+                    "- choices.{prompt}: {} of {}.",
+                    list.count,
+                    list.from.join(", ")
+                ));
+            }
+            lines.push(format!(
+                "- arms: one of {}.",
+                t.arms
+                    .iter()
+                    .map(|a| format!(
+                        "{} ({})",
+                        a.id,
+                        a.items
+                            .iter()
+                            .map(|i| i
+                                .item
+                                .rsplit('.')
+                                .next()
+                                .unwrap_or_default()
+                                .replace('_', " "))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ));
+        }
+        Err(why) => lines.push(format!("(No template: {why}. Call `build` with nothing.)")),
+    }
+    lines.push("Call `build`.".into());
+    lines.join("\n")
+}
+
+fn ability_id(a: Ability) -> String {
+    json!(a).as_str().unwrap_or_default().to_string()
+}
+
+impl Clerk for ModelClerk {
+    async fn next(&mut self, visit: &Visit<'_>) -> Move {
+        let moves = visit.clerk_moves();
+        let chosen = self
+            .turn(next_message(visit), "next", "choose")
+            .await
+            .and_then(|args| args["move"].as_str().map(str::trim).map(String::from))
+            .and_then(|id| {
+                moves
+                    .iter()
+                    .find(|m| move_id(m).as_deref() == Some(&id))
+                    .cloned()
+            });
+        match chosen {
+            Some(m) => m,
+            None => {
+                self.fell_back += 1;
+                self.book.next(visit).await
+            }
+        }
+    }
+
+    async fn own_line(&mut self, visit: &Visit<'_>) -> (String, Kind) {
+        let said = self
+            .turn(own_line_message(visit), "own_line", "say")
+            .await
+            .and_then(|args| {
+                let line = bare(args["line"].as_str()?);
+                let kind = match args["kind"].as_str()?.trim() {
+                    "favour" => Kind::Favour,
+                    "against" => Kind::Against,
+                    _ => Kind::Neutral,
+                };
+                (!line.is_empty()).then_some((line, kind))
+            });
+        match said {
+            Some((line, kind)) => {
+                // His reply to his own question is never a "but".
+                let kind = if visit.awaiting_reply().is_some() {
+                    Kind::Neutral
+                } else {
+                    kind
+                };
+                (quoted(visit.lang(), &line), kind)
+            }
+            None => {
+                self.fell_back += 1;
+                self.book.own_line(visit).await
+            }
+        }
+    }
+
+    async fn describe(&mut self, visit: &Visit<'_>) -> ([String; 2], Vec<String>) {
+        let lines = self
+            .turn(describe_message(visit), "describe", "describe")
+            .await
+            .and_then(|args| {
+                let body = text_arg(&args, "body")?.to_string();
+                let mark = text_arg(&args, "mark")?.to_string();
+                Some([body, mark])
+            });
+        match lines {
+            // What the hero carries comes from the arms the build gives him (AGT-183).
+            Some(lines) => (lines, Vec::new()),
+            None => {
+                self.fell_back += 1;
+                self.book.describe(visit).await
+            }
+        }
+    }
+
+    async fn build(&mut self, visit: &Visit<'_>) -> Picks {
+        let picks = self
+            .turn(build_message(visit), "build", "build")
+            .await
+            .and_then(|args| serde_json::from_value::<Picks>(args).ok());
+        match picks {
+            Some(picks) => picks,
+            None => {
+                self.fell_back += 1;
+                self.book.build(visit).await
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn never_words_are_whole_words_and_russian_stems() {
+        assert_eq!(never_word("No deal."), Some("deal"));
+        assert_eq!(never_word("An ideal hand."), None);
+        assert_eq!(never_word("Read the fine print."), Some("fine print"));
+        assert_eq!(never_word("Это наша сделка."), Some("сделк"));
+        assert_eq!(never_word("Так и запишем."), None);
+        assert_eq!(never_word("Twin souls."), Some("soul"));
+        assert_eq!(never_word("Твоя душа остаётся здесь."), Some("душ"));
+        assert_eq!(never_word("Записано мелким шрифтом."), Some("мелк шрифт"));
+        assert_eq!(
+            never_word("Бонус мастерства поможет."),
+            Some("бонус мастерств")
+        );
+        assert_eq!(
+            never_word("Ячейка заклинания пригодится."),
+            Some("ячейк заклин")
+        );
+        assert_eq!(never_word("Мелкий торговец."), None);
+    }
+
+    #[test]
+    fn a_line_counts_its_sentences() {
+        assert_eq!(
+            sentences("Noted. The river rises. The quay floods. The boats wait."),
+            4
+        );
+        assert_eq!(sentences("Noted: a mole, left cheek."), 1);
+        assert_eq!(sentences("«Так и запишем». Пишет. «Ну...»"), 3);
+    }
+
+    #[test]
+    fn a_say_too_long_in_sentences_or_with_a_never_word_is_refused() {
+        let say = |line: &str| ClerkTools::check("say", &json!({"line": line, "kind": "favour"}));
+        assert!(say("Noted. The river rises. The quay floods. The boats wait.").is_err());
+        assert!(say("Записано мелким шрифтом.").is_err());
+        assert!(say("Just as you say. The cats came with it.").is_ok());
+        let kind = ClerkTools::check("say", &json!({"line": "Noted.", "kind": " against "}));
+        assert!(kind.is_ok());
+        let describe = ClerkTools::check(
+            "describe",
+            &json!({"body": "Душа нараспашку.", "mark": "Шрам."}),
+        );
+        assert!(describe.is_err());
+        let describe = |body: &str| {
+            ClerkTools::check(
+                "describe",
+                &json!({"body": body, "mark": "Ink on the nose."}),
+            )
+        };
+        assert!(describe("Narrow shoulders. Red hair. Pale cheeks. Ink on the nose.").is_err());
+        assert!(describe("Narrow shoulders, red hair. Pale cheeks.").is_ok());
+    }
+
+    #[test]
+    fn quotes_he_put_round_his_line_come_off() {
+        assert_eq!(bare("\"Just as you say.\""), "Just as you say.");
+        assert_eq!(bare("«Так и запишем»"), "Так и запишем");
+    }
+}

@@ -73,6 +73,8 @@ fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommend
         .iter()
         .map(|t| template::read(t).unwrap_or_else(|e| panic!("{e}")))
         .collect();
+    // Read before the test points the characters folder elsewhere.
+    let backgrounds = template::read_backgrounds().expect("backgrounds");
 
     let dir = std::env::temp_dir().join(format!("hero-templates-{}", std::process::id()));
     let pregens = dir.join("pregens");
@@ -154,6 +156,208 @@ fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommend
                          nothing for it, so the first options were taken: {picks:?}"
                     );
                 }
+            }
+        }
+    }
+    // AGT-183: every pick the clerk may make is one core builds, at level 1.
+    let human = species
+        .species
+        .iter()
+        .find(|s| s.species == "nat20_core::species.human")
+        .expect("human");
+    // Each trade on each background: another background changes the class skills left open.
+    let on_each: Vec<_> = templates
+        .iter()
+        .flat_map(|t| {
+            backgrounds
+                .backgrounds
+                .iter()
+                .map(|b| template::with_background(t, &backgrounds, &b.id).unwrap())
+        })
+        .collect();
+    for t in &on_each {
+        let mut tries: Vec<template::Picks> = Vec::new();
+        for (prompt, list) in &t.open.choices {
+            for start in 0..list.from.len() {
+                let chosen = (0..list.count)
+                    .map(|i| list.from[(start + i) % list.from.len()].clone())
+                    .collect();
+                tries.push(template::Picks {
+                    choices: [(prompt.clone(), chosen)].into_iter().collect(),
+                    ..template::Picks::default()
+                });
+            }
+        }
+        let skills = &t.open.skills;
+        for start in 0..skills.from.len() {
+            let chosen: Vec<_> = (0..skills.count)
+                .map(|i| skills.from[(start + i) % skills.from.len()])
+                .collect();
+            // Human's Skillful takes Survival: that pick is the fit's to refuse, not core's.
+            if chosen.contains(&nat20_api_contract::Skill::Survival) {
+                continue;
+            }
+            tries.push(template::Picks {
+                skills: Some(chosen),
+                ..template::Picks::default()
+            });
+        }
+        for picks in tries {
+            let what = format!("{} on {} {picks:?}", t.trade, t.hero.background);
+            let fitted = template::fit(t, human, &picks, "hero", "Hero").unwrap();
+            assert!(fitted.refused.is_empty(), "{what}: {:?}", fitted.refused);
+            write(&pregens, &fitted.hero);
+            let mut api = Api {
+                server: Server::with_data_dir(data.clone()),
+                next_id: 0,
+            };
+            api.ok("dm", json!({ "cmd": "new_session" }), &what);
+            api.ok(
+                "dm",
+                json!({ "cmd": "load_scene", "scene_id": "hero_yard" }),
+                &what,
+            );
+        }
+    }
+    // CON-92: a made hero taken to level 2 for the Mill builds, also when the clerk's level 1
+    // picks already hold the template's level 2 one (a cleric who prepared Shield of Faith).
+    for t in &templates {
+        let mut tries = vec![template::Picks::default()];
+        if let Some(list) = t.open.choices.get("choice.spells") {
+            tries.push(template::Picks {
+                choices: [(
+                    "choice.spells".to_string(),
+                    list.from.iter().rev().take(list.count).cloned().collect(),
+                )]
+                .into_iter()
+                .collect(),
+                ..template::Picks::default()
+            });
+        }
+        for picks in tries {
+            let what = format!("{} at level 2, {picks:?}", t.trade);
+            let fitted = template::fit(t, human, &picks, "hero", "Hero").unwrap();
+            assert!(fitted.refused.is_empty(), "{what}: {:?}", fitted.refused);
+            let two = template::at_level_two(t, &fitted.hero);
+            assert_eq!(two.level, 2);
+            write(&pregens, &two);
+            let mut api = Api {
+                server: Server::with_data_dir(data.clone()),
+                next_id: 0,
+            };
+            api.ok("dm", json!({ "cmd": "new_session" }), &what);
+            api.ok(
+                "dm",
+                json!({ "cmd": "load_scene", "scene_id": "hero_yard" }),
+                &what,
+            );
+            let sheet = api.ok(
+                "hero",
+                json!({ "cmd": "get_sheet", "actor": "hero" }),
+                &what,
+            );
+            assert_eq!(sheet["result"]["sheet"]["level"], 2, "{what}: {sheet}");
+        }
+    }
+    // AGT-183, design §4.8: every trade on every background a written origin can carry builds
+    // at level 1 with its defaults, keeps the two limits, and stands at level 2.
+    for t in &templates {
+        for b in &backgrounds.backgrounds {
+            let what = format!("{} on {}", t.trade, b.id);
+            let on = template::with_background(t, &backgrounds, &b.id)
+                .unwrap_or_else(|e| panic!("{what}: {e}"));
+            assert_eq!(on.hero.background, b.background, "{what}");
+            assert_eq!(
+                template::limits(&on.hero.ability_scores, on.open.ability),
+                None,
+                "{what}"
+            );
+            for s in &on.hero.skills {
+                assert!(!b.skills.contains(s), "{what}: {s:?} twice");
+                assert!(
+                    on.open.skills.from.contains(s),
+                    "{what}: {s:?} off the list"
+                );
+            }
+            assert_eq!(on.open.background_skills, b.skills, "{what}");
+            // The old background's Magic Initiate spells of the trade's class are open again;
+            // the new one's are on no list, and no spell is given twice.
+            let given: Vec<&String> = b.choices.iter().flat_map(|c| &c.picks).collect();
+            for (prompt, list) in &on.open.choices {
+                for p in &list.from {
+                    assert!(!given.contains(&p), "{what}: {prompt} offers {p}");
+                }
+                assert!(list.from.len() >= list.count, "{what}: {prompt} too short");
+            }
+            let own = backgrounds
+                .backgrounds
+                .iter()
+                .find(|o| o.background == t.hero.background)
+                .unwrap();
+            let class = t.hero.class.rsplit('.').next().unwrap();
+            for c in &own.choices {
+                let list = match c
+                    .prompt_id
+                    .strip_prefix(&format!("choice.magic_initiate.{class}."))
+                {
+                    Some("cantrips") => "choice.cantrips",
+                    Some("spell") => "choice.spells",
+                    _ => continue,
+                };
+                for p in c.picks.iter().filter(|p| !given.contains(p)) {
+                    assert!(
+                        on.open.choices[list].from.contains(p),
+                        "{what}: {p} not open again on {list}"
+                    );
+                }
+            }
+            let spells: Vec<&String> = on.hero.choices.iter().flat_map(|c| &c.picks).collect();
+            for (i, p) in spells.iter().enumerate() {
+                assert!(!spells[..i].contains(p), "{what}: {p} given twice");
+            }
+            // Copilot on table #835: every species' skill picks keep clear of the background's
+            // and the class's, so each proficiency counts once.
+            for s in &species.species {
+                let hero = template::compose(&on, s, None, "hero", "Hero")
+                    .unwrap_or_else(|e| panic!("{what} / {}: {e}", s.species));
+                let all: Vec<_> = hero
+                    .skills
+                    .iter()
+                    .chain(&b.skills)
+                    .chain(hero.skill_choices.iter().flat_map(|c| &c.skills))
+                    .collect();
+                for (i, k) in all.iter().enumerate() {
+                    assert!(!all[..i].contains(k), "{what} / {}: {k:?} twice", s.species);
+                }
+            }
+            let fitted =
+                template::fit(&on, human, &template::Picks::default(), "hero", "Hero").unwrap();
+            assert!(fitted.refused.is_empty(), "{what}: {:?}", fitted.refused);
+            for hero in [
+                fitted.hero.clone(),
+                template::at_level_two(&on, &fitted.hero),
+            ] {
+                let what = format!("{what} at level {}", hero.level);
+                write(&pregens, &hero);
+                let mut api = Api {
+                    server: Server::with_data_dir(data.clone()),
+                    next_id: 0,
+                };
+                api.ok("dm", json!({ "cmd": "new_session" }), &what);
+                api.ok(
+                    "dm",
+                    json!({ "cmd": "load_scene", "scene_id": "hero_yard" }),
+                    &what,
+                );
+                let sheet = api.ok(
+                    "hero",
+                    json!({ "cmd": "get_sheet", "actor": "hero" }),
+                    &what,
+                );
+                assert_eq!(
+                    sheet["result"]["sheet"]["level"], hero.level,
+                    "{what}: {sheet}"
+                );
             }
         }
     }

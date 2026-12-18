@@ -169,9 +169,56 @@ pub enum TableEvent {
         /// How it reads.
         text: String,
     },
+    /// The arrivals book's page as it stands (CON-90, own-hero design §4.1 to §4.6): sent after
+    /// every move of the visit. The clerk's lines come as `narration` with speaker `clerk`, the
+    /// answers the screen offers as `options`, and the ask as `book`.
+    Book {
+        /// The page.
+        book: BookPage,
+    },
     /// A kind this reader does not know: a reader skips it (Rule 2). Never sent.
     #[serde(other)]
     Unknown,
+}
+
+/// The arrivals book's page: the form's seven fields, the description, his observations, and
+/// whether the book is closed. Every text is in the run's language, written by the table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BookPage {
+    /// The seven fields in his usual order: `name`, `pronoun`, `species`, `trade`, `origin`,
+    /// `one_thing`, `description`.
+    pub fields: Vec<BookField>,
+    /// The description's lines as they stand: the body with the species word first, the mark,
+    /// and what the hero carries. Empty until he writes it.
+    pub description: Vec<String>,
+    /// His observations, the "but"s, in order; a struck one stays, marked.
+    pub observations: Vec<BookObservation>,
+    /// The book is signed and closed.
+    pub closed: bool,
+    /// The field he asks now (CON-88): one of `fields`' ids, `description` at "That you?" and
+    /// while the player writes its lines; absent between questions, at his "but" and at the
+    /// signing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asking: Option<String>,
+}
+
+/// One field of the arrivals book's form.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BookField {
+    /// The field's id.
+    pub field: String,
+    /// What is written in it, as the page shows it; absent while it is empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub written: Option<String>,
+}
+
+/// One observation of the clerk's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BookObservation {
+    /// His line.
+    pub text: String,
+    /// Struck at the reading.
+    pub struck: bool,
 }
 
 /// Why the table waits on the human, tagged by `kind`.
@@ -201,6 +248,9 @@ pub enum HumanPrompt {
     /// The Narrator says the party moves on or settles for the night, and the human drives the
     /// caravan (AGT-80).
     Road {},
+    /// The arrivals book waits on the hero's answer (CON-90): an option of the list shown, or own
+    /// words where the list offers them.
+    Book {},
     /// A kind this reader does not know: a reader answers it as an open question in words
     /// (Rule 2). Never sent.
     #[serde(other)]
@@ -277,6 +327,15 @@ pub enum ChoiceAct {
         /// Who surrenders.
         handles: Vec<Handle>,
     },
+    /// The arrivals book (CON-88): the screen opens a field for the player's own words, sent as a
+    /// `text` intent; this number alone answers nothing.
+    OwnWords {},
+    /// The arrivals book's reading (CON-88): strike his observation at this place in the book
+    /// page's `observations`, from 0.
+    Strike {
+        /// The observation's place, from 0.
+        observation: u32,
+    },
 }
 
 /// An option to submit, with its targets, variant or aim.
@@ -323,6 +382,10 @@ pub struct ChoiceAbout {
     /// `true` when it heals. Absent otherwise; never sent as `false`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heals: Option<bool>,
+    /// `true` on a level-up option the engine suggests (CON-88), so the app marks it. Absent
+    /// otherwise; never sent as `false`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recommended: Option<bool>,
 }
 
 /// An engine option that is not open now, and why.

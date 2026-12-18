@@ -106,6 +106,8 @@ pub struct LoopOptions {
     pub map: Option<crate::seat_map::MapSource>,
     /// The world's chapter drawings (MAP-52): the drawing a new place's chapter page opens with.
     pub chapter: Option<crate::pack::chapter::ChapterBook>,
+    /// Seats a made hero takes (CON-92), sent with every scene load that does not carry them.
+    pub cast: Vec<nat20_api_contract::CastSeat>,
 }
 
 /// What runs after each night (TS `onNight`): a save, a progress line.
@@ -155,6 +157,7 @@ impl LoopOptions {
             pictures: indexmap::IndexMap::new(),
             map: None,
             chapter: None,
+            cast: Vec::new(),
         }
     }
 }
@@ -644,7 +647,7 @@ impl TableLoop {
             stat_blocks: options.stat_blocks,
             text_scenes: options.text_scenes,
         };
-        let dm_tools = Arc::new(DmTools::new(game.clone(), Some(passes)));
+        let dm_tools = Arc::new(DmTools::new(game.clone(), Some(passes)).with_cast(options.cast));
         Arc::new(TableLoop {
             game,
             dm: options.dm,

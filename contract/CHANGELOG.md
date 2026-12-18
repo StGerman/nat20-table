@@ -3,6 +3,30 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, the player's choice of the Narrator's voice (2026-12-17; engine contract unchanged)
+- Additive (AGT-184, protocol §10): `PageMessage` gains `voice { voice: NarratorVoice }` (`plain`|`fireside`|`appetite`|`defence`|`dare`), sent before each `resume` and on each change; nothing answers it. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate. No engine fixture: no request or response of the engine wire changes; the seat's test `the_window_chooses_the_narrators_voice` shows the message.
+
+## Seat contract 1, a made hero sits at a live game (2026-12-18; engine contract unchanged)
+- Additive, admin only (CON-92, own-hero design §6.2, protocol §10): `TableSource::Adventure` gains `hero?: string`, a hero the arrivals book saved in the characters folder. The hero takes the phone's seat in the seat of the companion who shares the hero's trade, built from the hero's build at every scene load (`load_scene.cast`), with the hero's name and look; `nat20 new <adventure> --hero <id>`. A hero that is not saved, or one with `table`, `party` or `seat: ai`, is 422 `bad_adventure`; `adventure.jsonl` gains two.
+
+## Seat contract 1, a level-up's suggested pick is marked (2026-12-18; engine contract unchanged)
+- Additive (CON-88): `ChoiceAbout` gains `recommended?` (`true` only). The human's level-up list keeps its first line, the suggestion, and each option now also carries its `name` and `about.summary` apart from the label, with `about.recommended` on the engine's suggested picks, so the app's level-up page shows the name, the line on it and the suggested mark without parsing the label. No fixture holds a level-up list; a unit test in `choices.rs` covers it.
+- The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
+
+## Seat contract 1, the arrivals book says what it asks and what its offers are (2026-12-18; engine contract unchanged)
+- Additive (CON-88, protocol §10): `ChoiceAct` gains `own_words {}` and `strike {observation}`, and `BookPage` gains `asking?`, the field he asks now, so the app marks that line of the form. In the arrivals book, the "Say it in my own words." option carries `own_words`, so the app draws a field in its place, and each "Strike: …" option at the reading carries `strike` with the line's place in the page's `observations`, so the app strikes the line the player touches. Picking either by number does what it did. `contract/seat/arrivals.jsonl` gains the nine options' `act`, and six more `book` events, each the page before it with `asking` set (re-recorded; every other line is the same but its `seq`).
+- The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
+
+## Engine contract unchanged, Escape names its grappler (2026-12-18)
+- No wire type changes (ENG-71, core #160): the Escape option is now `single` with the creatures holding the actor as its targets, and a hero held by two breaks one hold per Escape, against that hold's DC. An Escape with no target still works when one creature holds the actor; with two or more it is refused `needs_target`. `grapple.jsonl` re-recorded (the option's targets, "bren uses Escape on crab."). The core pin moves to core #160's head (6d52ea8), which also carries core #159: Basilisk with Petrified, Giant Frog, Mule, Shrieker Fungus.
+
+## Seat contract 1, the arrivals book's clerk on the model (2026-12-17; engine contract unchanged)
+- Additive, admin only (CON-90 part 4, protocol §10): `TableSource::Arrivals` gains `clerk?: ArrivalsClerk` (`model`|`book`). Absent or `model`, the clerk plays on the model with `prompts/clerk.md` and the phone makes his calls, so the table's link carries `relay` and `calls` is on; `book` keeps the clerk with no model. The fixture `contract/seat/arrivals.jsonl` opens its table with `clerk: book`.
+
+## Seat contract 1, the arrivals book (2026-12-17; engine contract unchanged)
+- Additive (CON-90, own-hero design §4.1 to §4.6, protocol §10; Stas picked the seat writing the page's words, 2026-12-17): `TableSource::Arrivals { language? }` opens a visit to the arrivals book (`TableKind::Arrivals`); new `TableEvent::Book { book: BookPage }` (`fields[] {field, written?}`, `description[]`, `observations[] {text, struck}`, `closed`) and `HumanPrompt::Book {}`. The clerk's lines are `narration` from `clerk`, the answers `options`. New fixture `contract/seat/arrivals.jsonl`: one whole visit in English with Ann, an objection, a number off the list, own words, "No. Write: …", the reading and one strike.
+- The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
+
 ## Seat contract 1, a live game names who sits (2026-12-16; engine contract unchanged)
 - Additive, admin only (MAP-47, characters design §6.3, protocol §10): `TableSource::Adventure` gains `table?: TableSeats { party, human? }`: the characters by their `characters/<id>/` folder, in seat order, and whose seat is the human's, instead of the world's default table. `nat20 new` and `nat20-dev play` take `--table <human>,<ai>,…`. A table that names nobody, a character twice, a bad name, someone not in `characters/`, a human not at the table, a character the first scene doesn't stand from their own build, or one it stands left out is 422 `bad_adventure` before the table opens; `adventure.jsonl` gains two. The seat and relay wires, their hashes and the Swift types are unchanged.
 

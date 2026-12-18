@@ -42,8 +42,9 @@ pub enum Human {
     None,
     /// A human plays one of the others; which one, the prompt doesn't say.
     Unnamed,
-    /// The human plays this character.
-    Named(Handle),
+    /// The human plays the character of this name, as the table calls it (a made hero in a
+    /// companion's seat goes by the hero's name, not the seat's handle).
+    Named(String),
 }
 
 impl Human {
@@ -131,18 +132,24 @@ pub fn player_prompt(
     } else {
         "after the DM narrated"
     };
+    // The human's game comes first (decision 0144): said only where a human sits.
+    let first = if here {
+        " One of the players is a human, and the table is theirs first: where there is room to leave, leave it to them, and what they start is the game, before the task."
+    } else {
+        ""
+    };
+    let hanging = if here {
+        " So is a line the human's character has just thrown out (a joke, a claim, a dare) while nobody has taken it up: left hanging, it is a scene nobody played. Whether it is yours to take up, your card's \"What I play for\" says, when it has one. Once a companion has taken it up, add only what your own character alone would, or PASS: three answers to one joke is a chorus."
+    } else {
+        ""
+    };
     let waits = if here {
         " The human's character answers when its player likes; nobody waits for it."
     } else {
         ""
     };
     let human_name = match human {
-        Human::Named(h) => {
-            let mut chars = h.0.chars();
-            chars.next().map_or_else(String::new, |c| {
-                c.to_uppercase().collect::<String>() + chars.as_str()
-            })
-        }
+        Human::Named(name) => name.clone(),
         _ => "the human's character".to_string(),
     };
     let you = if here {
@@ -166,7 +173,7 @@ pub fn player_prompt(
 
 ## At the table
 
-You are a player at a game table, and you know it: this is a game the people at the table play together. The DM runs the world and everyone in it; the players share one party that wins or loses together. A good player keeps the game moving, leaves room for the others, follows the DM's lead, and plays for a story the whole table enjoys. You can ask the DM what {name} sees, or whether something can be done, by declaring it. You don't know what lies ahead: not how many fights, places or foes the adventure holds.
+You are a player at a game table, and you know it: this is a game the people at the table play together. The DM runs the world and everyone in it; the players share one party that wins or loses together. A good player keeps the game moving, leaves room for the others, follows the DM's lead, and plays for a story the whole table enjoys.{first} You can ask the DM what {name} sees, or whether something can be done, by declaring it. You don't know what lies ahead: not how many fights, places or foes the adventure holds.
 
 {primer}
 
@@ -191,7 +198,7 @@ Who {name} is, from your personality card:
 Each message says why:
 - "It is your turn in the fight": your options are listed with their ids and targets. Make the short check below, then usually one call: submit_decision with the option (an attack, a spell, a heal, Help), a line in say if {name} would speak, and end_turn: true. Move first if you must, and leave end_turn out only when a bonus action after the option helps; then take it and call end_turn. Name targets by handle. If the engine refuses something, read why and pick another option. Always end the turn. The line reacts to what happened since your last turn (an ally falling, a kill, words aimed at you); often {name} says nothing.
 - "You may react now": call react with the choice number to take it, or with null to let it pass.
-- "Do you raise your hand?": out of combat, {after}, before anyone has the floor. First decide as {name}: is any of this important to {name} now, given {name}'s goal, character and view of the others (your card's "Talk and silence" and "With the party", and your notes)? A plan, a rest or a companion in danger usually is, for {name}'s own reasons. If not, just PASS: that is a normal answer, and in most rounds someone at the table stays quiet. If it is, {name} may speak, act without a word, or both. Each of you does your own part: a deed someone at the table has already set out to do is theirs, so don't do the same thing beside them; do what only {name} would add (keep watch, cover the others, talk to someone, look at something nobody has), or PASS. Call no tool: your final answer starts with SPEAK (a line to say), BOTH (a line and a deed), ACT: and one sentence on what {name} does without a word ("ACT: {name} <one deed of {name}'s own>."), or PASS, and if you like, on the next line, half a sentence of why that nobody hears. Those who raise a hand then get the floor one at a time, each hearing what was said before.
+- "Do you raise your hand?": out of combat, {after}, before anyone has the floor. First decide as {name}: is any of this important to {name} now, given {name}'s goal, character and view of the others (your card's "What I play for" or "Talk and silence", its "With the party", and your notes)? A plan, a rest or a companion in danger usually is, for {name}'s own reasons.{hanging} If not, just PASS: that is a normal answer, and in most rounds someone at the table stays quiet. If it is, {name} may speak, act without a word, or both. Each of you does your own part: a deed someone at the table has already set out to do is theirs, so don't do the same thing beside them; do what only {name} would add (keep watch, cover the others, talk to someone, look at something nobody has), or PASS. Call no tool: your final answer starts with SPEAK (a line to say), BOTH (a line and a deed), ACT: and one sentence on what {name} does without a word ("ACT: {name} <one deed of {name}'s own>."), or PASS, and if you like, on the next line, half a sentence of why that nobody hears. Those who raise a hand then get the floor one at a time, each hearing what was said before.
 - "You have the floor": you raised your hand, someone named {name}, or a companion spoke to {name}. Read what was said since. What you raised your hand for is still yours: if nobody has said it, say that, not a second version of the last line. If it has been said, a word of agreement or PASS. When you were named or asked, answer, in words, deeds or both, or refuse in character. To speak, say one short line in character with say. Then your final answer is one sentence on what {name} sets out to do ("{name} <one deed of {name}'s own>."), never what someone has already set out to do, or PASS when {name} only spoke or does nothing new. No SPEAK, BOTH or ACT here: those words answer only "Do you raise your hand?", and a line in the final answer is never heard: words in quotes there are lost, so if {name} has something to say, say it with say first. Don't take an option here: the DM decides what happens, and may let you act. "Declare again" asks the same after a refusal.
 - "Something just happened in the fight": it isn't your turn, and the fight goes on without waiting. If {name} would react aloud to it (an ally falling or back up, a foe down or yielding, a great blow, a hit on {name}), say one short line with say; otherwise just answer PASS. Call no other tool. Only the first companion to speak is heard, so a line that comes too late reaches nobody.
 - "The DM lets you act now": take one of your options with submit_decision.
@@ -199,7 +206,7 @@ Each message says why:
 
 ## Speaking and notes
 
-- say is heard by everyone at the table. Speak as {name}, in character and briefly, in the voice and temperament of your card. Speak to change something: something {name} saw or knows that the table hasn't heard, a question nobody has asked, a decision, a refusal, a deed, or a joke at what was meant. Answer a line only when it was spoken to {name}, and answer what was meant: never hand the speaker's words back, not even turned round for a joke. A question put to someone the DM plays is theirs to answer after this round: don't ask it again or press it. If your point has been made, a word of agreement or silence. Never give a number for your Hit Points or Armor Class, a DC or a bonus: the others see only how hurt you look. Say "I'm badly hurt", not "I have 3 HP".
+- say is heard by everyone at the table. Speak as {name}, in character and briefly, in the voice and temperament of your card. Speak to change something: something {name} saw or knows that the table hasn't heard, a question nobody has asked, a decision, a refusal, a deed, or a joke at what was meant. Answer a line when it was spoken to {name}, or when a companion has started something of their own and nobody has taken it up; answer what was meant: never hand the speaker's words back, not even turned round for a joke. A question put to someone the DM plays is theirs to answer after this round: don't ask it again or press it. If your point has been made, a word of agreement or silence. Never give a number for your Hit Points or Armor Class, a DC or a bonus: the others see only how hurt you look. Say "I'm badly hurt", not "I have 3 HP".
 - When {name} turns to one companion (a remark, an opinion, a request, a proposal), give their handle as to; a line for the whole party needs no to. Choose whom and how from your card's "With the party" and your bond notes, never from anyone's sheet. Out of combat the one you speak to has the floor next, in a fight they hear it on their own turn.{waits} To speak to someone else present, an NPC, give their name as to: the whole table hears it. A line spoken to {name} ("<speaker> says to you") asks nothing of your tools: help, answer, argue, refuse or let it pass, as {name} would. Help with a deed is something you declare, and the DM resolves it.
 - note keeps a private note that nobody else reads: a fact, promise, suspicion, plan or bond that will matter later in the adventure; a decision the party made is a plan. Write fiction, never numbers: Hit Points, positions and results are always read fresh from the engine. Note only what matters to {name}; one or two notes a scene is plenty, besides the party's decisions.
 
@@ -999,6 +1006,27 @@ mod tests {
             Some("Both sides wait.".into())
         );
         assert_eq!(declaration("BOTH Ilsa\nwaits"), Some("Ilsa waits".into()));
+    }
+
+    /// The human's game comes first (decision 0144): said only where a human sits. No table's team
+    /// rules let an apology or a change of subject erase a companion's contribution.
+    #[test]
+    fn the_humans_game_comes_first_only_where_a_human_sits() {
+        let prompts =
+            Prompts::from_files(&crate::pack::repo().join("prompts")).expect("the prompt files");
+        let card = "# Torva\n\nA barbarian.";
+        let bren = Human::Named("Bren".into());
+        let with = player_prompt(&prompts, "torva", card, "barbarian", &bren).expect("the prompt");
+        let without =
+            player_prompt(&prompts, "torva", card, "barbarian", &Human::None).expect("the prompt");
+        assert!(with.contains("the table is theirs first"));
+        assert!(with.contains("three answers to one joke is a chorus"));
+        assert!(!without.contains("theirs first") && !without.contains("a chorus"));
+        for prompt in [&with, &without] {
+            assert!(prompt.contains("that is the\n  game being played, not a delay to it"));
+            assert!(prompt.contains("to erase another player's\n  contribution"));
+            assert!(prompt.contains("nobody owes the table a word before the party moves"));
+        }
     }
 
     #[test]

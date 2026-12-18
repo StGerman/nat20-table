@@ -157,6 +157,7 @@ async fn drive(
             seat: Some(options.seat),
             party: options.party.clone(),
             table: options.table.clone(),
+            hero: None,
         },
     };
     let opened: TableOpened = admin(port, token, Method::POST, "/admin/tables", Some(&new)).await?;

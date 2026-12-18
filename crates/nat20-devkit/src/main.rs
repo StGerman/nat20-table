@@ -9,6 +9,8 @@
 //!   --replay-journey]] [--local] [--upload <repo> | --no-upload]`: one
 //!   live game on the Rust table (The Silent Mill unless another is named), then the audit, the
 //!   digest and the upload of its run folder.
+//! - `nat20-dev clerk [--language en|ru] [--answers <file>] [--effort <effort>]`: one visit to
+//!   the arrivals book with the model's clerk and a fixed set of answers (CON-90 exit row 7).
 //! - `nat20-dev seat <id> [--from <seq>]`: a seat in the terminal at a running table.
 //! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
 //! - `nat20-dev pack places|load [--json] [<pack>…]`: scene anchors from their places, and every
@@ -104,6 +106,21 @@ enum Cmd {
         #[arg(long)]
         no_upload: bool,
     },
+    /// One visit to the arrivals book with the model's clerk and fixed answers, printed to read
+    /// (the calls made with `NAT20_CHATGPT_TOKEN_FILE`).
+    Clerk {
+        /// The run's language: `en` or `ru`.
+        #[arg(long, default_value = "en")]
+        language: String,
+        /// The answers, one per line as `<moment>: <answer>` (`origin: I was a ferryman's
+        /// daughter.`, `that_you: 2`): a number picks that offer, anything else is own words; the
+        /// fixed set for the language when absent.
+        #[arg(long)]
+        answers: Option<PathBuf>,
+        /// His effort.
+        #[arg(long, default_value = "medium")]
+        effort: String,
+    },
     /// Sit at a table of the running `nat20 serve` in this terminal: its messages printed raw,
     /// moves typed (a number, words, /back, /take, /pass, /sheet and the other seat commands, /quit).
     Seat {
@@ -160,6 +177,11 @@ fn main() -> ExitCode {
             command: RunsCmd::Upload { runs, repo: to },
         } => return upload(runs, to, &repo),
         Cmd::Seat { id, from, take } => return seat(&id, from, take),
+        Cmd::Clerk {
+            language,
+            answers,
+            effort,
+        } => return clerk(&repo, &language, answers.as_deref(), &effort),
         Cmd::Pack { args } => {
             nat20_devkit::pack::run(&repo, &args.iter().map(String::as_str).collect::<Vec<_>>());
             return ExitCode::SUCCESS;
@@ -321,6 +343,69 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
+    }
+}
+
+/// `nat20-dev clerk`: plays the visit and prints it, then the entry, his build (exit row 11) and
+/// how many of his turns fell back to the book. Exits 1 when any did, 2 when it can't start.
+fn clerk(repo: &Path, language: &str, answers: Option<&Path>, effort: &str) -> ExitCode {
+    use nat20_devkit::clerk::{ANSWERS_EN, ANSWERS_RU, parse_answers, visit};
+    use nat20_table::arrivals::Lang;
+    let fail = |why: String| {
+        eprintln!("nat20-dev: {why}");
+        ExitCode::from(2)
+    };
+    let lang = match language {
+        "en" => Lang::En,
+        "ru" => Lang::Ru,
+        other => return fail(format!("--language {other}: expected en or ru")),
+    };
+    let text = match answers {
+        Some(file) => match std::fs::read_to_string(file) {
+            Ok(text) => text,
+            Err(e) => return fail(format!("{}: {e}", file.display())),
+        },
+        None => match lang {
+            Lang::En => ANSWERS_EN.to_string(),
+            Lang::Ru => ANSWERS_RU.to_string(),
+        },
+    };
+    let Some(token_file) = std::env::var_os("NAT20_CHATGPT_TOKEN_FILE").filter(|f| !f.is_empty())
+    else {
+        return fail("the clerk calls the model with your ChatGPT sign-in: export NAT20_CHATGPT_TOKEN_FILE=<its token file>".into());
+    };
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(e) => return fail(e.to_string()),
+    };
+    let played = runtime.block_on(visit(
+        repo,
+        lang,
+        &match parse_answers(&text) {
+            Ok(answers) => answers,
+            Err(why) => return fail(why),
+        },
+        Path::new(&token_file),
+        effort,
+    ));
+    match played {
+        Ok((lines, made, fitted, fell_back)) => {
+            for line in &lines {
+                println!("{line}");
+            }
+            println!("\n--- the entry ---\n{}", made.entry);
+            println!("\n--- his build ---");
+            for line in nat20_devkit::clerk::sheet_lines(&made, &fitted) {
+                println!("{line}");
+            }
+            println!("\n--- his turns that fell back to the book: {fell_back} ---");
+            if fell_back == 0 {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
+        }
+        Err(why) => fail(why),
     }
 }
 

@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "b54527e14bcf6909559888f7626352953749973bb80e5dcbc23b90725b790c8f"
+    public static let hash = "6d910a9610c932419d22f5254d84628b00ad1888318444b2f68dfec99f133be4"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -330,6 +330,59 @@ public enum Wire {
         }
     }
 
+    /// One field of the arrivals book's form.
+    public struct BookField: Equatable, Sendable, Codable {
+        /// The field's id.
+        public let field: String
+        /// What is written in it, as the page shows it; absent while it is empty.
+        public let written: String?
+
+        public init(field: String, written: String? = nil) {
+            self.field = field
+            self.written = written
+        }
+    }
+
+    /// One observation of the clerk's.
+    public struct BookObservation: Equatable, Sendable, Codable {
+        /// Struck at the reading.
+        public let struck: Bool
+        /// His line.
+        public let text: String
+
+        public init(struck: Bool, text: String) {
+            self.struck = struck
+            self.text = text
+        }
+    }
+
+    /// The arrivals book's page: the form's seven fields, the description, his observations, and
+    /// whether the book is closed. Every text is in the run's language, written by the table.
+    public struct BookPage: Equatable, Sendable, Codable {
+        /// The field he asks now (CON-88): one of `fields`' ids, `description` at "That you?" and
+        /// while the player writes its lines; absent between questions, at his "but" and at the
+        /// signing.
+        public let asking: String?
+        /// The book is signed and closed.
+        public let closed: Bool
+        /// The description's lines as they stand: the body with the species word first, the mark,
+        /// and what the hero carries. Empty until he writes it.
+        public let description: [String]
+        /// The seven fields in his usual order: `name`, `pronoun`, `species`, `trade`, `origin`,
+        /// `one_thing`, `description`.
+        public let fields: [BookField]
+        /// His observations, the "but"s, in order; a struck one stays, marked.
+        public let observations: [BookObservation]
+
+        public init(asking: String? = nil, closed: Bool, description: [String], fields: [BookField], observations: [BookObservation]) {
+            self.asking = asking
+            self.closed = closed
+            self.description = description
+            self.fields = fields
+            self.observations = observations
+        }
+    }
+
     /// How a road card came to the table (API-53).
     public enum CardCame: Hashable, Sendable, Codable {
         /// The DM picked it among the offered (`pick_card`).
@@ -570,13 +623,17 @@ public enum Wire {
         public let heals: Bool?
         /// The option's id, or `move` and `end_turn`.
         public let id: String
+        /// `true` on a level-up option the engine suggests (CON-88), so the app marks it. Absent
+        /// otherwise; never sent as `false`.
+        public let recommended: Bool?
         /// The rule's own summary from the engine.
         public let summary: String?
 
-        public init(cost: ActionCost? = nil, heals: Bool? = nil, id: String, summary: String? = nil) {
+        public init(cost: ActionCost? = nil, heals: Bool? = nil, id: String, recommended: Bool? = nil, summary: String? = nil) {
             self.cost = cost
             self.heals = heals
             self.id = id
+            self.recommended = recommended
             self.summary = summary
         }
     }
@@ -601,6 +658,12 @@ public enum Wire {
         case levelUp
         /// Accept the surrender the foes offer (AGT-30).
         case acceptSurrender(AcceptSurrenderBody)
+        /// The arrivals book (CON-88): the screen opens a field for the player's own words, sent as a
+        /// `text` intent; this number alone answers nothing.
+        case ownWords
+        /// The arrivals book's reading (CON-88): strike his observation at this place in the book
+        /// page's `observations`, from 0.
+        case strike(StrikeBody)
         /// A `kind` this build does not know: skipped by a reader, never sent.
         case unknown(String)
 
@@ -667,6 +730,17 @@ public enum Wire {
             }
         }
 
+        /// The arrivals book's reading (CON-88): strike his observation at this place in the book
+        /// page's `observations`, from 0.
+        public struct StrikeBody: Equatable, Sendable, Codable {
+            /// The observation's place, from 0.
+            public let observation: Int
+
+            public init(observation: Int) {
+                self.observation = observation
+            }
+        }
+
         private enum TagKey: String, CodingKey {
             case kind = "kind"
         }
@@ -683,6 +757,8 @@ public enum Wire {
             case "scout": self = .scout
             case "level_up": self = .levelUp
             case "accept_surrender": self = .acceptSurrender(try AcceptSurrenderBody(from: decoder))
+            case "own_words": self = .ownWords
+            case "strike": self = .strike(try StrikeBody(from: decoder))
             default: self = .unknown(tag)
             }
         }
@@ -710,6 +786,10 @@ public enum Wire {
             case .levelUp: try container.encode("level_up", forKey: .kind)
             case .acceptSurrender(let body):
                 try container.encode("accept_surrender", forKey: .kind)
+                try body.encode(to: encoder)
+            case .ownWords: try container.encode("own_words", forKey: .kind)
+            case .strike(let body):
+                try container.encode("strike", forKey: .kind)
                 try body.encode(to: encoder)
             case .unknown(let tag): try container.encode(tag, forKey: .kind)
             }
@@ -2991,6 +3071,9 @@ public enum Wire {
         /// The Narrator says the party moves on or settles for the night, and the human drives the
         /// caravan (AGT-80).
         case road
+        /// The arrivals book waits on the hero's answer (CON-90): an option of the list shown, or own
+        /// words where the list offers them.
+        case book
         /// A `kind` this build does not know: skipped by a reader, never sent.
         case unknown(String)
 
@@ -3020,6 +3103,7 @@ public enum Wire {
             case "card": self = .card(try CardBody(from: decoder))
             case "level_up": self = .levelUp
             case "road": self = .road
+            case "book": self = .book
             default: self = .unknown(tag)
             }
         }
@@ -3038,6 +3122,7 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .levelUp: try container.encode("level_up", forKey: .kind)
             case .road: try container.encode("road", forKey: .kind)
+            case .book: try container.encode("book", forKey: .kind)
             case .unknown(let tag): try container.encode(tag, forKey: .kind)
             }
         }
@@ -3492,6 +3577,55 @@ public enum Wire {
         }
     }
 
+    /// The Narrator's voices (`bible/reference-narration.md`).
+    public enum NarratorVoice: Hashable, Sendable, Codable {
+        /// A witness with a good eye: the default.
+        case plain
+        /// A storyteller who has heard this sort of story before.
+        case fireside
+        /// An accomplice in the pleasures and indignities of the body.
+        case appetite
+        /// A silver-tongued advocate.
+        case defence
+        /// A delighted spectator with a taste for impossible odds.
+        case dare
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .plain: "plain"
+            case .fireside: "fireside"
+            case .appetite: "appetite"
+            case .defence: "defence"
+            case .dare: "dare"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "plain": self = .plain
+            case "fireside": self = .fireside
+            case "appetite": self = .appetite
+            case "defence": self = .defence
+            case "dare": self = .dare
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
     /// One night, in `rest_night`'s result and the `night` event.
     public struct NightView: Equatable, Sendable, Codable {
         /// Who called `rest_night`.
@@ -3655,6 +3789,10 @@ public enum Wire {
         case resume(ResumeBody)
         /// A command with no ask open: the table stops between decisions.
         case command(CommandBody)
+        /// The player chose the Narrator's voice in the app's Settings. Sent before each
+        /// `resume` and on each change, with or without an open ask; no answer comes back. It holds from the Narrator's
+        /// next call on, and changes how things are told, never what happens.
+        case voice(VoiceBody)
         /// A `type` this build does not know: skipped by a reader, never sent.
         case unknown(String)
 
@@ -3692,6 +3830,18 @@ public enum Wire {
             }
         }
 
+        /// The player chose the Narrator's voice in the app's Settings. Sent before each
+        /// `resume` and on each change, with or without an open ask; no answer comes back. It holds from the Narrator's
+        /// next call on, and changes how things are told, never what happens.
+        public struct VoiceBody: Equatable, Sendable, Codable {
+            /// The voice.
+            public let voice: NarratorVoice
+
+            public init(voice: NarratorVoice) {
+                self.voice = voice
+            }
+        }
+
         private enum TagKey: String, CodingKey {
             case type = "type"
         }
@@ -3702,6 +3852,7 @@ public enum Wire {
             case "intent": self = .intent(try IntentBody(from: decoder))
             case "resume": self = .resume(try ResumeBody(from: decoder))
             case "command": self = .command(try CommandBody(from: decoder))
+            case "voice": self = .voice(try VoiceBody(from: decoder))
             default: self = .unknown(tag)
             }
         }
@@ -3717,6 +3868,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .command(let body):
                 try container.encode("command", forKey: .type)
+                try body.encode(to: encoder)
+            case .voice(let body):
+                try container.encode("voice", forKey: .type)
                 try body.encode(to: encoder)
             case .unknown(let tag): try container.encode(tag, forKey: .type)
             }
@@ -5924,6 +6078,10 @@ public enum Wire {
         case end(EndBody)
         /// What the human sent, as the seat echoes it (AGT-140).
         case said(SaidBody)
+        /// The arrivals book's page as it stands (CON-90, own-hero design §4.1 to §4.6): sent after
+        /// every move of the visit. The clerk's lines come as `narration` with speaker `clerk`, the
+        /// answers the screen offers as `options`, and the ask as `book`.
+        case book(BookBody)
         /// A `kind` this build does not know: skipped by a reader, never sent.
         case unknown(String)
 
@@ -6151,6 +6309,18 @@ public enum Wire {
             }
         }
 
+        /// The arrivals book's page as it stands (CON-90, own-hero design §4.1 to §4.6): sent after
+        /// every move of the visit. The clerk's lines come as `narration` with speaker `clerk`, the
+        /// answers the screen offers as `options`, and the ask as `book`.
+        public struct BookBody: Equatable, Sendable, Codable {
+            /// The page.
+            public let book: BookPage
+
+            public init(book: BookPage) {
+                self.book = book
+            }
+        }
+
         private enum TagKey: String, CodingKey {
             case kind = "kind"
         }
@@ -6170,6 +6340,7 @@ public enum Wire {
             case "status": self = .status(try StatusBody(from: decoder))
             case "end": self = .end(try EndBody(from: decoder))
             case "said": self = .said(try SaidBody(from: decoder))
+            case "book": self = .book(try BookBody(from: decoder))
             default: self = .unknown(tag)
             }
         }
@@ -6212,6 +6383,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .said(let body):
                 try container.encode("said", forKey: .kind)
+                try body.encode(to: encoder)
+            case .book(let body):
+                try container.encode("book", forKey: .kind)
                 try body.encode(to: encoder)
             case .unknown(let tag): try container.encode(tag, forKey: .kind)
             }
