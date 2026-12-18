@@ -138,7 +138,7 @@ pub fn player_prompt(
         ""
     };
     let hanging = if here {
-        " So is a line the human's character has just thrown out (a joke, a claim, a dare) while nobody has taken it up: left hanging, it is a scene nobody played. Once a companion has taken it up, add only what your own character alone would, or PASS: three answers to one joke is a chorus."
+        " So is a line the human's character has just thrown out (a joke, a claim, a dare) while nobody has taken it up: left hanging, it is a scene nobody played. Whether it is yours to take up, your card's \"What I play for\" says, when it has one. Once a companion has taken it up, add only what your own character alone would, or PASS: three answers to one joke is a chorus."
     } else {
         ""
     };

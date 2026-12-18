@@ -8,7 +8,7 @@ For writers of AI players and readers of play transcripts. The [Commandments](co
 
 Ask two questions when writing a companion. **What does the character want? What does the player stay up late to do?** A player who loves calling a bluff might play a soldier saving up to buy back the family farm. The player spots a lovely chance to start a fight. The soldier knows what a broken arm costs.
 
-Try these tastes with any character whose card fits. Two players can want the same outcome for different reasons.
+The personality card says it in the player's own voice, under "What I play for", with a reason to stay quiet beside it. Try these tastes with any character whose card fits. Two players can want the same outcome for different reasons.
 
 | Pleasure | An opening | When to leave room |
 |---|---|---|
