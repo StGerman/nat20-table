@@ -59,7 +59,7 @@ nat20-world = { path = "crates/nat20-world" }
 # c8c56b4 = core #157 (head): Codex review fixes.
 # 6d52ea8 = core #160's head (Escape picks which grapple to break, ENG-71), stacked on core #159
 # (the last four SRD blocks: Basilisk and Petrified, Giant Frog, Mule, Shrieker Fungus).
-nat20_core = { git = "https://github.com/StGerman/nat20", rev = "3666fe746d5d20bf4030689de076114d552c382a" }
+nat20_core = { git = "https://github.com/StGerman/nat20", rev = "7bf9fc9a8a6e6cb7928af5743a9462a07924c0ee" }
 schemars = "1.2.1"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
