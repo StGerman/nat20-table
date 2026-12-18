@@ -1435,10 +1435,9 @@ impl<'b> Visit<'b> {
                     Some(id) => {
                         self.own.remove(&field);
                         self.filled.insert(field, id);
-                        // What the hero is stays the book's word for it on the page.
-                        if field != Field::Species {
-                            self.worded.insert(field, text.clone());
-                        }
+                        // The page keeps the words taken, what the hero is too: the book's word
+                        // for it opens the description.
+                        self.worded.insert(field, text.clone());
                     }
                     None => {
                         self.own.insert(field);

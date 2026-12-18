@@ -506,7 +506,7 @@ fn too_few_good_answers_of_his_leave_the_written_pool() {
     v.play(Move::MoreSpecies).unwrap();
     assert!(matches!(v.offers()[0].move_, Move::Written(_)));
     assert!(v.play(Move::Offered(0)).is_err());
-    // What the hero is stays the book's word on the page.
+    // The page keeps the words taken; the book's word for what the hero is opens the description.
     let mut v = Visit::open(&b, Lang::En);
     v.play(Move::Ask(Field::Species)).unwrap();
     v.offer(&[
@@ -516,7 +516,10 @@ fn too_few_good_answers_of_his_leave_the_written_pool() {
     ]);
     v.play(Move::Offered(0)).unwrap();
     assert_eq!(v.field(Field::Species), Some("goblin"));
-    assert_eq!(v.page().fields[2].written.as_deref(), Some("Goblin"));
+    assert_eq!(
+        v.page().fields[2].written.as_deref(),
+        Some("Short, green, and nobody's fool.")
+    );
 }
 
 /// A Russian run has two pronouns, so two answers; `they` is off its list.
