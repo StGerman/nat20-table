@@ -135,6 +135,30 @@ pub enum PageMessage {
         /// Only `quit`.
         name: PageCommand,
     },
+    /// The player chose the Narrator's voice in the app's Settings. Sent before each
+    /// `resume` and on each change, with or without an open ask; no answer comes back. It holds from the Narrator's
+    /// next call on, and changes how things are told, never what happens.
+    Voice {
+        /// The voice.
+        voice: NarratorVoice,
+    },
+}
+
+/// The Narrator's voices (`bible/reference-narration.md`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NarratorVoice {
+    /// A witness with a good eye: the default.
+    #[default]
+    Plain,
+    /// A storyteller who has heard this sort of story before.
+    Fireside,
+    /// An accomplice in the pleasures and indignities of the body.
+    Appetite,
+    /// A silver-tongued advocate.
+    Defence,
+    /// A delighted spectator with a taste for impossible odds.
+    Dare,
 }
 
 /// The one command a window sends with no ask open.

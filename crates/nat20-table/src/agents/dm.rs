@@ -8,8 +8,10 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 
+use nat20_seat_contract::NarratorVoice;
 use regex::{NoExpand, Regex};
 use serde_json::{Map, Value, json};
+use tokio::sync::watch;
 
 use super::player::{
     OpenSession, close_session, decision, engine_failed, given, handle_prop, lock, refused, reply,
@@ -111,18 +113,49 @@ pub fn craft_skills(prompts: &Prompts) -> Result<Vec<(String, String)>, String> 
         .collect()
 }
 
-/// The DM's narration voice (AGT-102): `fireside` adds the voice skill's ask to the adventure part.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Voice {
-    /// The default.
-    #[default]
-    Plain,
-    /// Only when the adventure asks.
-    Fireside,
+/// A voice's name as the craft's headings spell it.
+pub fn voice_name(voice: NarratorVoice) -> &'static str {
+    match voice {
+        NarratorVoice::Plain => "Plain",
+        NarratorVoice::Fireside => "Fireside",
+        NarratorVoice::Appetite => "Appetite",
+        NarratorVoice::Defence => "Defence",
+        NarratorVoice::Dare => "Dare",
+    }
 }
 
-/// The line a Fireside run adds to the prompt; a Plain run's prompt is byte for byte without it.
-pub const FIRESIDE_LINE: &str = "This run asks for the Fireside voice.";
+/// The voice's own section of the craft's `voice` part (`## Appetite, the voice of the body` to the
+/// next heading); empty when the part has none.
+fn voice_section(craft: &str, voice: NarratorVoice) -> String {
+    let heading = format!("## {}, ", voice_name(voice));
+    let Some(start) = craft.find(&heading) else {
+        return String::new();
+    };
+    let rest = &craft[start..];
+    let end = rest[heading.len()..]
+        .find("\n## ")
+        .map_or(rest.len(), |i| i + heading.len());
+    rest[..end].trim().to_string()
+}
+
+/// What the DM is told when the player's chosen voice is not the one it last heard of. It rides on a
+/// wake and not in the system prompt, so a change in mid-game keeps the session and its cache. It
+/// carries the voice's whole section of the craft: a name alone was not enough to change the telling
+/// (Stas's Appetite run of 2026-12-17 read as Plain).
+fn voice_line(voice: NarratorVoice, section: &str) -> String {
+    let name = voice_name(voice);
+    let how = match voice {
+        NarratorVoice::Plain => {
+            "Tell everything from here on in Plain, the default voice.".to_string()
+        }
+        _ => format!(
+            "The player chose the {name} voice. From here on, tell every beat but a fight event in it: each opening, each choice beat and each answer should sound unmistakably {name}, not Plain with a touch of it. The rules of Plain still hold."
+        ),
+    };
+    format!(
+        "{how} Keep to it until you are told another; never mention the voice or the change to the table.\n\n{section}"
+    )
+}
 
 /// The DM's system prompt: the same for every session of a run.
 pub fn dm_prompt(
@@ -130,7 +163,6 @@ pub fn dm_prompt(
     pack: &PackText,
     human: Option<&str>,
     players: &[String],
-    voice: Voice,
 ) -> Result<String, String> {
     let adventure = &pack.adventure;
     let party: Vec<&str> = human
@@ -233,10 +265,6 @@ pub fn dm_prompt(
     let title = &adventure.title;
     let party = party.join(", ");
     let ladder = ladder();
-    let fireside = match voice {
-        Voice::Fireside => format!("{FIRESIDE_LINE}\n\n"),
-        Voice::Plain => String::new(),
-    };
     let text = &pack.text;
     Ok(format!(
         r#"You are the Dungeon Master of "{title}", a game of Dungeons & Dragons (fifth edition, 2024 rules). {seats}{pronouns}
@@ -280,7 +308,7 @@ Be quick: decide, call the tools, narrate once. Most wakes need one to three too
 {guidance}
 ## The adventure (only you see it)
 
-{fireside}{text}"#
+{text}"#
     ))
 }
 
@@ -917,8 +945,12 @@ pub struct ModelDmConfig {
     pub model: String,
     /// The table's effort name.
     pub effort: String,
-    /// The narration voice (AGT-102).
-    pub voice: Voice,
+    /// The narration voice the player chose (AGT-184): the first wake waits until the window has
+    /// said it. With no window, the Narrator stays Plain.
+    pub voice: Option<watch::Receiver<Option<NarratorVoice>>>,
+    /// Cancelled once the human's seat will ask nothing more (it quit, or the table stopped
+    /// asking): the wait for a voice ends on it, with no model turn opened.
+    pub seat_ended: Option<tokio_util::sync::CancellationToken>,
     /// Every wake's limit: default [`DM_TURN_TIMEOUT_MS`], and the long one for the long wakes.
     pub turn_timeout_ms: Option<u64>,
     /// Opens the seat's session; with none, a wake is a bug.
@@ -935,7 +967,8 @@ impl ModelDmConfig {
             players: players.to_vec(),
             model: model.into(),
             effort: effort.into(),
-            voice: Voice::Plain,
+            voice: None,
+            seat_ended: None,
             turn_timeout_ms: None,
             open: None,
             living_world: false,
@@ -950,13 +983,20 @@ pub struct ModelDm {
     seat: Arc<DmSeat>,
     /// What it wrote at the end of each scene (AGT-6).
     summaries: Mutex<Vec<String>>,
+    /// The voice its open session was last told; a new session starts Plain.
+    told_voice: Mutex<NarratorVoice>,
+    /// A wake that carried a voice change failed: the session may or may not hold that line, so
+    /// the next wake says the current choice again, whatever it is.
+    voice_unsure: Mutex<bool>,
+    /// The craft's `voice` part, whose sections a chosen voice is told with.
+    voice_craft: String,
 }
 
 impl ModelDm {
     /// The DM of `pack`, its prompt read from `prompts`.
     pub fn new(config: ModelDmConfig, pack: &PackText, prompts: &Prompts) -> Result<Self, String> {
         let human = config.human.as_deref();
-        let prompt = dm_prompt(prompts, pack, human, &config.players, config.voice)?;
+        let prompt = dm_prompt(prompts, pack, human, &config.players)?;
         let system_prompt = if config.living_world {
             format!(
                 "{}\n\n{}\n\n{}",
@@ -987,6 +1027,9 @@ impl ModelDm {
             }),
             config,
             summaries: Mutex::new(Vec::new()),
+            told_voice: Mutex::new(NarratorVoice::Plain),
+            voice_unsure: Mutex::new(false),
+            voice_craft: prompts.part(PromptName::Dm, "voice", &[])?,
         })
     }
 
@@ -1008,7 +1051,18 @@ impl ModelDm {
     /// What each of its sessions is opened with.
     pub fn session_config(&self) -> SessionConfig {
         let c = &self.config;
-        let mut config = SessionConfig::new("dm", &c.model, &c.effort, &self.system_prompt);
+        let voice = *lock(&self.told_voice);
+        let instructions = if voice == NarratorVoice::Plain {
+            self.system_prompt.clone()
+        } else {
+            let section = voice_section(&self.voice_craft, voice);
+            format!(
+                "{}\n\n## The voice of this table\n\n{}",
+                self.system_prompt,
+                voice_line(voice, &section)
+            )
+        };
+        let mut config = SessionConfig::new("dm", &c.model, &c.effort, &instructions);
         config.role = Some("dm".into());
         let map = |pairs: &[(&str, &str)]| -> HashMap<String, Vec<String>> {
             pairs
@@ -1055,6 +1109,7 @@ impl ModelDm {
     }
 
     async fn run_wake(&self, wake: DmWake, briefing: &str, tools: &Arc<DmTools>) -> WakeResult {
+        let chosen = self.chosen_voice().await?;
         let has_session = lock(&self.seat.session).is_some();
         let seed = if has_session {
             None
@@ -1071,6 +1126,9 @@ impl ModelDm {
                     ));
                 };
                 let set: Arc<dyn ToolSet> = self.seat.clone();
+                // A new session hears the chosen voice in its instructions (AGT-184).
+                *lock(&self.told_voice) = chosen.unwrap_or_default();
+                *lock(&self.voice_unsure) = false;
                 let session = Arc::new(open(self.session_config(), set));
                 *lock(&self.seat.session) = Some(session.clone());
                 session
@@ -1080,16 +1138,62 @@ impl ModelDm {
             Some(seed) => format!("{seed}\n\n{briefing}"),
             None => briefing.to_string(),
         };
+        // Marked as told only once the turn that carries it has ended well: a wake that timed out
+        // behind another may never have delivered it.
+        let changed = self.new_voice(chosen);
+        let message = match changed {
+            Some(voice) => format!(
+                "{}\n\n{message}",
+                voice_line(voice, &voice_section(&self.voice_craft, voice))
+            ),
+            None => message,
+        };
         let result = session.turn(&message, dm_wake_name(wake)).await;
+        if changed.is_some() && result.is_err() {
+            *lock(&self.voice_unsure) = true;
+        }
         if let Some(e) = lock(&self.seat.engine).take() {
             return Err(WakeError::Engine(e));
         }
         let result = result.map_err(wake_error)?;
+        if let Some(voice) = changed {
+            *lock(&self.told_voice) = voice;
+            *lock(&self.voice_unsure) = false;
+        }
         *lock(&self.seat.last_tools) = Some(tools.clone());
         Ok(matches!(wake, DmWake::Summary | DmWake::Suggest).then_some(result.final_text))
     }
 
+    /// The chosen voice, when the open session has not been told it yet.
+    /// The voice the window chose; the first call waits until it has said one. None with no window.
+    async fn chosen_voice(&self) -> Result<Option<NarratorVoice>, WakeError> {
+        let Some(mut voice) = self.config.voice.clone() else {
+            return Ok(None);
+        };
+        let ended = self.config.seat_ended.clone().unwrap_or_default();
+        tokio::select! {
+            // A table that stopped before anyone sat has no voice to say.
+            said = voice.wait_for(Option::is_some) => match said {
+                Ok(said) => Ok(*said),
+                Err(_) => Ok(None),
+            },
+            // The seat quit or the table stopped asking before any window said a voice: nothing
+            // is told, and no model turn opens.
+            () = ended.cancelled() => Err(WakeError::Timeout(
+                "the seat ended before a voice was chosen".into(),
+            )),
+        }
+    }
+
+    /// The chosen voice, when the open session was opened with another: a change in mid-scene.
+    fn new_voice(&self, chosen: Option<NarratorVoice>) -> Option<NarratorVoice> {
+        let chosen = chosen?;
+        (*lock(&self.voice_unsure) || *lock(&self.told_voice) != chosen).then_some(chosen)
+    }
+
     async fn close_session(&self) {
+        *lock(&self.told_voice) = NarratorVoice::Plain;
+        *lock(&self.voice_unsure) = false;
         close_session(&self.seat.session, &self.seat.described).await;
     }
 }
@@ -1352,7 +1456,101 @@ mod tests {
             "{refused}"
         );
         assert_eq!(tools.last_line().as_deref(), Some("The green is quiet."));
+        // Nobody chose a voice, so the Narrator hears of none.
+        assert!(!bodies[0]["input"].to_string().contains("voice from now on"));
         dm.close().await;
+    }
+
+    /// A mid-scene change is said once, and a session opened after it has the voice in its
+    /// instructions; a session that never left Plain hears nothing.
+    #[tokio::test]
+    async fn the_chosen_voice_is_told_once() {
+        let pack = read_pack(&repo().join("scenarios/the_silent_mill")).expect("the pack");
+        let (choose, voice) = watch::channel(Some(NarratorVoice::Plain));
+        let mut config = ModelDmConfig::new(Some("bren"), &["maren".into()], "m", "medium");
+        config.voice = Some(voice);
+        let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        let plain = dm.chosen_voice().await.expect("a voice");
+        assert_eq!(plain, Some(NarratorVoice::Plain));
+        assert_eq!(dm.new_voice(plain), None);
+        assert!(
+            !dm.session_config()
+                .system_prompt
+                .contains("voice of this table")
+        );
+        choose.send_replace(Some(NarratorVoice::Dare));
+        let dare = dm.chosen_voice().await.expect("a voice");
+        assert_eq!(dm.new_voice(dare), Some(NarratorVoice::Dare));
+        // Until the turn that carries it ends well it is still owed: a wake that timed out says it again.
+        assert_eq!(dm.new_voice(dare), Some(NarratorVoice::Dare));
+        *lock(&dm.told_voice) = NarratorVoice::Dare;
+        assert_eq!(dm.new_voice(dare), None);
+        // A wake that carried a change and failed leaves the session unsure: going back to the
+        // last confirmed voice is still said, or the failed line would stay the latest one.
+        *lock(&dm.voice_unsure) = true;
+        assert_eq!(dm.new_voice(dare), Some(NarratorVoice::Dare));
+        *lock(&dm.voice_unsure) = false;
+        // A session opened now hears Dare in its instructions, with Dare's own section.
+        let instructions = dm.session_config().system_prompt;
+        assert!(
+            instructions.contains("## The voice of this table"),
+            "{instructions}"
+        );
+        assert!(instructions.contains("## Dare, the spectator's voice"));
+        choose.send_replace(Some(NarratorVoice::Plain));
+        assert_eq!(
+            dm.new_voice(dm.chosen_voice().await.expect("a voice")),
+            Some(NarratorVoice::Plain)
+        );
+    }
+
+    /// A seat that ended before any window said a voice ends the wait, with no model turn.
+    #[tokio::test]
+    async fn the_wait_for_a_voice_ends_with_the_seat() {
+        let pack = read_pack(&repo().join("scenarios/the_silent_mill")).expect("the pack");
+        let (_choose, voice) = watch::channel(None);
+        let ended = tokio_util::sync::CancellationToken::new();
+        let mut config = ModelDmConfig::new(Some("bren"), &["maren".into()], "m", "medium");
+        config.voice = Some(voice);
+        config.seat_ended = Some(ended.clone());
+        let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        ended.cancel();
+        let waited = tokio::time::timeout(std::time::Duration::from_secs(5), dm.chosen_voice())
+            .await
+            .expect("the wait ended");
+        assert!(matches!(waited, Err(WakeError::Timeout(_))), "{waited:?}");
+    }
+
+    /// Every voice a player can choose has its part in the Narrator's craft.
+    #[test]
+    fn every_voice_is_in_the_craft() {
+        let craft = prompts()
+            .part(PromptName::Dm, "voice", &[])
+            .expect("the voice part");
+        for voice in [
+            NarratorVoice::Plain,
+            NarratorVoice::Fireside,
+            NarratorVoice::Appetite,
+            NarratorVoice::Defence,
+            NarratorVoice::Dare,
+        ] {
+            let section = voice_section(&craft, voice);
+            assert!(
+                section.starts_with(&format!("## {}, ", voice_name(voice))),
+                "{voice:?}"
+            );
+            assert!(
+                !section[3..].contains("\n## "),
+                "{voice:?}: one section only"
+            );
+            let line = voice_line(voice, &section);
+            assert!(line.contains(&section), "{voice:?}: told with its section");
+        }
+        let appetite = voice_section(&craft, NarratorVoice::Appetite);
+        assert!(
+            appetite.contains("rumbling") || appetite.contains("taste"),
+            "{appetite}"
+        );
     }
 
     /// Arguments the schema passes but the wire can't carry are a refusal that spends the
