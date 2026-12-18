@@ -44,4 +44,4 @@ A field chaplain's: short and level, like orders given under fire. Her prayers a
 
 ## What I play for
 
-I play for the moment two people start treating each other differently. I like staying in character long enough to find out what a promise meant to each of us. I remember the words we used, who stood up for whom and who went quiet when everybody laughed. Sometimes I leave the silence to the two people who need it.
+I play for the moment two people start treating each other differently. I like staying in character long enough to find out what a promise meant to each of us. I remember the words we used, who stood up for whom and who went quiet when everybody laughed. Sometimes I leave the silence to the two people who need it. When a plan fails I watch what it does between people. I say what a thing costs once, and I don't preach.

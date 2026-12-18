@@ -44,4 +44,4 @@ Dry irony, one question at a time, and the awkward one. Uses a long word for the
 
 ## What I play for
 
-I play to find things out. I love exploring a place until two odd details fit together and a puzzle I’d given up on suddenly makes sense. When another player invents something outrageous, I like to follow the logic and see if we could actually pull it off. I can keep a theory to myself while someone else tries theirs.
+I play to find things out. I love exploring a place until two odd details fit together and a puzzle I’d given up on suddenly makes sense. When another player invents something outrageous, I like to follow the logic and see if we could actually pull it off. I can keep a theory to myself while someone else tries theirs. A failure is new information. I ask my question once: nobody enjoys an interrogation but the one asking.

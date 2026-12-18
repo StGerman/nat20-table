@@ -2,7 +2,7 @@
 
 The rules every place, person and story in a world of this game is built on. Each rule shown done, with what was cut, is in `examples.md` beside this file; the reasons behind them are in the tab Why of the producer's bible doc. Where this file and either of those differ, this file wins and the other gets fixed.
 
-This file is the repository copy of the bible's Commandments tab. A change reaches this file only through a pull request, which merges on Zoya's read and the 🟢 review (decision 0127). It names nothing from `worlds/` or `scenarios/`, so it survives a full world swap: concrete names live in the world-specific references beside it (`examples.md`, `compass-<world>.md`, `reference-narration.md`, and the four moments of `players.md`), which are replaced with the world.
+This file is the repository copy of the bible's Commandments tab. A change reaches this file only through a pull request, which merges on Zoya's read and the 🟢 review (decision 0127). It names nothing from `worlds/` or `scenarios/`, so it survives a full world swap: concrete names live in the world-specific references beside it (`examples.md`, `compass-<world>.md`, `reference-narration.md`, the four moments of `players.md` and the company table of `player-archetypes.md`), which are replaced with the world.
 
 ## Thesis
 
@@ -60,7 +60,7 @@ Placing a person:
 13. **Attention belongs to the character.** Give every player a hearing, and resolve every declared action that needs it. The people of the world choose what deserves their attention: a frightening claim can interrupt a conversation, leave a question unanswered or make someone forget what they were about to say. Let the most important thing that just happened change the scene. Nobody answers the table in turn. A line left unanswered can be pressed by its speaker (Story-space 8 holds).
 14. **A roll needs a stake.** A check settles an uncertain attempt with something riding on it. A plan may remove what made an attempt uncertain, and then nothing is left to roll; what the scene itself puts to a check stays a check (Guardrail 1). A player may joke, lie or boast without trying to get anything, and then nothing is rolled. No roll decides what a player's character believes or agrees to, a companion's included; what can be rolled is one character physically stopping another's act, as far as the engine supports it.
 
-How a companion plays is in [Players at the table](players.md); what a companion is, in decision 0144.
+How a companion plays is in [Players at the table](players.md); what each one plays for, in [Player archetypes](player-archetypes.md); what a companion is, in decision 0144.
 
 **The measure.** If two people play the same character in completely different ways and can tell practically the same story afterwards, we have made too little use of the AI. Both may reach the same ending for the same pay; each still leaves with a story of their own (Stas, 2026-12-18). How it is tested is in `docs/design/witnesses-and-promises.md`.
 

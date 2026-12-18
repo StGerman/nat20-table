@@ -9,7 +9,7 @@ background: false
 
 Here is the producer's ask and the files it names.
 
-1. Read the bible first: `bible/commandments.md` is the policy, and `bible/players.md` says how a companion plays. `bible/examples.md` shows each rule done in the current world, `bible/compass-<world>.md` is its compass grid, and `bible/reference-narration.md` holds the two DM voices, Plain (the reference) and Fireside (the storyteller); read the sections the ask touches.
+1. Read the bible first: `bible/commandments.md` is the policy, and `bible/players.md` says how a companion plays, with `bible/player-archetypes.md` for what each one plays for. `bible/examples.md` shows each rule done in the current world, `bible/compass-<world>.md` is its compass grid, and `bible/reference-narration.md` holds the two DM voices, Plain (the reference) and Fireside (the storyteller); read the sections the ask touches.
 2. Read the files the ask names, then the world and packs it touches under `worlds/` and `scenarios/`.
 3. Write the page in the shape the ask calls for: hot pass, cold pass, the board check, the tests, and the Vera quote where a player will read the text.
 
