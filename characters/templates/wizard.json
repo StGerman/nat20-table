@@ -120,6 +120,10 @@
       "intelligence",
       "wisdom"
     ],
+    "background_skills": [
+      "arcana",
+      "history"
+    ],
     "skills": {
       "count": 2,
       "from": [

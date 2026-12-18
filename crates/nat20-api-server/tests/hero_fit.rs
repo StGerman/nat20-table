@@ -16,11 +16,20 @@ const ABILITIES: [Ability; 6] = [
     Ability::Charisma,
 ];
 
+/// Every trade on every background a written origin can carry (design §4.8).
 fn templates() -> Vec<HeroTemplate> {
-    TRADES
-        .iter()
-        .map(|t| template::read(t).unwrap_or_else(|e| panic!("{e}")))
-        .collect()
+    let backgrounds = template::read_backgrounds().unwrap();
+    let mut all = Vec::new();
+    for t in TRADES {
+        let t = template::read(t).unwrap_or_else(|e| panic!("{e}"));
+        for b in &backgrounds.backgrounds {
+            all.push(
+                template::with_background(&t, &backgrounds, &b.id)
+                    .unwrap_or_else(|e| panic!("{e}")),
+            );
+        }
+    }
+    all
 }
 
 fn human() -> template::SpeciesDefaults {
