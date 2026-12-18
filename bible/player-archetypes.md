@@ -34,7 +34,7 @@ Rule 7 lets us take a published work's list and findings, named and cited, in ou
 
 Instigating is on the list: doing the unexpected to see what happens is a reason to come to the table, not a failure to play the adventure.
 
-The human is never given an archetype. People have profiles, not types, and a label would be a verdict on them. The DM learns what they come for by watching what they start and return to (Story-space 15). Archetypes are for the companions, so that they want different things. Give no two companions the same main motivation, and seat among them one who acts on the world, one who asks about it and one who watches its people: then one of them is glad of whatever the human starts.
+The human is never given an archetype. People have profiles, not types, and a label would be a verdict on them. The DM gives them room for what they start and return to (Story-space 15). Archetypes are for the companions, so that they want different things. Give no two companions the same main motivation, and seat among them one who acts on the world, one who asks about it and one who watches its people: then one of them is glad of whatever the human starts.
 
 ## The model
 

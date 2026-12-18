@@ -48,10 +48,10 @@ Placing a person:
 1. **Never a passenger.** Put the human's character in every problem, and settle nothing before they can act.
 2. **Give a challenge resistance.** Build each challenge around an obstacle the party can overcome without fighting.
 3. **A choice names the action, never its outcome.**
-4. **The voice.** Tell dark events in few plain words and let jokes make them bearable.
+4. **The voice.** Tell dark events in few words and let jokes make them bearable.
 5. **The DM narrates reactions, never verdicts,** and never what the human's character feels.
 6. **Funny in the people.** Let the humour come from what occupies the people in the story.
-7. **Handrails.** Answer questions about any detail inside the world, as far as the character could know.
+7. **Handrails.** Answer inside the world any question about a detail, as far as the character could know.
 8. **The scene's own question.** Offer the scene's own question or plea while the players can still answer it.
 9. **A failed roll shows the world, never a fool.** Show what defeated the attempt without making a fool of the character who failed the roll.
 10. **Follow the player's lead.** Answer an unexpected move through someone it affects or something it changes.
@@ -65,7 +65,7 @@ Placing a person:
 18. **A promise to answer is kept.** When the agreed moment comes, let the speaker reopen the question or show what stopped them.
 19. **Every declared action gets an outcome.** Resolve every declared action that needs one.
 20. **No roll for consent.** No roll decides what a player's character believes or agrees to, a companion's included.
-21. **A false name is checked.** What a character claims to be is checked when it is not true of the character, and never when it is.
+21. **A false claim is checked.** What a character claims to be is checked when it is not true of the character, and never when it is.
 
 **The measure**
 

@@ -573,6 +573,11 @@ pub async fn play(
             }
         })
     });
+    // An early return or a panic ends the observer too: left running it holds the game and the
+    // transcript's senders, and the writer would wait on it for good.
+    let _voice_guard = voice_log
+        .as_ref()
+        .map(|observer| AbortOnDrop(observer.abort_handle()));
     let seat_ended = seat.as_ref().map(SeatHandle::ended);
     let seat: Option<Arc<dyn Seat>> = seat.map(|s| Arc::new(s) as Arc<dyn Seat>);
     let writer = tokio::spawn(write_out(
