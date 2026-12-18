@@ -1,7 +1,8 @@
 //! The clerk of the arrivals book on the model (CON-90 part 3): `prompts/clerk.md` as his
 //! instructions, one session for the whole visit, and three tools, one per thing his turn owes the
-//! visit: `choose` (what he asks next, from [`Visit::clerk_moves`]), `say` (his line on the
-//! player's own words, and which way it cut) and `describe` (the description's two lines). The
+//! visit: `choose` (what he asks next, from [`Visit::clerk_moves`]), `name` (the name the player
+//! gave in their own words), `say` (his line on the player's own words, and which way it cut) and
+//! `describe` (the description's two lines). The
 //! visit stays the table's: a move off his list, a line that breaks his voice's hard rules, or a
 //! turn that fails falls back to [`ByTheBook`] for that one turn, so the book always closes.
 
@@ -22,6 +23,9 @@ use crate::responses::{
 
 /// A clerk's turn runs no longer than this; then the turn falls back to the book.
 pub const CLERK_TURN_TIMEOUT_MS: u64 = 60_000;
+
+/// The longest name he writes: a name and its title or number, never a sentence.
+const MAX_NAME: usize = 60;
 
 /// The longest line he may say: his pen word and two short sentences fit well inside it.
 const MAX_LINE: usize = 320;
@@ -130,6 +134,16 @@ impl ClerkTools {
             "choose" => text_arg(args, "move")
                 .map(|_| ())
                 .ok_or_else(|| "choose needs `move`, one of the moves listed.".to_string()),
+            "name" => {
+                let name = text_arg(args, "name").ok_or("name needs `name`, the name alone.")?;
+                if name.trim().is_empty() || name.contains('\n') || name.chars().count() > MAX_NAME
+                {
+                    return Err(format!(
+                        "Only the name, as the player gave it (under {MAX_NAME} characters, no sentence round it)."
+                    ));
+                }
+                Ok(())
+            }
             "say" => {
                 let line = text_arg(args, "line").ok_or("say needs `line`, your words.")?;
                 if !matches!(
@@ -184,6 +198,15 @@ impl ToolSet for ClerkTools {
                     "type": "object",
                     "properties": {"move": text("The move, exactly as listed: ask:<field>, own:<question>, or sign.")},
                     "required": ["move"],
+                }),
+            },
+            FunctionTool {
+                name: "name".into(),
+                description: "The name the player gave in their own words, as it goes into the book: the name alone, with any title or number that is part of it, in the player's own spelling.".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {"name": text("The name alone: \"Call me Cornelius the Second, please\" is \"Cornelius the Second\".")},
+                    "required": ["name"],
                 }),
             },
             FunctionTool {
@@ -266,6 +289,7 @@ impl ModelClerk {
         config.role = Some("clerk".into());
         let ends: HashMap<String, Vec<String>> = [
             ("next", "choose"),
+            ("name", "name"),
             ("own_line", "say"),
             ("describe", "describe"),
             ("build", "build"),
@@ -407,6 +431,13 @@ pub fn next_message(visit: &Visit<'_>) -> String {
     lines.join("\n")
 }
 
+/// His message when the player said the name in their own words.
+pub fn name_message(words: &str) -> String {
+    format!(
+        "The player answered the name in their own words: \"{words}\". Take the name out of them as it goes into the book, the name alone, with any title or number that is part of it, spelled as they said it. Call `name`."
+    )
+}
+
 /// His message when own words wait for his line.
 pub fn own_line_message(visit: &Visit<'_>) -> String {
     let words = visit.own_account().last().cloned().unwrap_or_default();
@@ -544,6 +575,21 @@ impl Clerk for ModelClerk {
             None => {
                 self.fell_back += 1;
                 self.book.next(visit).await
+            }
+        }
+    }
+
+    async fn name_of(&mut self, visit: &Visit<'_>, words: &str) -> String {
+        let name = self
+            .turn(name_message(words), "name", "name")
+            .await
+            .and_then(|args| text_arg(&args, "name").map(|n| bare(n.trim())))
+            .filter(|n| !n.is_empty());
+        match name {
+            Some(name) => name,
+            None => {
+                self.fell_back += 1;
+                self.book.name_of(visit, words).await
             }
         }
     }
