@@ -425,6 +425,9 @@ enum Stage {
     Between,
     /// He has asked a field (or his own question) and waits for the answer.
     Asked(Asked),
+    /// The player said the name in their own words ("Call me Cornelius the Second"): the name
+    /// itself is his to take out of them before the book holds it.
+    AwaitingName(String),
     /// The player answered in own words: his line comes from the model.
     AwaitingOwnLine(Field),
     /// The player answered one of his own questions in own words: his reply comes from the
@@ -579,6 +582,7 @@ impl<'b> Visit<'b> {
             closed: self.closed(),
             asking: match &self.stage {
                 Stage::Asked(Asked::Field(f)) => Some(f.id().to_string()),
+                Stage::AwaitingName(_) => Some(Field::Name.id().to_string()),
                 Stage::ThatYou | Stage::Dictating => Some(Field::Description.id().to_string()),
                 _ => None,
             },
@@ -911,7 +915,10 @@ impl<'b> Visit<'b> {
             return Err(Refused("own words are empty".into()));
         }
         match self.stage.clone() {
-            Stage::Asked(Asked::Field(Field::Name)) => self.answer_name(words.to_string(), None),
+            // He takes the name out of the words first (`naming`, then `write_name`).
+            Stage::Asked(Asked::Field(Field::Name)) => {
+                self.stage = Stage::AwaitingName(words.to_string());
+            }
             // Only the name, the past and the one thing take own words: the pronoun, what the
             // hero is and the trade are chosen from the list, so the field holds an id the build
             // can use.
@@ -938,6 +945,31 @@ impl<'b> Visit<'b> {
             }
             _ => return Err(Refused("no question waits for own words".into())),
         }
+        Ok(())
+    }
+
+    /// The player's own words for the name while he takes the name out of them; `None` at any
+    /// other time.
+    pub fn naming(&self) -> Option<&str> {
+        match &self.stage {
+            Stage::AwaitingName(words) => Some(words),
+            _ => None,
+        }
+    }
+
+    /// He writes the name he took out of the player's own words. An empty name keeps the words
+    /// as they were said.
+    pub fn write_name(&mut self, name: &str) -> Result<(), Refused> {
+        let Stage::AwaitingName(words) = self.stage.clone() else {
+            return Err(Refused("no name waits to be written".into()));
+        };
+        let name = name.trim();
+        let name = if name.is_empty() {
+            words
+        } else {
+            name.to_string()
+        };
+        self.answer_name(name, None);
         Ok(())
     }
 
@@ -1348,6 +1380,9 @@ impl From<Language> for Lang {
 pub trait Clerk: Send {
     /// His next move between questions: one of [`Visit::clerk_moves`].
     fn next(&mut self, visit: &Visit<'_>) -> impl Future<Output = Move> + Send;
+    /// The name the player gave in their own words, as it goes into the book: "Call me Cornelius
+    /// the Second, please" is "Cornelius the Second".
+    fn name_of(&mut self, visit: &Visit<'_>, words: &str) -> impl Future<Output = String> + Send;
     /// His line on the player's own words, and which way it cut.
     fn own_line(&mut self, visit: &Visit<'_>) -> impl Future<Output = (String, Kind)> + Send;
     /// The description's two lines (body, mark) and what the hero carries.
@@ -1420,6 +1455,11 @@ impl Clerk for ByTheBook {
             .unwrap_or(Move::Sign)
     }
 
+    /// With no model the words are the name, as they were said.
+    async fn name_of(&mut self, _visit: &Visit<'_>, words: &str) -> String {
+        words.to_string()
+    }
+
     async fn own_line(&mut self, visit: &Visit<'_>) -> (String, Kind) {
         let pen = if visit.awaiting_line() == Some(Field::Description) {
             visit.noted()
@@ -1475,6 +1515,12 @@ pub async fn run<C: Clerk>(
             };
             seat.show(TableEvent::End { text: text.into() }).await;
             return Some(visit.made(picks));
+        }
+        // The name in own words: he takes the name out of them before the book holds it.
+        if let Some(words) = visit.naming().map(str::to_string) {
+            let name = clerk.name_of(&visit, &words).await;
+            visit.write_name(&name).expect("a name waits to be written");
+            continue;
         }
         match visit.clerk_moves().first() {
             Some(Move::OwnLine) => {
@@ -1615,6 +1661,12 @@ pub async fn script<C: Clerk>(
         shown = visit.said().len();
         if visit.closed() {
             break;
+        }
+        // The name in own words: he takes the name out of them before the book holds it.
+        if let Some(words) = visit.naming().map(str::to_string) {
+            let name = clerk.name_of(&visit, &words).await;
+            visit.write_name(&name).expect("a name waits to be written");
+            continue;
         }
         match visit.clerk_moves().first() {
             Some(Move::OwnLine) => {
