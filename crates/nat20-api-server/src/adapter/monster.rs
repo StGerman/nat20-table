@@ -320,10 +320,11 @@ mod tests {
         }
         assert!(failed.is_empty(), "blocks that do not spawn: {failed:#?}");
         // The landed count after the third monster kit (API-78): API-71's 104 (99 SRD bestiary
-        // blocks plus the five that were on `master` before it) and the 25 ENG-68 freed.
+        // blocks plus the five that were on `master` before it) and the 25 ENG-68 freed; then
+        // core #159's last four (Basilisk, Giant Frog, Mule, Shrieker Fungus): 133.
         assert!(
-            ids.len() >= 129,
-            "the registry holds {} blocks; the third kit's pin held 129",
+            ids.len() >= 133,
+            "the registry holds {} blocks; core #159's pin held 133",
             ids.len()
         );
     }

@@ -6,6 +6,9 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## Seat contract 1, the player's choice of the Narrator's voice (2026-12-17; engine contract unchanged)
 - Additive (AGT-184, protocol §10): `PageMessage` gains `voice { voice: NarratorVoice }` (`plain`|`fireside`|`appetite`|`defence`|`dare`), sent before each `resume` and on each change; nothing answers it. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate. No engine fixture: no request or response of the engine wire changes; the seat's test `the_window_chooses_the_narrators_voice` shows the message.
 
+## Engine contract unchanged, Escape names its grappler (2026-12-18)
+- No wire type changes (ENG-71, core #160): the Escape option is now `single` with the creatures holding the actor as its targets, and a hero held by two breaks one hold per Escape, against that hold's DC. An Escape with no target still works when one creature holds the actor; with two or more it is refused `needs_target`. `grapple.jsonl` re-recorded (the option's targets, "bren uses Escape on crab."). The core pin moves to core #160's head (6d52ea8), which also carries core #159: Basilisk with Petrified, Giant Frog, Mule, Shrieker Fungus.
+
 ## Seat contract 1, the arrivals book's clerk on the model (2026-12-17; engine contract unchanged)
 - Additive, admin only (CON-90 part 4, protocol §10): `TableSource::Arrivals` gains `clerk?: ArrivalsClerk` (`model`|`book`). Absent or `model`, the clerk plays on the model with `prompts/clerk.md` and the phone makes his calls, so the table's link carries `relay` and `calls` is on; `book` keeps the clerk with no model. The fixture `contract/seat/arrivals.jsonl` opens its table with `clerk: book`.
 
