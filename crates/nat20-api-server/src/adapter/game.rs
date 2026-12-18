@@ -21,7 +21,7 @@ use nat20_api_contract::{
 };
 use nat20_core::components::vision::LightLevel;
 use nat20_core::hecs::{self, Entity};
-use nat20_core::parry3d::{na::Point3, query::PointQuery};
+use nat20_core::parry3d::na::Point3;
 use nat20_core::{
     components::{
         actions::{
@@ -2006,8 +2006,10 @@ impl Game {
                     entity,
                     &end,
                 )
-                .is_some_and(|(shape, pose)| {
-                    shape.distance_to_point(&pose, &target_point, true)
+                .is_some_and(|shape| {
+                    shape
+                        .shape
+                        .distance_to_point(&shape.transform, &target_point, true)
                         <= reach.get::<uom::si::length::meter>() + 0.01
                 });
                 Ok((end, None, in_reach))
@@ -3711,7 +3713,7 @@ impl Game {
                             // The actor itself is a target only for an item it can drink, or
                             // for an action that tends what holds or hurts it (a web, a wound).
                             if (*other == entity
-                                && context.item.is_none()
+                                && context.carried_item().is_none()
                                 && !ON_SELF_TOO.contains(&action_id.to_string().as_str()))
                                 || life_state_name(engine, *other) == "dead"
                             {

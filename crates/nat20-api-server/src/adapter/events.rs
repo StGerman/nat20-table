@@ -410,8 +410,7 @@ impl LogWriter<'_> {
                 // An item option names one creature: whoever drinks it.
                 let item_used = action
                     .context
-                    .item
-                    .as_ref()
+                    .carried_item()
                     .map(|item| EventKind::ItemUsed {
                         actor: actor.clone(),
                         item: names::item_word(item),
