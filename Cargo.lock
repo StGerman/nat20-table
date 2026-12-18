@@ -2135,7 +2135,6 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tokio-util",
- "unicode-segmentation",
  "yaml-rust2",
 ]
 
@@ -2150,7 +2149,7 @@ dependencies = [
 [[package]]
 name = "nat20_core"
 version = "0.1.0"
-source = "git+https://github.com/StGerman/nat20?rev=dc4a9f0f657c51ff49cddc256934d877f06d0ac1#dc4a9f0f657c51ff49cddc256934d877f06d0ac1"
+source = "git+https://github.com/StGerman/nat20?rev=1072bff279f92cc0b13dd4f6a482191935b47d9c#1072bff279f92cc0b13dd4f6a482191935b47d9c"
 dependencies = [
  "enum-iterator",
  "enum_dispatch",

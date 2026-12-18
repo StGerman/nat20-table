@@ -103,7 +103,7 @@ pub fn world_people(
 
 /// The skeleton with each NPC that names a `person` (MAP-38) given that record's name, Russian
 /// name and name forms; the entry's own `names` follow the record's. An unknown person is left
-/// as it is, for the pack check to report.
+/// as it is, for the load to report.
 pub fn with_people(dir: &Path, mut adventure: Adventure) -> Result<Adventure, String> {
     if !adventure.npcs.iter().any(|n| n.person.is_some()) {
         return Ok(adventure);

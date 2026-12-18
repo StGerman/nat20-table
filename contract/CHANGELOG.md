@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the bestiary review's core fixes (2026-12-18)
+- No wire type changes (core #164 to #172, Stas's 14 bestiary review findings): a 15-foot Cone is now 15 feet wide at its end, so Burning Hands and the dragonborn's cone breath catch fewer creatures in `m4_party.jsonl` (mp-25) and `m5_fights.jsonl` (mf-179, mf-193), re-recorded; a repeat save cites the stat block's DC as its first save does (`dc_source: stat_block`, the Chuul's Tentacles). The core pin moves to fork `master` 9d2803e.
+
 ## Seat contract 1, the player's choice of the Narrator's voice (2026-12-17; engine contract unchanged)
 - Additive (AGT-184, protocol §10): `PageMessage` gains `voice { voice: NarratorVoice }` (`plain`|`fireside`|`appetite`|`defence`|`dare`), sent before each `resume` and on each change; nothing answers it. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate. No engine fixture: no request or response of the engine wire changes; the seat's test `the_window_chooses_the_narrators_voice` shows the message.
 

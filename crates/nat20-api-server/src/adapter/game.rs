@@ -7181,6 +7181,54 @@ mod tests {
         );
     }
 
+    /// Review finding 10 on table #773: the Tentacles' repeat save cites the stat block, as the
+    /// first does, at the same DC 13 (core #165 keeps the action on the repeat). Three Chuul
+    /// turns over seeds 1 to 20.
+    #[test]
+    fn the_chuul_tentacles_repeat_save_cites_the_stat_block() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "chuul_hold").unwrap();
+        let mut repeats = 0;
+        for seed in 1..=20 {
+            crate::adapter::seed_dice(seed);
+            let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+                panic!("chuul_hold loads");
+            };
+            game.start_combat("hold").unwrap();
+            let entries = play_turns(&mut game, "chuul", 3);
+            let saves: Vec<_> = entries
+                .iter()
+                .filter_map(|e| match &e.kind {
+                    EventKind::Roll {
+                        roll:
+                            RollView::Full {
+                                kind: RollKind::SavingThrow,
+                                roller,
+                                against,
+                                dc_source,
+                                ..
+                            },
+                    } if roller.0 == "bren" => {
+                        Some((against.as_ref().map(|a| a.value), *dc_source))
+                    }
+                    _ => None,
+                })
+                .collect();
+            for save in &saves {
+                assert_eq!(
+                    *save,
+                    (Some(13), Some(DcSource::StatBlock)),
+                    "seed {seed}: {saves:?}"
+                );
+            }
+            repeats += saves.len().saturating_sub(1);
+        }
+        assert!(
+            repeats > 0,
+            "some seed's Bren saves again against the Tentacles"
+        );
+    }
+
     /// Core #157's `HealingResult.prevented`: a cursed Bren (the Mummy's curse) can't regain
     /// Hit Points. A Death Dog's Bite injures him first, so the log and the engine agree on his
     /// wound (Copilot on table #773). His Second Wind's roll is still logged, but no `healed`

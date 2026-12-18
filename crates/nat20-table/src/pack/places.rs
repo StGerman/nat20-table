@@ -299,8 +299,6 @@ fn bare_scene(scene: &str, place: &PlaceRecord, bare: &BareScene) -> Result<Json
     Ok(Json::Object(file))
 }
 
-// DEPRECATED(CON-60): drop down to `pack_place_problems`: a pack check (F21 dropped by Stas,
-// 2026-12-11).
 /// The map's place ids; none when the world has no readable map.
 fn map_place_ids(world: &Path) -> BTreeSet<String> {
     read_json::<serde_json::Value>(&world.join("map.json"))

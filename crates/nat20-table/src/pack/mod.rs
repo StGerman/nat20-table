@@ -11,24 +11,22 @@
 //! - [`characters`]: `characters/<id>/` and the world's default table (MAP-47).
 //! - [`read`]: the pack read whole.
 //! - [`deed_index`]: every deed of a world, who writes it and who reads it.
-//! - [`check`]: the pack check, with an engine in process; [`deeds`] and [`text_scene_check`]
-//!   feed it.
+//! - [`load`]: a pack loaded as the table loads it, with an engine in process (CON-60).
 //! - [`json`]: a JSON value that keeps its key order, for the parts copied as written.
 
 pub mod adventure;
 pub mod campaign;
 pub mod chapter;
 pub mod characters;
-pub mod check;
 pub mod deed_index;
 pub mod deeds;
 pub mod json;
+pub mod load;
 pub mod pick;
 pub mod place;
 pub mod places;
 pub mod read;
 pub mod text_scene;
-pub mod text_scene_check;
 
 use std::path::{Path, PathBuf};
 
