@@ -36,7 +36,7 @@ The design is not closed on the author's play: its closing rows are played by re
 
 - 0034 still holds for what agents write: the Narrator's notes and the companions' notes last one run. What outlives the run is the human's own lines.
 - AGT-22's part about the human becomes this design; its part about the companions' notes stays open.
-- No engine wire change. `remember` gains an optional `lead`; the transcript's `memory:dm` record gains an optional `lead`; a page file; two operations beside the account for the owner's view, with an owner-only view type that has no check result (Rule 3).
+- No engine wire change. `remember` gains an optional `lead`; the transcript's `memory:dm` record gains an optional `lead`; a page file; two operations beside the account for the owner's view, with an owner-only view type that has no check result (Rule 3); one event to the human's seat when an adventure's end adds an entry.
 - The page is personal data: kept under the account and deleted with it (decision 0141).
 - New words on a player's screen, which go to Vera before they are built.
 - The design can be built and reported before Friends and Family, and closed only there.
