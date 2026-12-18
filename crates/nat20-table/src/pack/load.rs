@@ -55,8 +55,9 @@ pub fn load_pack(dir: &Path) -> LoadReport {
     report
 }
 
-/// Every file a record names is there: a person's portrait, a place's pictures and plans, and the
-/// rest of the world's place rules (MAP-39), whose refusals would break a scene at the table.
+/// Every person an NPC names is in the world's people file, and every file a record names is
+/// there and servable: a person's portrait, a place's pictures and plans, and the rest of the
+/// world's place rules (MAP-39), whose refusals would break a scene at the table.
 fn file_problems(pack: &PackText) -> Vec<String> {
     let (dir, adventure) = (pack.dir.as_path(), &pack.adventure);
     let mut problems = Vec::new();
@@ -65,12 +66,39 @@ fn file_problems(pack: &PackText) -> Vec<String> {
         Ok(people) => people,
         Err(e) => return vec![format!("the world's people file does not read: {e}")],
     };
+    for npc in &adventure.npcs {
+        let Some(person) = &npc.person else { continue };
+        if world.is_none() {
+            problems.push(format!(
+                "npc {} names person {person}, and the pack plays in no world",
+                npc.id
+            ));
+        } else if !people.contains_key(person) {
+            problems.push(format!(
+                "npc {} names person {person}, whom the world's people file doesn't record",
+                npc.id
+            ));
+        }
+    }
     if let Some(world) = &world {
         for person in people.values() {
             let Some(portrait) = &person.portrait else {
                 continue;
             };
-            if !world.join("portraits").join(portrait).is_file() {
+            // The art route serves only a plain lowercase `.jpg` name (`art.rs`).
+            let plain = portrait.strip_suffix(".jpg").is_some_and(|stem| {
+                !stem.is_empty()
+                    && stem.bytes().all(|b| {
+                        b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-'
+                    })
+            });
+            if !plain {
+                let quoted = serde_json::to_string(portrait).unwrap_or_default();
+                problems.push(format!(
+                    "person {}'s portrait {quoted} is not a plain .jpg file name",
+                    person.id
+                ));
+            } else if !world.join("portraits").join(portrait).is_file() {
                 problems.push(format!(
                     "person {}'s portrait portraits/{portrait} is missing",
                     person.id
@@ -110,6 +138,9 @@ impl Table {
     /// Where the first party member stands; none when the engine does not say.
     fn party_spot(&mut self, party: &[&str]) -> Result<Option<Value>, String> {
         let r = self.dm(json!({"cmd": "get_state"}))?;
+        if r["ok"] != true || r["result"]["state"]["view"] != "dm" {
+            return Err(format!("the engine refused its state: {}", refusal(&r)));
+        }
         Ok(r["result"]["state"]["creatures"]
             .as_array()
             .and_then(|all| {
@@ -225,6 +256,9 @@ fn place_stat_blocks(
         return Ok(());
     }
     let Some(near) = table.party_spot(party)? else {
+        report.problems.push(
+            "stat_blocks: no party member stands in the last scene to place them beside".into(),
+        );
         return Ok(());
     };
     let at = |axis: &str| near[axis].as_f64().unwrap_or_default();
@@ -289,6 +323,7 @@ mod tests {
         for pack in packs {
             let report = load_pack(&pack);
             assert!(report.problems.is_empty(), "{report:#?}");
+            assert!(report.warnings.is_empty(), "{report:#?}");
             assert!(!report.loaded.is_empty(), "{report:#?}");
         }
     }
