@@ -17,6 +17,8 @@ Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 
 ## Status
 
+2026-12-18: Mule, held in the seed until now, landed in core #159 at Stas's ask (2026-12-18), pinned by this PR (MON-14's note).
+
 done 2026-12-13: all 7 blocks landed in core #122 (merged). Mule stays held in the seed.
 
 todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 12, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-57; the batches are serial among themselves in CR order. Size: Yan's, from the design's list; the design gives none. One row per batch PR, not one row for all bands: each batch merges on its own and its row closes with it.

@@ -1,0 +1,58 @@
+{
+    "id": "two_holds",
+    "description": "Test scene for Escape held by two (ENG-71, core #160): Bren between two Shadows the client drives, each laying its own grapple. Escape breaks one hold at a time, against that grapple's DC.",
+    "creatures": [
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "shadow_a",
+            "monster": "shadow",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "shadow_b",
+            "monster": "shadow",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": -5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "encounters": [
+        {
+            "id": "yard",
+            "participants": [
+                "bren",
+                "shadow_a",
+                "shadow_b"
+            ]
+        }
+    ]
+}

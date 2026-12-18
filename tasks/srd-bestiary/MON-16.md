@@ -17,6 +17,8 @@ Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 
 ## Status
 
+2026-12-18: Giant Frog, held in the seed until now, landed in core #159 at Stas's ask (2026-12-18), pinned by this PR (MON-14's note).
+
 done 2026-12-14: core #129 merged, 9 of 10 written (Axe Beak, Elk, Giant Badger, Giant Centipede, Giant Lizard, Giant Venomous Snake, Grimlock, Panther, Riding Horse); Boar, Dretch, Zombie landed with ENG-63. Held (B7): Violet Fungus (Rotting Touch +2 for a flat 1d8; core has no fixed attack bonus).
 
 todo. Filed 2026-12-12 from `docs/design/srd-bestiary-design.md` §12 PR 13, on main 9a53d9e (table #722: scope, design and decision 0132, merged after Stas's `/lgtm` 2026-12-12 18:01Z). Its "Stas's answers (2026-12-12)" section wins over the body. Priority P1: SRD tier 1 (KR B9) is needed for v1.0 (Stas, 2026-12-11 20:42Z). Waits on: ENG-57; the batches are serial among themselves in CR order. Size: Yan's, from the design's list; the design gives none. One row per batch PR, not one row for all bands: each batch merges on its own and its row closes with it.

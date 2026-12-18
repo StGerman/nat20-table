@@ -325,6 +325,8 @@ const T1_CONDITIONS: [&str; 3] = [
 const INCAPACITATED: &str = "effect.condition.incapacitated";
 /// The Wolf's and Giant Rat's trait: Advantage when an ally is within 5 feet of the target.
 const PACK_TACTICS: &str = "effect.monster.pack_tactics";
+/// The Escape action: it targets the grappler whose hold it breaks (core #160, ENG-71).
+const ESCAPE: &str = "nat20_core::action.escape";
 /// The goblins' Bonus Action Disengage.
 const NIMBLE_ESCAPE: &str = "nat20_core::action.monster.nimble_escape";
 /// 5 feet, and a little over for creatures standing on a slope.
@@ -3810,6 +3812,29 @@ impl Game {
             } else if let Some(area) = area {
                 builder.target(engine, area);
             } else {
+                // Escape breaks one grappler's hold (core #160, ENG-71). Sent without a target,
+                // it goes to the one grappler when only one holds the actor; held by two, the
+                // caller picks whose hold to break from the option's targets.
+                let held_by: Vec<Entity>;
+                let targets = if targets.is_empty() && action_id.to_string() == ESCAPE {
+                    let mut grapplers = systems::grapple::grapplers(engine, entity);
+                    grapplers.sort_by_key(|e| e.to_bits());
+                    grapplers.dedup();
+                    held_by = grapplers;
+                    match held_by.len() {
+                        1 => held_by.as_slice(),
+                        0 => &[],
+                        _ => {
+                            return Err(rejected(
+                                RejectReason::NeedsTarget,
+                                "Two or more creatures hold you; name the one whose grapple to \
+                                 break (see the option's targets).",
+                            ));
+                        }
+                    }
+                } else {
+                    targets
+                };
                 if targets.is_empty() {
                     return Err(rejected(
                         RejectReason::NeedsTarget,
@@ -6881,6 +6906,22 @@ mod tests {
             ActionConditionResolution::Unconditional,
         );
         game.take_entries();
+        // Escape targets the grappler (core #160, ENG-71): the option lists the Shadow, and sent
+        // without a target, it goes to the one grappler that holds Bren.
+        let (options, _) = game.legal_actions("bren").unwrap();
+        let escape = options
+            .iter()
+            .find(|o| o.option_id.0 == "escape")
+            .expect("a grappled Bren can Escape");
+        assert_eq!(escape.max_targets, 1, "{escape:?}");
+        assert_eq!(
+            escape
+                .targets
+                .iter()
+                .map(|t| t.handle.0.as_str())
+                .collect::<Vec<_>>(),
+            ["shadow"],
+        );
         game.submit("bren", "escape", &[], None, Some("escape/athletics"))
             .unwrap();
         let batch = game.take_entries();
@@ -6888,6 +6929,80 @@ mod tests {
             dc_source_of(&batch, RollKind::SkillCheck, "bren"),
             Some(DcSource::StatBlock),
             "{batch:?}"
+        );
+    }
+
+    /// ENG-71 (core #160): held by two grapplers, Bren names whose hold to break. Without a
+    /// target the Escape is refused; aimed at one Shadow, it breaks that hold only, against that
+    /// grapple's DC, and the other Shadow still holds him.
+    #[test]
+    fn an_escape_held_by_two_breaks_one_hold() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "two_holds").unwrap();
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("two_holds loads");
+        };
+        game.start_combat("yard").unwrap();
+        let mut entries = game.take_entries();
+        to_turn_of(&mut game, "bren", &mut entries);
+        let bren = game.entity("bren").unwrap();
+        let shadow_a = game.entity("shadow_a").unwrap();
+        let shadow_b = game.entity("shadow_b").unwrap();
+        // Shadow A's hold is DC 1, Shadow B's DC 30: the check against A's succeeds, and B's
+        // would never.
+        for (grappler, dc) in [(shadow_a, 1), (shadow_b, 30)] {
+            let template = EffectInstanceTemplate {
+                effect_id: systems::grapple::grappled(),
+                lifetime: EffectLifetimeTemplate::Permanent,
+                end_condition: None,
+                grapple: Some(
+                    serde_json::from_value(serde_json::json!({ "escape_dc": dc })).unwrap(),
+                ),
+            };
+            systems::effects::add_effect_template(
+                &mut game.engine,
+                grappler,
+                bren,
+                ModifierSource::Custom("Test".into()),
+                &template,
+                None,
+                ActionConditionResolution::Unconditional,
+            );
+        }
+        game.take_entries();
+        let (options, _) = game.legal_actions("bren").unwrap();
+        let escape = options
+            .iter()
+            .find(|o| o.option_id.0 == "escape")
+            .expect("a grappled Bren can Escape");
+        let mut targets: Vec<&str> = escape.targets.iter().map(|t| t.handle.0.as_str()).collect();
+        targets.sort_unstable();
+        assert_eq!(targets, ["shadow_a", "shadow_b"], "{escape:?}");
+
+        let refused = game
+            .submit("bren", "escape", &[], None, Some("escape/athletics"))
+            .expect_err("held by two, an Escape without a target is refused");
+        assert_eq!(refused.reason, Some(RejectReason::NeedsTarget));
+
+        game.submit(
+            "bren",
+            "escape",
+            &["shadow_a".to_owned()],
+            None,
+            Some("escape/athletics"),
+        )
+        .unwrap();
+        let batch = game.take_entries();
+        assert_eq!(
+            dc_source_of(&batch, RollKind::SkillCheck, "bren"),
+            Some(DcSource::StatBlock),
+            "{batch:?}"
+        );
+        assert_eq!(
+            systems::grapple::grapplers(&game.engine, bren),
+            vec![shadow_b],
+            "Shadow A's hold is broken, Shadow B's stays"
         );
     }
 
