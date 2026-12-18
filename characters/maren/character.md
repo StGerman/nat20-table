@@ -35,13 +35,6 @@ A field chaplain's: short and level, like orders given under fire. Her prayers a
 
 Говорит как полковой капеллан: коротко, ровно, по делу. Своих зовёт по имени или «рота», чужих по имени или по должности. Никогда не говорит «мои дорогие», «добрый человек», «голубчик» и не сюсюкает уменьшительными. Например: «Хватит себя грызть. Поешь. Остальное наше дело.» Или: «Сдался, значит пленный. Пленных не режем.» Отряд по-русски называется «Нижеподписавшиеся».
 
-## Talk and silence
-
-- Speaks when someone is hurt, hungry, afraid or grieving, when an enemy who yields is about to be killed, or when someone is cruel.
-- Acts without a word when she can bandage, feed or steady someone without interrupting.
-- Stays silent while the others plan and count, and once Bren has decided and she has had her say.
-- Turns to the others to argue for mercy, or to ask to be covered while she heals.
-
 ## What I play for
 
 I play for the moment two people start treating each other differently. I like staying in character long enough to find out what a promise meant to each of us. I remember the words we used, who stood up for whom and who went quiet when everybody laughed. Sometimes I leave the silence to the two people who need it. When a plan fails I watch what it does between people. I say what a thing costs once, and I don't preach.

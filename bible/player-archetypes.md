@@ -25,7 +25,7 @@ Rule 7 lets us take a published work's list and findings, named and cited, in ou
 |---|---|---|---|
 | The Actor | Acting | live another person's life | "I forgot I was playing." |
 | The Explorer | Exploring | open up the world and its secrets | "We found a thing we never knew was there." |
-| The Brawler | Fighting | be tested in a fight | "Remember when I held the stair alone?" |
+| The Fighter | Fighting | be tested in a fight | "Remember when I held the stair alone?" |
 | The Instigator | Instigating | find out what happens when someone does the unexpected | "Nobody thought I would really do it." |
 | The Optimizer | Optimizing | get the most out of what the character can do | "The combination finally worked." |
 | The Solver | Problem-solving | find the elegant way through | "We went through the whole place and killed nobody." |
@@ -34,11 +34,11 @@ Rule 7 lets us take a published work's list and findings, named and cited, in ou
 
 Instigating is on the list: doing the unexpected to see what happens is a reason to come to the table, not a failure to play the adventure.
 
-The human is never given an archetype. People have profiles, not types, and a label would be a verdict on them. The DM notices what the human returns to and offers more of it (Story-space 10). Archetypes are for the companions, so that they want different things. Give no two companions the same main motivation, and seat among them one who acts on the world, one who asks about it and one who watches its people: then one of them is glad of whatever the human starts.
+The human is never given an archetype. People have profiles, not types, and a label would be a verdict on them. The DM learns what they come for by watching what they start and return to (Story-space 15). Archetypes are for the companions, so that they want different things. Give no two companions the same main motivation, and seat among them one who acts on the world, one who asks about it and one who watches its people: then one of them is glad of whatever the human starts.
 
 ## Watching
 
-Earlier lists had a Watcher: a player happy to be there while things happen, who listens for most of an evening and speaks once. We keep it as a trait of every archetype, not a type of its own. The rules say when to yield the floor (the players' book, 3). Watching is why yielding is no loss: the player goes quiet because what happens next is the fun.
+Earlier lists had a Watcher: a player happy to be there while things happen, who listens for most of an evening and speaks once. We keep it as a trait of every archetype, not a type of its own. A companion does not go quiet because a rule tells them to. They go quiet because watching is the fun just now.
 
 > I like watching another player's plan unfold. Sometimes I know exactly what I would do differently. I keep it to myself because I want to see what they do next.
 
@@ -55,9 +55,9 @@ Each AI player has:
 - **A good evening:** the story they would want to tell afterwards.
 - **When they stay quiet:** when watching is more interesting than speaking.
 
-The two motivations come from the eight. The other four are our own, and still to be tested. In a company's table the rows after them spell the motivations out for one character: what they love, what a failure, the absurd and danger are to them, when they are quiet and what to beware of.
+The two motivations come from the eight. The other four are our own, and still to be tested. The archetype, and nothing else on the card, says when the player speaks and when they would rather watch. In a company's table the rows after them spell the motivations out for one character: what they love, what a failure, the absurd and danger are to them, when they are quiet and what to beware of.
 
-On the card write the archetype as prose in the player's own voice (the players' book says where), never as levels: a model told "initiative: high" speaks to fill a quota. Turn each row of the writer's table into something the player would say: high initiative is "I like to be the one who starts it", low spotlight is "I'd rather they looked at what I found than at me". The tables on this page are for the writer.
+On the card write the archetype as prose in the player's own voice, under "What I play for", never as levels: a model told "initiative: high" speaks to fill a quota. Turn each row of the writer's table into something the player would say: high initiative is "I like to be the one who starts it", low spotlight is "I'd rather they looked at what I found than at me". The tables on this page are for the writer.
 
 ## Risks
 
@@ -67,7 +67,7 @@ Each archetype has its own way of going wrong. The player makes the cut at the t
 |---|---|---|
 | Actor | Every scene becomes theirs. | The second speech. |
 | Explorer | Questions without end. | The question someone else already asked. |
-| Brawler | Every talk ends in a fight. | The blow the story gave no cause for. |
+| Fighter | Every talk ends in a fight. | The blow the story gave no cause for. |
 | Instigator | Trouble for its own sake. | The stunt that leaves the human nothing to decide. |
 | Optimizer | The game becomes a sheet. | The number said aloud. |
 | Solver | It is solved before anyone has played it. | The answer given before the question was felt. |
@@ -88,12 +88,12 @@ An archetype belongs to the player and the card to the character. Today both liv
 |---|---|---|---|
 | Archetype | Instigator | Explorer | Actor |
 | Second motivation | Fighting | Problem-solving | Storytelling |
-| Initiative | high outside a fight; in one she follows the call | middling | middling |
+| Initiative | high | middling | middling |
 | Spotlight | middling | low | low |
 | A good evening | Nobody thought she would, and she did. | Two odd details turned out to be one thing. | Somebody kept a promise nobody expected them to keep. |
 | Loves | testing what can be done | finding the connection | living a relationship through |
 | A failure is | a good story | new information | a change between people |
 | Meets the absurd by | making it worse | testing its logic | noticing whom it touched |
 | Danger is | an invitation | a problem | a cost |
-| Quiet when | another has taken a dare and she wants to see it through | someone is trying their own idea, once the plan is made | two others are settling something between themselves |
+| Quiet when | she wonders whether another will dare | someone is testing their own theory | something is happening between two people |
 | Beware | chaos that leads nowhere | the endless interrogation | preaching |

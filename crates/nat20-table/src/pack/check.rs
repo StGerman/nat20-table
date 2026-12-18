@@ -21,7 +21,9 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::adventure::{self, Adventure, CARD_SECTIONS, FORMAT_VERSIONS, STAT_BLOCKS_SINCE};
+use super::adventure::{
+    self, Adventure, CARD_SECTIONS, CARD_SPEAKS, FORMAT_VERSIONS, STAT_BLOCKS_SINCE,
+};
 use super::campaign::{goods_without_ru, read_campaign, roster_problems, seat_cards, world_dir};
 use super::json::Json;
 use super::places::{pack_place_problems, scene_places};
@@ -494,6 +496,11 @@ fn files_checks(dir: &Path, adventure: &Adventure, problem: &mut impl FnMut(Stri
             if !found.contains(section) {
                 problem(format!("{card} has no \"## {section}\" section"));
             }
+        }
+        if !CARD_SPEAKS.iter().any(|section| found.contains(*section)) {
+            problem(format!(
+                "{card} has neither a \"## What I play for\" nor a \"## Talk and silence\" section"
+            ));
         }
     }
     // A Russian run's one name for a character is one the table's name matcher knows (AGT-38).
@@ -1041,7 +1048,13 @@ mod tests {
         };
         let full = "# X\n\n## Goal\n## Temperament\n## Quirk\n## With the party\n## Voice\n## Talk and silence\n## Voice in Russian\n";
         plant("bren", "Bren", Some(("fighter_l2", "Bren")), full);
-        plant("torva", "Torva", None, full);
+        // An archetype's section stands in for "Talk and silence" (AGT-186).
+        plant(
+            "torva",
+            "Torva",
+            None,
+            &full.replace("## Talk and silence", "## What I play for"),
+        );
         plant("maren", "Marian", Some(("cleric_l2", "Maren")), full);
         plant("ilsa", "Ilsa", Some(("barbarian_l2", "Ilsa")), "# Ilsa\n");
         for member in &mut adventure.party {
@@ -1066,6 +1079,16 @@ mod tests {
             "{found:#?}"
         );
         assert!(has("has no \"## Goal\" section"), "{found:#?}");
+        assert!(
+            has("ilsa") && has("has neither a \"## What I play for\" nor"),
+            "{found:#?}"
+        );
+        assert!(
+            !found
+                .iter()
+                .any(|p| p.contains("torva") && p.contains("neither")),
+            "{found:#?}"
+        );
         assert!(!found.iter().any(|p| p.contains("bren")), "{found:#?}");
 
         // A character's own card that is gone fails the check, as it would fail the seat.
