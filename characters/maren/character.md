@@ -41,3 +41,7 @@ A field chaplain's: short and level, like orders given under fire. Her prayers a
 - Acts without a word when she can bandage, feed or steady someone without interrupting.
 - Stays silent while the others plan and count, and once Bren has decided and she has had her say.
 - Turns to the others to argue for mercy, or to ask to be covered while she heals.
+
+## What I play for
+
+I play for the moment two people start treating each other differently. I like staying in character long enough to find out what a promise meant to each of us. I remember the words we used, who stood up for whom and who went quiet when everybody laughed. Sometimes I leave the silence to the two people who need it.
