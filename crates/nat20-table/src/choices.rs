@@ -643,6 +643,26 @@ fn option_items(option: &ActionOption, talk: SeatTalk<'_>, rested: bool) -> Vec<
             if targets.is_empty() {
                 return Vec::new();
             }
+            // Escape targets the grappler (core #160, ENG-71). Held by one, there is nobody to
+            // pick: its two ways out stay one line each, aimed at that grappler.
+            if option.option_id.0 == ESCAPE
+                && let [only] = targets.as_slice()
+            {
+                return option
+                    .variants
+                    .iter()
+                    .map(|v| Item {
+                        label: format!("{name}: {}", variant_name(&v.variant, &v.name)),
+                        act: Some(submit(
+                            option,
+                            vec![only.handle.clone()],
+                            Some(&v.variant),
+                            None,
+                        )),
+                        ..blank()
+                    })
+                    .collect();
+            }
             if !option.variants.is_empty() {
                 let variants = option
                     .variants
@@ -985,9 +1005,10 @@ mod tests {
         serde_json::from_value(json!({
             "action": "nat20_core::action.escape",
             "cost": {"action": 1, "bonus_action": 0, "movement_ft": 0, "reaction": 0},
-            "max_targets": 0, "name": "Escape", "option_id": "escape",
-            "summary": "Try to break free of the grapple.",
-            "targeting": "self", "targets": [],
+            "max_targets": 1, "name": "Escape", "option_id": "escape", "range_ft": 6.0,
+            "summary": "Try to break free of the creature holding you.",
+            "targeting": "single",
+            "targets": [{"distance_ft": 5.0, "handle": "crab", "in_range": true, "side": "hostile"}],
             "variants": [
                 {"name": "Acrobatics", "variant": "escape/acrobatics"},
                 {"name": "Athletics", "variant": "escape/athletics"}
