@@ -3367,12 +3367,11 @@ impl Game {
             }
             // A target-less Escape goes to the one grappler, and is refused here, before any
             // turn starts, when two or more hold the actor (ENG-71, protocol §4.8).
-            let target_entities =
-                if target_entities.is_empty() && option.action_id.to_string() == ESCAPE {
-                    self.escape_target(entity)?
-                } else {
-                    target_entities
-                };
+            let target_entities = if option.action_id.to_string() == ESCAPE {
+                self.escape_target(entity, target_entities)?
+            } else {
+                target_entities
+            };
             return Ok((option, variant, target_entities, None));
         }
         if !targets.is_empty() {
@@ -3423,12 +3422,24 @@ impl Game {
         Ok((option, variant, catches, Some(target)))
     }
 
-    /// The creature a target-less Escape breaks free of: the one grappler holding `entity`,
-    /// none when nobody does, and a `needs_target` refusal when two or more do.
-    fn escape_target(&self, entity: Entity) -> Result<Vec<Entity>, ApiError> {
+    /// The creature an Escape breaks free of, checked before any turn starts (protocol §4.8).
+    /// Named, it must be one creature whose grapple holds `entity` (`invalid_target`
+    /// otherwise). Not named, it is the one grappler holding `entity`, none when nobody does,
+    /// and a `needs_target` refusal when two or more do.
+    fn escape_target(&self, entity: Entity, named: Vec<Entity>) -> Result<Vec<Entity>, ApiError> {
         let mut grapplers = systems::grapple::grapplers(&self.engine, entity);
         grapplers.sort_by_key(|e| e.to_bits());
         grapplers.dedup();
+        if !named.is_empty() {
+            if named.len() > 1 || !grapplers.contains(&named[0]) {
+                return Err(rejected(
+                    RejectReason::InvalidTarget,
+                    "Escape breaks one hold at a time: name one creature that holds you (see \
+                     the option's targets).",
+                ));
+            }
+            return Ok(named);
+        }
         if grapplers.len() > 1 {
             return Err(rejected(
                 RejectReason::NeedsTarget,
@@ -7077,6 +7088,12 @@ mod tests {
             after_refusal.is_empty(),
             "a refused submit starts no turn and logs nothing: {after_refusal:?}"
         );
+        let both = ["shadow_a".to_owned(), "shadow_b".to_owned()];
+        let refused = game
+            .explore_submit("bren", "escape", &both, None, Some("escape/athletics"))
+            .expect_err("an Escape names one hold");
+        assert_eq!(refused.reason, Some(RejectReason::InvalidTarget));
+        assert!(game.take_entries().is_empty(), "two named: no turn, no log");
 
         game.explore_submit(
             "bren",
@@ -7090,6 +7107,21 @@ mod tests {
             systems::grapple::grapplers(&game.engine, bren),
             vec![shadow_b],
             "Shadow A's hold is broken, Shadow B's stays"
+        );
+        game.take_entries();
+        let refused = game
+            .explore_submit(
+                "bren",
+                "escape",
+                &["shadow_a".to_owned()],
+                None,
+                Some("escape/athletics"),
+            )
+            .expect_err("Shadow A no longer holds Bren");
+        assert_eq!(refused.reason, Some(RejectReason::InvalidTarget));
+        assert!(
+            game.take_entries().is_empty(),
+            "a former grappler: no turn, no log"
         );
     }
 
