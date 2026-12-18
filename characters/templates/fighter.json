@@ -113,6 +113,10 @@
       "dexterity",
       "constitution"
     ],
+    "background_skills": [
+      "athletics",
+      "intimidation"
+    ],
     "skills": {
       "count": 2,
       "from": [
