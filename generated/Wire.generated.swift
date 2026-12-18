@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "222dd87f41a701c3b41fcb745eed36c131e5decb07409f4a65a0183d3c98b8ea"
+    public static let hash = "f361ff5e01752259f4393e854875b7c3a817750df9c1c051e19b5c4c8ead07b0"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -649,6 +649,12 @@ public enum Wire {
         case levelUp
         /// Accept the surrender the foes offer (AGT-30).
         case acceptSurrender(AcceptSurrenderBody)
+        /// The arrivals book (CON-88): the screen opens a field for the player's own words, sent as a
+        /// `text` intent; this number alone answers nothing.
+        case ownWords
+        /// The arrivals book's reading (CON-88): strike his observation at this place in the book
+        /// page's `observations`, from 0.
+        case strike(StrikeBody)
         /// A `kind` this build does not know: skipped by a reader, never sent.
         case unknown(String)
 
@@ -715,6 +721,17 @@ public enum Wire {
             }
         }
 
+        /// The arrivals book's reading (CON-88): strike his observation at this place in the book
+        /// page's `observations`, from 0.
+        public struct StrikeBody: Equatable, Sendable, Codable {
+            /// The observation's place, from 0.
+            public let observation: Int
+
+            public init(observation: Int) {
+                self.observation = observation
+            }
+        }
+
         private enum TagKey: String, CodingKey {
             case kind = "kind"
         }
@@ -731,6 +748,8 @@ public enum Wire {
             case "scout": self = .scout
             case "level_up": self = .levelUp
             case "accept_surrender": self = .acceptSurrender(try AcceptSurrenderBody(from: decoder))
+            case "own_words": self = .ownWords
+            case "strike": self = .strike(try StrikeBody(from: decoder))
             default: self = .unknown(tag)
             }
         }
@@ -758,6 +777,10 @@ public enum Wire {
             case .levelUp: try container.encode("level_up", forKey: .kind)
             case .acceptSurrender(let body):
                 try container.encode("accept_surrender", forKey: .kind)
+                try body.encode(to: encoder)
+            case .ownWords: try container.encode("own_words", forKey: .kind)
+            case .strike(let body):
+                try container.encode("strike", forKey: .kind)
                 try body.encode(to: encoder)
             case .unknown(let tag): try container.encode(tag, forKey: .kind)
             }

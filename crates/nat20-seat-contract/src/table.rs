@@ -322,6 +322,15 @@ pub enum ChoiceAct {
         /// Who surrenders.
         handles: Vec<Handle>,
     },
+    /// The arrivals book (CON-88): the screen opens a field for the player's own words, sent as a
+    /// `text` intent; this number alone answers nothing.
+    OwnWords {},
+    /// The arrivals book's reading (CON-88): strike his observation at this place in the book
+    /// page's `observations`, from 0.
+    Strike {
+        /// The observation's place, from 0.
+        observation: u32,
+    },
 }
 
 /// An option to submit, with its targets, variant or aim.

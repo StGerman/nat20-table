@@ -5,7 +5,7 @@ title: "The arrivals book page, the level-up page and the skip line in the app (
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: partial
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -15,4 +15,4 @@ Done: lowest layer a test with no model (reducer goldens, screen snapshots light
 
 ## Status
 
-todo. Lane C, after CON-90 (the visit's seat events and their Swift types). The level-up page can start after CON-92 on the seat's `LevelUp` today. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.
+partial. 2026-12-18, table side: the visit's own-words option carries `act: own_words` and each strike at the reading `act: strike{observation}` (protocol §10), so the app can draw the field and strike the line the player touches; Stas picked page A on the canvas (the book is the page, 2026-12-18). The app's page, the level-up page and the skip line are still to come. Earlier: Lane C, after CON-90 (the visit's seat events and their Swift types). The level-up page can start after CON-92 on the seat's `LevelUp` today. Written 2026-12-14 (Yan) on Stas's go of 2026-12-14 21:01Z (quoted in `tasks/own-hero/milestone.md`), in the PR of the scope draft `docs/scope/your-own-hero-scope.md`, so it reaches main only with that scope on his `/lgtm`.

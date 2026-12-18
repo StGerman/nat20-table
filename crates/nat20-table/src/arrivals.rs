@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use nat20_seat_contract::{
-    BookField, BookObservation, BookPage, Choice, HumanPrompt, Language, PlayerIntent, SeatCommand,
-    TableEvent,
+    BookField, BookObservation, BookPage, Choice, ChoiceAct, HumanPrompt, Language, PlayerIntent,
+    SeatCommand, TableEvent,
 };
 use serde::Deserialize;
 
@@ -335,6 +335,20 @@ impl Field {
             Field::Origin => "origin",
             Field::OneThing => "one_thing",
             Field::Description => "description",
+        }
+    }
+}
+
+impl Move {
+    /// What the screen does with an offer besides sending its number: own words open a field, and
+    /// a strike names the observation it strikes (CON-88).
+    fn act(&self) -> Option<ChoiceAct> {
+        match self {
+            Move::OwnWords => Some(ChoiceAct::OwnWords {}),
+            Move::Strike(i) => Some(ChoiceAct::Strike {
+                observation: u32::try_from(*i).unwrap_or(u32::MAX),
+            }),
+            _ => None,
         }
     }
 }
@@ -1494,7 +1508,7 @@ pub async fn run<C: Clerk>(
                         number: u32::try_from(i + 1).unwrap_or(u32::MAX),
                         label: o.says.clone(),
                         name: None,
-                        act: None,
+                        act: o.move_.act(),
                         next: None,
                         target: None,
                         about: None,
