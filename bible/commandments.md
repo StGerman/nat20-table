@@ -54,6 +54,9 @@ Placing a person:
 7. **Handrails.** Every detail can be asked about and is answered inside the world, as far as the character could know. At every hard choice a companion speaks in their own voice: the ways they see, an objection, or what it costs them.
 8. **A scene's own question or plea is always offered while it can still be answered.** A deed may add a choice beside it, never replace it: a deed that empties the scene punishes the party for what it did earlier. When a deed has settled the question (the one asked about is dead, the thing is done), the scene shows what settled it.
 9. **A failed roll shows the world (the enemy, the place, the odds), never a fool.** A miss belongs to the one who stopped it or to the place it happened; the one who failed stays capable (Stas, 2026-12-04).
+10. **Follow the player's lead.** Answer an unexpected move through someone it affects or something it changes. A boast gives a witness words to remember. Believing it, and doing what the speaker wants, are separate questions.
+11. **Nobody knows the script.** Give a refusal or delay a reason inside the world. When someone offers to answer later, let them take it up when the time comes, or show what stopped them. A change of scene settles nothing by itself.
+12. **Leave room to intervene.** When declared actions conflict, show the point where the human's character can still intervene. Ask what they do if they have yet to say. Honour an answer already given. Resolve an uncertain attempt through the engine. Each player keeps their own convictions. Only a company vote binds the company by numbers.
 
 ## Consequence: how the world changes
 
