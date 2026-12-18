@@ -10,6 +10,7 @@
 use std::{io, path::PathBuf};
 
 use nat20_api_contract::{CastSeat, Handle, PregenFile};
+use nat20_api_server::template;
 
 /// One companion of the company: the handle the Mill's scenes give them and their trade.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,6 +143,55 @@ fn character_md(header: &Header) -> String {
         quote(&header.pronouns),
         quote(&header.look)
     )
+}
+
+/// The registry id of what the hero is, by the arrivals book's id: ours for the goblin (CHR-17),
+/// core's for the rest.
+pub fn species_id(book: &str) -> String {
+    match book {
+        "goblin" => "nat20_demo::species.goblin".to_owned(),
+        other => format!("nat20_core::species.{other}"),
+    }
+}
+
+/// The hero a closed book makes: the trade's template fitted to the clerk's picks
+/// (`template::fit`, design §4.9), given the pregen id. A species the templates do not have yet
+/// (CHR-18: kobold, hobgoblin, satyr) builds as a human, said in `refused`.
+pub fn fitted(made: &crate::arrivals::Made, id: &str) -> Result<template::Fitted, String> {
+    let t = template::read(&made.trade)?;
+    let all = template::read_species()?;
+    let want = species_id(&made.species);
+    let (species, missing) = match all.species.iter().find(|s| s.species == want) {
+        Some(s) => (s.clone(), None),
+        None => {
+            let human = all
+                .species
+                .iter()
+                .find(|s| s.species == "nat20_core::species.human")
+                .cloned()
+                .ok_or("the species defaults have no human")?;
+            (
+                human,
+                Some(format!(
+                    "species {}: no template yet (CHR-18), built as a human",
+                    made.species
+                )),
+            )
+        }
+    };
+    let mut fitted = template::fit(&t, &species, &made.picks, id, &made.name)?;
+    fitted.refused.extend(missing);
+    // A written origin's own background is not built yet: the trade's stands and says so.
+    if let Some(bg) = &made.background {
+        let want = format!("nat20_core::background.{bg}");
+        if fitted.hero.background != want {
+            fitted.refused.push(format!(
+                "background {bg} (the origin's): not built yet (AGT-183), the trade's {} stands",
+                fitted.hero.background
+            ));
+        }
+    }
+    Ok(fitted)
 }
 
 #[cfg(test)]

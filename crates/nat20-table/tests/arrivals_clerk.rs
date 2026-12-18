@@ -57,6 +57,17 @@ fn model(line: impl Fn(&str) -> (String, &'static str) + Send + Sync + 'static) 
                 first
             };
             call("choose", json!({"move": id}))
+        } else if text.contains("Call `build`") {
+            call(
+                "build",
+                json!({
+                    "order": ["strength", "constitution", "dexterity", "wisdom", "charisma", "intelligence"],
+                    "plus_2": "strength",
+                    "plus_1": "constitution",
+                    "arms": "greatsword",
+                    "because": {"order": "I stand in front and hold the line."},
+                }),
+            )
         } else if text.contains("call `describe`") {
             call(
                 "describe",
@@ -103,13 +114,14 @@ async fn the_models_clerk_keeps_a_whole_visit() {
         ("Just as you say. The cats came with it.".into(), "favour")
     }));
     let mut clerk = clerk(fake.clone());
-    let (lines, entry) = tokio::time::timeout(
+    let (lines, made) = tokio::time::timeout(
         std::time::Duration::from_secs(20),
         script(&book, Lang::En, &mut clerk, &answers()),
     )
     .await
     .expect("the visit ends")
     .expect("the book closes");
+    let entry = made.entry.clone();
     let prompt = Prompts::from_files(&repo().join("prompts")).unwrap();
     let bodies = fake.bodies();
     assert!(!bodies.is_empty());
@@ -123,7 +135,7 @@ async fn the_models_clerk_keeps_a_whole_visit() {
         .iter()
         .map(|t| t["name"].as_str().unwrap())
         .collect();
-    assert_eq!(tools, ["choose", "say", "describe"]);
+    assert_eq!(tools, ["choose", "say", "describe", "build"]);
     assert!(
         lines
             .iter()
@@ -143,6 +155,13 @@ async fn the_models_clerk_keeps_a_whole_visit() {
         "{lines:#?}"
     );
     assert_eq!(clerk.fell_back, 0, "{lines:#?}");
+    // His build: a fighter (the first written trade) on a greatsword, Strength first.
+    assert_eq!(made.trade, "fighter");
+    assert_eq!(made.picks.arms.as_deref(), Some("greatsword"));
+    let fitted = nat20_table::made_hero::fitted(&made, "ann").expect("the build");
+    assert!(fitted.refused.is_empty(), "{:?}", fitted.refused);
+    assert_eq!(fitted.hero.ability_scores.strength, 15);
+    assert_eq!(fitted.hero.ability_scores.intelligence, 8);
     clerk.close().await;
 }
 
@@ -159,13 +178,14 @@ async fn a_never_word_is_refused_and_said_again() {
         }
     }));
     let mut clerk = clerk(fake.clone());
-    let (lines, entry) = tokio::time::timeout(
+    let (lines, made) = tokio::time::timeout(
         std::time::Duration::from_secs(20),
         script(&book, Lang::En, &mut clerk, &answers()),
     )
     .await
     .expect("the visit ends")
     .expect("the book closes");
+    let entry = made.entry.clone();
     assert!(lines.iter().all(|l| !l.contains("deal")), "{lines:#?}");
     assert!(entry.contains("The river keeps its own count."), "{entry}");
     let refusals = fake
@@ -186,13 +206,14 @@ async fn a_failing_model_falls_back_to_the_book() {
         end: Some(CallEnd::of(400, Some("bad_request"))),
     }));
     let mut clerk = clerk(fake);
-    let (lines, entry) = tokio::time::timeout(
+    let (lines, made) = tokio::time::timeout(
         std::time::Duration::from_secs(20),
         script(&book, Lang::Ru, &mut clerk, &answers()),
     )
     .await
     .expect("the visit ends")
     .expect("the book closes");
+    let entry = made.entry.clone();
     assert!(clerk.fell_back > 0);
     assert!(
         lines.last().is_some_and(|l| l.contains("Вернёшься")),
@@ -222,4 +243,32 @@ async fn a_script_that_loops_is_an_error() {
         .collect();
     let looped = script(&book, Lang::En, &mut ByTheBook, &again).await;
     assert!(looped.is_err_and(|why| why.contains("did not close")));
+}
+
+/// A written origin carries its background into what the book made (design §4.8); until it is
+/// built, a background other than the trade's is said in the build's refusals.
+#[tokio::test]
+async fn a_written_origin_carries_its_background() {
+    use nat20_table::arrivals::ByTheBook;
+    let book = Book::read(&repo()).expect("the book");
+    let mut seen = Vec::new();
+    for pick in 1..=4 {
+        let answers = vec![("origin".to_string(), Answer::Pick(pick))];
+        let (_, made) = script(&book, Lang::En, &mut ByTheBook, &answers)
+            .await
+            .expect("the book closes");
+        let fitted = nat20_table::made_hero::fitted(&made, "hero").expect("fitted");
+        let noted = fitted.refused.iter().any(|r| r.contains("(the origin's)"));
+        match &made.background {
+            Some(bg) => assert_eq!(
+                noted,
+                fitted.hero.background != format!("nat20_core::background.{bg}"),
+                "{bg}: {:?}",
+                fitted.refused
+            ),
+            None => assert!(!noted),
+        }
+        seen.push(made.background.clone());
+    }
+    assert!(seen.iter().any(Option::is_some), "{seen:?}");
 }

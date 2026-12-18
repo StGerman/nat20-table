@@ -346,8 +346,8 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
     }
 }
 
-/// `nat20-dev clerk`: plays the visit and prints it, then the entry and how many of his turns fell
-/// back to the book. Exits 1 when any did, 2 when it can't start.
+/// `nat20-dev clerk`: plays the visit and prints it, then the entry, his build (exit row 11) and
+/// how many of his turns fell back to the book. Exits 1 when any did, 2 when it can't start.
 fn clerk(repo: &Path, language: &str, answers: Option<&Path>, effort: &str) -> ExitCode {
     use nat20_devkit::clerk::{ANSWERS_EN, ANSWERS_RU, parse_answers, visit};
     use nat20_table::arrivals::Lang;
@@ -389,11 +389,15 @@ fn clerk(repo: &Path, language: &str, answers: Option<&Path>, effort: &str) -> E
         effort,
     ));
     match played {
-        Ok((lines, entry, fell_back)) => {
+        Ok((lines, made, fitted, fell_back)) => {
             for line in &lines {
                 println!("{line}");
             }
-            println!("\n--- the entry ---\n{entry}");
+            println!("\n--- the entry ---\n{}", made.entry);
+            println!("\n--- his build ---");
+            for line in nat20_devkit::clerk::sheet_lines(&made, &fitted) {
+                println!("{line}");
+            }
             println!("\n--- his turns that fell back to the book: {fell_back} ---");
             if fell_back == 0 {
                 ExitCode::SUCCESS
