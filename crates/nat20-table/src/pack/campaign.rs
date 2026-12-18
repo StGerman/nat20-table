@@ -137,13 +137,18 @@ fn world_npcs(world: &Path) -> Result<NpcsFile, String> {
     }
 }
 
-/// The world folder of `map` for a pack: the pack's own `worlds/<map>`, else the shared one.
+/// The world folder of `map` for a pack: the pack's own `worlds/<map>`, else the shared one in
+/// `$NAT20_WORLDS_DIR`, else under the content root of [`super::repo`] (CON-60), where the pack's
+/// own checkout keeps it.
 pub fn world_dir(pack: &Path, map: &str) -> PathBuf {
     let own = pack.join("worlds").join(map);
     if own.join("map.json").exists() {
         own
     } else {
-        nat20_api_server::paths::worlds_dir().join(map)
+        std::env::var_os(nat20_api_server::paths::WORLDS_DIR_VAR)
+            .filter(|dir| !dir.is_empty())
+            .map_or_else(|| super::studio().join("worlds"), PathBuf::from)
+            .join(map)
     }
 }
 

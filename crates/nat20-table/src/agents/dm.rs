@@ -1293,7 +1293,8 @@ mod tests {
             ),
             _ => done(),
         }));
-        let pack = read_pack(&repo().join("scenarios/the_silent_mill")).expect("the pack");
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
         let mut config = ModelDmConfig::new(Some("bren"), &["maren".into()], "m", "medium");
         let transport = fake.clone();
         config.open = Some(Arc::new(move |mut c: SessionConfig, set| {
