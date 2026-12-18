@@ -79,7 +79,8 @@ pub enum HostMessage {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
     },
-    /// Suggestions for the open ask: a call started, its rows, or none.
+    /// Suggestions for the open ask: a call started, its rows, or none. At a `book` ask the
+    /// rows are the answers to the clerk's question.
     Suggest {
         /// Where the suggestions are.
         state: SuggestState,

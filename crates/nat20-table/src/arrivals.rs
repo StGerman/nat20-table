@@ -15,7 +15,7 @@ use std::path::Path;
 
 use nat20_seat_contract::{
     BookField, BookObservation, BookPage, Choice, ChoiceAct, HumanPrompt, Language, PlayerIntent,
-    SeatCommand, TableEvent,
+    SeatCommand, SuggestState, SuggestionUsed, TableEvent,
 };
 use serde::Deserialize;
 
@@ -374,6 +374,9 @@ pub enum Move {
     AskOwn(String),
     /// A written answer to the field or question being asked, by its id.
     Written(String),
+    /// An answer he wrote for this hero to the field being asked (design §4.1, decision 0147),
+    /// by its place among those kept.
+    Offered(usize),
     /// "Someone less common": the other species unfold.
     MoreSpecies,
     /// The player's own words to the question being asked.
@@ -402,6 +405,34 @@ pub enum Move {
     /// Strike his observation at this index.
     Strike(usize),
 }
+
+/// An answer he wrote for this hero, as his turn gives it (design §4.1, decision 0147): the
+/// words the screen offers, in the player's voice, and what the book writes for them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answered {
+    /// What the book writes: a pronoun, a species, a trade or an origin by the book's id; at the
+    /// one thing the kind (`favour`, `neutral`, `against`); none at the name.
+    pub id: Option<String>,
+    /// The words, one line.
+    pub text: String,
+}
+
+/// An answer of his the visit kept for the open question: checked, with its kind at the one
+/// thing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kept {
+    /// What the book writes (see [`Answered::id`]); none at the name and the one thing.
+    pub id: Option<String>,
+    /// The words on the screen, which the page, the hero's own account and the reading keep.
+    pub text: String,
+    /// Which way he meant it: the one thing's alone.
+    pub kind: Option<Kind>,
+}
+
+/// The longest answer he may write, in characters.
+pub const MAX_ANSWER: usize = 160;
+/// The longest name, in characters (his `name` tool's limit too).
+pub const MAX_NAME: usize = 60;
 
 /// An observation of his: a "but", which the reading offers to strike.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -480,6 +511,14 @@ pub struct Visit<'b> {
     carries: Vec<String>,
     /// What he has said, in order: the page's lines.
     said: Vec<String>,
+    /// The answers he wrote for the question that is open (decision 0147); empty when the
+    /// written pool answers it.
+    offered: Vec<Kept>,
+    /// The fields answered with one of his answers that carries an id: the words the page shows
+    /// for them (the field itself holds the id the build reads).
+    worded: BTreeMap<Field, String>,
+    /// The answer of his the player took, until his line on it is said.
+    taken: Option<Kept>,
 }
 
 impl<'b> Visit<'b> {
@@ -497,6 +536,9 @@ impl<'b> Visit<'b> {
             own: std::collections::BTreeSet::new(),
             own_account: Vec::new(),
             observations: Vec::new(),
+            offered: Vec::new(),
+            worded: BTreeMap::new(),
+            taken: None,
             objection: None,
             picks: BTreeMap::new(),
             description: None,
@@ -594,6 +636,9 @@ impl<'b> Visit<'b> {
         let value = self.filled.get(&field)?;
         if self.own.contains(&field) {
             return Some(value.clone());
+        }
+        if let Some(words) = self.worded.get(&field) {
+            return Some(words.clone());
         }
         let shown = match field {
             Field::Pronoun => serde_offers(&self.book.field(Field::Pronoun).offers)
@@ -719,7 +764,11 @@ impl<'b> Visit<'b> {
         let own = || offer(Move::OwnWords, self.say(&o.own_words));
         match &self.stage {
             Stage::Asked(Asked::Field(field)) => {
-                let mut list = self.written_offers(*field);
+                let mut list = if self.answers_are_his(*field) {
+                    self.offered_offers(*field)
+                } else {
+                    self.written_offers(*field)
+                };
                 if takes_own_words(*field) {
                     list.push(own());
                 }
@@ -795,6 +844,155 @@ impl<'b> Visit<'b> {
             Stage::Struck => vec![offer(Move::Sign, self.say(&o.sign))],
             _ => Vec::new(),
         }
+    }
+
+    /// Whether the open question is answered by what he wrote for this hero. The other species
+    /// unfolded are the written list.
+    fn answers_are_his(&self, field: Field) -> bool {
+        !self.offered.is_empty() && !(field == Field::Species && self.species_unfolded)
+    }
+
+    fn offered_offers(&self, field: Field) -> Vec<Offer> {
+        let mut list: Vec<Offer> = self
+            .offered
+            .iter()
+            .enumerate()
+            .map(|(i, a)| Offer {
+                move_: Move::Offered(i),
+                says: a.text.clone(),
+            })
+            .collect();
+        if field == Field::Species
+            && let Some(more) = self.book.field(Field::Species).more.as_ref()
+        {
+            list.push(Offer {
+                move_: Move::MoreSpecies,
+                says: self.say(more),
+            });
+        }
+        list
+    }
+
+    /// How many answers of his a question takes: three, one per trade, and one per pronoun the
+    /// run's language has.
+    pub fn answers_wanted(&self, field: Field) -> usize {
+        match field {
+            Field::Description => 0,
+            Field::Trade => self.book.trades.len(),
+            Field::Pronoun if self.lang == Lang::Ru => 2,
+            _ => 3,
+        }
+    }
+
+    /// The ids an answer of his may carry at a field, each with the book's words for it; empty
+    /// at the name, which carries none.
+    pub fn answer_ids(&self, field: Field) -> Vec<(String, String)> {
+        let of = |list: &[Written]| {
+            list.iter()
+                .map(|w| (w.key(), self.say(w.said())))
+                .collect::<Vec<_>>()
+        };
+        match field {
+            Field::Pronoun => serde_offers(&self.book.field(Field::Pronoun).offers)
+                .into_iter()
+                .filter(|s| self.lang == Lang::En || !s.en_only)
+                .map(|s| (s.id.clone(), self.say(&s.says)))
+                .collect(),
+            Field::Species => of(&self.book.species),
+            Field::Trade => of(&self.book.trades),
+            Field::Origin => of(&self.book.origins),
+            Field::OneThing => ["favour", "neutral", "against"]
+                .into_iter()
+                .map(|k| (k.to_string(), String::new()))
+                .collect(),
+            Field::Name | Field::Description => Vec::new(),
+        }
+    }
+
+    /// Keeps the answers he wrote for the question he has just asked (design §4.1): one line
+    /// each, an id from the field's list and no id twice (at the one thing the id is the kind,
+    /// which may repeat, and one at least is against the hero). With fewer good ones than the
+    /// question takes, none is kept and the written pool answers it. Says whether they were kept.
+    pub fn offer(&mut self, answers: &[Answered]) -> bool {
+        self.offered.clear();
+        let Stage::Asked(Asked::Field(field)) = self.stage else {
+            return false;
+        };
+        let wanted = self.answers_wanted(field);
+        if wanted == 0 {
+            return false;
+        }
+        let ids = self.answer_ids(field);
+        let longest = if field == Field::Name {
+            MAX_NAME
+        } else {
+            MAX_ANSWER
+        };
+        let mut kept: Vec<Kept> = Vec::new();
+        for a in answers {
+            let text = a.text.trim();
+            if text.is_empty() || text.contains('\n') || text.chars().count() > longest {
+                continue;
+            }
+            let id = a.id.as_deref().map(str::trim).filter(|id| !id.is_empty());
+            let answer = match field {
+                Field::Name => Kept {
+                    id: None,
+                    text: text.to_string(),
+                    kind: None,
+                },
+                Field::OneThing => {
+                    let kind = match id {
+                        Some("favour") => Kind::Favour,
+                        Some("neutral") => Kind::Neutral,
+                        Some("against") => Kind::Against,
+                        _ => continue,
+                    };
+                    Kept {
+                        id: None,
+                        text: text.to_string(),
+                        kind: Some(kind),
+                    }
+                }
+                _ => {
+                    let Some(id) = id.filter(|id| ids.iter().any(|(known, _)| known == id)) else {
+                        continue;
+                    };
+                    if kept.iter().any(|k| k.id.as_deref() == Some(id)) {
+                        continue;
+                    }
+                    Kept {
+                        id: Some(id.to_string()),
+                        text: text.to_string(),
+                        kind: None,
+                    }
+                }
+            };
+            if kept.iter().any(|k| k.text == answer.text) {
+                continue;
+            }
+            kept.push(answer);
+        }
+        // The first against the hero is never the one cut off the end.
+        if field == Field::OneThing
+            && let Some(at) = kept.iter().position(|k| k.kind == Some(Kind::Against))
+            && at >= wanted
+        {
+            let against = kept.remove(at);
+            kept.insert(wanted - 1, against);
+        }
+        kept.truncate(wanted);
+        let whole = kept.len() == wanted
+            && (field != Field::OneThing || kept.iter().any(|k| k.kind == Some(Kind::Against)));
+        if whole {
+            self.offered = kept;
+        }
+        whole
+    }
+
+    /// The answer of his the player took, while his line on it is owed.
+    pub fn taken(&self) -> Option<&Kept> {
+        self.taken.as_ref()
     }
 
     fn correct_offers(&self) -> Vec<Offer> {
@@ -903,6 +1101,8 @@ impl<'b> Visit<'b> {
         };
         self.said.push(line.to_string());
         self.objection = None;
+        // An answer he wrote keeps the kind he wrote it with.
+        let kind = self.taken.take().and_then(|t| t.kind).unwrap_or(kind);
         self.after_line(field, line, kind);
         Ok(())
     }
@@ -923,6 +1123,7 @@ impl<'b> Visit<'b> {
             // hero is and the trade are chosen from the list, so the field holds an id the build
             // can use.
             Stage::Asked(Asked::Field(field)) if takes_own_words(field) => {
+                self.worded.remove(&field);
                 self.own.insert(field);
                 self.filled.insert(field, words.to_string());
                 self.own_account.push(words.to_string());
@@ -1050,6 +1251,7 @@ impl<'b> Visit<'b> {
                 return refuse(&Move::Ask(Field::Description));
             }
             (Stage::Between, Move::Ask(field)) => {
+                self.offered.clear();
                 let ask = self.say(&self.book.field(field).ask);
                 self.said.push(ask);
                 // The description is written from what the hero is and the trade (its arms):
@@ -1088,6 +1290,16 @@ impl<'b> Visit<'b> {
                     return refuse(&Move::Written(id));
                 }
                 self.answer_written(*field, &id);
+            }
+            (Stage::Asked(Asked::Field(field)), Move::Offered(i)) => {
+                let answer = self
+                    .answers_are_his(*field)
+                    .then(|| self.offered.get(i).cloned())
+                    .flatten();
+                let Some(answer) = answer else {
+                    return refuse(&Move::Offered(i));
+                };
+                self.answer_offered(*field, answer);
             }
             (Stage::Asked(Asked::Own(q)), Move::Written(id)) => {
                 let question = self.question(q);
@@ -1201,7 +1413,45 @@ impl<'b> Visit<'b> {
         Ok(())
     }
 
+    /// One of his answers, taken as it stands: the id goes where a written answer's goes, and
+    /// the words where own words go (the page, the hero's own account, the reading). His line on
+    /// it is the model's; a name gets its namesake line and a pronoun his pen word, as always.
+    fn answer_offered(&mut self, field: Field, answer: Kept) {
+        let text = answer.text.clone();
+        match (field, answer.id.clone()) {
+            (Field::Name, _) => self.answer_name(text.clone(), text, None),
+            (Field::Pronoun, Some(id)) => {
+                self.pronoun = pronoun_of(&id);
+                self.filled.insert(Field::Pronoun, id);
+                self.own_account.push(text);
+                let noted = self.say(&self.book.pen.as_you_say);
+                self.said.push(noted);
+                self.stage = Stage::Between;
+            }
+            (_, id) => {
+                match id {
+                    Some(id) => {
+                        self.own.remove(&field);
+                        self.filled.insert(field, id);
+                        // What the hero is stays the book's word for it on the page.
+                        if field != Field::Species {
+                            self.worded.insert(field, text.clone());
+                        }
+                    }
+                    None => {
+                        self.own.insert(field);
+                        self.filled.insert(field, text.clone());
+                    }
+                }
+                self.own_account.push(text);
+                self.taken = Some(answer);
+                self.stage = Stage::AwaitingOwnLine(field);
+            }
+        }
+    }
+
     fn answer_written(&mut self, field: Field, id: &str) {
+        self.worded.remove(&field);
         match field {
             Field::Name => {
                 let f = self.book.field(Field::Name);
@@ -1380,7 +1630,9 @@ impl From<Language> for Lang {
 /// The model's clerk plays it with `prompts/clerk.md`; [`ByTheBook`] plays it with no model.
 pub trait Clerk: Send {
     /// His next move between questions: one of [`Visit::clerk_moves`].
-    fn next(&mut self, visit: &Visit<'_>) -> impl Future<Output = Move> + Send;
+    /// With a field's question he may write its answers for this hero (decision 0147); none
+    /// leaves the question to the written pool.
+    fn next(&mut self, visit: &Visit<'_>) -> impl Future<Output = (Move, Vec<Answered>)> + Send;
     /// The name the player gave in their own words, as it goes into the book: "Call me Cornelius
     /// the Second, please" is "Cornelius the Second".
     fn name_of(&mut self, visit: &Visit<'_>, words: &str) -> impl Future<Output = String> + Send;
@@ -1446,14 +1698,15 @@ impl Visit<'_> {
 pub struct ByTheBook;
 
 impl Clerk for ByTheBook {
-    async fn next(&mut self, visit: &Visit<'_>) -> Move {
+    async fn next(&mut self, visit: &Visit<'_>) -> (Move, Vec<Answered>) {
         let moves = visit.clerk_moves();
-        moves
+        let m = moves
             .iter()
             .find(|m| matches!(m, Move::Ask(_)))
             .or(moves.iter().find(|m| **m == Move::Sign))
             .cloned()
-            .unwrap_or(Move::Sign)
+            .unwrap_or(Move::Sign);
+        (m, Vec::new())
     }
 
     /// With no model the words are the name, as they were said.
@@ -1539,8 +1792,10 @@ pub async fn run<C: Clerk>(
                 continue;
             }
             Some(_) => {
-                let m = clerk.next(&visit).await;
-                if visit.play(m).is_err() {
+                let (m, answers) = clerk.next(&visit).await;
+                if visit.play(m).is_ok() {
+                    visit.offer(&answers);
+                } else {
                     // A move off the list falls back to the first he may make.
                     let first = visit.clerk_moves()[0].clone();
                     visit.play(first).expect("a move on his list");
@@ -1550,15 +1805,20 @@ pub async fn run<C: Clerk>(
             None => {}
         }
         let offers = visit.offers();
-        if !offers.is_empty() {
+        // The answers to the question come as the seat's suggestions, the rows a scene's "what
+        // to say or do" uses (design §4.1); what is no answer stays an option.
+        let (rows, options): (Vec<&Offer>, Vec<&Offer>) = offers
+            .iter()
+            .partition(|o| matches!(o.move_, Move::Written(_) | Move::Offered(_)));
+        if !options.is_empty() {
             seat.show(TableEvent::Options {
                 title: None,
-                lines: offers
+                lines: options
                     .iter()
                     .enumerate()
                     .map(|(i, o)| format!("{}. {}", i + 1, o.says))
                     .collect(),
-                choices: offers
+                choices: options
                     .iter()
                     .enumerate()
                     .map(|(i, o)| Choice {
@@ -1579,21 +1839,40 @@ pub async fn run<C: Clerk>(
             })
             .await;
         }
+        let nth = |list: &[&Offer], n: u32| {
+            usize::try_from(n)
+                .ok()
+                .and_then(|n| n.checked_sub(1))
+                .and_then(|i| list.get(i))
+                .map(|o| o.move_.clone())
+        };
         loop {
-            match seat.ask(HumanPrompt::Book {}).await {
+            let asked = seat.ask_open(HumanPrompt::Book {}).await;
+            if !rows.is_empty() {
+                let texts = rows.iter().map(|o| o.says.clone()).collect();
+                seat.suggest(SuggestState::Rows, Some(texts)).await;
+            }
+            match asked.wait().await {
                 PlayerIntent::Option { number } => {
-                    let Some(offer) = usize::try_from(number)
-                        .ok()
-                        .and_then(|n| n.checked_sub(1))
-                        .and_then(|i| offers.get(i))
-                    else {
+                    let Some(m) = nth(&options, number) else {
                         continue;
                     };
                     // "In my own words" waits for the words themselves.
-                    if offer.move_ == Move::OwnWords {
+                    if m == Move::OwnWords {
                         continue;
                     }
-                    if visit.play(offer.move_.clone()).is_ok() {
+                    if visit.play(m).is_ok() {
+                        break;
+                    }
+                }
+                // A row sent as it stands is that answer; one changed first is own words.
+                PlayerIntent::Text {
+                    suggestion: Some(SuggestionUsed { n, edited: false }),
+                    ..
+                } => {
+                    if let Some(m) = nth(&rows, n)
+                        && visit.play(m).is_ok()
+                    {
                         break;
                     }
                 }
@@ -1685,8 +1964,10 @@ pub async fn script<C: Clerk>(
                 continue;
             }
             Some(_) => {
-                let m = clerk.next(&visit).await;
-                if visit.play(m).is_err() {
+                let (m, answers) = clerk.next(&visit).await;
+                if visit.play(m).is_ok() {
+                    visit.offer(&answers);
+                } else {
                     let first = visit.clerk_moves()[0].clone();
                     visit.play(first).expect("a move on his list");
                 }

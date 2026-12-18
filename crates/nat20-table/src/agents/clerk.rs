@@ -15,7 +15,10 @@ use super::player::OpenSession;
 use nat20_api_contract::Ability;
 use nat20_api_server::template::{self, Picks};
 
-use crate::arrivals::{ByTheBook, Clerk, Field, Kind, Lang, Move, Pronoun, Visit, quoted};
+use crate::arrivals::{
+    Answered, ByTheBook, Clerk, Field, Kind, Lang, MAX_ANSWER, MAX_NAME, Move, Pronoun, Visit,
+    quoted,
+};
 use crate::prompts::{PromptName, Prompts};
 use crate::responses::{
     FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture,
@@ -23,9 +26,6 @@ use crate::responses::{
 
 /// A clerk's turn runs no longer than this; then the turn falls back to the book.
 pub const CLERK_TURN_TIMEOUT_MS: u64 = 60_000;
-
-/// The longest name he writes: a name and its title or number, never a sentence.
-const MAX_NAME: usize = 60;
 
 /// The longest line he may say: his pen word and two short sentences fit well inside it.
 const MAX_LINE: usize = 320;
@@ -120,6 +120,62 @@ fn text_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
+/// The shape of the answers `choose` carries (design §4.1): a field's question brings them, one
+/// line each in his voice's hard rules, and no other move does. Whether an id is on the field's
+/// list, and how many are left, is the visit's to check ([`Visit::offer`]).
+fn check_answers(m: &str, answers: Option<&Value>) -> Result<(), String> {
+    let list = match answers {
+        None | Some(Value::Null) => &[][..],
+        Some(Value::Array(list)) => list.as_slice(),
+        Some(_) => return Err("`answers` is a list of {id, text}.".into()),
+    };
+    let field = m.strip_prefix("ask:").filter(|f| *f != "description");
+    let Some(field) = field else {
+        return if list.is_empty() {
+            Ok(())
+        } else {
+            Err(format!(
+                "`answers` go with a field's question only; leave them out with {m}."
+            ))
+        };
+    };
+    if list.is_empty() {
+        return Err(format!(
+            "{m} needs `answers`: the answers the screen offers, written for this hero."
+        ));
+    }
+    let longest = if field == "name" {
+        MAX_NAME
+    } else {
+        MAX_ANSWER
+    };
+    for a in list {
+        let text = text_arg(a, "text").ok_or("Each answer needs `text`, one line.")?;
+        if text.contains('\n') || text.chars().count() > longest {
+            return Err(format!(
+                "Too long: each answer is one line under {longest} characters."
+            ));
+        }
+        if field != "name" && id_arg(a).is_none() {
+            return Err("Each answer needs its `id`, from the field's list.".into());
+        }
+        if let Some(word) = never_word(text) {
+            return Err(format!(
+                "\"{word}\" is a word nobody says here. Write it again."
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// An answer's id as he wrote it: a word, or an origin's number.
+fn id_arg(answer: &Value) -> Option<String> {
+    match answer.get("id") {
+        Some(Value::Number(n)) => Some(n.to_string()),
+        _ => text_arg(answer, "id").map(String::from),
+    }
+}
+
 fn refused(text: String) -> ToolResult {
     ToolResult {
         text,
@@ -131,9 +187,11 @@ fn refused(text: String) -> ToolResult {
 impl ClerkTools {
     fn check(name: &str, args: &Value) -> Result<(), String> {
         match name {
-            "choose" => text_arg(args, "move")
-                .map(|_| ())
-                .ok_or_else(|| "choose needs `move`, one of the moves listed.".to_string()),
+            "choose" => {
+                let m = text_arg(args, "move")
+                    .ok_or("choose needs `move`, one of the moves listed.")?;
+                check_answers(m, args.get("answers"))
+            }
             "name" => {
                 let name = text_arg(args, "name").ok_or("name needs `name`, the name alone.")?;
                 if name.trim().is_empty() || name.contains('\n') || name.chars().count() > MAX_NAME
@@ -196,7 +254,21 @@ impl ToolSet for ClerkTools {
                 description: "Your turn between questions: what you do next, one of the moves the message lists.".into(),
                 parameters: json!({
                     "type": "object",
-                    "properties": {"move": text("The move, exactly as listed: ask:<field>, own:<question>, or sign.")},
+                    "properties": {
+                        "move": text("The move, exactly as listed: ask:<field>, own:<question>, or sign."),
+                        "answers": {
+                            "type": "array",
+                            "description": "With ask:<field> (never ask:description): the answers the screen offers the player to that question, written for this hero as the message says. With any other move, leave it out.",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "id": {"type": ["string", "number"], "description": "What the book writes for this answer, from the field's list in the message. No id at the name."},
+                                    "text": text("The answer in the player's voice, one line."),
+                                },
+                                "required": ["text"],
+                            },
+                        },
+                    },
                     "required": ["move"],
                 }),
             },
@@ -346,6 +418,59 @@ impl ModelClerk {
     }
 }
 
+/// The answers a `choose` call carries, as written; the visit checks them.
+fn answers_of(args: &Value) -> Vec<Answered> {
+    args["answers"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(|a| {
+                    Some(Answered {
+                        id: id_arg(a),
+                        text: bare(text_arg(a, "text")?),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// What his message says of the answers a field's question brings: how many, and the ids.
+fn answers_brief(visit: &Visit<'_>, field: Field) -> Option<String> {
+    let wanted = visit.answers_wanted(field);
+    if wanted == 0 {
+        return None;
+    }
+    let ids = visit.answer_ids(field);
+    let list = |with_words: bool| {
+        ids.iter()
+            .map(|(id, words)| {
+                if with_words && !words.is_empty() {
+                    format!("{id} (\"{words}\")")
+                } else {
+                    id.clone()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    Some(match field {
+        Field::Name => format!(
+            "{wanted} answers, no id: each `text` is a name alone, one this hero might carry, under {MAX_NAME} characters."
+        ),
+        Field::Pronoun => format!("{wanted} answers, one for each id: {}.", list(false)),
+        Field::Trade => format!("{wanted} answers, one for each id: {}.", list(true)),
+        Field::OneThing => format!(
+            "{wanted} answers. The id is the kind you will take it by: {}. One at least is against the hero.",
+            list(false)
+        ),
+        _ => format!(
+            "{wanted} answers, {wanted} different ids that suit this hero, out of: {}.",
+            list(true)
+        ),
+    })
+}
+
 /// A move as his message lists it, and back.
 pub fn move_id(m: &Move) -> Option<String> {
     match m {
@@ -428,6 +553,23 @@ pub fn next_message(visit: &Visit<'_>) -> String {
         };
         lines.push(format!("- {id}: {about}"));
     }
+    let asks: Vec<String> = visit
+        .clerk_moves()
+        .into_iter()
+        .filter_map(|m| match m {
+            Move::Ask(field) => Some(format!(
+                "- ask:{}: {}",
+                field.id(),
+                answers_brief(visit, field)?
+            )),
+            _ => None,
+        })
+        .collect();
+    if !asks.is_empty() {
+        lines.push(String::new());
+        lines.push(format!("With a field's question, write in `answers` what the screen will offer the player to it, for this hero and no other: each from what the book already holds and what the hero has said, each a different direction, in the player's own voice (\"I\"), one line under {MAX_ANSWER} characters, in the run's language, never a word of rules. The words in brackets are the book's own answer for that id: yours say it this hero's way. By the move you choose:"));
+        lines.extend(asks);
+    }
     lines.join("\n")
 }
 
@@ -449,6 +591,22 @@ pub fn own_line_message(visit: &Visit<'_>) -> String {
     } else if visit.awaiting_line() == Some(Field::Description) {
         format!(
             "The player said \"No. Write: …\" and dictated the description's lines: \"{words}\". Take it by the three kinds."
+        )
+    } else if let Some(taken) = visit.taken() {
+        let field = visit.awaiting_line().map_or("what you asked", field_name);
+        let kind = match taken.kind {
+            Some(Kind::Favour) => " You wrote it as one in the hero's favour: answer by that kind.",
+            Some(Kind::Against) => " You wrote it as one against the hero: answer by that kind.",
+            Some(Kind::Neutral) => " You wrote it as a neutral one: answer by that kind.",
+            None => " Decide which kind it is and answer by it.",
+        };
+        let writes = taken
+            .id
+            .as_ref()
+            .map(|id| format!(" (the book writes {id})"))
+            .unwrap_or_default();
+        format!(
+            "To {field} the player took one of the answers you wrote: \"{words}\"{writes}.{kind}"
         )
     } else {
         let field = visit.awaiting_line().map_or("what you asked", field_name);
@@ -558,20 +716,22 @@ fn ability_id(a: Ability) -> String {
 }
 
 impl Clerk for ModelClerk {
-    async fn next(&mut self, visit: &Visit<'_>) -> Move {
+    async fn next(&mut self, visit: &Visit<'_>) -> (Move, Vec<Answered>) {
         let moves = visit.clerk_moves();
+
         let chosen = self
             .turn(next_message(visit), "next", "choose")
             .await
-            .and_then(|args| args["move"].as_str().map(str::trim).map(String::from))
-            .and_then(|id| {
-                moves
+            .and_then(|args| {
+                let id = args["move"].as_str()?.trim();
+                let m = moves
                     .iter()
-                    .find(|m| move_id(m).as_deref() == Some(&id))
-                    .cloned()
+                    .find(|m| move_id(m).as_deref() == Some(id))
+                    .cloned()?;
+                Some((m, answers_of(&args)))
             });
         match chosen {
-            Some(m) => m,
+            Some(turn) => turn,
             None => {
                 self.fell_back += 1;
                 self.book.next(visit).await

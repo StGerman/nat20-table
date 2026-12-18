@@ -2875,7 +2875,8 @@ public enum Wire {
         case busy(BusyBody)
         /// The narration as it is written, or cleared.
         case preview(PreviewBody)
-        /// Suggestions for the open ask: a call started, its rows, or none.
+        /// Suggestions for the open ask: a call started, its rows, or none. At a `book` ask the
+        /// rows are the answers to the clerk's question.
         case suggest(SuggestBody)
         /// The narration of the lines shown failed: show held lines as they are.
         case unnarrated
@@ -2964,7 +2965,8 @@ public enum Wire {
             }
         }
 
-        /// Suggestions for the open ask: a call started, its rows, or none.
+        /// Suggestions for the open ask: a call started, its rows, or none. At a `book` ask the
+        /// rows are the answers to the clerk's question.
         public struct SuggestBody: Equatable, Sendable, Codable {
             /// The rows, with `state: rows`.
             public let rows: [String]?
@@ -3071,7 +3073,8 @@ public enum Wire {
         /// The Narrator says the party moves on or settles for the night, and the human drives the
         /// caravan (AGT-80).
         case road
-        /// The arrivals book waits on the hero's answer (CON-90): an option of the list shown, or own
+        /// The arrivals book waits on the hero's answer (CON-90): a row of the suggestions sent after
+        /// it, as `text` with the row's number in `suggestion`; an option of the list shown; or own
         /// words where the list offers them.
         case book
         /// A `kind` this build does not know: skipped by a reader, never sent.
@@ -6079,8 +6082,10 @@ public enum Wire {
         /// What the human sent, as the seat echoes it (AGT-140).
         case said(SaidBody)
         /// The arrivals book's page as it stands (CON-90, own-hero design §4.1 to §4.6): sent after
-        /// every move of the visit. The clerk's lines come as `narration` with speaker `clerk`, the
-        /// answers the screen offers as `options`, and the ask as `book`.
+        /// every move of the visit. The clerk's lines come as `narration` with speaker `clerk` and
+        /// the ask as `book`. The answers to his question come after the ask as the `suggest` rows a
+        /// scene's ask gets (decision 0147), and what the screen offers besides (own words, "Someone
+        /// less common.", the answers to a "but", the strike, "Sign.") as `options`.
         case book(BookBody)
         /// A `kind` this build does not know: skipped by a reader, never sent.
         case unknown(String)
@@ -6310,8 +6315,10 @@ public enum Wire {
         }
 
         /// The arrivals book's page as it stands (CON-90, own-hero design §4.1 to §4.6): sent after
-        /// every move of the visit. The clerk's lines come as `narration` with speaker `clerk`, the
-        /// answers the screen offers as `options`, and the ask as `book`.
+        /// every move of the visit. The clerk's lines come as `narration` with speaker `clerk` and
+        /// the ask as `book`. The answers to his question come after the ask as the `suggest` rows a
+        /// scene's ask gets (decision 0147), and what the screen offers besides (own words, "Someone
+        /// less common.", the answers to a "but", the strike, "Sign.") as `options`.
         public struct BookBody: Equatable, Sendable, Codable {
             /// The page.
             public let book: BookPage

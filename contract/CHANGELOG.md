@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, the arrivals book's answers come as suggestions (2026-12-19; engine contract unchanged)
+- Behaviour, no type changed (CON-90, own-hero design §4.1, decision 0147, protocol §10): at a `book` ask the answers to the clerk's question are no longer `options`. They come after the ask as `suggest{state: rows, rows}`, the message a scene's ask gets, and a row is answered with `text` carrying `suggestion{n, edited: false}`. On the model the rows are written by the clerk for this hero; the book's written answers are the rows with no model and whenever his turn falls back. `options` keeps what is no answer to the question: own words, "Someone less common.", the offers after a "but", the description's three, the strike and "Sign.". A window that reads only `options` at a `book` ask no longer sees the answers: the Fine Print app takes this up in the PR that pulls these goldens. `contract/seat/arrivals.jsonl` is re-recorded: the same visit, seven of its asks followed by `suggest`, and the rows answered as text with their number.
+- The seat wire's hash stays; the schema bundle and the Swift types regenerate for their doc comments.
+
 ## Seat contract 1, the player's choice of the Narrator's voice (2026-12-17; engine contract unchanged)
 - Additive (AGT-184, protocol §10): `PageMessage` gains `voice { voice: NarratorVoice }` (`plain`|`fireside`|`appetite`|`defence`|`dare`), sent before each `resume` and on each change; nothing answers it. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate. No engine fixture: no request or response of the engine wire changes; the seat's test `the_window_chooses_the_narrators_voice` shows the message.
 

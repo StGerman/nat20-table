@@ -56,7 +56,10 @@ fn model(line: impl Fn(&str) -> (String, &'static str) + Send + Sync + 'static) 
             } else {
                 first
             };
-            call("choose", json!({"move": id}))
+            match written_for(&id) {
+                Some(answers) => call("choose", json!({"move": id, "answers": answers})),
+                None => call("choose", json!({"move": id})),
+            }
         } else if text.contains("Call `build`") {
             call(
                 "build",
@@ -79,6 +82,41 @@ fn model(line: impl Fn(&str) -> (String, &'static str) + Send + Sync + 'static) 
             let (said, kind) = line(&text);
             call("say", json!({"line": said, "kind": kind}))
         }
+    })
+}
+
+/// The answers the scripted model writes with a field's question (decision 0147): good ones,
+/// the fighter first.
+fn written_for(id: &str) -> Option<Value> {
+    Some(match id {
+        "ask:name" => json!([{"text": "Ann"}, {"text": "Corwin Ash"}, {"text": "Old Peg"}]),
+        "ask:pronoun" => json!([
+            {"id": "she", "text": "She. Ask the ferry."},
+            {"id": "he", "text": "He, on a good day."},
+            {"id": "they", "text": "They. There is a lot of me."},
+        ]),
+        "ask:species" => json!([
+            {"id": "goblin", "text": "Short, green, and nobody's fool."},
+            {"id": "human", "text": "People. The usual sort."},
+            {"id": "satyr", "text": "Hooves. I don't apologise."},
+        ]),
+        "ask:trade" => json!([
+            {"id": "fighter", "text": "I stand where the trouble is."},
+            {"id": "cleric", "text": "I pray, and it answers."},
+            {"id": "wizard", "text": "I read things I shouldn't."},
+            {"id": "barbarian", "text": "I get angry, usefully."},
+        ]),
+        "ask:origin" => json!([
+            {"id": 3, "text": "I poled a ferry until it sank."},
+            {"id": "1", "text": "I held a pike for somebody else's quarrel."},
+            {"id": "7", "text": "I kept goats, badly."},
+        ]),
+        "ask:one_thing" => json!([
+            {"id": "favour", "text": "I never forget a face."},
+            {"id": "neutral", "text": "I hum when I walk."},
+            {"id": "against", "text": "I owe a man in Saltmouth."},
+        ]),
+        _ => return None,
     })
 }
 
@@ -160,7 +198,19 @@ async fn the_models_clerk_keeps_a_whole_visit() {
         "{lines:#?}"
     );
     assert_eq!(clerk.fell_back, 0, "{lines:#?}");
-    // His build: a fighter (the first written trade) on a greatsword, Strength first.
+    // The answers were his, written for this hero: the first of each was taken where the script
+    // says nothing, the book holds its id, and the hero's own account its words.
+    assert_eq!(made.species, "goblin");
+    assert!(entry.contains("Short, green, and nobody's fool"), "{entry}");
+    assert!(entry.contains("I stand where the trouble is"), "{entry}");
+    let asked: Vec<String> = bodies.iter().map(last).collect();
+    assert!(
+        asked
+            .iter()
+            .any(|m| m.contains("the player took one of the answers you wrote: \"I stand where the trouble is.\" (the book writes fighter)")),
+        "{asked:#?}"
+    );
+    // His build: a fighter (his first answer for the trade) on a greatsword, Strength first.
     assert_eq!(made.trade, "fighter");
     assert_eq!(made.picks.arms.as_deref(), Some("greatsword"));
     let fitted = nat20_table::made_hero::fitted(&made, "ann").expect("the build");
