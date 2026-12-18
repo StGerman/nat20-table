@@ -75,7 +75,7 @@ pub fn read_character(id: &str) -> Result<Character, String> {
     if companions.join(id).is_dir() {
         return read_character_in(&companions, id);
     }
-    let made = nat20_api_server::paths::characters_dir();
+    let made = made_dir();
     if made.join(id).is_dir() {
         return read_character_in(&made, id);
     }
@@ -86,7 +86,14 @@ pub fn read_character(id: &str) -> Result<Character, String> {
 /// CON-92), beside the build [`nat20_api_server::paths::find_build`] finds, never a companion of
 /// the same folder name.
 pub fn read_made(id: &str) -> Result<Character, String> {
-    read_character_in(&nat20_api_server::paths::characters_dir(), id)
+    read_character_in(&made_dir(), id)
+}
+
+/// The player's characters folder, absolute: the card path a party record carries is read from
+/// the adventure's folder, so a relative `NAT20_CHARACTERS_DIR` would miss it.
+fn made_dir() -> PathBuf {
+    let dir = nat20_api_server::paths::characters_dir();
+    std::path::absolute(&dir).unwrap_or(dir)
 }
 
 pub(crate) fn read_character_in(root: &Path, id: &str) -> Result<Character, String> {

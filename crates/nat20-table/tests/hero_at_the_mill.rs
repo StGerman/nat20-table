@@ -111,5 +111,18 @@ fn a_saved_hero_takes_the_companions_seat_at_the_mill() {
         Some("Bram")
     );
     assert!(cast.pack.text.contains("flour in his beard"), "Bram's look");
+
+    // A characters folder named relative to where the server runs (Copilot on table #836).
+    std::env::set_current_dir(dir.parent().unwrap()).unwrap();
+    // SAFETY: as above.
+    unsafe {
+        std::env::set_var(
+            nat20_api_server::paths::CHARACTERS_DIR_VAR,
+            dir.file_name().unwrap(),
+        )
+    };
+    let cast =
+        live::cast_hero(&repo, "the_silent_mill", "ann").expect("Ann from a relative folder");
+    assert!(cast.pack.text.contains("thin as a mast"));
     let _ = std::fs::remove_dir_all(&dir);
 }
