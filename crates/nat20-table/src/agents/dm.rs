@@ -985,6 +985,9 @@ pub struct ModelDm {
     summaries: Mutex<Vec<String>>,
     /// The voice its open session was last told; a new session starts Plain.
     told_voice: Mutex<NarratorVoice>,
+    /// A wake that carried a voice change failed: the session may or may not hold that line, so
+    /// the next wake says the current choice again, whatever it is.
+    voice_unsure: Mutex<bool>,
     /// The craft's `voice` part, whose sections a chosen voice is told with.
     voice_craft: String,
 }
@@ -1025,6 +1028,7 @@ impl ModelDm {
             config,
             summaries: Mutex::new(Vec::new()),
             told_voice: Mutex::new(NarratorVoice::Plain),
+            voice_unsure: Mutex::new(false),
             voice_craft: prompts.part(PromptName::Dm, "voice", &[])?,
         })
     }
@@ -1124,6 +1128,7 @@ impl ModelDm {
                 let set: Arc<dyn ToolSet> = self.seat.clone();
                 // A new session hears the chosen voice in its instructions (AGT-184).
                 *lock(&self.told_voice) = chosen.unwrap_or_default();
+                *lock(&self.voice_unsure) = false;
                 let session = Arc::new(open(self.session_config(), set));
                 *lock(&self.seat.session) = Some(session.clone());
                 session
@@ -1144,12 +1149,16 @@ impl ModelDm {
             None => message,
         };
         let result = session.turn(&message, dm_wake_name(wake)).await;
+        if changed.is_some() && result.is_err() {
+            *lock(&self.voice_unsure) = true;
+        }
         if let Some(e) = lock(&self.seat.engine).take() {
             return Err(WakeError::Engine(e));
         }
         let result = result.map_err(wake_error)?;
         if let Some(voice) = changed {
             *lock(&self.told_voice) = voice;
+            *lock(&self.voice_unsure) = false;
         }
         *lock(&self.seat.last_tools) = Some(tools.clone());
         Ok(matches!(wake, DmWake::Summary | DmWake::Suggest).then_some(result.final_text))
@@ -1179,11 +1188,12 @@ impl ModelDm {
     /// The chosen voice, when the open session was opened with another: a change in mid-scene.
     fn new_voice(&self, chosen: Option<NarratorVoice>) -> Option<NarratorVoice> {
         let chosen = chosen?;
-        (*lock(&self.told_voice) != chosen).then_some(chosen)
+        (*lock(&self.voice_unsure) || *lock(&self.told_voice) != chosen).then_some(chosen)
     }
 
     async fn close_session(&self) {
         *lock(&self.told_voice) = NarratorVoice::Plain;
+        *lock(&self.voice_unsure) = false;
         close_session(&self.seat.session, &self.seat.described).await;
     }
 }
@@ -1475,6 +1485,11 @@ mod tests {
         assert_eq!(dm.new_voice(dare), Some(NarratorVoice::Dare));
         *lock(&dm.told_voice) = NarratorVoice::Dare;
         assert_eq!(dm.new_voice(dare), None);
+        // A wake that carried a change and failed leaves the session unsure: going back to the
+        // last confirmed voice is still said, or the failed line would stay the latest one.
+        *lock(&dm.voice_unsure) = true;
+        assert_eq!(dm.new_voice(dare), Some(NarratorVoice::Dare));
+        *lock(&dm.voice_unsure) = false;
         // A session opened now hears Dare in its instructions, with Dare's own section.
         let instructions = dm.session_config().system_prompt;
         assert!(
