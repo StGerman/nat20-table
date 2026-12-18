@@ -155,6 +155,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0142](0142-iroh-carries-the-table-wires.md) | iroh carries the seat and agent wires, art and packs to every table, local and cloud, through our relay on Fly (remote play, the QR code as pairing); never a model call or token | Accepted | 2026-12-17 | Stas (thread, 2026-12-17 11:28Z) |
 | [0143](0143-hero-face-on-our-image-key.md) | The own hero's two drawn sheets come from Seedream 5.5 on our fal key, drawn by the table server from the entry (A), because a ChatGPT sign-in can't make images; not the player's API key (B), ready faces (C) or parking it (D) | Accepted | 2026-12-17 | Stas (decision card, 2026-12-17 22:04Z) |
 | [0144](0144-companions-are-players-the-human-is-never-the-passenger.md) | The AI companions are players whose choices the Narrator serves like the human's (C): they may act against the human's wish in the open, the human gets a move first, and no roll decides a player's consent; only the human must never be a passenger; not companions who object once and follow (A) or the Narrator's characters (B) | Accepted | 2026-12-18 | Stas (thread, 2026-12-18 13:39Z) |
+| [0145](0145-a-published-works-lists-may-be-named.md) | From a published work, the Wizards of the Coast books included, we may take an idea, a list or a finding, named and cited, in our own words (B), never its text, tables, examples or art; not the SRD alone (A) | Accepted | 2026-12-18 | Stas (thread, 2026-12-18 16:24Z) |
 
 ## Open questions to watch
 

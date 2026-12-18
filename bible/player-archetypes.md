@@ -17,7 +17,7 @@ Four lines of work about people who play. We take the list and the findings, and
 | Robin Laws, *Robin's Laws of Good Game Mastering* (2002), and the Dungeon Master's Guides after it | Named types for reading a table. The 2008 guide has a Watcher; the 2024 guide lists eight motivations. | The eight motivations below, and watching as a pleasure of its own. |
 | Nick Yee and Quantic Foundry (2006 onward) | In large surveys of players of digital games, motivations are scales, not boxes: everyone has a profile. | An archetype is a main and a second motivation, never one label. |
 
-The dates and lists here are as these works are commonly summarised. The project does not hold the sources, and the Wizards of the Coast books stay out of it (Rule 7).
+Rule 7 lets us take a published work's list and findings, named and cited, in our own words (decision 0145). The dates and lists here are as these works are commonly summarised; the books themselves stay out of the project.
 
 ## Eight motivations
 
