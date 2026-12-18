@@ -1370,12 +1370,17 @@ impl Visit<'_> {
             pronoun: self.pronoun,
             species: self.field(Field::Species).unwrap_or_default().to_string(),
             trade: self.field(Field::Trade).unwrap_or_default().to_string(),
-            background: self
-                .field(Field::Origin)
-                .and_then(|id| self.book.written(Field::Origin, id))
-                .and_then(|w| w.background.clone()),
+            background: self.background(),
             picks,
         }
+    }
+
+    /// The background of the written origin chosen (design §4.8), by core's short id; `None`
+    /// while no origin is written or for one in the hero's own words.
+    pub fn background(&self) -> Option<String> {
+        self.field(Field::Origin)
+            .and_then(|id| self.book.written(Field::Origin, id))
+            .and_then(|w| w.background.clone())
     }
 }
 

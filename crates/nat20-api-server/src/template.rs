@@ -129,16 +129,20 @@ fn set_score(scores: &mut PregenAbilityScores, a: Ability, v: u8) {
     }
 }
 
-/// A score with its background bonus.
-fn effective(scores: &PregenAbilityScores, a: Ability) -> u8 {
-    let base = match a {
+/// A score before its background bonus.
+fn base(scores: &PregenAbilityScores, a: Ability) -> u8 {
+    match a {
         Ability::Strength => scores.strength,
         Ability::Dexterity => scores.dexterity,
         Ability::Constitution => scores.constitution,
         Ability::Intelligence => scores.intelligence,
         Ability::Wisdom => scores.wisdom,
         Ability::Charisma => scores.charisma,
-    };
+    }
+}
+
+/// A score with its background bonus.
+fn effective(scores: &PregenAbilityScores, a: Ability) -> u8 {
     let bonus = if scores.plus_2 == a {
         2
     } else if scores.plus_1 == a {
@@ -146,7 +150,7 @@ fn effective(scores: &PregenAbilityScores, a: Ability) -> u8 {
     } else {
         0
     };
-    base + bonus
+    base(scores, a) + bonus
 }
 
 /// Why the scores the hero ends with (background bonus included) break a limit: the trade's
@@ -396,6 +400,119 @@ pub fn read_species() -> Result<SpeciesFile, String> {
     let path = dir().join("species.json");
     let text = std::fs::read_to_string(&path).map_err(|e| format!("Species defaults: {e}."))?;
     serde_json::from_str(&text).map_err(|e| format!("Species defaults: {e}."))
+}
+
+/// One background a written origin can carry (design §4.8): `characters/templates/backgrounds.json`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Background {
+    /// The arrivals book's id (`soldier`, `criminal`, `acolyte`, `sage`).
+    pub id: String,
+    /// Core's registry id.
+    pub background: String,
+    /// The three abilities its bonus goes to.
+    pub abilities: Vec<Ability>,
+    /// The two skills it gives.
+    pub skills: Vec<Skill>,
+    /// The default answers to its feat's prompts.
+    pub choices: Vec<PregenChoice>,
+}
+
+/// The backgrounds file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BackgroundsFile {
+    /// Notes for humans reading the file.
+    #[serde(default, rename = "_comment", skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+    /// Every background, by the book's id.
+    pub backgrounds: Vec<Background>,
+}
+
+/// Reads `characters/templates/backgrounds.json`.
+pub fn read_backgrounds() -> Result<BackgroundsFile, String> {
+    let path = dir().join("backgrounds.json");
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("Backgrounds: {e}."))?;
+    serde_json::from_str(&text).map_err(|e| format!("Backgrounds: {e}."))
+}
+
+/// `template` put on the background `id` of `all` ([`read_backgrounds`]) (design §4.8: a written origin's own background): the
+/// background and its feat's default answers replace the template's; the bonus goes to the two
+/// best of its three abilities; the clerk's skill list is the class's less the new background's,
+/// and a default skill the background now gives takes the first free one on that list. The
+/// template's own background, or an id there is no background for, leaves it as it is.
+pub fn with_background(
+    template: &HeroTemplate,
+    all: &BackgroundsFile,
+    id: &str,
+) -> Result<HeroTemplate, String> {
+    let find =
+        |pred: &dyn Fn(&Background) -> bool| all.backgrounds.iter().find(|b| pred(b)).cloned();
+    let new = find(&|b| b.id == id).ok_or_else(|| format!("There is no background {id}."))?;
+    if new.background == template.hero.background {
+        return Ok(template.clone());
+    }
+    let old = find(&|b| b.background == template.hero.background).ok_or_else(|| {
+        format!(
+            "Template {}: its background {} is not in backgrounds.json.",
+            template.trade, template.hero.background
+        )
+    })?;
+    let mut t = template.clone();
+    let hero = &mut t.hero;
+    hero.background = new.background.clone();
+    let old_prompts: Vec<&str> = old.choices.iter().map(|c| c.prompt_id.as_str()).collect();
+    hero.choices
+        .retain(|c| !old_prompts.contains(&c.prompt_id.as_str()));
+    hero.choices.extend(new.choices.iter().cloned());
+
+    // The bonus: +2 on the best of the three, +1 on the next; the trade's own ability first in a tie.
+    let main = t.open.ability;
+    let mut ranked = new.abilities.clone();
+    ranked.sort_by_key(|a| {
+        (
+            std::cmp::Reverse(base(&hero.ability_scores, *a)),
+            *a != main,
+        )
+    });
+    hero.ability_scores.plus_2 = ranked[0];
+    hero.ability_scores.plus_1 = ranked[1];
+    t.open.background_abilities = new.abilities.clone();
+
+    // The class's skills are the open list with the old background's put back.
+    let class: Vec<Skill> = t
+        .open
+        .skills
+        .from
+        .iter()
+        .chain(old.skills.iter())
+        .copied()
+        .fold(Vec::new(), |mut v, s| {
+            if !v.contains(&s) {
+                v.push(s);
+            }
+            v
+        });
+    t.open.skills.from = class
+        .into_iter()
+        .filter(|s| !new.skills.contains(s))
+        .collect();
+    let mut skills: Vec<Skill> = hero
+        .skills
+        .iter()
+        .copied()
+        .filter(|s| !new.skills.contains(s))
+        .collect();
+    for s in &t.open.skills.from {
+        if skills.len() >= hero.skills.len() {
+            break;
+        }
+        if !skills.contains(s) {
+            skills.push(*s);
+        }
+    }
+    hero.skills = skills;
+    Ok(t)
 }
 
 /// The pregen file of a hero made from `template` with `species` and the set of arms `arms`

@@ -154,11 +154,21 @@ pub fn species_id(book: &str) -> String {
     }
 }
 
+/// The trade's template on the written origin's background (design §4.8), or on the trade's
+/// own when the origin is the hero's own words.
+pub fn template_of(made: &crate::arrivals::Made) -> Result<template::HeroTemplate, String> {
+    let t = template::read(&made.trade)?;
+    match &made.background {
+        Some(bg) => template::with_background(&t, &template::read_backgrounds()?, bg),
+        None => Ok(t),
+    }
+}
+
 /// The hero a closed book makes: the trade's template fitted to the clerk's picks
 /// (`template::fit`, design §4.9), given the pregen id. A species the templates do not have yet
 /// (CHR-18: kobold, hobgoblin, satyr) builds as a human, said in `refused`.
 pub fn fitted(made: &crate::arrivals::Made, id: &str) -> Result<template::Fitted, String> {
-    let t = template::read(&made.trade)?;
+    let t = template_of(made)?;
     let all = template::read_species()?;
     let want = species_id(&made.species);
     let (species, missing) = match all.species.iter().find(|s| s.species == want) {
@@ -181,16 +191,6 @@ pub fn fitted(made: &crate::arrivals::Made, id: &str) -> Result<template::Fitted
     };
     let mut fitted = template::fit(&t, &species, &made.picks, id, &made.name)?;
     fitted.refused.extend(missing);
-    // A written origin's own background is not built yet: the trade's stands and says so.
-    if let Some(bg) = &made.background {
-        let want = format!("nat20_core::background.{bg}");
-        if fitted.hero.background != want {
-            fitted.refused.push(format!(
-                "background {bg} (the origin's): not built yet (AGT-183), the trade's {} stands",
-                fitted.hero.background
-            ));
-        }
-    }
     Ok(fitted)
 }
 
@@ -310,7 +310,7 @@ pub struct Saved {
 pub fn save_made(made: &crate::arrivals::Made) -> Result<Saved, String> {
     let (id, reserved) = reserve(&made.name).map_err(|e| e.to_string())?;
     let built = fitted(made, &id).and_then(|fitted| {
-        let t = template::read(&made.trade)?;
+        let t = template_of(made)?;
         Ok((template::at_level_two(&t, &fitted.hero), fitted))
     });
     let (build, fitted) = match built {
