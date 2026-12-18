@@ -49,6 +49,7 @@
 //! Wire types come from `nat20_seat_contract` (Rule 1); this crate defines none.
 
 pub mod agents;
+pub mod arrivals;
 pub mod art;
 pub mod choices;
 pub mod engine;
