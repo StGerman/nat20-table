@@ -59,6 +59,8 @@ The measure for every example here is a Vera reading: sample F is the reference 
 
 **14. A roll needs a stake.** In the mill yard after the fight the sluice chain is within reach and nobody stands in the way: raising the gate is told, not rolled. The herald's boast, made to get nothing, is not rolled either; asking the reeve to open the chest on the strength of it is. The gap in the hedge on the mill road stays a check, because the scene makes spotting it uncertain (`spot_lookouts`). *Cut:* "words are Persuasion" between two of the company, which lets one player's roll decide another's mind (first draft of table #823).
 
+**15. Know your players.** A player has twice come back to the herald they made up on the green. In the cellar the name they have been using is one Gritch fears: he stops smiling and says not to say it down here. The interest got room, and the answer was Gritch's own. The wrap-up still puts the pay and the captive's fate before the same player, who has tried neither. *Cut:* everyone the party meets plays along with the herald, because the DM has decided what kind of player this is.
+
 ## Consequence
 
 1. **Problems come from change, not scarcity alone.** The change is Saltmouth's paper, and it never appears as a person: a painted board with a wax seal where last trip two brothers held out a cap (`bridge_again`); a young man in a very good coat on a wagon with yellow wheels asking the grain cart to pull over (`yellow_wagon`); a dealer's stall at the fair with Odda's mark on two sacks (`oddas_mark`). In the Mill the change is the tribute the Hollow King began to take from the hills, and the goblins at the mill are its weather. *Cut:* a famine with no cause, a villain who explains the plan.
