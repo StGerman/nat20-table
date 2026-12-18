@@ -416,6 +416,13 @@
       "description": "The arrivals book's page: the form's seven fields, the description, his observations, and\nwhether the book is closed. Every text is in the run's language, written by the table.",
       "type": "object",
       "properties": {
+        "asking": {
+          "description": "The field he asks now (CON-88): one of `fields`' ids, `description` at \"That you?\" and\nwhile the player writes its lines; absent between questions, at his \"but\" and at the\nsigning.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "closed": {
           "description": "The book is signed and closed.",
           "type": "boolean"
@@ -850,6 +857,39 @@
           "required": [
             "kind",
             "handles"
+          ]
+        },
+        {
+          "description": "The arrivals book (CON-88): the screen opens a field for the player's own words, sent as a\n`text` intent; this number alone answers nothing.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "own_words"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "The arrivals book's reading (CON-88): strike his observation at this place in the book\npage's `observations`, from 0.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "strike"
+            },
+            "observation": {
+              "description": "The observation's place, from 0.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "observation"
           ]
         }
       ]
