@@ -122,6 +122,7 @@ pub struct SeatHandle {
     gate: ArtGate,
     voice: watch::Receiver<Option<NarratorVoice>>,
     quit: CancellationToken,
+    ended: CancellationToken,
 }
 
 /// The intent a stopped seat answers every ask with.
@@ -138,12 +139,16 @@ impl SeatHandle {
         let gate = ArtGate::default();
         let (chosen, voice) = watch::channel(None);
         let quit = CancellationToken::new();
-        tokio::spawn(Seat::new(config, gate.clone(), chosen, quit.clone()).run(rx, stop));
+        let ended = CancellationToken::new();
+        let mut seat = Seat::new(config, gate.clone(), chosen, quit.clone());
+        seat.ended = ended.clone();
+        tokio::spawn(seat.run(rx, stop));
         Self {
             tx,
             gate,
             voice,
             quit,
+            ended,
         }
     }
 
@@ -152,6 +157,12 @@ impl SeatHandle {
     /// scene would be told before the phone has said which voice.
     pub fn voice(&self) -> watch::Receiver<Option<NarratorVoice>> {
         self.voice.clone()
+    }
+
+    /// Cancelled once this seat will ask nothing more: the window quit, the table stopped asking,
+    /// or the seat ended. Whoever waits on the window (the Narrator, for its voice) stops on it.
+    pub fn ended(&self) -> CancellationToken {
+        self.ended.clone()
     }
 
     /// Ends when the window has quit, with or without an ask open: a table waiting on something
@@ -303,6 +314,8 @@ struct Seat {
     quitting: bool,
     /// Cancelled when the window quits.
     quit: CancellationToken,
+    /// Cancelled once the seat will ask nothing more.
+    ended: CancellationToken,
 }
 
 impl Seat {
@@ -327,6 +340,7 @@ impl Seat {
             asks: 0,
             quitting: false,
             quit,
+            ended: CancellationToken::new(),
         }
     }
 
@@ -337,6 +351,7 @@ impl Seat {
         } {
             self.handle(message);
         }
+        self.ended.cancel();
         // An open ask ends as quit; the window's socket closes as for a table that ended.
         if let Some(open) = self.open.take() {
             let _ = open.reply.send(quit());
@@ -386,6 +401,7 @@ impl Seat {
             SeatMsg::Busy(on) => self.emit(HostMessage::Busy { on }),
             SeatMsg::StopAsking(why) => {
                 self.quitting = true;
+                self.ended.cancel();
                 if let Some(open) = self.open.take() {
                     self.log.closed();
                     let _ = open.reply.send(quit());
@@ -479,6 +495,7 @@ impl Seat {
             } => {
                 self.log.closed();
                 self.quit.cancel();
+                self.ended.cancel();
                 match self.open.take() {
                     Some(open) => {
                         let _ = open.reply.send(quit());
@@ -710,6 +727,9 @@ mod tests {
         );
         let open = seat.ask_open(HumanPrompt::Explore {}).await;
         seat.stop_asking(Some("The time is up.".into())).await;
+        tokio::time::timeout(std::time::Duration::from_secs(5), seat.ended().cancelled())
+            .await
+            .expect("the seat's end is told when the table stops asking");
         assert_eq!(open.wait().await, quit());
         assert_eq!(seat.ask(HumanPrompt::Explore {}).await, quit());
     }
@@ -732,6 +752,9 @@ mod tests {
         seat.connect(1, out).await;
         seat.frame(1, r#"{"type":"command","name":"quit"}"#.into())
             .await;
+        tokio::time::timeout(std::time::Duration::from_secs(5), seat.ended().cancelled())
+            .await
+            .expect("the seat's end is told on a quit");
         tokio::time::timeout(std::time::Duration::from_secs(5), seat.quit_asked())
             .await
             .expect("the quit is heard");

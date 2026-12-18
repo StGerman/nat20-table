@@ -501,7 +501,7 @@ pub async fn play(
     let voice = seat.as_ref().map(SeatHandle::voice);
     // The run says which voice the window chose, and each change, so a reader can tell whether the
     // phone's choice reached the table (AGT-184).
-    if let Some(mut chosen) = voice.clone() {
+    let voice_log = voice.clone().map(|mut chosen| {
         let game = game.clone();
         tokio::spawn(async move {
             while chosen.changed().await.is_ok() {
@@ -514,8 +514,9 @@ pub async fn play(
                 );
                 game.with(|s| s.log(RecordKind::System, &line, "table", About::default()));
             }
-        });
-    }
+        })
+    });
+    let seat_ended = seat.as_ref().map(SeatHandle::ended);
     let seat: Option<Arc<dyn Seat>> = seat.map(|s| Arc::new(s) as Arc<dyn Seat>);
     let writer = tokio::spawn(write_out(
         emits,
@@ -552,6 +553,7 @@ pub async fn play(
     config.open = Some(open);
     config.living_world = living_world;
     config.voice = voice;
+    config.seat_ended = seat_ended;
     let dm: Arc<dyn DmAgent> = Arc::new(ModelDm::new(config, &cast.pack, &cast.prompts)?);
     let mut lo = LoopOptions::new(game.clone(), dm, players, seat);
     let scenes = &adventure.scenes;
@@ -727,6 +729,12 @@ pub async fn play(
         }
     }
     drop(table);
+    // The voice's observer holds the game, and with it the transcript's senders: it ends here, or
+    // the writer below would wait on it for a table that is over.
+    if let Some(observer) = voice_log {
+        observer.abort();
+        let _ = observer.await;
+    }
     let written = tokio::time::timeout(Duration::from_secs(10), writer)
         .await
         .map_err(|_| "the writer did not end after the run".to_string())
