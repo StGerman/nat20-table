@@ -1,0 +1,51 @@
+{
+  "_comment": "The four backgrounds a written origin can carry (own-hero design §4.8, AGT-183), as core's registry has them: the three abilities its bonus goes to, the two skills it gives, and the default answers to its feat's prompts (Magic Initiate's cantrips and spell; Alert and Savage Attacker ask nothing). `template::with_background` puts a trade's template on one of them.",
+  "backgrounds": [
+    {
+      "id": "soldier",
+      "background": "nat20_core::background.soldier",
+      "abilities": ["strength", "dexterity", "constitution"],
+      "skills": ["athletics", "intimidation"],
+      "choices": []
+    },
+    {
+      "id": "criminal",
+      "background": "nat20_core::background.criminal",
+      "abilities": ["dexterity", "constitution", "intelligence"],
+      "skills": ["stealth", "sleight_of_hand"],
+      "choices": []
+    },
+    {
+      "id": "acolyte",
+      "background": "nat20_core::background.acolyte",
+      "abilities": ["charisma", "intelligence", "wisdom"],
+      "skills": ["insight", "religion"],
+      "choices": [
+        {
+          "prompt_id": "choice.magic_initiate.cleric.cantrips",
+          "picks": ["nat20_core::spell.thaumaturgy", "nat20_core::spell.mending"]
+        },
+        {
+          "prompt_id": "choice.magic_initiate.cleric.spell",
+          "picks": ["nat20_core::spell.command"]
+        }
+      ]
+    },
+    {
+      "id": "sage",
+      "background": "nat20_core::background.sage",
+      "abilities": ["constitution", "intelligence", "wisdom"],
+      "skills": ["arcana", "history"],
+      "choices": [
+        {
+          "prompt_id": "choice.magic_initiate.wizard.cantrips",
+          "picks": ["nat20_core::spell.mending", "nat20_core::spell.prestidigitation"]
+        },
+        {
+          "prompt_id": "choice.magic_initiate.wizard.spell",
+          "picks": ["nat20_core::spell.false_life"]
+        }
+      ]
+    }
+  ]
+}

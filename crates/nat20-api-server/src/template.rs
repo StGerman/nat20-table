@@ -50,6 +50,10 @@ pub struct OpenPicks {
     pub ability: Ability,
     /// The background's three abilities, which its +2 and +1 go to.
     pub background_abilities: Vec<Ability>,
+    /// The two skills the background gives: a species pick that would repeat one takes a spare
+    /// ([`SpeciesDefaults::skill_spares`]).
+    #[serde(default)]
+    pub background_skills: Vec<Skill>,
     /// The class skills, the background's left out.
     pub skills: PickList<Skill>,
     /// The choice prompts the clerk may answer, by prompt id (cantrips, spells, the fighting
@@ -129,16 +133,20 @@ fn set_score(scores: &mut PregenAbilityScores, a: Ability, v: u8) {
     }
 }
 
-/// A score with its background bonus.
-fn effective(scores: &PregenAbilityScores, a: Ability) -> u8 {
-    let base = match a {
+/// A score before its background bonus.
+fn base(scores: &PregenAbilityScores, a: Ability) -> u8 {
+    match a {
         Ability::Strength => scores.strength,
         Ability::Dexterity => scores.dexterity,
         Ability::Constitution => scores.constitution,
         Ability::Intelligence => scores.intelligence,
         Ability::Wisdom => scores.wisdom,
         Ability::Charisma => scores.charisma,
-    };
+    }
+}
+
+/// A score with its background bonus.
+fn effective(scores: &PregenAbilityScores, a: Ability) -> u8 {
     let bonus = if scores.plus_2 == a {
         2
     } else if scores.plus_1 == a {
@@ -146,7 +154,7 @@ fn effective(scores: &PregenAbilityScores, a: Ability) -> u8 {
     } else {
         0
     };
-    base + bonus
+    base(scores, a) + bonus
 }
 
 /// Why the scores the hero ends with (background bonus included) break a limit: the trade's
@@ -348,10 +356,15 @@ pub struct SpeciesDefaults {
     /// Answers to the species' and subspecies' own choice prompts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<PregenChoice>,
-    /// Skill picks the species or a feat it grants asks for. They avoid every trade's and
-    /// background's default skills, so they never repeat one.
+    /// Skill picks the species or a feat it grants asks for. They avoid every trade's default
+    /// skills and its own background's; a pick the hero has from elsewhere takes a spare.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skill_choices: Vec<PregenSkillChoice>,
+    /// For each skill choice, by source, the skills it takes in order instead of a default the
+    /// hero already has (a background put on by [`with_background`], or a class skill); each
+    /// is on that choice's own list in core.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub skill_spares: BTreeMap<String, Vec<Skill>>,
 }
 
 /// The shared species file.
@@ -398,6 +411,159 @@ pub fn read_species() -> Result<SpeciesFile, String> {
     serde_json::from_str(&text).map_err(|e| format!("Species defaults: {e}."))
 }
 
+/// One background a written origin can carry (design §4.8): `characters/templates/backgrounds.json`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Background {
+    /// The arrivals book's id (`soldier`, `criminal`, `acolyte`, `sage`).
+    pub id: String,
+    /// Core's registry id.
+    pub background: String,
+    /// The three abilities its bonus goes to.
+    pub abilities: Vec<Ability>,
+    /// The two skills it gives.
+    pub skills: Vec<Skill>,
+    /// The default answers to its feat's prompts.
+    pub choices: Vec<PregenChoice>,
+}
+
+/// The backgrounds file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BackgroundsFile {
+    /// Notes for humans reading the file.
+    #[serde(default, rename = "_comment", skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+    /// Every background, by the book's id.
+    pub backgrounds: Vec<Background>,
+}
+
+/// Reads `characters/templates/backgrounds.json`.
+pub fn read_backgrounds() -> Result<BackgroundsFile, String> {
+    let path = dir().join("backgrounds.json");
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("Backgrounds: {e}."))?;
+    serde_json::from_str(&text).map_err(|e| format!("Backgrounds: {e}."))
+}
+
+/// `template` put on the background `id` of `all` ([`read_backgrounds`]) (design §4.8: a written origin's own background): the
+/// background and its feat's default answers replace the template's; the bonus goes to the two
+/// best of its three abilities; the clerk's skill list is the class's less the new background's,
+/// and a default skill the background now gives takes the first free one on that list. The
+/// template's own background leaves it as it is; an id there is no background for is an error. The
+/// open spell lists get back the old background's Magic Initiate picks of the trade's class and
+/// lose the new one's.
+pub fn with_background(
+    template: &HeroTemplate,
+    all: &BackgroundsFile,
+    id: &str,
+) -> Result<HeroTemplate, String> {
+    let find =
+        |pred: &dyn Fn(&Background) -> bool| all.backgrounds.iter().find(|b| pred(b)).cloned();
+    let new = find(&|b| b.id == id).ok_or_else(|| format!("There is no background {id}."))?;
+    if new.background == template.hero.background {
+        return Ok(template.clone());
+    }
+    let old = find(&|b| b.background == template.hero.background).ok_or_else(|| {
+        format!(
+            "Template {}: its background {} is not in backgrounds.json.",
+            template.trade, template.hero.background
+        )
+    })?;
+    let mut t = template.clone();
+    let hero = &mut t.hero;
+    hero.background = new.background.clone();
+    let old_prompts: Vec<&str> = old.choices.iter().map(|c| c.prompt_id.as_str()).collect();
+    hero.choices
+        .retain(|c| !old_prompts.contains(&c.prompt_id.as_str()));
+    hero.choices.extend(new.choices.iter().cloned());
+
+    // The bonus: +2 on the best of the three, +1 on the next; the trade's own ability first in a tie.
+    let main = t.open.ability;
+    let mut ranked = new.abilities.clone();
+    ranked.sort_by_key(|a| {
+        (
+            std::cmp::Reverse(base(&hero.ability_scores, *a)),
+            *a != main,
+        )
+    });
+    hero.ability_scores.plus_2 = ranked[0];
+    hero.ability_scores.plus_1 = ranked[1];
+    t.open.background_abilities = new.abilities.clone();
+    t.open.background_skills = new.skills.clone();
+
+    // The class's spell lists get back what the old background's Magic Initiate kept off them
+    // (its picks of the trade's own class) and lose every spell the new background's gives.
+    let class = hero.class.rsplit('.').next().unwrap_or_default().to_owned();
+    for c in &old.choices {
+        let Some(list) = magic_initiate_list(&c.prompt_id, &class) else {
+            continue;
+        };
+        if let Some(list) = t.open.choices.get_mut(list) {
+            for p in &c.picks {
+                if !list.from.contains(p) {
+                    list.from.push(p.clone());
+                }
+            }
+        }
+    }
+    let given: Vec<&String> = new.choices.iter().flat_map(|c| &c.picks).collect();
+    for list in t.open.choices.values_mut() {
+        list.from.retain(|p| !given.contains(&p));
+    }
+
+    // The class's skills are the open list with the old background's put back.
+    let class: Vec<Skill> = t
+        .open
+        .skills
+        .from
+        .iter()
+        .chain(old.skills.iter())
+        .copied()
+        .fold(Vec::new(), |mut v, s| {
+            if !v.contains(&s) {
+                v.push(s);
+            }
+            v
+        });
+    t.open.skills.from = class
+        .into_iter()
+        .filter(|s| !new.skills.contains(s))
+        .collect();
+    let mut skills: Vec<Skill> = hero
+        .skills
+        .iter()
+        .copied()
+        .filter(|s| !new.skills.contains(s))
+        .collect();
+    for s in &t.open.skills.from {
+        if skills.len() >= hero.skills.len() {
+            break;
+        }
+        if !skills.contains(s) {
+            skills.push(*s);
+        }
+    }
+    hero.skills = skills;
+    Ok(t)
+}
+
+/// The class's own list a Magic Initiate prompt of `class` adds to (`choice.magic_initiate.
+/// cleric.cantrips` to a cleric's `choice.cantrips`); `None` for another class's or another
+/// prompt.
+fn magic_initiate_list(prompt: &str, class: &str) -> Option<&'static str> {
+    let (of, kind) = prompt
+        .strip_prefix("choice.magic_initiate.")?
+        .split_once('.')?;
+    if of != class {
+        return None;
+    }
+    match kind {
+        "cantrips" => Some("choice.cantrips"),
+        "spell" => Some("choice.spells"),
+        _ => None,
+    }
+}
+
 /// The pregen file of a hero made from `template` with `species` and the set of arms `arms`
 /// (`None` takes the first), given the pregen id `id` and the name `name`.
 pub fn compose(
@@ -427,8 +593,54 @@ pub fn compose(
     // Species prompts come first in core's level 1, but the builder matches answers by prompt
     // id, so their order in the file does not matter.
     hero.choices.extend(species.choices.iter().cloned());
-    hero.skill_choices
-        .extend(species.skill_choices.iter().cloned());
+    // A species pick the hero already has from its background or class takes the first spare
+    // nothing holds, one off the clerk's class list first (a Human Criminal's Skilled gives up
+    // Sleight of Hand and Stealth).
+    let outside: Vec<Skill> = hero
+        .skills
+        .iter()
+        .chain(&template.open.background_skills)
+        .copied()
+        .collect();
+    let mut held: Vec<Skill> = outside
+        .iter()
+        .copied()
+        .chain(
+            species
+                .skill_choices
+                .iter()
+                .flat_map(|c| c.skills.iter().copied()),
+        )
+        .collect();
+    for choice in &species.skill_choices {
+        let spares = species
+            .skill_spares
+            .get(&choice.source)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let mut choice = choice.clone();
+        for skill in &mut choice.skills {
+            if !outside.contains(skill) {
+                continue;
+            }
+            // A class skill the clerk may still pick comes last.
+            let class = &template.open.skills.from;
+            let spare = spares
+                .iter()
+                .find(|s| !held.contains(s) && !class.contains(s))
+                .or_else(|| spares.iter().find(|s| !held.contains(s)))
+                .copied()
+                .ok_or_else(|| {
+                    format!(
+                        "{}: {skill:?} the hero has already and no spare left for {}.",
+                        species.species, choice.source
+                    )
+                })?;
+            held.push(spare);
+            *skill = spare;
+        }
+        hero.skill_choices.push(choice);
+    }
     let pack = std::mem::take(&mut hero.equipment);
     hero.equipment = set.items.iter().cloned().chain(pack).collect();
     Ok(hero)

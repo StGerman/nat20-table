@@ -458,7 +458,11 @@ pub fn build_message(visit: &Visit<'_>) -> String {
         lines.push(format!("Your own question {q}: they answered {a}."));
     }
     let trade = visit.field(Field::Trade).unwrap_or_default();
-    match template::read(trade) {
+    let template = template::read(trade).and_then(|t| match visit.background() {
+        Some(bg) => template::with_background(&t, &template::read_backgrounds()?, &bg),
+        None => Ok(t),
+    });
+    match template {
         Ok(t) => {
             let o = &t.open;
             lines.push(format!(

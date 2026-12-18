@@ -1,5 +1,5 @@
 {
-  "_comment": "What each species a made hero can be asks at level 1, the same for every trade (CHR-16). Skill picks avoid every template's class and background skills (acrobatics, animal handling, arcana, athletics, history, insight, intimidation, investigation, medicine, nature, perception, persuasion, religion), so they never repeat one.",
+  "_comment": "What each species a made hero can be asks at level 1, the same for every trade (CHR-16). Skill picks avoid every template's class skills and its own background's (acrobatics, animal handling, arcana, athletics, history, insight, intimidation, investigation, medicine, nature, perception, persuasion, religion); a pick the hero has from elsewhere (a written origin's background, such as the Criminal's Sleight of Hand and Stealth) takes the first free spare, on the choice's own list in core.",
   "species": [
     {
       "species": "nat20_core::species.human",
@@ -27,7 +27,21 @@
             "stealth"
           ]
         }
-      ]
+      ],
+      "skill_spares": {
+        "nat20_core::species.human": [
+          "performance",
+          "nature",
+          "religion"
+        ],
+        "nat20_core::feat.skilled": [
+          "performance",
+          "persuasion",
+          "religion",
+          "nature",
+          "insight"
+        ]
+      }
     },
     {
       "species": "nat20_core::species.dragonborn",
@@ -47,7 +61,13 @@
             "survival"
           ]
         }
-      ]
+      ],
+      "skill_spares": {
+        "nat20_core::species.elf": [
+          "perception",
+          "insight"
+        ]
+      }
     },
     {
       "species": "nat20_core::species.gnome",

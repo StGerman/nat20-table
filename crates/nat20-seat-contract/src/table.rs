@@ -195,6 +195,11 @@ pub struct BookPage {
     pub observations: Vec<BookObservation>,
     /// The book is signed and closed.
     pub closed: bool,
+    /// The field he asks now (CON-88): one of `fields`' ids, `description` at "That you?" and
+    /// while the player writes its lines; absent between questions, at his "but" and at the
+    /// signing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asking: Option<String>,
 }
 
 /// One field of the arrivals book's form.
@@ -322,6 +327,15 @@ pub enum ChoiceAct {
         /// Who surrenders.
         handles: Vec<Handle>,
     },
+    /// The arrivals book (CON-88): the screen opens a field for the player's own words, sent as a
+    /// `text` intent; this number alone answers nothing.
+    OwnWords {},
+    /// The arrivals book's reading (CON-88): strike his observation at this place in the book
+    /// page's `observations`, from 0.
+    Strike {
+        /// The observation's place, from 0.
+        observation: u32,
+    },
 }
 
 /// An option to submit, with its targets, variant or aim.
@@ -368,6 +382,10 @@ pub struct ChoiceAbout {
     /// `true` when it heals. Absent otherwise; never sent as `false`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heals: Option<bool>,
+    /// `true` on a level-up option the engine suggests (CON-88), so the app marks it. Absent
+    /// otherwise; never sent as `false`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recommended: Option<bool>,
 }
 
 /// An engine option that is not open now, and why.

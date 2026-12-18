@@ -245,10 +245,10 @@ async fn a_script_that_loops_is_an_error() {
     assert!(looped.is_err_and(|why| why.contains("did not close")));
 }
 
-/// A written origin carries its background into what the book made (design §4.8); until it is
-/// built, a background other than the trade's is said in the build's refusals.
+/// A written origin's background is the hero's (design §4.8): every origin the book offers
+/// builds on its own background with nothing refused.
 #[tokio::test]
-async fn a_written_origin_carries_its_background() {
+async fn a_written_origin_builds_on_its_background() {
     use nat20_table::arrivals::ByTheBook;
     let book = Book::read(&repo()).expect("the book");
     let mut seen = Vec::new();
@@ -258,17 +258,14 @@ async fn a_written_origin_carries_its_background() {
             .await
             .expect("the book closes");
         let fitted = nat20_table::made_hero::fitted(&made, "hero").expect("fitted");
-        let noted = fitted.refused.iter().any(|r| r.contains("(the origin's)"));
-        match &made.background {
-            Some(bg) => assert_eq!(
-                noted,
-                fitted.hero.background != format!("nat20_core::background.{bg}"),
-                "{bg}: {:?}",
-                fitted.refused
-            ),
-            None => assert!(!noted),
+        assert!(fitted.refused.is_empty(), "{:?}", fitted.refused);
+        if let Some(bg) = &made.background {
+            assert_eq!(
+                fitted.hero.background,
+                format!("nat20_core::background.{bg}")
+            );
         }
         seen.push(made.background.clone());
     }
-    assert!(seen.iter().any(Option::is_some), "{seen:?}");
+    assert!(seen.iter().flatten().any(|bg| bg != "soldier"), "{seen:?}");
 }

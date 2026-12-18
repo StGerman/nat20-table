@@ -77,6 +77,10 @@ enum Command {
         /// seats in order (`bren,torva,maren,ilsa`); the adventure's world's table when absent.
         #[arg(long, value_name = "HUMAN,AI…", value_parser = parse_table, conflicts_with = "replay")]
         table: Option<TableSeats>,
+        /// A hero the arrivals book saved (its id, printed when the book closed) at the phone's
+        /// seat, in the seat of the companion who shares the hero's trade (CON-92).
+        #[arg(long, value_name = "ID", conflicts_with_all = ["replay", "arrivals", "seat", "roster", "table"])]
+        hero: Option<String>,
         /// Start the saved party over with the adventure's own characters.
         #[arg(long, requires = "roster", conflicts_with = "replay_journey")]
         new_party: bool,
@@ -120,6 +124,7 @@ async fn main() -> ExitCode {
             seat,
             roster,
             table,
+            hero,
             new_party,
             replay_journey,
             arrivals,
@@ -136,7 +141,7 @@ async fn main() -> ExitCode {
                     roster,
                     start: party_start(new_party, replay_journey),
                 });
-                new_game(adventure, seat, party, table).await
+                new_game(adventure, seat, party, table, hero).await
             }
             (None, None) => Err("name an adventure, a tape with --replay, or --arrivals.".to_owned()),
         },
@@ -310,12 +315,14 @@ async fn new_game(
     seat: Option<TableSeat>,
     party: Option<TableParty>,
     table: Option<TableSeats>,
+    hero: Option<String>,
 ) -> Result<(), String> {
     let opened = open(TableSource::Adventure {
         adventure,
         seat,
         party,
         table,
+        hero,
     })
     .await?;
     if seat == Some(TableSeat::Ai) {

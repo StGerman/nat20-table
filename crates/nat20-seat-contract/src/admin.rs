@@ -55,6 +55,12 @@ pub enum TableSource {
         /// under `characters/`; the adventure's world's default table when absent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         table: Option<TableSeats>,
+        /// A made hero at the human's seat (CON-92, own-hero design §6.2): the id of a hero the
+        /// arrivals book saved in the characters folder. The hero takes the seat of the companion
+        /// who shares the hero's trade in the world's default table, at a phone's seat; not with
+        /// `table`, `party` or `seat: ai`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hero: Option<String>,
     },
     /// A visit to the arrivals book (CON-90, own-hero design §4.1): the clerk asks, the phone
     /// answers, and the book closes on the hero's entry.
