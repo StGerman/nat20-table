@@ -91,7 +91,7 @@ pub fn read_made(id: &str) -> Result<Character, String> {
 
 /// The player's characters folder, absolute: the card path a party record carries is read from
 /// the adventure's folder, so a relative `NAT20_CHARACTERS_DIR` would miss it.
-fn made_dir() -> PathBuf {
+pub fn made_dir() -> PathBuf {
     let dir = nat20_api_server::paths::characters_dir();
     std::path::absolute(&dir).unwrap_or(dir)
 }

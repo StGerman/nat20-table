@@ -1,0 +1,4 @@
+{"admin":{"method":"GET","path":"/admin/adventures","token":"wrong"},"answer":{"status":401,"body":{"code":"unauthorized","message":"The admin routes answer only this machine, with the token in ~/.nat20/server.json."}}}
+{"admin":{"method":"GET","path":"/admin/adventures"},"answer":{"status":200,"body":{"adventures":[{"id":"fair_in_wend","title":"Fair in Wend","hero":"bren"},{"id":"the_silent_mill","title":"The Silent Mill","hero":"bren"},{"id":"the_way_back","title":"The Way Back","hero":"bren"}]}}}
+{"admin":{"method":"GET","path":"/admin/heroes/Bren/face"},"answer":{"status":404,"body":{"code":"not_found","message":"No face for Bren on this machine."}}}
+{"admin":{"method":"GET","path":"/admin/heroes/nobody_here/face"},"answer":{"status":404,"body":{"code":"not_found","message":"No face for nobody_here on this machine."}}}

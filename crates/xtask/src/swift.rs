@@ -28,6 +28,35 @@ use serde_json::{Map, Value};
 /// The roots the app speaks.
 const ROOTS: [&str; 2] = ["HostMessage", "PageMessage"];
 
+/// The `/admin` wire's roots, for the Mac's table launcher (CON-106): what it sends and reads.
+pub const ADMIN_ROOTS: [&str; 8] = [
+    "NewTable",
+    "TableOpened",
+    "TableList",
+    "TableStopped",
+    "AdminError",
+    "ServerFile",
+    "AdventureList",
+    "HeroList",
+];
+
+/// One Swift file: the roots its types are reached from, and the `public enum` that holds them.
+pub struct Target<'a> {
+    /// The definitions whose types, and every type they reach, are emitted.
+    pub roots: &'a [&'a str],
+    /// The enum's name: `Wire`, `Admin`.
+    pub name: &'a str,
+    /// The enum's doc line.
+    pub doc: &'a str,
+}
+
+/// The seat wire's file, `Wire.generated.swift`.
+pub const WIRE: Target<'static> = Target {
+    roots: &ROOTS,
+    name: "Wire",
+    doc: "The seat wire this app is built for (nat20-seat-contract): its version, its hash and its types.",
+};
+
 const KEYWORDS: &[&str] = &[
     "Any",
     "Self",
@@ -91,11 +120,21 @@ const KEYWORDS: &[&str] = &[
 /// holding `constants` (whole lines) and every type, so no generated name meets an app's or a
 /// framework's at the top level (`Wire.TableEvent`, `Wire.Sheet`). Headed by `header` comment lines.
 pub fn emit(bundle: &Value, header: &[&str], constants: &[String]) -> Result<String, String> {
+    emit_target(bundle, &WIRE, header, constants)
+}
+
+/// As [`emit`], for any [`Target`]: `Admin.generated.swift` is the `/admin` wire's.
+pub fn emit_target(
+    bundle: &Value,
+    target: &Target<'_>,
+    header: &[&str],
+    constants: &[String],
+) -> Result<String, String> {
     let defs = bundle["$defs"]
         .as_object()
         .ok_or("the bundle has no $defs")?;
     let mut reached = BTreeSet::new();
-    for root in ROOTS {
+    for root in target.roots {
         reach(defs, root, &mut reached)?;
     }
     let emitter = Emitter { defs };
@@ -109,8 +148,8 @@ pub fn emit(bundle: &Value, header: &[&str], constants: &[String]) -> Result<Str
         writeln!(out, "// {line}").unwrap();
     }
     out.push_str("\nimport Foundation\n\n");
-    out.push_str("/// The seat wire this app is built for (nat20-seat-contract): its version, its hash and its types.\n");
-    out.push_str("public enum Wire {\n");
+    writeln!(out, "/// {}", target.doc).unwrap();
+    writeln!(out, "public enum {} {{", target.name).unwrap();
     for line in constants {
         writeln!(out, "    {line}").unwrap();
     }

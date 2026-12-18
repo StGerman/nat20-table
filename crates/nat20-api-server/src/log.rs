@@ -1,7 +1,7 @@
 //! Where one game's diagnostic lines go: the `deck: ` warnings, the refusals the engine answers
 //! around, the panics it catches. The stdio server writes them to stderr, where the TS table keeps
 //! them as the run's `engine-stderr.log`. An in-process [`crate::Engine`] runs many games in one
-//! process, so each engine thread can send its own lines elsewhere (CON-52's pack check reads the
+//! process, so each engine thread can send its own lines elsewhere (CON-60's pack load reads the
 //! deck's warnings; CON-54's run folder keeps the rest).
 
 use std::cell::RefCell;
