@@ -353,10 +353,16 @@ async fn ls() -> Result<(), String> {
         kind,
         state,
         seated,
+        hero,
     } in list.tables
     {
         let seat = if seated { "phone seated" } else { "no phone" };
-        println!("{id}\t{}\t{}\t{seat}\t{title}", word(&kind), word(&state));
+        let saved = hero.map(|h| format!("\tsaved {h}")).unwrap_or_default();
+        println!(
+            "{id}\t{}\t{}\t{seat}\t{title}{saved}",
+            word(&kind),
+            word(&state)
+        );
     }
     Ok(())
 }

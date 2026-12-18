@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, the Mac's table launcher reads what it can open (2026-12-19; engine contract unchanged)
+- Additive, admin only (CON-106, nat20-app `docs/table-launcher-design.md` §5, decision 0148, protocol §10): `GET /admin/adventures` (`AdventureList { adventures: [AdventureInfo { id, title, hero? }] }`), `GET /admin/heroes` (`HeroList { heroes: [HeroInfo { id, name, species, trade, level, written, face }] }`) and `GET /admin/heroes/{id}/face` (`image/jpeg`, or 404 `not_found`); `TableInfo` gains `hero?`, the hero an arrivals table saved. `xtask gen` now also writes `generated/Admin.generated.swift`, the `/admin` types for the launcher. The fixture `contract/seat/admin-lists.jsonl` is new. The seat and relay wires, their hashes and `Wire.generated.swift` are unchanged.
+
 ## Seat contract 1, the player's choice of the Narrator's voice (2026-12-17; engine contract unchanged)
 - Additive (AGT-184, protocol §10): `PageMessage` gains `voice { voice: NarratorVoice }` (`plain`|`fireside`|`appetite`|`defence`|`dare`), sent before each `resume` and on each change; nothing answers it. The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate. No engine fixture: no request or response of the engine wire changes; the seat's test `the_window_chooses_the_narrators_voice` shows the message.
 
