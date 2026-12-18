@@ -209,6 +209,42 @@ fn a_name_that_makes_the_pronoun_plain_gets_his_joke_and_a_way_to_correct_him() 
 }
 
 #[test]
+fn a_name_in_own_words_waits_for_him_to_take_the_name_out() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::Name)).unwrap();
+    v.own_words("Call me Cornelius the Second, please.")
+        .unwrap();
+    assert_eq!(v.naming(), Some("Call me Cornelius the Second, please."));
+    assert!(v.offers().is_empty());
+    assert_eq!(v.page().asking.as_deref(), Some("name"));
+    v.write_name("Cornelius the Second").unwrap();
+    assert_eq!(v.naming(), None);
+    assert_eq!(v.field(Field::Name), Some("Cornelius the Second"));
+    assert!(
+        v.said().iter().any(|s| s.contains("Cornelius the Second")),
+        "{:?}",
+        v.said()
+    );
+    // The hero's own account keeps the words as they were said.
+    assert_eq!(
+        v.own_account().last().map(String::as_str),
+        Some("Call me Cornelius the Second, please.")
+    );
+    assert!(v.write_name("Again").is_err());
+}
+
+#[test]
+fn an_empty_name_keeps_the_words_as_said() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::Name)).unwrap();
+    v.own_words("Cornelius").unwrap();
+    v.write_name("  ").unwrap();
+    assert_eq!(v.field(Field::Name), Some("Cornelius"));
+}
+
+#[test]
 fn own_words_wait_for_his_line_and_a_but_opens_the_objection_offers() {
     let b = book();
     let mut v = Visit::open(&b, Lang::En);

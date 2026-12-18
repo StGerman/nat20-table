@@ -68,6 +68,8 @@ fn model(line: impl Fn(&str) -> (String, &'static str) + Send + Sync + 'static) 
                     "because": {"order": "I stand in front and hold the line."},
                 }),
             )
+        } else if text.contains("Call `name`") {
+            call("name", json!({"name": "Cornelius the Second"}))
         } else if text.contains("call `describe`") {
             call(
                 "describe",
@@ -94,6 +96,7 @@ fn clerk(transport: Arc<FakeTransport>) -> ModelClerk {
 fn answers() -> Vec<(String, Answer)> {
     let words = |at: &str, w: &str| (at.to_string(), Answer::Words(w.into()));
     vec![
+        words("name", "Call me Cornelius the Second, please."),
         words("trade.but", "I'd rather be thanked in coin."),
         words("origin", "I was a ferryman's daughter."),
         words("one_thing", "I sing so that people cry."),
@@ -135,7 +138,9 @@ async fn the_models_clerk_keeps_a_whole_visit() {
         .iter()
         .map(|t| t["name"].as_str().unwrap())
         .collect();
-    assert_eq!(tools, ["choose", "say", "describe", "build"]);
+    assert_eq!(tools, ["choose", "name", "say", "describe", "build"]);
+    // The name said in own words is the name he took out of them.
+    assert_eq!(made.name, "Cornelius the Second");
     assert!(
         lines
             .iter()
