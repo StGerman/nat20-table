@@ -316,7 +316,7 @@ mod tests {
     #[test]
     fn a_pack_named_through_dot_dot_finds_its_real_siblings() {
         let mill =
-            crate::pack::check::lexical(&crate::pack::repo().join("scenarios/the_silent_mill"));
+            crate::pack::check::lexical(&crate::pack::studio().join("scenarios/the_silent_mill"));
         let map = pack_map(&mill).unwrap().expect("the Mill plays on a map");
         let plain = packs_on(&mill, &map).unwrap();
         let roundabout = packs_on(&mill.join("scenes").join(".."), &map).unwrap();

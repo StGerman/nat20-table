@@ -4,7 +4,10 @@
 //! runs outside the checkout it was built in: the game spawns it with a scenario pack as its data
 //! directory. Unset, each falls back to its place in the build checkout, as before.
 
-use std::{ffi::OsString, path::PathBuf};
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
 
 /// The data directory: `scenes/<scene_id>.json` is read from it. A scenario pack is one.
 pub const DATA_DIR_VAR: &str = "NAT20_DATA_DIR";
@@ -15,6 +18,29 @@ pub const PREGENS_DIR_VAR: &str = "NAT20_PREGENS_DIR";
 pub const MAPS_DIR_VAR: &str = "NAT20_MAPS_DIR";
 /// The directory of shared worlds, `<id>/map.json` and `<id>/goods.json` (API-41).
 pub const WORLDS_DIR_VAR: &str = "NAT20_WORLDS_DIR";
+/// The writers' content root (CON-60): scenario packs, worlds, characters, portraits.
+pub const STUDIO_VAR: &str = "NAT20_STUDIO";
+/// The file at a checkout's root that names the nat20-studio commit it was tested with (CON-60).
+pub const CONTENT_LOCK: &str = "content.lock";
+
+/// The writers' content root of this build's checkout: see [`studio_root_of`].
+pub fn studio_root() -> PathBuf {
+    studio_root_of(&checkout())
+}
+
+/// The writers' content root of the checkout `base` (CON-60; design
+/// `docs/design/studio-content-root-design.md` §1): `$NAT20_STUDIO` when it is set and not empty;
+/// else `base/studio/`, the nat20-studio checkout, once `base` names a studio commit in
+/// `content.lock`; else `base` itself, while the content still lives in this repository.
+/// `scenarios/`, `worlds/`, `characters/` and `portraits/` are read under it.
+pub fn studio_root_of(base: &Path) -> PathBuf {
+    let in_checkout = if base.join(CONTENT_LOCK).is_file() {
+        base.join("studio")
+    } else {
+        base.to_path_buf()
+    };
+    resolve(std::env::var_os(STUDIO_VAR), in_checkout)
+}
 
 /// The data directory: `$NAT20_DATA_DIR`, else this crate's `data/`.
 pub fn data_dir() -> PathBuf {
@@ -24,12 +50,12 @@ pub fn data_dir() -> PathBuf {
     )
 }
 
-/// The shipped characters' directory: `$NAT20_PREGENS_DIR`, else `characters/` at the
-/// repository root. Each character is a folder with its build, `<character>/build.json`.
+/// The shipped characters' directory: `$NAT20_PREGENS_DIR`, else `characters/` under the
+/// content root ([`studio_root`]). Each character is a folder with its build, `<character>/build.json`.
 pub fn pregens_dir() -> PathBuf {
     resolve(
         std::env::var_os(PREGENS_DIR_VAR),
-        checkout().join("characters"),
+        studio_root().join("characters"),
     )
 }
 
@@ -98,10 +124,13 @@ pub fn maps_dir() -> PathBuf {
     resolve(std::env::var_os(MAPS_DIR_VAR), checkout().join("maps"))
 }
 
-/// The shared worlds directory: `$NAT20_WORLDS_DIR`, else `worlds/` at the repository root. A
-/// scenario pack's own `worlds/<id>/` comes first.
+/// The shared worlds directory: `$NAT20_WORLDS_DIR`, else `worlds/` under the content root
+/// ([`studio_root`]). A scenario pack's own `worlds/<id>/` comes first.
 pub fn worlds_dir() -> PathBuf {
-    resolve(std::env::var_os(WORLDS_DIR_VAR), checkout().join("worlds"))
+    resolve(
+        std::env::var_os(WORLDS_DIR_VAR),
+        studio_root().join("worlds"),
+    )
 }
 
 /// The directory of made heroes, `<id>/build.json` (CON-92, decision 0116's layout):
@@ -163,8 +192,22 @@ mod tests {
                 .join("crates/nat20-api-server/data/scenes")
                 .is_dir()
         );
-        assert!(checkout().join("characters").is_dir());
+        assert!(studio_root().join("characters").is_dir());
         assert!(checkout().join("maps").is_dir());
+    }
+
+    /// The content root is the checkout itself until a `content.lock` names a studio commit, then
+    /// the checkout's `studio/`.
+    #[test]
+    fn the_studio_root_follows_the_lock() {
+        let base = std::env::temp_dir().join(format!("nat20-studio-root-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        if std::env::var_os(STUDIO_VAR).is_none_or(|v| v.is_empty()) {
+            assert_eq!(studio_root_of(&base), base);
+            std::fs::write(base.join(CONTENT_LOCK), "0".repeat(40)).unwrap();
+            assert_eq!(studio_root_of(&base), base.join("studio"));
+        }
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     /// A build is found by its `id`, not its folder; a folder with no build is skipped; two

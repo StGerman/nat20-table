@@ -3,8 +3,6 @@
 //! is still in the DM's state when Scene 6 loads, and the reeve's common chest pays 20, 30 or
 //! 40 GP with `give` and refuses 41.
 
-use std::path::PathBuf;
-
 use nat20_api_server::Server;
 use serde_json::{Value, json};
 
@@ -17,8 +15,7 @@ struct Mill {
 
 impl Mill {
     fn new(seed: u32) -> Self {
-        let pack =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/the_silent_mill");
+        let pack = nat20_api_server::paths::studio_root().join("scenarios/the_silent_mill");
         let mut mill = Self {
             server: Server::with_data_dir(pack),
             next_id: 0,

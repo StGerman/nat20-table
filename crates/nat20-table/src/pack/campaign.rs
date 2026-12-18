@@ -8,7 +8,7 @@ use indexmap::IndexMap;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{read_json, repo};
+use super::read_json;
 
 /// A living-world pack as the run needs it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,7 +143,7 @@ pub fn world_dir(pack: &Path, map: &str) -> PathBuf {
     if own.join("map.json").exists() {
         own
     } else {
-        repo().join("worlds").join(map)
+        nat20_api_server::paths::worlds_dir().join(map)
     }
 }
 

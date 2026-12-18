@@ -18,8 +18,10 @@
 //! - `nat20-dev prompts pull|push [--label <labels>]`: `prompts/` and their Langfuse prompts.
 //!
 //! The pack is the one the run's `run.json` names, unless `--pack` gives another; a path not on
-//! this machine falls back to `scenarios/<name>` in `$NAT20_REPO` or the build's checkout. Only the
-//! pack follows `$NAT20_REPO`: the engine reads pregens, maps and worlds from the build's checkout.
+//! this machine falls back to `scenarios/<name>` under the content root of `$NAT20_REPO` or the
+//! build's checkout (`$NAT20_STUDIO`, else the checkout's `studio/` once it has a `content.lock`,
+//! else the checkout; CON-60). The engine reads pregens and worlds from the build's content root
+//! and maps from the build's checkout.
 //! The roll audit needs no pack. Exits 1 when a check fails, 2 when it can't read its input.
 
 use std::io::Write;

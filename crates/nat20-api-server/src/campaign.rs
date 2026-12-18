@@ -1596,8 +1596,11 @@ mod tests {
     #[test]
     fn every_world_deck_names_known_rules_content() {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        for root in ["worlds", "crates/nat20-api-server/data/worlds"] {
-            for entry in std::fs::read_dir(repo.join(root)).unwrap() {
+        for root in [
+            crate::paths::studio_root().join("worlds"),
+            repo.join("crates/nat20-api-server/data/worlds"),
+        ] {
+            for entry in std::fs::read_dir(root).unwrap() {
                 let dir = entry.unwrap().path();
                 let goods: world::Goods = read_json(&dir.join("goods.json"), "goods file").unwrap();
                 let deck = read_deck(&dir).unwrap();

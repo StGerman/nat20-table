@@ -24,7 +24,7 @@ fn pack() -> PathBuf {
 /// the engine's test scenes.
 fn pack_of(name: &str) -> PathBuf {
     if name.starts_with("m7_") {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/the_silent_mill")
+        nat20_api_server::paths::studio_root().join("scenarios/the_silent_mill")
     } else {
         pack()
     }

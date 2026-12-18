@@ -11,6 +11,17 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// The writers' content root, by the rule of `nat20_api_server::paths::studio_root_of`, which this
+/// crate can't depend on: `$NAT20_STUDIO`, else `studio/` once `content.lock` exists, else the
+/// checkout (CON-60).
+fn studio() -> PathBuf {
+    match std::env::var_os("NAT20_STUDIO").filter(|v| !v.is_empty()) {
+        Some(dir) => PathBuf::from(dir),
+        None if repo().join("content.lock").is_file() => repo().join("studio"),
+        None => repo(),
+    }
+}
+
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> T {
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
@@ -18,8 +29,11 @@ fn read<T: serde::de::DeserializeOwned>(path: &Path) -> T {
 
 fn world_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    for root in ["worlds", "crates/nat20-api-server/data/worlds"] {
-        for entry in std::fs::read_dir(repo().join(root)).unwrap() {
+    for root in [
+        studio().join("worlds"),
+        repo().join("crates/nat20-api-server/data/worlds"),
+    ] {
+        for entry in std::fs::read_dir(root).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 dirs.push(path);
@@ -90,7 +104,7 @@ fn every_world_validates() {
 /// test pack.
 fn packs_on(id: &str) -> Vec<PathBuf> {
     let mut dirs = vec![repo().join("crates/nat20-api-server/data")];
-    for entry in std::fs::read_dir(repo().join("scenarios")).unwrap() {
+    for entry in std::fs::read_dir(studio().join("scenarios")).unwrap() {
         dirs.push(entry.unwrap().path());
     }
     dirs.sort();
@@ -116,7 +130,7 @@ fn deck(dir: &Path) -> Deck {
 /// more often than the merchant's calls.
 #[test]
 fn the_wend_deck_gives_the_blades_most_cards() {
-    let deck = deck(&repo().join("worlds/wend"));
+    let deck = deck(&studio().join("worlds/wend"));
     let caravan = deck
         .cards
         .iter()
@@ -135,7 +149,7 @@ fn the_wend_deck_gives_the_blades_most_cards() {
 }
 
 fn wend() -> World {
-    let dir = repo().join("worlds/wend");
+    let dir = studio().join("worlds/wend");
     let caravan: Caravan = serde_json::from_str(
         r#"{"owner": "npc:merchant", "wagons": [{"n": 1, "vehicle": "wagon", "vehicle_lb": 400,
             "team": [{"animal": "draft_horse", "capacity_lb": 540}, {"animal": "draft_horse", "capacity_lb": 540}],

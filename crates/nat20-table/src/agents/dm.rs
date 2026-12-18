@@ -1157,7 +1157,7 @@ mod tests {
     fn prompts_and_tools_for_every_pack() {
         let prompts = prompts();
         for id in ["the_silent_mill", "fair_in_wend", "the_way_back"] {
-            let dir = repo().join("scenarios").join(id);
+            let dir = crate::pack::studio().join("scenarios").join(id);
             let pack = read_pack(&dir).expect("the pack");
             let living = dir.join("campaign.json").exists();
             let handles: Vec<String> = pack

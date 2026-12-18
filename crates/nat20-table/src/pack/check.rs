@@ -1015,7 +1015,7 @@ mod tests {
     /// Characters design §6.7 item 1 (MAP-47): a planted character fails each part.
     #[test]
     fn a_planted_character_fails_each_part_of_item_one() {
-        let mill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/the_silent_mill");
+        let mill = crate::pack::studio().join("scenarios/the_silent_mill");
         let raw: crate::pack::json::Json =
             serde_json::from_str(&std::fs::read_to_string(mill.join("adventure.json")).unwrap())
                 .unwrap();
