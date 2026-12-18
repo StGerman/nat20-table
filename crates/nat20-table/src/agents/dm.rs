@@ -1151,6 +1151,29 @@ mod tests {
         Prompts::from_files(&repo().join("prompts")).expect("the prompt files")
     }
 
+    /// The Narrator's book (decision 0144) is part of the craft every DM reads.
+    #[test]
+    fn the_narrators_book_is_in_the_craft() {
+        let craft = prompts()
+            .part(PromptName::Dm, "co-authors", &[])
+            .expect("the co-authors part");
+        for rule in [
+            "answers that line itself",
+            "Believed or not, it was said",
+            "Nobody in the world knows the script",
+            "Notice what the human returns to",
+            "don't narrate it done",
+            "say a thing twice",
+        ] {
+            assert!(craft.contains(rule), "{rule}");
+        }
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
+        let config = ModelDmConfig::new(Some("bren"), &["maren".into()], "m", "medium");
+        let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        assert!(dm.system_prompt().contains("### co-authors"));
+    }
+
     /// Every pack, with and without a human: the prompts fill every variable,
     /// name no missing human, and the tool lists fit the table.
     #[test]
