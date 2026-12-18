@@ -49,6 +49,7 @@ pub fn load_pack(dir: &Path) -> LoadReport {
     };
     report.title = Some(pack.adventure.title.clone());
     report.problems = file_problems(&pack);
+    seated_characters(dir, &pack.adventure, &mut report.problems);
     // The table reads each seat's card before play (`live.rs`); one that is missing stops it.
     for seat in &pack.adventure.party {
         if let Some(card) = &seat.card
@@ -121,6 +122,54 @@ fn file_problems(pack: &PackText) -> Vec<String> {
     let scenes = scene_places(adventure, &pack.text_scenes);
     problems.extend(pack_place_problems(dir, world.as_deref(), &scenes, &names));
     problems
+}
+
+/// Every character the world's table seats (a card given as an absolute path, MAP-47) has a
+/// build that reads, and the pack's first scene builds that seat from it: else the table can't
+/// cast the seat (characters design §6.7 item 1).
+fn seated_characters(dir: &Path, adventure: &Adventure, problems: &mut Vec<String>) {
+    let root = super::characters::characters_dir();
+    let seated = adventure.party.iter().filter(|p| {
+        p.card
+            .as_deref()
+            .is_some_and(|c| Path::new(c).is_absolute())
+    });
+    let first: Option<Value> = adventure
+        .scenes
+        .first()
+        .and_then(|s| super::read_json(&dir.join("scenes").join(format!("{}.json", s.id))).ok());
+    for seat in seated {
+        let id = seat.handle.as_str();
+        let build_id = match super::characters::read_character_in(&root, id) {
+            Ok(c) => match c.build {
+                Some((build_id, _)) => build_id,
+                None => {
+                    problems.push(format!("characters/{id} has no build.json that reads"));
+                    continue;
+                }
+            },
+            Err(e) => {
+                problems.push(e);
+                continue;
+            }
+        };
+        let Some(scene) = &first else { continue };
+        let creature = scene["creatures"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|c| c["handle"] == id);
+        match creature.map(|c| c["pregen"].as_str()) {
+            None => problems.push(format!(
+                "the first scene places no {id}, whom the table seats"
+            )),
+            Some(pregen) if pregen != Some(build_id.as_str()) => problems.push(format!(
+                "the first scene builds {id} from {}, and characters/{id} is {build_id}",
+                pregen.unwrap_or("no pregen")
+            )),
+            Some(_) => {}
+        }
+    }
 }
 
 /// The engine of one load: DM commands as JSON, answers as JSON.
