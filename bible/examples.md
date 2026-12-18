@@ -59,7 +59,7 @@ The measure for every example here is a Vera reading: sample F is the reference 
 
 ## The table
 
-The leaks here come from two of Stas's games on *The Silent Mill* (2026-12-17 and 2026-12-18). A line marked *Replayed* is the same moment with his own words, answered on these rules outside the table (the table's model, no engine; AGT-185). Vera read the recorded green and the replayed one blind.
+The leaks here come from two of Stas's games on *The Silent Mill* (2026-12-17 and 2026-12-18). A line marked *Replayed* is the same moment with his own words, answered on these rules outside the table (the table's model, no engine; AGT-185), twice. Vera read the recorded green and each replay blind.
 
 **The DM's book**
 
@@ -68,11 +68,11 @@ The leaks here come from two of Stas's games on *The Silent Mill* (2026-12-17 an
 3. **Nobody knows the script.** *Leak:* the spared goblin in the mill yard, a sword over him, asked twice, answers "Inside I'll tell", as `s3_mill_yard` tells it to; nobody rolls, and inside it never tells. Owed: that line of the scene.
 4. **Notice what the human pursues.** Owed: a live game.
 5. **An unplanned move is taken at its word.** Asked on the mill road whether the hedge can be climbed in secret, the DM answers with the gap that leads to the yard gate out of the sentries' sight, and the party goes through it.
-6. **A clash between players is put to the human, never narrated.** *Leak:* in the mill cellar the DM asks «Брен оставляет его связанным в кладовой или соглашается с ними?»; the human answers twice; two companions untie the goblin, and it is told as done. *Replayed* on the green: the human says «Пойдём», and the next narration has the company on the lane. Owed: a clash in a live game.
+6. **A clash between players is put to the human, never narrated.** *Leak:* in the mill cellar the DM asks «Брен оставляет его связанным в кладовой или соглашается с ними?»; the human answers twice; two companions untie the goblin, and it is told as done. *Replayed* on the green, twice, at the human's «Пойдём»: once the next narration has the company on the lane; once a companion asks the miller a question over it, the DM answers her first, and the going is never told. Owed: that second case, and a clash in a live game.
 
 **The AI player's book**
 
-1. **A player whose table is the human's first,** and 2. **Play with the human.** *Leak:* Ilsa to the reeve, «Простите моего спутника»; Torva, «Хватит пугать людей, Брен. Пойдём к мельнице». Vera: «Мою роль никто не поддержал и не обыграл, её просто убрали со стола». *Replayed:* one companion takes each line up and the others keep quiet: Ilsa, «Надеюсь, они принимают дань мукой»; Torva, «В следующий раз пошли троллей. Хоть мешки унесут». Vera smiled at both and was a passenger nowhere. *Cut:* the first replay, where all three answered every line, a chorus.
+1. **A player whose table is the human's first,** and 2. **Play with the human.** *Leak:* Ilsa to the reeve, «Простите моего спутника»; Torva, «Хватит пугать людей, Брен. Пойдём к мельнице». Vera: «Мою роль никто не поддержал и не обыграл, её просто убрали со стола». *Replayed:* one companion takes each line up and the others keep quiet: Ilsa, «Надеюсь, они принимают дань мукой»; Torva, «В следующий раз пошли троллей. Хоть мешки унесут». Vera smiled at both. She was a passenger nowhere in one replay, and in the other only at the last line, where a companion's question came over her «Пойдём». *Cut:* the first replay, where all three answered every line, a chorus.
 3. **A life of their own, in the open.** Maren's line at the widow (sample F): three ways, in plain words, before the question. Torva over the tied goblin: «Чувством верёвку не перетрёшь. Отвяжем сейчас, снаружи», and her going up to untie him is on the table before she goes.
 4. **Companions are people, never a bloc.** *Leak:* over the same captive Maren, Ilsa and Torva each say "untie him", in turn.
 5. **Each plays for something of their own.** Owed: the personality cards.
