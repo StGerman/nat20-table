@@ -359,6 +359,21 @@
         }
       ]
     },
+    "ArrivalsClerk": {
+      "description": "Who plays the clerk of the arrivals book.",
+      "oneOf": [
+        {
+          "description": "The model, with `prompts/clerk.md`; the phone at the table makes his calls (decision\n0105), so the table's link carries the relay's token.",
+          "type": "string",
+          "const": "model"
+        },
+        {
+          "description": "The book alone, no model: he asks in his usual order and answers own words with his pen\nword. For tests and a table with no phone signed in.",
+          "type": "string",
+          "const": "book"
+        }
+      ]
+    },
     "BookField": {
       "description": "One field of the arrivals book's form.",
       "type": "object",
@@ -7680,9 +7695,20 @@
           ]
         },
         {
-          "description": "A visit to the arrivals book (CON-90, own-hero design §4.1): the clerk asks, the phone\nanswers, and the book closes on the hero's entry. Written answers only until the clerk's\nturn runs on the model; own words get his pen word.",
+          "description": "A visit to the arrivals book (CON-90, own-hero design §4.1): the clerk asks, the phone\nanswers, and the book closes on the hero's entry.",
           "type": "object",
           "properties": {
+            "clerk": {
+              "description": "Who plays the clerk; the model when absent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ArrivalsClerk"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "kind": {
               "type": "string",
               "const": "arrivals"

@@ -35,13 +35,17 @@ use axum::{
 };
 use futures_util::{SinkExt, StreamExt};
 use nat20_seat_contract::{
-    AdminError, AdminErrorCode, Language, NewTable, PartyStart, TableInfo, TableKind, TableList,
-    TableOpened, TableParty, TableSeat, TableSeats, TableSource, TableState, TableStopped,
+    AdminError, AdminErrorCode, ArrivalsClerk, Language, NewTable, PartyStart, TableInfo,
+    TableKind, TableList, TableOpened, TableParty, TableSeat, TableSeats, TableSource, TableState,
+    TableStopped,
 };
 use serde::Deserialize;
 use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
+use crate::agents::clerk::ModelClerk;
+use crate::agents::player::OpenSession;
+use crate::prompts::Prompts;
 use crate::roster::{Party, PartyChoice};
 use crate::{
     arrivals,
@@ -49,7 +53,7 @@ use crate::{
     link, live, relay,
     relay::RelayHandle,
     replay::{self, Tape},
-    responses::{DirectTransport, RelayTransport, SharedTransport, read_token_file},
+    responses::{DirectTransport, RelayTransport, SessionHandle, SharedTransport, read_token_file},
     seat::{self, Outbox, Outgoing, SeatConfig, SeatHandle},
     token,
 };
@@ -625,7 +629,9 @@ async fn new_table(
             )
             .await
         }
-        TableSource::Arrivals { language } => arrivals_game(&shared, language, &stop),
+        TableSource::Arrivals { language, clerk } => {
+            arrivals_game(&shared, language, clerk, &relay, &stop)
+        }
     };
     let game = opened_game?;
     unopened.disarm();
@@ -717,15 +723,34 @@ fn replay_game(
 fn arrivals_game(
     shared: &Arc<Shared>,
     language: Option<Language>,
+    clerk: Option<ArrivalsClerk>,
+    relay: &RelayHandle,
     stop: &CancellationToken,
 ) -> Result<Game, (StatusCode, Json<AdminError>)> {
-    let book = arrivals::Book::read(&shared.config.repo).map_err(|why| {
+    let bad = |why: String| {
         refusal(
             StatusCode::UNPROCESSABLE_ENTITY,
             AdminErrorCode::BadAdventure,
             why,
         )
-    })?;
+    };
+    let book = arrivals::Book::read(&shared.config.repo).map_err(bad)?;
+    // The model's clerk: his prompt read now, so a bad checkout is refused before the table
+    // opens; his calls go through the phone's relay (decision 0105).
+    let model = match clerk.unwrap_or(ArrivalsClerk::Model) {
+        ArrivalsClerk::Book => None,
+        ArrivalsClerk::Model => {
+            let prompts = Prompts::from_files(&shared.config.repo.join("prompts")).map_err(bad)?;
+            let transport: SharedTransport = Arc::new(RelayTransport::new(relay.clone()));
+            let open: OpenSession =
+                Arc::new(move |c, tools| SessionHandle::open(c, transport.clone(), tools));
+            Some((
+                ModelClerk::session_config(&prompts, live::MODEL, "medium"),
+                open,
+            ))
+        }
+    };
+    let calls = model.is_some();
     let language = language.unwrap_or(Language::En);
     let title = match language {
         Language::En => "The arrivals book",
@@ -746,15 +771,31 @@ fn arrivals_game(
     let task = tokio::spawn({
         let (seat, stop) = (seat.clone(), stop.clone());
         async move {
-            let mut clerk = arrivals::ByTheBook;
             // He opens the book when the phone sits down, as a tape starts.
             tokio::select! {
                 () = seat.seated() => {}
                 () = stop.cancelled() => return,
             }
-            tokio::select! {
-                _ = arrivals::run(&seat, &book, language.into(), &mut clerk) => {}
-                () = stop.cancelled() => {}
+            let lang = language.into();
+            match model {
+                Some((config, open)) => {
+                    let mut clerk = ModelClerk::new(config, &open);
+                    // A quit while his call waits on the relay ends the visit too, not only one
+                    // that answers an ask.
+                    tokio::select! {
+                        _ = arrivals::run(&seat, &book, lang, &mut clerk) => {}
+                        () = seat.quit_asked() => {}
+                        () = stop.cancelled() => {}
+                    }
+                    clerk.close().await;
+                }
+                None => {
+                    let mut clerk = arrivals::ByTheBook;
+                    tokio::select! {
+                        _ = arrivals::run(&seat, &book, lang, &mut clerk) => {}
+                        () = stop.cancelled() => {}
+                    }
+                }
             }
         }
     });
@@ -763,7 +804,7 @@ fn arrivals_game(
         kind: TableKind::Arrivals,
         seat,
         phone: true,
-        calls: false,
+        calls,
         task,
     })
 }
