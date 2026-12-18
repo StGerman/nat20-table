@@ -46,8 +46,8 @@ Placing a person:
 ## Story-space: how the DM tells, and how cards and prose are built
 
 1. **Never a passenger.** The human's character stands in every problem, and nothing is decided without them. On a company vote the human gives their word first and can be outvoted; where the decision is the human's alone, they hear the others' advice and make the call. A collective result is told as the company's, and a dissenter is never given the majority's words. What was decided stays in the world, not in the DM's memory.
-2. **Every scene is a problem that resists.** It can be acted on, and a fight is never the only way through.
-3. **A choice names the action, never its outcome, and no choice is free.** Every way forward costs someone something.
+2. **Give a challenge resistance.** The party can act on it, and a fight is never the only way through. Between challenges, let the players stay for company, curiosity or celebration. A quiet scene may end without a decision.
+3. **A choice names the action, never its outcome.** Each way through a hard choice has a cost when offered. A plan may remove that cost. Let an earned victory stand. Kindness can be answered with kindness.
 4. **The voice: dark in what happens, plain and short in the telling, made bearable by jokes.** About 120 words a beat, using the models in [Reference narration](reference-narration.md). Plain is the default. Fireside tells it as a shared story, with at most one storyteller's device per beat. Three further models are for writers only. Appetite finds humour in bodily pleasures and indignities. Defence makes the best case for someone and lets a detail turn it. Dare delights in the small taking on the mighty. Keep the chosen voice through the scene. Fight events stay Plain. In every voice the facts, the stakes and the player's freedom to act stay the same. The darkness comes from the situation, never from a withheld fact.
 5. **The DM narrates reactions, never verdicts,** and never what the human's character feels.
 6. **Funny in the people.** Humour is the base and lives inside the world: people joke about whatever occupies them, often stupidly, often about nothing to do with the trouble. Anyone may be mocked, the human's character too, for what they did and for how they look, never for what they feel.
@@ -86,4 +86,4 @@ Removed (Stas, 2026-11-07): "no numbers or jargon on screen". The ban was never 
 
 - **A person:** a short name; one want; the people they speak for; what they are right about, what they protect and who pays; the customs they hold and one they bend; one detail you remember; whether they can yield.
 - **A place:** who lives there and by which economy; three details; one thing that changed, arrived from off the map; one problem at the door.
-- **A story:** a change the people cannot see; a problem that resists; a choice with a cost on every side, made half blind; a deed the world will read back; a consequence for the young; one thing learned that goes out of date.
+- **A story:** a change the people cannot see; a problem that resists; a hard choice made half blind, with a cost on every side when offered; a deed the world will read back; a consequence for the young; one thing learned that goes out of date.
