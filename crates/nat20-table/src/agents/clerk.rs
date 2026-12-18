@@ -1,9 +1,9 @@
 //! The clerk of the arrivals book on the model (CON-90 part 3): `prompts/clerk.md` as his
-//! instructions, one session for the whole visit, and three tools, one per thing his turn owes the
+//! instructions, one session for the whole visit, and his tools, one per thing his turn owes the
 //! visit: `choose` (what he asks next, from [`Visit::clerk_moves`]), `name` (the name the player
-//! gave in their own words), `say` (his line on the player's own words, and which way it cut) and
-//! `describe` (the description's two lines). The
-//! visit stays the table's: a move off his list, a line that breaks his voice's hard rules, or a
+//! gave in their own words), `pronoun` (the book's word for how the player said the story should
+//! speak of them), `say` (his line on the player's own words, and which way it cut) and
+//! `describe` (the description's two lines). The visit stays the table's: a move off his list, a line that breaks his voice's hard rules, or a
 //! turn that fails falls back to [`ByTheBook`] for that one turn, so the book always closes.
 
 use std::collections::HashMap;
@@ -202,6 +202,10 @@ impl ClerkTools {
                 }
                 Ok(())
             }
+            "pronoun" => match text_arg(args, "pronoun") {
+                Some("he" | "she" | "they" | "unclear") => Ok(()),
+                _ => Err("pronoun needs `pronoun`: he, she, they or unclear.".into()),
+            },
             "say" => {
                 let line = text_arg(args, "line").ok_or("say needs `line`, your words.")?;
                 if !matches!(
@@ -279,6 +283,15 @@ impl ToolSet for ClerkTools {
                     "type": "object",
                     "properties": {"name": text("The name alone: \"Call me Cornelius the Second, please\" is \"Cornelius the Second\".")},
                     "required": ["name"],
+                }),
+            },
+            FunctionTool {
+                name: "pronoun".into(),
+                description: "The word the book writes for how the player, in their own words, said the story should speak of them.".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {"pronoun": {"type": "string", "enum": ["he", "she", "they", "unclear"], "description": "The one the words plainly mean, from those the message lists; unclear when they name none of them."}},
+                    "required": ["pronoun"],
                 }),
             },
             FunctionTool {
@@ -362,6 +375,7 @@ impl ModelClerk {
         let ends: HashMap<String, Vec<String>> = [
             ("next", "choose"),
             ("name", "name"),
+            ("pronoun", "pronoun"),
             ("own_line", "say"),
             ("describe", "describe"),
             ("build", "build"),
@@ -580,6 +594,17 @@ pub fn name_message(words: &str) -> String {
     )
 }
 
+/// His message when the player said in their own words how the story should speak of them.
+pub fn pronoun_message(visit: &Visit<'_>, words: &str) -> String {
+    let offered = match visit.lang() {
+        Lang::En => "he, she or they",
+        Lang::Ru => "he or she (this run's language has no they)",
+    };
+    format!(
+        "The player answered how the story should speak of them in their own words: \"{words}\". The book writes one word: {offered}. Call `pronoun` with the one the words plainly mean, or `unclear` when they name none of these; never guess it from the name or from anything else in the book."
+    )
+}
+
 /// His message when own words wait for his line.
 pub fn own_line_message(visit: &Visit<'_>) -> String {
     let words = visit.own_account().last().cloned().unwrap_or_default();
@@ -750,6 +775,22 @@ impl Clerk for ModelClerk {
             None => {
                 self.fell_back += 1;
                 self.book.name_of(visit, words).await
+            }
+        }
+    }
+
+    async fn pronoun_of(&mut self, visit: &Visit<'_>, words: &str) -> Option<Pronoun> {
+        let said = self
+            .turn(pronoun_message(visit, words), "pronoun", "pronoun")
+            .await;
+        match said.as_ref().and_then(|args| text_arg(args, "pronoun")) {
+            Some("he") => Some(Pronoun::He),
+            Some("she") => Some(Pronoun::She),
+            Some("they") => Some(Pronoun::They),
+            Some(_) => None,
+            None => {
+                self.fell_back += 1;
+                self.book.pronoun_of(visit, words).await
             }
         }
     }

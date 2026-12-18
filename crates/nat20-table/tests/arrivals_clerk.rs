@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use nat20_table::agents::clerk::ModelClerk;
 use nat20_table::agents::player::OpenSession;
-use nat20_table::arrivals::{Answer, Book, Lang, script};
+use nat20_table::arrivals::{Answer, Book, Lang, Pronoun, script};
 use nat20_table::prompts::{PromptName, Prompts};
 use nat20_table::responses::{CallEnd, CallItem, FakeTransport, ScriptedAnswer, SessionHandle};
 use serde_json::{Value, json};
@@ -73,6 +73,8 @@ fn model(line: impl Fn(&str) -> (String, &'static str) + Send + Sync + 'static) 
             )
         } else if text.contains("Call `name`") {
             call("name", json!({"name": "Cornelius the Second"}))
+        } else if text.contains("Call `pronoun`") {
+            call("pronoun", json!({"pronoun": "she"}))
         } else if text.contains("call `describe`") {
             call(
                 "describe",
@@ -129,12 +131,14 @@ fn clerk(transport: Arc<FakeTransport>) -> ModelClerk {
     ModelClerk::new(config, &open)
 }
 
-/// Own words after the trade's "but", for the past and for the one thing, and a dictated
+/// Own words for the name and the pronoun, after the trade's "but", for the past and for the one
+/// thing, and a dictated
 /// description; the rest by default (first written answers, nothing to a "but", "Sign.").
 fn answers() -> Vec<(String, Answer)> {
     let words = |at: &str, w: &str| (at.to_string(), Answer::Words(w.into()));
     vec![
         words("name", "Call me Cornelius the Second, please."),
+        words("pronoun", "She, on the ferry at least."),
         words("trade.but", "I'd rather be thanked in coin."),
         words("origin", "I was a ferryman's daughter."),
         words("one_thing", "I sing so that people cry."),
@@ -176,9 +180,15 @@ async fn the_models_clerk_keeps_a_whole_visit() {
         .iter()
         .map(|t| t["name"].as_str().unwrap())
         .collect();
-    assert_eq!(tools, ["choose", "name", "say", "describe", "build"]);
+    assert_eq!(
+        tools,
+        ["choose", "name", "pronoun", "say", "describe", "build"]
+    );
     // The name said in own words is the name he took out of them.
     assert_eq!(made.name, "Cornelius the Second");
+    // How the story speaks of the hero, said in own words, is the word he took out of them.
+    assert_eq!(made.pronoun, Some(Pronoun::She));
+    assert!(entry.contains("She, on the ferry at least"), "{entry}");
     assert!(
         lines
             .iter()
