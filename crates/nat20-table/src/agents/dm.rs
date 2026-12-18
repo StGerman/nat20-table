@@ -1043,7 +1043,18 @@ impl ModelDm {
     /// What each of its sessions is opened with.
     pub fn session_config(&self) -> SessionConfig {
         let c = &self.config;
-        let mut config = SessionConfig::new("dm", &c.model, &c.effort, &self.system_prompt);
+        let voice = *lock(&self.told_voice);
+        let instructions = if voice == NarratorVoice::Plain {
+            self.system_prompt.clone()
+        } else {
+            let section = voice_section(&self.voice_craft, voice);
+            format!(
+                "{}\n\n## The voice of this table\n\n{}",
+                self.system_prompt,
+                voice_line(voice, &section)
+            )
+        };
+        let mut config = SessionConfig::new("dm", &c.model, &c.effort, &instructions);
         config.role = Some("dm".into());
         let map = |pairs: &[(&str, &str)]| -> HashMap<String, Vec<String>> {
             pairs
@@ -1090,6 +1101,7 @@ impl ModelDm {
     }
 
     async fn run_wake(&self, wake: DmWake, briefing: &str, tools: &Arc<DmTools>) -> WakeResult {
+        let chosen = self.chosen_voice().await;
         let has_session = lock(&self.seat.session).is_some();
         let seed = if has_session {
             None
@@ -1106,6 +1118,8 @@ impl ModelDm {
                     ));
                 };
                 let set: Arc<dyn ToolSet> = self.seat.clone();
+                // A new session hears the chosen voice in its instructions (AGT-184).
+                *lock(&self.told_voice) = chosen.unwrap_or_default();
                 let session = Arc::new(open(self.session_config(), set));
                 *lock(&self.seat.session) = Some(session.clone());
                 session
@@ -1115,7 +1129,7 @@ impl ModelDm {
             Some(seed) => format!("{seed}\n\n{briefing}"),
             None => briefing.to_string(),
         };
-        let message = match self.new_voice().await {
+        let message = match self.new_voice(chosen) {
             Some(voice) => format!(
                 "{}\n\n{message}",
                 voice_line(voice, &voice_section(&self.voice_craft, voice))
@@ -1132,10 +1146,16 @@ impl ModelDm {
     }
 
     /// The chosen voice, when the open session has not been told it yet.
-    async fn new_voice(&self) -> Option<NarratorVoice> {
+    /// The voice the window chose; the first call waits until it has said one. None with no window.
+    async fn chosen_voice(&self) -> Option<NarratorVoice> {
         let mut voice = self.config.voice.clone()?;
         // A table that stopped before anyone sat has no voice to say.
-        let chosen = (*voice.wait_for(Option::is_some).await.ok()?)?;
+        *voice.wait_for(Option::is_some).await.ok()?
+    }
+
+    /// The chosen voice, when the open session was opened with another: a change in mid-scene.
+    fn new_voice(&self, chosen: Option<NarratorVoice>) -> Option<NarratorVoice> {
+        let chosen = chosen?;
         let mut told = lock(&self.told_voice);
         (std::mem::replace(&mut *told, chosen) != chosen).then_some(chosen)
     }
@@ -1378,8 +1398,8 @@ mod tests {
         dm.close().await;
     }
 
-    /// The chosen voice is said once, again only when it changes, and anew to a new session; a
-    /// session that never left Plain hears nothing.
+    /// A mid-scene change is said once, and a session opened after it has the voice in its
+    /// instructions; a session that never left Plain hears nothing.
     #[tokio::test]
     async fn the_chosen_voice_is_told_once() {
         let pack = read_pack(&repo().join("scenarios/the_silent_mill")).expect("the pack");
@@ -1387,12 +1407,30 @@ mod tests {
         let mut config = ModelDmConfig::new(Some("bren"), &["maren".into()], "m", "medium");
         config.voice = Some(voice);
         let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
-        assert_eq!(dm.new_voice().await, None);
+        let plain = dm.chosen_voice().await;
+        assert_eq!(plain, Some(NarratorVoice::Plain));
+        assert_eq!(dm.new_voice(plain), None);
+        assert!(
+            !dm.session_config()
+                .system_prompt
+                .contains("voice of this table")
+        );
         choose.send_replace(Some(NarratorVoice::Dare));
-        assert_eq!(dm.new_voice().await, Some(NarratorVoice::Dare));
-        assert_eq!(dm.new_voice().await, None);
+        let dare = dm.chosen_voice().await;
+        assert_eq!(dm.new_voice(dare), Some(NarratorVoice::Dare));
+        assert_eq!(dm.new_voice(dare), None);
+        // A session opened now hears Dare in its instructions, with Dare's own section.
+        let instructions = dm.session_config().system_prompt;
+        assert!(
+            instructions.contains("## The voice of this table"),
+            "{instructions}"
+        );
+        assert!(instructions.contains("## Dare, the spectator's voice"));
         choose.send_replace(Some(NarratorVoice::Plain));
-        assert_eq!(dm.new_voice().await, Some(NarratorVoice::Plain));
+        assert_eq!(
+            dm.new_voice(dm.chosen_voice().await),
+            Some(NarratorVoice::Plain)
+        );
     }
 
     /// Every voice a player can choose has its part in the Narrator's craft.
