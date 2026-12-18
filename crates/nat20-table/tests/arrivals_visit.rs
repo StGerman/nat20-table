@@ -226,6 +226,11 @@ fn a_name_in_own_words_waits_for_him_to_take_the_name_out() {
         "{:?}",
         v.said()
     );
+    // The hero's own account keeps the words as they were said.
+    assert_eq!(
+        v.own_account().last().map(String::as_str),
+        Some("Call me Cornelius the Second, please.")
+    );
     assert!(v.write_name("Again").is_err());
 }
 

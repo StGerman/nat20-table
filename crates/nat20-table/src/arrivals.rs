@@ -965,11 +965,12 @@ impl<'b> Visit<'b> {
         };
         let name = name.trim();
         let name = if name.is_empty() {
-            words
+            words.clone()
         } else {
             name.to_string()
         };
-        self.answer_name(name, None);
+        // The hero's own account keeps the words as they were said; the field holds the name.
+        self.answer_name(name, words, None);
         Ok(())
     }
 
@@ -1208,7 +1209,7 @@ impl<'b> Visit<'b> {
                     serde_json::from_value(f.offers.clone()).unwrap_or_default();
                 let n = names.iter().find(|n| n.id == id).expect("offered");
                 let name = self.say(&n.name);
-                self.answer_name(name, n.pronoun);
+                self.answer_name(name.clone(), name, n.pronoun);
             }
             Field::Pronoun => {
                 let p = pronoun_of(id).expect("offered");
@@ -1241,11 +1242,11 @@ impl<'b> Visit<'b> {
     /// The name, written or in own words: it always gets the namesake line (field 1's own), and
     /// a written name that makes the pronoun plain gets his joke and the way to correct him
     /// (design §4.1).
-    fn answer_name(&mut self, name: String, plain: Option<Pronoun>) {
+    fn answer_name(&mut self, name: String, said: String, plain: Option<Pronoun>) {
         let f = self.book.field(Field::Name);
         self.name = Some(name.clone());
-        self.filled.insert(Field::Name, name.clone());
-        self.own_account.push(name);
+        self.filled.insert(Field::Name, name);
+        self.own_account.push(said);
         if let (Some(p), None) = (plain, self.pronoun)
             && (self.lang == Lang::En || p != Pronoun::They)
         {
