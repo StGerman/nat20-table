@@ -248,5 +248,75 @@
                 }
             ]
         }
+    ],
+    "checks": [
+        {
+            "id": "interrogate_intimidation",
+            "test": {
+                "kind": "skill",
+                "skill": "intimidation"
+            },
+            "dc": 13,
+            "on_success": [
+                {
+                    "kind": "flag",
+                    "flag": "knows_cellar_layout"
+                }
+            ],
+            "on_failure": [
+                {
+                    "kind": "flag",
+                    "flag": "boss_warned"
+                }
+            ]
+        },
+        {
+            "id": "interrogate_persuasion",
+            "test": {
+                "kind": "skill",
+                "skill": "persuasion"
+            },
+            "dc": 13,
+            "on_success": [
+                {
+                    "kind": "flag",
+                    "flag": "knows_cellar_layout"
+                }
+            ],
+            "on_failure": [
+                {
+                    "kind": "flag",
+                    "flag": "boss_warned"
+                }
+            ]
+        },
+        {
+            "id": "interrogate_release",
+            "test": {
+                "kind": "skill",
+                "skill": "persuasion"
+            },
+            "dc": 13,
+            "on_success": [
+                {
+                    "kind": "flag",
+                    "flag": "knows_cellar_layout"
+                },
+                {
+                    "kind": "remember",
+                    "deed": "promised_snitt_his_freedom"
+                }
+            ],
+            "on_failure": [
+                {
+                    "kind": "flag",
+                    "flag": "boss_warned"
+                },
+                {
+                    "kind": "remember",
+                    "deed": "promised_snitt_his_freedom"
+                }
+            ]
+        }
     ]
 }

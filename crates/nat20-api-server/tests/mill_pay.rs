@@ -119,3 +119,58 @@ fn the_reeve_pays_twenty_thirty_or_forty_and_no_more() {
         "{refused}"
     );
 }
+
+#[test]
+fn snitts_answer_or_warning_reaches_the_cellar_from_either_room() {
+    for room in ["s3_mill_yard", "s4_captured_goblin"] {
+        for check in [
+            "interrogate_persuasion",
+            "interrogate_intimidation",
+            "interrogate_release",
+        ] {
+            let mut outcomes = [false; 2];
+            for seed in 0..40 {
+                let mut mill = Mill::new(seed);
+                mill.ok(json!({"cmd":"load_scene","scene_id":room,"party":PARTY}));
+                let roll = mill.ok(json!({"cmd":"request_check","actor":"bren",
+                    "check":{"kind":"scenario","check_id":check}}));
+                let success = roll["result"]["success"].as_bool().unwrap();
+                let flag = if success {
+                    "knows_cellar_layout"
+                } else {
+                    "boss_warned"
+                };
+                if room == "s3_mill_yard" {
+                    mill.ok(
+                        json!({"cmd":"load_scene","scene_id":"s4_captured_goblin","party":PARTY}),
+                    );
+                    assert_eq!(mill.flags(), [flag]);
+                }
+                mill.ok(json!({"cmd":"load_scene","scene_id":"s5_mill_cellar","party":PARTY}));
+                assert_eq!(mill.flags(), [flag]);
+                outcomes[usize::from(success)] = true;
+                if outcomes == [true, true] {
+                    break;
+                }
+            }
+            assert_eq!(outcomes, [true, true], "{room} {check}");
+        }
+    }
+}
+
+#[test]
+fn a_failed_improvised_deception_on_the_green_does_not_settle_pay_or_reveal_clues() {
+    for seed in 0..40 {
+        let mut mill = Mill::new(seed);
+        let roll = mill.ok(json!({"cmd":"request_check","actor":"bren",
+            "check":{"kind":"ladder","skill":"deception","ability":"charisma","dc":15}}));
+        if !roll["result"]["success"].as_bool().unwrap() {
+            assert!(mill.flags().is_empty());
+            let before = mill.purse_cp("bren");
+            mill.back_on_the_green("bren");
+            assert_eq!(mill.purse_cp("bren"), before);
+            return;
+        }
+    }
+    panic!("expected a failed deception");
+}
