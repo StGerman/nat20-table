@@ -7,12 +7,11 @@
 //! until something writes a counterpart.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
 
 use super::campaign::world_dir;
-use super::check::lexical;
 use super::read::read_text_scenes;
 use super::read_json;
 
@@ -307,6 +306,21 @@ pub fn deed_kinds(sources: &[DeedSource]) -> DeedKinds {
     kinds
 }
 
+/// `path` with `.` and `..` worked out on the text alone, as Node's `path.resolve` does.
+fn lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -315,8 +329,7 @@ mod tests {
 
     #[test]
     fn a_pack_named_through_dot_dot_finds_its_real_siblings() {
-        let mill =
-            crate::pack::check::lexical(&crate::pack::studio().join("scenarios/the_silent_mill"));
+        let mill = lexical(&crate::pack::studio().join("scenarios/the_silent_mill"));
         let map = pack_map(&mill).unwrap().expect("the Mill plays on a map");
         let plain = packs_on(&mill, &map).unwrap();
         let roundabout = packs_on(&mill.join("scenes").join(".."), &map).unwrap();

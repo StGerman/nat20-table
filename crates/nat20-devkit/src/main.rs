@@ -13,8 +13,8 @@
 //!   the arrivals book with the model's clerk and a fixed set of answers (CON-90 exit row 7).
 //! - `nat20-dev seat <id> [--from <seq>]`: a seat in the terminal at a running table.
 //! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
-//! - `nat20-dev pack places|check [--json] [<pack>…]`: scene anchors from their places, and the
-//!   pack check.
+//! - `nat20-dev pack places|load [--json] [<pack>…]`: scene anchors from their places, and every
+//!   pack loaded as the table loads it (CON-60).
 //! - `nat20-dev pack deeds`: each world's deed index, `worlds/<world>/deeds.md` (who writes each deed,
 //!   who reads it, what is owed a reader).
 //! - `nat20-dev prompts pull|push [--label <labels>]`: `prompts/` and their Langfuse prompts.
