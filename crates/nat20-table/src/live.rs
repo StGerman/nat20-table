@@ -158,7 +158,7 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
 /// their trade, built from the hero's own build at every scene load; the table reads the hero's
 /// name and look for that seat. The rest is the world's default table.
 pub fn cast_hero(repo: &Path, adventure: &str, hero: &str) -> Result<Cast, String> {
-    let character = characters::read_character(hero)
+    let character = characters::read_made(hero)
         .map_err(|_| format!("There is no hero {hero} in the characters folder."))?;
     let build: Value = read_json(&nat20_api_server::paths::find_build(hero)?)?;
     let class = build["class"].as_str().unwrap_or_default();
@@ -564,7 +564,13 @@ pub async fn play(
     ));
     let open: OpenSession =
         Arc::new(move |config, tools| SessionHandle::open(config, transport.clone(), tools));
-    let human_name = cast.human.clone();
+    // The others' prompts name the human's character as the table calls it (CON-92: a made hero
+    // in a companion's seat by the hero's name).
+    let names = cast.seat_names();
+    let human_name = cast
+        .human
+        .as_ref()
+        .map(|h| names.get(&h.0).cloned().unwrap_or_else(|| h.0.clone()));
     let living_world = cast.campaign.is_some();
     let mut players: Vec<Arc<dyn PlayerAgent>> = Vec::new();
     for (handle, card, class) in &cast.ai {
@@ -583,7 +589,7 @@ pub async fn play(
     }
     let ai_names: Vec<String> = ai.iter().map(|h| h.0.clone()).collect();
     let mut config = ModelDmConfig::new(
-        human_name.as_ref().map(|h| h.0.as_str()),
+        cast.human.as_ref().map(|h| h.0.as_str()),
         &ai_names,
         &options.dm.0,
         &options.dm.1,

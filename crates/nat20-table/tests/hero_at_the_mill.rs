@@ -52,6 +52,16 @@ fn a_saved_hero_takes_the_companions_seat_at_the_mill() {
     );
     assert_eq!(cast.seats.len(), 1);
     assert_eq!(cast.seats[0].pregen, "ann");
+    // The party record carries her name (Copilot on table #836): the Narrator's party block and
+    // the people book read it.
+    let member = cast
+        .pack
+        .adventure
+        .party
+        .iter()
+        .find(|m| m.handle == seat)
+        .unwrap();
+    assert_eq!(member.names, Some(vec!["Ann".to_string()]));
 
     // The engine builds the seat from the hero's build: the sheet is Ann's, a level 2 wizard.
     let mut server = Server::with_data_dir(cast.dir.clone());
@@ -79,5 +89,27 @@ fn a_saved_hero_takes_the_companions_seat_at_the_mill() {
 
     // A hero nobody saved.
     assert!(live::cast_hero(&repo, "the_silent_mill", "no_such_hero").is_err());
+
+    // A book never names a hero after a companion's folder (Bren's build is `fighter_l2`)...
+    assert_eq!(made_hero::hero_id("Bren"), "bren_2");
+    // ...and a hero saved as `bren` all the same is read from the player's folder, not Bren's.
+    let fighter = template::read("fighter").unwrap();
+    let build = template::compose(&fighter, human, None, "bren", "Bram").unwrap();
+    made_hero::save(
+        &build,
+        &Header {
+            name: "Bram".into(),
+            pronouns: "he/him".into(),
+            look: "Human. A miller's son with flour in his beard.".into(),
+        },
+    )
+    .unwrap();
+    let cast = live::cast_hero(&repo, "the_silent_mill", "bren").expect("Bram's cast");
+    let seat = made_hero::party_by_role("fighter").unwrap().left;
+    assert_eq!(
+        cast.seat_names().get(seat).map(String::as_str),
+        Some("Bram")
+    );
+    assert!(cast.pack.text.contains("flour in his beard"), "Bram's look");
     let _ = std::fs::remove_dir_all(&dir);
 }

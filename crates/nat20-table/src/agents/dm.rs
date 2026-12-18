@@ -1208,9 +1208,7 @@ mod tests {
                         let mut config =
                             ModelPlayerConfig::new(&member.handle, &card, "fighter", "m", "low");
                         config.living_world = living;
-                        config.human = human.map_or(Human::None, |h| {
-                            Human::Named(nat20_api_contract::Handle(h.into()))
-                        });
+                        config.human = human.map_or(Human::None, |h| Human::Named(h.into()));
                         let player = ModelPlayer::new(config, &prompts).expect("the player");
                         let prompt = player.system_prompt();
                         assert!(

@@ -42,8 +42,9 @@ pub enum Human {
     None,
     /// A human plays one of the others; which one, the prompt doesn't say.
     Unnamed,
-    /// The human plays this character.
-    Named(Handle),
+    /// The human plays the character of this name, as the table calls it (a made hero in a
+    /// companion's seat goes by the hero's name, not the seat's handle).
+    Named(String),
 }
 
 impl Human {
@@ -137,12 +138,7 @@ pub fn player_prompt(
         ""
     };
     let human_name = match human {
-        Human::Named(h) => {
-            let mut chars = h.0.chars();
-            chars.next().map_or_else(String::new, |c| {
-                c.to_uppercase().collect::<String>() + chars.as_str()
-            })
-        }
+        Human::Named(name) => name.clone(),
         _ => "the human's character".to_string(),
     };
     let you = if here {

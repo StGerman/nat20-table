@@ -82,6 +82,13 @@ pub fn read_character(id: &str) -> Result<Character, String> {
     read_character_in(&companions, id)
 }
 
+/// Reads the made hero `id` from the player's characters folder (`NAT20_CHARACTERS_DIR`,
+/// CON-92), beside the build [`nat20_api_server::paths::find_build`] finds, never a companion of
+/// the same folder name.
+pub fn read_made(id: &str) -> Result<Character, String> {
+    read_character_in(&nat20_api_server::paths::characters_dir(), id)
+}
+
 pub(crate) fn read_character_in(root: &Path, id: &str) -> Result<Character, String> {
     let dir = root.join(id);
     let file = dir.join("character.md");
@@ -153,7 +160,10 @@ pub fn party_records(table: &Table) -> Result<Vec<Json>, String> {
         .party
         .iter()
         .map(|id| {
-            let c = read_character(table.stands_in.get(id).unwrap_or(id))?;
+            let c = match table.stands_in.get(id) {
+                Some(hero) => read_made(hero)?,
+                None => read_character(id)?,
+            };
             let mut record = IndexMap::new();
             let mut put = |key: &str, value: Option<Json>| {
                 if let Some(value) = value {
@@ -169,10 +179,15 @@ pub fn party_records(table: &Table) -> Result<Vec<Json>, String> {
             };
             put("seat", Some(text(seat)));
             put("card", Some(text(&c.file.to_string_lossy())));
+            // A made hero's header has a name and no other names (CON-92).
+            let names = if c.header.names.is_empty() {
+                vec![c.header.name.clone()]
+            } else {
+                c.header.names.clone()
+            };
             put(
                 "names",
-                (!c.header.names.is_empty())
-                    .then(|| Json::Array(c.header.names.iter().map(|n| text(n)).collect())),
+                Some(Json::Array(names.iter().map(|n| text(n)).collect())),
             );
             put("pronouns", c.header.pronouns.as_deref().map(text));
             put("name_ru", c.header.name_ru.as_deref().map(text));

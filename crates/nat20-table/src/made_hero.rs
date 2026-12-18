@@ -257,7 +257,8 @@ fn candidates(name: &str) -> impl Iterator<Item = String> {
 }
 
 /// A plain id for a made hero from the name: Latin letters and digits, a Russian name spelled in
-/// them, `_` between words; `hero` when nothing is left. The first one no build has yet, with
+/// them, `_` between words; `hero` when nothing is left. The first one no build has, as id or
+/// folder (a companion's `bren`), with
 /// `_2`, `_3`, … after it when taken.
 pub fn hero_id(name: &str) -> String {
     let taken = taken();
@@ -266,10 +267,18 @@ pub fn hero_id(name: &str) -> String {
         .expect("an id is free")
 }
 
+/// Every build's id and folder name: a hero never takes a companion's folder name (`bren`,
+/// whose build is `fighter_l2`), so the two are never read for each other.
 fn taken() -> Vec<String> {
     nat20_api_server::paths::builds()
         .into_iter()
-        .map(|(id, _)| id)
+        .flat_map(|(id, file)| {
+            let folder = file
+                .parent()
+                .and_then(|p| p.file_name())
+                .map(|f| f.to_string_lossy().into_owned());
+            std::iter::once(id).chain(folder)
+        })
         .collect()
 }
 
