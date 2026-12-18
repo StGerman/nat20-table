@@ -86,7 +86,7 @@ Lines no story crosses. Most are already law elsewhere and are listed here so an
 
 7. **A player's progress is never lost.** The party, its deeds, and the world carry over between evenings, losses included: resuming play restores the last settled state (Vera quits at lost progress).
 8. **The DM never acts, speaks, or feels for the human's character.** It narrates what the engine did with what the human chose.
-9. **We take mechanisms, never characters.** From books and games we borrow how things work, never their people, names, or inventions (Rule 7; Gaiman and Pratchett, 2026-11-06). A work's list or finding may be named and cited, told in our own words; its text, tables and examples never (decision 0145). A Narrator voice may name a trickster of folklore or an old tale as its prototype, for the stance alone; the figure, its tales and its emblems never enter the telling (Stas, 2026-12-15).
+9. **We take mechanisms, never characters.** From books and games we borrow how things work, never their people, names, or inventions (Rule 7; Gaiman and Pratchett, 2026-11-06). A work's ideas, lists and findings may be named and cited, told in our own words; its text, tables, examples and art never (decision 0145). A Narrator voice may name a trickster of folklore or an old tale as its prototype, for the stance alone; the figure, its tales and its emblems never enter the telling (Stas, 2026-12-15).
 
 Removed (Stas, 2026-11-12): the child half of guardrail 4, which read "Torture and harm to a child are never shown". A child on the road is not kept safe by the story: a consequence on the young is a real one (decision 0070). Torture stays banned.
 
