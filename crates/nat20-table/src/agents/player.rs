@@ -42,8 +42,9 @@ pub enum Human {
     None,
     /// A human plays one of the others; which one, the prompt doesn't say.
     Unnamed,
-    /// The human plays this character.
-    Named(Handle),
+    /// The human plays the character of this name, as the table calls it (a made hero in a
+    /// companion's seat goes by the hero's name, not the seat's handle).
+    Named(String),
 }
 
 impl Human {
@@ -148,12 +149,7 @@ pub fn player_prompt(
         ""
     };
     let human_name = match human {
-        Human::Named(h) => {
-            let mut chars = h.0.chars();
-            chars.next().map_or_else(String::new, |c| {
-                c.to_uppercase().collect::<String>() + chars.as_str()
-            })
-        }
+        Human::Named(name) => name.clone(),
         _ => "the human's character".to_string(),
     };
     let you = if here {
@@ -1019,7 +1015,7 @@ mod tests {
         let prompts =
             Prompts::from_files(&crate::pack::repo().join("prompts")).expect("the prompt files");
         let card = "# Torva\n\nA barbarian.";
-        let bren = Human::Named(nat20_api_contract::Handle("bren".into()));
+        let bren = Human::Named("Bren".into());
         let with = player_prompt(&prompts, "torva", card, "barbarian", &bren).expect("the prompt");
         let without =
             player_prompt(&prompts, "torva", card, "barbarian", &Human::None).expect("the prompt");

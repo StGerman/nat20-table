@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, a made hero sits at a live game (2026-12-18; engine contract unchanged)
+- Additive, admin only (CON-92, own-hero design §6.2, protocol §10): `TableSource::Adventure` gains `hero?: string`, a hero the arrivals book saved in the characters folder. The hero takes the phone's seat in the seat of the companion who shares the hero's trade, built from the hero's build at every scene load (`load_scene.cast`), with the hero's name and look; `nat20 new <adventure> --hero <id>`. A hero that is not saved, or one with `table`, `party` or `seat: ai`, is 422 `bad_adventure`; `adventure.jsonl` gains two.
+
 ## Seat contract 1, a level-up's suggested pick is marked (2026-12-18; engine contract unchanged)
 - Additive (CON-88): `ChoiceAbout` gains `recommended?` (`true` only). The human's level-up list keeps its first line, the suggestion, and each option now also carries its `name` and `about.summary` apart from the label, with `about.recommended` on the engine's suggested picks, so the app's level-up page shows the name, the line on it and the suggested mark without parsing the label. No fixture holds a level-up list; a unit test in `choices.rs` covers it.
 - The seat wire's hash changes; the goldens are stamped by `xtask gen` and the Swift types regenerate.
