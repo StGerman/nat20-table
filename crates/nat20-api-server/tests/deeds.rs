@@ -488,3 +488,25 @@ fn every_margin_line_waits_on_a_deed_one_choice_writes() {
         }
     }
 }
+
+#[test]
+fn only_an_explicit_release_bargain_writes_the_promise_even_when_snitt_refuses() {
+    for room in ["s3_mill_yard", "s4_captured_goblin"] {
+        let scene: SceneFile =
+            read(&studio().join(format!("scenarios/the_silent_mill/scenes/{room}.json")));
+        for check in scene.checks {
+            for effects in [&check.on_success, &check.on_failure] {
+                let promised = effects.iter().any(|effect| {
+                    matches!(effect,
+                    Consequence::Remember { deed } if deed == "promised_snitt_his_freedom")
+                });
+                assert_eq!(
+                    promised,
+                    check.id == "interrogate_release",
+                    "{room} {}",
+                    check.id
+                );
+            }
+        }
+    }
+}
