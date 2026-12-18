@@ -1151,6 +1151,31 @@ mod tests {
         Prompts::from_files(&repo().join("prompts")).expect("the prompt files")
     }
 
+    /// The craft every DM reads holds the rules of decision 0144 and the review of table #823.
+    #[test]
+    fn the_craft_lets_the_world_choose_its_attention() {
+        let social = prompts()
+            .part(PromptName::Dm, "social-scenes", &[])
+            .expect("the social-scenes part");
+        for rule in [
+            "choose what deserves their attention",
+            "Never roll for a player's\nconsent",
+            "then nothing is rolled",
+            "what it\nwould give and what it cannot afford to lose",
+        ] {
+            assert!(social.contains(rule), "{rule}");
+        }
+        let pacing = prompts()
+            .part(PromptName::Dm, "pacing", &[])
+            .expect("the pacing part");
+        for rule in [
+            "Notice what the human returns to",
+            "When the human says the party goes, it goes",
+        ] {
+            assert!(pacing.contains(rule), "{rule}");
+        }
+    }
+
     /// Every pack, with and without a human: the prompts fill every variable,
     /// name no missing human, and the tool lists fit the table.
     #[test]

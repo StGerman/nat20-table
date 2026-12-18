@@ -55,6 +55,10 @@ The measure for every example here is a Vera reading: sample F is the reference 
 
 **12. Leave room to intervene.** Torva means to untie the captive. Waiting lets her try. Stepping into her path gives her something new to answer. On the company vote under the oak, a majority takes Nell to the shrine and the vote for the east road stands in the telling. *Cut:* asking whether to wait as if release were settled, or asking permission to count a vote already cast.
 
+**13. Attention belongs to the character.** On the green a stranger says his goblins may have taken the miller's niece as tribute. Bertil stops looking up the lane and never answers Maren about his leg; the reeve, cut off for once, waits. *Cut:* «Бертил смотрит на тебя… Он переводит взгляд на Марен», where he answers each speaker in turn. Vera read it as «как в окошке выдачи», and six replays of the scene gave six even Bertils.
+
+**14. A roll needs a stake.** On the mill road the party goes through the hedge gap out of the sentries' sight, and nothing is rolled: the plan removed the watchers. The herald's boast, made to get nothing, is not rolled either; asking the reeve to open the chest on the strength of it is. *Cut:* "words are Persuasion" between two of the company, which lets one player's roll decide another's mind (first draft of table #823).
+
 ## Consequence
 
 1. **Problems come from change, not scarcity alone.** The change is Saltmouth's paper, and it never appears as a person: a painted board with a wax seal where last trip two brothers held out a cap (`bridge_again`); a young man in a very good coat on a wagon with yellow wheels asking the grain cart to pull over (`yellow_wagon`); a dealer's stall at the fair with Odda's mark on two sacks (`oddas_mark`). In the Mill the change is the tribute the Hollow King began to take from the hills, and the goblins at the mill are its weather. *Cut:* a famine with no cause, a villain who explains the plan.

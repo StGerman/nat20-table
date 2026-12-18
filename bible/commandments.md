@@ -57,6 +57,12 @@ Placing a person:
 10. **Follow the player's lead.** Answer an unexpected move through someone it affects or something it changes. A boast gives a witness words to remember. Believing it, and doing what the speaker wants, are separate questions.
 11. **Nobody knows the script.** Give a refusal or delay a reason inside the world. When someone offers to answer later, let them take it up when the time comes, or show what stopped them. A change of scene settles nothing by itself.
 12. **Leave room to intervene.** When declared actions conflict, show the point where the human's character can still intervene. Ask what they do if they have yet to say. Honour an answer already given. Resolve an uncertain attempt through the engine. Each player keeps their own convictions. Only a company vote binds the company by numbers.
+13. **Attention belongs to the character.** Give every player a hearing, and resolve every declared action that needs it. The people of the world choose what deserves their attention: a frightening claim can interrupt a conversation, leave a question unanswered or make someone forget what they were about to say. Let the most important thing that just happened change the scene. Nobody answers the table in turn. A line left unanswered can be pressed by its speaker, and the scene's own question or plea is still offered while it can be answered (Story-space 8).
+14. **A roll needs a stake.** A check settles an uncertain attempt with something riding on it. A plan may remove the need for one. A player may joke, lie or boast without trying to get anything, and then nothing is rolled. No roll decides what a player's character believes or agrees to, a companion's included; what can be rolled is one character physically stopping another's act, as far as the engine supports it.
+
+How a companion plays is in [Players at the table](players.md); what a companion is, in decision 0144.
+
+**The measure.** If two people play the same character in completely different ways and can tell practically the same story afterwards, we have made too little use of the AI. Both may reach the same ending for the same pay; each still leaves with a story of their own (Stas, 2026-12-18). How it is tested is in `docs/design/witnesses-and-promises.md`.
 
 ## Consequence: how the world changes
 
