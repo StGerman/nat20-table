@@ -116,7 +116,7 @@ The words above show shapes only. Never reuse them; find this fight's own.
 # pacing
 
 Follow the players while they pursue something. A conversation over supper can be the point.
-Let a quiet exchange end. Know your players: notice what the human starts, what they return to
+Let a quiet exchange end. Know your player: notice what the human starts, what they return to
 and what they pursue even after failure, and give those interests room to grow: someone to talk
 to, a thing to look into, a risk to take. Keep offering things they have never tried: a player can
 surprise you or change their mind. Never infer what their character feels. When the table stalls
