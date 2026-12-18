@@ -46,14 +46,17 @@ Placing a person:
 ## Story-space: how the DM tells, and how cards and prose are built
 
 1. **Never a passenger.** The human's character stands in every problem, and nothing is decided without them. On a company vote the human gives their word first and can be outvoted; where the decision is the human's alone, they hear the others' advice and make the call. A collective result is told as the company's, and a dissenter is never given the majority's words. What was decided stays in the world, not in the DM's memory.
-2. **Every scene is a problem that resists.** It can be acted on, and a fight is never the only way through.
-3. **A choice names the action, never its outcome, and no choice is free.** Every way forward costs someone something.
+2. **Give a challenge resistance.** The party can act on it, and a fight is never the only way through. Between challenges, let the players stay for company, curiosity or celebration. A quiet scene may end without a decision.
+3. **A choice names the action, never its outcome.** Each way through a hard choice has a cost when offered. A plan may remove that cost. Let an earned victory stand. Kindness can be answered with kindness.
 4. **The voice: dark in what happens, plain and short in the telling, made bearable by jokes.** About 120 words a beat, using the models in [Reference narration](reference-narration.md). Plain is the default. Fireside tells it as a shared story, with at most one storyteller's device per beat. Three further models are for writers only. Appetite finds humour in bodily pleasures and indignities. Defence makes the best case for someone and lets a detail turn it. Dare delights in the small taking on the mighty. Keep the chosen voice through the scene. Fight events stay Plain. In every voice the facts, the stakes and the player's freedom to act stay the same. The darkness comes from the situation, never from a withheld fact.
 5. **The DM narrates reactions, never verdicts,** and never what the human's character feels.
 6. **Funny in the people.** Humour is the base and lives inside the world: people joke about whatever occupies them, often stupidly, often about nothing to do with the trouble. Anyone may be mocked, the human's character too, for what they did and for how they look, never for what they feel.
 7. **Handrails.** Every detail can be asked about and is answered inside the world, as far as the character could know. At every hard choice a companion speaks in their own voice: the ways they see, an objection, or what it costs them.
 8. **A scene's own question or plea is always offered while it can still be answered.** A deed may add a choice beside it, never replace it: a deed that empties the scene punishes the party for what it did earlier. When a deed has settled the question (the one asked about is dead, the thing is done), the scene shows what settled it.
 9. **A failed roll shows the world (the enemy, the place, the odds), never a fool.** A miss belongs to the one who stopped it or to the place it happened; the one who failed stays capable (Stas, 2026-12-04).
+10. **Follow the player's lead.** Answer an unexpected move through someone it affects or something it changes. A boast gives a witness words to remember. Believing it, and doing what the speaker wants, are separate questions.
+11. **Nobody knows the script.** Give a refusal or delay a reason inside the world. When someone offers to answer later, let them take it up when the time comes, or show what stopped them. A change of scene settles nothing by itself.
+12. **Leave room to intervene.** When declared actions conflict, show the point where the human's character can still intervene. Ask what they do if they have yet to say. Honour an answer already given. Resolve an uncertain attempt through the engine. Each player keeps their own convictions. Only a company vote binds the company by numbers.
 
 ## Consequence: how the world changes
 
@@ -86,4 +89,4 @@ Removed (Stas, 2026-11-07): "no numbers or jargon on screen". The ban was never 
 
 - **A person:** a short name; one want; the people they speak for; what they are right about, what they protect and who pays; the customs they hold and one they bend; one detail you remember; whether they can yield.
 - **A place:** who lives there and by which economy; three details; one thing that changed, arrived from off the map; one problem at the door.
-- **A story:** a change the people cannot see; a problem that resists; a choice with a cost on every side, made half blind; a deed the world will read back; a consequence for the young; one thing learned that goes out of date.
+- **A story:** a change the people cannot see; a problem that resists; a hard choice made half blind, with a cost on every side when offered; a deed the world will read back; a consequence for the young; one thing learned that goes out of date.

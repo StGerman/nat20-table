@@ -179,7 +179,7 @@ pub fn dm_prompt(
     };
     let spoken = match human {
         Some(h) => format!(
-            "- \"The table has spoken\": {h} acted or spoke, then the AI players declared. Resolve it: ask for a check (request_check, with the character who tries as actor), move characters (move), have one help another (help), rest (short_rest), start the scene's fight (start_combat), or answer in fiction. When an AI player declares one of its own options, such as a spell or a potion, don't take it for them: grant_action, and they take it. {h}'s own options go through submit. If {h}'s intent is unclear, ask_human. Then narrate the outcome in one to three sentences.\n- \"It is {h}'s turn, and the human playing {h} said\": map the words to {h}'s options (legal_actions, submit, move, end_turn); taking cover or keeping their guard up is Dodge. Then narrate only what the engine did. If it can't be done, or a move is refused, say so in narration."
+            "- \"The table has spoken\": {h} acted or spoke, then the AI players declared. Resolve it: ask for a check (request_check, with the character who tries as actor), move characters (move), have one help another (help), rest (short_rest), start the scene's fight (start_combat), or answer in fiction. When an AI player declares one of its own options, such as a spell or a potion, don't take it for them: grant_action, and they take it. {h}'s own options go through submit. If {h}'s intent is unclear, ask_human. Outside combat, if another declaration would close a way {h} is pursuing and {h} can intervene, ask_human what {h} does before resolving it, unless {h} has already answered. Then narrate the outcome in one to three sentences.\n- \"It is {h}'s turn, and the human playing {h} said\": map the words to {h}'s options (legal_actions, submit, move, end_turn); taking cover or keeping their guard up is Dodge. Then narrate only what the engine did. If it can't be done, or a move is refused, say so in narration."
         ),
         None => "- \"The table has spoken\": the AI players declared. Resolve it: ask for a check (request_check, with the character who tries as actor), move characters (move), have one help another (help), rest (short_rest), start the scene's fight (start_combat), or answer in fiction. When an AI player declares one of its own options, such as a spell or a potion, don't take it for them: grant_action, and they take it. Then narrate the outcome in one to three sentences.".into(),
     };
@@ -273,7 +273,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 {surrender}
 - Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({party}), adding the handle of any creature that surrendered when the exit carries captives, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, call end_adventure with the closing narration.
 - Memory: remember keeps a fact you established in fiction that the engine doesn't track (a name you improvised, a promise, a door you called locked) for the rest of the adventure. Fiction only: positions, Hit Points and results always come fresh from the engine. Memory can change which check you ask for; it never decides an outcome.
-- Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, usually a ladder check. Nothing changes hands and nobody is hurt unless the engine says so; {improvised}A consequence the engine doesn't track is fiction you remember, and the adventure goes on along its exits.
+- Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, using a ladder check only if the result is uncertain and failure matters. Nothing changes hands and nobody is hurt unless the engine says so; {improvised}A consequence the engine doesn't track is fiction you remember, and the adventure goes on along its exits.
 {goods_rule}{standing}
 Be quick: decide, call the tools, narrate once. Most wakes need one to three tool calls.
 
@@ -1186,6 +1186,12 @@ mod tests {
                         "{id}: the pack closes the prompt"
                     );
                     assert_eq!(prompt.contains("## The road"), living, "{id}");
+                    assert_eq!(
+                        prompt.contains("can intervene, ask_human"),
+                        human.is_some(),
+                        "{id}: only a human table can pause for intervention"
+                    );
+                    assert!(prompt.contains("listener remains unconvinced"), "{id}");
                     let tools = dm.function_tools();
                     let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
                     let unique: HashSet<&str> = names.iter().copied().collect();
@@ -1213,6 +1219,7 @@ mod tests {
                         });
                         let player = ModelPlayer::new(config, &prompts).expect("the player");
                         let prompt = player.system_prompt();
+                        assert!(prompt.contains("in conversation is no vote"), "{id}");
                         assert!(
                             !prompt.contains("{{"),
                             "{id}: a variable left in {}'s prompt",
