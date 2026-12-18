@@ -1,25 +1,28 @@
 //! `nat20-dev pack places [pack ...]` writes each scene file's anchors from its place.
 //!
-//! `nat20-dev pack check [--json] [pack ...]` checks each pack with the engine in this process;
-//! `--json` prints the reports as JSON. Both take every pack in `scenarios/` when none is named.
-
-// DEPRECATED(CON-60): `pack check` goes (F21, Stas 2026-12-11) once CON-60's design says whether
-// nat20-studio's CI keeps it (decision 0127); `pack places` stays.
+//! `nat20-dev pack load [--json] [pack ...]` loads each pack as the table does, with the engine in
+//! this process (CON-60): the reader's refusals, missing files and the engine's refusals; `--json`
+//! prints the reports as JSON. nat20-studio's CI runs it. Both take every pack in the content
+//! root's `scenarios/` when none is named.
 
 use std::path::{Path, PathBuf};
 
-use nat20_table::pack::{check, places, read};
+use nat20_table::pack::{load, places, read};
 
-/// Every pack in the repository: each folder of `scenarios/`, by name.
+/// Every pack under the content root: each folder of `scenarios/`, by name. A root with no
+/// readable `scenarios/` (a mistyped `$NAT20_STUDIO`) ends the command, never passes as no packs.
 fn repo_packs(root: &Path) -> Vec<PathBuf> {
-    let mut packs: Vec<PathBuf> =
-        std::fs::read_dir(nat20_table::pack::studio_of(root).join("scenarios"))
-            .map(|dir| {
-                dir.filter_map(|entry| entry.ok().map(|e| e.path()))
-                    .filter(|p| p.is_dir())
-                    .collect()
-            })
-            .unwrap_or_default();
+    let scenarios = nat20_table::pack::studio_of(root).join("scenarios");
+    let mut packs: Vec<PathBuf> = match std::fs::read_dir(&scenarios) {
+        Ok(dir) => dir
+            .filter_map(|entry| entry.ok().map(|e| e.path()))
+            .filter(|p| p.is_dir())
+            .collect(),
+        Err(e) => {
+            eprintln!("{}: {e}", scenarios.display());
+            std::process::exit(2);
+        }
+    };
     packs.sort();
     packs
 }
@@ -74,9 +77,9 @@ fn relative(from: &Path, to: &Path) -> String {
     }
 }
 
-/// Prints each report, as the TS `pack:check` did; true when any pack has a problem. Warnings
+/// Prints each report; true when any pack has a problem. Warnings
 /// never fail the check (MAP-11: fights are a recommendation).
-fn print_reports(reports: &[check::PackReport]) -> bool {
+fn print_reports(reports: &[load::LoadReport]) -> bool {
     let cwd = std::env::current_dir().unwrap_or_default();
     let mut failed = false;
     for report in reports {
@@ -130,13 +133,16 @@ pub fn run(root: &Path, args: &[&str]) {
         ["deeds"] => {
             // Every world's deed index (`worlds/<world>/deeds.md`): who writes each deed, who reads it.
             let worlds = nat20_table::pack::studio_of(root).join("worlds");
-            let mut dirs: Vec<PathBuf> = std::fs::read_dir(&worlds)
-                .map(|d| {
-                    d.filter_map(|e| e.ok().map(|e| e.path()))
-                        .filter(|p| p.join("map.json").exists())
-                        .collect()
-                })
-                .unwrap_or_default();
+            let mut dirs: Vec<PathBuf> = match std::fs::read_dir(&worlds) {
+                Ok(d) => d
+                    .filter_map(|e| e.ok().map(|e| e.path()))
+                    .filter(|p| p.join("map.json").exists())
+                    .collect(),
+                Err(e) => {
+                    eprintln!("{}: {e}", worlds.display());
+                    std::process::exit(2);
+                }
+            };
             dirs.sort();
             for world in dirs {
                 let id = world
@@ -172,7 +178,7 @@ pub fn run(root: &Path, args: &[&str]) {
                 }
             }
         }
-        ["check", rest @ ..] => {
+        ["load", rest @ ..] => {
             let json = rest.first() == Some(&"--json");
             let rest = if json { &rest[1..] } else { rest };
             let packs: Vec<PathBuf> = if rest.is_empty() {
@@ -180,8 +186,7 @@ pub fn run(root: &Path, args: &[&str]) {
             } else {
                 rest.iter().map(PathBuf::from).collect()
             };
-            let reports: Vec<check::PackReport> =
-                packs.iter().map(|p| check::check_pack(p)).collect();
+            let reports: Vec<load::LoadReport> = packs.iter().map(|p| load::load_pack(p)).collect();
             let failed = if json {
                 println!(
                     "{}",
@@ -196,7 +201,7 @@ pub fn run(root: &Path, args: &[&str]) {
             }
         }
         _ => {
-            eprintln!("usage: nat20-dev pack places|check [--json] [pack ...] | pack deeds");
+            eprintln!("usage: nat20-dev pack places|load [--json] [pack ...] | pack deeds");
             std::process::exit(2);
         }
     }

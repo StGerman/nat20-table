@@ -54,34 +54,6 @@ struct WorldAt {
     start: String,
 }
 
-/// What rule N2 reads of `campaign.json`.
-#[derive(Deserialize)]
-struct RosterFile {
-    world: RosterWorld,
-    #[serde(default)]
-    party: Vec<PartyNames>,
-    #[serde(default)]
-    glossary_ru: IndexMap<String, Value>,
-}
-
-#[derive(Deserialize)]
-struct RosterWorld {
-    map: String,
-    caravan: Option<Caravan>,
-}
-
-#[derive(Deserialize)]
-struct Caravan {
-    owner: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct PartyNames {
-    handle: String,
-    #[serde(default)]
-    names: Vec<String>,
-}
-
 #[derive(Deserialize)]
 struct MapFile {
     places: Vec<MapPlace>,
@@ -99,10 +71,7 @@ struct MapPlace {
 #[derive(Debug, Clone, Default, Deserialize)]
 struct WorldNpc {
     id: String,
-    name: Option<String>,
     name_ru: Option<String>,
-    #[serde(default)]
-    names: Vec<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -268,90 +237,6 @@ pub fn read_campaign(pack: &Path) -> Result<Option<CampaignPack>, String> {
     }))
 }
 
-// DEPRECATED(CON-60): drop down to `short_ru` with the pack check's Russian checks, its last reader
-// (F08, F21 dropped by Stas, 2026-12-11).
-/// A road card's Russian words (MAP-19's `text_ru`), as the seat reads them (AGT-98).
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-pub struct CardRu {
-    /// The card's text.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text_ru: Option<String>,
-    /// Each choice's text, by choice id.
-    pub choices: IndexMap<String, Option<String>>,
-}
-
-#[derive(Deserialize)]
-struct Deck {
-    cards: Vec<DeckCard>,
-}
-
-#[derive(Deserialize)]
-struct DeckCard {
-    id: String,
-    text: Option<String>,
-    text_ru: Option<String>,
-    #[serde(default)]
-    cast: Vec<String>,
-    #[serde(default)]
-    tells: Vec<String>,
-    choices: Vec<DeckChoice>,
-}
-
-#[derive(Deserialize)]
-struct DeckChoice {
-    id: String,
-    text: Option<String>,
-    text_ru: Option<String>,
-}
-
-/// The `.json` files of a folder, by name; none when it is missing.
-fn json_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
-    if !dir.exists() {
-        return Ok(vec![]);
-    }
-    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?
-        .filter_map(|entry| entry.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "json"))
-        .collect();
-    files.sort();
-    Ok(files)
-}
-
-/// The decks a campaign pack draws from: the world's, then the pack's own.
-fn decks(pack: &Path, world: &Path) -> Result<Vec<Deck>, String> {
-    let mut decks = Vec::new();
-    for dir in [world.join("deck"), pack.join("deck")] {
-        for file in json_files(&dir)? {
-            decks.push(read::<Deck>(&file)?);
-        }
-    }
-    Ok(decks)
-}
-
-/// Every card a pack's journeys can draw, by id, with its Russian words (AGT-98): the world's
-/// deck, then the pack's own. None for a pack without a campaign.
-pub fn seat_cards(pack: &Path) -> Result<IndexMap<String, CardRu>, String> {
-    let Some((world, _)) = campaign_world(pack)? else {
-        return Ok(IndexMap::new());
-    };
-    let mut cards = IndexMap::new();
-    for deck in decks(pack, &world)? {
-        for card in deck.cards {
-            let ru = CardRu {
-                text_ru: card.text_ru.filter(|t| !t.is_empty()),
-                choices: card
-                    .choices
-                    .into_iter()
-                    .map(|c| (c.id, c.text_ru))
-                    .collect(),
-            };
-            cards.insert(card.id, ru);
-        }
-    }
-    Ok(cards)
-}
-
 /// The name part of an NPC's Russian description: its capitalised words before any comma.
 pub fn short_ru(name: &str) -> String {
     let head = name.split(',').next().unwrap_or_default();
@@ -390,17 +275,6 @@ fn world_goods(pack: &Path) -> Result<Vec<Good>, String> {
         return Ok(vec![]);
     }
     Ok(read::<Goods>(&file)?.goods)
-}
-
-// DEPRECATED(CON-60): drop: a pack check and a second language (F21, F08 dropped by Stas,
-// 2026-12-11).
-/// The goods of a pack's world that have no Russian name (MAP-19).
-pub fn goods_without_ru(pack: &Path) -> Result<Vec<String>, String> {
-    Ok(world_goods(pack)?
-        .into_iter()
-        .filter(|g| g.name_ru.as_deref().is_none_or(|n| n.trim().is_empty()))
-        .map(|g| g.id)
-        .collect())
 }
 
 /// What a Russian seat calls the world's things (AGT-98): every place, each good (`good:<id>`),
@@ -458,125 +332,6 @@ fn whole_word(text: &str, form: &str) -> bool {
             && !word(text[..at].chars().next_back())
             && !word(text[at + form.len()..].chars().next())
     })
-}
-
-// DEPRECATED(CON-60): drop: a pack that does not load fails at load (F21 dropped by Stas,
-// 2026-12-11).
-/// Rule N2 of the allies-in-fights design (§6.1, MAP-24) on a campaign pack: no form of a name is
-/// shared by two people, every roster person a card's player text names is in its `cast` or
-/// `tells`, and no roster person is in `glossary_ru`. None for a pack without a campaign.
-pub fn roster_problems(pack: &Path) -> Result<Vec<String>, String> {
-    let Some(file) = campaign_file(pack) else {
-        return Ok(vec![]);
-    };
-    let mut campaign: RosterFile = read(&file)?;
-    // A pack seats its world's table (MAP-47): the party's names are the characters'.
-    if campaign.party.is_empty()
-        && let Some(table) = super::characters::world_table(pack)?
-    {
-        for id in &table.party {
-            let c = super::characters::read_character(id)?;
-            campaign.party.push(PartyNames {
-                handle: id.clone(),
-                names: c.header.names,
-            });
-        }
-    }
-    let dir = world_dir(pack, &campaign.world.map);
-    let npcs_file = dir.join("npcs.json");
-    let people: Vec<WorldNpc> = if npcs_file.exists() {
-        read::<NpcsFile>(&npcs_file)?.npcs
-    } else {
-        vec![]
-    };
-    let mut problems = Vec::new();
-    let mut owners: IndexMap<&str, Vec<&str>> = IndexMap::new();
-    let party = campaign.party.iter().map(|p| (p.handle.as_str(), &p.names));
-    for (id, names) in people
-        .iter()
-        .map(|p| (p.id.as_str(), &p.names))
-        .chain(party)
-    {
-        for form in names {
-            let ids = owners.entry(form).or_default();
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
-    }
-    for (form, ids) in &owners {
-        if ids.len() > 1 {
-            problems.push(format!(
-                "name form {form} is shared by {}",
-                ids.join(" and ")
-            ));
-        }
-    }
-    let owner = campaign
-        .world
-        .caravan
-        .as_ref()
-        .and_then(|c| c.owner.as_deref())
-        .map(|o| o.strip_prefix("npc:").unwrap_or(o).to_string());
-    let roster: Vec<(String, Vec<String>)> = people
-        .iter()
-        .map(|p| (p.id.clone(), p.names.clone()))
-        .collect();
-    for deck in decks(pack, &dir)? {
-        for card in deck.cards {
-            let text = [card.text.as_deref(), card.text_ru.as_deref()]
-                .into_iter()
-                .chain(
-                    card.choices
-                        .iter()
-                        .flat_map(|c| [c.text.as_deref(), c.text_ru.as_deref()]),
-                )
-                .flatten()
-                .filter(|t| !t.is_empty())
-                .collect::<Vec<_>>()
-                .join("\n");
-            let allowed: Vec<Option<String>> = card
-                .cast
-                .iter()
-                .chain(&card.tells)
-                .map(|who| {
-                    if who == "owner" {
-                        owner.clone()
-                    } else {
-                        Some(who.clone())
-                    }
-                })
-                .collect();
-            for id in named_in(&text, &roster) {
-                if !allowed.contains(&Some(id.to_string())) {
-                    problems.push(format!(
-                        "card {} names {id}, who is in neither its cast nor its tells",
-                        card.id
-                    ));
-                }
-            }
-        }
-    }
-    let with_names: Vec<(String, Vec<String>)> = people
-        .iter()
-        .map(|p| {
-            let mut forms = p.names.clone();
-            forms.extend(p.name.clone());
-            (p.id.clone(), forms)
-        })
-        .collect();
-    for (key, value) in &campaign.glossary_ru {
-        // A template literal writes a string as it is and anything else as JSON-ish text.
-        let value = value
-            .as_str()
-            .map_or_else(|| value.to_string(), String::from);
-        for id in named_in(&format!("{key}\n{value}"), &with_names) {
-            problems.push(format!(
-                "glossary_ru {key} is {id}, a person of the roster: the roster holds their names"
-            ));
-        }
-    }
-    Ok(problems)
 }
 
 #[cfg(test)]
