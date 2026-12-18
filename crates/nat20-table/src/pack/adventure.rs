@@ -22,14 +22,12 @@ pub const STAT_BLOCKS_SINCE: i64 = 2;
 pub const GOODS_SINCE: i64 = 2;
 
 /// The sections of a personality card (CHR-5), each a `## ` heading under the card's `# Name`.
-pub const CARD_SECTIONS: [&str; 6] = [
-    "Goal",
-    "Temperament",
-    "Quirk",
-    "With the party",
-    "Voice",
-    "Talk and silence",
-];
+pub const CARD_SECTIONS: [&str; 5] = ["Goal", "Temperament", "Quirk", "With the party", "Voice"];
+
+/// The sections that say when a card's player speaks and stays quiet: the archetype's
+/// "What I play for" (`bible/player-archetypes.md`, AGT-186) or, on a card with no archetype,
+/// "Talk and silence". A card has one of them.
+pub const CARD_SPEAKS: [&str; 2] = ["What I play for", "Talk and silence"];
 
 /// A scenario pack's skeleton, after its text scenes and people are filled in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

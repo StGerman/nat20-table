@@ -250,6 +250,15 @@ impl TableLoop {
                 outcome
             }
             ChoiceAct::AcceptSurrender { handles } => self.accept_surrender(h, handles).await?,
+            // The arrivals book's own acts: its visit reads the number, never a game.
+            ChoiceAct::OwnWords {} | ChoiceAct::Strike { .. } => {
+                return Ok(ToolOutcome {
+                    ok: false,
+                    retryable: None,
+                    text: "That belongs to the arrivals book.".into(),
+                    data: None,
+                });
+            }
         };
         // The human sees their own action's lines at once. What follows their turn waits for the
         // DM to narrate the turn first.

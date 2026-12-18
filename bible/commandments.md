@@ -2,7 +2,7 @@
 
 The rules every place, person and story in a world of this game is built on. Each rule shown done, with what was cut, is in `examples.md` beside this file; the reasons behind them are in the tab Why of the producer's bible doc. Where this file and either of those differ, this file wins and the other gets fixed.
 
-This file is the repository copy of the bible's Commandments tab. A change reaches this file only through a pull request, which merges on Zoya's read and the 🟢 review (decision 0127). It names nothing from `worlds/` or `scenarios/`, so it survives a full world swap: concrete names live in the world-specific references beside it (`examples.md`, `compass-<world>.md`, `reference-narration.md`), which are replaced with the world.
+This file is the repository copy of the bible's Commandments tab. A change reaches this file only through a pull request, which merges on Zoya's read and the 🟢 review (decision 0127). When two rules pull against each other, one of them goes: the producer chooses between the two, and no third sentence reconciles them. A rule is one sentence a writer can check; its reasons and exceptions live in `examples.md`. It names nothing from `worlds/` or `scenarios/`, so it survives a full world swap: concrete names live in the world-specific references beside it (`examples.md`, `compass-<world>.md`, `reference-narration.md`, the four moments of `players.md` and the company table of `player-archetypes.md`), which are replaced with the world.
 
 ## Thesis
 
@@ -45,15 +45,33 @@ Placing a person:
 
 ## Story-space: how the DM tells, and how cards and prose are built
 
-1. **Never a passenger.** The human's character stands in every problem, and nothing is decided without them. On a company vote the human gives their word first and can be outvoted; where the decision is the human's alone, they hear the others' advice and make the call. A collective result is told as the company's, and a dissenter is never given the majority's words. What was decided stays in the world, not in the DM's memory.
-2. **Every scene is a problem that resists.** It can be acted on, and a fight is never the only way through.
-3. **A choice names the action, never its outcome, and no choice is free.** Every way forward costs someone something.
-4. **The voice: dark in what happens, plain and short in the telling, made bearable by jokes.** About 120 words a beat, using the models in [Reference narration](reference-narration.md). Plain is the default. Fireside tells it as a shared story, with at most one storyteller's device per beat. Three further models are for writers only. Appetite finds humour in bodily pleasures and indignities. Defence makes the best case for someone and lets a detail turn it. Dare delights in the small taking on the mighty. Keep the chosen voice through the scene. Fight events stay Plain. In every voice the facts, the stakes and the player's freedom to act stay the same. The darkness comes from the situation, never from a withheld fact.
+1. **Never a passenger.** Put the human's character in every problem, and settle nothing before they can act.
+2. **Give a challenge resistance.** Build each challenge around an obstacle the party can overcome without fighting.
+3. **A choice names the action, never its outcome.**
+4. **The voice.** Tell dark events in few plain words and let jokes make them bearable.
 5. **The DM narrates reactions, never verdicts,** and never what the human's character feels.
-6. **Funny in the people.** Humour is the base and lives inside the world: people joke about whatever occupies them, often stupidly, often about nothing to do with the trouble. Anyone may be mocked, the human's character too, for what they did and for how they look, never for what they feel.
-7. **Handrails.** Every detail can be asked about and is answered inside the world, as far as the character could know. At every hard choice a companion speaks in their own voice: the ways they see, an objection, or what it costs them.
-8. **A scene's own question or plea is always offered while it can still be answered.** A deed may add a choice beside it, never replace it: a deed that empties the scene punishes the party for what it did earlier. When a deed has settled the question (the one asked about is dead, the thing is done), the scene shows what settled it.
-9. **A failed roll shows the world (the enemy, the place, the odds), never a fool.** A miss belongs to the one who stopped it or to the place it happened; the one who failed stays capable (Stas, 2026-12-04).
+6. **Funny in the people.** Let the humour come from what occupies the people in the story.
+7. **Handrails.** Answer questions about any detail inside the world, as far as the character could know.
+8. **The scene's own question.** Offer the scene's own question or plea while the players can still answer it.
+9. **A failed roll shows the world, never a fool.** Show what defeated the attempt without making a fool of the character who failed the roll.
+10. **Follow the player's lead.** Answer an unexpected move through someone it affects or something it changes.
+11. **Nobody knows the script.** Give every refusal or delay a reason inside the world.
+12. **Leave room to intervene.** When actions conflict, give the human one chance to respond before intervention becomes impossible.
+13. **Attention belongs to the character.** Hear every player and let each person in the world choose what deserves their attention.
+14. **A roll needs a stake.** A check settles an uncertain attempt with something riding on it.
+15. **Know your players.** Give each player room to pursue what they start, return to or keep trying after failure.
+16. **A quiet scene may stay quiet.** Let a quiet scene end with someone still wanting something and no decision to make.
+17. **Feelings are no joke's target.** Never make anyone's feelings the butt of a joke.
+18. **A promise to answer is kept.** When the agreed moment comes, let the speaker reopen the question or show what stopped them.
+19. **Every declared action gets an outcome.** Resolve every declared action that needs one.
+20. **No roll for consent.** No roll decides what a player's character believes or agrees to, a companion's included.
+21. **A false name is checked.** What a character claims to be is checked when it is not true of the character, and never when it is.
+
+**The measure**
+
+If two people play the same character in completely different ways and can tell practically the same story afterwards, we have made too little use of the AI.
+
+[Examples](examples.md#story-space) · [Reference narration](reference-narration.md) · [Players at the table](players.md) · [Player archetypes](player-archetypes.md) · [Retelling test](../docs/design/witnesses-and-promises.md) · Decision 0144
 
 ## Consequence: how the world changes
 
@@ -76,7 +94,7 @@ Lines no story crosses. Most are already law elsewhere and are listed here so an
 
 7. **A player's progress is never lost.** The party, its deeds, and the world carry over between evenings, losses included: resuming play restores the last settled state (Vera quits at lost progress).
 8. **The DM never acts, speaks, or feels for the human's character.** It narrates what the engine did with what the human chose.
-9. **We take mechanisms, never characters.** From books and games we borrow how things work, never their people, names, or inventions (Rule 7; Gaiman and Pratchett, 2026-11-06). A Narrator voice may name a trickster of folklore or an old tale as its prototype, for the stance alone; the figure, its tales and its emblems never enter the telling (Stas, 2026-12-15).
+9. **We take mechanisms, never characters.** From books and games we borrow how things work, never their people, names, or inventions (Rule 7; Gaiman and Pratchett, 2026-11-06). A work's ideas, lists and findings may be named and cited, told in our own words; its text, tables, examples and art never (decision 0145). A Narrator voice may name a trickster of folklore or an old tale as its prototype, for the stance alone; the figure, its tales and its emblems never enter the telling (Stas, 2026-12-15).
 
 Removed (Stas, 2026-11-12): the child half of guardrail 4, which read "Torture and harm to a child are never shown". A child on the road is not kept safe by the story: a consequence on the young is a real one (decision 0070). Torture stays banned.
 
@@ -84,6 +102,6 @@ Removed (Stas, 2026-11-07): "no numbers or jargon on screen". The ban was never 
 
 ## Building with them
 
-- **A person:** a short name; one want; the people they speak for; what they are right about, what they protect and who pays; the customs they hold and one they bend; one detail you remember; whether they can yield.
+- **A person:** a short name; one want; the people they speak for; what they are right about, what they protect and who pays; what they would give and what they cannot lose; the customs they hold and one they bend; one detail you remember; whether they can yield.
 - **A place:** who lives there and by which economy; three details; one thing that changed, arrived from off the map; one problem at the door.
-- **A story:** a change the people cannot see; a problem that resists; a choice with a cost on every side, made half blind; a deed the world will read back; a consequence for the young; one thing learned that goes out of date.
+- **A story:** a change the people cannot see; a problem that resists; a hard choice made half blind, with a cost on every side when offered; a deed the world will read back; a consequence for the young; one thing learned that goes out of date.

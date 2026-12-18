@@ -82,6 +82,11 @@
             "target_minutes": 20,
             "prose": "prose/s3_mill_yard.md",
             "npcs": ["snitt"],
+            "checks": [
+                { "check": "interrogate_intimidation", "intent": "Threatening the prisoner into talking." },
+                { "check": "interrogate_persuasion", "intent": "Talking him round without promising release, including sparing his life." },
+                { "check": "interrogate_release", "intent": "Explicitly promising to let him go in exchange for his answer." }
+            ],
             "encounters": [
                 { "encounter": "yard_fight", "when": "Anyone attacks, or the goblins see the party; with an ambush, when the party acts." }
             ],
@@ -109,7 +114,8 @@
             "npcs": ["snitt"],
             "checks": [
                 { "check": "interrogate_intimidation", "intent": "Threatening the prisoner into talking." },
-                { "check": "interrogate_persuasion", "intent": "Bargaining with the prisoner, promising mercy, talking him round." }
+                { "check": "interrogate_persuasion", "intent": "Talking him round without promising release, including sparing his life." },
+                { "check": "interrogate_release", "intent": "Explicitly promising to let him go in exchange for his answer." }
             ],
             "rest": "short",
             "exits": [{ "to": "s5_mill_cellar", "when": "The party goes down the stair to the cellar.", "carry": "party" }]

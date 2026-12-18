@@ -142,6 +142,7 @@ pub(crate) fn about_id(id: &str) -> ChoiceAbout {
         cost: None,
         summary: None,
         heals: None,
+        recommended: None,
     }
 }
 
@@ -163,6 +164,7 @@ fn about_of(option: &ActionOption, names: &SeatNames) -> ChoiceAbout {
             .summary(&option.option_id.0, english)
             .filter(|s| !s.is_empty()),
         heals: heals(option).then_some(true),
+        recommended: None,
     }
 }
 
@@ -522,13 +524,21 @@ pub fn level_up_choices(
             .level_up_line(&o.id, o.summary.as_deref())
             .filter(|s| !s.is_empty());
         let named = name(&o.id).unwrap_or_default();
+        // The name and the summary apart too, and the suggested picks marked, for the app's
+        // level-up page (CON-88).
+        let about = ChoiceAbout {
+            summary: summary.clone(),
+            recommended: choice.recommended.contains(&o.id).then_some(true),
+            ..about_id(&o.id)
+        };
         out.push(Choice {
             number,
             label: match summary {
                 Some(s) => format!("{named}: {s}"),
-                None => named,
+                None => named.clone(),
             },
-            about: Some(about_id(&o.id)),
+            name: Some(named),
+            about: Some(about),
             ..blank()
         });
     }
@@ -642,6 +652,26 @@ fn option_items(option: &ActionOption, talk: SeatTalk<'_>, rested: bool) -> Vec<
         Targeting::Single => {
             if targets.is_empty() {
                 return Vec::new();
+            }
+            // Escape targets the grappler (core #160, ENG-71). Held by one, there is nobody to
+            // pick: its two ways out stay one line each, aimed at that grappler.
+            if option.option_id.0 == ESCAPE
+                && let [only] = targets.as_slice()
+            {
+                return option
+                    .variants
+                    .iter()
+                    .map(|v| Item {
+                        label: format!("{name}: {}", variant_name(&v.variant, &v.name)),
+                        act: Some(submit(
+                            option,
+                            vec![only.handle.clone()],
+                            Some(&v.variant),
+                            None,
+                        )),
+                        ..blank()
+                    })
+                    .collect();
             }
             if !option.variants.is_empty() {
                 let variants = option
@@ -980,14 +1010,46 @@ mod tests {
         SeatNames::new(language, Vec::new(), PeopleBook::default())
     }
 
+    /// A level-up's options carry their name and summary apart, and the suggested pick is marked
+    /// (CON-88); the list's first line still takes the suggestion.
+    #[test]
+    fn a_level_up_marks_its_suggested_pick() {
+        let choice: LevelUpChoice = serde_json::from_value(json!({
+            "prompt_id": "l1", "actor": "hero", "level": 2, "label": "Spell Selection", "picks": 1,
+            "options": [
+                {"id": "ice_knife", "name": "Ice Knife", "summary": "A shard of ice that bursts."},
+                {"id": "longstrider", "name": "Longstrider", "summary": "Walk farther."}
+            ],
+            "recommended": ["ice_knife"]
+        }))
+        .expect("a level-up choice");
+        let names = names(Language::En);
+        let talk = SeatTalk {
+            words: Seat(Language::En),
+            names: &names,
+        };
+        let choices = level_up_choices(&choice, &[], talk);
+        let about = |i: usize| choices[i].about.clone().expect("about");
+        assert_eq!(about(0).id, "recommended");
+        assert_eq!(choices[1].name.as_deref(), Some("Ice Knife"));
+        assert_eq!(
+            about(1).summary.as_deref(),
+            Some("A shard of ice that bursts.")
+        );
+        assert_eq!(about(1).recommended, Some(true));
+        assert_eq!(choices[2].label, "Longstrider: Walk farther.");
+        assert_eq!(about(2).recommended, None);
+    }
+
     /// The Escape option as `legal_actions` lists it (`contract/fixtures/grapple.jsonl`).
     fn escape() -> ActionOption {
         serde_json::from_value(json!({
             "action": "nat20_core::action.escape",
             "cost": {"action": 1, "bonus_action": 0, "movement_ft": 0, "reaction": 0},
-            "max_targets": 0, "name": "Escape", "option_id": "escape",
-            "summary": "Try to break free of the grapple.",
-            "targeting": "self", "targets": [],
+            "max_targets": 1, "name": "Escape", "option_id": "escape", "range_ft": 6.0,
+            "summary": "Try to break free of the creature holding you.",
+            "targeting": "single",
+            "targets": [{"distance_ft": 5.0, "handle": "crab", "in_range": true, "side": "hostile"}],
             "variants": [
                 {"name": "Acrobatics", "variant": "escape/acrobatics"},
                 {"name": "Athletics", "variant": "escape/athletics"}

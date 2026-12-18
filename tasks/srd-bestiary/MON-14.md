@@ -17,6 +17,8 @@ Lowest layer (decision 0080): a test with no model (core); exit rows 2 and 3.
 
 ## Status
 
+2026-12-18: Stas (2026-12-18) asked to land the last four; core #159 landed Basilisk (with Petrified), Giant Frog, Mule, Shrieker Fungus, pinned by this PR with core #160 (ENG-71). Landed 128 of 128 box rows, held 0; T3 floor 133. Shrieker Fungus is this row's; Mule is MON-15's, Giant Frog MON-16's, Basilisk MON-20's.
+
 done 2026-12-14: 16 of 17 landed, Shrieker Fungus held under B7 with its reason (its Shriek changes no rule core has; ENG-63, ENG-68). A block held with a reason counts as accounted for (exit row 3), so the row closes with the milestone.
 
 partial 2026-12-13: 16 of 17. Goat landed with ENG-63 part 1 (core #123, merged). Shrieker Fungus stays held (B7, ENG-63's reason); the row stays partial for that hold only.
