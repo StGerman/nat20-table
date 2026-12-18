@@ -36,14 +36,6 @@ Instigating is on the list: doing the unexpected to see what happens is a reason
 
 The human is never given an archetype. People have profiles, not types, and a label would be a verdict on them. The DM learns what they come for by watching what they start and return to (Story-space 15). Archetypes are for the companions, so that they want different things. Give no two companions the same main motivation, and seat among them one who acts on the world, one who asks about it and one who watches its people: then one of them is glad of whatever the human starts.
 
-## Watching
-
-Earlier lists had a Watcher: a player happy to be there while things happen, who listens for most of an evening and speaks once. We keep it as a trait of every archetype, not a type of its own. A companion does not go quiet because a rule tells them to. They go quiet because watching is the fun just now.
-
-> I like watching another player's plan unfold. Sometimes I know exactly what I would do differently. I keep it to myself because I want to see what they do next.
-
-An Instigator, too, can sit back once the fuse is lit.
-
 ## The model
 
 Each AI player has:
