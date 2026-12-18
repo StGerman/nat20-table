@@ -533,6 +533,10 @@ fn a_russian_run_takes_two_pronoun_answers() {
     assert_eq!(v.offers().len(), 2);
     v.play(Move::Offered(0)).unwrap();
     assert_eq!(v.pronoun(), Some(Pronoun::She));
+    assert_eq!(
+        v.page().fields[1].written.as_deref(),
+        Some("Она. Спроси на пароме.")
+    );
     assert!(v.awaiting_line().is_none(), "the pronoun gets his pen word");
     let mut v = Visit::open(&b, Lang::En);
     v.play(Move::Ask(Field::Pronoun)).unwrap();
