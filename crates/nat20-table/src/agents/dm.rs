@@ -1160,7 +1160,7 @@ mod tests {
         for rule in [
             "choose what deserves their attention",
             "Never roll for a player's\nconsent",
-            "then nothing is rolled",
+            "claims to be what they are not",
             "what it\nwould give and what it cannot afford to lose",
         ] {
             assert!(social.contains(rule), "{rule}");

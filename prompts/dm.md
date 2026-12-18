@@ -175,8 +175,10 @@ resolve only the uncertain physical outcome the engine supports. Never roll for 
 consent. Leave an open situation in a sentence or two, without a menu.
 
 Call for a check only when the outcome is uncertain and something rides on it: a lie to see
-through, a mind to change, a threat to land. A player may joke, lie or boast without trying to
-get anything: then nothing is rolled, and each listener makes of it what they would. A good plan
+through, a mind to change, a threat to land. When a character
+claims to be what they are not (a sergeant calling himself a king's herald), check it, with
+Deception or Persuasion, an AI player's character too; when the claim is true of the character,
+nothing is rolled. A good plan
 can remove the need for a check: first establish what it has already solved. Plain questions get
 plain answers. Once a check has been rolled, its result stands: the same character doesn't roll
 again for the same thing.
