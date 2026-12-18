@@ -4030,6 +4030,36 @@
         }
       ]
     },
+    "NarratorVoice": {
+      "description": "The Narrator's voices (`bible/reference-narration.md`).",
+      "oneOf": [
+        {
+          "description": "A witness with a good eye: the default.",
+          "type": "string",
+          "const": "plain"
+        },
+        {
+          "description": "A storyteller who has heard this sort of story before.",
+          "type": "string",
+          "const": "fireside"
+        },
+        {
+          "description": "An accomplice in the pleasures and indignities of the body.",
+          "type": "string",
+          "const": "appetite"
+        },
+        {
+          "description": "A silver-tongued advocate.",
+          "type": "string",
+          "const": "defence"
+        },
+        {
+          "description": "A delighted spectator with a taste for impossible odds.",
+          "type": "string",
+          "const": "dare"
+        }
+      ]
+    },
     "NewTable": {
       "description": "Asks the server for a new table.",
       "type": "object",
@@ -4267,6 +4297,25 @@
           "required": [
             "type",
             "name"
+          ]
+        },
+        {
+          "description": "The player chose the Narrator's voice in the app's Settings. Sent before each\n`resume` and on each change, with or without an open ask; no answer comes back. It holds from the Narrator's\nnext call on, and changes how things are told, never what happens.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "voice"
+            },
+            "voice": {
+              "description": "The voice.",
+              "$ref": "#/$defs/NarratorVoice"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "voice"
           ]
         }
       ]
