@@ -163,6 +163,10 @@
       "intelligence",
       "wisdom"
     ],
+    "background_skills": [
+      "insight",
+      "religion"
+    ],
     "skills": {
       "count": 2,
       "from": [
