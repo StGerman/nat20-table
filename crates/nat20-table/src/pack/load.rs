@@ -1,0 +1,305 @@
+//! `pack load` (CON-60; design `docs/design/studio-content-root-design.md` §2): a pack loads the
+//! way the table loads it, and the engine loads every scene in order with the party carried in.
+//! What it reports is what breaks a game: a pack the table's reader refuses, a file a record names
+//! that is not there, and an engine refusal. The pack check's other rules went with F21 (Stas,
+//! 2026-12-11; decision 0124): a pack that does not load fails at load. nat20-studio's CI runs it
+//! with no model.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use nat20_api_contract::{Request, Response};
+use nat20_api_server::Engine;
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use super::adventure::Adventure;
+use super::campaign::read_campaign;
+use super::places::{pack_place_problems, scene_places};
+use super::read::{PackText, pack_world, read_pack, skeleton_file, world_people};
+
+/// What the load found in one pack.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct LoadReport {
+    /// The pack folder, as it was named.
+    pub pack: String,
+    /// The pack's title, once it reads.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Scenes the engine loaded, in order.
+    pub loaded: Vec<String>,
+    /// What breaks a game: the reader's or the engine's refusals, and missing files.
+    pub problems: Vec<String>,
+    /// What the engine warns of and never refuses (MAP-11): its deck's `deck: ` lines.
+    pub warnings: Vec<String>,
+}
+
+/// Loads the pack in `dir`: the table's reader, the files its records name, then the engine.
+pub fn load_pack(dir: &Path) -> LoadReport {
+    let mut report = LoadReport {
+        pack: dir.display().to_string(),
+        ..LoadReport::default()
+    };
+    let pack = match read_pack(dir) {
+        Ok(pack) => pack,
+        Err(e) => {
+            report.problems.push(format!("the pack does not read: {e}"));
+            return report;
+        }
+    };
+    report.title = Some(pack.adventure.title.clone());
+    report.problems = file_problems(&pack);
+    if report.problems.is_empty() {
+        engine_load(dir, &pack.adventure, &mut report);
+    }
+    report
+}
+
+/// Every file a record names is there: a person's portrait, a place's pictures and plans, and the
+/// rest of the world's place rules (MAP-39), whose refusals would break a scene at the table.
+fn file_problems(pack: &PackText) -> Vec<String> {
+    let (dir, adventure) = (pack.dir.as_path(), &pack.adventure);
+    let mut problems = Vec::new();
+    let world = pack_world(dir, adventure);
+    let people = match world_people(dir, adventure) {
+        Ok(people) => people,
+        Err(e) => return vec![format!("the world's people file does not read: {e}")],
+    };
+    if let Some(world) = &world {
+        for person in people.values() {
+            let Some(portrait) = &person.portrait else {
+                continue;
+            };
+            if !world.join("portraits").join(portrait).is_file() {
+                problems.push(format!(
+                    "person {}'s portrait portraits/{portrait} is missing",
+                    person.id
+                ));
+            }
+        }
+    }
+    let names = people.keys().cloned().collect();
+    let scenes = scene_places(adventure, &pack.text_scenes);
+    problems.extend(pack_place_problems(dir, world.as_deref(), &scenes, &names));
+    problems
+}
+
+/// The engine of one load: DM commands as JSON, answers as JSON.
+struct Table {
+    engine: Engine,
+    next: u64,
+}
+
+impl Table {
+    /// Sends one DM command, given as its JSON fields; a command the wire types refuse is refused
+    /// like any other.
+    fn dm(&mut self, command: Value) -> Result<Value, String> {
+        self.next += 1;
+        let mut request = json!({"v": 1, "id": format!("pack-load-{}", self.next), "viewer": "dm"});
+        if let (Value::Object(r), Value::Object(c)) = (&mut request, command) {
+            r.extend(c);
+        }
+        let request: Request = match serde_json::from_value(request) {
+            Ok(request) => request,
+            Err(e) => return Ok(json!({"ok": false, "error": {"message": e.to_string()}})),
+        };
+        let response: Response = self.engine.call(request).map_err(|e| e.to_string())?;
+        serde_json::to_value(response).map_err(|e| e.to_string())
+    }
+
+    /// Where the first party member stands; none when the engine does not say.
+    fn party_spot(&mut self, party: &[&str]) -> Result<Option<Value>, String> {
+        let r = self.dm(json!({"cmd": "get_state"}))?;
+        Ok(r["result"]["state"]["creatures"]
+            .as_array()
+            .and_then(|all| {
+                all.iter()
+                    .find(|c| c["handle"].as_str().is_some_and(|h| party.contains(&h)))
+            })
+            .map(|c| c["position_ft"].clone()))
+    }
+}
+
+/// The error message of a refused response.
+fn refusal(r: &Value) -> String {
+    r["error"]["message"]
+        .as_str()
+        .unwrap_or("undefined")
+        .to_string()
+}
+
+/// Every scene loads in order with the party carried in; a campaign starts; every stat block
+/// entry places. The deck's warnings are kept.
+fn engine_load(dir: &Path, adventure: &Adventure, report: &mut LoadReport) {
+    let warnings = Arc::new(Mutex::new(Vec::new()));
+    let into = Arc::clone(&warnings);
+    let sink = Box::new(move |message: &str| {
+        for warning in message.split('\n').filter_map(|l| l.strip_prefix("deck: ")) {
+            if let Ok(mut kept) = into.lock() {
+                kept.push(warning.to_string());
+            }
+        }
+    });
+    let data = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let result = Engine::spawn_with_log("pack-load", data, sink)
+        .map_err(|e| e.to_string())
+        .and_then(|engine| run(&mut Table { engine, next: 0 }, dir, adventure, report));
+    if let Err(e) = result {
+        report
+            .problems
+            .push(format!("the engine didn't start on the pack: {e}"));
+    }
+    if let Ok(kept) = warnings.lock() {
+        report.warnings.extend(kept.iter().cloned());
+    }
+}
+
+fn run(
+    table: &mut Table,
+    dir: &Path,
+    adventure: &Adventure,
+    report: &mut LoadReport,
+) -> Result<(), String> {
+    let campaign = skeleton_file(dir).ends_with("campaign.json");
+    let mut session = json!({"cmd": "new_session", "seed": 1});
+    if let Some(site) = adventure.site.as_ref().filter(|_| !campaign) {
+        session["site"] = serde_json::to_value(site).map_err(|e| e.to_string())?;
+    }
+    let started = table.dm(session)?;
+    if started["ok"] != true {
+        return Err(format!(
+            "the engine refused a new session: {}",
+            refusal(&started)
+        ));
+    }
+    let party: Vec<&str> = adventure.party.iter().map(|p| p.handle.as_str()).collect();
+    for (index, scene) in adventure.scenes.iter().enumerate() {
+        let mut load = json!({"cmd": "load_scene", "scene_id": scene.id});
+        if index > 0 {
+            load["party"] = json!(party);
+        }
+        let loaded = table.dm(load)?;
+        if loaded["ok"] != true {
+            report.problems.push(format!(
+                "the engine refused scene {}: {}",
+                scene.id,
+                refusal(&loaded)
+            ));
+            return Ok(());
+        }
+        report.loaded.push(scene.id.clone());
+    }
+    // A living-world pack's campaign starts on its start place's scene: the engine checks the
+    // world, its deck, its NPCs and every scene a journey can load (MAP-6, MAP-7).
+    if campaign {
+        let start = read_campaign(dir)
+            .ok()
+            .flatten()
+            .map_or_else(|| adventure.scenes[0].id.clone(), |c| c.start_scene);
+        let first = table.dm(json!({"cmd": "load_scene", "scene_id": start}))?;
+        let started = if first["ok"] == true {
+            table.dm(json!({"cmd": "start_campaign", "party": party}))?
+        } else {
+            first
+        };
+        if started["ok"] != true {
+            report.problems.push(format!(
+                "the engine refused the campaign: {}",
+                refusal(&started)
+            ));
+        }
+    }
+    place_stat_blocks(table, adventure, &party, report)
+}
+
+/// Every `stat_blocks` entry places beside the party in the last scene loaded: the engine knows
+/// its stat block, side and every item it carries (API-33). A spot with no room says nothing
+/// about the entry, so the next one around the party is tried.
+fn place_stat_blocks(
+    table: &mut Table,
+    adventure: &Adventure,
+    party: &[&str],
+    report: &mut LoadReport,
+) -> Result<(), String> {
+    if adventure.stat_blocks.is_empty() {
+        return Ok(());
+    }
+    let Some(near) = table.party_spot(party)? else {
+        return Ok(());
+    };
+    let at = |axis: &str| near[axis].as_f64().unwrap_or_default();
+    let spots = [
+        (30.0, 0.0),
+        (-30.0, 0.0),
+        (0.0, 30.0),
+        (0.0, -30.0),
+        (60.0, 0.0),
+        (-60.0, 0.0),
+    ];
+    for (i, entry) in adventure.stat_blocks.iter().enumerate() {
+        let mut refused = Some("no spot near the party had room for it".to_string());
+        for (dx, dy) in spots {
+            let mut place = json!({
+                "cmd": "place_creature",
+                "handle": format!("pack_load_{}", i + 1),
+                "monster": entry.monster,
+                "side": entry.side,
+                "at": {"kind": "point", "point": {
+                    "x_ft": at("x_ft") + dx, "y_ft": at("y_ft") + dy, "z_ft": at("z_ft")
+                }},
+            });
+            if let Some(name) = &entry.name {
+                place["name"] = json!(name);
+            }
+            if let Some(carries) = &entry.carries {
+                place["carries"] = serde_json::to_value(carries).map_err(|e| e.to_string())?;
+            }
+            let placed = table.dm(place)?;
+            if placed["ok"] != true && placed["error"]["reason"] == "no_room" {
+                continue;
+            }
+            refused = (placed["ok"] != true).then(|| refusal(&placed));
+            break;
+        }
+        if let Some(refused) = refused {
+            report.problems.push(format!(
+                "stat_blocks {}: the engine refused it: {refused}",
+                entry.id
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every pack in the content root loads, with no problem.
+    #[test]
+    fn every_pack_loads() {
+        let scenarios = crate::pack::studio().join("scenarios");
+        let mut packs: Vec<_> = std::fs::read_dir(&scenarios)
+            .expect("scenarios/")
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.is_dir())
+            .collect();
+        packs.sort();
+        assert!(!packs.is_empty());
+        for pack in packs {
+            let report = load_pack(&pack);
+            assert!(report.problems.is_empty(), "{report:#?}");
+            assert!(!report.loaded.is_empty(), "{report:#?}");
+        }
+    }
+
+    /// A pack whose skeleton is missing does not read, and says so.
+    #[test]
+    fn a_pack_that_does_not_read_says_so() {
+        let dir = std::env::temp_dir().join(format!("nat20-pack-load-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let report = load_pack(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(report.problems[0].starts_with("the pack does not read"));
+    }
+}

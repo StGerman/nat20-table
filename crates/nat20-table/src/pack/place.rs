@@ -1,6 +1,6 @@
 //! What a skeleton scene says of its place (TS `game/src/pack/place-records.ts`, MAP-39): the
 //! place anchors it shows and the start points of its own. The place records themselves are read
-//! by the pack check.
+//! by [`super::places`].
 
 use serde::{Deserialize, Serialize};
 

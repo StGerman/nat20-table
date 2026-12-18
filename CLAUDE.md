@@ -95,7 +95,7 @@ cargo run -p nat20-api-server             # the engine alone: JSON-lines on stdi
 cargo run -p nat20-cli -- serve           # the table server; `nat20 new|ls|qr|stop` talk to it
 cargo run --release --locked -p nat20-devkit -- play [<adventure>] [--seat phone]   # one live game, all AI or you in the Fine Print app, then its checks
 cargo run --release --locked -p nat20-devkit -- audit|digest|check <run>   # the roll audit and leak scan, Dina's digest and check; `runs upload` sends runs
-cargo run --release --locked -p nat20-devkit -- pack places|check | prompts pull|push   # scene anchors, the pack check, the prompts' Langfuse sync
+cargo run --release --locked -p nat20-devkit -- pack places|load | prompts pull|push   # scene anchors, every pack loaded as the table does, the prompts' Langfuse sync
 cargo run -p nat20-duel -- --seed 1 --fixture contract/fixtures/duel.jsonl    # re-record the seeded duel fixture after a deliberate behaviour change
 ```
 
@@ -108,7 +108,7 @@ Run `xtask gen` (and commit what changed), `check-breaking`, `tasks check` and t
 | `crates/nat20-api-contract/` | Engine API contract: wire types only (serde + schemars). **Source of truth for the wire** | Yes, under Rule 1 |
 | `crates/nat20-seat-contract/` | The table server's wires: seat, relay, `/admin` (CON-49). Wire types only, under `contract-pure`; fixtures in `contract/seat/` | Yes, under Rule 1 |
 | `crates/nat20-table/`, `crates/nat20-cli/` | The table: the server of many tables by id, the game loop, the DM and player agents and their tools, the Responses sessions, the link and QR; the `nat20` command line (design `rust-table-design.md` §5.3, §5.4) | Yes |
-| `crates/nat20-devkit/` | `nat20-dev`: one live game with its checks (`play`), the roll audit, Dina's digest and check, the runs upload, a terminal seat, the pack check and scene anchors, the prompts' Langfuse sync | Yes |
+| `crates/nat20-devkit/` | `nat20-dev`: one live game with its checks (`play`), the roll audit, Dina's digest and check, the runs upload, a terminal seat, the pack load and scene anchors, the prompts' Langfuse sync | Yes |
 | `crates/xtask/` | `gen` (everything generated from the contract crates), `check-breaking` (Rule 2), `tasks` (the task list) | Yes |
 | `crates/nat20-ledger/` | Ledger for the living world: holders, entries, journal, trial balance against the owners' numbers. serde only, never the world (CI job `world-pure`, decision 0057) | Yes |
 | `contract/protocol.md` | What a schema can't say: ordering, idempotency, lifecycle, the visibility table | Yes |
