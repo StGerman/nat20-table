@@ -442,7 +442,125 @@ impl PlaceRecord {
                 format!("{at}.frame_ft"),
                 "east past west and north past south",
             );
+            for a in self.anchors.iter().filter(|a| a.kind != AnchorKind::Edge) {
+                let (x, y) = (a.position_ft.x_ft, a.position_ft.y_ft);
+                check(
+                    (f.west_ft..=f.east_ft).contains(&x) && (f.south_ft..=f.north_ft).contains(&y),
+                    format!("{at}.frame_ft"),
+                    &format!("holds anchor {}", a.id),
+                );
+            }
+        }
+        // Every place has a map (Stas, 2026-12-17; MAP-56): "Who's where" never stands on a blank
+        // page. The app dims the light night plan on a dark sheet, so none is drawn night-dark.
+        for (time, theme, name) in [
+            (Time::Day, Theme::Light, "day light"),
+            (Time::Day, Theme::Dark, "day dark"),
+            (Time::Night, Theme::Light, "night light"),
+        ] {
+            check(
+                self.plans
+                    .iter()
+                    .any(|p| p.time == time && p.theme == theme),
+                "plans".into(),
+                &format!("a {name} plan"),
+            );
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(plans: Vec<Plan>) -> PlaceRecord {
+        PlaceRecord {
+            comment: None,
+            id: "lane".into(),
+            inside: None,
+            name: "The lane".into(),
+            name_ru: "Тропа".into(),
+            ground: Ground::Open,
+            look: "A lane.".into(),
+            look_ru: "Тропа.".into(),
+            anchors: vec![PlaceAnchor {
+                comment: None,
+                id: "stone".into(),
+                name: "the stone".into(),
+                name_ru: "камень".into(),
+                kind: AnchorKind::Landmark,
+                position_ft: Feet {
+                    x_ft: 30.0,
+                    y_ft: 0.0,
+                    z_ft: 0.0,
+                },
+                footprint_ft: None,
+                solid: None,
+                cover: None,
+                height_ft: None,
+                leads_to: None,
+            }],
+            pictures: vec![],
+            plans,
+        }
+    }
+
+    fn plan(time: Time, theme: Theme, east_ft: f64) -> Plan {
+        Plan {
+            file: "lane.jpg".into(),
+            time,
+            theme,
+            frame_ft: Frame {
+                west_ft: -10.0,
+                east_ft,
+                south_ft: -10.0,
+                north_ft: 10.0,
+            },
+        }
+    }
+
+    /// Every place has a map (MAP-56): a place with no plans, or without one of day light, day
+    /// dark and night light, is refused; the three together pass.
+    #[test]
+    fn a_place_needs_a_day_light_a_day_dark_and_a_night_light_plan() {
+        let none = record(vec![]).problems();
+        for want in ["a day light plan", "a day dark plan", "a night light plan"] {
+            assert!(
+                none.iter().any(|p| p == &format!("plans: {want}")),
+                "{none:?}"
+            );
+        }
+        let no_dark = record(vec![
+            plan(Time::Day, Theme::Light, 40.0),
+            plan(Time::Night, Theme::Light, 40.0),
+        ]);
+        assert_eq!(
+            no_dark.problems(),
+            vec!["plans: a day dark plan".to_string()]
+        );
+        let all = record(vec![
+            plan(Time::Day, Theme::Light, 40.0),
+            plan(Time::Day, Theme::Dark, 40.0),
+            plan(Time::Night, Theme::Light, 40.0),
+        ]);
+        assert_eq!(all.problems(), Vec::<String>::new());
+    }
+
+    /// A plan's frame holds every anchor but an edge, so no token stands off the painted sheet.
+    #[test]
+    fn a_plans_frame_holds_every_anchor_but_an_edge() {
+        let short = record(vec![
+            plan(Time::Day, Theme::Light, 20.0),
+            plan(Time::Day, Theme::Dark, 40.0),
+            plan(Time::Night, Theme::Light, 40.0),
+        ]);
+        assert_eq!(
+            short.problems(),
+            vec!["plans.0.frame_ft: holds anchor stone".to_string()]
+        );
+        let mut edge = short.clone();
+        edge.anchors[0].kind = AnchorKind::Edge;
+        assert_eq!(edge.problems(), Vec::<String>::new());
     }
 }

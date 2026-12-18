@@ -76,5 +76,24 @@
             }
         }
     ],
-    "plans": []
+    "plans": [
+        {
+            "file": "river-road-day-light.jpg",
+            "time": "day",
+            "theme": "light",
+            "frame_ft": {"west_ft": -40.0, "east_ft": 40.0, "south_ft": -30.0, "north_ft": 30.0}
+        },
+        {
+            "file": "river-road-day-dark.jpg",
+            "time": "day",
+            "theme": "dark",
+            "frame_ft": {"west_ft": -40.0, "east_ft": 40.0, "south_ft": -30.0, "north_ft": 30.0}
+        },
+        {
+            "file": "river-road-night-light.jpg",
+            "time": "night",
+            "theme": "light",
+            "frame_ft": {"west_ft": -40.0, "east_ft": 40.0, "south_ft": -30.0, "north_ft": 30.0}
+        }
+    ]
 }

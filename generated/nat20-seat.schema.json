@@ -359,6 +359,96 @@
         }
       ]
     },
+    "ArrivalsClerk": {
+      "description": "Who plays the clerk of the arrivals book.",
+      "oneOf": [
+        {
+          "description": "The model, with `prompts/clerk.md`; the phone at the table makes his calls (decision\n0105), so the table's link carries the relay's token.",
+          "type": "string",
+          "const": "model"
+        },
+        {
+          "description": "The book alone, no model: he asks in his usual order and answers own words with his pen\nword. For tests and a table with no phone signed in.",
+          "type": "string",
+          "const": "book"
+        }
+      ]
+    },
+    "BookField": {
+      "description": "One field of the arrivals book's form.",
+      "type": "object",
+      "properties": {
+        "field": {
+          "description": "The field's id.",
+          "type": "string"
+        },
+        "written": {
+          "description": "What is written in it, as the page shows it; absent while it is empty.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "field"
+      ]
+    },
+    "BookObservation": {
+      "description": "One observation of the clerk's.",
+      "type": "object",
+      "properties": {
+        "struck": {
+          "description": "Struck at the reading.",
+          "type": "boolean"
+        },
+        "text": {
+          "description": "His line.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "struck"
+      ]
+    },
+    "BookPage": {
+      "description": "The arrivals book's page: the form's seven fields, the description, his observations, and\nwhether the book is closed. Every text is in the run's language, written by the table.",
+      "type": "object",
+      "properties": {
+        "closed": {
+          "description": "The book is signed and closed.",
+          "type": "boolean"
+        },
+        "description": {
+          "description": "The description's lines as they stand: the body with the species word first, the mark,\nand what the hero carries. Empty until he writes it.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fields": {
+          "description": "The seven fields in his usual order: `name`, `pronoun`, `species`, `trade`, `origin`,\n`one_thing`, `description`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BookField"
+          }
+        },
+        "observations": {
+          "description": "His observations, the \"but\"s, in order; a struck one stays, marked.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BookObservation"
+          }
+        }
+      },
+      "required": [
+        "fields",
+        "description",
+        "observations",
+        "closed"
+      ]
+    },
     "CardCame": {
       "description": "How a road card came to the table (API-53).",
       "oneOf": [
@@ -3524,6 +3614,19 @@
             "kind": {
               "type": "string",
               "const": "road"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "The arrivals book waits on the hero's answer (CON-90): an option of the list shown, or own\nwords where the list offers them.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "book"
             }
           },
           "required": [
@@ -7303,6 +7406,24 @@
           ]
         },
         {
+          "description": "The arrivals book's page as it stands (CON-90, own-hero design §4.1 to §4.6): sent after\nevery move of the visit. The clerk's lines come as `narration` with speaker `clerk`, the\nanswers the screen offers as `options`, and the ask as `book`.",
+          "type": "object",
+          "properties": {
+            "book": {
+              "description": "The page.",
+              "$ref": "#/$defs/BookPage"
+            },
+            "kind": {
+              "type": "string",
+              "const": "book"
+            }
+          },
+          "required": [
+            "kind",
+            "book"
+          ]
+        },
+        {
           "description": "A kind this reader does not know: a reader skips it (Rule 2). Never sent.",
           "type": "object",
           "properties": {
@@ -7362,6 +7483,11 @@
           "description": "A live game of an adventure.",
           "type": "string",
           "const": "adventure"
+        },
+        {
+          "description": "A visit to the arrivals book.",
+          "type": "string",
+          "const": "arrivals"
         }
       ]
     },
@@ -7499,6 +7625,30 @@
         }
       ]
     },
+    "TableSeats": {
+      "description": "Who sits at a live game's table.",
+      "type": "object",
+      "properties": {
+        "human": {
+          "description": "Whose seat is the human's, one of `party`; the AI plays it at an all-AI table. None: the\ntable has no human seat, so only an all-AI table can play it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "party": {
+          "description": "The characters, in seat order: each a folder under `characters/`, each once, each one the\nadventure's first scene stands, and every one it stands.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "party"
+      ]
+    },
     "TableSource": {
       "description": "What a table plays.",
       "oneOf": [
@@ -7574,12 +7724,59 @@
                   "type": "null"
                 }
               ]
+            },
+            "table": {
+              "description": "Who sits, in seat order (MAP-47, characters design §6.3): characters by their folder\nunder `characters/`; the adventure's world's default table when absent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TableSeats"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "additionalProperties": false,
           "required": [
             "kind",
             "adventure"
+          ]
+        },
+        {
+          "description": "A visit to the arrivals book (CON-90, own-hero design §4.1): the clerk asks, the phone\nanswers, and the book closes on the hero's entry.",
+          "type": "object",
+          "properties": {
+            "clerk": {
+              "description": "Who plays the clerk; the model when absent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ArrivalsClerk"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "arrivals"
+            },
+            "language": {
+              "description": "The run's language; English when absent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Language"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
           ]
         }
       ]

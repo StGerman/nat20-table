@@ -123,6 +123,7 @@ Run `xtask gen` (and commit what changed), `check-breaking`, `tasks check` and t
 | `contract/seat/goldens/` | The seat's recorded tapes and the screens, words and wire the Fine Print app is checked against (`ci/pull-goldens.sh` there); written by the TS page, gone with CON-56, so frozen until the app owns its words (N22); `xtask gen` stamps a changed wire hash into them | **Never** by hand |
 | `crates/nat20-duel/tests/fixtures/` | Recorded games of the TS table the roll audit and the leak scan are tested on; frozen since CON-56 | **Never** |
 | `scenarios/`, `characters/`, `maps/` | Our adventure content, CC-BY-4.0; a character is a folder, `characters/<id>/` with `build.json` and `character.md` (header and card; MAP-47), and `characters/templates/` holds the made hero's templates | Yes |
+| `arrivals/` | The arrivals book's written lines (`lines.json`): the clerk's questions, every answer the screen offers, his line and an objection for each, English and Russian by pronoun (AGT-182); his prompt is `prompts/clerk.md` | Yes |
 | `worlds/` | Shared world maps and goods for the living world (`<id>/map.json`, `goods.json`), CC-BY-4.0; a pack fills a `pack_slot` and never redraws the map | Yes |
 | `lore/` | Original setting and lore, kept apart from rules content | Yes |
 | `bible/` | The storytelling bible: Commandments, Examples, the current world's compass, the reference narration | Yes, by PR with Zoya's read (decision 0127) |
@@ -227,6 +228,7 @@ Upstream declines AI-authored contributions, so nothing goes upstream and the fo
   - Foundry dnd5e: **structured fields only**, from records tagged CC-BY-4.0. Never its text, art, pregens or 2014 packs;
   - 5e-bits numbers;
   - our own text;
+  - a published work's ideas, lists and findings, the Wizards of the Coast books included, named and cited, with every description in our own words (the eight player motivations of the 2024 Dungeon Master's Guide in `bible/player-archetypes.md`; decision 0145). Never the work's text, tables, examples or art;
   - fonts under the SIL Open Font License 1.1, each with its `OFL.txt` beside it (the map bake's in `tools/mapgen/fonts/`).
 - Never download, scrape or ingest WotC books or D&D Beyond content, even with a purchased login. Never ship strong-copyleft (GPL, AGPL, LGPL-only, CC-BY-SA) code or data. Weak, file-level copyleft (MPL-2.0) is allowed only in an unmodified third-party crate, each named as an exception in `deny.toml` (decision 0022).
 - Known data bugs:

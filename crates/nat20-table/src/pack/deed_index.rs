@@ -325,10 +325,9 @@ fn readers_in_world(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pack::repo;
 
     fn worlds() -> Vec<PathBuf> {
-        let mut out: Vec<PathBuf> = std::fs::read_dir(repo().join("worlds"))
+        let mut out: Vec<PathBuf> = std::fs::read_dir(crate::pack::studio().join("worlds"))
             .expect("worlds")
             .filter_map(|e| e.ok().map(|e| e.path()))
             .filter(|p| p.join("map.json").exists())
@@ -339,7 +338,7 @@ mod tests {
 
     fn index(world: &Path) -> DeedIndex {
         let id = world.file_name().unwrap().to_string_lossy().into_owned();
-        let packs = packs_on_world(&repo().join("scenarios"), &id).expect("packs");
+        let packs = packs_on_world(&crate::pack::studio().join("scenarios"), &id).expect("packs");
         deed_index(world, &packs).expect("index")
     }
 

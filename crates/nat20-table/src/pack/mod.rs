@@ -32,9 +32,9 @@ pub mod text_scene_check;
 
 use std::path::{Path, PathBuf};
 
-/// The repository the shared worlds live in (`worlds/`): `$NAT20_REPO` when it is set, so a
-/// binary built elsewhere finds them, else the checkout this crate was built in, as the TS `REPO`
-/// is the checkout its source lies in.
+/// The table's checkout (prompts, `arrivals/`, maps): `$NAT20_REPO` when it is set, so a binary
+/// built elsewhere finds them, else the checkout this crate was built in. Packs and worlds are
+/// read under its content root, [`studio`].
 pub fn repo() -> PathBuf {
     std::env::var_os("NAT20_REPO")
         .filter(|dir| !dir.is_empty())
@@ -42,6 +42,17 @@ pub fn repo() -> PathBuf {
             || Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
             PathBuf::from,
         )
+}
+
+/// The writers' content root of [`repo`]: scenario packs, shared worlds and portraits live under
+/// it (CON-60). See [`nat20_api_server::paths::studio_root_of`].
+pub fn studio() -> PathBuf {
+    studio_of(&repo())
+}
+
+/// The writers' content root of the checkout `repo`.
+pub fn studio_of(repo: &Path) -> PathBuf {
+    nat20_api_server::paths::studio_root_of(repo)
 }
 
 /// A JSON file, read as `T`; its path and the reason when it can't be.

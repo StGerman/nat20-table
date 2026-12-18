@@ -5,6 +5,7 @@
 //! in the terminal (it can send moves and stop the table).
 
 pub mod check;
+pub mod clerk;
 pub mod digest;
 pub mod pack;
 pub mod play;
@@ -62,7 +63,11 @@ pub fn pack_of(run: &Path, pack: Option<&Path>, repo: &Path) -> Result<PathBuf, 
     }
     let here = named
         .file_name()
-        .map(|name| repo.join("scenarios").join(name))
+        .map(|name| {
+            nat20_table::pack::studio_of(repo)
+                .join("scenarios")
+                .join(name)
+        })
         .filter(|p| p.is_dir());
     here.ok_or_else(|| {
         format!(
@@ -213,13 +218,13 @@ mod tests {
         );
         assert_eq!(
             pack_of(&run, None, &repo()),
-            Ok(repo().join("scenarios/the_silent_mill"))
+            Ok(nat20_table::pack::studio_of(&repo()).join("scenarios/the_silent_mill"))
         );
         assert_eq!(
             pack_of(&run, Some(Path::new("/elsewhere")), &repo()),
             Ok(PathBuf::from("/elsewhere"))
         );
-        let here = repo().join("scenarios/fair_in_wend");
+        let here = nat20_table::pack::studio_of(&repo()).join("scenarios/fair_in_wend");
         write(json!({"settings": {"pack": {"value": here.display().to_string()}}}));
         assert_eq!(pack_of(&run, None, Path::new("/nowhere")), Ok(here));
         write(json!({"settings": {}}));
@@ -249,7 +254,7 @@ mod tests {
             json!({"seats": {"human": "bren"}}).to_string(),
         )
         .expect("run.json");
-        let pack = repo().join("scenarios/the_silent_mill");
+        let pack = nat20_table::pack::studio_of(&repo()).join("scenarios/the_silent_mill");
         let untaped = audit(Ok(&pack), &run).expect("the audit");
         assert!(!untaped.passed);
         assert!(

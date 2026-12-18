@@ -464,7 +464,7 @@ mod tests {
     /// drawing, and the human's map comes with the first situation and not again until it changes.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn the_mill_opens_on_its_chapter_page_and_sends_the_map_once() {
-        let dir = crate::pack::repo().join("scenarios/the_silent_mill");
+        let dir = crate::pack::studio().join("scenarios/the_silent_mill");
         let pack = crate::pack::read::read_pack(&dir).expect("the pack");
         let adventure = &pack.adventure;
         let site = adventure

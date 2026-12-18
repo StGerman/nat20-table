@@ -30,7 +30,6 @@ use tokio::sync::{mpsc, oneshot};
 use crate::agents::Seat;
 use crate::floor::Address;
 use crate::mentions::{RosterNames, named_in};
-use crate::pack::campaign::CardRu;
 use crate::seat_data::{event_names, text_only};
 use crate::seat_lines::{
     CardOnSeat, SeatContext, SeatNames, SeatSite, event_line, roll_of, seat_line, your_line,
@@ -287,8 +286,6 @@ pub struct TableOptions {
     pub max_retries: Option<u32>,
     /// How the seat names things, in the run's language (AGT-98). Default English.
     pub names: Option<SeatNames>,
-    /// Every card a journey can draw, by id, with its Russian words (AGT-98).
-    pub cards: HashMap<String, CardRu>,
     /// Stamps each transcript line; a fixture passes a fixed one.
     pub clock: Option<Box<dyn Fn() -> String + Send>>,
 }
@@ -306,7 +303,6 @@ impl TableOptions {
             speech_guard: None,
             max_retries: None,
             names: None,
-            cards: HashMap::new(),
             clock: None,
         }
     }
@@ -346,7 +342,6 @@ pub struct TableState {
     pub transcript: Transcript,
     /// How the seat names things, in the run's language (AGT-98).
     pub names: SeatNames,
-    cards: HashMap<String, CardRu>,
     /// Each card the DM's view showed going on the table, by seq (design §4).
     cards_shown: Vec<(u64, String)>,
     /// The card the seat's latest `card_drawn` drew, as the seat reads it.
@@ -392,8 +387,6 @@ pub struct TableState {
     pub human_rejections: u64,
     /// Fallbacks the loop took (spec §6).
     pub fallbacks: u64,
-    /// Lines the AI players spoke in fights (party talk goal 4).
-    pub fight_lines: u64,
     /// While set, a flush shows only events up to this seq.
     pub flush_limit: Option<u64>,
     /// While set, a flush given no hold of its own holds lines from the first event this matches.
@@ -479,7 +472,6 @@ impl GameState {
             names: options
                 .names
                 .unwrap_or_else(|| SeatNames::new(Language::En, [], Default::default())),
-            cards: options.cards,
             cards_shown: Vec::new(),
             seat_card: None,
             awaiting: Awaiting::Idle,
@@ -502,7 +494,6 @@ impl GameState {
             stop: None,
             human_rejections: 0,
             fallbacks: 0,
-            fight_lines: 0,
             flush_limit: None,
             hold: None,
             narrated_to: -1,
@@ -1175,24 +1166,13 @@ impl TableState {
                     .iter()
                     .rfind(|(seq, _)| *seq <= event.seq)
                     .map(|(_, card)| card.clone());
-                let ru = id
-                    .as_ref()
-                    .filter(|_| self.names.language == Language::Ru)
-                    .and_then(|id| self.cards.get(id));
                 self.seat_card = Some(CardOnSeat {
                     id,
                     target: *target,
-                    text: ru
-                        .and_then(|ru| ru.text_ru.clone())
-                        .unwrap_or_else(|| card_text.clone()),
+                    text: card_text.clone(),
                     choices: choices
                         .iter()
-                        .map(|c| {
-                            let words = ru
-                                .and_then(|ru| ru.choices.get(&c.id).cloned().flatten())
-                                .unwrap_or_else(|| c.text.clone());
-                            (c.id.clone(), words)
-                        })
+                        .map(|c| (c.id.clone(), c.text.clone()))
                         .collect(),
                     own_move: None,
                 });
@@ -1363,10 +1343,6 @@ impl TableState {
             return;
         }
         if say.kind == SayKind::Speech {
-            // A reaction to a fight's end is a fight line too.
-            if self.in_combat() || say.once {
-                self.fight_lines += 1;
-            }
             self.spoke_this_round.insert(say.from.clone());
             // A reaction, even to a fight's end, never hands the floor on (party talk §4.4).
             if let Some(to) = &say.to

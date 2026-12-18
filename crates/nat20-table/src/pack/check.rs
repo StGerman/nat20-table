@@ -21,7 +21,9 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::adventure::{self, Adventure, CARD_SECTIONS, FORMAT_VERSIONS, STAT_BLOCKS_SINCE};
+use super::adventure::{
+    self, Adventure, CARD_SECTIONS, CARD_SPEAKS, FORMAT_VERSIONS, STAT_BLOCKS_SINCE,
+};
 use super::campaign::{goods_without_ru, read_campaign, roster_problems, seat_cards, world_dir};
 use super::json::Json;
 use super::places::{pack_place_problems, scene_places};
@@ -494,6 +496,19 @@ fn files_checks(dir: &Path, adventure: &Adventure, problem: &mut impl FnMut(Stri
             if !found.contains(section) {
                 problem(format!("{card} has no \"## {section}\" section"));
             }
+        }
+        match CARD_SPEAKS
+            .iter()
+            .filter(|section| found.contains(**section))
+            .count()
+        {
+            1 => {}
+            0 => problem(format!(
+                "{card} has neither a \"## What I play for\" nor a \"## Talk and silence\" section"
+            )),
+            _ => problem(format!(
+                "{card} has both \"## What I play for\" and \"## Talk and silence\": keep one"
+            )),
         }
     }
     // A Russian run's one name for a character is one the table's name matcher knows (AGT-38).
@@ -1015,7 +1030,7 @@ mod tests {
     /// Characters design §6.7 item 1 (MAP-47): a planted character fails each part.
     #[test]
     fn a_planted_character_fails_each_part_of_item_one() {
-        let mill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/the_silent_mill");
+        let mill = crate::pack::studio().join("scenarios/the_silent_mill");
         let raw: crate::pack::json::Json =
             serde_json::from_str(&std::fs::read_to_string(mill.join("adventure.json")).unwrap())
                 .unwrap();
@@ -1041,8 +1056,20 @@ mod tests {
         };
         let full = "# X\n\n## Goal\n## Temperament\n## Quirk\n## With the party\n## Voice\n## Talk and silence\n## Voice in Russian\n";
         plant("bren", "Bren", Some(("fighter_l2", "Bren")), full);
-        plant("torva", "Torva", None, full);
-        plant("maren", "Marian", Some(("cleric_l2", "Maren")), full);
+        // An archetype's section stands in for "Talk and silence" (AGT-186).
+        plant(
+            "torva",
+            "Torva",
+            None,
+            &full.replace("## Talk and silence", "## What I play for"),
+        );
+        // Both sections at once are two rules for one voice.
+        plant(
+            "maren",
+            "Marian",
+            Some(("cleric_l2", "Maren")),
+            &format!("{full}## What I play for\n"),
+        );
         plant("ilsa", "Ilsa", Some(("barbarian_l2", "Ilsa")), "# Ilsa\n");
         for member in &mut adventure.party {
             member.card = Some(
@@ -1066,6 +1093,17 @@ mod tests {
             "{found:#?}"
         );
         assert!(has("has no \"## Goal\" section"), "{found:#?}");
+        assert!(
+            has("ilsa") && has("has neither a \"## What I play for\" nor"),
+            "{found:#?}"
+        );
+        assert!(
+            !found
+                .iter()
+                .any(|p| p.contains("torva") && p.contains("neither")),
+            "{found:#?}"
+        );
+        assert!(has("maren") && has("keep one"), "{found:#?}");
         assert!(!found.iter().any(|p| p.contains("bren")), "{found:#?}");
 
         // A character's own card that is gone fails the check, as it would fail the seat.

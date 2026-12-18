@@ -211,7 +211,7 @@ pub fn dm_prompt(
     };
     let spoken = match human {
         Some(h) => format!(
-            "- \"The table has spoken\": {h} acted or spoke, then the AI players declared. Resolve it: ask for a check (request_check, with the character who tries as actor), move characters (move), have one help another (help), rest (short_rest), start the scene's fight (start_combat), or answer in fiction. When an AI player declares one of its own options, such as a spell or a potion, don't take it for them: grant_action, and they take it. {h}'s own options go through submit. If {h}'s intent is unclear, ask_human. Then narrate the outcome in one to three sentences.\n- \"It is {h}'s turn, and the human playing {h} said\": map the words to {h}'s options (legal_actions, submit, move, end_turn); taking cover or keeping their guard up is Dodge. Then narrate only what the engine did. If it can't be done, or a move is refused, say so in narration."
+            "- \"The table has spoken\": {h} acted or spoke, then the AI players declared. Resolve it: ask for a check (request_check, with the character who tries as actor), move characters (move), have one help another (help), rest (short_rest), start the scene's fight (start_combat), or answer in fiction. When an AI player declares one of its own options, such as a spell or a potion, don't take it for them: grant_action, and they take it. {h}'s own options go through submit. If {h}'s intent is unclear, ask_human. Outside combat, if another declaration would close a way {h} is pursuing and {h} can intervene, ask_human what {h} does before resolving it, unless {h} has already answered. Then narrate the outcome in one to three sentences.\n- \"It is {h}'s turn, and the human playing {h} said\": map the words to {h}'s options (legal_actions, submit, move, end_turn); taking cover or keeping their guard up is Dodge. Then narrate only what the engine did. If it can't be done, or a move is refused, say so in narration."
         ),
         None => "- \"The table has spoken\": the AI players declared. Resolve it: ask for a check (request_check, with the character who tries as actor), move characters (move), have one help another (help), rest (short_rest), start the scene's fight (start_combat), or answer in fiction. When an AI player declares one of its own options, such as a spell or a potion, don't take it for them: grant_action, and they take it. Then narrate the outcome in one to three sentences.".into(),
     };
@@ -301,7 +301,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 {surrender}
 - Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({party}), adding the handle of any creature that surrendered when the exit carries captives, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, call end_adventure with the closing narration.
 - Memory: remember keeps a fact you established in fiction that the engine doesn't track (a name you improvised, a promise, a door you called locked) for the rest of the adventure. Fiction only: positions, Hit Points and results always come fresh from the engine. Memory can change which check you ask for; it never decides an outcome.
-- Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, usually a ladder check. Nothing changes hands and nobody is hurt unless the engine says so; {improvised}A consequence the engine doesn't track is fiction you remember, and the adventure goes on along its exits.
+- Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, using a ladder check only if the result is uncertain and failure matters. Nothing changes hands and nobody is hurt unless the engine says so; {improvised}A consequence the engine doesn't track is fiction you remember, and the adventure goes on along its exits.
 {goods_rule}{standing}
 Be quick: decide, call the tools, narrate once. Most wakes need one to three tool calls.
 
@@ -362,7 +362,7 @@ fn story_space_prompt(human: Option<&str>) -> String {
         put,
         "- The players are co-writers: offer them a problem and its stakes, never decide for them what their characters do, feel or say.".into(),
         "- Tie every consequence to a deed or a roll: something the party did, or a roll the engine made. Nothing happens to them from nowhere.".into(),
-        "- No \"pleasant nothing\": a scene or a stop that asks nothing of the party is told in one or two sentences and left behind.".into(),
+        "- No \"pleasant nothing\": a scene or a stop that asks nothing of the party is told in one or two sentences; leave it behind unless a player chooses to stay.".into(),
     ]
     .join("\n")
 }
@@ -1223,13 +1223,38 @@ mod tests {
         Prompts::from_files(&repo().join("prompts")).expect("the prompt files")
     }
 
+    /// The craft every DM reads holds the rules of decision 0144 and the review of table #823.
+    #[test]
+    fn the_craft_lets_the_world_choose_its_attention() {
+        let social = prompts()
+            .part(PromptName::Dm, "social-scenes", &[])
+            .expect("the social-scenes part");
+        for rule in [
+            "choose what deserves their attention",
+            "Never roll for a player's\nconsent",
+            "claims to be what they are not",
+            "what it\nwould give and what it cannot afford to lose",
+        ] {
+            assert!(social.contains(rule), "{rule}");
+        }
+        let pacing = prompts()
+            .part(PromptName::Dm, "pacing", &[])
+            .expect("the pacing part");
+        for rule in [
+            "never take a player for their character",
+            "When the human says the party goes, it goes",
+        ] {
+            assert!(pacing.contains(rule), "{rule}");
+        }
+    }
+
     /// Every pack, with and without a human: the prompts fill every variable,
     /// name no missing human, and the tool lists fit the table.
     #[test]
     fn prompts_and_tools_for_every_pack() {
         let prompts = prompts();
         for id in ["the_silent_mill", "fair_in_wend", "the_way_back"] {
-            let dir = repo().join("scenarios").join(id);
+            let dir = crate::pack::studio().join("scenarios").join(id);
             let pack = read_pack(&dir).expect("the pack");
             let living = dir.join("campaign.json").exists();
             let handles: Vec<String> = pack
@@ -1258,6 +1283,12 @@ mod tests {
                         "{id}: the pack closes the prompt"
                     );
                     assert_eq!(prompt.contains("## The road"), living, "{id}");
+                    assert_eq!(
+                        prompt.contains("can intervene, ask_human"),
+                        human.is_some(),
+                        "{id}: only a human table can pause for intervention"
+                    );
+                    assert!(prompt.contains("listener remains unconvinced"), "{id}");
                     let tools = dm.function_tools();
                     let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
                     let unique: HashSet<&str> = names.iter().copied().collect();
@@ -1285,6 +1316,7 @@ mod tests {
                         });
                         let player = ModelPlayer::new(config, &prompts).expect("the player");
                         let prompt = player.system_prompt();
+                        assert!(prompt.contains("in conversation is no vote"), "{id}");
                         assert!(
                             !prompt.contains("{{"),
                             "{id}: a variable left in {}'s prompt",
@@ -1365,7 +1397,8 @@ mod tests {
             ),
             _ => done(),
         }));
-        let pack = read_pack(&repo().join("scenarios/the_silent_mill")).expect("the pack");
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
         let mut config = ModelDmConfig::new(Some("bren"), &["maren".into()], "m", "medium");
         let transport = fake.clone();
         config.open = Some(Arc::new(move |mut c: SessionConfig, set| {

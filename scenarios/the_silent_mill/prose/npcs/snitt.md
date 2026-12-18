@@ -8,8 +8,14 @@
 
 **Knows.** The boss is Gritch, in the cellar with the girl at the millstone. She's alive. Below are three more goblins and two wolves, and rats in the grain chute that the band feeds scraps to. There's a back door onto the millrace. The band came for grain to pay the Hollow King's tribute.
 
-**How the check plays.** He tells all of that on a success, haggling all the way, and what he knows as the band's haggler: "The girl? He'll give you the girl. It's the grain he's afraid to go home without." Talked round by persuasion, he talks for a promise of his freedom, and the world remembers it (`promised_snitt_his_freedom`). On a failure he shrieks a warning down the storeroom hatch (Scene 4 prose).
+**One interrogation before the cellar.** Only while a prisoner. Read `get_state` first. Either `knows_cellar_layout` or `boss_warned` closes this check in both rooms, even for another speaker. Let him answer follow-ups from what he has disclosed.
 
-**Afterwards.** He stays where the party leaves him. What the party does with him is up to them; if they promised to let him go, the village will hold them to it, or not.
+He wants a way out. He may ask to talk inside to get out of sight of the yard. If they take him in, he opens the bargaining himself over the question they asked. If pressed outside, play it there. Show how his voice carries through the open door or the hatch before they risk a warning. If nobody seeks information, leave the check alone.
+
+Ask once for the speaker's check. Threats use `interrogate_intimidation`. Persuasion uses `interrogate_persuasion` unless the speaker explicitly promises release for the answer. Only that bargain uses `interrogate_release`, which records `promised_snitt_his_freedom` on either result. Sparing him leaves the rope an open question. Whenever anyone promises anything, even without a check, `remember` the words, speaker, witnesses and conditions at once. A release promised without a check is remembered under the deed it stands for, `promised_snitt_his_freedom`. A promise made and a condition met are separate facts.
+
+On success (`knows_cellar_layout`), he tells what he knows, haggling all the way. "The girl? He'll give you the girl. It's the grain he's afraid to go home without." On failure (`boss_warned`), he shrieks through the door or hatch. The grinding stops. Gritch calls another goblin in from the race.
+
+**Afterwards.** Track where he is and whether anyone actually bound or freed him. Only a witness or someone told can hold the speaker to a promise.
 
 **Scenes.** 3 (as a goblin in the yard) and 4.

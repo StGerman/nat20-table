@@ -8,7 +8,7 @@ use indexmap::IndexMap;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{read_json, repo};
+use super::read_json;
 
 /// A living-world pack as the run needs it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,13 +137,18 @@ fn world_npcs(world: &Path) -> Result<NpcsFile, String> {
     }
 }
 
-/// The world folder of `map` for a pack: the pack's own `worlds/<map>`, else the shared one.
+/// The world folder of `map` for a pack: the pack's own `worlds/<map>`, else the shared one in
+/// `$NAT20_WORLDS_DIR`, else under the content root of [`super::repo`] (CON-60), where the pack's
+/// own checkout keeps it.
 pub fn world_dir(pack: &Path, map: &str) -> PathBuf {
     let own = pack.join("worlds").join(map);
     if own.join("map.json").exists() {
         own
     } else {
-        repo().join("worlds").join(map)
+        std::env::var_os(nat20_api_server::paths::WORLDS_DIR_VAR)
+            .filter(|dir| !dir.is_empty())
+            .map_or_else(|| super::studio().join("worlds"), PathBuf::from)
+            .join(map)
     }
 }
 
@@ -263,8 +268,8 @@ pub fn read_campaign(pack: &Path) -> Result<Option<CampaignPack>, String> {
     }))
 }
 
-// DEPRECATED(CON-56): drop down to `short_ru`: the seat's Russian card words (F08 dropped by Stas,
-// 2026-12-11).
+// DEPRECATED(CON-60): drop down to `short_ru` with the pack check's Russian checks, its last reader
+// (F08, F21 dropped by Stas, 2026-12-11).
 /// A road card's Russian words (MAP-19's `text_ru`), as the seat reads them (AGT-98).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct CardRu {
@@ -387,7 +392,7 @@ fn world_goods(pack: &Path) -> Result<Vec<Good>, String> {
     Ok(read::<Goods>(&file)?.goods)
 }
 
-// DEPRECATED(CON-56): drop: a pack check and a second language (F21, F08 dropped by Stas,
+// DEPRECATED(CON-60): drop: a pack check and a second language (F21, F08 dropped by Stas,
 // 2026-12-11).
 /// The goods of a pack's world that have no Russian name (MAP-19).
 pub fn goods_without_ru(pack: &Path) -> Result<Vec<String>, String> {
@@ -455,7 +460,7 @@ fn whole_word(text: &str, form: &str) -> bool {
     })
 }
 
-// DEPRECATED(CON-56): drop: a pack that does not load fails at load (F21 dropped by Stas,
+// DEPRECATED(CON-60): drop: a pack that does not load fails at load (F21 dropped by Stas,
 // 2026-12-11).
 /// Rule N2 of the allies-in-fights design (§6.1, MAP-24) on a campaign pack: no form of a name is
 /// shared by two people, every roster person a card's player text names is in its `cast` or

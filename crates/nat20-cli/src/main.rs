@@ -14,7 +14,7 @@ use std::{
 use clap::{Parser, Subcommand};
 use nat20_seat_contract::{
     AdminError, Language, NewTable, PartyStart, ServerFile, TableInfo, TableList, TableOpened,
-    TableParty, TableSeat, TableSource, TableStopped,
+    TableParty, TableSeat, TableSeats, TableSource, TableStopped,
 };
 use nat20_table::{art::ArtRoots, home, link, qr, server, token};
 use reqwest::{Method, StatusCode};
@@ -40,11 +40,12 @@ enum Command {
         /// The host a table's link names; this machine's address on the home network by default.
         #[arg(long)]
         host: Option<String>,
-        /// The nat20-table checkout: its adventures and prompts, the pictures `/art/` serves, and
-        /// `runs/` where each live game writes its run folder; the one this binary was built
-        /// from by default. The engine reads pregens, maps and shared worlds from the build
-        /// checkout unless `NAT20_PREGENS_DIR`, `NAT20_MAPS_DIR` or `NAT20_WORLDS_DIR` say
-        /// otherwise. An all-AI table calls the model with the ChatGPT sign-in in
+        /// The nat20-table checkout: its prompts, and `runs/` where each live game writes its run
+        /// folder; the one this binary was built from by default. Adventures and the pictures
+        /// `/art/` serves are read under its content root: `NAT20_STUDIO`, else its `studio/`
+        /// once it has a `content.lock`, else the checkout (CON-60). The engine reads pregens and
+        /// shared worlds from the build's content root and maps from the build checkout unless
+        /// `NAT20_PREGENS_DIR`, `NAT20_MAPS_DIR` or `NAT20_WORLDS_DIR` say otherwise. An all-AI table calls the model with the ChatGPT sign-in in
         /// `NAT20_CHATGPT_TOKEN_FILE`.
         #[arg(long)]
         repo: Option<PathBuf>,
@@ -53,12 +54,17 @@ enum Command {
     New {
         /// The adventure, a folder of the checkout's `scenarios/` (`the_silent_mill`); a live game
         /// whose Narrator and AI players are the model.
-        #[arg(required_unless_present = "replay", conflicts_with = "replay")]
+        #[arg(required_unless_present_any = ["replay", "arrivals"], conflicts_with_all = ["replay", "arrivals"])]
         adventure: Option<String>,
-        /// A replay's language, `en` or `ru`. Left out, a replay keeps its tape's `hello`; a run
-        /// folder's `seat-wire.jsonl` has none and plays in `en`. A live game plays in English.
-        #[arg(long, value_parser = parse_language, requires = "replay")]
+        /// A replay's or the arrivals book's language, `en` or `ru`. Left out, a replay keeps its
+        /// tape's `hello`; a run folder's `seat-wire.jsonl` has none and plays in `en`. A live
+        /// game plays in English, and so does the book when no language is given.
+        #[arg(long, value_parser = parse_language)]
         lang: Option<Language>,
+        /// A visit to the arrivals book: the clerk on the model asks and writes the hero down; the
+        /// phone at the table makes his calls (CON-90).
+        #[arg(long, conflicts_with_all = ["replay", "seat", "roster", "table"])]
+        arrivals: bool,
         /// Who sits at the human's seat: `phone` (the phone also makes the model calls) or `ai`
         /// (every character an AI player, the calls made with the server's ChatGPT sign-in).
         #[arg(long, value_parser = parse_seat, conflicts_with = "replay")]
@@ -67,6 +73,10 @@ enum Command {
         /// there on every exit.
         #[arg(long, value_name = "NAME", conflicts_with = "replay")]
         roster: Option<String>,
+        /// Who sits, by character (`characters/<id>/`): the human's seat first, then the AI
+        /// seats in order (`bren,torva,maren,ilsa`); the adventure's world's table when absent.
+        #[arg(long, value_name = "HUMAN,AI…", value_parser = parse_table, conflicts_with = "replay")]
+        table: Option<TableSeats>,
         /// Start the saved party over with the adventure's own characters.
         #[arg(long, requires = "roster", conflicts_with = "replay_journey")]
         new_party: bool,
@@ -109,20 +119,26 @@ async fn main() -> ExitCode {
             lang,
             seat,
             roster,
+            table,
             new_party,
             replay_journey,
+            arrivals,
             replay,
             pace,
         } => match (replay, adventure) {
             (Some(tape), _) => new_replay(tape, pace, lang).await,
+            (None, _) if arrivals => new_arrivals(lang).await,
+            (None, Some(_)) if lang.is_some() => {
+                Err("--lang names a replay's or the arrivals book's language; a live game plays in English.".to_owned())
+            }
             (None, Some(adventure)) => {
                 let party = roster.map(|roster| TableParty {
                     roster,
                     start: party_start(new_party, replay_journey),
                 });
-                new_game(adventure, seat, party).await
+                new_game(adventure, seat, party, table).await
             }
-            (None, None) => Err("name an adventure, or a tape with --replay.".to_owned()),
+            (None, None) => Err("name an adventure, a tape with --replay, or --arrivals.".to_owned()),
         },
         Command::Ls => ls().await,
         Command::Qr { id } => {
@@ -172,7 +188,7 @@ async fn serve(
         }
     });
     let repo = repo.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
-    let art = ArtRoots::of_repo(&repo);
+    let art = ArtRoots::of_studio(&nat20_table::pack::studio_of(&repo));
     if !art.worlds.is_dir() {
         eprintln!(
             "nat20: no worlds/ at {}: tables will show no pictures; `--repo` names the nat20-table checkout.",
@@ -230,6 +246,18 @@ fn parse_seat(word: &str) -> Result<TableSeat, String> {
     }
 }
 
+/// `--table bren,torva,maren,ilsa`: the human's seat first, then the AI seats in order.
+fn parse_table(list: &str) -> Result<TableSeats, String> {
+    let party: Vec<String> = list.split(',').map(|id| id.trim().to_owned()).collect();
+    if party.iter().any(String::is_empty) {
+        return Err("name the characters with commas between them, the human's seat first".into());
+    }
+    Ok(TableSeats {
+        human: party.first().cloned(),
+        party,
+    })
+}
+
 fn parse_language(word: &str) -> Result<Language, String> {
     match word {
         "en" => Ok(Language::En),
@@ -256,6 +284,16 @@ async fn new_replay(
     Ok(())
 }
 
+async fn new_arrivals(language: Option<Language>) -> Result<(), String> {
+    let opened = open(TableSource::Arrivals {
+        language,
+        clerk: None,
+    })
+    .await?;
+    print_opened(&opened);
+    Ok(())
+}
+
 /// How `--new-party` and `--replay-journey` start a saved party; `continue` when neither is given.
 fn party_start(new_party: bool, replay_journey: bool) -> Option<PartyStart> {
     if new_party {
@@ -271,11 +309,13 @@ async fn new_game(
     adventure: String,
     seat: Option<TableSeat>,
     party: Option<TableParty>,
+    table: Option<TableSeats>,
 ) -> Result<(), String> {
     let opened = open(TableSource::Adventure {
         adventure,
         seat,
         party,
+        table,
     })
     .await?;
     if seat == Some(TableSeat::Ai) {

@@ -13,7 +13,7 @@ fn every_pack_in_the_repository_passes_the_pack_check() {
     // The pack check finds worlds and people through `$NAT20_REPO`: this checkout's, as its packs.
     // SAFETY: this file's only test, set before anything reads the environment.
     unsafe { std::env::set_var("NAT20_REPO", &root) };
-    let scenarios = root.join("scenarios");
+    let scenarios = nat20_table::pack::studio_of(&root).join("scenarios");
     let mut packs: Vec<_> = std::fs::read_dir(&scenarios)
         .expect("scenarios/")
         .filter_map(|e| e.ok().map(|e| e.path()))

@@ -9,6 +9,8 @@
 //!   --replay-journey]] [--local] [--upload <repo> | --no-upload]`: one
 //!   live game on the Rust table (The Silent Mill unless another is named), then the audit, the
 //!   digest and the upload of its run folder.
+//! - `nat20-dev clerk [--language en|ru] [--answers <file>] [--effort <effort>]`: one visit to
+//!   the arrivals book with the model's clerk and a fixed set of answers (CON-90 exit row 7).
 //! - `nat20-dev seat <id> [--from <seq>]`: a seat in the terminal at a running table.
 //! - `nat20-dev runs upload [<run>…] [--repo <owner/repo>]`: run folders to the runs repo.
 //! - `nat20-dev pack places|check [--json] [<pack>…]`: scene anchors from their places, and the
@@ -18,8 +20,10 @@
 //! - `nat20-dev prompts pull|push [--label <labels>]`: `prompts/` and their Langfuse prompts.
 //!
 //! The pack is the one the run's `run.json` names, unless `--pack` gives another; a path not on
-//! this machine falls back to `scenarios/<name>` in `$NAT20_REPO` or the build's checkout. Only the
-//! pack follows `$NAT20_REPO`: the engine reads pregens, maps and worlds from the build's checkout.
+//! this machine falls back to `scenarios/<name>` under the content root of `$NAT20_REPO` or the
+//! build's checkout (`$NAT20_STUDIO`, else the checkout's `studio/` once it has a `content.lock`,
+//! else the checkout; CON-60). The engine reads pregens and worlds from the build's content root
+//! and maps from the build's checkout.
 //! The roll audit needs no pack. Exits 1 when a check fails, 2 when it can't read its input.
 
 use std::io::Write;
@@ -31,7 +35,7 @@ use nat20_devkit::check::{read_answers, write_batches};
 use nat20_devkit::play::{PlayOptions, STAY_OPEN, UploadTo};
 use nat20_devkit::runs::{RUNS_REPO_ENV, Uploaded, default_clone};
 use nat20_devkit::{Outcome, audit, digest, pack_of};
-use nat20_seat_contract::{PartyStart, TableParty, TableSeat};
+use nat20_seat_contract::{PartyStart, TableParty, TableSeat, TableSeats};
 
 #[derive(Parser)]
 #[command(name = "nat20-dev", about = "Checks over the Rust table's runs.")]
@@ -82,6 +86,10 @@ enum Cmd {
         /// every exit.
         #[arg(long, value_name = "NAME")]
         roster: Option<String>,
+        /// Who sits, by character (`characters/<id>/`): the human's seat first, then the AI
+        /// seats in order (`bren,torva,maren,ilsa`); the adventure's world's table when absent.
+        #[arg(long, value_name = "HUMAN,AI…", value_parser = parse_table)]
+        table: Option<TableSeats>,
         /// Start the saved party over with the adventure's own characters.
         #[arg(long, requires = "roster", conflicts_with = "replay_journey")]
         new_party: bool,
@@ -97,6 +105,21 @@ enum Cmd {
         /// Keep the run on this machine only.
         #[arg(long)]
         no_upload: bool,
+    },
+    /// One visit to the arrivals book with the model's clerk and fixed answers, printed to read
+    /// (the calls made with `NAT20_CHATGPT_TOKEN_FILE`).
+    Clerk {
+        /// The run's language: `en` or `ru`.
+        #[arg(long, default_value = "en")]
+        language: String,
+        /// The answers, one per line as `<moment>: <answer>` (`origin: I was a ferryman's
+        /// daughter.`, `that_you: 2`): a number picks that offer, anything else is own words; the
+        /// fixed set for the language when absent.
+        #[arg(long)]
+        answers: Option<PathBuf>,
+        /// His effort.
+        #[arg(long, default_value = "medium")]
+        effort: String,
     },
     /// Sit at a table of the running `nat20 serve` in this terminal: its messages printed raw,
     /// moves typed (a number, words, /back, /take, /pass, /sheet and the other seat commands, /quit).
@@ -154,6 +177,11 @@ fn main() -> ExitCode {
             command: RunsCmd::Upload { runs, repo: to },
         } => return upload(runs, to, &repo),
         Cmd::Seat { id, from, take } => return seat(&id, from, take),
+        Cmd::Clerk {
+            language,
+            answers,
+            effort,
+        } => return clerk(&repo, &language, answers.as_deref(), &effort),
         Cmd::Pack { args } => {
             nat20_devkit::pack::run(&repo, &args.iter().map(String::as_str).collect::<Vec<_>>());
             return ExitCode::SUCCESS;
@@ -166,6 +194,7 @@ fn main() -> ExitCode {
             adventure,
             seat,
             roster,
+            table,
             new_party,
             replay_journey,
             local,
@@ -192,6 +221,7 @@ fn main() -> ExitCode {
                         None
                     },
                 }),
+                table,
                 local,
                 runs: repo.join("runs"),
                 repo: repo.clone(),
@@ -316,6 +346,69 @@ fn upload(runs: Vec<PathBuf>, to: Option<String>, repo: &Path) -> ExitCode {
     }
 }
 
+/// `nat20-dev clerk`: plays the visit and prints it, then the entry, his build (exit row 11) and
+/// how many of his turns fell back to the book. Exits 1 when any did, 2 when it can't start.
+fn clerk(repo: &Path, language: &str, answers: Option<&Path>, effort: &str) -> ExitCode {
+    use nat20_devkit::clerk::{ANSWERS_EN, ANSWERS_RU, parse_answers, visit};
+    use nat20_table::arrivals::Lang;
+    let fail = |why: String| {
+        eprintln!("nat20-dev: {why}");
+        ExitCode::from(2)
+    };
+    let lang = match language {
+        "en" => Lang::En,
+        "ru" => Lang::Ru,
+        other => return fail(format!("--language {other}: expected en or ru")),
+    };
+    let text = match answers {
+        Some(file) => match std::fs::read_to_string(file) {
+            Ok(text) => text,
+            Err(e) => return fail(format!("{}: {e}", file.display())),
+        },
+        None => match lang {
+            Lang::En => ANSWERS_EN.to_string(),
+            Lang::Ru => ANSWERS_RU.to_string(),
+        },
+    };
+    let Some(token_file) = std::env::var_os("NAT20_CHATGPT_TOKEN_FILE").filter(|f| !f.is_empty())
+    else {
+        return fail("the clerk calls the model with your ChatGPT sign-in: export NAT20_CHATGPT_TOKEN_FILE=<its token file>".into());
+    };
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(e) => return fail(e.to_string()),
+    };
+    let played = runtime.block_on(visit(
+        repo,
+        lang,
+        &match parse_answers(&text) {
+            Ok(answers) => answers,
+            Err(why) => return fail(why),
+        },
+        Path::new(&token_file),
+        effort,
+    ));
+    match played {
+        Ok((lines, made, fitted, fell_back)) => {
+            for line in &lines {
+                println!("{line}");
+            }
+            println!("\n--- the entry ---\n{}", made.entry);
+            println!("\n--- his build ---");
+            for line in nat20_devkit::clerk::sheet_lines(&made, &fitted) {
+                println!("{line}");
+            }
+            println!("\n--- his turns that fell back to the book: {fell_back} ---");
+            if fell_back == 0 {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
+        }
+        Err(why) => fail(why),
+    }
+}
+
 /// `nat20-dev seat`: sits at the table until it closes the seat or the input ends (Ctrl+D).
 fn seat(id: &str, from: u64, take: bool) -> ExitCode {
     let runtime = match tokio::runtime::Runtime::new() {
@@ -345,6 +438,18 @@ fn seat(id: &str, from: u64, take: bool) -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// `--table bren,torva,maren,ilsa`: the human's seat first, then the AI seats in order.
+fn parse_table(list: &str) -> Result<TableSeats, String> {
+    let party: Vec<String> = list.split(',').map(|id| id.trim().to_owned()).collect();
+    if party.iter().any(String::is_empty) {
+        return Err("name the characters with commas between them, the human's seat first".into());
+    }
+    Ok(TableSeats {
+        human: party.first().cloned(),
+        party,
+    })
 }
 
 fn parse_seat(seat: &str) -> Result<TableSeat, String> {

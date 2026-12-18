@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use nat20_api_contract::Handle;
 use nat20_seat_contract::Language;
+use nat20_seat_contract::admin::TableSeats;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -22,7 +23,8 @@ use crate::engine::GameEngine;
 use crate::guards;
 use crate::pack::adventure::{Adventure, SeatKind};
 use crate::pack::campaign::{CampaignPack, read_campaign};
-use crate::pack::read::{PackText, read_pack};
+use crate::pack::characters;
+use crate::pack::read::{PackText, read_pack_seated, skeleton_file};
 use crate::pack::read_json;
 use crate::pack::text_scene;
 use crate::prompts::Prompts;
@@ -146,6 +148,19 @@ impl Cast {
 /// pack's human seat when `seated`, every other member an AI player with its card and its class
 /// from its pregen in the first scene.
 pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> {
+    cast_seated(repo, adventure, seated, None)
+}
+
+/// [`cast`], seating `table` instead of the world's default (MAP-47, characters design §6.3):
+/// who sits, in seat order, and whose seat is the human's. Each character once, each one the
+/// first scene stands, and every one it stands: a first scene that seats whoever the table names
+/// comes with the editor (§7 q8).
+pub fn cast_seated(
+    repo: &Path,
+    adventure: &str,
+    seated: bool,
+    table: Option<&TableSeats>,
+) -> Result<Cast, String> {
     if adventure.is_empty()
         || !adventure
             .chars()
@@ -155,13 +170,19 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
             "{adventure:?} is not an adventure's name: lowercase letters, digits, `_` and `-`."
         ));
     }
-    let dir = repo.join("scenarios").join(adventure);
+    let dir = crate::pack::studio_of(repo)
+        .join("scenarios")
+        .join(adventure);
     if !dir.is_dir() {
         return Err(format!(
             "No adventure {adventure} in the server's checkout (`scenarios/`)."
         ));
     }
-    let pack = read_pack(&dir)?;
+    let table = table.map(named_table).transpose()?;
+    if let Some(table) = &table {
+        stands_the_table(&dir, table)?;
+    }
+    let pack = read_pack_seated(&dir, table.as_ref())?;
     let campaign = read_campaign(&dir)?;
     let adv = &pack.adventure;
     let card_of = |card: &Option<String>| -> Result<String, String> {
@@ -233,6 +254,83 @@ pub fn cast(repo: &Path, adventure: &str, seated: bool) -> Result<Cast, String> 
 
 /// Each party member's class from its pregen in the pack's first scene (`nat20_core::class.fighter`
 /// is `fighter`).
+/// The play command's table, checked before any file of it is read: each id a character's
+/// folder name, each once, the human one of them.
+fn named_table(seats: &TableSeats) -> Result<characters::Table, String> {
+    if seats.party.is_empty() {
+        return Err("The table names nobody: name who sits, in seat order.".into());
+    }
+    let mut seen = HashSet::new();
+    for id in &seats.party {
+        if id.is_empty()
+            || !id
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+        {
+            return Err(format!(
+                "{id:?} is not a character's name: lowercase letters, digits, `_` and `-`."
+            ));
+        }
+        if !seen.insert(id.as_str()) {
+            return Err(format!("The table seats {id} twice."));
+        }
+    }
+    if let Some(human) = &seats.human
+        && !seats.party.contains(human)
+    {
+        return Err(format!(
+            "The human's seat is {human}'s, and {human} is not at the table."
+        ));
+    }
+    Ok(characters::Table {
+        party: seats.party.clone(),
+        human: seats.human.clone(),
+    })
+}
+
+/// The first scene stands each character the table names, built from that character's own
+/// build, and stands nobody of the party the table leaves out.
+fn stands_the_table(dir: &Path, table: &characters::Table) -> Result<(), String> {
+    // A scene entry is its id alone (a text scene) or a record with its id.
+    let entry = read_json::<Value>(&skeleton_file(dir))?["scenes"][0].clone();
+    let first = entry
+        .as_str()
+        .or_else(|| entry["id"].as_str())
+        .ok_or("the adventure has no scene")?;
+    let scene: Value = read_json(&dir.join("scenes").join(format!("{first}.json")))?;
+    let creatures: Vec<&Value> = scene["creatures"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .collect();
+    for id in &table.party {
+        let character = characters::read_character(id)
+            .map_err(|_| format!("There is no character {id} in `characters/`."))?;
+        let build = character.build.map(|(build, _)| build);
+        let pregen = creatures
+            .iter()
+            .find(|c| c["handle"] == json!(id))
+            .and_then(|c| c["pregen"].as_str());
+        if pregen.is_none() || pregen != build.as_deref() {
+            return Err(format!(
+                "{} doesn't stand in this adventure's first scene, so this table can't seat them yet.",
+                character.header.name
+            ));
+        }
+    }
+    for c in creatures {
+        if let Some(handle) = c["handle"].as_str()
+            && c["pregen"].is_string()
+            && !table.party.iter().any(|id| id == handle)
+        {
+            return Err(format!(
+                "This adventure's first scene stands {handle}, and the table leaves {handle} out: name every one it stands."
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, String> {
     let Some(first) = adv.scenes.first() else {
         return Err("the adventure has no scene".into());
@@ -819,6 +917,84 @@ mod tests {
         assert!(!reeve.names.is_empty());
         let names = SeatNames::new(Language::En, Vec::new(), book);
         assert_eq!(names.person("maren"), "Maren");
+    }
+
+    fn seats(party: &[&str], human: Option<&str>) -> TableSeats {
+        TableSeats {
+            party: party.iter().map(|p| (*p).to_string()).collect(),
+            human: human.map(str::to_string),
+        }
+    }
+
+    /// A table named on the play command seats in its order, the human where it says (MAP-47).
+    #[test]
+    fn a_named_table_seats_in_its_order() {
+        let table = seats(&["maren", "ilsa", "bren", "torva"], Some("maren"));
+        let mill = cast_seated(&repo(), "the_silent_mill", true, Some(&table)).expect("the cast");
+        assert_eq!(mill.human.as_ref().map(|h| h.0.as_str()), Some("maren"));
+        let ai: Vec<&str> = mill.ai.iter().map(|(h, _, _)| h.0.as_str()).collect();
+        assert_eq!(ai, ["ilsa", "bren", "torva"]);
+        let party: Vec<&str> = mill
+            .pack
+            .adventure
+            .party
+            .iter()
+            .map(|p| p.handle.as_str())
+            .collect();
+        assert_eq!(party, ["maren", "ilsa", "bren", "torva"]);
+        // Bren's AI player plays by his own card.
+        let bren = mill
+            .ai
+            .iter()
+            .find(|(h, _, _)| h.0 == "bren")
+            .expect("bren");
+        assert!(bren.1.starts_with("# Bren"), "{}", bren.1);
+    }
+
+    /// A table that names nobody, a character twice, a name that isn't one, someone not in
+    /// `characters/`, a human not at the table, or leaves out one the first scene stands, is
+    /// refused in one plain line before anything is read.
+    #[test]
+    fn a_bad_table_is_refused() {
+        let refused = |table: TableSeats| {
+            cast_seated(&repo(), "the_silent_mill", true, Some(&table))
+                .err()
+                .expect("refused")
+        };
+        let all = ["bren", "torva", "maren", "ilsa"];
+        assert!(refused(seats(&[], None)).contains("names nobody"));
+        assert!(refused(seats(&["bren", "bren"], Some("bren"))).contains("bren twice"));
+        assert!(refused(seats(&["../worlds"], None)).contains("not a character's name"));
+        assert!(refused(seats(&["templates"], None)).contains("no character templates"));
+        assert!(refused(seats(&all, Some("rufus"))).contains("rufus is not at the table"));
+        assert!(
+            refused(seats(&["bren", "torva", "maren"], Some("bren"))).contains("leaves ilsa out")
+        );
+    }
+
+    /// A character the first scene doesn't stand, or stands built from another build, is refused.
+    #[test]
+    fn a_character_the_first_scene_lacks_is_refused() {
+        let dir = std::env::temp_dir().join(format!("nat20-stands-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("scenes")).unwrap();
+        std::fs::write(dir.join("adventure.json"), r#"{"scenes": ["s"]}"#).unwrap();
+        std::fs::write(
+            dir.join("scenes").join("s.json"),
+            r#"{"creatures": [
+                {"handle": "bren", "pregen": "wizard_l2"},
+                {"handle": "torva", "pregen": "barbarian_l2"}
+            ]}"#,
+        )
+        .unwrap();
+        let table = |party: &[&str]| characters::Table {
+            party: party.iter().map(|p| (*p).to_string()).collect(),
+            human: None,
+        };
+        let lacks = stands_the_table(&dir, &table(&["torva", "ilsa"])).unwrap_err();
+        assert!(lacks.contains("Ilsa doesn't stand"), "{lacks}");
+        let other = stands_the_table(&dir, &table(&["torva", "bren"])).unwrap_err();
+        assert!(other.contains("Bren doesn't stand"), "{other}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The Mill casts as its pack seats it: Bren the human's, the others AI players with a card

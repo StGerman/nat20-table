@@ -10,6 +10,7 @@
 use std::{io, path::PathBuf};
 
 use nat20_api_contract::{CastSeat, Handle, PregenFile};
+use nat20_api_server::template;
 
 /// One companion of the company: the handle the Mill's scenes give them and their trade.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,6 +143,203 @@ fn character_md(header: &Header) -> String {
         quote(&header.pronouns),
         quote(&header.look)
     )
+}
+
+/// The registry id of what the hero is, by the arrivals book's id: ours for the goblin (CHR-17),
+/// core's for the rest.
+pub fn species_id(book: &str) -> String {
+    match book {
+        "goblin" => "nat20_demo::species.goblin".to_owned(),
+        other => format!("nat20_core::species.{other}"),
+    }
+}
+
+/// The hero a closed book makes: the trade's template fitted to the clerk's picks
+/// (`template::fit`, design §4.9), given the pregen id. A species the templates do not have yet
+/// (CHR-18: kobold, hobgoblin, satyr) builds as a human, said in `refused`.
+pub fn fitted(made: &crate::arrivals::Made, id: &str) -> Result<template::Fitted, String> {
+    let t = template::read(&made.trade)?;
+    let all = template::read_species()?;
+    let want = species_id(&made.species);
+    let (species, missing) = match all.species.iter().find(|s| s.species == want) {
+        Some(s) => (s.clone(), None),
+        None => {
+            let human = all
+                .species
+                .iter()
+                .find(|s| s.species == "nat20_core::species.human")
+                .cloned()
+                .ok_or("the species defaults have no human")?;
+            (
+                human,
+                Some(format!(
+                    "species {}: no template yet (CHR-18), built as a human",
+                    made.species
+                )),
+            )
+        }
+    };
+    let mut fitted = template::fit(&t, &species, &made.picks, id, &made.name)?;
+    fitted.refused.extend(missing);
+    // A written origin's own background is not built yet: the trade's stands and says so.
+    if let Some(bg) = &made.background {
+        let want = format!("nat20_core::background.{bg}");
+        if fitted.hero.background != want {
+            fitted.refused.push(format!(
+                "background {bg} (the origin's): not built yet (AGT-183), the trade's {} stands",
+                fitted.hero.background
+            ));
+        }
+    }
+    Ok(fitted)
+}
+
+/// The name in plain Latin letters and digits (a Russian name spelled in them), `_` between
+/// words; `hero` when nothing is left.
+fn plain_name(name: &str) -> String {
+    const RU: [(char, &str); 33] = [
+        ('а', "a"),
+        ('б', "b"),
+        ('в', "v"),
+        ('г', "g"),
+        ('д', "d"),
+        ('е', "e"),
+        ('ё', "e"),
+        ('ж', "zh"),
+        ('з', "z"),
+        ('и', "i"),
+        ('й', "y"),
+        ('к', "k"),
+        ('л', "l"),
+        ('м', "m"),
+        ('н', "n"),
+        ('о', "o"),
+        ('п', "p"),
+        ('р', "r"),
+        ('с', "s"),
+        ('т', "t"),
+        ('у', "u"),
+        ('ф', "f"),
+        ('х', "kh"),
+        ('ц', "ts"),
+        ('ч', "ch"),
+        ('ш', "sh"),
+        ('щ', "shch"),
+        ('ъ', ""),
+        ('ы', "y"),
+        ('ь', ""),
+        ('э', "e"),
+        ('ю', "yu"),
+        ('я', "ya"),
+    ];
+    let mut plain = String::new();
+    for c in name.to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            plain.push(c);
+        } else if let Some((_, latin)) = RU.iter().find(|(r, _)| *r == c) {
+            plain.push_str(latin);
+        } else if !plain.ends_with('_') {
+            plain.push('_');
+        }
+    }
+    let base = plain.trim_matches('_').to_owned();
+    if base.is_empty() {
+        "hero".to_owned()
+    } else {
+        base
+    }
+}
+
+/// The ids a hero of this name may take, in order: the plain name, then `_2`, `_3`, ….
+fn candidates(name: &str) -> impl Iterator<Item = String> {
+    let base = plain_name(name);
+    std::iter::once(base.clone()).chain((2..).map(move |n| format!("{base}_{n}")))
+}
+
+/// A plain id for a made hero from the name: Latin letters and digits, a Russian name spelled in
+/// them, `_` between words; `hero` when nothing is left. The first one no build has yet, with
+/// `_2`, `_3`, … after it when taken.
+pub fn hero_id(name: &str) -> String {
+    let taken = taken();
+    candidates(name)
+        .find(|id| !taken.contains(id))
+        .expect("an id is free")
+}
+
+fn taken() -> Vec<String> {
+    nat20_api_server::paths::builds()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// Takes the made hero's folder for itself: the first id from [`hero_id`] whose folder it can
+/// create, so two books closing at once with the same name never share one (`_2` and on).
+fn reserve(name: &str) -> io::Result<(String, PathBuf)> {
+    let root = nat20_api_server::paths::characters_dir();
+    std::fs::create_dir_all(&root)?;
+    let taken = taken();
+    for id in candidates(name).take(1000) {
+        if taken.contains(&id) {
+            continue;
+        }
+        let dir = root.join(&id);
+        match std::fs::create_dir(&dir) {
+            Ok(()) => return Ok((id, dir)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::Error::other(format!("no free id for {name}")))
+}
+
+/// What saving a closed book did: the hero's id and folder, and each pick code refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Saved {
+    /// The id the hero is found by (`--table`, `--hero`).
+    pub id: String,
+    /// `characters/<id>/` in the player's characters folder.
+    pub dir: PathBuf,
+    /// The clerk's picks the template's replaced, with why.
+    pub refused: Vec<String>,
+}
+
+/// Saves the hero a closed book made (CON-92, design §4.6 and §4.9): the clerk's build checked
+/// and fitted, taken to level 2 as the table levels it for the Mill, written as
+/// `characters/<id>/` with its header (name, pronouns, the entry as `look`).
+pub fn save_made(made: &crate::arrivals::Made) -> Result<Saved, String> {
+    let (id, reserved) = reserve(&made.name).map_err(|e| e.to_string())?;
+    let built = fitted(made, &id).and_then(|fitted| {
+        let t = template::read(&made.trade)?;
+        Ok((template::at_level_two(&t, &fitted.hero), fitted))
+    });
+    let (build, fitted) = match built {
+        Ok(b) => b,
+        Err(why) => {
+            // The empty folder it took goes back.
+            let _ = std::fs::remove_dir(&reserved);
+            return Err(why);
+        }
+    };
+    let pronouns = match made.pronoun {
+        Some(crate::arrivals::Pronoun::He) => "he/him",
+        Some(crate::arrivals::Pronoun::She) => "she/her",
+        Some(crate::arrivals::Pronoun::They) | None => "they/them",
+    };
+    let header = Header {
+        name: made.name.clone(),
+        pronouns: pronouns.to_owned(),
+        look: made.entry.clone(),
+    };
+    let dir = save(&build, &header).map_err(|e| {
+        let _ = std::fs::remove_dir_all(&reserved);
+        e.to_string()
+    })?;
+    Ok(Saved {
+        id,
+        dir,
+        refused: fitted.refused,
+    })
 }
 
 #[cfg(test)]

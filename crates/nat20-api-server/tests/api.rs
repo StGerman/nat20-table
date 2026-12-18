@@ -795,7 +795,7 @@ fn the_binary_reads_content_from_the_directories_its_environment_names() {
     scene["id"] = json!("pack_duel");
     std::fs::write(data.join("scenes/pack_duel.json"), scene.to_string()).unwrap();
     std::fs::copy(
-        checkout.join("characters/bren/build.json"),
+        nat20_api_server::paths::studio_root().join("characters/bren/build.json"),
         pregens.join("bren/build.json"),
     )
     .unwrap();

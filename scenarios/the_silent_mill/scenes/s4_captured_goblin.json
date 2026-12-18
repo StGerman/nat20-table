@@ -1,6 +1,6 @@
 {
     "id": "s4_captured_goblin",
-    "description": "The Silent Mill, Scene 4 (social, 10 min): inside the mill's storeroom the party questions the goblin that surrendered in the yard, tied to a post. Intimidation or Persuasion gets the cellar layout and the boss's name; a failed attempt warns the boss, who then has an extra Goblin Warrior in Scene 5. The DM offers a short rest. With no prisoner, the party searches the storeroom and goes on.",
+    "description": "The Silent Mill, Scene 4 (social, 10 min): inside the mill's storeroom the party can question a captive if the yard did not settle the interrogation. Intimidation or Persuasion gets the cellar layout and the boss's name; a failed attempt warns the boss, who then has an extra Goblin Warrior in Scene 5. The DM offers a short rest. With no prisoner, the party searches the storeroom and goes on.",
     "anchors": [
         {
             "id": "storeroom_door",
@@ -40,7 +40,7 @@
         },
         {
             "id": "prisoner_post",
-            "name": "the post the prisoner is tied to",
+            "name": "the post by the hearth",
             "position_ft": {
                 "x_ft": 15.0,
                 "y_ft": 0.0,
@@ -96,6 +96,26 @@
                 {
                     "kind": "flag",
                     "flag": "knows_cellar_layout"
+                }
+            ],
+            "on_failure": [
+                {
+                    "kind": "flag",
+                    "flag": "boss_warned"
+                }
+            ]
+        },
+        {
+            "id": "interrogate_release",
+            "test": {
+                "kind": "skill",
+                "skill": "persuasion"
+            },
+            "dc": 13,
+            "on_success": [
+                {
+                    "kind": "flag",
+                    "flag": "knows_cellar_layout"
                 },
                 {
                     "kind": "remember",
@@ -106,6 +126,10 @@
                 {
                     "kind": "flag",
                     "flag": "boss_warned"
+                },
+                {
+                    "kind": "remember",
+                    "deed": "promised_snitt_his_freedom"
                 }
             ]
         }

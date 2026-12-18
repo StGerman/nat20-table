@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "cfc42044bc440e50ba662125dce4357fd481123173a8b3b091cd32fef1e752bf"
+    public static let hash = "a4eef17c7bcc18a47c64401b1e7e00439d25de8f2267e1f35846969731949e67"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -327,6 +327,54 @@ public enum Wire {
         public func encode(to encoder: Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(rawValue)
+        }
+    }
+
+    /// One field of the arrivals book's form.
+    public struct BookField: Equatable, Sendable, Codable {
+        /// The field's id.
+        public let field: String
+        /// What is written in it, as the page shows it; absent while it is empty.
+        public let written: String?
+
+        public init(field: String, written: String? = nil) {
+            self.field = field
+            self.written = written
+        }
+    }
+
+    /// One observation of the clerk's.
+    public struct BookObservation: Equatable, Sendable, Codable {
+        /// Struck at the reading.
+        public let struck: Bool
+        /// His line.
+        public let text: String
+
+        public init(struck: Bool, text: String) {
+            self.struck = struck
+            self.text = text
+        }
+    }
+
+    /// The arrivals book's page: the form's seven fields, the description, his observations, and
+    /// whether the book is closed. Every text is in the run's language, written by the table.
+    public struct BookPage: Equatable, Sendable, Codable {
+        /// The book is signed and closed.
+        public let closed: Bool
+        /// The description's lines as they stand: the body with the species word first, the mark,
+        /// and what the hero carries. Empty until he writes it.
+        public let description: [String]
+        /// The seven fields in his usual order: `name`, `pronoun`, `species`, `trade`, `origin`,
+        /// `one_thing`, `description`.
+        public let fields: [BookField]
+        /// His observations, the "but"s, in order; a struck one stays, marked.
+        public let observations: [BookObservation]
+
+        public init(closed: Bool, description: [String], fields: [BookField], observations: [BookObservation]) {
+            self.closed = closed
+            self.description = description
+            self.fields = fields
+            self.observations = observations
         }
     }
 
@@ -2991,6 +3039,9 @@ public enum Wire {
         /// The Narrator says the party moves on or settles for the night, and the human drives the
         /// caravan (AGT-80).
         case road
+        /// The arrivals book waits on the hero's answer (CON-90): an option of the list shown, or own
+        /// words where the list offers them.
+        case book
         /// A `kind` this build does not know: skipped by a reader, never sent.
         case unknown(String)
 
@@ -3020,6 +3071,7 @@ public enum Wire {
             case "card": self = .card(try CardBody(from: decoder))
             case "level_up": self = .levelUp
             case "road": self = .road
+            case "book": self = .book
             default: self = .unknown(tag)
             }
         }
@@ -3038,6 +3090,7 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .levelUp: try container.encode("level_up", forKey: .kind)
             case .road: try container.encode("road", forKey: .kind)
+            case .book: try container.encode("book", forKey: .kind)
             case .unknown(let tag): try container.encode(tag, forKey: .kind)
             }
         }
@@ -5993,6 +6046,10 @@ public enum Wire {
         case end(EndBody)
         /// What the human sent, as the seat echoes it (AGT-140).
         case said(SaidBody)
+        /// The arrivals book's page as it stands (CON-90, own-hero design §4.1 to §4.6): sent after
+        /// every move of the visit. The clerk's lines come as `narration` with speaker `clerk`, the
+        /// answers the screen offers as `options`, and the ask as `book`.
+        case book(BookBody)
         /// A `kind` this build does not know: skipped by a reader, never sent.
         case unknown(String)
 
@@ -6220,6 +6277,18 @@ public enum Wire {
             }
         }
 
+        /// The arrivals book's page as it stands (CON-90, own-hero design §4.1 to §4.6): sent after
+        /// every move of the visit. The clerk's lines come as `narration` with speaker `clerk`, the
+        /// answers the screen offers as `options`, and the ask as `book`.
+        public struct BookBody: Equatable, Sendable, Codable {
+            /// The page.
+            public let book: BookPage
+
+            public init(book: BookPage) {
+                self.book = book
+            }
+        }
+
         private enum TagKey: String, CodingKey {
             case kind = "kind"
         }
@@ -6239,6 +6308,7 @@ public enum Wire {
             case "status": self = .status(try StatusBody(from: decoder))
             case "end": self = .end(try EndBody(from: decoder))
             case "said": self = .said(try SaidBody(from: decoder))
+            case "book": self = .book(try BookBody(from: decoder))
             default: self = .unknown(tag)
             }
         }
@@ -6281,6 +6351,9 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .said(let body):
                 try container.encode("said", forKey: .kind)
+                try body.encode(to: encoder)
+            case .book(let body):
+                try container.encode("book", forKey: .kind)
                 try body.encode(to: encoder)
             case .unknown(let tag): try container.encode(tag, forKey: .kind)
             }

@@ -21,6 +21,11 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// The writers' content root: packs and worlds (CON-60).
+fn studio() -> PathBuf {
+    nat20_api_server::paths::studio_root()
+}
+
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> T {
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
@@ -67,7 +72,7 @@ fn pack_map(pack: &Path) -> Option<String> {
 
 /// Every pack: the shipped ones and the server's test pack.
 fn packs() -> Vec<PathBuf> {
-    let mut packs = dirs(&repo().join("scenarios"));
+    let mut packs = dirs(&studio().join("scenarios"));
     packs.push(repo().join("crates/nat20-api-server/data"));
     packs
 }
@@ -103,7 +108,7 @@ fn scene_deeds(pack: &Path) -> BTreeSet<String> {
 
 /// Every world: the shipped ones and the server's test world.
 fn worlds() -> Vec<PathBuf> {
-    let mut worlds = dirs(&repo().join("worlds"));
+    let mut worlds = dirs(&studio().join("worlds"));
     worlds.extend(dirs(&repo().join("crates/nat20-api-server/data/worlds")));
     assert!(worlds.iter().any(|w| w.ends_with("wend")));
     worlds
@@ -215,7 +220,7 @@ fn the_test_pack_scenes_write_deeds() {
 /// too (ENG-36): the reeve, the miller and Wenna.
 #[test]
 fn the_mill_writes_its_deeds_into_the_wend_world() {
-    let mill = repo().join("scenarios/the_silent_mill");
+    let mill = studio().join("scenarios/the_silent_mill");
     assert_eq!(pack_map(&mill).as_deref(), Some("wend"));
     assert_eq!(
         scene_deeds(&mill),
@@ -240,7 +245,7 @@ fn the_mill_writes_its_deeds_into_the_wend_world() {
 /// and a yard lost after it, or a ransom with no fight, each come out right.
 #[test]
 fn the_mill_writes_wenna_saved_on_the_walk_home_only() {
-    let scenes = repo().join("scenarios/the_silent_mill/scenes");
+    let scenes = studio().join("scenarios/the_silent_mill/scenes");
     let home: SceneFile = read(&scenes.join("s6_wrap_up.json"));
     assert_eq!(home.on_load, vec!["wenna_saved".to_owned()]);
     for path in files(&scenes) {
@@ -265,8 +270,8 @@ fn the_mill_writes_wenna_saved_on_the_walk_home_only() {
 #[test]
 fn wendford_meets_the_party_with_the_card_its_yard_wrote() {
     use nat20_world::{DeckState, Deed, DeedBook, When};
-    let wend = repo().join("worlds/wend");
-    let deck = deck(&wend).join(deck(&repo().join("scenarios/fair_in_wend")));
+    let wend = studio().join("worlds/wend");
+    let deck = deck(&wend).join(deck(&studio().join("scenarios/fair_in_wend")));
     let map: Value = read(&wend.join("map.json"));
     let discovered: BTreeSet<String> = map["places"]
         .as_array()
@@ -360,7 +365,7 @@ fn paths(effects: &Value) -> Vec<BTreeSet<String>> {
 #[test]
 fn every_margin_line_waits_on_a_deed_one_choice_writes() {
     // The shipped worlds: the test world `test_notes` borrows the test pack's yard for its fixture.
-    for world in dirs(&repo().join("worlds")) {
+    for world in dirs(&studio().join("worlds")) {
         let file = world.join("margin-notes.json");
         if !file.exists() {
             continue;
@@ -480,6 +485,28 @@ fn every_margin_line_waits_on_a_deed_one_choice_writes() {
                 "{}: the lines over {over} wait on {deeds:?}, which no one card or scene writes one at a time",
                 world.display()
             );
+        }
+    }
+}
+
+#[test]
+fn only_an_explicit_release_bargain_writes_the_promise_even_when_snitt_refuses() {
+    for room in ["s3_mill_yard", "s4_captured_goblin"] {
+        let scene: SceneFile =
+            read(&studio().join(format!("scenarios/the_silent_mill/scenes/{room}.json")));
+        for check in scene.checks {
+            for effects in [&check.on_success, &check.on_failure] {
+                let promised = effects.iter().any(|effect| {
+                    matches!(effect,
+                    Consequence::Remember { deed } if deed == "promised_snitt_his_freedom")
+                });
+                assert_eq!(
+                    promised,
+                    check.id == "interrogate_release",
+                    "{room} {}",
+                    check.id
+                );
+            }
         }
     }
 }

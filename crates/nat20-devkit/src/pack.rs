@@ -12,13 +12,14 @@ use nat20_table::pack::{check, places, read};
 
 /// Every pack in the repository: each folder of `scenarios/`, by name.
 fn repo_packs(root: &Path) -> Vec<PathBuf> {
-    let mut packs: Vec<PathBuf> = std::fs::read_dir(root.join("scenarios"))
-        .map(|dir| {
-            dir.filter_map(|entry| entry.ok().map(|e| e.path()))
-                .filter(|p| p.is_dir())
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut packs: Vec<PathBuf> =
+        std::fs::read_dir(nat20_table::pack::studio_of(root).join("scenarios"))
+            .map(|dir| {
+                dir.filter_map(|entry| entry.ok().map(|e| e.path()))
+                    .filter(|p| p.is_dir())
+                    .collect()
+            })
+            .unwrap_or_default();
     packs.sort();
     packs
 }
@@ -128,7 +129,7 @@ pub fn run(root: &Path, args: &[&str]) {
         }
         ["deeds"] => {
             // Every world's deed index (`worlds/<world>/deeds.md`): who writes each deed, who reads it.
-            let worlds = root.join("worlds");
+            let worlds = nat20_table::pack::studio_of(root).join("worlds");
             let mut dirs: Vec<PathBuf> = std::fs::read_dir(&worlds)
                 .map(|d| {
                     d.filter_map(|e| e.ok().map(|e| e.path()))
@@ -143,26 +144,28 @@ pub fn run(root: &Path, args: &[&str]) {
                     .unwrap_or_default()
                     .to_string_lossy()
                     .into_owned();
-                let written =
-                    nat20_table::pack::deed_index::packs_on_world(&root.join("scenarios"), &id)
-                        .and_then(|packs| nat20_table::pack::deed_index::deed_index(&world, &packs))
-                        .and_then(|ix| {
-                            let unwritten = ix.unwritten().len();
-                            std::fs::write(world.join("deeds.md"), ix.markdown())
-                                .map_err(|e| e.to_string())?;
-                            println!(
-                                "{}: {} deeds, {} owed a reader, {} read and never written",
-                                world.display(),
-                                ix.writers
-                                    .keys()
-                                    .chain(ix.readers.keys())
-                                    .collect::<std::collections::BTreeSet<_>>()
-                                    .len(),
-                                ix.unread().len(),
-                                unwritten
-                            );
-                            Ok(())
-                        });
+                let written = nat20_table::pack::deed_index::packs_on_world(
+                    &nat20_table::pack::studio_of(root).join("scenarios"),
+                    &id,
+                )
+                .and_then(|packs| nat20_table::pack::deed_index::deed_index(&world, &packs))
+                .and_then(|ix| {
+                    let unwritten = ix.unwritten().len();
+                    std::fs::write(world.join("deeds.md"), ix.markdown())
+                        .map_err(|e| e.to_string())?;
+                    println!(
+                        "{}: {} deeds, {} owed a reader, {} read and never written",
+                        world.display(),
+                        ix.writers
+                            .keys()
+                            .chain(ix.readers.keys())
+                            .collect::<std::collections::BTreeSet<_>>()
+                            .len(),
+                        ix.unread().len(),
+                        unwritten
+                    );
+                    Ok(())
+                });
                 if let Err(error) = written {
                     eprintln!("{}: {error}", world.display());
                     std::process::exit(1);

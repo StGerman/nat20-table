@@ -25,17 +25,20 @@ pub enum PromptName {
     Dm,
     /// The AI players'.
     Player,
+    /// The clerk's of the arrivals book (CON-90): one text, no parts.
+    Clerk,
 }
 
 impl PromptName {
     /// Every prompt, in the TS order.
-    pub const ALL: [PromptName; 2] = [PromptName::Dm, PromptName::Player];
+    pub const ALL: [PromptName; 3] = [PromptName::Dm, PromptName::Player, PromptName::Clerk];
 
     /// Its name: the file's stem and the Langfuse prompt's name.
     pub fn as_str(self) -> &'static str {
         match self {
             PromptName::Dm => "dm",
             PromptName::Player => "player",
+            PromptName::Clerk => "clerk",
         }
     }
 
@@ -59,6 +62,8 @@ fn shape(name: PromptName) -> (Vec<&'static str>, &'static [&'static str], bool)
             parts.extend(["character", "team", "model"]);
             (parts, &["name"], false)
         }
+        // The clerk's prompt is read whole: its headings are a reader's, not parts.
+        PromptName::Clerk => (Vec::new(), &[], true),
     }
 }
 

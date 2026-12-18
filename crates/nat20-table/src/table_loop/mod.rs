@@ -159,9 +159,6 @@ impl LoopOptions {
     }
 }
 
-// DEPRECATED(CON-56): keep only the p95 numbers: `RunReport`'s other records (reactions, talk
-// rounds, fights) go (N14 narrowed by Stas, 2026-12-11). Scene times stay for `run.json`'s
-// scene record and the 120-minute exit row, and each AI combat turn's time for the AI turn p95.
 /// One scene as the run played it (TS `SceneTime`).
 #[derive(Debug, Clone, Serialize)]
 pub struct SceneTime {
@@ -242,15 +239,6 @@ pub struct PlayerTurn {
     pub wakes: u32,
 }
 
-/// Combat rounds played, and the AI players' lines in them.
-#[derive(Debug, Clone, Serialize)]
-pub struct FightCount {
-    /// Rounds.
-    pub rounds: usize,
-    /// Lines.
-    pub lines: u64,
-}
-
 /// How a run went (TS `RunReport`), for the run report.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -269,12 +257,12 @@ pub struct RunReport {
     pub human_rejections: u64,
     /// Each AI player's combat turn.
     pub player_turns: Vec<PlayerTurn>,
+    // DEPRECATED(AGT-178): goes with the talk floor (N14 narrowed by Stas, 2026-12-11).
     /// Each talk round out of combat.
     pub talk_rounds: Vec<TalkRound>,
+    // DEPRECATED(AGT-179): goes with the reactions in the loop (N14 narrowed by Stas, 2026-12-11).
     /// Each fight trigger the AI players were woken to react to.
     pub reactions: Vec<FightReaction>,
-    /// Combat rounds and lines.
-    pub fight: FightCount,
     /// Which stop ended the run early.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopKind>,
@@ -899,8 +887,7 @@ impl TableLoop {
         }
         logged?;
         delivered?;
-        let (fallbacks, human_rejections, fight_lines) =
-            self.table(|s| (s.fallbacks, s.human_rejections, s.fight_lines));
+        let (fallbacks, human_rejections) = self.table(|s| (s.fallbacks, s.human_rejections));
         let book = self.book(|b| (b.scenes.clone(), b.passed.clone()));
         Ok(self.st(|st| {
             let scene_times = st
@@ -928,10 +915,6 @@ impl TableLoop {
                     .iter()
                     .map(|r| r.lock().unwrap_or_else(PoisonError::into_inner).clone())
                     .collect(),
-                fight: FightCount {
-                    rounds: st.fight_rounds.len(),
-                    lines: fight_lines,
-                },
                 stop,
                 suggested_cards,
                 campaign_days: st.first_day.map(|start| CampaignDays {

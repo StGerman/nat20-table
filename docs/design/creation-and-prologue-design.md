@@ -201,9 +201,9 @@ Each line owes one written objection and the clerk's answer to it, for the scree
 | a satyr | "A satyr. Under 'from' I'll put: behind the door. Which door I don't ask; each of you names another." | «Сатир. В графе „откуда“ пишу: из-за двери. Какой двери, не спрашиваю: вы все называете разную». |
 | the Fighter's line | "In front, just as you say. Those behind asked me to thank you. In advance." | «Так и запишем: впереди. Те, кто сзади, просили передать спасибо. Заранее». |
 | the Cleric's line | "Just as you say. They'll wake you at night. Always at night." | «Так и запишем. Будить тебя будут ночью. Всегда ночью». |
-| the Wizard's line | "A little. Just as you say. When a barn burns down, nobody will call it a little." | «Чуть-чуть. Так и запишем. Когда сгорит сарай, никто не скажет „чуть-чуть“». |
+| the Wizard's line | "A little. Just as you say. In your trade the eyebrows go first, and you have both. I'll put: new to it." | «Чуть-чуть. Так и запишем. В твоём ремесле первыми уходят брови, а у тебя обе на месте. Пишу: начинающий / начинающая». |
 | the Barbarian's line | "Nobody holds you back, just as you say. So fights will be started by whoever needs you to come." | «Так и запишем: не удержать. Значит, драку начнёт тот, кому надо, чтобы ты пришёл / пришла». |
-| origin 12, the village reader | "A village remembers who read it the bad news. Nobody has read it the good news as well since." | «Деревня помнит, кто читал ей плохие новости. Хорошие ей с тех пор читают хуже». |
+| origin 12, the village reader | "A village remembers the voice that read it the bad news. The good news it gets from the smith now. He spits before every comma." | «Деревня помнит голос, которым ей читали плохие новости. Хорошие ей теперь читает кузнец. Перед каждой запятой он сплёвывает». |
 | origin 5, the debt | "Just as you say: the debt stayed behind. Debts walk slower than people. They don't stop for the night." | «Так и запишем: долг остался позади. Долги ходят медленнее людей. Зато не останавливаются на ночь». |
 
 **His lines when the hero speaks against themself** (the third kind of §4.3; first drafts by the thread after 22:52Z, read by nobody yet; samples for the model's clerk and candidates for the written list, none of them among the thirteen):
@@ -220,7 +220,7 @@ Struck from the list by Stas: the bald one-eyed blonde, the share in the ship, t
 
 ### 4.5 One whole visit
 
-A sample of the whole form, with the clerk using his leave: he writes "she" from the name, jokes about the halfling, the trade and the past, asks one question of his own (about her words, which settles her spells), and writes the description himself. The lines in brackets are the answers the screen offers. The species and origin lines are shown here in the hero's first person; §4.7 and §4.8 still hold them in the second, and the third pass turns them. Two of the three kinds of answer (§4.3) are in it. The trade and "I don't talk much" are in the hero's favour and get a "but". The mole is the player's own words and neither for nor against her, so he writes it down and adds nothing. The village line shows him well-disposed: its second sentence is on her side.
+A sample of the whole form, with the clerk using his leave: he writes "she" from the name, jokes about the halfling, the trade and the past, asks one question of his own (about her words, which settles her spells), and writes the description himself. The lines in brackets are the answers the screen offers. The species and origin lines are shown here in the hero's first person; §4.7 and §4.8 still hold them in the second, and the third pass turns them. Two of the three kinds of answer (§4.3) are in it. The trade and "I don't talk much" are in the hero's favour and get a "but". The mole is the player's own words and neither for nor against her, so he writes it down and adds nothing. The village line shows him well-disposed: what it says of the smith is on her side.
 
 > He does not look up. Long spidery fingers in black gloves with the tips cut off, and a pen. "I ask, you answer."
 >
@@ -250,7 +250,7 @@ A sample of the whole form, with the clerk using his leave: he writes "she" from
 >
 > — I know words that bend the world a little.
 >
-> "A little. Just as you say. When a barn burns down, nobody will call it a little."
+> "A little. Just as you say. In your trade the eyebrows go first, and you have both. I'll put: new to it."
 >
 > "And before you came here?"
 >
@@ -258,7 +258,7 @@ A sample of the whole form, with the clerk using his leave: he writes "she" from
 >
 > — I read every paper aloud for a village that couldn't, until I read one it didn't like.
 >
-> "A village remembers who read it the bad news. Nobody has read it the good news half so well since."
+> "A village remembers the voice that read it the bad news. The good news it gets from the smith now. He spits before every comma."
 >
 > "When it goes badly, what do your words do first: burn, shield you, or get you out?"
 >
@@ -266,7 +266,7 @@ A sample of the whole form, with the clerk using his leave: he writes "she" from
 >
 > — Burn.
 >
-> "Burn. Then the barn stays in the book."
+> "Burn. Then I'll leave a line for the eyebrows."
 >
 > "Now tell me one thing about yourself. What you're good at, what you get by on, what you're remembered for."
 >
@@ -276,7 +276,7 @@ A sample of the whole form, with the clerk using his leave: he writes "she" from
 >
 > "Just as you say. In these parts silence gives consent." He writes for some time. "While I was writing you stood surety for a stranger, and took a goat till Thursday."
 >
-> "The description I write myself. I've seen you." He writes three lines and reads them out. "Halfling. Slight, dry, hair under a kerchief. Ink on the fingers, both hands. Carries: a staff, a book, two knives." The pen stops. "That you?"
+> "The description I write myself. I've seen you." He writes three lines and reads them out. "Halfling. Slight, dry, hair under a kerchief, one ear out. Ink on the fingers, both hands, and on the end of the nose. Carries: a staff, a book, two knives." The pen stops. "That you?"
 >
 > (offered: That's me. · No. Write: … · Look again.)
 >
@@ -290,7 +290,7 @@ A sample of the whole form, with the clerk using his leave: he writes "she" from
 >
 > — Read it to me first.
 >
-> "Aloud, then. It's better aloud." He turns the book back to himself. One long finger goes down the lines. He reads flatly: "Ann the Second, a halfling. By her own account: knows words that bend the world a little, and they burn first; read papers to a village; talks little; a mole on the left cheek. The clerk's observations: owes in three taverns; has not met the first Ann; pays the harbour due unhalved; answers for the barn; a village misses her reading; agrees readily, has stood surety for a stranger and taken a goat till Thursday." He holds out the pen again.
+> "Aloud, then. It's better aloud." He turns the book back to himself. One long finger goes down the lines. He reads flatly: "Ann the Second, a halfling. By her own account: knows words that bend the world a little, and they burn first; read papers to a village; talks little; a mole on the left cheek. The clerk's observations: owes in three taverns; has not met the first Ann; pays the harbour due unhalved; new to her trade, both eyebrows present; a village has its good news from the smith now; agrees readily, has stood surety for a stranger and taken a goat till Thursday." He holds out the pen again.
 >
 > (offered: touch any one of his observations to strike it · Sign as it stands.)
 >
@@ -332,7 +332,7 @@ In Russian:
 >
 > — Я знаю слова, которые чуть-чуть гнут мир.
 >
-> «Чуть-чуть. Так и запишем. Когда сгорит сарай, никто не скажет „чуть-чуть“».
+> «Чуть-чуть. Так и запишем. В твоём ремесле первыми уходят брови, а у тебя обе на месте. Пишу: начинающая».
 >
 > «А до того, как попала сюда?»
 >
@@ -340,7 +340,7 @@ In Russian:
 >
 > — Читала бумаги вслух деревне, которая не умела, пока не прочла ту, что ей не понравилась.
 >
-> «Деревня помнит, кто читал ей плохие новости. Хорошие ей с тех пор читают хуже».
+> «Деревня помнит голос, которым ей читали плохие новости. Хорошие ей теперь читает кузнец. Перед каждой запятой он сплёвывает».
 >
 > «Когда дело плохо, что твои слова делают сперва: жгут, берегут тебя или уносят тебя оттуда?»
 >
@@ -348,7 +348,7 @@ In Russian:
 >
 > — Жгут.
 >
-> «Жгут. Значит, сарай из книги не убираю».
+> «Жгут. Значит, для бровей оставлю строчку».
 >
 > «Теперь скажи о себе одну вещь. Чем ты хороша, чем берёшь, за что тебя помнят».
 >
@@ -358,7 +358,7 @@ In Russian:
 >
 > «Так и запишем. В наших краях молчание — знак согласия». Пишет довольно долго. «Пока я писал, ты поручилась за незнакомца и взяла козла до четверга».
 >
-> «Приметы пишу сам. Я тебя видел». Пишет три строки и читает: «Полурослик. Мелкая, сухая, волосы под платком. Руки в чернилах, обе. При себе: посох, книга, два ножа». Перо останавливается. «Похоже?»
+> «Приметы пишу сам. Я тебя видел». Пишет три строки и читает: «Полурослик. Мелкая, сухая, волосы под платком, одно ухо наружу. Руки в чернилах, обе, и кончик носа тоже. При себе: посох, книга, два ножа». Перо останавливается. «Похоже?»
 >
 > (на выбор: Похоже. · Нет. Пиши: … · Посмотри ещё раз.)
 >
@@ -372,7 +372,7 @@ In Russian:
 >
 > — Сначала прочти вслух.
 >
-> «Вслух так вслух. Вслух оно даже лучше». Он разворачивает книгу обратно к себе. Длинный палец идёт по строчкам. Читает он ровно: «Анна Вторая, полурослик. С её слов: знает слова, которые чуть-чуть гнут мир, и первым делом они жгут; читала бумаги деревне; говорит мало; родинка на левой щеке. Наблюдения писаря: должна в трёх трактирах; с первой Анной не знакома; пошлину платит как целая; за сарай ответит; деревне без неё читают хуже; соглашается легко, поручилась за незнакомца, взяла козла до четверга». Он снова протягивает перо.
+> «Вслух так вслух. Вслух оно даже лучше». Он разворачивает книгу обратно к себе. Длинный палец идёт по строчкам. Читает он ровно: «Анна Вторая, полурослик. С её слов: знает слова, которые чуть-чуть гнут мир, и первым делом они жгут; читала бумаги деревне; говорит мало; родинка на левой щеке. Наблюдения писаря: должна в трёх трактирах; с первой Анной не знакома; пошлину платит как целая; в ремесле начинающая, брови на месте, обе; хорошие новости деревне теперь читает кузнец; соглашается легко, поручилась за незнакомца, взяла козла до четверга». Он снова протягивает перо.
 >
 > (на выбор: тронь любую строку его наблюдений, чтобы вычеркнуть · Подписать как есть.)
 >
@@ -388,8 +388,8 @@ In Russian:
 
 **The description** is the form's seventh field, and the player never faces an empty box. The clerk writes three lines and reads them out:
 
-> "Halfling. Slight, dry, hair under a kerchief." / «Полурослик. Мелкая, сухая, волосы под платком».
-> "Ink on the fingers, both hands." / «Руки в чернилах, обе».
+> "Halfling. Slight, dry, hair under a kerchief, one ear out." / «Полурослик. Мелкая, сухая, волосы под платком, одно ухо наружу».
+> "Ink on the fingers, both hands, and on the end of the nose." / «Руки в чернилах, обе, и кончик носа тоже».
 > "Carries: a staff, a book, two knives." / «При себе: посох, книга, два ножа».
 > "That you?" / «Похоже?»
 
@@ -408,7 +408,7 @@ In Russian:
 - The drawing is made from the species, he / she and the entry, own words included, in the style of the drawn-face set the people of the Wend already have (portraits-drawn-v1). It is saved as the hero's `face.jpg`.
 - If the drawing is not ready or was refused, the watchman has no sheets, nothing is said, and the outline stays.
 - A town that keeps the sheet the player did not pick is a debt, owed to the first Saltmouth quest after the Mill. For origin 2, whoever of the company stayed in Saltmouth looks at the sheet longer than at the hero.
-- **Making the drawing is a task of its own**: the image model of the player's OpenAI subscription, through the sign-in the table already uses. Not verified: whether that sign-in can make images through the phone's relay, what it costs the player's plan, whether the model holds our drawn style for a goblin, a kobold or a satyr. Until it lands, everything above works without it. The fallback if it fails its bench is a set of ready drawn faces.
+- **Making the drawing is a task of its own** (decision 0143): Seedream 5.5 on our fal key, drawn by the table server from the entry with our drawn faces as style references. A ChatGPT sign-in can't make images (spike, 2026-12-17). Until it lands, everything above works without it.
 - Not now: the player's own photograph redrawn (a real face leaving the device needs its own consent and decision); a later redraw (a painter at the Saltmouth fair is a hook with no row).
 
 ### 4.7 Species: the nine of SRD 5.2.1, and four of our own
@@ -562,7 +562,7 @@ The Mill is budgeted for four level 2 characters and stays as it is. The prologu
 | E13 | overlay | The kobold, hobgoblin and satyr species from SRD pieces (Pack Tactics, Sunlight Sensitivity, Magic Resistance as the SRD's stat blocks word them); a creature's kind never printed on the sheet | M |
 | E14 | content | The three peoples: a "Strangers in the firth" section of the lore, a people record for the kobolds, three customs, compass outlines (bible, by PR), the safe hooks (K1, K2, H3, S1) and the lines the Mill, the prologue, Ilsa's card and the hills deck owe (§4.7) | M |
 | E15 | table (after cutover) + app | The description and the entry (§4.6): two lines from the model, the third from the chosen arms by code; own words in place; the entry saved as `look`; read by the Narrator, the companions and the drawing | S |
-| E16 | its own task | The hero's drawn face from the image model of the player's OpenAI subscription: a spike on the sign-in and the relay, a bench of the drawn style on the thirteen species, two drawings by the quay gate of stop 2, the silent fallback to the outline | M, outside this design's count |
+| E16 | its own task | The hero's drawn face on Seedream 5.5 with our fal key, drawn by the table server (decision 0143; a ChatGPT sign-in can't make images): a bench of the drawn style on the thirteen species, two drawings by the quay gate of stop 2, the silent fallback to the outline | M, outside this design's count |
 | E17 | data, then table (after cutover) + app | The visit (§4.1 to §4.4): the form of seven fields and the check that it is filled before "Sign."; the thirteen written lines and the lines on species, trades and origins, with their objections, both languages and both genders; the clerk's prompt with his leave, his voice rules and his written lines; the offered answers after every "but" and after every answer he gives for the hero; the reading in two parts; the one strike | M |
 | E18 | table (after cutover) | The build (§4.9): the clerk chooses the scores, the background's bonus, the skills, the spells, the fighting style and one of the template's sets of arms, each with the line of the entry it rests on, and may ask up to two questions of his own (§4.1); code checks the picks against the SRD's legal choices, what core has and the two limits, and takes the template's for any that fails | M |
 
@@ -607,6 +607,7 @@ Nine of ten.
 
 Verbatim pages are in the PR's comments.
 
+- **Vera on four answers turned to the body** (2026-12-15, asked by Stas, who called the clerk a character for the Appetite voice; one read alone and one blind side by side with the visit as it stood, in each language): she kept the visit as it stood as a whole, because the draft ran eating and the stomach through the page seven times ("by the third mention of the stomach I could hear the writer working"), and chose the same four of its answers in both languages, which are now in §4.4 and §4.5: the eyebrows for the trade («Смеялась вслух»), "a line for the eyebrows", the smith ("He spits before every comma." "That one is the best line on either page"; «Это лучшая строка во всём файле») and the ear and the nose in the description («Так замечает живой человек»). Side by side the barn failed in both languages, against round 17 below: "Which barn? He means the barn he imagined, but it reads as if I had already burned one"; «Какой сарай? Я ничего не жгла, а меня уже обвиняют». Left from these reads: "A man who sees an ear sees the mole"; the line the read-aloud now gives the village is new and unread; the black tongue, the name that "eats well" and the stomach that answers for silence were refused in both languages and are not here.
 - **Vera on the clerk's own questions** (round 17; the whole visit with the Wizard's question in it, and the Fighter's beside it): a passenger "nowhere"; the words question "wasn't one question too many, because it follows straight from the barn", and "Burn. Then the barn stays in the book." "landed in both languages. It brought back his barn line, and I felt he'd caught me." The mole with no "but": "It felt good, short and dry: he took my word." The village's second sentence: "He's on my side, quietly: the village lost something." Fixed from her read: "keep you whole" and "carry you off" made her pause (now "shield you", "get you out"); "when it starts" was bare (now "when the fighting starts"); "as well since" first read as "also" (now "half so well since"); the Russian gloves had lost their cut fingertips; "His eyes go back to the book" (the eyes "walk off on their own"). Left: "Now it's you" is flat in English beside «Теперь похоже»; «держу удар» means taking a blow, not standing in front; «Кто-то пореже» again.
 - **Vera on the visit before that** (round 16, asked by Stas before the merge; read before six small fixes from it): "A book", not a form: "It tipped at 'Good name…'. From then on it was a person writing me." A passenger "nowhere. Every choice was mine." Length "about right. I wouldn't cut anything." She learned arguing "at once" from the first offered answer, correcting from "No. Write: …", the reading and the strike from the offered answers. "Yes, gladly, with my tea. There was no moment where I'd have closed the laptop." Her one warning: correcting the description got her hunted for the mole, "one more punishment for speaking up, and I'd stop speaking up." Stas's rule of 22:52Z answers it: a neutral thing gets no "but", and the mole is now only a mole. She has not read that change, the village's second sentence, or any line of the third kind. Also left: she would like to know the strike is only one before she chooses; "Someone rarer" / «Кто-то пореже» she cannot picture; the Russian trade lines are stiff (owed with the third pass). Fixed from her read: the tavern debts in English, the harbour due, the book turned back to him before he reads, the strike named for the whole line it removes.
 - **Vera on the form with the guess of the past** (round 15, before five small fixes from her read): never fully a passenger; length "about right"; "she" from the name "took nothing from me"; his guess of her past "I liked it. It took away my own invention, but his was better"; the description "I liked it, especially the ink on both hands"; the strike "a real choice"; "Nobody has told the goat": "I laughed". Seven remarks in a page are "slightly too many, but only slightly", and "Just as you say" five times let her "hear the machinery" (fixed: he now says it twice). Not clear to her: whether striking "wanted, by the mole" removes the mole too.

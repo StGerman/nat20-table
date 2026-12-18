@@ -14,3 +14,5 @@ Done: `docs/design/agents-on-device-design.md` §1, §3, §7 and §9 step 4, in 
 ## Status
 
 todo. Written 2026-12-15 from `docs/design/agents-on-device-design.md`, decision 0140 (accepted by Stas, 2026-12-14). Builds on CON-96 and CON-97.
+
+Note 2026-12-17: the phone's iroh endpoint lives in this crate (decision 0142, CON-102).

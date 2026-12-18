@@ -51,7 +51,34 @@ pub enum TableSource {
         /// characters, saved nowhere, when absent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         party: Option<TableParty>,
+        /// Who sits, in seat order (MAP-47, characters design §6.3): characters by their folder
+        /// under `characters/`; the adventure's world's default table when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        table: Option<TableSeats>,
     },
+    /// A visit to the arrivals book (CON-90, own-hero design §4.1): the clerk asks, the phone
+    /// answers, and the book closes on the hero's entry.
+    Arrivals {
+        /// The run's language; English when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<Language>,
+        /// Who plays the clerk; the model when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        clerk: Option<ArrivalsClerk>,
+    },
+}
+
+/// Who sits at a live game's table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TableSeats {
+    /// The characters, in seat order: each a folder under `characters/`, each once, each one the
+    /// adventure's first scene stands, and every one it stands.
+    pub party: Vec<String>,
+    /// Whose seat is the human's, one of `party`; the AI plays it at an all-AI table. None: the
+    /// table has no human seat, so only an all-AI table can play it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub human: Option<String>,
 }
 
 /// The saved party a live game plays: `rosters/<roster>.json` in the server's checkout.
@@ -78,6 +105,18 @@ pub enum PartyStart {
     Again,
 }
 
+/// Who plays the clerk of the arrivals book.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ArrivalsClerk {
+    /// The model, with `prompts/clerk.md`; the phone at the table makes his calls (decision
+    /// 0105), so the table's link carries the relay's token.
+    Model,
+    /// The book alone, no model: he asks in his usual order and answers own words with his pen
+    /// word. For tests and a table with no phone signed in.
+    Book,
+}
+
 /// Who sits at a live game's human seat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -97,6 +136,8 @@ pub enum TableKind {
     Replay,
     /// A live game of an adventure.
     Adventure,
+    /// A visit to the arrivals book.
+    Arrivals,
 }
 
 /// Where a table's game is.

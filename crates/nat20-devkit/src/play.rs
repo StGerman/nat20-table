@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use nat20_seat_contract::{
-    AdminError, NewTable, TableOpened, TableParty, TableSeat, TableSource, TableState,
+    AdminError, NewTable, TableOpened, TableParty, TableSeat, TableSeats, TableSource, TableState,
 };
 use nat20_table::{art::ArtRoots, link, qr, server, token};
 use reqwest::Method;
@@ -50,6 +50,8 @@ pub struct PlayOptions {
     pub seat: TableSeat,
     /// The saved party the game plays and saves (API-45), in the checkout's `rosters/`.
     pub party: Option<TableParty>,
+    /// Who sits (MAP-47); the adventure's world's table when absent.
+    pub table: Option<TableSeats>,
     /// Listen on this machine only (an all-AI table always does: nobody needs to reach it).
     pub local: bool,
     /// The checkout: its adventures, prompts and art.
@@ -154,6 +156,7 @@ async fn drive(
             adventure: options.adventure.clone(),
             seat: Some(options.seat),
             party: options.party.clone(),
+            table: options.table.clone(),
         },
     };
     let opened: TableOpened = admin(port, token, Method::POST, "/admin/tables", Some(&new)).await?;
@@ -303,7 +306,7 @@ async fn play_on(
             link::lan_address().to_string()
         },
         admin_token: admin_token.clone(),
-        art: ArtRoots::of_repo(&options.repo),
+        art: ArtRoots::of_studio(&nat20_table::pack::studio_of(&options.repo)),
         repo: options.repo.clone(),
         runs: run_dir.clone(),
         token_file: options.token_file.clone(),
@@ -411,7 +414,9 @@ async fn check(
     if let Some(line) = party_line(&record) {
         say(&line);
     }
-    let pack = options.repo.join("scenarios").join(&options.adventure);
+    let pack = nat20_table::pack::studio_of(&options.repo)
+        .join("scenarios")
+        .join(&options.adventure);
     for outcome in [audit(Ok(&pack), run), digest(&pack, run)] {
         match outcome {
             Ok(outcome) => {
@@ -465,6 +470,7 @@ mod tests {
             adventure: "the_silent_mill".into(),
             seat,
             party: None,
+            table: None,
             local: true,
             repo: Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
             runs: runs.to_path_buf(),
