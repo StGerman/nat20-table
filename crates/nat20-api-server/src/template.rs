@@ -433,3 +433,47 @@ pub fn compose(
     hero.equipment = set.items.iter().cloned().chain(pack).collect();
     Ok(hero)
 }
+
+/// A level 1 hero of `template` taken to level 2 as the table levels it (design §4.9: levels 2
+/// and 3 are not the clerk's): each level 2 pick is the template's recommended one, or, when the
+/// clerk's level 1 picks already hold it, the first one on the template's open list that nothing
+/// holds yet. The level 3 picks stay recommended.
+pub fn at_level_two(template: &HeroTemplate, hero: &PregenFile) -> PregenFile {
+    let mut out = hero.clone();
+    if out.level >= 2 {
+        return out;
+    }
+    out.level = 2;
+    let full = |pick: &str, list: Option<&PickList<String>>| -> String {
+        if pick.contains("::") {
+            return pick.to_owned();
+        }
+        list.and_then(|l| l.from.iter().find(|f| f.rsplit('.').next() == Some(pick)))
+            .cloned()
+            .unwrap_or_else(|| pick.to_owned())
+    };
+    for r in template.hero.recommended.iter().filter(|r| r.level == 2) {
+        let list = template.open.choices.get(&r.prompt_id);
+        let held: Vec<String> = out.choices.iter().flat_map(|c| c.picks.clone()).collect();
+        let picks: Vec<String> = r
+            .picks
+            .iter()
+            .map(|p| {
+                let want = full(p, list);
+                if !held.contains(&want) {
+                    return want;
+                }
+                list.and_then(|l| l.from.iter().find(|f| !held.contains(f)))
+                    .cloned()
+                    .unwrap_or(want)
+            })
+            .collect();
+        out.choices.push(PregenChoice {
+            comment: None,
+            prompt_id: r.prompt_id.clone(),
+            picks,
+        });
+    }
+    out.recommended.retain(|r| r.level > 2);
+    out
+}
