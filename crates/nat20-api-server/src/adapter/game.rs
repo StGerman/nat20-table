@@ -3246,9 +3246,12 @@ impl Game {
                 (Some(Side::Party), Some(Side::Hostile)) | (Some(Side::Hostile), Some(Side::Party))
             )
         };
+        // Breaking a hostile's hold is no attack: a grapple can outlast the fight that made it
+        // (one ended by the scene), and Escape must still reach its grappler (protocol §4.8).
+        let escape = option.action_id.to_string() == ESCAPE;
         if let Some(&enemy) = target_entities
             .iter()
-            .find(|&&t| enemies(side(entity), side(t)))
+            .find(|&&t| !escape && enemies(side(entity), side(t)))
         {
             return Err(error(
                 ErrorCode::WrongMode,
@@ -3362,6 +3365,13 @@ impl Game {
                     format!("{option_id} is not an area option; send targets, not an aim."),
                 ));
             }
+            // A target-less Escape goes to the one grappler, and is refused here, before any
+            // turn starts, when two or more hold the actor (ENG-71, protocol §4.8).
+            let target_entities = if option.action_id.to_string() == ESCAPE {
+                self.escape_target(entity, target_entities)?
+            } else {
+                target_entities
+            };
             return Ok((option, variant, target_entities, None));
         }
         if !targets.is_empty() {
@@ -3410,6 +3420,34 @@ impl Game {
             ));
         }
         Ok((option, variant, catches, Some(target)))
+    }
+
+    /// The creature an Escape breaks free of, checked before any turn starts (protocol §4.8).
+    /// Named, it must be one creature whose grapple holds `entity` (`invalid_target`
+    /// otherwise). Not named, it is the one grappler holding `entity`, none when nobody does,
+    /// and a `needs_target` refusal when two or more do.
+    fn escape_target(&self, entity: Entity, named: Vec<Entity>) -> Result<Vec<Entity>, ApiError> {
+        let mut grapplers = systems::grapple::grapplers(&self.engine, entity);
+        grapplers.sort_by_key(|e| e.to_bits());
+        grapplers.dedup();
+        if !named.is_empty() {
+            if named.len() > 1 || !grapplers.contains(&named[0]) {
+                return Err(rejected(
+                    RejectReason::InvalidTarget,
+                    "Escape breaks one hold at a time: name one creature that holds you (see \
+                     the option's targets).",
+                ));
+            }
+            return Ok(named);
+        }
+        if grapplers.len() > 1 {
+            return Err(rejected(
+                RejectReason::NeedsTarget,
+                "Two or more creatures hold you; name the one whose grapple to break (see the \
+                 option's targets).",
+            ));
+        }
+        Ok(grapplers)
     }
 
     /// The engine target an aim names: a creature, or a point for an anchor or a point.
@@ -7003,6 +7041,87 @@ mod tests {
             systems::grapple::grapplers(&game.engine, bren),
             vec![shadow_b],
             "Shadow A's hold is broken, Shadow B's stays"
+        );
+    }
+
+    /// Copilot on table #838: out of combat (a fight the scene ended, a hold that outlasted
+    /// it), a target-less Escape held by two is refused before any turn starts, and an Escape
+    /// named at a hostile grappler is not taken for starting a fight.
+    #[test]
+    fn an_escape_out_of_combat_reaches_a_hostile_grappler() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let scene = scene::read(&data, "two_holds").unwrap();
+        crate::adapter::seed_dice(1);
+        let Ok(mut game) = Game::load(None, &scene, &[], &[]) else {
+            panic!("two_holds loads");
+        };
+        let bren = game.entity("bren").unwrap();
+        let shadow_a = game.entity("shadow_a").unwrap();
+        let shadow_b = game.entity("shadow_b").unwrap();
+        for (grappler, dc) in [(shadow_a, 1), (shadow_b, 30)] {
+            let template = EffectInstanceTemplate {
+                effect_id: systems::grapple::grappled(),
+                lifetime: EffectLifetimeTemplate::Permanent,
+                end_condition: None,
+                grapple: Some(
+                    serde_json::from_value(serde_json::json!({ "escape_dc": dc })).unwrap(),
+                ),
+            };
+            systems::effects::add_effect_template(
+                &mut game.engine,
+                grappler,
+                bren,
+                ModifierSource::Custom("Test".into()),
+                &template,
+                None,
+                ActionConditionResolution::Unconditional,
+            );
+        }
+        game.take_entries();
+
+        let refused = game
+            .explore_submit("bren", "escape", &[], None, Some("escape/athletics"))
+            .expect_err("held by two, an Escape without a target is refused");
+        assert_eq!(refused.reason, Some(RejectReason::NeedsTarget));
+        let after_refusal = game.take_entries();
+        assert!(
+            after_refusal.is_empty(),
+            "a refused submit starts no turn and logs nothing: {after_refusal:?}"
+        );
+        let both = ["shadow_a".to_owned(), "shadow_b".to_owned()];
+        let refused = game
+            .explore_submit("bren", "escape", &both, None, Some("escape/athletics"))
+            .expect_err("an Escape names one hold");
+        assert_eq!(refused.reason, Some(RejectReason::InvalidTarget));
+        assert!(game.take_entries().is_empty(), "two named: no turn, no log");
+
+        game.explore_submit(
+            "bren",
+            "escape",
+            &["shadow_a".to_owned()],
+            None,
+            Some("escape/athletics"),
+        )
+        .expect("an Escape at a hostile grappler is no attack");
+        assert_eq!(
+            systems::grapple::grapplers(&game.engine, bren),
+            vec![shadow_b],
+            "Shadow A's hold is broken, Shadow B's stays"
+        );
+        game.take_entries();
+        let refused = game
+            .explore_submit(
+                "bren",
+                "escape",
+                &["shadow_a".to_owned()],
+                None,
+                Some("escape/athletics"),
+            )
+            .expect_err("Shadow A no longer holds Bren");
+        assert_eq!(refused.reason, Some(RejectReason::InvalidTarget));
+        assert!(
+            game.take_entries().is_empty(),
+            "a former grappler: no turn, no log"
         );
     }
 
