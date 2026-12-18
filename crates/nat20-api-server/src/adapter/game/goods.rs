@@ -217,7 +217,12 @@ impl Game {
         Ok((a, b))
     }
 
-    fn require_conscious(&self, entity: Entity, handle: &str, what: &str) -> Result<(), ApiError> {
+    pub(super) fn require_conscious(
+        &self,
+        entity: Entity,
+        handle: &str,
+        what: &str,
+    ) -> Result<(), ApiError> {
         if !systems::health::is_alive(&self.engine.world, entity)
             || life_state_name(&self.engine, entity) != "normal"
         {
@@ -396,7 +401,7 @@ fn copper_u32(copper: u64) -> Result<u32, ApiError> {
 }
 
 /// The core id of an item named as on the sheet (`potion_of_healing`).
-fn core_item_id(item: &str) -> Result<ItemId, ApiError> {
+pub(super) fn core_item_id(item: &str) -> Result<ItemId, ApiError> {
     let id = ItemId::new("nat20_core", format!("item.{item}"));
     if ItemsRegistry::get(&id).is_none() {
         return Err(error(

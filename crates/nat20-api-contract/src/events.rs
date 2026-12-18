@@ -251,6 +251,33 @@ pub enum EventKind {
         /// Who it was used on: the actor itself when drunk.
         target: Handle,
     },
+    /// A creature put an item down at its feet (protocol §4.19). Public.
+    ItemDropped {
+        /// Who dropped it.
+        actor: Handle,
+        /// The item's id, as on the sheet (`scimitar`).
+        item: String,
+        /// The handle it lies under on the ground.
+        handle: Handle,
+    },
+    /// An item was laid at an anchor for the scene (protocol §4.19). Public.
+    ItemPlaced {
+        /// The item's id, as on the sheet (`rope`).
+        item: String,
+        /// The handle it lies under on the ground.
+        handle: Handle,
+        /// The anchor it lies at.
+        at: String,
+    },
+    /// A creature picked up an item lying on the ground (protocol §4.19). Public.
+    ItemPickedUp {
+        /// Who picked it up.
+        actor: Handle,
+        /// The item's id, as on the sheet (`scimitar`).
+        item: String,
+        /// The handle it lay under, gone now.
+        handle: Handle,
+    },
     /// Coin or items changed hands: one entry of the ledger (`nat20-ledger`). Public, except a
     /// theft, which only the thief and the DM see.
     Ledger {

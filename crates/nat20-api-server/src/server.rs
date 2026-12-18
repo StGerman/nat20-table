@@ -324,6 +324,9 @@ impl Server {
                 session.steal(&actor.0, &target.0, what)
             }
             Command::Loot { actor, from } => session.loot(&actor.0, &from.0),
+            Command::Drop { actor, item } => session.drop_item(&actor.0, item),
+            Command::PlaceItem { item, handle, at } => session.place_item(item, &handle.0, at),
+            Command::PickUp { actor, item } => session.pick_up(&actor.0, &item.0),
             Command::PlaceCreature { .. } => session.place_creature(command, viewer),
             Command::StartFight { .. } => session.start_fight(command, viewer),
             Command::Mention { npcs } => session.mention(npcs, viewer),

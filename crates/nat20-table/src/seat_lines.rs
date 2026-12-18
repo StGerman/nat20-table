@@ -787,6 +787,8 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     match &event.kind {
         // The Narrator's opening says where (design §4); `/log` keeps the line.
         EventKind::SceneLoaded { .. } => return (!seat).then(|| event_line(event)),
+        // An item laid for the scene is the Narrator's to tell; `/log` keeps the line.
+        EventKind::ItemPlaced { .. } => return (!seat).then(|| event_line(event)),
         // The payer is left unsaid: a dead merchant's purse pays too (ENG-49, rule M4).
         EventKind::Ledger {
             to,
@@ -1057,6 +1059,22 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             } else {
                 format!("{} даёт {thing}; берёт {}.", who(actor), n.who(&target.0))
             }
+        }
+        EventKind::ItemDropped { actor, item, .. } => {
+            format!(
+                "{} бросает наземь: {}.",
+                who(actor),
+                n.thing(item, &titled(item))
+            )
+        }
+        // An item laid for the scene is the Narrator's to tell, as the scene's own setting is.
+        EventKind::ItemPlaced { .. } => return None,
+        EventKind::ItemPickedUp { actor, item, .. } => {
+            format!(
+                "{} поднимает с земли: {}.",
+                who(actor),
+                n.thing(item, &titled(item))
+            )
         }
         EventKind::Ledger {
             from,

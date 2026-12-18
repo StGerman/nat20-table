@@ -1,0 +1,59 @@
+{
+    "id": "ground_yard",
+    "description": "Items on the ground (protocol \u00a74.19): Bren 5 feet from Maren and from a goblin with its scimitar; the post stands 20 feet off.",
+    "creatures": [
+        {
+            "handle": "maren",
+            "pregen": "cleric_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 0.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "bren",
+            "pregen": "fighter_l2",
+            "side": "party",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 5.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        },
+        {
+            "handle": "goblin",
+            "monster": "goblin_warrior",
+            "side": "hostile",
+            "control": "client",
+            "at": {
+                "kind": "point",
+                "point": {
+                    "x_ft": 10.0,
+                    "y_ft": 0.0,
+                    "z_ft": 0.0
+                }
+            }
+        }
+    ],
+    "anchors": [
+        {
+            "id": "post",
+            "name": "the post",
+            "position_ft": {
+                "x_ft": 20.0,
+                "y_ft": 0.0,
+                "z_ft": 0.0
+            }
+        }
+    ]
+}

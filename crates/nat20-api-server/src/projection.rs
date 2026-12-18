@@ -7,10 +7,10 @@
 
 use nat20_api_contract::{
     Anchor, AnchorObserved, AnchorView, CardChoiceView, CardPlayer, CheckView, Condition,
-    CreatureFull, CreatureObserved, DeedDm, EncounterView, Event, EventKind, Handle, Light,
-    MarginNote, MarginNoteDm, Mode, NpcDm, NpcHeard, NpcKnown, OwnMovePlayer, PlaceKnown, PointFt,
-    ReachView, RoadKnown, RoadUnexplored, RollView, Sheet, SpawnView, State, TripView, Visibility,
-    WorldDm, WorldPlayer,
+    CreatureFull, CreatureObserved, DeedDm, EncounterView, Event, EventKind, GroundItem,
+    GroundItemObserved, Handle, Light, MarginNote, MarginNoteDm, Mode, NpcDm, NpcHeard, NpcKnown,
+    OwnMovePlayer, PlaceKnown, PointFt, ReachView, RoadKnown, RoadUnexplored, RollView, Sheet,
+    SpawnView, State, TripView, Visibility, WorldDm, WorldPlayer,
 };
 
 use crate::render;
@@ -45,6 +45,8 @@ pub struct FullState {
     pub initiative: Vec<Handle>,
     pub creatures: Vec<CreatureFull>,
     pub anchors: Vec<Anchor>,
+    /// Items lying on the ground in the scene, in the order they came there (protocol §4.19).
+    pub ground_items: Vec<GroundItem>,
     /// Session flags, sorted.
     pub flags: Vec<String>,
     /// The scene's checks with whether each was rolled.
@@ -81,6 +83,7 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
         initiative,
         creatures,
         anchors,
+        ground_items,
         flags,
         checks,
         encounters,
@@ -105,6 +108,7 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
                         position_ft: a.position_ft,
                     })
                     .collect(),
+                ground_items,
                 flags,
                 checks,
                 encounters,
@@ -158,6 +162,17 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
                 id: a.id,
                 name: a.name,
                 position_ft: a.position_ft,
+            })
+            .collect(),
+        // Items on the ground are seen by everyone there, as the anchors are (protocol §5).
+        ground_items: ground_items
+            .into_iter()
+            .map(|g| GroundItemObserved {
+                distance_ft: distance_ft(me.position_ft, g.position_ft),
+                handle: g.handle,
+                item: g.item,
+                name: g.name,
+                position_ft: g.position_ft,
             })
             .collect(),
         me,

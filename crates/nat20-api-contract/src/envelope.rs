@@ -248,6 +248,35 @@ pub enum Command {
         /// The fallen or surrendered creature.
         from: Handle,
     },
+    /// Puts one item a creature carries or wields down at its feet, where it lies as an item on
+    /// the ground with a new handle (protocol §4.19). Dropping takes no action, in a fight or out
+    /// of one. Logs a public `item_dropped`.
+    Drop {
+        /// Who drops it.
+        actor: Handle,
+        /// The item's id, as on the sheet (`scimitar`): a carried one, or else a wielded or worn
+        /// one.
+        item: String,
+    },
+    /// Lays one item from the registry at one of the scene's anchors, for the scene the story
+    /// sets (protocol §4.19): the rope coiled on a post. The DM's command. Logs a public
+    /// `item_placed`.
+    PlaceItem {
+        /// The item's registry id without the namespace (`rope`).
+        item: String,
+        /// A new handle for it, unique in the scene's creatures and items: a plain name.
+        handle: Handle,
+        /// The anchor it lies at.
+        at: String,
+    },
+    /// Picks up an item lying within 5 feet into the actor's pack, out of a fight (protocol
+    /// §4.19); in a fight the actor's `pick_up` option does it. Logs a public `item_picked_up`.
+    PickUp {
+        /// Who picks it up.
+        actor: Handle,
+        /// The item on the ground, by its handle.
+        item: Handle,
+    },
     /// Places one monster the scene file doesn't list, for a story beat no authored spawn fits
     /// (API-33, decision 0035; protocol §4.10). The DM's command: the game's DM tool takes the
     /// stat block and its `carries` from the pack's `stat_blocks` list, never from the DM's own
@@ -736,6 +765,15 @@ pub enum CommandResult {
     },
     /// What was taken is in `events`: one `ledger` entry for the coins and one per item.
     Loot {},
+    /// The item lies on the ground under this handle.
+    Drop {
+        /// The handle of the item on the ground.
+        handle: Handle,
+    },
+    /// The item lies at the anchor; `item_placed` is in `events`.
+    PlaceItem {},
+    /// The item is in the actor's pack; `item_picked_up` is in `events`.
+    PickUp {},
     /// The state after initiative, in combat mode.
     StartFight {
         /// Projected for the request's `viewer`.

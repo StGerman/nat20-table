@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.88: items on the ground (2026-12-19)
+- Additive (protocol §4.19, core #161's world items): commands `drop{actor, item}` (result `{handle}`), `place_item{item, handle, at}` and `pick_up{actor, item}` (out of combat); events `item_dropped`, `item_placed` and `item_picked_up`, all public; `State` gains `ground_items` (`GroundItem` for the DM, `GroundItemObserved` with `distance_ft` for a player), left out when nothing lies on the ground, so every older fixture is unchanged. New fixture `ground_items.jsonl` (scene `ground_yard`); `errors.jsonl` c-3 lists the three new command names. The seat wire carries the engine's events and state, so its hash changes too; the goldens are stamped by `xtask gen` and the Swift types regenerate.
+
 ## Engine contract unchanged, the bestiary review's core fixes (2026-12-18)
 - No wire type changes (core #164 to #172, Stas's 14 bestiary review findings): a 15-foot Cone is now 15 feet wide at its end, so Burning Hands and the dragonborn's cone breath catch fewer creatures in `m4_party.jsonl` (mp-25) and `m5_fights.jsonl` (mf-179, mf-193), re-recorded; a repeat save cites the stat block's DC as its first save does (`dc_source: stat_block`, the Chuul's Tentacles). The core pin moves to fork `master` 9d2803e.
 

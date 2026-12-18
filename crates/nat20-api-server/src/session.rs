@@ -1387,6 +1387,36 @@ impl Session {
         Ok(CommandResult::Loot {})
     }
 
+    /// `drop` (protocol §4.19): the item lies on the ground under the returned handle.
+    pub fn drop_item(&mut self, actor: &str, item: &str) -> Result<CommandResult, ApiError> {
+        let result = self.game_mut()?.drop_item(actor, item);
+        self.push_entries();
+        Ok(CommandResult::Drop {
+            handle: Handle(result?),
+        })
+    }
+
+    /// `place_item` (protocol §4.19).
+    pub fn place_item(
+        &mut self,
+        item: &str,
+        handle: &str,
+        at: &str,
+    ) -> Result<CommandResult, ApiError> {
+        let result = self.game_mut()?.place_item(item, handle, at);
+        self.push_entries();
+        result?;
+        Ok(CommandResult::PlaceItem {})
+    }
+
+    /// `pick_up` out of a fight (protocol §4.19).
+    pub fn pick_up(&mut self, actor: &str, item: &str) -> Result<CommandResult, ApiError> {
+        let result = self.game_mut()?.pick_up(actor, item);
+        self.push_entries();
+        result?;
+        Ok(CommandResult::PickUp {})
+    }
+
     /// Places one monster the scene file doesn't list (`place_creature`, API-33).
     pub fn place_creature(
         &mut self,
@@ -1751,6 +1781,7 @@ impl Session {
             initiative: game.initiative(),
             creatures: game.creatures(),
             anchors: game.anchors().to_vec(),
+            ground_items: game.ground_items(),
             flags: game.flags(),
             checks: game.checks(),
             encounters: game.encounters(),

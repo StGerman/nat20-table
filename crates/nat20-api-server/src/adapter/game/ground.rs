@@ -1,0 +1,243 @@
+//! Items on the ground (protocol §4.19): `drop`, `place_item` and `pick_up` out of a fight. Core
+//! keeps each one as a world item entity (upstream's `WorldItem`, core #161); the scene keeps its
+//! handle. Items on the ground are gone with the scene, as its creatures are.
+
+use nat20_api_contract::GroundItem;
+use nat20_core::{
+    components::items::{
+        equipment::loadout::Loadout,
+        inventory::{InventoryItemIdentifier, ItemContainer, ItemIdFilter},
+    },
+    entities::{common::EntityTemplate, item::WorldItemTemplate},
+    systems::{geometry::Pose, inventory::ItemLocation},
+};
+
+use super::goods::{core_item_id, ensure_inventory, short_item_id};
+use super::*;
+
+/// How far a creature may reach for an item on the ground: 5 feet on the grid, with the same
+/// slack as a melee reach (`REACH_M`) for a position core rounded.
+const PICK_UP_FT: f32 = 5.0 + 0.05 / METERS_PER_FOOT;
+
+/// One item lying on the ground in the scene.
+#[derive(Clone)]
+pub(super) struct GroundEntry {
+    pub(super) handle: String,
+    pub(super) entity: Entity,
+    pub(super) item: ItemId,
+}
+
+impl Game {
+    /// The items lying on the ground in the scene, in the order they came there.
+    pub fn ground_items(&self) -> Vec<GroundItem> {
+        self.scene
+            .ground
+            .iter()
+            .filter_map(|g| {
+                let position = item_position(&self.engine, g.entity)?;
+                Some(GroundItem {
+                    handle: Handle(g.handle.clone()),
+                    item: short_item_id(&g.item),
+                    name: item_display_name(&g.item),
+                    position_ft: from_core_point(position),
+                })
+            })
+            .collect()
+    }
+
+    /// `drop`: puts a carried, or else a wielded or worn, item down at the actor's feet. Returns
+    /// the handle it lies under.
+    pub fn drop_item(&mut self, actor: &str, item: &str) -> Result<String, ApiError> {
+        let entity = self.entity(actor)?;
+        let id = core_item_id(item)?;
+        ensure_inventory(&mut self.engine, entity);
+        let location = if systems::inventory::item_count(&self.engine.world, entity, &id) > 0 {
+            ItemLocation::Inventory(InventoryItemIdentifier::Id {
+                id: id.clone(),
+                filter: ItemIdFilter::First,
+            })
+        } else {
+            let slot = self
+                .engine
+                .world
+                .get::<&Loadout>(entity)
+                .ok()
+                .and_then(|loadout| {
+                    crate::adapter::sheet::SLOTS
+                        .into_iter()
+                        .find(|slot| loadout.item_in_slot(slot).is_some_and(|held| *held == id))
+                });
+            match slot {
+                Some(slot) => ItemLocation::Equipped(slot),
+                None => {
+                    return Err(rejected(
+                        RejectReason::NotCarried,
+                        format!("{actor} has no {item} to drop."),
+                    ));
+                }
+            }
+        };
+        let dropped =
+            systems::inventory::drop_item(&mut self.engine, entity, &location).map_err(|_| {
+                rejected(
+                    RejectReason::NotCarried,
+                    format!("{actor} has no {item} to drop."),
+                )
+            })?;
+        let mut handle = String::new();
+        for world_item in dropped {
+            handle = self.new_ground_handle(item);
+            self.scene.ground.push(GroundEntry {
+                handle: handle.clone(),
+                entity: world_item,
+                item: id.clone(),
+            });
+            self.pending.push(Pending {
+                round: self.round(),
+                visibility: Visibility::Public,
+                kind: EventKind::ItemDropped {
+                    actor: Handle(actor.to_owned()),
+                    item: item.to_owned(),
+                    handle: Handle(handle.clone()),
+                },
+            });
+        }
+        // Dropping a wielded weapon can change what the creature's next options are.
+        self.listed = None;
+        self.drain();
+        Ok(handle)
+    }
+
+    /// `place_item`: lays one item from the registry at an anchor of the scene.
+    pub fn place_item(&mut self, item: &str, handle: &str, at: &str) -> Result<(), ApiError> {
+        let id = core_item_id(item)?;
+        if !crate::scene::is_snake_case(handle) || handle == "dm" {
+            return Err(error(
+                ErrorCode::BadRequest,
+                format!("The handle {handle:?} must be a plain snake_case name, not dm."),
+            ));
+        }
+        if self.handle_taken(handle) {
+            return Err(error(
+                ErrorCode::BadRequest,
+                format!("The handle {handle} is already taken in this scene."),
+            ));
+        }
+        let anchor = self
+            .scene
+            .anchors
+            .iter()
+            .find(|a| a.id == at)
+            .ok_or_else(|| {
+                error(
+                    ErrorCode::BadRequest,
+                    format!("The scene has no anchor {at}."),
+                )
+            })?;
+        let world_item = WorldItemTemplate {
+            item: id.clone(),
+            position: to_core_point(anchor.position_ft),
+        }
+        .spawn(&mut self.engine, None)
+        .expect("spawning a world item can't fail");
+        self.scene.ground.push(GroundEntry {
+            handle: handle.to_owned(),
+            entity: world_item,
+            item: id,
+        });
+        self.pending.push(Pending {
+            round: self.round(),
+            visibility: Visibility::Public,
+            kind: EventKind::ItemPlaced {
+                item: item.to_owned(),
+                handle: Handle(handle.to_owned()),
+                at: at.to_owned(),
+            },
+        });
+        self.drain();
+        Ok(())
+    }
+
+    /// `pick_up`: takes an item lying within 5 feet into the actor's pack, out of a fight.
+    pub fn pick_up(&mut self, actor: &str, item: &str) -> Result<(), ApiError> {
+        if self.mode() == Mode::Combat {
+            return Err(error(
+                ErrorCode::WrongMode,
+                "pick_up is served out of combat only; in a fight the actor's pick_up option \
+                 does it.",
+            ));
+        }
+        let entity = self.entity(actor)?;
+        let index = self
+            .scene
+            .ground
+            .iter()
+            .position(|g| g.handle == item)
+            .ok_or_else(|| {
+                error(
+                    ErrorCode::UnknownCreature,
+                    format!("Nothing called {item} lies in this scene."),
+                )
+            })?;
+        let ground = self.scene.ground[index].clone();
+        self.require_conscious(entity, actor, "pick anything up")?;
+        let near = systems::geometry::get_foot_position(&self.engine.world, entity)
+            .zip(item_position(&self.engine, ground.entity))
+            .is_some_and(|(feet, lies)| {
+                let d = feet - lies;
+                (d.x.abs().max(d.z.abs()) + d.y.abs()) / METERS_PER_FOOT <= PICK_UP_FT
+            });
+        if !near {
+            return Err(rejected(
+                RejectReason::OutOfRange,
+                format!("{actor} must be within 5 feet of {item}; move there first."),
+            ));
+        }
+        ensure_inventory(&mut self.engine, entity);
+        systems::inventory::pick_up(&mut self.engine, entity, ground.entity)
+            .expect("a scene's ground item is a world item");
+        self.scene.ground.remove(index);
+        self.pending.push(Pending {
+            round: self.round(),
+            visibility: Visibility::Public,
+            kind: EventKind::ItemPickedUp {
+                actor: Handle(actor.to_owned()),
+                item: short_item_id(&ground.item),
+                handle: Handle(ground.handle),
+            },
+        });
+        self.drain();
+        Ok(())
+    }
+
+    /// Whether a creature or an item on the ground of this scene has `handle`.
+    fn handle_taken(&self, handle: &str) -> bool {
+        self.scene.creatures.iter().any(|c| c.handle == handle)
+            || self.scene.ground.iter().any(|g| g.handle == handle)
+    }
+
+    /// The first free `<item>_<n>` handle, counting from 1.
+    fn new_ground_handle(&self, item: &str) -> String {
+        (1..)
+            .map(|n| format!("{item}_{n}"))
+            .find(|h| !self.handle_taken(h))
+            .expect("some number is free")
+    }
+}
+
+/// Where an item lies.
+fn item_position(engine: &EngineState, entity: Entity) -> Option<Point3<f32>> {
+    engine
+        .world
+        .get::<&Pose>(entity)
+        .ok()
+        .map(|pose| Point3::from(pose.translation.vector))
+}
+
+/// The registry's display name of an item (`Scimitar`).
+fn item_display_name(item: &ItemId) -> String {
+    match ItemsRegistry::get(item) {
+        Some(instance) => instance.item().name.clone(),
+        None => short_item_id(item),
+    }
+}

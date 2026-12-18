@@ -181,6 +181,15 @@ pub fn text(kind: &EventKind) -> String {
                 target.0, thief.0
             )
         }
+        EventKind::ItemDropped { actor, item, .. } => {
+            format!("{} drops a {}.", actor.0, item_name(item))
+        }
+        EventKind::ItemPlaced { item, at, .. } => {
+            format!("A {} lies at {at}.", item_name(item))
+        }
+        EventKind::ItemPickedUp { actor, item, .. } => {
+            format!("{} picks up a {}.", actor.0, item_name(item))
+        }
         EventKind::ItemUsed {
             actor,
             item,
