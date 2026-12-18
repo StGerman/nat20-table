@@ -138,7 +138,7 @@ pub fn player_prompt(
         ""
     };
     let hanging = if here {
-        " So is a line the human's character has just thrown out (a joke, a claim, a dare) while nobody has taken it up: left hanging, it is a scene nobody played. Whether it is yours to take up, your card's \"What I play for\" says, when it has one."
+        " So is a line the human's character has just thrown out (a joke, a claim, a dare) while nobody has taken it up: left hanging, it is a scene nobody played. Whether it is yours to take up, your card's \"What I play for\" says, when it has one. Once a companion has taken it up, add only what your own character alone would, or PASS: three answers to one joke is a chorus."
     } else {
         ""
     };
@@ -1024,8 +1024,8 @@ mod tests {
         let without =
             player_prompt(&prompts, "torva", card, "barbarian", &Human::None).expect("the prompt");
         assert!(with.contains("the table is theirs first"));
-        assert!(with.contains("left hanging, it is a scene nobody played"));
-        assert!(!without.contains("theirs first") && !without.contains("left hanging"));
+        assert!(with.contains("three answers to one joke is a chorus"));
+        assert!(!without.contains("theirs first") && !without.contains("a chorus"));
         for prompt in [&with, &without] {
             assert!(prompt.contains("that is the\n  game being played, not a delay to it"));
             assert!(prompt.contains("to erase another player's\n  contribution"));
