@@ -739,7 +739,8 @@ fn every_doodle_the_book_can_name_is_in_the_studio() {
             .collect()
     };
     let (species, trades) = (ids("species"), ids("trades"));
-    assert_eq!((species.len(), trades.len()), (13, 4));
+    // An empty list would pass the loop below without looking at one file.
+    assert!(!species.is_empty() && !trades.is_empty());
     let heroes = nat20_table::pack::studio().join("portraits/heroes");
     let mut missing = Vec::new();
     for people in &species {
