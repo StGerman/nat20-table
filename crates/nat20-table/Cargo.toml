@@ -27,6 +27,12 @@ regex = "1.13.2"
 # HTTPS to Langfuse (CON-51) and, from CON-50, to the model: rustls with the ring provider and the
 # system's roots (design rust-table-design.md §7.3), installed by `http::builder`, which every client starts from.
 reqwest = { workspace = true, features = ["rustls-no-provider"] }
+# Agent turns (decision 0123, agent harness design §3, step R2): `rig-agent`'s sans-I/O `AgentRun`
+# steps each turn, and `rig-core`'s Responses wire in the ChatGPT dialect writes and reads every
+# call. Pinned to one 0.x minor (design §6); default features off, so neither brings an HTTP client
+# or an async runtime: our transports carry the calls.
+rig-agent = { version = "=0.47.2", default-features = false }
+rig-core = { version = "=0.47.2", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["raw_value"] }
