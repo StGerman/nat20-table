@@ -722,3 +722,40 @@ fn a_hero_spoken_of_as_they_takes_one_of_the_two_figures_by_the_name() {
     assert!(ann.contains("-he-") || ann.contains("-she-"), "{ann}");
     assert_ne!(ann, figure("Anm"), "the next name over takes the other");
 }
+
+/// Every figure the book can name is in the writers' content `content.lock` pins (nat20-studio's
+/// `portraits/heroes/`): each people and trade of the book, he and she, light and dark. A people or
+/// a trade added to the book without its figures fails here, not as a 404 on the phone.
+#[test]
+fn every_doodle_the_book_can_name_is_in_the_studio() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let raw = std::fs::read_to_string(repo.join("arrivals/lines.json")).expect("the book's lines");
+    let lines: serde_json::Value = serde_json::from_str(&raw).expect("json");
+    let ids = |list: &str| -> Vec<String> {
+        let written = lines[list].as_array().expect("a list");
+        written
+            .iter()
+            .filter_map(|w| w["id"].as_str().map(str::to_owned))
+            .collect()
+    };
+    let (species, trades) = (ids("species"), ids("trades"));
+    // An empty list would pass the loop below without looking at one file.
+    assert!(!species.is_empty() && !trades.is_empty());
+    let heroes = nat20_table::pack::studio().join("portraits/heroes");
+    let mut missing = Vec::new();
+    for people in &species {
+        for trade in &trades {
+            for who in ["he", "she"] {
+                for theme in ["light", "dark"] {
+                    let file = heroes
+                        .join(theme)
+                        .join(format!("{people}-{who}-{trade}.webp"));
+                    if !file.is_file() {
+                        missing.push(file.display().to_string());
+                    }
+                }
+            }
+        }
+    }
+    assert!(missing.is_empty(), "no figure for: {missing:#?}");
+}
