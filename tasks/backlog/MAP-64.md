@@ -5,7 +5,7 @@ title: "The Mill never loads a scene it already played: the storeroom loop, its 
 pri: P0
 dest: Ours
 size: M
-state: todo
+state: partial
 area: "7. Maps and scenario (E7)"
 ---
 
@@ -19,4 +19,8 @@ Done:
 
 ## Status
 
-todo. Written 2026-12-19 on Stas's card in thread "Restore Russian language support": fix it now, in its own thread.
+partial. Items 1 to 3 built 2026-12-19 in thread "Fix the Mill scene loop"; item 4, the back-door run, is owed.
+
+1. Both. The table refuses to load a scene this run played already (`DmTools::load_scene`, reason `played_scene`, one retry), and `pack load` names any scene where a route through the skeleton is stuck because every exit leads to a played scene (`route_problems`; test `a_route_that_comes_back_to_a_played_scene_is_stuck`, no model, walks the back door and names the old storeroom). nat20-studio #6: the yard leads into the storeroom before the cellar only, and after the cellar the storeroom's door leads home to `s6_wrap_up` (Zoya's read in it).
+2. The storeroom door to the yard: stepping out and back is told in the scene; after the cellar it is the way home. The Narrator's refusals in the run were `move` calls to anchors the storeroom does not have (`yard_gate`, `mill_door`), with no exit to take.
+3. Traced by replaying the run's engine log: the hits on Ilsa rolled damage and then the arrow found no line of sight past a body (core's `NoLineOfSight`), so none landed: ENG-73. The idle goblins had no shot past a dead wolf at Bren's feet and their scripted turn never moves to one: MON-26 (and ENG-73).
