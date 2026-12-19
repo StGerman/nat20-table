@@ -61,10 +61,59 @@ pub fn load_pack(dir: &Path) -> LoadReport {
             ));
         }
     }
+    if !skeleton_file(dir).ends_with("campaign.json") {
+        report.problems.extend(route_problems(&pack.adventure));
+    }
     if report.problems.is_empty() {
         engine_load(dir, &pack.adventure, &mut report);
     }
     report
+}
+
+/// Every way through the skeleton goes on to its end (MAP-64). A scene loads once a run
+/// (`DmTools::load_scene`), so a route that comes to a scene whose every exit leads back to a
+/// scene it played is stuck there: the Mill's back door once came to the storeroom after the
+/// cellar, and its one exit was the cellar. Each such scene is named once, with the first route
+/// that strands the party in it.
+pub fn route_problems(adventure: &Adventure) -> Vec<String> {
+    fn walk<'a>(
+        adventure: &'a Adventure,
+        route: &mut Vec<&'a str>,
+        stuck: &mut indexmap::IndexMap<&'a str, String>,
+    ) {
+        let Some(&at) = route.last() else { return };
+        let Some(scene) = adventure.scenes.iter().find(|s| s.id == at) else {
+            return;
+        };
+        let open: Vec<&str> = scene
+            .exits
+            .iter()
+            .map(|e| e.to.as_str())
+            .filter(|to| !route.contains(to))
+            .collect();
+        if open.is_empty() && !scene.exits.is_empty() {
+            stuck.entry(at).or_insert_with(|| route.join(" → "));
+            return;
+        }
+        for to in open {
+            route.push(to);
+            walk(adventure, route, stuck);
+            route.pop();
+        }
+    }
+    let Some(first) = adventure.scenes.first() else {
+        return Vec::new();
+    };
+    let mut stuck = indexmap::IndexMap::new();
+    walk(adventure, &mut vec![first.id.as_str()], &mut stuck);
+    stuck
+        .into_iter()
+        .map(|(scene, route)| {
+            format!(
+                "scene {scene} has no way on along the route {route}: a scene loads once a run, and its every exit leads to a scene played already"
+            )
+        })
+        .collect()
 }
 
 /// Every person an NPC names is in the world's people file, and every file a record names is
@@ -386,6 +435,28 @@ mod tests {
             assert!(report.warnings.is_empty(), "{report:#?}");
             assert!(!report.loaded.is_empty(), "{report:#?}");
         }
+    }
+
+    /// The Mill as it stood on 2026-12-19 (MAP-64): its back door went road, cellar, yard,
+    /// storeroom, and the storeroom's one exit was the cellar. The route check names it; with
+    /// the storeroom's way home after the cellar, every route goes on to the end.
+    #[test]
+    fn a_route_that_comes_back_to_a_played_scene_is_stuck() {
+        let pack = crate::pack::studio().join("scenarios/the_silent_mill");
+        let mut adventure = crate::pack::read::read_skeleton(&pack).expect("the Mill reads");
+        assert_eq!(route_problems(&adventure), Vec::<String>::new());
+        let storeroom = adventure
+            .scenes
+            .iter_mut()
+            .find(|s| s.id == "s4_captured_goblin")
+            .expect("the storeroom");
+        storeroom.exits.retain(|e| e.to == "s5_mill_cellar");
+        assert_eq!(
+            route_problems(&adventure),
+            vec![
+                "scene s4_captured_goblin has no way on along the route s1_village_green → s2_mill_road → s5_mill_cellar → s3_mill_yard → s4_captured_goblin: a scene loads once a run, and its every exit leads to a scene played already"
+            ]
+        );
     }
 
     /// A pack whose skeleton is missing does not read, and says so.

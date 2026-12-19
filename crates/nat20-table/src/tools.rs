@@ -1230,6 +1230,9 @@ struct DmInner {
     dead: HashSet<String>,
     opened: bool,
     own_load: bool,
+    /// Every scene loaded this run (MAP-64): a scene loads once, so a played one is never
+    /// loaded again with its fight and people as they were before the party came.
+    played: HashSet<String>,
 }
 
 /// The DM's tools (spec §3.2; TS `DmTools`). Viewer `dm` for everything. Subjects it names must be
@@ -1456,13 +1459,29 @@ impl DmTools {
     }
 
     /// Loads a scene, the party carried along. A scene the run passes over never loads: the next
-    /// one the run plays loads in its place with the same party, and the DM is told so.
+    /// one the run plays loads in its place with the same party, and the DM is told so. A scene
+    /// loads once a run (MAP-64): the engine would set a played one up afresh, its foes alive and
+    /// its people where they started, so loading it again is refused.
     pub async fn load_scene(&self, scene_id: &str, party: Option<&[String]>) -> Outcome {
         let instead = self
             .passes
             .as_ref()
             .and_then(|p| p.instead.get(scene_id).cloned());
         let target = instead.clone().unwrap_or_else(|| scene_id.into());
+        if self.with(|d| d.played.contains(&target)) {
+            if self.game.with(|s| s.exhausted("dm")) {
+                return Ok(spent());
+            }
+            let why = format!("dm: load_scene {target}, a scene this run played already");
+            self.game.with(|s| s.retry("dm", &why));
+            return Ok(ToolOutcome::refused(
+                true,
+                &format!(
+                    "played_scene: {target} was played already this run, and a scene loads once. Take an exit of {} to a scene not played yet, or narrate the way within this scene.",
+                    self.current().unwrap_or_else(|| "this scene".into())
+                ),
+            ));
+        }
         let mut cmd = json!({"cmd": "load_scene", "scene_id": target});
         if let Some(party) = party {
             cmd["party"] = json!(party);
@@ -1486,6 +1505,7 @@ impl DmTools {
             |r| {
                 self.with(|d| {
                     d.loaded = Some(target.clone());
+                    d.played.insert(target.clone());
                     d.loaded_this_wake = true;
                     scene_begins(d, party.unwrap_or_default());
                     d.own_load = true;
@@ -2775,8 +2795,9 @@ mod tests {
         });
         let options = TableOptions::new(gated.clone(), Some(Handle("bren".into())), Vec::new());
         let (game, _emits) = GameState::new(options);
-        let dm = Arc::new(DmTools::new(game, None));
         for _ in 0..5 {
+            // A scene loads once a run (MAP-64): each round is a fresh DM on the same table.
+            let dm = Arc::new(DmTools::new(game.clone(), None));
             dm.start_wake();
             let loading = tokio::spawn({
                 let dm = dm.clone();
@@ -2794,6 +2815,58 @@ mod tests {
             assert!(!said.ok, "narrated over a fresh load: {}", said.text);
             assert!(said.text.contains("next wake"), "{}", said.text);
         }
+    }
+
+    /// A scene loads once a run (MAP-64). On the Mill's back-door route (road, cellar, yard,
+    /// storeroom) the storeroom's stair would load the cellar afresh, Gritch alive and Wenna tied
+    /// again: the load is refused, costs a retry, and the way home still loads.
+    #[tokio::test]
+    async fn a_played_scene_never_loads_again() {
+        let pack = crate::pack::studio().join("scenarios/the_silent_mill");
+        let engine = GameEngine::start("back-door", &pack, Some(1))
+            .await
+            .expect("the engine");
+        let options = TableOptions::new(Arc::new(engine), None, Vec::new());
+        let (game, _emits) = GameState::new(options);
+        let dm = DmTools::new(game.clone(), None);
+        let party: Vec<String> = ["bren", "torva", "maren", "ilsa"]
+            .map(String::from)
+            .to_vec();
+        assert!(
+            dm.load_scene("s1_village_green", None)
+                .await
+                .expect("loaded")
+                .ok
+        );
+        for scene in [
+            "s2_mill_road",
+            "s5_mill_cellar",
+            "s3_mill_yard",
+            "s4_captured_goblin",
+        ] {
+            dm.start_wake();
+            let loaded = dm.load_scene(scene, Some(&party)).await.expect("answered");
+            assert!(loaded.ok, "{scene}: {}", loaded.text);
+        }
+        dm.start_wake();
+        let again = dm
+            .load_scene("s5_mill_cellar", Some(&party))
+            .await
+            .expect("answered");
+        assert!(!again.ok);
+        assert_eq!(again.retryable, Some(true));
+        assert!(
+            again.text.starts_with("played_scene: s5_mill_cellar"),
+            "{}",
+            again.text
+        );
+        assert!(again.text.contains("s4_captured_goblin"), "{}", again.text);
+        assert_eq!(game.with(|s| s.retries("dm")), 1);
+        let home = dm
+            .load_scene("s6_wrap_up", Some(&party))
+            .await
+            .expect("answered");
+        assert!(home.ok, "{}", home.text);
     }
 
     /// The Narrator's ground tools: a goblin drops its scimitar, a Hired Blade picks it up, a
