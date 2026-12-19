@@ -36,6 +36,10 @@ pub enum State {
         creatures: Vec<CreatureFull>,
         /// The scene's named landmarks, in scene file order.
         anchors: Vec<AnchorView>,
+        /// Items lying on the ground in the scene (protocol §4.19), in the order they came
+        /// there. Public. Empty, and left out, when none lies there.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        ground_items: Vec<GroundItem>,
         /// Scene flags set this session, sorted. They persist across scenes.
         flags: Vec<String>,
         /// The loaded scene's checks, in scene file order.
@@ -77,6 +81,11 @@ pub enum State {
         others: Vec<CreatureObserved>,
         /// The scene's named landmarks, in scene file order, with the distance from the viewer.
         anchors: Vec<AnchorObserved>,
+        /// Items lying on the ground in the scene (protocol §4.19), in the order they came
+        /// there, with the distance from the viewer. Public. Empty, and left out, when none
+        /// lies there.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        ground_items: Vec<GroundItemObserved>,
         /// The living world, once `start_campaign` ran.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         world: Option<WorldPlayer>,
@@ -151,6 +160,34 @@ pub struct AnchorObserved {
     /// What the characters call it, e.g. "the mill gate".
     pub name: String,
     /// Where it is, in feet.
+    pub position_ft: PointFt,
+    /// Straight-line distance from the viewer's creature, in feet.
+    pub distance_ft: f32,
+}
+
+/// An item lying on the ground in the scene (protocol §4.19).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct GroundItem {
+    /// Its handle, the `item` a `pick_up` names: a plain name, unique in the scene.
+    pub handle: Handle,
+    /// The item's id, as on the sheet (`scimitar`).
+    pub item: String,
+    /// Its display name (`Scimitar`).
+    pub name: String,
+    /// Where it lies, in feet.
+    pub position_ft: PointFt,
+}
+
+/// An item lying on the ground as one player sees it: the DM's view plus how far away it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct GroundItemObserved {
+    /// Its handle, the `item` a `pick_up` names.
+    pub handle: Handle,
+    /// The item's id, as on the sheet (`scimitar`).
+    pub item: String,
+    /// Its display name (`Scimitar`).
+    pub name: String,
+    /// Where it lies, in feet.
     pub position_ft: PointFt,
     /// Straight-line distance from the viewer's creature, in feet.
     pub distance_ft: f32,

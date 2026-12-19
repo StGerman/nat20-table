@@ -627,7 +627,7 @@ const SKILLS: [(Skill, WireSkill); 18] = [
 ];
 
 /// Equipment slots in sheet order: armor, then weapons, then worn items.
-const SLOTS: [EquipmentSlot; 12] = [
+pub(crate) const SLOTS: [EquipmentSlot; 12] = [
     EquipmentSlot::Armor,
     EquipmentSlot::MeleeMainHand,
     EquipmentSlot::MeleeOffHand,

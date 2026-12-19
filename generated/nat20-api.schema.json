@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.87"
+    "version": "1.0.0-dev.88"
   },
   "$defs": {
     "Ability": {
@@ -1733,6 +1733,50 @@
             "cmd": {
               "type": "string",
               "const": "loot"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "description": "The item lies on the ground under this handle.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "drop"
+            },
+            "handle": {
+              "description": "The handle of the item on the ground.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "cmd",
+            "handle"
+          ]
+        },
+        {
+          "description": "The item lies at the anchor; `item_placed` is in `events`.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "place_item"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "description": "The item is in the actor's pack; `item_picked_up` is in `events`.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "pick_up"
             }
           },
           "required": [
@@ -3661,6 +3705,90 @@
           ]
         },
         {
+          "description": "A creature put an item down at its feet (protocol §4.19). Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who dropped it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "handle": {
+              "description": "The handle it lies under on the ground.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`scimitar`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_dropped"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item",
+            "handle"
+          ]
+        },
+        {
+          "description": "An item was laid at an anchor for the scene (protocol §4.19). Public.",
+          "type": "object",
+          "properties": {
+            "at": {
+              "description": "The anchor it lies at.",
+              "type": "string"
+            },
+            "handle": {
+              "description": "The handle it lies under on the ground.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`rope`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_placed"
+            }
+          },
+          "required": [
+            "kind",
+            "item",
+            "handle",
+            "at"
+          ]
+        },
+        {
+          "description": "A creature picked up an item lying on the ground (protocol §4.19). Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who picked it up.",
+              "$ref": "#/$defs/Handle"
+            },
+            "handle": {
+              "description": "The handle it lay under, gone now.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`scimitar`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_picked_up"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item",
+            "handle"
+          ]
+        },
+        {
           "description": "Coin or items changed hands: one entry of the ledger (`nat20-ledger`). Public, except a\ntheft, which only the thief and the DM see.",
           "type": "object",
           "properties": {
@@ -4706,6 +4834,68 @@
             "item"
           ]
         }
+      ]
+    },
+    "GroundItem": {
+      "description": "An item lying on the ground in the scene (protocol §4.19).",
+      "type": "object",
+      "properties": {
+        "handle": {
+          "description": "Its handle, the `item` a `pick_up` names: a plain name, unique in the scene.",
+          "$ref": "#/$defs/Handle"
+        },
+        "item": {
+          "description": "The item's id, as on the sheet (`scimitar`).",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its display name (`Scimitar`).",
+          "type": "string"
+        },
+        "position_ft": {
+          "description": "Where it lies, in feet.",
+          "$ref": "#/$defs/PointFt"
+        }
+      },
+      "required": [
+        "handle",
+        "item",
+        "name",
+        "position_ft"
+      ]
+    },
+    "GroundItemObserved": {
+      "description": "An item lying on the ground as one player sees it: the DM's view plus how far away it is.",
+      "type": "object",
+      "properties": {
+        "distance_ft": {
+          "description": "Straight-line distance from the viewer's creature, in feet.",
+          "type": "number",
+          "format": "float"
+        },
+        "handle": {
+          "description": "Its handle, the `item` a `pick_up` names.",
+          "$ref": "#/$defs/Handle"
+        },
+        "item": {
+          "description": "The item's id, as on the sheet (`scimitar`).",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its display name (`Scimitar`).",
+          "type": "string"
+        },
+        "position_ft": {
+          "description": "Where it lies, in feet.",
+          "$ref": "#/$defs/PointFt"
+        }
+      },
+      "required": [
+        "handle",
+        "item",
+        "name",
+        "position_ft",
+        "distance_ft"
       ]
     },
     "Handle": {
@@ -7137,6 +7327,80 @@
           ]
         },
         {
+          "description": "Puts one item a creature carries or wields down at its feet, where it lies as an item on\nthe ground with a new handle (protocol §4.19). Dropping takes no action, in a fight or out\nof one. Logs a public `item_dropped`.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who drops it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "cmd": {
+              "type": "string",
+              "const": "drop"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`scimitar`): a carried one, or else a wielded or worn\none.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmd",
+            "actor",
+            "item"
+          ]
+        },
+        {
+          "description": "Lays one item from the registry at one of the scene's anchors, for the scene the story\nsets (protocol §4.19): the rope coiled on a post. The DM's command. Logs a public\n`item_placed`.",
+          "type": "object",
+          "properties": {
+            "at": {
+              "description": "The anchor it lies at.",
+              "type": "string"
+            },
+            "cmd": {
+              "type": "string",
+              "const": "place_item"
+            },
+            "handle": {
+              "description": "A new handle for it, unique in the scene's creatures and items: a plain name.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's registry id without the namespace (`rope`).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmd",
+            "item",
+            "handle",
+            "at"
+          ]
+        },
+        {
+          "description": "Picks up an item lying within 5 feet into the actor's pack, out of a fight (protocol\n§4.19); in a fight the actor's `pick_up` option does it. Logs a public `item_picked_up`.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who picks it up.",
+              "$ref": "#/$defs/Handle"
+            },
+            "cmd": {
+              "type": "string",
+              "const": "pick_up"
+            },
+            "item": {
+              "description": "The item on the ground, by its handle.",
+              "$ref": "#/$defs/Handle"
+            }
+          },
+          "required": [
+            "cmd",
+            "actor",
+            "item"
+          ]
+        },
+        {
           "description": "Places one monster the scene file doesn't list, for a story beat no authored spawn fits\n(API-33, decision 0035; protocol §4.10). The DM's command: the game's DM tool takes the\nstat block and its `carries` from the pack's `stat_blocks` list, never from the DM's own\nwords. The engine refuses an unknown stat block, a taken handle and an anchor the scene\ndoesn't have, and puts the creature on the nearest free spot within 10 feet of `at`. The\ncreature takes `side` whatever its faction: the engine sets attitudes to match (MON-11).\nDuring a fight it joins it, as a spawn does. It is gone with the scene, like the scene's\nown creatures.",
           "type": "object",
           "properties": {
@@ -9009,6 +9273,13 @@
                 "type": "string"
               }
             },
+            "ground_items": {
+              "description": "Items lying on the ground in the scene (protocol §4.19), in the order they came\nthere. Public. Empty, and left out, when none lies there.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/GroundItem"
+              }
+            },
             "initiative": {
               "description": "Initiative order, in combat mode; empty in explore mode.",
               "type": "array",
@@ -9098,6 +9369,13 @@
               "type": "array",
               "items": {
                 "$ref": "#/$defs/AnchorObserved"
+              }
+            },
+            "ground_items": {
+              "description": "Items lying on the ground in the scene (protocol §4.19), in the order they came\nthere, with the distance from the viewer. Public. Empty, and left out, when none\nlies there.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/GroundItemObserved"
               }
             },
             "initiative": {

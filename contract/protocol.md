@@ -136,6 +136,9 @@ A scene creature with `pregen: "<id>"` is built from the build whose `id` is `<i
 | `give` | `actor`, `to`, `what: Goods` | `{}` | DM, out of combat (§4.9) |
 | `steal` | `actor`, `target`, `what: Goods` | `{roll_id, success}` (thief and DM only) | DM, out of combat (§4.9) |
 | `loot` | `actor`, `from` | `{}` | DM, out of combat (§4.9) |
+| `drop` | `actor`, `item` | `{handle}` | DM, in a fight or out of one (§4.19) |
+| `place_item` | `item`, `handle`, `at` (an anchor) | `{}` | DM (§4.19) |
+| `pick_up` | `actor`, `item` (a ground item's handle) | `{}` | DM, out of combat (§4.19) |
 | `place_creature` | `handle`, `monster`, `side`, `at`, `name?`, `carries?`, `npc?` | `{state, handle}` | DM (§4.10) |
 | `start_fight` | `participants[]`, `surprised?`, `surrender?`, `end_reasons?`, `on_end?` | `State` | DM, for a fight no authored encounter fits, under the terms the DM names (§4.4) |
 | `start_campaign` | `party[]`, `human?` (the human's creature, a party member) | `State` with `world` | game loop as DM, once (§4.11) |
@@ -282,7 +285,7 @@ Out of combat (`wrong_mode` in a fight), between two creatures within 5 feet of 
 `place_creature{handle, monster, side, at, name?, carries?, npc?}` places one monster for a story beat no authored spawn fits (API-33, decision 0035). It is the DM's command; a player's tools never bind it. The game's DM tool takes `monster` and `carries` only from the pack's `stat_blocks` list in `adventure.json`, so the coin a creature carries is authored, never named by the DM; the engine doesn't read `adventure.json` and trusts its single client for that, as for everything else (§5).
 
 - **Checked before anything changes:**
-  - `handle` must be a plain name that no creature of the scene and no spawn of the scene file uses, and not `dm` or `world`; otherwise `bad_request`.
+  - `handle` must be a plain name that no creature of the scene, no spawn of the scene file and no item on its ground (§4.19) uses, and not `dm` or `world`; otherwise `bad_request`.
   - `name`, when given, is one line of at most 40 characters with no control characters (`bad_request`).
   - An anchor the scene doesn't have answers `unknown_anchor`, with the scene's anchor ids in the DM's hint.
   - A stat block the registry doesn't have answers `unknown_stat_block`.
@@ -408,6 +411,14 @@ The party is hired to see the caravan to a place (API-47). The terms sit in `cam
 - **What follows.** As a card's lost time (§4.13): the world clock and core's time move on, effects that run out end and are logged, and the day's travel shrinks by as much, an 8-hour travel day being the whole day's distance. Then `time_passed{minutes, clock}` (public).
 - The result is the `minutes` (also in the event) and the state after it.
 
+### 4.19 Items on the ground
+
+An item can lie on the ground of a scene: dropped by a creature, or laid there for the story. Core keeps each one as a world item (upstream's `WorldItem`, core #161); the state lists them as `ground_items`, each with a `handle` unique among the scene's creatures and items, its `item` id as on the sheet, its `name` and where it lies, and for a player viewer its `distance_ft`. Items on the ground stay with the scene they lie in: a `load_scene` removes them, as it removes the scene's own creatures. Nothing on the ground enters the ledger: items are left out of the trial balance (§4.9), and a sheet shows who holds what. All three commands are the DM's: sent with any other viewer they are `not_visible`.
+
+- **`drop{actor, item}`** puts down one of `item` the actor carries, or else the weapon it wields, at its feet. Worn armor, a shield and worn gear come off by doffing, which takes time (SRD 5.2.1, Armor), so dropping one is `bad_request`. Dropping takes no action and is served in a fight as well. The new handle is `<item>_<n>`, the first number free in the scene, and is the result's `handle`. An item the actor has neither in its pack nor in a slot is `not_carried`; an unknown item id is `bad_request`. It logs a public `item_dropped{actor, item, handle}`. A lit Lamp, Torch or Hooded Lantern dropped while it is the actor's last of that item puts its light out (core #161); a light that keeps burning on the ground is owed (API-81).
+- **`place_item{item, handle, at}`** lays one item from the registry at the anchor `at`, as the scene's story has it there (the rope on the post). The handle is the DM's: a plain snake_case name, not `dm`, not taken in the scene by a creature, a spawn yet to come or an item (`bad_request` otherwise, as for an unknown anchor or item). It logs a public `item_placed{item, handle, at}`.
+- **`pick_up{actor, item}`** takes the item on the ground called `item` into the actor's pack, out of combat (`wrong_mode` in a fight). The actor must be conscious (`condition_prevents`) and within 5 feet of it on the grid (`out_of_range`; `move` there first); a handle that names nothing lying in the scene is `unknown_creature`. It logs a public `item_picked_up{actor, item, handle}`, and the handle is gone.
+
 ## 5. Visibility (projection per `viewer`)
 
 | Data | `dm` | Owner (viewer = that creature) | Other player viewer |
@@ -429,6 +440,7 @@ The party is hired to see the caravan to a place (API-47). The terms sit in `cam
 | `hit_points` events (HP after a change) | yes | own creature only | no |
 | Scenario data: the scene file's check DCs, hazards, encounters, surrender conditions, flags, spawns; in state, `flags`, `checks`, `encounters` (with `surrender_available` and `surrendering`) and `spawns`; the events `check_resolved`, `flag_set`, `hazard_triggered` and `spawned` | yes | no | no |
 | Anchors: id, name, position | yes | yes, with `distance_ft` from the viewer | yes, with `distance_ft` from the viewer |
+| Items on the ground (`ground_items`: handle, item, name, position) and the events `item_dropped`, `item_placed`, `item_picked_up` (§4.19) | yes | yes, with `distance_ft` from the viewer | yes, with `distance_ft` from the viewer (what lies on the ground is seen) |
 | `known_ids` in an error hint (the scene's anchor ids after `unknown_anchor`, its check ids after `unknown_check`, its encounter ids after `unknown_encounter`) | yes | no | no |
 | `unavailable` reasons in `legal_actions` | yes | yes | no (`legal_actions` for another actor is `not_visible`) |
 | `budget` in `legal_actions` (actions, Bonus Action, Reaction and movement left) | yes | yes | no (`legal_actions` for another actor is `not_visible`) |
@@ -497,6 +509,9 @@ Every event: `{ seq, kind, round?, scene?, visibility, text }` plus a kind-speci
 | `concentration_started` | `actor`, `spell` (public: a caster visibly maintains a spell) |
 | `concentration_ended` | `actor`, `spell`, `reason: replaced\|failed_save\|incapacitated\|expired\|ended` (public) |
 | `item_used` | `actor`, `item`, `target` (public; `target` is the actor when it drinks the item) |
+| `item_dropped` | `actor`, `item`, `handle` (public; the handle the item lies under, §4.19) |
+| `item_placed` | `item`, `handle`, `at` (public; §4.19) |
+| `item_picked_up` | `actor`, `item`, `handle` (public; the handle is gone, §4.19) |
 | `life_state` | `target`, `state: conscious\|unconscious\|stable\|dead` |
 | `moved` | `actor`, `from`, `to` (ft), `anchor?` |
 | `check_resolved` | `check_id?`, `actor`, `roll_id`, `success` (DM only) |

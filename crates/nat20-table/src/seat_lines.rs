@@ -601,6 +601,11 @@ pub fn your_line(event: &Event, human: &str, names: &SeatNames) -> Option<String
                 ""
             }
         )),
+        // A thing taken off the ground or a post into the human's pack: the same found line.
+        EventKind::ItemPickedUp { actor, item, .. } if actor.0 == human => Some(format!(
+            "New in your pack: {}.",
+            names.thing(item, &titled(item))
+        )),
         // A thing looted into the human's pack: the quiet found line (CON-58).
         EventKind::Ledger {
             to,
@@ -787,6 +792,17 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     match &event.kind {
         // The Narrator's opening says where (design §4); `/log` keeps the line.
         EventKind::SceneLoaded { .. } => return (!seat).then(|| event_line(event)),
+        // An item laid for the scene, or dropped, is the Narrator's to tell; `/log` keeps the line.
+        EventKind::ItemPlaced { .. } | EventKind::ItemDropped { .. } => {
+            return (!seat).then(|| event_line(event));
+        }
+        EventKind::ItemPickedUp { actor, item, .. } if seat => {
+            return Some(format!(
+                "{} takes the {}.",
+                n.person(&actor.0),
+                n.thing(item, &titled(item)).to_lowercase()
+            ));
+        }
         // The payer is left unsaid: a dead merchant's purse pays too (ENG-49, rule M4).
         EventKind::Ledger {
             to,
@@ -1057,6 +1073,25 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             } else {
                 format!("{} даёт {thing}; берёт {}.", who(actor), n.who(&target.0))
             }
+        }
+        // A drop and an item laid for the scene are the Narrator's to tell, as the throw in a
+        // surrender is: a second line would say it twice (Vera on table #854). `/log` keeps them.
+        EventKind::ItemDropped { actor, item, .. } => {
+            return (ctx.site == SeatSite::Log).then(|| {
+                format!(
+                    "{} бросает наземь: {}.",
+                    who(actor),
+                    n.thing(item, &titled(item))
+                )
+            });
+        }
+        EventKind::ItemPlaced { .. } => return None,
+        // Taken off the ground or off a post alike: the line names who has it now.
+        EventKind::ItemPickedUp { actor, item, .. } if you(actor) => {
+            format!("В мешке новое: {}.", n.thing(item, &titled(item)))
+        }
+        EventKind::ItemPickedUp { actor, item, .. } => {
+            format!("{} забирает: {}.", who(actor), n.thing(item, &titled(item)))
         }
         EventKind::Ledger {
             from,
@@ -1634,6 +1669,49 @@ mod tests {
             card: None,
         };
         seat_line(&event, &ctx).expect("a line")
+    }
+
+    /// The ground's lines at the seat (Vera on table #854): the Narrator tells a drop, so the seat
+    /// adds no second line for it; a take names who has the thing now, the human's in the found
+    /// line's words, and the rope's Russian name.
+    #[test]
+    fn a_drop_is_told_once_and_a_take_names_who_has_it() {
+        let line = |language: Language, kind: &str, actor: &str, item: &str| {
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "actor": actor, "handle": format!("{item}_1"), "item": item, "kind": kind,
+                "scene": "s3", "seq": 1, "text": "", "visibility": {"scope": "public"}
+            }))
+            .expect("an item event");
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("bren"),
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx)
+        };
+        assert_eq!(
+            line(Language::Ru, "item_dropped", "goblin", "scimitar"),
+            None
+        );
+        assert_eq!(
+            line(Language::En, "item_dropped", "goblin", "scimitar"),
+            None
+        );
+        assert_eq!(
+            line(Language::Ru, "item_picked_up", "bren", "scimitar").as_deref(),
+            Some("В мешке новое: сабля.")
+        );
+        assert_eq!(
+            line(Language::Ru, "item_picked_up", "goblin", "rope").as_deref(),
+            Some("Гоблин забирает: верёвка.")
+        );
+        assert_eq!(
+            line(Language::En, "item_picked_up", "bren", "scimitar").as_deref(),
+            Some("New in your pack: Scimitar.")
+        );
     }
 
     /// The held, stuck and afraid lines (CON-72): a grapple ends as "breaks free" whoever

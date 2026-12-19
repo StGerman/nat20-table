@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.88: items on the ground (2026-12-19)
+- Additive (protocol §4.19, core #161's world items): commands `drop{actor, item}` (result `{handle}`), `place_item{item, handle, at}` and `pick_up{actor, item}` (out of combat); events `item_dropped`, `item_placed` and `item_picked_up`, all public; `State` gains `ground_items` (`GroundItem` for the DM, `GroundItemObserved` with `distance_ft` for a player), left out when nothing lies on the ground, so every older fixture is unchanged. New fixture `ground_items.jsonl` (scene `ground_yard`); `errors.jsonl` c-3 lists the three new command names. The seat wire carries the engine's events and state, so its hash changes too; the goldens are stamped by `xtask gen` and the Swift types regenerate.
+
 ## Seat contract 1, the arrivals book takes own words on how the hero is spoken of (2026-12-19; engine contract unchanged)
 - Behaviour, no type changed (CON-90, own-hero design §4.1, protocol §10): at the pronoun's question `options` now carries the own-words option under the rows, as the name's, the past's and the one thing's do. The clerk takes the book's word out of the words (on the model his `pronoun` turn; with no model, the one pronoun whose word stands in them); the page keeps the short word, the words go into the hero's own account. Words that name none are noted and he asks again. His pen word to any answer about the pronoun now stands in quotes, as his other lines do. `arrivals.jsonl` is unchanged: its visit takes the pronoun from a written name.
 

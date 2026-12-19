@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "6d910a9610c932419d22f5254d84628b00ad1888318444b2f68dfec99f133be4"
+    public static let hash = "96ddf985f35de98622241a21da1b3d24dfdddbca648d297d6bcafacf6fbf3243"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -1438,6 +1438,12 @@ public enum Wire {
         /// A creature used up a carried item, e.g. drank a Potion of Healing or gave it to someone.
         /// Public: it is seen at the table. Logged right after the `action` that used it.
         case itemUsed(ItemUsedBody)
+        /// A creature put an item down at its feet (protocol §4.19). Public.
+        case itemDropped(ItemDroppedBody)
+        /// An item was laid at an anchor for the scene (protocol §4.19). Public.
+        case itemPlaced(ItemPlacedBody)
+        /// A creature picked up an item lying on the ground (protocol §4.19). Public.
+        case itemPickedUp(ItemPickedUpBody)
         /// Coin or items changed hands: one entry of the ledger (`nat20-ledger`). Public, except a
         /// theft, which only the thief and the DM see.
         case ledger(LedgerBody)
@@ -1930,6 +1936,54 @@ public enum Wire {
                 self.actor = actor
                 self.item = item
                 self.target = target
+            }
+        }
+
+        /// A creature put an item down at its feet (protocol §4.19). Public.
+        public struct ItemDroppedBody: Equatable, Sendable, Codable {
+            /// Who dropped it.
+            public let actor: Handle
+            /// The handle it lies under on the ground.
+            public let handle: Handle
+            /// The item's id, as on the sheet (`scimitar`).
+            public let item: String
+
+            public init(actor: Handle, handle: Handle, item: String) {
+                self.actor = actor
+                self.handle = handle
+                self.item = item
+            }
+        }
+
+        /// An item was laid at an anchor for the scene (protocol §4.19). Public.
+        public struct ItemPlacedBody: Equatable, Sendable, Codable {
+            /// The anchor it lies at.
+            public let at: String
+            /// The handle it lies under on the ground.
+            public let handle: Handle
+            /// The item's id, as on the sheet (`rope`).
+            public let item: String
+
+            public init(at: String, handle: Handle, item: String) {
+                self.at = at
+                self.handle = handle
+                self.item = item
+            }
+        }
+
+        /// A creature picked up an item lying on the ground (protocol §4.19). Public.
+        public struct ItemPickedUpBody: Equatable, Sendable, Codable {
+            /// Who picked it up.
+            public let actor: Handle
+            /// The handle it lay under, gone now.
+            public let handle: Handle
+            /// The item's id, as on the sheet (`scimitar`).
+            public let item: String
+
+            public init(actor: Handle, handle: Handle, item: String) {
+                self.actor = actor
+                self.handle = handle
+                self.item = item
             }
         }
 
@@ -2550,6 +2604,9 @@ public enum Wire {
             case "effect_started": self = .effectStarted(try EffectStartedBody(from: decoder))
             case "effect_ended": self = .effectEnded(try EffectEndedBody(from: decoder))
             case "item_used": self = .itemUsed(try ItemUsedBody(from: decoder))
+            case "item_dropped": self = .itemDropped(try ItemDroppedBody(from: decoder))
+            case "item_placed": self = .itemPlaced(try ItemPlacedBody(from: decoder))
+            case "item_picked_up": self = .itemPickedUp(try ItemPickedUpBody(from: decoder))
             case "ledger": self = .ledger(try LedgerBody(from: decoder))
             case "theft_noticed": self = .theftNoticed(try TheftNoticedBody(from: decoder))
             case "life_state": self = .lifeState(try LifeStateBody(from: decoder))
@@ -2659,6 +2716,15 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .itemUsed(let body):
                 try container.encode("item_used", forKey: .kind)
+                try body.encode(to: encoder)
+            case .itemDropped(let body):
+                try container.encode("item_dropped", forKey: .kind)
+                try body.encode(to: encoder)
+            case .itemPlaced(let body):
+                try container.encode("item_placed", forKey: .kind)
+                try body.encode(to: encoder)
+            case .itemPickedUp(let body):
+                try container.encode("item_picked_up", forKey: .kind)
                 try body.encode(to: encoder)
             case .ledger(let body):
                 try container.encode("ledger", forKey: .kind)

@@ -78,6 +78,7 @@ pub(super) mod goods;
 pub(crate) fn check_carries(carries: &nat20_api_contract::Carries) -> Result<(), String> {
     goods::check_carries(carries)
 }
+mod ground;
 mod level_up;
 mod night;
 mod npcs;
@@ -193,6 +194,9 @@ struct Scene {
     /// The allies a card's wagon fight took (ENG-48, rule A1): party creatures that play the
     /// `hold` policy and never count as a conscious party creature. Gone with the scene.
     allies: HashSet<Entity>,
+    /// Items lying on the ground, in the order they came there (protocol §4.19). Gone with the
+    /// scene.
+    ground: Vec<ground::GroundEntry>,
 }
 
 /// What `request_check` returns: the roll's local key, its total and whether it succeeded.
@@ -644,6 +648,10 @@ impl Game {
                 game.hp.remove(&old.entity);
             }
         }
+        // Items on the ground stay where they lay, with the scene they lay in.
+        for item in &game.scene.ground {
+            let _ = game.engine.despawn(item.entity);
+        }
         if game.map != scene.map {
             game.engine.geometry = load_geometry(scene.map.as_deref());
             game.map = scene.map.clone();
@@ -696,6 +704,7 @@ impl Game {
             placed: BTreeSet::new(),
             pregens,
             allies: HashSet::new(),
+            ground: Vec::new(),
         };
         game.scene_encounter = None;
         game.winner = None;
@@ -727,6 +736,7 @@ impl Game {
                 placed: BTreeSet::new(),
                 pregens: HashMap::new(),
                 allies: HashSet::new(),
+                ground: Vec::new(),
             },
             encounter: None,
             scene_encounter: None,
@@ -2542,17 +2552,11 @@ impl Game {
         name: Option<&str>,
         carries: Option<&nat20_api_contract::Carries>,
     ) -> Result<(), ApiError> {
-        let taken = self.scene.creatures.iter().any(|c| c.handle == handle.0)
-            || self
-                .scene
-                .spawns
-                .iter()
-                .any(|s| s.creatures.iter().any(|c| c.handle == *handle));
-        if !scene::is_creature_handle(&handle.0) || taken {
+        if !scene::is_creature_handle(&handle.0) || self.handle_taken(&handle.0) {
             return Err(error(
                 ErrorCode::BadRequest,
                 format!(
-                    "{} can't be a new creature's handle: it must be a plain name no creature or spawn of this scene uses, and not dm or world.",
+                    "{} can't be a new creature's handle: it must be a plain name no creature, spawn or item on the ground of this scene uses, and not dm or world.",
                     handle.0
                 ),
             ));

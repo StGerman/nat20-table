@@ -2295,6 +2295,90 @@
           ]
         },
         {
+          "description": "A creature put an item down at its feet (protocol §4.19). Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who dropped it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "handle": {
+              "description": "The handle it lies under on the ground.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`scimitar`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_dropped"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item",
+            "handle"
+          ]
+        },
+        {
+          "description": "An item was laid at an anchor for the scene (protocol §4.19). Public.",
+          "type": "object",
+          "properties": {
+            "at": {
+              "description": "The anchor it lies at.",
+              "type": "string"
+            },
+            "handle": {
+              "description": "The handle it lies under on the ground.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`rope`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_placed"
+            }
+          },
+          "required": [
+            "kind",
+            "item",
+            "handle",
+            "at"
+          ]
+        },
+        {
+          "description": "A creature picked up an item lying on the ground (protocol §4.19). Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who picked it up.",
+              "$ref": "#/$defs/Handle"
+            },
+            "handle": {
+              "description": "The handle it lay under, gone now.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`scimitar`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_picked_up"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item",
+            "handle"
+          ]
+        },
+        {
           "description": "Coin or items changed hands: one entry of the ledger (`nat20-ledger`). Public, except a\ntheft, which only the thief and the DM see.",
           "type": "object",
           "properties": {
