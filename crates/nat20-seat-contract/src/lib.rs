@@ -46,4 +46,6 @@ pub struct Nat20Seat {
     pub table_stopped: TableStopped,
     pub admin_error: AdminError,
     pub server_file: ServerFile,
+    pub adventure_list: AdventureList,
+    pub hero_list: HeroList,
 }

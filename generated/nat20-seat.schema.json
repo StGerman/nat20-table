@@ -7,8 +7,14 @@
     "admin_error": {
       "$ref": "#/$defs/AdminError"
     },
+    "adventure_list": {
+      "$ref": "#/$defs/AdventureList"
+    },
     "device": {
       "$ref": "#/$defs/DeviceMessage"
+    },
+    "hero_list": {
+      "$ref": "#/$defs/HeroList"
     },
     "host": {
       "$ref": "#/$defs/HostMessage"
@@ -45,7 +51,9 @@
     "table_list",
     "table_stopped",
     "admin_error",
-    "server_file"
+    "server_file",
+    "adventure_list",
+    "hero_list"
   ],
   "x-nat20-wires": {
     "relay": 1,
@@ -205,7 +213,7 @@
           "const": "unauthorized"
         },
         {
-          "description": "No table with that id (HTTP 404).",
+          "description": "No table with that id, or no face for that hero (HTTP 404).",
           "type": "string",
           "const": "not_found"
         },
@@ -244,6 +252,47 @@
           "type": "string",
           "const": "disadvantage"
         }
+      ]
+    },
+    "AdventureInfo": {
+      "description": "One adventure a table can play.",
+      "type": "object",
+      "properties": {
+        "hero": {
+          "description": "The character at the human's seat in its world's default table, by the folder under\n`characters/`; absent for an adventure on no world table.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Its folder under `scenarios/`, as `TableSource::Adventure.adventure` takes it.",
+          "type": "string"
+        },
+        "title": {
+          "description": "Its title, in English.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ]
+    },
+    "AdventureList": {
+      "description": "Every adventure the server's checkout can open (CON-106), in folder order.",
+      "type": "object",
+      "properties": {
+        "adventures": {
+          "description": "The adventures.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AdventureInfo"
+          }
+        }
+      },
+      "required": [
+        "adventures"
       ]
     },
     "Against": {
@@ -3358,6 +3407,67 @@
           "type": "string",
           "const": "down"
         }
+      ]
+    },
+    "HeroInfo": {
+      "description": "One made hero, as the owner sees their own (Rule 3: the owner's view of the human's hero).",
+      "type": "object",
+      "properties": {
+        "face": {
+          "description": "Whether `GET /admin/heroes/{id}/face` has a face for the hero.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The hero's folder, as `TableSource::Adventure.hero` takes it.",
+          "type": "string"
+        },
+        "level": {
+          "description": "The level the saved build is at.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "name": {
+          "description": "The hero's name.",
+          "type": "string"
+        },
+        "species": {
+          "description": "The species, in plain English (`human`, `hill dwarf`).",
+          "type": "string"
+        },
+        "trade": {
+          "description": "The trade, the class in plain English (`fighter`).",
+          "type": "string"
+        },
+        "written": {
+          "description": "When the hero was written down: the day, `YYYY-MM-DD`, in UTC.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "species",
+        "trade",
+        "level",
+        "written",
+        "face"
+      ]
+    },
+    "HeroList": {
+      "description": "Every hero the arrivals book saved in the player's characters folder (CON-106), newest first.",
+      "type": "object",
+      "properties": {
+        "heroes": {
+          "description": "The heroes.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HeroInfo"
+          }
+        }
+      },
+      "required": [
+        "heroes"
       ]
     },
     "HitDicePool": {
@@ -7573,6 +7683,13 @@
       "description": "One table as `nat20 ls` shows it.",
       "type": "object",
       "properties": {
+        "hero": {
+          "description": "The hero an arrivals table saved, by the id `TableSource::Adventure.hero` takes: set once\nthe book has closed and the hero is saved in the characters folder (CON-106), absent\nbefore, at any other table, and when the save failed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "id": {
           "description": "The table's id: `t1`, `t2`, … per server.",
           "type": "string"
