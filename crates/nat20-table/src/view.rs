@@ -1059,6 +1059,7 @@ pub fn format_dm_state(state: &State) -> String {
         encounters,
         spawns,
         world,
+        ground_items,
         ..
     } = state
     else {
@@ -1096,6 +1097,21 @@ pub fn format_dm_state(state: &State) -> String {
             })
             .collect();
         lines.push(format!("Anchors: {}.", list.join("; ")));
+    }
+    // What lies on the ground, by the handle `pick_up` takes (§4.19).
+    if !ground_items.is_empty() {
+        let list: Vec<String> = ground_items
+            .iter()
+            .map(|g| {
+                format!(
+                    "{} ({}) {}",
+                    g.handle.0,
+                    g.name,
+                    at(g.position_ft.x_ft, g.position_ft.y_ft)
+                )
+            })
+            .collect();
+        lines.push(format!("On the ground: {}.", list.join("; ")));
     }
     if !checks.is_empty() {
         let list: Vec<String> = checks

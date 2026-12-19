@@ -553,6 +553,31 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
                 ("item", string().optional().describe("An item id as on the sheet, such as potion_of_healing.")),
             ]),
         ),
+        tool(
+            "drop",
+            "A creature puts down one item it carries or a weapon it wields, and it lies on the ground at its feet: a goblin that yields throws down its blade. Worn armor and shields don't drop. Takes no action, in a fight or out of one. The human's character drops something only when their player says so. The item then lies under a handle the state's ground_items shows, for anyone to pick up.",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("Who drops it.")),
+                ("item", string().describe("An item id as on the sheet, such as scimitar.")),
+            ]),
+        ),
+        tool(
+            "place_item",
+            "Lay an item at one of the scene's anchors when the scene says it lies there (a rope coiled on a post), so the characters can pick it up. Only what the scene's text puts there.",
+            Shape::new(vec![
+                ("item", string().describe("An item id, such as rope.")),
+                ("handle", string().describe("A new plain name for it in this scene, such as rope.")),
+                ("at", string().describe("The anchor's id.")),
+            ]),
+        ),
+        tool(
+            "pick_up",
+            "Out of combat, a character picks up an item lying on the ground within 5 feet (move there first), by its handle in the state's ground_items. It goes into their pack. The human's character picks something up only when their player says so.",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("Who picks it up.")),
+                ("item", string().describe("The item's handle on the ground, such as scimitar_1.")),
+            ]),
+        ),
     ]);
     if f.goods {
         list.extend([
@@ -843,6 +868,12 @@ impl DmSeat {
                 }
             }
             "loot" => t.loot(str_of("actor"), str_of("from")).await?,
+            "drop" => t.drop_item(str_of("actor"), str_of("item")).await?,
+            "place_item" => {
+                t.place_item(str_of("item"), str_of("handle"), str_of("at"))
+                    .await?
+            }
+            "pick_up" => t.pick_up(str_of("actor"), str_of("item")).await?,
             "request_check" => {
                 if let Some(check) = given(a, "check_id") {
                     t.request_check(
