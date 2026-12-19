@@ -351,7 +351,7 @@ pub fn positions_of(state: &State, names: &SeatNames) -> Option<SeatPositions> {
     })
 }
 
-// DEPRECATED(CON-56): drop: `State::show` then records the whole event in the input log, not a TS
+// DEPRECATED(CON-109): drop: `State::show` then records the whole event in the input log, not a TS
 // terminal's text (N01, N02 dropped by Stas, 2026-12-11).
 /// The event as a terminal reads it: its text, with none of the data fields beside it (`event`,
 /// `names`, `rolls`, `unavailable`, `uses`, `card`, `sheet`, `positions`, `road`, `death_saves`,

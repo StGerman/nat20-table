@@ -5,7 +5,7 @@ title: "B10: the TypeScript leaves the repository"
 pri: P1
 dest: Ours
 size: M
-state: partial
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -28,3 +28,5 @@ PR 3c: the Russian-run guards (an English line or a Latin word in a Russian run)
 2026-12-14 (Stas: «делать отдельными задачами сейчас»): N22 and F33 to F36 leave this task for CON-87 and AGT-177 to AGT-180, their code marks retagged to those ids. Left here: the marks still tagged `DEPRECATED(CON-56)` (the run report's fight records past the p95 numbers, N14, while its talk-round and reaction records go with AGT-178 and AGT-179; the pack's Russian names and card words, F08; the terminal's text of an event, N01/N02; the deck's route checks, F21), and CON-60.
 
 2026-12-17 (Stas: «Да»): the dead Russian name list for prompts (`russian_names`, F08; the pack keeps its `name_ru` fields for CON-82) and the seat's Russian card words in the loop's state (F08; nothing filled them) are gone, and the run report loses its fight count (N14). The pack check's marks (F21, and the Russian card words it still reads) now name CON-60, which decides the pack check; the talk-round and reaction records name AGT-178 and AGT-179. Left here: `seat_data::text_only` (N01/N02), which changes what a run's input log records, and CON-60.
+
+Done 2026-12-19, with CON-60 (exit run the_silent_mill-2026-12-19T07-10-06-090Z, counted by Stas). The last `DEPRECATED(CON-56)` mark, `seat_data::text_only` (the input log keeps a terminal's text of an event, N01/N02 dropped), moves to CON-109 in the backlog. Removing it changes what `inputs.jsonl` records and what the leak scan reads, so it gets its own PR.
