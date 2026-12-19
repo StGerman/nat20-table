@@ -208,16 +208,7 @@ impl Game {
         ensure_inventory(&mut self.engine, entity);
         systems::inventory::pick_up(&mut self.engine, entity, ground.entity)
             .expect("a scene's ground item is a world item");
-        self.scene.ground.remove(index);
-        self.pending.push(Pending {
-            round: self.round(),
-            visibility: Visibility::Public,
-            kind: EventKind::ItemPickedUp {
-                actor: Handle(actor.to_owned()),
-                item: short_item_id(&ground.item),
-                handle: Handle(ground.handle),
-            },
-        });
+        // `drain` logs `item_picked_up` from core's event and takes the item off the ground.
         self.close_finished_fight();
         self.drain();
         Ok(())
@@ -250,6 +241,17 @@ fn is_weapon(id: &ItemId) -> bool {
     matches!(ItemsRegistry::get(id), Some(ItemInstance::Weapon(_)))
 }
 
+/// How far `item` lies from `actor`'s feet on the grid, in feet, as a melee reach counts it.
+pub(super) fn item_distance_ft(engine: &EngineState, actor: Entity, item: Entity) -> f32 {
+    systems::geometry::get_foot_position(&engine.world, actor)
+        .zip(item_position(engine, item))
+        .map(|(feet, lies)| {
+            let d = feet - lies;
+            round_ft(d.x.abs().max(d.z.abs()) + d.y.abs())
+        })
+        .unwrap_or(0.0)
+}
+
 /// Where an item lies.
 fn item_position(engine: &EngineState, entity: Entity) -> Option<Point3<f32>> {
     engine
@@ -260,7 +262,7 @@ fn item_position(engine: &EngineState, entity: Entity) -> Option<Point3<f32>> {
 }
 
 /// The registry's display name of an item (`Scimitar`).
-fn item_display_name(item: &ItemId) -> String {
+pub(super) fn item_display_name(item: &ItemId) -> String {
     match ItemsRegistry::get(item) {
         Some(instance) => instance.item().name.clone(),
         None => short_item_id(item),

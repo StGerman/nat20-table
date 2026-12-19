@@ -6,8 +6,9 @@
 
 use nat20_api_contract::{
     ActionOption, Aim, CardChoiceDm, CardChoiceView, CardDm, CardPlayer, Condition,
-    ConditionSource, Handle, HealthBand, LevelUpChoice, Lodging, MoveTarget, Pace, RejectReason,
-    Sheet, Side, Skill, State, TargetCandidate, Targeting, TurnBudget, WorldPlayer, WorldPosition,
+    ConditionSource, Handle, HealthBand, ItemCandidate, LevelUpChoice, Lodging, MoveTarget, Pace,
+    RejectReason, Sheet, Side, Skill, State, TargetCandidate, Targeting, TurnBudget, WorldPlayer,
+    WorldPosition,
 };
 use nat20_seat_contract::{Choice, ChoiceAbout, ChoiceAct, ChoiceTarget, DecisionInput, Language};
 
@@ -650,6 +651,24 @@ fn option_items(option: &ActionOption, talk: SeatTalk<'_>, rested: bool) -> Vec<
             }
         }
         Targeting::Single => {
+            // An item on the ground (Pick up, §4.19): one line for each, named as the sheet
+            // names the thing; there is no creature to mark.
+            if targets.is_empty() && !option.items.is_empty() {
+                let mut items: Vec<&ItemCandidate> = option.items.iter().collect();
+                items.sort_by(|a, b| a.distance_ft.total_cmp(&b.distance_ft));
+                return items
+                    .into_iter()
+                    .map(|i| {
+                        let walk = if i.in_range { "" } else { talk.words.walk() };
+                        Item {
+                            label: format!("{name} → {}{walk}", talk.names.thing(&i.item, &i.name)),
+                            name: Some(name.clone()),
+                            act: Some(submit(option, vec![i.handle.clone()], None, None)),
+                            ..blank()
+                        }
+                    })
+                    .collect();
+            }
             if targets.is_empty() {
                 return Vec::new();
             }
@@ -1099,6 +1118,44 @@ mod tests {
         let mut choices = build_choices(&listing, None, true, talk, false);
         mark_strong_side(&mut choices, sheet, talk.words);
         choices.into_iter().map(|c| c.label).collect()
+    }
+
+    /// Pick up in a fight (API-81): one line for each item within reach, named as the sheet names
+    /// it, and the submit names the item's handle (`contract/fixtures/ground_fight.jsonl`).
+    #[test]
+    fn a_pick_up_line_names_the_thing_on_the_ground() {
+        let recorded = include_str!("../../../contract/fixtures/ground_fight.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("a fixture line"))
+            .find(|line| line["request"]["id"] == "gf-5")
+            .expect("the listing with a scimitar on the ground");
+        let pick_up: ActionOption = serde_json::from_value(
+            recorded["response"]["result"]["options"]
+                .as_array()
+                .expect("options")
+                .iter()
+                .find(|o| o["option_id"] == "pick_up")
+                .expect("a pick_up option")
+                .clone(),
+        )
+        .expect("an option");
+        for (language, label) in [
+            (Language::Ru, "Поднять → сабля"),
+            (Language::En, "Pick Up → Scimitar"),
+        ] {
+            let names = names(language);
+            let talk = SeatTalk {
+                words: Seat(language),
+                names: &names,
+            };
+            let items = option_items(&pick_up, talk, false);
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].label, label);
+            let Some(ChoiceAct::Submit { decision }) = &items[0].act else {
+                panic!("a submit");
+            };
+            assert_eq!(decision.targets, Some(vec!["scimitar_1".to_string()]));
+        }
     }
 
     /// A grappled hero's two ways out, in the seat's words, the stronger one marked (CON-72).
