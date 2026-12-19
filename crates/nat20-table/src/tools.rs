@@ -2812,6 +2812,16 @@ mod tests {
         let dropped = dm.drop_item("goblin", "scimitar").await.expect("answered");
         assert!(dropped.ok, "{}", dropped.text);
         assert!(dropped.text.contains("scimitar_1"), "{}", dropped.text);
+        // The Narrator finds it again in its state, by the handle pick_up takes (Copilot on
+        // table #856).
+        let state = dm.get_state().await.expect("answered");
+        assert!(
+            state
+                .text
+                .contains("On the ground: scimitar_1 (Scimitar) (10, 0)."),
+            "{}",
+            state.text
+        );
         let taken = dm.pick_up("bren", "scimitar_1").await.expect("answered");
         assert!(taken.ok, "{}", taken.text);
         assert!(taken.text.contains("bren holds it now"), "{}", taken.text);
