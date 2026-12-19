@@ -155,6 +155,22 @@ fn format_option(option: &ActionOption) -> String {
             })
             .collect();
         parts.push(format!("targets {most}{}", targets.join(", ")));
+    } else if !option.items.is_empty() {
+        // `pick_up` aims at an item on the ground, not a creature (protocol §4.19).
+        let items: Vec<String> = option
+            .items
+            .iter()
+            .map(|i| {
+                let walks = if i.in_range { "" } else { " (walks first)" };
+                format!(
+                    "{} ({}) {} ft{walks}",
+                    i.handle.0,
+                    i.name,
+                    feet(i.distance_ft)
+                )
+            })
+            .collect();
+        parts.push(format!("items {}", items.join(", ")));
     }
     if !option.variants.is_empty() {
         let variants: Vec<&str> = option.variants.iter().map(|v| v.variant.as_str()).collect();
@@ -1391,4 +1407,36 @@ pub fn offered_line(c: &nat20_api_contract::OfferedCard, n: usize) -> String {
         c.text,
         choices.join(" | ")
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A `pick_up` option names the items it can take, as a creature option names its targets.
+    #[test]
+    fn a_pick_up_option_lists_the_items_on_the_ground() {
+        let recorded = include_str!("../../../contract/fixtures/ground_fight.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("a fixture line"))
+            .find(|line| line["request"]["id"] == "gf-5")
+            .expect("the listing with a scimitar on the ground");
+        let mut pick_up: ActionOption = serde_json::from_value(
+            recorded["response"]["result"]["options"]
+                .as_array()
+                .expect("options")
+                .iter()
+                .find(|o| o["option_id"] == "pick_up")
+                .expect("a pick_up option")
+                .clone(),
+        )
+        .expect("an option");
+        assert!(
+            format_option(&pick_up).ends_with("; items scimitar_1 (Scimitar) 5 ft"),
+            "{}",
+            format_option(&pick_up)
+        );
+        pick_up.items[0].in_range = false;
+        assert!(format_option(&pick_up).ends_with("5 ft (walks first)"));
+    }
 }
