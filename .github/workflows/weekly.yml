@@ -39,6 +39,8 @@ jobs:
           echo "master HEAD: $head" >> "$GITHUB_STEP_SUMMARY"
           # Cargo.lock records a branch source by its short hash.
           if [ "${pinned#"$head"}" != "$pinned" ]; then echo "master has not moved since the pin." >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: The writers' content at content.lock (nat20-studio, CON-60)
+        run: cargo run --locked -p xtask -- studio
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features
 

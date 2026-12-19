@@ -98,6 +98,8 @@ impl LiveOptions {
 
 /// An adventure read and cast, before anything starts: what the server checks a new table by.
 pub struct Cast {
+    /// The table's checkout its prompts were read from (`run.json` checks it).
+    pub repo: PathBuf,
     /// The pack's folder.
     pub dir: PathBuf,
     /// The pack read whole.
@@ -296,6 +298,7 @@ fn cast_with(
         CastArt::default()
     };
     Ok(Cast {
+        repo: repo.to_path_buf(),
         dir,
         pack,
         human,
@@ -891,7 +894,7 @@ fn run_record(
         command: "nat20 new".into(),
         profile: None,
         settings: settings(cast, options),
-        build: run_record::build(content),
+        build: run_record::build(&cast.repo, content),
         seed,
         seats: Seats {
             human: cast.human.as_ref().map(|h| h.0.clone()),

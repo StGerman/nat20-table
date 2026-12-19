@@ -158,12 +158,25 @@ pub const BUILD_COMMIT: &str = env!("NAT20_TABLE_BUILD_COMMIT");
 /// The studio commit this build's `content.lock` names (`build.rs`); empty before the lock.
 pub const STUDIO_LOCK: &str = env!("NAT20_TABLE_STUDIO_LOCK");
 
-/// The writers' content at `studio` (CON-60 design §5): a git checkout's commit and whether its
-/// tracked files changed; a copy without `.git` (the Fly image) by its `COMMIT` file, clean; else
+/// The writers' content at `studio` (CON-60 design §5): a git checkout's commit and whether any
+/// file in it changed, untracked ones included; a copy without `.git` (the Fly image) by its `COMMIT` file, clean; else
 /// `unknown` and dirty.
 pub fn studio_checkout(studio: &Path) -> (String, bool) {
     if studio.join(".git").exists() {
-        return checkout(studio);
+        // Untracked files count here: a new deck or scene file changes the game (`git status`
+        // still leaves out what studio's own `.gitignore` names).
+        let git = |args: &[&str]| {
+            Command::new("git")
+                .args(args)
+                .current_dir(studio)
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        };
+        let commit = git(&["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".into());
+        let dirty = git(&["status", "--porcelain"]).is_none_or(|status| !status.is_empty());
+        return (commit, dirty);
     }
     match std::fs::read_to_string(studio.join("COMMIT")) {
         Ok(text) => (text.trim().to_string(), false),
@@ -171,26 +184,22 @@ pub fn studio_checkout(studio: &Path) -> (String, bool) {
     }
 }
 
-/// What ran, for `run.json`: the commit the table was built from. `content` is the folder the
-/// pack was read under (its `scenarios/<pack>`'s parent): the studio checkout once `content.lock`
+/// What ran, for `run.json`: the commit the table was built from. `table` is the checkout the
+/// prompts were read from; `content` is the folder the pack was read under (its `scenarios/<pack>`'s parent): the studio checkout once `content.lock`
 /// exists, the table's checkout before. The run is dirty when the build's Rust code had changes,
 /// or the table's checkout has changes or sits on another commit (a binary built at A playing a
 /// checkout pulled to B), or the writers' content has changes or sits on another commit than the
 /// build's `content.lock` (CON-60 design §5).
-pub fn build(content: &Path) -> Build {
+pub fn build(table: &Path, content: &Path) -> Build {
     let built_dirty = env!("NAT20_TABLE_BUILD_DIRTY") == "true";
-    let (table, studio_commit, studio_dirty) = if STUDIO_LOCK.is_empty() {
+    let (checked, studio_commit, studio_dirty) = if STUDIO_LOCK.is_empty() {
         (checkout(content), None, false)
     } else {
         let (commit, dirty) = studio_checkout(content);
         let off_lock = commit != STUDIO_LOCK;
-        (
-            checkout(&crate::pack::repo()),
-            Some(commit),
-            dirty || off_lock,
-        )
+        (checkout(table), Some(commit), dirty || off_lock)
     };
-    let (content_commit, content_dirty) = table;
+    let (content_commit, content_dirty) = checked;
     Build {
         table_commit: BUILD_COMMIT.into(),
         studio_commit,
@@ -279,6 +288,39 @@ mod tests {
         assert_eq!(studio_checkout(&dir), ("unknown".to_string(), true));
         std::fs::write(dir.join("COMMIT"), "0123abc\n").expect("COMMIT");
         assert_eq!(studio_checkout(&dir), ("0123abc".to_string(), false));
+        std::fs::remove_dir_all(&dir).expect("clean up");
+    }
+
+    /// A studio checkout with a new file nobody committed is dirty: the game reads it.
+    #[test]
+    fn an_untracked_studio_file_makes_the_run_dirty() {
+        let dir = std::env::temp_dir().join(format!("studio-git-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let git = |args: &[&str]| {
+            let ok = Command::new("git")
+                .args([
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@t",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(args)
+                .current_dir(&dir)
+                .output()
+                .expect("git")
+                .status
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        std::fs::write(dir.join("a.json"), "{}").expect("a");
+        git(&["add", "a.json"]);
+        git(&["commit", "-q", "-m", "a"]);
+        assert!(!studio_checkout(&dir).1);
+        std::fs::write(dir.join("extra.json"), "{}").expect("extra");
+        assert!(studio_checkout(&dir).1);
         std::fs::remove_dir_all(&dir).expect("clean up");
     }
 
