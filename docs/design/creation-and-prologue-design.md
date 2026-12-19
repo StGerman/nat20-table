@@ -656,7 +656,7 @@ Kept: a name field with three suggestions; a backstory in own words or one sugge
 
 ## 9. Open, and what here is not yet Stas's word
 
-One card is open with Stas: where the fair is (below). The question that was ("does anything said in the visit move a number?") he answered at 23:04Z: yes, and the other way round, after the visit and from the whole entry (§4.9, decision 0121).
+Nothing is on a card with Stas. The question that was ("does anything said in the visit move a number?") he answered at 23:04Z: yes, and the other way round, after the visit and from the whole entry (§4.9, decision 0121).
 
 **Drafted by the thread or its agents, standing until he says otherwise:**
 - Two fences on the clerk's leave to add to the world: he adds and never erases what the map or the lore already holds; he never brings a name out of Wizards' books (Rule 7).
@@ -671,8 +671,6 @@ One card is open with Stas: where the fair is (below). The question that was ("d
 
 **Decision 0147 (answers written for this hero), drafted by the thread:** that the answers ride on the turn that picks the question; three per question, four for the trade; the anchors (a species id, one of the twelve origins); at least one claim against the hero at the one thing; the written pool as the fallback and the no-model test. Owed: Vera's read of whole visits on the model, side by side with the written pool.
 
-**The hero's doodle (§4.6, decision 0150), drafted by the thread:** Stas asked for a doodle for every people, trade and he / she and steered the drawing round by round; the rest is the thread's: which take stands for each hero where he named none; that it stands where the face will be, at the head of the hero's page, and stays in the book once the face is chosen; that it appears when the species, the trade and the pronoun are all written; which figure a hero spoken of as "they" gets; that the figures live in nat20-studio and reach the page as an art path. **Open with Stas:** the figure for "they" (by the hero's name, as written; or 52 more figures; or no figure).
-
-**In §6, drafted by Zoya and not yet Stas's word:** the words of Ilsa's paper for the newcomer; the inn's sign; the yard's theories of why the Lodger does not smell; Jessa paying the Lodger's tab "on account"; the endings' names; the minutes per scene. **Open with Stas:** whether *Fair in Wend*'s fair moves from Saltmouth to Wendford (the prologue is written on Saltmouth, his card of 2026-12-19 is unanswered).
+**In §6, drafted by Zoya and not yet Stas's word:** the words of Ilsa's paper for the newcomer; the inn's sign; the yard's theories of why the Lodger does not smell; Jessa paying the Lodger's tab "on account"; the endings' names; the minutes per scene. The fair stays at Saltmouth (Stas, card, 2026-12-19 21:44Z).
 
 **Owed before rows, none of it a question:** the clerk's line for each of the thirteen species, four trades and twelve origins (twelve are drafted); a written objection and its answer for each of the thirteen lines; one place before level 3 for each of the thirteen marks; the third pass on the species lines and the Russian of every line, with Vera; the rows the hot origins owe, with the prologue; Zoya's read of §4.3 to §4.6; the bible PR (A1, A2, and her two: a cost written on the human's character names what was paid, never a fault they did not claim; a people's sign belongs to that people); the scope doc `docs/scope/your-own-hero-scope.md`; Yan's price.
