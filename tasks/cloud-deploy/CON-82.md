@@ -5,7 +5,7 @@ title: "Russian back at the Rust table, through the prompt"
 pri: P1
 dest: Ours
 size: M
-state: partial
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -13,4 +13,4 @@ Done: a live game on the Rust table plays in Russian when its table asks for `ru
 
 ## Status
 
-partial. The table half is in: `TableSource::Adventure` takes `language` (seat contract, additive), `nat20 new <adventure> --lang ru` and `nat20-dev play --lang ru` send it, and a Russian game tells the Narrator and the AI players to write in Russian (`agents::language`: the prompt's opening sentence, and a `## Language` part with the old TS rules, the pack's Russian names with their cases, the glossary, and each card's `## Voice in Russian` for its player); the seat follows it with the pack's `title_ru`, the party's `name_ru` in `hello` and the Russian words the seat code still keeps (`DEPRECATED(CON-87)`, they move to the app with CON-87). An English game names English, after the CON-60 exit run the_silent_mill-2026-12-19T07-10-06-090Z drifted into Lithuanian from its first scene summary on. Tests with no model check both prompts in both languages for every pack, and the Mill's Russian title, names and seat words. Left: one small live run in Russian that passes the audit; the Mac launcher's language for a live game is nat20-app's. Written 2026-12-12 with the cloud deploy rows: `docs/scope/cloud-deploy-scope.md` §8 answer 3 (Stas, 11:27Z: Russian and English) needs it for exit row 1's `ru` and for CON-81.
+done 2026-12-19. table #866 brought Russian back through the prompts: `TableSource::Adventure` takes `language` (seat contract, additive), `nat20 new <adventure> --lang ru` and `nat20-dev play --lang ru` send it, a Russian game tells the Narrator and the AI players to write in Russian (`agents::language`: the opening sentence and a `## Language` part with the old TS rules, the pack's Russian names with their cases, the glossary and each card's `## Voice in Russian`), and the seat follows with the pack's `title_ru`, the party's Russian names in `hello` and the Russian seat words the table still keeps (`DEPRECATED(CON-87)`). An English game names English, after the CON-60 exit run the_silent_mill-2026-12-19T07-10-06-090Z drifted into Lithuanian. nat20-app #81 gave the Mac menu the table's language. The live run: all-AI Mill in Russian the_silent_mill-2026-12-19T08-50-19-115Z on 6a42d345 (nat20-runs ba14f28): 408 narration and speech lines, all Russian; audit 308 of 308 rolls cited, leak scan 0 of 1144, digest 245 of 245. It stopped at minute 34 on the ChatGPT plan's limit, before scene 6, after the storeroom's exit loaded the cellar and the yard again from scratch: a scene loop, not a language fault.
