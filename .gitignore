@@ -8,3 +8,6 @@ node_modules/
 
 # Langfuse keys (AGT-16) and any other local secret
 .env
+
+# The writers' content, checked out at content.lock by `cargo run -p xtask -- studio` (CON-60)
+/studio/

@@ -122,7 +122,8 @@ enum Cmd {
         effort: String,
     },
     /// Sit at a table of the running `nat20 serve` in this terminal: its messages printed raw,
-    /// moves typed (a number, words, /back, /take, /pass, /sheet and the other seat commands, /quit).
+    /// moves typed (a number, `#2` for a suggestion's row, words, /back, /take, /pass, /sheet and the
+    /// other seat commands, /quit).
     Seat {
         /// The table's id, as `nat20 ls` shows it.
         id: String,
@@ -183,7 +184,7 @@ fn main() -> ExitCode {
             effort,
         } => return clerk(&repo, &language, answers.as_deref(), &effort),
         Cmd::Pack { args } => {
-            nat20_devkit::pack::run(&repo, &args.iter().map(String::as_str).collect::<Vec<_>>());
+            nat20_devkit::pack::run(&args.iter().map(String::as_str).collect::<Vec<_>>());
             return ExitCode::SUCCESS;
         }
         Cmd::Prompts { args } => {
@@ -234,15 +235,15 @@ fn main() -> ExitCode {
             return play(options);
         }
         Cmd::Audit { run, pack } => {
-            let pack = pack_of(&run, pack.as_deref(), &repo);
+            let pack = pack_of(&run, pack.as_deref());
             audit(pack.as_deref().map_err(Clone::clone), &run)
         }
         Cmd::Digest { run, pack } => {
-            pack_of(&run, pack.as_deref(), &repo).and_then(|pack| digest(&pack, &run))
+            pack_of(&run, pack.as_deref()).and_then(|pack| digest(&pack, &run))
         }
         // The pack only builds a missing digest: reading answers back needs none.
         Cmd::Check { run, pack, batches } => {
-            let pack = pack_of(&run, pack.as_deref(), &repo);
+            let pack = pack_of(&run, pack.as_deref());
             let pack = pack.as_deref().map_err(Clone::clone);
             if batches {
                 write_batches(pack, &run)

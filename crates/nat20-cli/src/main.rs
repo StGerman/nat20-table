@@ -193,10 +193,10 @@ async fn serve(
         }
     });
     let repo = repo.unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
-    let art = ArtRoots::of_studio(&nat20_table::pack::studio_of(&repo));
+    let art = ArtRoots::of_studio(&nat20_table::pack::studio());
     if !art.worlds.is_dir() {
         eprintln!(
-            "nat20: no worlds/ at {}: tables will show no pictures; `--repo` names the nat20-table checkout.",
+            "nat20: no worlds/ at {}: tables will show no pictures; run `cargo run -p xtask -- studio`, or set $NAT20_STUDIO.",
             art.worlds.display()
         );
     }

@@ -1,7 +1,7 @@
 [package]
 name = "xtask"
 version = "0.1.0"
-description = "The repository's own tasks in Rust (design rust-table §2): `gen` writes what is generated from the contract crates, `check-breaking` holds the schemas against a base, `tasks` reads the task list."
+description = "The repository's own tasks in Rust (design rust-table §2): `gen` writes what is generated from the contract crates, `check-breaking` holds the schemas against a base, `tasks` reads the task list, `studio` checks out the writers' content."
 edition.workspace = true
 license.workspace = true
 repository.workspace = true

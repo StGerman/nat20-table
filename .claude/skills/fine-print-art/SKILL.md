@@ -5,6 +5,8 @@ description: "Use when generating or fixing any Fine Print picture (person and c
 
 # Fine Print art
 
+Content paths here (`worlds/`, `scenarios/`, `characters/`, `portraits/`, `bible/`) are in nat20-studio: `studio/` in a nat20-table checkout (`cargo run -p xtask -- studio`), the root in nat20-studio.
+
 Rules for making pictures, collected from the generation threads of 2026-11-24 to 12-05. Each rule is something Stas rejected or confirmed, and Zoya read the whole page. The references are:
 - `references/style.md`: the scene style;
 - `references/models.md`: models and prices, dated;
@@ -84,7 +86,7 @@ Start from `references/style.md`. On top of it:
 10. **A friendly animal near its threat.** A dog where wolves run must carry a mark that tells them apart, or stay out of night plates.
 
 ## 7. Map doodles (the surveyor's working copy)
-- Geography is drawn by code (`tools/mapgen/`), with plain surveyor signs. The model draws only the margin doodles of the surveyor whose copy it is, by FLUX edit.
+- Geography is drawn by code (nat20-studio's `tools/mapgen/`), with plain surveyor signs. The model draws only the margin doodles of the surveyor whose copy it is, by FLUX edit.
 - No glow or halo under the pencil, even if the map reads worse.
 - Each drawing takes one of a place's three entries. Gags are welcome, and they mock the institution harder than the person.
 - A road never crosses text. A label sits by what it labels. Every note needs an in-world source: who wrote it and how they knew.

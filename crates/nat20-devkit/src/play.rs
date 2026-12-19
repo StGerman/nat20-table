@@ -307,7 +307,7 @@ async fn play_on(
             link::lan_address().to_string()
         },
         admin_token: admin_token.clone(),
-        art: ArtRoots::of_studio(&nat20_table::pack::studio_of(&options.repo)),
+        art: ArtRoots::of_studio(&nat20_table::pack::studio()),
         repo: options.repo.clone(),
         runs: run_dir.clone(),
         token_file: options.token_file.clone(),
@@ -415,7 +415,7 @@ async fn check(
     if let Some(line) = party_line(&record) {
         say(&line);
     }
-    let pack = nat20_table::pack::studio_of(&options.repo)
+    let pack = nat20_table::pack::studio()
         .join("scenarios")
         .join(&options.adventure);
     for outcome in [audit(Ok(&pack), run), digest(&pack, run)] {

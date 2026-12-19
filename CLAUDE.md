@@ -19,7 +19,7 @@ This file holds the rules and points to everything else. When it disagrees with 
 ## Scope: the Demo Run
 
 - **Format:** an AI DM, 1 human player and 2-3 AI players. Text interface, 1-2 hours.
-- **Adventure:** *The Silent Mill*, an original one-shot (CC-BY-4.0): 4 level 2 pregens (Human Fighter for the human; Cleric, Wizard and optionally Barbarian for the AIs), 6 scenes, 2 goblin-and-wolf fights, a social hook, an exploration beat and an interrogation. SRD monsters only: Goblin Warrior, Goblin Boss, Wolf, Giant Rat.
+- **Adventure:** *The Silent Mill*, an original one-shot (CC BY-NC 4.0, in nat20-studio): 4 level 2 pregens (Human Fighter for the human; Cleric, Wizard and optionally Barbarian for the AIs), 6 scenes, 2 goblin-and-wolf fights, a social hook, an exploration beat and an interrogation. SRD monsters only: Goblin Warrior, Goblin Boss, Wolf, Giant Rat.
 - **Out of scope:** character creation and level-up, long rests, loot and shops, vision and darkvision, Hide and Stealth, grappling, Weapon Mastery, Heroic Inspiration, magic items beyond Potions of Healing, graphics, voice, more than one human, saving a campaign, subclasses.
 - **Own hero (from 2026-12-14):** creation, level 1 to 2 and vision come back in for the human's hero: `docs/scope/your-own-hero-scope.md`.
 - **Acceptance (scope §6):**
@@ -38,7 +38,7 @@ Run the Vera test in the `vera` subagent (`.claude/agents/vera.md`; `/vera <file
 
 ## Dramaturg: Zoya Katz
 
-Zoya keeps the quests connected and on the storytelling bible (`.claude/agents/zoya.md`; `/zoya board <world> | read <pack> | cards <pack> | …`). Run her before a new or changed pack, scene or card goes to Stas, and quote her board check in the PR or thread. Her bible is `bible/`, changed only by PR, which merges on her read and the 🟢 review (decision 0127). Cloud threads: use the fallback described for Vera, with the body of `zoya.md`.
+Zoya keeps the quests connected and on the storytelling bible (`.claude/agents/zoya.md`; `/zoya board <world> | read <pack> | cards <pack> | …`). Run her before a new or changed pack, scene or card goes to Stas, and quote her board check in the PR or thread. Her bible is `bible/` in nat20-studio (`studio/bible/` here after `cargo run -p xtask -- studio`), changed only by a PR there, which merges on her read (decision 0127). Cloud threads: use the fallback described for Vera, with the body of `zoya.md`.
 
 ## Supply and tenders: Yan Metsuyan
 
@@ -73,7 +73,7 @@ After Milestone 7 the order is 10, then 9. Milestone 10, Speed and polish, was d
 - **Core** (`nat20_core`) owns the rules. It lives in our fork: `upstream` mirrors upstream `main`, and `master` is that merged in regularly plus our own core changes (Rule 6; the branches were `main` and `demo` until decision 0120).
 - **This repo** holds everything that is ours:
   - the API package: the contract crate and the server;
-  - the game side: game loop, agents, text UI, scenarios, pregens, maps, lore;
+  - the game side: game loop, agents, text UI, prompts, maps; the scenarios, characters, worlds and lore are in nat20-studio, pinned by `content.lock`;
   - the data pipeline: Foundry structured fields and 5e-bits numbers into registry JSON.
 - Two contracts:
   - the engine wire is ours and contract-first (Rule 1);
@@ -85,6 +85,7 @@ After Milestone 7 the order is 10, then 9. Milestone 10, Speed and polish, was d
 cargo run -p xtask -- gen                 # regenerate everything from the contract crates: schema bundles, schema hash, wire hashes, Swift types
 cargo run -p xtask -- check-breaking      # no breaking change against origin/main without a major bump (Rule 2)
 cargo run -p xtask -- tasks [check|next <PREFIX>]   # the task list (CI job `tasks`)
+cargo run -p xtask -- studio [--check]   # the writers' content: nat20-studio checked out into studio/ at content.lock
 cargo fmt --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --locked                       # unit tests, conformance fixture replay, visibility scan
@@ -119,15 +120,11 @@ Run `xtask gen` (and commit what changed), `check-breaking`, `tasks check` and t
 | `crates/nat20-api-server/src/` (rest) | Session log, roll and prompt ids, idempotency, projection, stdio loop, monster stat blocks | Yes |
 | `content/registries/` | Our registry overlay, namespace `nat20_demo::` (needs U1, in fork `master`) | Yes |
 | `prompts/` | The DM's and the players' prompts (`dm.md`, `player.md`), one Langfuse text prompt each (AGT-152) | Yes |
-| `portraits/` | The party's and the creatures' faces the seat serves (CON-26); moves to nat20-studio with CON-60 | Yes |
 | `contract/seat/goldens/` | The seat's recorded tapes and the screens, words and wire the Fine Print app is checked against (`ci/pull-goldens.sh` there); written by the TS page, gone with CON-56, so frozen until the app owns its words (N22); `xtask gen` stamps a changed wire hash into them | **Never** by hand |
 | `crates/nat20-duel/tests/fixtures/` | Recorded games of the TS table the roll audit and the leak scan are tested on; frozen since CON-56 | **Never** |
-| `scenarios/`, `characters/`, `maps/` | Our adventure content, CC-BY-4.0; a character is a folder, `characters/<id>/` with `build.json` and `character.md` (header and card; MAP-47), and `characters/templates/` holds the made hero's templates | Yes |
+| `content.lock`, `studio/` | The writers' content lives in [StGerman/nat20-studio](https://github.com/StGerman/nat20-studio) (CC BY-NC 4.0; decisions 0127, 0136): packs (`scenarios/`), worlds, characters (`characters/<id>/` with `build.json` and `character.md`, `characters/templates/`), portraits, lore, the bible and the map generator. `content.lock` names the studio commit this table is tested with; `cargo run -p xtask -- studio` checks it out into `studio/` (ignored), and `$NAT20_STUDIO` points the table at another checkout. A change to that content is a studio PR, then a PR here moving the lock (design `studio-content-root-design.md`) | The lock, by a bump PR; `studio/` **never** (edit it in nat20-studio) |
+| `maps/` | Terrain meshes (`flat_arena.obj`, upstream's, MIT) | Yes |
 | `arrivals/` | The arrivals book's written lines (`lines.json`): the clerk's questions, every answer the screen offers, his line and an objection for each, English and Russian by pronoun (AGT-182); his prompt is `prompts/clerk.md` | Yes |
-| `worlds/` | Shared world maps and goods for the living world (`<id>/map.json`, `goods.json`), CC-BY-4.0; a pack fills a `pack_slot` and never redraws the map | Yes |
-| `lore/` | Original setting and lore, kept apart from rules content | Yes |
-| `bible/` | The storytelling bible: Commandments, Examples, the current world's compass, the reference narration | Yes, by PR with Zoya's read (decision 0127) |
-| `tools/mapgen/` | The party map's generator (MAP-40), Node and Playwright, the repo's only `package.json`; moves to nat20-studio with CON-60 | Yes |
 | `tools/data-pipeline/` | Foundry → registry JSON translator, 5e-bits monster import | Yes |
 | `docs/design/` | System design | Yes |
 | `docs/decisions/` | Decision records: one file per decision, index in `README.md` | Yes; never rewrite an accepted one, supersede it |
@@ -228,8 +225,9 @@ Upstream declines AI-authored contributions, so nothing goes upstream and the fo
   - Foundry dnd5e: **structured fields only**, from records tagged CC-BY-4.0. Never its text, art, pregens or 2014 packs;
   - 5e-bits numbers;
   - our own text;
-  - a published work's ideas, lists and findings, the Wizards of the Coast books included, named and cited, with every description in our own words (the eight player motivations of the 2024 Dungeon Master's Guide in `bible/player-archetypes.md`; decision 0145). Never the work's text, tables, examples or art;
-  - fonts under the SIL Open Font License 1.1, each with its `OFL.txt` beside it (the map bake's in `tools/mapgen/fonts/`).
+  - a published work's ideas, lists and findings, the Wizards of the Coast books included, named and cited, with every description in our own words (the eight player motivations of the 2024 Dungeon Master's Guide in nat20-studio's `bible/player-archetypes.md`; decision 0145). Never the work's text, tables, examples or art;
+  - fonts under the SIL Open Font License 1.1, each with its `OFL.txt` beside it (the map bake's in nat20-studio's `tools/mapgen/fonts/`).
+- Our writers' content is in nat20-studio under CC BY-NC 4.0, with a separate right for the game to use it commercially; an outside contribution there merges only under its `CONTRIBUTING.md` terms (decision 0136).
 - Never download, scrape or ingest WotC books or D&D Beyond content, even with a purchased login. Never ship strong-copyleft (GPL, AGPL, LGPL-only, CC-BY-SA) code or data. Weak, file-level copyleft (MPL-2.0) is allowed only in an unmodified third-party crate, each named as an exception in `deny.toml` (decision 0022).
 - Known data bugs:
   - 5e-bits applies the Goblin Warrior's extra 1d4 on every hit; the rule is Advantage only.
