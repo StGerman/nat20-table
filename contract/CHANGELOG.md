@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, a monster's priced weapon stays on it too (2026-12-19)
+- No wire type changes (protocol §4.19, Copilot on table #862): `drop` and `place_item` also refuse a weapon only one monster's stat block equips that carries a weight and a price, such as the Guard Captain's 2d10 Longsword (`guard_captain_longsword`), as `bad_request`. `ground_items.jsonl` gains gr-20.
+
 ## Engine contract unchanged, a creature's own weapons stay on it (2026-12-19)
 - No wire type changes (protocol §4.19, Copilot on table #854): `drop` and `place_item` refuse a stat block's own weapon, a natural one such as a wolf's Bite or a monster's stat-block weapon, as `bad_request`; nothing of it lies on the ground. `ground_items.jsonl` gains gr-19.
 
