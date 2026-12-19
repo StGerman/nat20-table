@@ -62,7 +62,10 @@ pub fn load_pack(dir: &Path) -> LoadReport {
         }
     }
     if !skeleton_file(dir).ends_with("campaign.json") {
-        report.problems.extend(route_problems(&pack.adventure));
+        let text: Vec<&str> = pack.text_scenes.keys().map(String::as_str).collect();
+        report
+            .problems
+            .extend(route_problems(&pack.adventure, &text));
     }
     if report.problems.is_empty() {
         engine_load(dir, &pack.adventure, &mut report);
@@ -70,12 +73,13 @@ pub fn load_pack(dir: &Path) -> LoadReport {
     report
 }
 
-/// Every way through the skeleton goes on to its end (MAP-64). A scene loads once a run
-/// (`DmTools::load_scene`), so a route that comes to a scene whose every exit leads back to a
-/// scene it played is stuck there: the Mill's back door once came to the storeroom after the
-/// cellar, and its one exit was the cellar. Each such scene is named once, with the first route
-/// that strands the party in it.
-pub fn route_problems(adventure: &Adventure) -> Vec<String> {
+/// Every way through the skeleton goes on to its end (MAP-64). Every exit names a scene of the
+/// skeleton; a scene with no exit is the last one, or a text scene (`text`), whose ways out are
+/// in its text. A scene loads once a run (`DmTools::load_scene`), so a route that comes to a
+/// scene whose every exit leads back to a scene it played is stuck there: the Mill's back door
+/// once came to the storeroom after the cellar, and its one exit was the cellar. Each stuck scene
+/// is named once, with the first route that strands the party in it.
+pub fn route_problems(adventure: &Adventure, text: &[&str]) -> Vec<String> {
     fn walk<'a>(
         adventure: &'a Adventure,
         route: &mut Vec<&'a str>,
@@ -104,16 +108,39 @@ pub fn route_problems(adventure: &Adventure) -> Vec<String> {
     let Some(first) = adventure.scenes.first() else {
         return Vec::new();
     };
+    let last = adventure.scenes.last().map(|s| s.id.as_str());
+    let mut problems = Vec::new();
+    for scene in &adventure.scenes {
+        for exit in &scene.exits {
+            if !adventure.scenes.iter().any(|s| s.id == exit.to) {
+                problems.push(format!(
+                    "scene {} has an exit to {}, which is no scene of the skeleton",
+                    scene.id, exit.to
+                ));
+            }
+        }
+        if scene.exits.is_empty()
+            && Some(scene.id.as_str()) != last
+            && !text.contains(&scene.id.as_str())
+        {
+            problems.push(format!(
+                "scene {} has no exit and is not the last scene: end_adventure waits for {}",
+                scene.id,
+                last.unwrap_or_default()
+            ));
+        }
+    }
+    if !problems.is_empty() {
+        return problems;
+    }
     let mut stuck = indexmap::IndexMap::new();
     walk(adventure, &mut vec![first.id.as_str()], &mut stuck);
-    stuck
-        .into_iter()
-        .map(|(scene, route)| {
-            format!(
-                "scene {scene} has no way on along the route {route}: a scene loads once a run, and its every exit leads to a scene played already"
-            )
-        })
-        .collect()
+    problems.extend(stuck.into_iter().map(|(scene, route)| {
+        format!(
+            "scene {scene} has no way on along the route {route}: a scene loads once a run, and its every exit leads to a scene played already"
+        )
+    }));
+    problems
 }
 
 /// Every person an NPC names is in the world's people file, and every file a record names is
@@ -444,7 +471,7 @@ mod tests {
     fn a_route_that_comes_back_to_a_played_scene_is_stuck() {
         let pack = crate::pack::studio().join("scenarios/the_silent_mill");
         let mut adventure = crate::pack::read::read_skeleton(&pack).expect("the Mill reads");
-        assert_eq!(route_problems(&adventure), Vec::<String>::new());
+        assert_eq!(route_problems(&adventure, &[]), Vec::<String>::new());
         let storeroom = adventure
             .scenes
             .iter_mut()
@@ -452,10 +479,44 @@ mod tests {
             .expect("the storeroom");
         storeroom.exits.retain(|e| e.to == "s5_mill_cellar");
         assert_eq!(
-            route_problems(&adventure),
+            route_problems(&adventure, &[]),
             vec![
                 "scene s4_captured_goblin has no way on along the route s1_village_green → s2_mill_road → s5_mill_cellar → s3_mill_yard → s4_captured_goblin: a scene loads once a run, and its every exit leads to a scene played already"
             ]
+        );
+    }
+
+    /// An exit to a scene the skeleton doesn't have, and a scene with no exit that is not the
+    /// last, are named before any route is walked (Copilot on table #869).
+    #[test]
+    fn a_lost_exit_and_a_dead_end_are_named() {
+        let pack = crate::pack::studio().join("scenarios/the_silent_mill");
+        let mut adventure = crate::pack::read::read_skeleton(&pack).expect("the Mill reads");
+        let storeroom = adventure
+            .scenes
+            .iter_mut()
+            .find(|s| s.id == "s4_captured_goblin")
+            .expect("the storeroom");
+        storeroom.exits.retain(|e| e.to == "s6_wrap_up");
+        storeroom.exits[0].to = "s6_wrapup".into();
+        assert_eq!(
+            route_problems(&adventure, &[]),
+            vec![
+                "scene s4_captured_goblin has an exit to s6_wrapup, which is no scene of the skeleton"
+            ]
+        );
+        let storeroom = adventure
+            .scenes
+            .iter_mut()
+            .find(|s| s.id == "s4_captured_goblin")
+            .expect("the storeroom");
+        storeroom.exits.clear();
+        let dead_end = "scene s4_captured_goblin has no exit and is not the last scene: end_adventure waits for s6_wrap_up";
+        assert_eq!(route_problems(&adventure, &[]), vec![dead_end]);
+        // A text scene's ways out are in its text.
+        assert_eq!(
+            route_problems(&adventure, &["s4_captured_goblin"]),
+            Vec::<String>::new()
         );
     }
 
