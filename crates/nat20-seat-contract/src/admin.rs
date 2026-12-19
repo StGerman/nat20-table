@@ -9,6 +9,9 @@
 //! | `GET /admin/tables` | none | [`TableList`] |
 //! | `GET /admin/tables/{id}` | none | [`TableOpened`] |
 //! | `DELETE /admin/tables/{id}` | none | [`TableStopped`] |
+//! | `GET /admin/adventures` | none | [`AdventureList`] |
+//! | `GET /admin/heroes` | none | [`HeroList`] |
+//! | `GET /admin/heroes/{id}/face` | none | the face, `image/jpeg` |
 //!
 //! Any refusal answers [`AdminError`] with an HTTP status of 4xx.
 
@@ -171,6 +174,11 @@ pub struct TableInfo {
     pub state: TableState,
     /// Whether a phone is at the seat now.
     pub seated: bool,
+    /// The hero an arrivals table saved, by the id `TableSource::Adventure.hero` takes: set once
+    /// the book has closed and the hero is saved in the characters folder (CON-106), absent
+    /// before, at any other table, and when the save failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hero: Option<String>,
 }
 
 /// A table and the link a phone sits at it with: answers `new` and `qr`.
@@ -197,6 +205,52 @@ pub struct TableStopped {
     pub id: String,
 }
 
+/// Every adventure the server's checkout can open (CON-106), in folder order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AdventureList {
+    /// The adventures.
+    pub adventures: Vec<AdventureInfo>,
+}
+
+/// One adventure a table can play.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AdventureInfo {
+    /// Its folder under `scenarios/`, as `TableSource::Adventure.adventure` takes it.
+    pub id: String,
+    /// Its title, in English.
+    pub title: String,
+    /// The character at the human's seat in its world's default table, by the folder under
+    /// `characters/`; absent for an adventure on no world table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hero: Option<String>,
+}
+
+/// Every hero the arrivals book saved in the player's characters folder (CON-106), newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HeroList {
+    /// The heroes.
+    pub heroes: Vec<HeroInfo>,
+}
+
+/// One made hero, as the owner sees their own (Rule 3: the owner's view of the human's hero).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HeroInfo {
+    /// The hero's folder, as `TableSource::Adventure.hero` takes it.
+    pub id: String,
+    /// The hero's name.
+    pub name: String,
+    /// The species, in plain English (`human`, `hill dwarf`).
+    pub species: String,
+    /// The trade, the class in plain English (`fighter`).
+    pub trade: String,
+    /// The level the saved build is at.
+    pub level: u32,
+    /// When the hero was written down: the day, `YYYY-MM-DD`, in UTC.
+    pub written: String,
+    /// Whether `GET /admin/heroes/{id}/face` has a face for the hero.
+    pub face: bool,
+}
+
 /// Why the server refused an admin request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AdminError {
@@ -212,7 +266,7 @@ pub struct AdminError {
 pub enum AdminErrorCode {
     /// Not from this machine, or without the admin token (HTTP 401).
     Unauthorized,
-    /// No table with that id (HTTP 404).
+    /// No table with that id, or no face for that hero (HTTP 404).
     NotFound,
     /// The body is not a request this server reads (HTTP 400).
     BadRequest,

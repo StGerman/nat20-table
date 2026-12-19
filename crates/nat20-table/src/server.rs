@@ -35,9 +35,9 @@ use axum::{
 };
 use futures_util::{SinkExt, StreamExt};
 use nat20_seat_contract::{
-    AdminError, AdminErrorCode, ArrivalsClerk, Language, NewTable, PartyStart, TableInfo,
-    TableKind, TableList, TableOpened, TableParty, TableSeat, TableSeats, TableSource, TableState,
-    TableStopped,
+    AdminError, AdminErrorCode, AdventureList, ArrivalsClerk, HeroList, Language, NewTable,
+    PartyStart, TableInfo, TableKind, TableList, TableOpened, TableParty, TableSeat, TableSeats,
+    TableSource, TableState, TableStopped,
 };
 use serde::Deserialize;
 use tokio::{net::TcpListener, sync::mpsc, task::JoinHandle};
@@ -48,7 +48,7 @@ use crate::agents::player::OpenSession;
 use crate::prompts::Prompts;
 use crate::roster::{Party, PartyChoice};
 use crate::{
-    arrivals,
+    admin_lists, arrivals,
     art::{self, ArtRoots, Etags},
     link, live, relay,
     relay::RelayHandle,
@@ -112,7 +112,12 @@ struct Table {
     calls: bool,
     stop: CancellationToken,
     game: tokio::task::AbortHandle,
+    /// The hero an arrivals table saved, once it has (CON-106).
+    saved: Saved,
 }
+
+/// The id of the hero an arrivals game saved, set once by the game and read by `/admin`.
+type Saved = Arc<std::sync::OnceLock<String>>;
 
 /// The registry and what every route needs.
 struct Shared {
@@ -178,6 +183,9 @@ pub async fn start(config: ServerConfig) -> io::Result<Running> {
         .route("/table/{id}/art/{*art}", get(art_file))
         .route("/admin/tables", get(list_tables).post(new_table))
         .route("/admin/tables/{id}", get(show_table).delete(stop_table))
+        .route("/admin/adventures", get(list_adventures))
+        .route("/admin/heroes", get(list_heroes))
+        .route("/admin/heroes/{id}/face", get(hero_face))
         // An admin body is a few hundred bytes; read before its token is checked, it stays small.
         .layer(DefaultBodyLimit::max(ADMIN_BODY))
         .with_state(shared);
@@ -551,6 +559,7 @@ fn info(table: &Table) -> TableInfo {
             TableState::Waiting
         },
         seated: false,
+        hero: table.saved.get().cloned(),
     }
 }
 
@@ -655,6 +664,7 @@ async fn new_table(
             calls: game.calls,
             stop,
             game: game.task.abort_handle(),
+            saved: game.saved.clone(),
         };
         let out = (info(&table), opened(&shared, &table));
         registry.tables.insert(n, table);
@@ -680,6 +690,8 @@ struct Game {
     phone: bool,
     calls: bool,
     task: JoinHandle<()>,
+    /// Where an arrivals game puts the id of the hero it saved; never set by another game.
+    saved: Saved,
 }
 
 /// A recorded tape played to the phone.
@@ -719,6 +731,7 @@ fn replay_game(
         phone: true,
         calls: false,
         task,
+        saved: Saved::default(),
     })
 }
 
@@ -763,6 +776,7 @@ fn arrivals_game(
         Language::Ru => "Книга прибытий",
     }
     .to_string();
+    let saved = Saved::default();
     let seat = SeatHandle::spawn(
         SeatConfig {
             run: "arrivals".into(),
@@ -775,7 +789,7 @@ fn arrivals_game(
         stop.clone(),
     );
     let task = tokio::spawn({
-        let (seat, stop) = (seat.clone(), stop.clone());
+        let (seat, stop, saved) = (seat.clone(), stop.clone(), saved.clone());
         async move {
             // He opens the book when the phone sits down, as a tape starts.
             tokio::select! {
@@ -794,7 +808,7 @@ fn arrivals_game(
                         () = stop.cancelled() => None,
                     };
                     clerk.close().await;
-                    keep(made.as_ref(), save);
+                    keep(made.as_ref(), save, &saved);
                 }
                 None => {
                     let mut clerk = arrivals::ByTheBook;
@@ -802,7 +816,7 @@ fn arrivals_game(
                         made = arrivals::run(&seat, &book, lang, &mut clerk) => made,
                         () = stop.cancelled() => None,
                     };
-                    keep(made.as_ref(), save);
+                    keep(made.as_ref(), save, &saved);
                 }
             }
         }
@@ -814,15 +828,17 @@ fn arrivals_game(
         phone: true,
         calls,
         task,
+        saved,
     })
 }
 
-/// Saves the hero a closed book made, when `save`, and says on the server's console where and how
-/// to play them (CON-92).
-fn keep(made: Option<&arrivals::Made>, save: bool) {
+/// Saves the hero a closed book made, when `save`, says on the server's console where and how
+/// to play them (CON-92), and puts the hero's id in `saved` for `/admin` (CON-106).
+fn keep(made: Option<&arrivals::Made>, save: bool, saved: &Saved) {
     let Some(made) = made.filter(|_| save) else {
         return;
     };
+    let kept = saved;
     match crate::made_hero::save_made(made) {
         Ok(saved) => {
             eprintln!(
@@ -835,6 +851,7 @@ fn keep(made: Option<&arrivals::Made>, save: bool) {
             for r in &saved.refused {
                 eprintln!("nat20:   the template's pick was kept: {r}");
             }
+            let _ = kept.set(saved.id);
         }
         Err(why) => eprintln!("nat20: the hero {} was not saved: {why}", made.name),
     }
@@ -949,12 +966,80 @@ async fn live_game(
         phone,
         calls: phone,
         task,
+        saved: Saved::default(),
     })
 }
 
 /// Now as a run folder's name takes it: `2026-12-11T15-04-05-123Z`, as TS `runFolder` writes.
 fn run_time() -> String {
     format!("{:.3}", jiff::Timestamp::now()).replace([':', '.'], "-")
+}
+
+/// `GET /admin/adventures` (CON-106): what the checkout can open, read off the runtime's threads.
+async fn list_adventures(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> AdminReply<AdventureList> {
+    authorize(&shared, from, &headers)?;
+    let repo = shared.config.repo.clone();
+    let list = tokio::task::spawn_blocking(move || admin_lists::adventures(&repo))
+        .await
+        .unwrap_or(AdventureList { adventures: vec![] });
+    Ok((StatusCode::OK, Json(list)))
+}
+
+/// `GET /admin/heroes` (CON-106): the heroes the arrivals book saved, newest first.
+async fn list_heroes(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> AdminReply<HeroList> {
+    authorize(&shared, from, &headers)?;
+    let roots = shared.config.art.clone();
+    let list = tokio::task::spawn_blocking(move || admin_lists::heroes(&roots))
+        .await
+        .unwrap_or(HeroList { heroes: vec![] });
+    Ok((StatusCode::OK, Json(list)))
+}
+
+/// `GET /admin/heroes/{id}/face` (CON-106): a character's face as `image/jpeg`, or 404.
+async fn hero_face(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    UrlPath(id): UrlPath<String>,
+) -> Response {
+    if let Err(refused) = authorize(&shared, from, &headers) {
+        return refused.into_response();
+    }
+    let roots = shared.config.art.clone();
+    let wanted = id.clone();
+    let file = tokio::task::spawn_blocking(move || admin_lists::face(&wanted, &roots))
+        .await
+        .ok()
+        .flatten();
+    let bytes = match file {
+        Some(file) => tokio::fs::read(file).await.ok(),
+        None => None,
+    };
+    match bytes {
+        Some(bytes) => (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, "image/jpeg"),
+                (header::CACHE_CONTROL, "private, no-cache"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        None => refusal(
+            StatusCode::NOT_FOUND,
+            AdminErrorCode::NotFound,
+            format!("No face for {id} on this machine."),
+        )
+        .into_response(),
+    }
 }
 
 async fn list_tables(

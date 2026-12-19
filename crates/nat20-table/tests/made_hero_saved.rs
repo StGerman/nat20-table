@@ -1,7 +1,7 @@
 //! CON-92: a closed arrivals book saves the hero it made, no model. The book's own clerk runs a
 //! whole visit, `save_made` writes `characters/<id>/` (build and header) at level 2, the hero is
 //! found by the same scan as the companions, a second hero of the same name gets `_2`, and
-//! four saved at once take four folders.
+//! four saved at once take four folders. `/admin/heroes` lists it (CON-106).
 //!
 //! One test in its own binary: it points `NAT20_CHARACTERS_DIR` at a temporary folder.
 
@@ -38,6 +38,21 @@ async fn a_closed_book_saves_its_hero_at_level_two() {
         nat20_api_server::paths::find_build(&saved.id).is_ok(),
         "the scan finds {}",
         saved.id
+    );
+
+    // CON-106: `/admin/heroes` reads the saved hero as the launcher shows it, and a companion's
+    // face is served by its id while a made hero has none until CON-91.
+    let roots = nat20_table::art::ArtRoots::of_studio(&nat20_table::pack::studio_of(&repo));
+    let heroes = nat20_table::admin_lists::heroes(&roots).heroes;
+    let listed = heroes.iter().find(|h| h.id == saved.id).expect("listed");
+    assert_eq!(listed.name, made.name);
+    assert_eq!(listed.trade, made.trade, "{listed:?}");
+    assert_eq!(listed.level, 2);
+    assert!(!listed.face && !listed.species.is_empty(), "{listed:?}");
+    assert!(nat20_table::admin_lists::face(&saved.id, &roots).is_none());
+    assert!(
+        nat20_table::admin_lists::face("bren", &roots)
+            .is_some_and(|f| f.ends_with("portraits/bren.jpg"))
     );
 
     let again = made_hero::save_made(&made).expect("saved again");
