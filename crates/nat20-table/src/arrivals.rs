@@ -459,6 +459,9 @@ enum Stage {
     /// The player said the name in their own words ("Call me Cornelius the Second"): the name
     /// itself is his to take out of them before the book holds it.
     AwaitingName(String),
+    /// The player said how the story should speak of them in their own words ("She, mostly"):
+    /// which word the book writes is his to take out of them.
+    AwaitingPronoun(String),
     /// The player answered in own words: his line comes from the model.
     AwaitingOwnLine(Field),
     /// The player answered one of his own questions in own words: his reply comes from the
@@ -625,6 +628,7 @@ impl<'b> Visit<'b> {
             asking: match &self.stage {
                 Stage::Asked(Asked::Field(f)) => Some(f.id().to_string()),
                 Stage::AwaitingName(_) => Some(Field::Name.id().to_string()),
+                Stage::AwaitingPronoun(_) => Some(Field::Pronoun.id().to_string()),
                 Stage::ThatYou | Stage::Dictating => Some(Field::Description.id().to_string()),
                 _ => None,
             },
@@ -1119,9 +1123,12 @@ impl<'b> Visit<'b> {
             Stage::Asked(Asked::Field(Field::Name)) => {
                 self.stage = Stage::AwaitingName(words.to_string());
             }
-            // Only the name, the past and the one thing take own words: the pronoun, what the
-            // hero is and the trade are chosen from the list, so the field holds an id the build
-            // can use.
+            // He takes the book's word out of the words (`pronoun_said`, then `write_pronoun`).
+            Stage::Asked(Asked::Field(Field::Pronoun)) => {
+                self.stage = Stage::AwaitingPronoun(words.to_string());
+            }
+            // The name, the pronoun, the past and the one thing take own words: what the hero is
+            // and the trade are chosen from the list, so the field holds an id the build can use.
             Stage::Asked(Asked::Field(field)) if takes_own_words(field) => {
                 self.worded.remove(&field);
                 self.own.insert(field);
@@ -1172,6 +1179,43 @@ impl<'b> Visit<'b> {
         };
         // The hero's own account keeps the words as they were said; the field holds the name.
         self.answer_name(name, words, None);
+        Ok(())
+    }
+
+    /// The player's own words on how the story should speak of them, while he takes the book's
+    /// word out of them; `None` at any other time.
+    pub fn pronoun_said(&self) -> Option<&str> {
+        match &self.stage {
+            Stage::AwaitingPronoun(words) => Some(words),
+            _ => None,
+        }
+    }
+
+    /// He writes the pronoun he took out of the player's own words, with his pen word; the words
+    /// themselves go into the hero's own account either way. With none plain from them (or one
+    /// the run's language does not offer) he notes the words and asks again: the answers stand
+    /// as they were.
+    pub fn write_pronoun(&mut self, pronoun: Option<Pronoun>) -> Result<(), Refused> {
+        let Stage::AwaitingPronoun(words) = self.stage.clone() else {
+            return Err(Refused("no pronoun waits to be written".into()));
+        };
+        self.own_account.push(words);
+        match pronoun.filter(|p| self.lang == Lang::En || *p != Pronoun::They) {
+            Some(p) => {
+                self.pronoun = Some(p);
+                self.filled.insert(Field::Pronoun, p.id().to_string());
+                let pen = quoted(self.lang, &self.say(&self.book.pen.as_you_say));
+                self.said.push(pen);
+                self.stage = Stage::Between;
+            }
+            None => {
+                let pen = quoted(self.lang, &self.say(&self.book.pen.noted));
+                self.said.push(pen);
+                let ask = self.say(&self.book.field(Field::Pronoun).ask);
+                self.said.push(ask);
+                self.stage = Stage::Asked(Asked::Field(Field::Pronoun));
+            }
+        }
         Ok(())
     }
 
@@ -1426,7 +1470,7 @@ impl<'b> Visit<'b> {
                 // The words taken go into the hero's own account, and so into the reading.
                 self.filled.insert(Field::Pronoun, id);
                 self.own_account.push(text);
-                let noted = self.say(&self.book.pen.as_you_say);
+                let noted = quoted(self.lang, &self.say(&self.book.pen.as_you_say));
                 self.said.push(noted);
                 self.stage = Stage::Between;
             }
@@ -1472,7 +1516,7 @@ impl<'b> Visit<'b> {
                     .map(|s| self.say(&s.says))
                     .unwrap_or_default();
                 self.own_account.push(said);
-                let noted = self.say(&self.book.pen.as_you_say);
+                let noted = quoted(self.lang, &self.say(&self.book.pen.as_you_say));
                 self.said.push(noted);
                 self.stage = Stage::Between;
             }
@@ -1600,9 +1644,29 @@ fn account(parts: &[String]) -> String {
 }
 
 /// The fields whose question takes the player's own words (design §4.1's table): the name, the
-/// past and the one thing. The description takes them only at "No. Write: …".
+/// pronoun, the past and the one thing. The description takes them only at "No. Write: …".
 fn takes_own_words(field: Field) -> bool {
-    matches!(field, Field::Name | Field::Origin | Field::OneThing)
+    matches!(
+        field,
+        Field::Name | Field::Pronoun | Field::Origin | Field::OneThing
+    )
+}
+
+/// The pronoun plain from the player's own words with no model: the one whose word stands in
+/// them ("she", «она»), when no other does.
+pub fn plain_pronoun(words: &str) -> Option<Pronoun> {
+    const WORDS: [(Pronoun, &[&str]); 3] = [
+        (Pronoun::He, &["he", "him", "his", "он"]),
+        (Pronoun::She, &["she", "her", "hers", "она"]),
+        (Pronoun::They, &["they", "them", "their", "theirs"]),
+    ];
+    let lower = words.to_lowercase();
+    let mut found = lower
+        .split(|c: char| !c.is_alphabetic())
+        .filter_map(|w| WORDS.iter().find(|(_, list)| list.contains(&w)))
+        .map(|(p, _)| *p);
+    let first = found.next()?;
+    found.all(|p| p == first).then_some(first)
 }
 
 fn pronoun_of(id: &str) -> Option<Pronoun> {
@@ -1637,6 +1701,13 @@ pub trait Clerk: Send {
     /// The name the player gave in their own words, as it goes into the book: "Call me Cornelius
     /// the Second, please" is "Cornelius the Second".
     fn name_of(&mut self, visit: &Visit<'_>, words: &str) -> impl Future<Output = String> + Send;
+    /// The pronoun the book writes for the player's own words ("She, mostly" is she); `None`
+    /// when they name none.
+    fn pronoun_of(
+        &mut self,
+        visit: &Visit<'_>,
+        words: &str,
+    ) -> impl Future<Output = Option<Pronoun>> + Send;
     /// His line on the player's own words, and which way it cut.
     fn own_line(&mut self, visit: &Visit<'_>) -> impl Future<Output = (String, Kind)> + Send;
     /// The description's two lines (body, mark) and what the hero carries.
@@ -1715,6 +1786,11 @@ impl Clerk for ByTheBook {
         words.to_string()
     }
 
+    /// With no model the pronoun is the one whose word stands in the words.
+    async fn pronoun_of(&mut self, _visit: &Visit<'_>, words: &str) -> Option<Pronoun> {
+        plain_pronoun(words)
+    }
+
     async fn own_line(&mut self, visit: &Visit<'_>) -> (String, Kind) {
         let pen = if visit.awaiting_line() == Some(Field::Description) {
             visit.noted()
@@ -1778,6 +1854,14 @@ pub async fn run<C: Clerk>(
         if let Some(words) = visit.naming().map(str::to_string) {
             let name = clerk.name_of(&visit, &words).await;
             visit.write_name(&name).expect("a name waits to be written");
+            continue;
+        }
+        // The pronoun in own words: he takes the book's word out of them.
+        if let Some(words) = visit.pronoun_said().map(str::to_string) {
+            let pronoun = clerk.pronoun_of(&visit, &words).await;
+            visit
+                .write_pronoun(pronoun)
+                .expect("a pronoun waits to be written");
             continue;
         }
         match visit.clerk_moves().first() {
@@ -1958,6 +2042,14 @@ pub async fn script<C: Clerk>(
         if let Some(words) = visit.naming().map(str::to_string) {
             let name = clerk.name_of(&visit, &words).await;
             visit.write_name(&name).expect("a name waits to be written");
+            continue;
+        }
+        // The pronoun in own words: he takes the book's word out of them.
+        if let Some(words) = visit.pronoun_said().map(str::to_string) {
+            let pronoun = clerk.pronoun_of(&visit, &words).await;
+            visit
+                .write_pronoun(pronoun)
+                .expect("a pronoun waits to be written");
             continue;
         }
         match visit.clerk_moves().first() {

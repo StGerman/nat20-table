@@ -5,7 +5,9 @@
 
 use std::path::Path;
 
-use nat20_table::arrivals::{Answered, Book, Field, Kind, Lang, Move, Pronoun, Visit};
+use nat20_table::arrivals::{
+    Answered, Book, Field, Kind, Lang, Move, Pronoun, Visit, plain_pronoun,
+};
 
 fn book() -> Book {
     Book::read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).expect("the book")
@@ -314,20 +316,85 @@ fn someone_less_common_unfolds_the_other_eight() {
 }
 
 #[test]
-fn the_pronoun_and_the_trade_take_no_own_words() {
+fn the_trade_takes_no_own_words() {
     let b = book();
     let mut v = Visit::open(&b, Lang::En);
-    for field in [Field::Pronoun, Field::Trade] {
-        v.play(Move::Ask(field)).unwrap();
-        assert!(!v.offers().iter().any(|o| o.move_ == Move::OwnWords));
-        assert!(v.own_words("She.").is_err());
-        assert_eq!(v.field(field), None);
-        let first = v.offers()[0].move_.clone();
-        v.play(first).unwrap();
-        if v.offers().iter().any(|o| o.move_ == Move::SayNothing) {
-            v.play(Move::SayNothing).unwrap();
-        }
-    }
+    v.play(Move::Ask(Field::Trade)).unwrap();
+    assert!(!v.offers().iter().any(|o| o.move_ == Move::OwnWords));
+    assert!(v.own_words("Sellsword.").is_err());
+    assert_eq!(v.field(Field::Trade), None);
+}
+
+#[test]
+fn the_pronoun_in_own_words_is_his_to_take_out_of_them() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::Pronoun)).unwrap();
+    assert!(v.offers().iter().any(|o| o.move_ == Move::OwnWords));
+    v.own_words("She, mostly. Ask at the ferry.").unwrap();
+    // The book holds nothing until he has taken the word out of the words.
+    assert_eq!(v.field(Field::Pronoun), None);
+    assert_eq!(v.pronoun_said(), Some("She, mostly. Ask at the ferry."));
+    assert_eq!(v.page().asking.as_deref(), Some("pronoun"));
+    assert!(v.offers().is_empty());
+    let said = v.said().len();
+    v.write_pronoun(plain_pronoun("She, mostly. Ask at the ferry."))
+        .unwrap();
+    assert_eq!(v.pronoun(), Some(Pronoun::She));
+    assert_eq!(v.field(Field::Pronoun), Some("she"));
+    // The page keeps the book's short word; the words said are the hero's own account.
+    let page = v.page();
+    let written = page.fields.iter().find(|f| f.field == "pronoun").unwrap();
+    assert_eq!(written.written.as_deref(), Some("She."));
+    assert!(
+        v.own_account()
+            .iter()
+            .any(|a| a == "She, mostly. Ask at the ferry.")
+    );
+    assert_eq!(&v.said()[said..], ["\"Just as you say.\""]);
+    assert!(v.write_pronoun(Some(Pronoun::He)).is_err());
+}
+
+#[test]
+fn own_words_that_name_no_pronoun_are_noted_and_he_asks_again() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::Ru);
+    v.play(Move::Ask(Field::Pronoun)).unwrap();
+    let offers = v.offers();
+    v.own_words("Как хочешь, писарь.").unwrap();
+    let said = v.said().len();
+    v.write_pronoun(plain_pronoun("Как хочешь, писарь."))
+        .unwrap();
+    assert_eq!(v.field(Field::Pronoun), None);
+    assert_eq!(v.pronoun_said(), None);
+    assert_eq!(
+        &v.said()[said..],
+        ["«Записано».", "«Как о тебе рассказывать?»"]
+    );
+    // The question stands as it was, answers and all, and the words are not lost.
+    assert_eq!(v.offers(), offers);
+    assert!(v.own_account().iter().any(|a| a == "Как хочешь, писарь."));
+    // A Russian run has no "they": the word is noted like any other.
+    v.own_words("They.").unwrap();
+    v.write_pronoun(plain_pronoun("They.")).unwrap();
+    assert_eq!(v.field(Field::Pronoun), None);
+    v.own_words("Я она.").unwrap();
+    v.write_pronoun(plain_pronoun("Я она.")).unwrap();
+    assert_eq!(v.pronoun(), Some(Pronoun::She));
+}
+
+#[test]
+fn a_pronoun_is_plain_only_when_one_word_for_it_stands_in_the_words() {
+    assert_eq!(plain_pronoun("Call me he."), Some(Pronoun::He));
+    assert_eq!(plain_pronoun("Она, и никак иначе"), Some(Pronoun::She));
+    assert_eq!(
+        plain_pronoun("They, if you must; them on a bad day."),
+        Some(Pronoun::They)
+    );
+    assert_eq!(plain_pronoun("He or she, whichever."), None);
+    assert_eq!(plain_pronoun("The one in the hat."), None);
+    // A word only counts whole: "there" holds no "her".
+    assert_eq!(plain_pronoun("Over there."), None);
 }
 
 #[test]
@@ -533,7 +600,10 @@ fn a_russian_run_takes_two_pronoun_answers() {
         his(Some("she"), "Она. Спроси на пароме."),
         his(Some("he"), "Он, в хороший день."),
     ]));
-    assert_eq!(v.offers().len(), 2);
+    // His two answers, and the player's own words under them.
+    let offers = v.offers();
+    assert_eq!(offers.len(), 3);
+    assert_eq!(offers[2].move_, Move::OwnWords);
     v.play(Move::Offered(0)).unwrap();
     assert_eq!(v.pronoun(), Some(Pronoun::She));
     // The page keeps the book's short word, written beside the name; the words taken are the
