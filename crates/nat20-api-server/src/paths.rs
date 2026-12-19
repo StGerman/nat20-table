@@ -42,6 +42,21 @@ pub fn studio_root_of(base: &Path) -> PathBuf {
     resolve(std::env::var_os(STUDIO_VAR), in_checkout)
 }
 
+/// Nothing when the writers' content root ([`studio_root`]) is there; else a sentence naming the
+/// command that makes it, for a read error to end with (CON-60 design §1: a missing root is a load
+/// error that says how to make it, never an empty game).
+pub fn studio_missing_hint() -> String {
+    let root = studio_root();
+    if root.is_dir() {
+        String::new()
+    } else {
+        format!(
+            " (no writers' content at {}: run `cargo run -p xtask -- studio`, or set ${STUDIO_VAR})",
+            root.display()
+        )
+    }
+}
+
 /// The data directory: `$NAT20_DATA_DIR`, else this crate's `data/`.
 pub fn data_dir() -> PathBuf {
     resolve(

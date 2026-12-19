@@ -11,15 +11,19 @@ use nat20_table::pack::{load, places, read};
 
 /// Every pack under the content root: each folder of `scenarios/`, by name. A root with no
 /// readable `scenarios/` (a mistyped `$NAT20_STUDIO`) ends the command, never passes as no packs.
-fn repo_packs(root: &Path) -> Vec<PathBuf> {
-    let scenarios = nat20_table::pack::studio_of(root).join("scenarios");
+fn repo_packs() -> Vec<PathBuf> {
+    let scenarios = nat20_table::pack::studio().join("scenarios");
     let mut packs: Vec<PathBuf> = match std::fs::read_dir(&scenarios) {
         Ok(dir) => dir
             .filter_map(|entry| entry.ok().map(|e| e.path()))
             .filter(|p| p.is_dir())
             .collect(),
         Err(e) => {
-            eprintln!("{}: {e}", scenarios.display());
+            eprintln!(
+                "{}: {e}{}",
+                scenarios.display(),
+                nat20_api_server::paths::studio_missing_hint()
+            );
             std::process::exit(2);
         }
     };
@@ -29,7 +33,8 @@ fn repo_packs(root: &Path) -> Vec<PathBuf> {
 
 /// Writes each scene file's anchors from its place, and each text scene's whole file: nothing for
 /// a pack in no world.
-fn write_places(pack: &Path, root: &Path) -> Result<(), String> {
+fn write_places(pack: &Path) -> Result<(), String> {
+    let root = nat20_table::pack::studio();
     let adventure = read::read_skeleton(pack)?;
     let Some(world) = read::pack_world(pack, &adventure) else {
         return Ok(());
@@ -37,7 +42,7 @@ fn write_places(pack: &Path, root: &Path) -> Result<(), String> {
     let text = read::read_text_scenes(pack)?;
     let scenes = places::scene_places(&adventure, &text);
     for file in places::write_pack_places(pack, &world, &scenes)? {
-        let shown = file.strip_prefix(root).unwrap_or(&file);
+        let shown = file.strip_prefix(&root).unwrap_or(&file);
         println!("wrote {}", shown.display());
     }
     Ok(())
@@ -115,16 +120,16 @@ fn print_reports(reports: &[load::LoadReport]) -> bool {
 }
 
 /// Runs `pack <command> [pack ...]`.
-pub fn run(root: &Path, args: &[&str]) {
+pub fn run(args: &[&str]) {
     match args {
         ["places", packs @ ..] => {
             let packs: Vec<PathBuf> = if packs.is_empty() {
-                repo_packs(root)
+                repo_packs()
             } else {
                 packs.iter().map(PathBuf::from).collect()
             };
             for pack in packs {
-                if let Err(error) = write_places(&pack, root) {
+                if let Err(error) = write_places(&pack) {
                     eprintln!("{}: {error}", pack.display());
                     std::process::exit(1);
                 }
@@ -132,7 +137,7 @@ pub fn run(root: &Path, args: &[&str]) {
         }
         ["deeds"] => {
             // Every world's deed index (`worlds/<world>/deeds.md`): who writes each deed, who reads it.
-            let worlds = nat20_table::pack::studio_of(root).join("worlds");
+            let worlds = nat20_table::pack::studio().join("worlds");
             let mut dirs: Vec<PathBuf> = match std::fs::read_dir(&worlds) {
                 Ok(d) => d
                     .filter_map(|e| e.ok().map(|e| e.path()))
@@ -151,7 +156,7 @@ pub fn run(root: &Path, args: &[&str]) {
                     .to_string_lossy()
                     .into_owned();
                 let written = nat20_table::pack::deed_index::packs_on_world(
-                    &nat20_table::pack::studio_of(root).join("scenarios"),
+                    &nat20_table::pack::studio().join("scenarios"),
                     &id,
                 )
                 .and_then(|packs| nat20_table::pack::deed_index::deed_index(&world, &packs))
@@ -182,7 +187,7 @@ pub fn run(root: &Path, args: &[&str]) {
             let json = rest.first() == Some(&"--json");
             let rest = if json { &rest[1..] } else { rest };
             let packs: Vec<PathBuf> = if rest.is_empty() {
-                repo_packs(root)
+                repo_packs()
             } else {
                 rest.iter().map(PathBuf::from).collect()
             };

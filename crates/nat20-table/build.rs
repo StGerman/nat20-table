@@ -1,5 +1,6 @@
-//! Records the commit the table was built from, and whether its Rust code had changes, so a run
-//! names the build that played it and not whatever the checkout holds when it starts.
+//! Records the commit the table was built from, whether its Rust code had changes, and the studio
+//! commit its `content.lock` names (CON-60), so a run names the build that played it and not
+//! whatever the checkout holds when it starts.
 
 use std::{env, path::Path, process::Command};
 
@@ -28,6 +29,10 @@ fn main() {
         "cargo:rerun-if-changed={}",
         root.join("Cargo.lock").display()
     );
+    println!(
+        "cargo:rerun-if-changed={}",
+        root.join("content.lock").display()
+    );
     let commit = git(&["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".into());
     let dirty = git(&[
         "status",
@@ -41,4 +46,8 @@ fn main() {
     .is_none_or(|status| !status.is_empty());
     println!("cargo:rustc-env=NAT20_TABLE_BUILD_COMMIT={commit}");
     println!("cargo:rustc-env=NAT20_TABLE_BUILD_DIRTY={dirty}");
+    let lock = std::fs::read_to_string(root.join("content.lock"))
+        .map(|t| t.lines().next().unwrap_or("").trim().to_string())
+        .unwrap_or_default();
+    println!("cargo:rustc-env=NAT20_TABLE_STUDIO_LOCK={lock}");
 }

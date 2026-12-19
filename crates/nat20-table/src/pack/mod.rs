@@ -31,8 +31,9 @@ pub mod text_scene;
 use std::path::{Path, PathBuf};
 
 /// The table's checkout (prompts, `arrivals/`, maps): `$NAT20_REPO` when it is set, so a binary
-/// built elsewhere finds them, else the checkout this crate was built in. Packs and worlds are
-/// read under its content root, [`studio`].
+/// built elsewhere finds them, else the checkout this crate was built in. It reaches nothing of
+/// the writers' content: packs and worlds are read under [`studio`], which `$NAT20_STUDIO` moves
+/// (CON-60 design §1).
 pub fn repo() -> PathBuf {
     std::env::var_os("NAT20_REPO")
         .filter(|dir| !dir.is_empty())
@@ -42,13 +43,15 @@ pub fn repo() -> PathBuf {
         )
 }
 
-/// The writers' content root of [`repo`]: scenario packs, shared worlds and portraits live under
-/// it (CON-60). See [`nat20_api_server::paths::studio_root_of`].
+/// The writers' content root: scenario packs, shared worlds, characters and portraits live under
+/// it (CON-60). `$NAT20_STUDIO` when set, else the `studio/` checkout of the build's own checkout
+/// (`cargo run -p xtask -- studio`); `$NAT20_REPO` never moves it. See
+/// [`nat20_api_server::paths::studio_root`].
 pub fn studio() -> PathBuf {
-    studio_of(&repo())
+    nat20_api_server::paths::studio_root()
 }
 
-/// The writers' content root of the checkout `repo`.
+/// The writers' content root of the checkout `repo`, for a test that builds its own checkout.
 pub fn studio_of(repo: &Path) -> PathBuf {
     nat20_api_server::paths::studio_root_of(repo)
 }

@@ -174,8 +174,13 @@ pub fn read_pack_seated(
     table: Option<&super::characters::Table>,
 ) -> Result<PackText, String> {
     let skeleton = skeleton_file(dir);
-    let raw =
-        std::fs::read_to_string(&skeleton).map_err(|e| format!("{}: {e}", skeleton.display()))?;
+    let raw = std::fs::read_to_string(&skeleton).map_err(|e| {
+        format!(
+            "{}: {e}{}",
+            skeleton.display(),
+            nat20_api_server::paths::studio_missing_hint()
+        )
+    })?;
     let json: Json =
         serde_json::from_str(&raw).map_err(|e| format!("{}: {e}", skeleton.display()))?;
     let (adventure, text_scenes) = parse_skeleton(dir, &json, table)?;

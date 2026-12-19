@@ -39,5 +39,31 @@ jobs:
           echo "master HEAD: $head" >> "$GITHUB_STEP_SUMMARY"
           # Cargo.lock records a branch source by its short hash.
           if [ "${pinned#"$head"}" != "$pinned" ]; then echo "master has not moved since the pin." >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: The writers' content at content.lock (nat20-studio, CON-60)
+        run: cargo run --locked -p xtask -- studio
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo test --workspace --all-features
+
+  # Tests against the head of nat20-studio's main instead of the commit content.lock names (CON-60
+  # design §3). Red here means the next lock bump will need table work; nothing is bumped
+  # automatically.
+  studio-drift:
+    name: studio-drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust release pinned in rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: studio-drift
+      - name: nat20-studio main instead of content.lock
+        run: |
+          git clone --quiet --depth 1 https://github.com/StGerman/nat20-studio.git studio
+          head=$(git -C studio rev-parse HEAD)
+          lock=$(head -n 1 content.lock)
+          echo "Locked: $lock" >> "$GITHUB_STEP_SUMMARY"
+          echo "studio main: $head" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$head" = "$lock" ]; then echo "studio main has not moved since the lock." >> "$GITHUB_STEP_SUMMARY"; fi
       - run: cargo test --workspace --all-features
