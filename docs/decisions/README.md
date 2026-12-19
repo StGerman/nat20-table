@@ -158,6 +158,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0145](0145-a-published-works-lists-may-be-named.md) | From a published work, the Wizards of the Coast books included, we may take an idea, a list or a finding, named and cited, in our own words (B), never its text, tables, examples or art; not the SRD alone (A) | Accepted | 2026-12-18 | Stas (thread, 2026-12-18 16:24Z) |
 | [0147](0147-the-clerk-writes-the-answers-for-this-hero.md) | The model's clerk writes the arrivals book's answers for this hero at every question, each carrying the id the book writes, checked by code, with the written pool as the fallback (B); not the free questions only (A), not a pick from the written ones (C) | Proposed | 2026-12-18 | Stas (card, 2026-12-18 21:25Z) |
 | [0148](0148-the-mac-opens-a-table-from-its-menu-bar.md) | A table on the Mac is opened from a menu-bar app in nat20-app, Fine Print Table, which is also an MCP server so Claude presses the same buttons (A); not a widget (B), a SwiftBar script (C), a tray icon and `nat20 mcp` inside the table (D), or asking a thread as before (E) | Accepted | 2026-12-19 | Stas (thread, 2026-12-19) |
+| [0149](0149-the-prologue-is-the-lodgers-birthday.md) | The prologue's hour is the short road carrying "The Lodger's Birthday" at the Halfway (4), with the review's fixes and Astra's fight; not the first draft's rats and haggle (1), the dragon draft alone (2) or v3 alone (3) | Accepted | 2026-12-19 | Stas (thread and cards, 2026-12-19) |
 
 ## Open questions to watch
 
