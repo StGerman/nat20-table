@@ -60,6 +60,7 @@ pub mod guards;
 pub mod guide;
 pub mod home;
 pub mod http;
+pub mod journal;
 pub mod langfuse;
 pub mod link;
 pub mod live;
