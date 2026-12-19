@@ -2149,7 +2149,7 @@ dependencies = [
 [[package]]
 name = "nat20_core"
 version = "0.1.0"
-source = "git+https://github.com/StGerman/nat20?rev=9d2803ebad39adf264ad9dab5733d0cef9fafdae#9d2803ebad39adf264ad9dab5733d0cef9fafdae"
+source = "git+https://github.com/StGerman/nat20?rev=1072bff279f92cc0b13dd4f6a482191935b47d9c#1072bff279f92cc0b13dd4f6a482191935b47d9c"
 dependencies = [
  "enum-iterator",
  "enum_dispatch",

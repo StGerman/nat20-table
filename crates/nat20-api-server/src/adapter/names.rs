@@ -52,7 +52,8 @@ pub fn action_words(id: &ActionId) -> String {
 
 /// The weapon an attack context uses, as an id word, e.g. `longsword`.
 pub fn weapon_of(engine: &EngineState, entity: Entity, context: &ActionContext) -> Option<String> {
-    let slot = context.attack.as_ref()?.slot.as_ref()?;
+    context.attack.as_ref()?;
+    let slot = context.equipped_slot()?;
     weapon_name(engine, entity, slot)
 }
 
@@ -87,7 +88,7 @@ pub fn option_for(
     action_id: &ActionId,
     context: &ActionContext,
 ) -> (String, String) {
-    if let Some(item) = &context.item {
+    if let Some(item) = context.carried_item() {
         return (format!("use/{}", item_word(item)), item_name(item));
     }
     match &context.spell {
@@ -148,7 +149,7 @@ pub fn option_item(
     entity: Entity,
     context: &ActionContext,
 ) -> Option<OptionItem> {
-    let item = context.item.as_ref()?;
+    let item = context.carried_item()?;
     Some(OptionItem {
         id: item_word(item),
         remaining: systems::inventory::item_count(&engine.world, entity, item) as u32,
