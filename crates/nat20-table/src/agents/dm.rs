@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 
-use nat20_seat_contract::NarratorVoice;
+use nat20_seat_contract::{Language, NarratorVoice};
 use regex::{NoExpand, Regex};
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
@@ -21,7 +21,7 @@ use super::schema::{
     Prop, Shape, ToolDef, array, boolean, int, nonnegative_int, number, object, one_of,
     positive_int, string, tool,
 };
-use super::{BoxFuture, DmAgent, WakeError, WakeResult, dm_wake_name};
+use super::{BoxFuture, DmAgent, WakeError, WakeResult, dm_wake_name, language};
 use crate::pack::adventure::GOODS_SINCE;
 use crate::pack::read::PackText;
 use crate::prompts::{PromptName, Prompts};
@@ -163,6 +163,7 @@ pub fn dm_prompt(
     pack: &PackText,
     human: Option<&str>,
     players: &[String],
+    language: Language,
 ) -> Result<String, String> {
     let adventure = &pack.adventure;
     let party: Vec<&str> = human
@@ -234,6 +235,14 @@ pub fn dm_prompt(
     if !model.is_empty() {
         guidance.extend([model, String::new()]);
     }
+    let names: Vec<String> = language::russian_names(adventure, true)
+        .into_iter()
+        .chain(pack.place_names.iter().cloned())
+        .collect();
+    let speech = language::dm_part(language, human.is_some(), &names, &adventure.glossary_ru);
+    if !speech.is_empty() {
+        guidance.extend([speech, String::new()]);
+    }
     let creatures = &adventure.stat_blocks;
     let improvised = if creatures.is_empty() {
         "there is no fight with anyone the scene doesn't hold. ".to_string()
@@ -266,7 +275,7 @@ pub fn dm_prompt(
     let party = party.join(", ");
     let ladder = ladder();
     let text = &pack.text;
-    let language = crate::agents::RUN_LANGUAGE;
+    let language = language::sentence(language);
     Ok(format!(
         r#"You are the Dungeon Master of "{title}", a game of Dungeons & Dragons (fifth edition, 2024 rules). {seats}{pronouns} {language}
 
@@ -989,6 +998,8 @@ pub struct ModelDmConfig {
     pub open: Option<OpenSession>,
     /// Whether the pack runs the living world (M9, AGT-80).
     pub living_world: bool,
+    /// The run's language, which the prompt names (CON-82).
+    pub language: Language,
 }
 
 impl ModelDmConfig {
@@ -1004,6 +1015,7 @@ impl ModelDmConfig {
             turn_timeout_ms: None,
             open: None,
             living_world: false,
+            language: Language::En,
         }
     }
 }
@@ -1028,7 +1040,7 @@ impl ModelDm {
     /// The DM of `pack`, its prompt read from `prompts`.
     pub fn new(config: ModelDmConfig, pack: &PackText, prompts: &Prompts) -> Result<Self, String> {
         let human = config.human.as_deref();
-        let prompt = dm_prompt(prompts, pack, human, &config.players)?;
+        let prompt = dm_prompt(prompts, pack, human, &config.players, config.language)?;
         let system_prompt = if config.living_world {
             format!(
                 "{}\n\n{}\n\n{}",
@@ -1335,7 +1347,12 @@ mod tests {
                 .map(|p| p.handle.clone())
                 .collect();
             {
-                for human in [Some(handles[0].as_str()), None] {
+                for (human, language) in [
+                    (Some(handles[0].as_str()), Language::En),
+                    (None, Language::En),
+                    (Some(handles[0].as_str()), Language::Ru),
+                    (None, Language::Ru),
+                ] {
                     let players: Vec<String> = handles
                         .iter()
                         .filter(|h| Some(h.as_str()) != human)
@@ -1343,6 +1360,7 @@ mod tests {
                         .collect();
                     let mut config = ModelDmConfig::new(human, &players, "m", "medium");
                     config.living_world = living;
+                    config.language = language;
                     let dm = ModelDm::new(config, &pack, &prompts).expect("the DM");
                     let prompt = dm.system_prompt();
                     assert!(
@@ -1361,9 +1379,17 @@ mod tests {
                     );
                     assert!(prompt.contains("listener remains unconvinced"), "{id}");
                     assert!(
-                        prompt.contains(crate::agents::RUN_LANGUAGE),
+                        prompt.contains(language::sentence(language)),
                         "{id}: the DM is told the run's language"
                     );
+                    let russian = language == Language::Ru;
+                    assert_eq!(prompt.contains("\n## Language\n"), russian, "{id}");
+                    assert_eq!(
+                        prompt.contains("Names in Russian:"),
+                        russian,
+                        "{id}: a Russian DM is given the pack's Russian names"
+                    );
+                    assert_eq!(prompt.contains("«ты»"), russian && human.is_some(), "{id}");
                     let tools = dm.function_tools();
                     let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
                     let unique: HashSet<&str> = names.iter().copied().collect();
@@ -1387,8 +1413,16 @@ mod tests {
                             ModelPlayerConfig::new(&member.handle, &card, "fighter", "m", "low");
                         config.living_world = living;
                         config.human = human.map_or(Human::None, |h| Human::Named(h.into()));
+                        config.speech.language = language;
                         let player = ModelPlayer::new(config, &prompts).expect("the player");
                         let prompt = player.system_prompt();
+                        assert!(prompt.contains(language::sentence(language)), "{id}");
+                        assert_eq!(
+                            prompt.contains("How your character sounds in Russian"),
+                            russian && card.contains("## Voice in Russian"),
+                            "{id}: {} carries its Russian voice in a Russian run only",
+                            member.handle
+                        );
                         assert!(prompt.contains("in conversation is no vote"), "{id}");
                         assert!(
                             !prompt.contains("{{"),

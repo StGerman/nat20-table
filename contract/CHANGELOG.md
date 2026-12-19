@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, a live game in Russian (2026-12-19; engine contract unchanged)
+- Additive, admin only (CON-82, protocol §10): `TableSource::Adventure` gains `language` (`en` or `ru`, English when absent), as the replay and the arrivals book already take it. A Russian game's Narrator and AI players are told to write in Russian, with the pack's Russian names, and its seat speaks Russian: the table's title is the pack's `title_ru`, `hello` carries the Russian `language` and names, and the seat's lines use the pack's Russian words. `contract/seat/adventure.jsonl` opens a Russian table (its title «Тихая мельница») and shows `de` refused. The seat and relay wires and their hashes are unchanged; the schema bundle and the Swift admin types regenerate.
+
 ## 1.0.0-dev.89: picking an item up in a fight (2026-12-19)
 - Additive (protocol §4.19, API-81): `ActionOption` gains `items` (`ItemCandidate {handle, item, name, distance_ft, in_range}`), left out when empty, so every older fixture is unchanged. Core's Pick Up is listed as the `pick_up` option while an item lies where the actor could reach it; `submit.targets` names the item by its handle. Its `action` names the item's handle and `item_picked_up` follows, as out of combat. New fixture `ground_fight.jsonl`. The seat and relay wires are unchanged: the seat sends its own choices, not the options.
 

@@ -35,7 +35,7 @@ use nat20_devkit::check::{read_answers, write_batches};
 use nat20_devkit::play::{PlayOptions, STAY_OPEN, UploadTo};
 use nat20_devkit::runs::{RUNS_REPO_ENV, Uploaded, default_clone};
 use nat20_devkit::{Outcome, audit, digest, pack_of};
-use nat20_seat_contract::{PartyStart, TableParty, TableSeat, TableSeats};
+use nat20_seat_contract::{Language, PartyStart, TableParty, TableSeat, TableSeats};
 
 #[derive(Parser)]
 #[command(name = "nat20-dev", about = "Checks over the Rust table's runs.")]
@@ -96,6 +96,10 @@ enum Cmd {
         /// Play the saved party's last journey again from where it began.
         #[arg(long, requires = "roster")]
         replay_journey: bool,
+        /// The run's language, `en` or `ru`: the Narrator and the AI players write in it and the
+        /// seat's words follow it (CON-82).
+        #[arg(long, value_parser = parse_language)]
+        lang: Option<Language>,
         /// Listen on this machine only: no phone can reach it.
         #[arg(long)]
         local: bool,
@@ -198,6 +202,7 @@ fn main() -> ExitCode {
             table,
             new_party,
             replay_journey,
+            lang,
             local,
             upload,
             no_upload,
@@ -223,6 +228,7 @@ fn main() -> ExitCode {
                     },
                 }),
                 table,
+                language: lang,
                 local,
                 runs: repo.join("runs"),
                 repo: repo.clone(),
@@ -451,6 +457,11 @@ fn parse_table(list: &str) -> Result<TableSeats, String> {
         human: party.first().cloned(),
         party,
     })
+}
+
+fn parse_language(language: &str) -> Result<Language, String> {
+    serde_json::from_value(language.into())
+        .map_err(|_| format!("`{language}`: the language is `en` or `ru`"))
 }
 
 fn parse_seat(seat: &str) -> Result<TableSeat, String> {

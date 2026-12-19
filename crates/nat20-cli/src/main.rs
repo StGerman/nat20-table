@@ -56,9 +56,10 @@ enum Command {
         /// whose Narrator and AI players are the model.
         #[arg(required_unless_present_any = ["replay", "arrivals"], conflicts_with_all = ["replay", "arrivals"])]
         adventure: Option<String>,
-        /// A replay's or the arrivals book's language, `en` or `ru`. Left out, a replay keeps its
-        /// tape's `hello`; a run folder's `seat-wire.jsonl` has none and plays in `en`. A live
-        /// game plays in English, and so does the book when no language is given.
+        /// The table's language, `en` or `ru`: a live game's Narrator and AI players write in it
+        /// and the seat's words follow it (CON-82). Left out, a live game and the arrivals book
+        /// play in English, and a replay keeps its tape's `hello`; a run folder's
+        /// `seat-wire.jsonl` has none and plays in `en`.
         #[arg(long, value_parser = parse_language)]
         lang: Option<Language>,
         /// A visit to the arrivals book: the clerk on the model asks and writes the hero down; the
@@ -133,17 +134,16 @@ async fn main() -> ExitCode {
         } => match (replay, adventure) {
             (Some(tape), _) => new_replay(tape, pace, lang).await,
             (None, _) if arrivals => new_arrivals(lang).await,
-            (None, Some(_)) if lang.is_some() => {
-                Err("--lang names a replay's or the arrivals book's language; a live game plays in English.".to_owned())
-            }
             (None, Some(adventure)) => {
                 let party = roster.map(|roster| TableParty {
                     roster,
                     start: party_start(new_party, replay_journey),
                 });
-                new_game(adventure, seat, party, table, hero).await
+                new_game(adventure, seat, party, table, hero, lang).await
             }
-            (None, None) => Err("name an adventure, a tape with --replay, or --arrivals.".to_owned()),
+            (None, None) => {
+                Err("name an adventure, a tape with --replay, or --arrivals.".to_owned())
+            }
         },
         Command::Ls => ls().await,
         Command::Qr { id } => {
@@ -316,6 +316,7 @@ async fn new_game(
     party: Option<TableParty>,
     table: Option<TableSeats>,
     hero: Option<String>,
+    language: Option<Language>,
 ) -> Result<(), String> {
     let opened = open(TableSource::Adventure {
         adventure,
@@ -323,6 +324,7 @@ async fn new_game(
         party,
         table,
         hero,
+        language,
     })
     .await?;
     if seat == Some(TableSeat::Ai) {

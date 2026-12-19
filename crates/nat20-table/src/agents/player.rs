@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use nat20_api_contract::Handle;
+use nat20_seat_contract::Language;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
@@ -109,6 +110,25 @@ Only whoever may drive the caravan moves it on (travel) and ends the day (rest_n
 When a road card waits for your word, give it with choose_card: on the caravan's card it is advice to the merchant, who decides; on a card for the Blades it is your vote. Choose as your character would, and say why in one line if they would. The written choices are only the obvious ones: when your character would rather try something of their own (talk someone round, a trick, a skill they are good at), say it with own_move in one sentence instead of choose_card. The DM may make it a choice with a check, which the table gives its word on like any other.
 When your sheet says you can level up, out of a fight, call level_up and answer each choice with answer_level_up. Take the recommended pick unless your card gives your character a clear reason not to.";
 
+/// The run's language as a player's prompt names it (CON-82).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Speech {
+    /// The run's language.
+    pub language: Language,
+    /// The party's and the known places' Russian names, `id: name`, for a Russian prompt; never
+    /// an NPC's (Rule 3).
+    pub names: Vec<String>,
+}
+
+impl Default for Speech {
+    fn default() -> Self {
+        Speech {
+            language: Language::En,
+            names: Vec::new(),
+        }
+    }
+}
+
 /// The player's system prompt: the same for every session of the run, so it stays cached.
 pub fn player_prompt(
     prompts: &Prompts,
@@ -116,9 +136,17 @@ pub fn player_prompt(
     full_card: &str,
     class: &str,
     human: &Human,
+    speech: &Speech,
 ) -> Result<String, String> {
     let name = card_name(handle, full_card);
     let card = prompt_card(full_card);
+    let voice = russian_voice(full_card).map(|(_, body)| &full_card[body]);
+    let speech_part = super::language::player_part(speech.language, voice, &speech.names);
+    let speech_part = if speech_part.is_empty() {
+        String::new()
+    } else {
+        format!("\n\n{speech_part}")
+    };
     let vars = [("name", name.as_str())];
     let model = prompts.part(PromptName::Player, "model", &vars)?;
     let here = human.here();
@@ -168,7 +196,7 @@ pub fn player_prompt(
         format!("\n\n{model}")
     };
     let card = str::trim(&card);
-    let language = super::RUN_LANGUAGE;
+    let language = super::language::sentence(speech.language);
     Ok(format!(
         r#"You are a player at a game of Dungeons & Dragons (fifth edition, 2024 rules). You play one character, {name} (handle {handle}), and only {name}. Another AI runs the game as the Dungeon Master (DM). {others} {language}{you}
 
@@ -211,7 +239,7 @@ Each message says why:
 - When {name} turns to one companion (a remark, an opinion, a request, a proposal), give their handle as to; a line for the whole party needs no to. Choose whom and how from your card's "With the party" and your bond notes, never from anyone's sheet. Out of combat the one you speak to has the floor next, in a fight they hear it on their own turn.{waits} To speak to someone else present, an NPC, give their name as to: the whole table hears it. A line spoken to {name} ("<speaker> says to you") asks nothing of your tools: help, answer, argue, refuse or let it pass, as {name} would. Help with a deed is something you declare, and the DM resolves it.
 - note keeps a private note that nobody else reads: a fact, promise, suspicion, plan or bond that will matter later in the adventure; a decision the party made is a plan. Write fiction, never numbers: Hit Points, positions and results are always read fresh from the engine. Note only what matters to {name}; one or two notes a scene is plenty, besides the party's decisions.
 
-Before you act in a fight, check three things in a line or two: is a companion down within your reach or range, which foe your companions are hitting, and whether you stand where many foes can reach you. Then act. Elsewhere, keep your reasoning to a sentence between tool calls. Text you write outside say, and outside your final answer to a hand, a declaration or a summary, reaches nobody."#
+Before you act in a fight, check three things in a line or two: is a companion down within your reach or range, which foe your companions are hitting, and whether you stand where many foes can reach you. Then act. Elsewhere, keep your reasoning to a sentence between tool calls. Text you write outside say, and outside your final answer to a hand, a declaration or a summary, reaches nobody.{speech_part}"#
     ))
 }
 
@@ -285,6 +313,8 @@ pub struct ModelPlayerConfig {
     pub living_world: bool,
     /// Opens the seat's session; with none, a wake is a bug (a dry run reads prompt and tools).
     pub open: Option<OpenSession>,
+    /// The run's language, which the prompt names (CON-82).
+    pub speech: Speech,
 }
 
 impl ModelPlayerConfig {
@@ -301,6 +331,7 @@ impl ModelPlayerConfig {
             turn_timeout_ms: None,
             living_world: false,
             open: None,
+            speech: Speech::default(),
         }
     }
 }
@@ -751,6 +782,7 @@ impl ModelPlayer {
             &config.card,
             &config.class,
             &config.human,
+            &config.speech,
         )?;
         let system_prompt = if config.living_world {
             format!("{prompt}\n\n{ROAD_PROMPT}")
@@ -1017,9 +1049,24 @@ mod tests {
             Prompts::from_files(&crate::pack::repo().join("prompts")).expect("the prompt files");
         let card = "# Torva\n\nA barbarian.";
         let bren = Human::Named("Bren".into());
-        let with = player_prompt(&prompts, "torva", card, "barbarian", &bren).expect("the prompt");
-        let without =
-            player_prompt(&prompts, "torva", card, "barbarian", &Human::None).expect("the prompt");
+        let with = player_prompt(
+            &prompts,
+            "torva",
+            card,
+            "barbarian",
+            &bren,
+            &Speech::default(),
+        )
+        .expect("the prompt");
+        let without = player_prompt(
+            &prompts,
+            "torva",
+            card,
+            "barbarian",
+            &Human::None,
+            &Speech::default(),
+        )
+        .expect("the prompt");
         assert!(with.contains("the table is theirs first"));
         assert!(with.contains("three answers to one joke is a chorus"));
         assert!(!without.contains("theirs first") && !without.contains("a chorus"));
@@ -1028,7 +1075,7 @@ mod tests {
             assert!(prompt.contains("to erase another player's\n  contribution"));
             assert!(prompt.contains("nobody owes the table a word before the party moves"));
             assert!(
-                prompt.contains(super::super::RUN_LANGUAGE),
+                prompt.contains(super::super::language::ENGLISH),
                 "the run's language is named"
             );
         }
