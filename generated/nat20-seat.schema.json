@@ -3572,7 +3572,7 @@
           ]
         },
         {
-          "description": "Suggestions for the open ask: a call started, its rows, or none.",
+          "description": "Suggestions for the open ask: a call started, its rows, or none. At a `book` ask the\nrows are the answers to the clerk's question.",
           "type": "object",
           "properties": {
             "rows": {
@@ -3778,7 +3778,7 @@
           ]
         },
         {
-          "description": "The arrivals book waits on the hero's answer (CON-90): an option of the list shown, or own\nwords where the list offers them.",
+          "description": "The arrivals book waits on the hero's answer (CON-90): a row of the suggestions sent after\nit, as `text` with the row's number in `suggestion`; an option of the list shown; or own\nwords where the list offers them.",
           "type": "object",
           "properties": {
             "kind": {
@@ -7563,7 +7563,7 @@
           ]
         },
         {
-          "description": "The arrivals book's page as it stands (CON-90, own-hero design §4.1 to §4.6): sent after\nevery move of the visit. The clerk's lines come as `narration` with speaker `clerk`, the\nanswers the screen offers as `options`, and the ask as `book`.",
+          "description": "The arrivals book's page as it stands (CON-90, own-hero design §4.1 to §4.6): sent after\nevery move of the visit. The clerk's lines come as `narration` with speaker `clerk` and\nthe ask as `book`. The answers to his question come after the ask as the `suggest` rows a\nscene's ask gets (decision 0147), and what the screen offers besides (own words, \"Someone\nless common.\", the answers to a \"but\", the strike, \"Sign.\") as `options`.",
           "type": "object",
           "properties": {
             "book": {

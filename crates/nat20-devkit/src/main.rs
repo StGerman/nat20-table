@@ -122,7 +122,8 @@ enum Cmd {
         effort: String,
     },
     /// Sit at a table of the running `nat20 serve` in this terminal: its messages printed raw,
-    /// moves typed (a number, words, /back, /take, /pass, /sheet and the other seat commands, /quit).
+    /// moves typed (a number, `#2` for a suggestion's row, words, /back, /take, /pass, /sheet and the
+    /// other seat commands, /quit).
     Seat {
         /// The table's id, as `nat20 ls` shows it.
         id: String,

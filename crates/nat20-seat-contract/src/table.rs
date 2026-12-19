@@ -170,8 +170,10 @@ pub enum TableEvent {
         text: String,
     },
     /// The arrivals book's page as it stands (CON-90, own-hero design §4.1 to §4.6): sent after
-    /// every move of the visit. The clerk's lines come as `narration` with speaker `clerk`, the
-    /// answers the screen offers as `options`, and the ask as `book`.
+    /// every move of the visit. The clerk's lines come as `narration` with speaker `clerk` and
+    /// the ask as `book`. The answers to his question come after the ask as the `suggest` rows a
+    /// scene's ask gets (decision 0147), and what the screen offers besides (own words, "Someone
+    /// less common.", the answers to a "but", the strike, "Sign.") as `options`.
     Book {
         /// The page.
         book: BookPage,
@@ -248,7 +250,8 @@ pub enum HumanPrompt {
     /// The Narrator says the party moves on or settles for the night, and the human drives the
     /// caravan (AGT-80).
     Road {},
-    /// The arrivals book waits on the hero's answer (CON-90): an option of the list shown, or own
+    /// The arrivals book waits on the hero's answer (CON-90): a row of the suggestions sent after
+    /// it, as `text` with the row's number in `suggestion`; an option of the list shown; or own
     /// words where the list offers them.
     Book {},
     /// A kind this reader does not know: a reader answers it as an open question in words

@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use nat20_table::arrivals::{Book, Field, Kind, Lang, Move, Pronoun, Visit};
+use nat20_table::arrivals::{Answered, Book, Field, Kind, Lang, Move, Pronoun, Visit};
 
 fn book() -> Book {
     Book::read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).expect("the book")
@@ -433,4 +433,172 @@ fn reopening_what_the_hero_is_takes_the_description_out_again() {
             .unwrap()
             .starts_with("Halfling.")
     );
+}
+
+fn his(id: Option<&str>, text: &str) -> Answered {
+    Answered {
+        id: id.map(String::from),
+        text: text.into(),
+    }
+}
+
+/// His answers for this hero (decision 0147) stand in place of the written ones; a taken one
+/// writes its id where the build reads it and its words where own words go, and his line on it
+/// is his to say.
+#[test]
+fn his_answers_stand_for_the_written_ones_and_a_taken_one_is_kept_whole() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::Trade)).unwrap();
+    assert!(v.offer(&[
+        his(Some("fighter"), "I stand where the trouble is."),
+        his(Some("cleric"), "I pray, and it answers."),
+        his(Some("wizard"), "I read things I shouldn't."),
+        his(Some("barbarian"), "I get angry, usefully."),
+    ]));
+    let says: Vec<String> = v.offers().iter().map(|o| o.says.clone()).collect();
+    assert_eq!(says.len(), 4, "the trade takes no own words: {says:?}");
+    assert_eq!(says[2], "I read things I shouldn't.");
+    v.play(Move::Offered(2)).unwrap();
+    assert_eq!(v.field(Field::Trade), Some("wizard"));
+    assert_eq!(v.awaiting_line(), Some(Field::Trade));
+    assert_eq!(v.taken().and_then(|t| t.id.as_deref()), Some("wizard"));
+    assert_eq!(
+        v.own_account().last().map(String::as_str),
+        Some("I read things I shouldn't.")
+    );
+    let trade = &v.page().fields[3];
+    assert_eq!(trade.written.as_deref(), Some("I read things I shouldn't."));
+    v.own_line("\"Just as you say. They read back.\"", Kind::Favour)
+        .unwrap();
+    assert!(v.taken().is_none());
+    assert_eq!(v.observations().len(), 1);
+    // Asked again with no answers of his, the written pool is back.
+    v.play(Move::SayNothing).unwrap();
+    v.play(Move::Ask(Field::Trade)).unwrap();
+    assert!(matches!(v.offers()[0].move_, Move::Written(_)));
+}
+
+/// An answer with an id off the field's list, or one that repeats an id, is dropped; with too
+/// few left the written pool answers the question.
+#[test]
+fn too_few_good_answers_of_his_leave_the_written_pool() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::Species)).unwrap();
+    assert!(!v.offer(&[
+        his(Some("goblin"), "Short, green, and nobody's fool."),
+        his(Some("goblin"), "Green, anyway."),
+        his(Some("dragon"), "Scales. All of them."),
+        his(None, "Does it matter?"),
+    ]));
+    assert!(matches!(v.offers()[0].move_, Move::Written(_)));
+    // Three good ones, and the rest of the species stay a tap away.
+    assert!(v.offer(&[
+        his(Some("goblin"), "Short, green, and nobody's fool."),
+        his(Some("satyr"), "Hooves. I don't apologise."),
+        his(Some("human"), "People. The usual sort."),
+        his(Some("elf"), "One more than was asked for."),
+    ]));
+    let offers = v.offers();
+    assert_eq!(offers.len(), 4);
+    assert_eq!(offers[3].move_, Move::MoreSpecies);
+    v.play(Move::MoreSpecies).unwrap();
+    assert!(matches!(v.offers()[0].move_, Move::Written(_)));
+    assert!(v.play(Move::Offered(0)).is_err());
+    // The page keeps the words taken; the book's word for what the hero is opens the description.
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::Species)).unwrap();
+    v.offer(&[
+        his(Some("goblin"), "Short, green, and nobody's fool."),
+        his(Some("satyr"), "Hooves. I don't apologise."),
+        his(Some("human"), "People. The usual sort."),
+    ]);
+    v.play(Move::Offered(0)).unwrap();
+    assert_eq!(v.field(Field::Species), Some("goblin"));
+    assert_eq!(
+        v.page().fields[2].written.as_deref(),
+        Some("Short, green, and nobody's fool.")
+    );
+}
+
+/// A Russian run has two pronouns, so two answers; `they` is off its list.
+#[test]
+fn a_russian_run_takes_two_pronoun_answers() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::Ru);
+    v.play(Move::Ask(Field::Pronoun)).unwrap();
+    assert!(v.offer(&[
+        his(Some("they"), "Нас тут много."),
+        his(Some("she"), "Она. Спроси на пароме."),
+        his(Some("he"), "Он, в хороший день."),
+    ]));
+    assert_eq!(v.offers().len(), 2);
+    v.play(Move::Offered(0)).unwrap();
+    assert_eq!(v.pronoun(), Some(Pronoun::She));
+    // The page keeps the book's short word, written beside the name; the words taken are the
+    // hero's own account.
+    assert_eq!(v.page().fields[1].written.as_deref(), Some("Она."));
+    assert!(v.look().contains("Она. Спроси на пароме."), "{}", v.look());
+    assert!(v.awaiting_line().is_none(), "the pronoun gets his pen word");
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::Pronoun)).unwrap();
+    assert!(!v.offer(&[
+        his(Some("she"), "She. Ask the ferry."),
+        his(Some("he"), "He, on a good day."),
+    ]));
+}
+
+/// The one thing: the id is the kind he wrote it with, one at least is against the hero, and
+/// the kind he wrote is the one the book keeps, whatever his line says later.
+#[test]
+fn the_one_thing_keeps_the_kind_he_wrote_it_with() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::OneThing)).unwrap();
+    assert!(!v.offer(&[
+        his(Some("favour"), "I never forget a face."),
+        his(Some("neutral"), "I hum when I walk."),
+        his(Some("favour"), "Dogs like me."),
+    ]));
+    assert!(v.offer(&[
+        his(Some("favour"), "I never forget a face."),
+        his(Some("neutral"), "I hum when I walk."),
+        his(Some("favour"), "Dogs like me."),
+        his(Some("against"), "I owe a man in Saltmouth."),
+    ]));
+    let says: Vec<String> = v.offers().iter().map(|o| o.says.clone()).collect();
+    assert_eq!(
+        says[..3],
+        [
+            "I never forget a face.",
+            "I hum when I walk.",
+            "I owe a man in Saltmouth."
+        ]
+    );
+    v.play(Move::Offered(1)).unwrap();
+    assert_eq!(
+        v.page().fields[5].written.as_deref(),
+        Some("I hum when I walk.")
+    );
+    v.own_line("\"Noted.\"", Kind::Against).unwrap();
+    assert!(v.observations().is_empty(), "he wrote it neutral");
+}
+
+/// A name of his is written as the name, with its namesake line and no turn to take it out.
+#[test]
+fn a_name_of_his_is_written_as_the_name() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    v.play(Move::Ask(Field::Name)).unwrap();
+    assert!(!v.offer(&[his(None, "Corwin Ash"), his(None, "A name\nin two lines")]));
+    assert!(v.offer(&[
+        his(None, "Corwin Ash"),
+        his(None, "Old Peg"),
+        his(None, "Tam of the Ferry"),
+    ]));
+    v.play(Move::Offered(1)).unwrap();
+    assert!(v.naming().is_none());
+    assert_eq!(v.field(Field::Name), Some("Old Peg"));
+    assert_eq!(v.observations().len(), 1, "the namesake line");
 }
