@@ -10,6 +10,10 @@ dialing a table on the Mac by its endpoint id, off the home network, through n0'
   `IROH_SPIKE_RELAY_ONLY=1` forces the relay, as a cloud table on Fly would see it.
 - `./build-ios.sh`: the static library for the iPhone, the harness app (`ios/`), installed on the
   paired phone.
+- `IROH_SPIKE_RELAY=<url>` and `IROH_SPIKE_RELAY_TOKEN=<token>` put both sides on our own relay
+  (`deploy/fly/relay/`, CON-103) instead of n0's; the phone side then dials the table's id with
+  that relay named, as the link's `via` will. `build-ios.sh` bakes them into the harness when they
+  are set in its shell.
 
 Pass (design §7): connects off-LAN in under 3 s; reconnects on return in under 2 s; tool round trip
 p95 under 400 ms relayed; `cargo deny check` clean.

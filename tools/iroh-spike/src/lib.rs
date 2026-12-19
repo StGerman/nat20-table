@@ -15,8 +15,8 @@ use std::{
 
 use anyhow::{Context, Result, anyhow};
 use iroh::{
-    Endpoint, EndpointAddr, EndpointId, SecretKey,
-    endpoint::{Connection, presets},
+    Endpoint, EndpointAddr, EndpointId, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey,
+    endpoint::{Builder, Connection, presets},
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -36,6 +36,43 @@ pub fn path_now(conn: &Connection) -> (String, Option<f64>) {
     ("none".to_owned(), None)
 }
 
+/// Our relay on Fly (CON-103, `deploy/fly/relay/`) in place of n0's: `IROH_SPIKE_RELAY=<url>` and
+/// `IROH_SPIKE_RELAY_TOKEN=<token>`, read at run time or, for the iPhone harness, baked in when
+/// `build-ios.sh` builds the library. Unset, the spike uses n0's public relays as before.
+fn setting(name: &str, built: Option<&'static str>) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .or(built.map(String::from))
+        .filter(|v| !v.is_empty())
+}
+
+fn our_relay_url() -> Result<Option<RelayUrl>> {
+    setting("IROH_SPIKE_RELAY", option_env!("IROH_SPIKE_RELAY"))
+        .map(|url| url.parse().context("IROH_SPIKE_RELAY"))
+        .transpose()
+}
+
+/// n0's presets (address lookup through their DNS), with our relay alone when one is set.
+fn builder() -> Result<Builder> {
+    let mut builder = Endpoint::builder(presets::N0).proxy_from_env();
+    if let Some(url) = our_relay_url()? {
+        let mut relay = RelayConfig::from(url);
+        if let Some(token) = setting(
+            "IROH_SPIKE_RELAY_TOKEN",
+            option_env!("IROH_SPIKE_RELAY_TOKEN"),
+        ) {
+            relay = relay.with_auth_token(token);
+        }
+        builder = builder.relay_mode(RelayMode::Custom(RelayMap::from(relay)));
+    }
+    Ok(builder)
+}
+
+/// Which relay this side uses, for the reports.
+pub fn relay_name() -> String {
+    setting("IROH_SPIKE_RELAY", option_env!("IROH_SPIKE_RELAY")).unwrap_or_else(|| "n0".to_owned())
+}
+
 // ---------------------------------------------------------------- table side
 
 /// The table's key, kept in a file so its id survives a restart (design §3.3).
@@ -53,14 +90,14 @@ pub fn load_or_make_key(file: &PathBuf) -> Result<SecretKey> {
 }
 
 pub async fn serve(key: SecretKey, art: PathBuf) -> Result<()> {
-    let endpoint = Endpoint::builder(presets::N0)
-        .proxy_from_env()
+    let endpoint = builder()?
         .secret_key(key)
         .alpns(vec![ALPN.to_vec()])
         .bind()
         .await?;
     endpoint.online().await;
     println!("endpoint id: {}", endpoint.id());
+    println!("relay: {}", relay_name());
     println!("addr: {:?}", endpoint.addr());
     println!("Copy that id into the phone's spike app.");
     while let Some(incoming) = endpoint.accept().await {
@@ -159,19 +196,25 @@ pub struct Client {
 /// `relay_only` drops the direct transports, so every byte goes through the relay: what a cloud
 /// table on Fly sees (design §3.5).
 pub async fn bind_client(relay_only: bool) -> Result<Endpoint> {
-    let mut builder = Endpoint::builder(presets::N0).proxy_from_env();
+    let mut builder = builder()?;
     if relay_only {
         builder = builder.clear_ip_transports();
     }
     Ok(builder.bind().await?)
 }
 
-/// Dials the table by id alone (address lookup through n0's DNS), and reports how long until
+/// Dials the table by id (and our relay, when set), and reports how long until
 /// connected and until the path went direct (up to `watch` seconds).
 pub async fn connect(endpoint: Endpoint, id: &str, watch: f64) -> Result<(Client, Value)> {
     let id: EndpointId = id.trim().parse().context("endpoint id")?;
     let started = Instant::now();
-    let conn = endpoint.connect(EndpointAddr::new(id), ALPN).await?;
+    // With our relay set, the dial names it (the link's `via`, design §3.2), so it does not wait on
+    // n0's DNS; without, the id alone, looked up there.
+    let mut addr = EndpointAddr::new(id);
+    if let Some(url) = our_relay_url()? {
+        addr = addr.with_relay_url(url);
+    }
+    let conn = endpoint.connect(addr, ALPN).await?;
     let connected_ms = started.elapsed().as_secs_f64() * 1000.0;
     let (first, first_rtt) = path_now(&conn);
     let mut direct_ms = if first == "direct" {
@@ -189,7 +232,7 @@ pub async fn connect(endpoint: Endpoint, id: &str, watch: f64) -> Result<(Client
     let (now, rtt) = path_now(&conn);
     let report = json!({
         "connected_ms": connected_ms, "first_path": first, "first_rtt_ms": first_rtt,
-        "direct_after_ms": direct_ms, "path": now, "rtt_ms": rtt,
+        "direct_after_ms": direct_ms, "path": now, "rtt_ms": rtt, "relay": relay_name(),
     });
     Ok((Client { endpoint, conn }, report))
 }
