@@ -218,7 +218,8 @@
     "Magic Initiate (Cleric): a level 1 spell": "Посвящённый в магию (жрец): заклинание первого круга",
     "Magic Initiate (Wizard): two cantrips": "Посвящённый в магию (волшебник): два заговора",
     "Magic Initiate (Wizard): a level 1 spell": "Посвящённый в магию (волшебник): заклинание первого круга",
-    "Cantrip Selection": "выбор заговоров"
+    "Cantrip Selection": "выбор заговоров",
+    "rope": "верёвка"
   },
   "creatures": {
     "wolf": "волк",
