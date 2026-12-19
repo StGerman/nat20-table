@@ -183,8 +183,8 @@ pub enum TableEvent {
     Unknown,
 }
 
-/// The arrivals book's page: the form's seven fields, the description, his observations, and
-/// whether the book is closed. Every text is in the run's language, written by the table.
+/// The arrivals book's page: the form's seven fields, the description, his observations, the
+/// hero's doodle, and whether the book is closed. Every text is in the run's language, written by the table.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BookPage {
     /// The seven fields in his usual order: `name`, `pronoun`, `species`, `trade`, `origin`,
@@ -202,6 +202,12 @@ pub struct BookPage {
     /// signing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asking: Option<String>,
+    /// The hero's doodle (CON-110, own-hero design §4.6, decision 0150), as art paths: the pencil
+    /// figure that stands where the face will be, one for each people, trade and he / she. Absent
+    /// until what the hero is, the trade and how the hero is spoken of are all written; it changes
+    /// when one of them does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doodle: Option<SeatThemed>,
 }
 
 /// One field of the arrivals book's form.

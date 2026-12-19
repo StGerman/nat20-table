@@ -1,8 +1,8 @@
 # 0150. The hero's doodle is one of 104 figures drawn beforehand, sent to the page as art
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-19
-- **Decided by:** Stas asked for the doodles (thread "Own hero", 2026-12-18 23:36Z: «нам надо сгенерировать дудлы на каждое сочетание расса + класс») and steered the drawing round by round through 2026-12-19. How the figures reach the page is Claude's proposal, not yet his decision.
+- **Decided by:** Stas asked for the doodles (thread "Own hero", 2026-12-18 23:36Z: «нам надо сгенерировать дудлы на каждое сочетание расса + класс») and steered the drawing round by round through 2026-12-19. How the figures reach the page was the thread's proposal, which he accepted with his `/lgtm` on table #875 (2026-12-19 22:04Z), and the final figures with his words of 21:51Z («Ряд Б там где он есть. Новые генерации не нужны»).
 
 ## Context
 
@@ -30,7 +30,7 @@ Facts checked: the book's page (`BookPage`) carries each field's written words i
 
 ## Decision
 
-A, proposed. The doodle is content the table picks and names; the page stays a reader of what it is sent.
+A. The doodle is content the table picks and names; the page stays a reader of what it is sent.
 
 ## Consequences
 

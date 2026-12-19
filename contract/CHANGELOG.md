@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, the hero's doodle on the book's page (2026-12-20; engine contract unchanged)
+- Additive (CON-110, protocol §10, own-hero design §4.6, decision 0150): `BookPage` gains `doodle` (`SeatThemed {light, dark}`, art paths `heroes/<theme>/<species>-<he|she>-<trade>.webp`), left out until what the hero is, the trade and how the hero is spoken of are all written; "they" takes one of the two figures by the hero's name. The art route serves `heroes/<light|dark>/<file>.webp` from `portraits/heroes/` of the content root once a `book` page named it. `contract/seat/arrivals.jsonl` carries it from the trade's answer on (`halfling-she-wizard`). The seat wire's hash changes; a reader that does not know the field shows the page as before.
+
 ## Seat contract 1, a live game in Russian (2026-12-19; engine contract unchanged)
 - Additive, admin only (CON-82, protocol §10): `TableSource::Adventure` gains `language` (`en` or `ru`, English when absent), as the replay and the arrivals book already take it. A Russian game's Narrator and AI players are told to write in Russian, with the pack's Russian names, and its seat speaks Russian: the table's title is the pack's `title_ru`, `hello` carries the Russian `language` and names, and the seat's lines use the pack's Russian words. `contract/seat/adventure.jsonl` opens a Russian table (its title «Тихая мельница») and shows `de` refused. The seat and relay wires and their hashes are unchanged; the schema bundle and the Swift admin types regenerate.
 
