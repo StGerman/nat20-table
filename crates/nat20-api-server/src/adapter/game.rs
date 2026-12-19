@@ -2552,17 +2552,11 @@ impl Game {
         name: Option<&str>,
         carries: Option<&nat20_api_contract::Carries>,
     ) -> Result<(), ApiError> {
-        let taken = self.scene.creatures.iter().any(|c| c.handle == handle.0)
-            || self
-                .scene
-                .spawns
-                .iter()
-                .any(|s| s.creatures.iter().any(|c| c.handle == *handle));
-        if !scene::is_creature_handle(&handle.0) || taken {
+        if !scene::is_creature_handle(&handle.0) || self.handle_taken(&handle.0) {
             return Err(error(
                 ErrorCode::BadRequest,
                 format!(
-                    "{} can't be a new creature's handle: it must be a plain name no creature or spawn of this scene uses, and not dm or world.",
+                    "{} can't be a new creature's handle: it must be a plain name no creature, spawn or item on the ground of this scene uses, and not dm or world.",
                     handle.0
                 ),
             ));

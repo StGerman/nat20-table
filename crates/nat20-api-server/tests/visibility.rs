@@ -15,7 +15,19 @@ use nat20_api_server::{
 };
 use serde_json::{Value, json};
 
+/// The fixtures, with the shipped characters' directory pointed at the fixtures' own
+/// (`contract/fixtures/characters/`, CON-60), as the conformance replay does: the scan reads the
+/// builds the fixtures were recorded with, never the writers' current ones in nat20-studio. Every
+/// test here calls it before it starts a server.
 fn fixtures() -> Vec<PathBuf> {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let dir =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contract/fixtures/characters");
+        // SAFETY: set once, inside the `Once` every test of this binary waits on before it reads
+        // the environment.
+        unsafe { std::env::set_var(nat20_api_server::paths::PREGENS_DIR_VAR, dir) };
+    });
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contract/fixtures");
     let mut files: Vec<PathBuf> = fs::read_dir(&dir)
         .unwrap_or_else(|error| panic!("cannot read {}: {error}", dir.display()))

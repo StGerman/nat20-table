@@ -6,7 +6,7 @@ use nat20_api_contract::GroundItem;
 use nat20_core::{
     components::items::{
         equipment::loadout::Loadout,
-        inventory::{InventoryItemIdentifier, ItemContainer, ItemIdFilter},
+        inventory::{InventoryItemIdentifier, ItemContainer, ItemIdFilter, ItemInstance},
     },
     entities::{common::EntityTemplate, item::WorldItemTemplate},
     systems::{geometry::Pose, inventory::ItemLocation},
@@ -45,8 +45,9 @@ impl Game {
             .collect()
     }
 
-    /// `drop`: puts a carried, or else a wielded or worn, item down at the actor's feet. Returns
-    /// the handle it lies under.
+    /// `drop`: puts a carried, or else a wielded, item down at the actor's feet. Returns the
+    /// handle it lies under. Worn armor, a shield and worn gear come off by doffing, which takes
+    /// time (SRD 5.2.1, Armor), so a drop refuses them.
     pub fn drop_item(&mut self, actor: &str, item: &str) -> Result<String, ApiError> {
         let entity = self.entity(actor)?;
         let id = core_item_id(item)?;
@@ -68,6 +69,15 @@ impl Game {
                         .find(|slot| loadout.item_in_slot(slot).is_some_and(|held| *held == id))
                 });
             match slot {
+                Some(_) if !is_weapon(&id) => {
+                    return Err(error(
+                        ErrorCode::BadRequest,
+                        format!(
+                            "{actor} wears the {item}: armor, a shield and worn gear come off by \
+                             doffing, not by a drop."
+                        ),
+                    ));
+                }
                 Some(slot) => ItemLocation::Equipped(slot),
                 None => {
                     return Err(rejected(
@@ -104,6 +114,7 @@ impl Game {
         }
         // Dropping a wielded weapon can change what the creature's next options are.
         self.listed = None;
+        self.close_finished_fight();
         self.drain();
         Ok(handle)
     }
@@ -154,6 +165,7 @@ impl Game {
                 at: at.to_owned(),
             },
         });
+        self.close_finished_fight();
         self.drain();
         Ok(())
     }
@@ -206,13 +218,20 @@ impl Game {
                 handle: Handle(ground.handle),
             },
         });
+        self.close_finished_fight();
         self.drain();
         Ok(())
     }
 
-    /// Whether a creature or an item on the ground of this scene has `handle`.
-    fn handle_taken(&self, handle: &str) -> bool {
+    /// Whether a creature, a spawn yet to come or an item on the ground of this scene has
+    /// `handle`.
+    pub(super) fn handle_taken(&self, handle: &str) -> bool {
         self.scene.creatures.iter().any(|c| c.handle == handle)
+            || self
+                .scene
+                .spawns
+                .iter()
+                .any(|s| s.creatures.iter().any(|c| c.handle.0 == handle))
             || self.scene.ground.iter().any(|g| g.handle == handle)
     }
 
@@ -223,6 +242,12 @@ impl Game {
             .find(|h| !self.handle_taken(h))
             .expect("some number is free")
     }
+}
+
+/// Whether `id` is a weapon: the one thing in a slot a creature only holds, so a drop lets it
+/// go at once.
+fn is_weapon(id: &ItemId) -> bool {
+    matches!(ItemsRegistry::get(id), Some(ItemInstance::Weapon(_)))
 }
 
 /// Where an item lies.

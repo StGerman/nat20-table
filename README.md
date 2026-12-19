@@ -17,6 +17,7 @@ On an Apple Silicon Mac:
 2. Clone it:
    ```bash
    git clone https://github.com/StGerman/nat20-table && cd nat20-table
+   cargo run -p xtask -- studio   # the adventures, worlds and characters, from nat20-studio
    ```
 3. Play: `cargo run --release --locked -p nat20-devkit -- play --seat phone` is *The Silent Mill* with you at the human's seat in the Fine Print app (scan the QR code it prints); `cargo run --release --locked -p nat20-devkit -- play` is the same adventure with every character an AI player. Name another adventure's folder to play it (`cargo run --release --locked -p nat20-devkit -- play fair_in_wend --seat phone`). The table plays in English. The first start compiles the table, which takes several minutes. Every run writes its folder under `runs/`, then checks it: the roll audit, printed at the end, checks each roll the table spoke of against the engine's log (`cargo run --release --locked -p nat20-devkit -- audit <run>` runs it again). With `NAT20_RUNS_REPO` set, the folder is uploaded to that repo.
 
@@ -31,4 +32,4 @@ cargo run -p nat20-cli -- serve   # the table server: many tables by id, the pho
 cargo run -p nat20-api-server  # the engine alone, on stdio
 ```
 
-Licences: code MIT ([LICENSE](LICENSE)); our adventure content CC-BY-4.0. Rules data derives from the SRD 5.2.1 (CC-BY-4.0, Wizards of the Coast). Attribution and trademark notices: [NOTICE.md](NOTICE.md).
+Licences: code MIT ([LICENSE](LICENSE)); our adventure content, in [nat20-studio](https://github.com/StGerman/nat20-studio), CC BY-NC 4.0. Rules data derives from the SRD 5.2.1 (CC-BY-4.0, Wizards of the Coast). Attribution and trademark notices: [NOTICE.md](NOTICE.md).

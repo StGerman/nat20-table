@@ -5,7 +5,7 @@ title: "Writers' content moves to nat20-studio with the map generator"
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: partial
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -20,3 +20,5 @@ Design 2026-12-17: `docs/design/studio-content-root-design.md` answers 0127's th
 PR 2 of the design's §8 (2026-12-18): the content root `paths::studio_root()` (`$NAT20_STUDIO`, else `studio/` once `content.lock` exists, else the checkout), every pack, world, character and portrait lookup through it, and the contract fixtures' own characters in `contract/fixtures/characters/`. No behaviour change while `content.lock` does not exist (table #820). nat20-studio exists (public, empty, 2026-12-18).
 
 PR 3 (2026-12-18): `nat20-dev pack load` replaces `pack check`: the table's reader, the files the records name (portraits, place pictures and plans, the place rules) and the engine loading every scene, the campaign and the stat blocks; `pack/check.rs`, `pack/text_scene_check.rs`, the pack check's test and the card, goods and roster checks it was the last reader of are gone. Left under CON-60: the world crate's deck validation mark (`nat20-world` `deck.rs`), which runs at engine load and is its own change.
+
+PR 4 (2026-12-19): the move. nat20-studio holds the content up to table main (studio #1 licences and CI that loads every pack and checks the baked map's words; studio #3 the five later table commits, replayed with their history). Here: `scenarios/`, `worlds/`, `lore/`, `characters/`, `portraits/`, `bible/`, `tools/mapgen/` and the root `package.json` are gone; `content.lock` names the studio commit; `cargo run -p xtask -- studio [--check]` checks it out into `studio/` (ignored); `rust-test` and `rust-test-arm64` run it first, the visibility scan reads the fixtures' own characters as the conformance replay does, and the weekly `studio-drift` tests against studio's `main`; `run.json` carries `studio_commit` and `studio_lock` and is dirty off the lock (a copy without `.git` is read by its `COMMIT` file); `$NAT20_REPO` reaches only prompts, `arrivals/` and maps; a pack that does not read names the `xtask studio` line when no content root is there; Dependabot's npm entry is gone; the path and licence lines of CLAUDE.md, `README.md`, `NOTICE.md`, `WRITING.md`, `STYLE.md`, `.github/` and the agent files follow. Left: nat20-app's Credits line (PR 5), the exit all-AI Mill on the pair (PR 6), the world crate's deck mark, and the Fly image's `studio/COMMIT` (CON-77).

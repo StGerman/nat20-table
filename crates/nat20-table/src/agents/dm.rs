@@ -1503,7 +1503,8 @@ mod tests {
     /// instructions; a session that never left Plain hears nothing.
     #[tokio::test]
     async fn the_chosen_voice_is_told_once() {
-        let pack = read_pack(&repo().join("scenarios/the_silent_mill")).expect("the pack");
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
         let (choose, voice) = watch::channel(Some(NarratorVoice::Plain));
         let mut config = ModelDmConfig::new(Some("bren"), &["maren".into()], "m", "medium");
         config.voice = Some(voice);
@@ -1558,7 +1559,8 @@ mod tests {
         std::fs::write(dir.join("dm.md"), format!("{}{}", &dm[..start], &dm[end..]))
             .expect("the prompt without its voice part");
         let prompts = Prompts::from_files(&dir).expect("the prompt files");
-        let pack = read_pack(&repo().join("scenarios/the_silent_mill")).expect("the pack");
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
         let config = ModelDmConfig::new(None, &["maren".into()], "m", "medium");
         let dm = ModelDm::new(config, &pack, &prompts).expect("a Narrator without the voice part");
         assert!(
@@ -1572,7 +1574,8 @@ mod tests {
     /// A seat that ended before any window said a voice ends the wait, with no model turn.
     #[tokio::test]
     async fn the_wait_for_a_voice_ends_with_the_seat() {
-        let pack = read_pack(&repo().join("scenarios/the_silent_mill")).expect("the pack");
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
         let (choose, voice) = watch::channel(None);
         let ended = tokio_util::sync::CancellationToken::new();
         let mut config = ModelDmConfig::new(Some("bren"), &["maren".into()], "m", "medium");

@@ -1,6 +1,7 @@
 //! `nat20-dev seat <id>`: a seat in the terminal at a table of the running `nat20 serve`. It
 //! prints every message the table sends, raw, one JSON line each, and takes typed moves: a
-//! number picks an option, `/back`, `/take` and `/pass` answer a choice or a reaction, `/<command>`
+//! number picks an option, `#` and a number takes that row of the ask's suggestions as it stands
+//! (the arrivals book's answers), `/back`, `/take` and `/pass` answer a choice or a reaction, `/<command>`
 //! is a seat command (`/sheet`, `/where`, …), `/quit` stops the table, a line starting with `{`
 //! goes as it is, and anything else is words. It sits as the phone does: a phone that sits there
 //! is closed for good (it stops asking for the seat), so a seated table is refused unless `take`
@@ -9,7 +10,7 @@
 use futures_util::{SinkExt, StreamExt};
 use nat20_seat_contract::{
     AdminError, HostMessage, PageCommand, PageMessage, PlayerIntent, SeatCommand, ServerFile,
-    TableOpened,
+    SuggestionUsed, TableOpened,
 };
 use serde_json::Value;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt};
@@ -89,9 +90,10 @@ pub struct Frame {
     pub answers: bool,
 }
 
-/// The frame a typed line sends, given the open ask; an error is said to the terminal only.
-/// `/quit` is always the seat's quit command, which answers an open ask with quit too.
-pub fn frame_of(line: &str, open: Option<&str>) -> Result<Frame, String> {
+/// The frame a typed line sends, given the open ask and its suggestions' rows; an error is said to
+/// the terminal only. `/quit` is always the seat's quit command, which answers an open ask with
+/// quit too.
+pub fn frame_of(line: &str, open: Option<&str>, rows: &[String]) -> Result<Frame, String> {
     let line = line.trim();
     if line.starts_with('{') {
         return Ok(Frame {
@@ -112,6 +114,21 @@ pub fn frame_of(line: &str, open: Option<&str>) -> Result<Frame, String> {
         match line.parse::<u32>() {
             Ok(number) if number > 0 => PlayerIntent::Option { number },
             _ => return Err(format!("no option {line}: options start at 1")),
+        }
+    } else if let Some(row) = line.strip_prefix('#').map(str::trim)
+        && !row.is_empty()
+        && row.bytes().all(|b| b.is_ascii_digit())
+    {
+        // A row of the suggestions, sent as the window sends a tapped one: its words and its number.
+        let n = row.parse::<u32>().unwrap_or(0);
+        let text = usize::try_from(n)
+            .ok()
+            .and_then(|n| n.checked_sub(1))
+            .and_then(|i| rows.get(i))
+            .ok_or_else(|| format!("no suggestion {line}: the table sent {} rows", rows.len()))?;
+        PlayerIntent::Text {
+            text: text.clone(),
+            suggestion: Some(SuggestionUsed { n, edited: false }),
         }
     } else {
         match line {
@@ -212,13 +229,19 @@ pub async fn sit(
     let mut buf = Vec::new();
     // The open ask, and the one last answered: a refused answer leaves that ask open.
     let (mut open, mut answered): (Option<String>, Option<String>) = (None, None);
+    // The rows of the open ask's suggestions, which `#2` picks from.
+    let mut rows: Vec<String> = Vec::new();
     loop {
         tokio::select! {
             frame = socket.next() => match frame {
                 Some(Ok(Message::Text(text))) => {
                     print(&text);
                     match serde_json::from_str(&text) {
-                        Ok(HostMessage::Ask { id, .. }) => (open, answered) = (Some(id), None),
+                        Ok(HostMessage::Ask { id, .. }) => {
+                            (open, answered) = (Some(id), None);
+                            rows.clear();
+                        }
+                        Ok(HostMessage::Suggest { rows: sent, .. }) => rows = sent.unwrap_or_default(),
                         Ok(HostMessage::Refused { .. }) => {
                             if let Some(id) = answered.take() {
                                 open = Some(id);
@@ -244,7 +267,7 @@ pub async fn sit(
                 }
                 let line = String::from_utf8_lossy(&buf).into_owned();
                 buf.clear();
-                match frame_of(&line, open.as_deref()) {
+                match frame_of(&line, open.as_deref(), &rows) {
                     Ok(frame) => {
                         socket.send(Message::text(frame.text)).await.map_err(|e| e.to_string())?;
                         if frame.answers {
@@ -264,7 +287,7 @@ mod tests {
     use serde_json::json;
 
     fn sent(line: &str, open: Option<&str>) -> Value {
-        serde_json::from_str(&frame_of(line, open).expect("a frame").text).expect("JSON")
+        serde_json::from_str(&frame_of(line, open, &[]).expect("a frame").text).expect("JSON")
     }
 
     #[test]
@@ -294,28 +317,37 @@ mod tests {
                 json!({"type": "command", "name": "quit"})
             );
         }
-        assert!(frame_of("2", ask).expect("an option").answers);
+        assert!(frame_of("2", ask, &[]).expect("an option").answers);
         // The table closes the ask on a seat command too, and asks again.
-        assert!(frame_of("/sheet", ask).expect("a command").answers);
+        assert!(frame_of("/sheet", ask, &[]).expect("a command").answers);
         assert!(
-            !frame_of(r#"{"type":"resume","seq":4}"#, ask)
+            !frame_of(r#"{"type":"resume","seq":4}"#, ask, &[])
                 .expect("raw")
                 .answers
         );
         let long = "a".repeat(2001);
-        assert!(frame_of(&long, ask).unwrap_err().contains("2000"));
-        assert!(frame_of(&"a".repeat(2000), ask).is_ok());
+        assert!(frame_of(&long, ask, &[]).unwrap_err().contains("2000"));
+        assert!(frame_of(&"a".repeat(2000), ask, &[]).is_ok());
         // Counted in UTF-16 units: 1001 characters outside the BMP are 2002.
-        assert!(frame_of(&"\u{1F3B2}".repeat(1001), ask).is_err());
-        assert!(frame_of("0", ask).unwrap_err().contains("start at 1"));
-        assert!(frame_of("99999999999", ask).is_err());
+        assert!(frame_of(&"\u{1F3B2}".repeat(1001), ask, &[]).is_err());
+        assert!(frame_of("0", ask, &[]).unwrap_err().contains("start at 1"));
+        // A row of the ask's suggestions goes as the window sends a tapped one.
+        let rows = ["Ann".to_string(), "Tom".to_string()];
+        let row: Value =
+            serde_json::from_str(&frame_of("#2", ask, &rows).expect("a row").text).unwrap();
+        assert_eq!(
+            row["intent"],
+            json!({"kind": "text", "text": "Tom", "suggestion": {"n": 2, "edited": false}})
+        );
+        assert!(frame_of("#3", ask, &rows).unwrap_err().contains("2 rows"));
+        assert!(frame_of("99999999999", ask, &[]).is_err());
         assert_eq!(
             sent(r#"{"type":"resume","seq":4}"#, None),
             json!({"type": "resume", "seq": 4})
         );
-        assert!(frame_of("2", None).is_err());
-        assert!(frame_of("/fly", ask).unwrap_err().contains("/fly"));
-        assert!(frame_of("  ", ask).is_err());
+        assert!(frame_of("2", None, &[]).is_err());
+        assert!(frame_of("/fly", ask, &[]).unwrap_err().contains("/fly"));
+        assert!(frame_of("  ", ask, &[]).is_err());
     }
 
     /// A table on another seat wire is left after its hello, before the resume is sent, even when

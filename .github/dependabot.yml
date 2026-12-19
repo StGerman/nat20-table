@@ -1,4 +1,4 @@
-# Weekly grouped update PRs. CI is the gate: a bump that changes generated TS, fixture output or
+# Weekly grouped update PRs. CI is the gate: a bump that changes generated output, fixture output or
 # licences fails contract-fresh, rust-lint, rust-test or deny like any other PR.
 #
 # Cooldown (decision 0024): 3 days after a patch release, 7 after a minor or major one. Security
@@ -24,23 +24,6 @@ updates:
       # every cargo minor gets its own PR (CLAUDE.md Rule 9).
       cargo-patch:
         update-types: [patch]
-
-  # DEPRECATED(CON-60): only the map generator's Playwright (tools/mapgen/); goes with it to
-  # nat20-studio (decision 0127).
-  - package-ecosystem: npm
-    directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 7
-      semver-major-days: 7
-      semver-minor-days: 7
-      semver-patch-days: 3
-    groups:
-      npm-minor-patch:
-        update-types: [minor, patch]
 
   - package-ecosystem: github-actions
     directory: /
