@@ -5,7 +5,7 @@ title: "The Mill never loads a scene it already played: the storeroom loop, its 
 pri: P0
 dest: Ours
 size: M
-state: partial
+state: done
 area: "7. Maps and scenario (E7)"
 ---
 
@@ -19,7 +19,7 @@ Done:
 
 ## Status
 
-partial. Items 1 to 3 built 2026-12-19 in thread "Fix the Mill scene loop"; item 4, the back-door run, is owed.
+done 2026-12-19. Items 1 to 3 built in thread "Fix the Mill scene loop" (table #869, nat20-studio #6). Item 4 dropped by Stas on 2026-12-19: MAP-64 closes on the tests with no model. The one live run for it, the_silent_mill-2026-12-19T13-20-56-674Z on 13141cc (kept on Stas's Mac, not uploaded), stopped at the ChatGPT plan limit in scene 3; scenes 1 to 3 each loaded once, audit 113 of 113 rolls cited, leak scan clean; the party failed the shove at the cellar door and went round by the yard, so the back door was not taken.
 
 1. Both. The table refuses to load a scene this run played already (`DmTools::load_scene`, reason `played_scene`, one retry), and `pack load` names any scene where a route through the skeleton is stuck because every exit leads to a played scene (`route_problems`; test `a_route_that_comes_back_to_a_played_scene_is_stuck`, no model, walks the back door and names the old storeroom). nat20-studio #6: the yard leads into the storeroom before the cellar only, and after the cellar the storeroom's door leads home to `s6_wrap_up` (Zoya's read in it).
 2. The storeroom door to the yard: stepping out and back is told in the scene; after the cellar it is the way home. The Narrator's refusals in the run were `move` calls to anchors the storeroom does not have (`yard_gate`, `mill_door`), with no exit to take.
