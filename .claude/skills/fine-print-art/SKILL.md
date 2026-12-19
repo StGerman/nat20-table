@@ -87,6 +87,7 @@ Start from `references/style.md`. On top of it:
 - Geography is drawn by code (`tools/mapgen/`), with plain surveyor signs. The model draws only the margin doodles of the surveyor whose copy it is, by FLUX edit.
 - No glow or halo under the pencil, even if the map reads worse.
 - Each drawing takes one of a place's three entries. Gags are welcome, and they mock the institution harder than the person.
+- A doodle is at least funny (Stas, 2026-12-19: «дудл как минимум должен быть забавным»), on the map and beside a made hero alike. One that only shows its subject is drawn again. The joke sits in the figure, which is serious about itself: an everyday thing worn in earnest, gear of the wrong size.
 - A road never crosses text. A label sits by what it labels. Every note needs an in-world source: who wrote it and how they knew.
 - Ink notes in the party's hand record only deeds the party did, as plain records, never an opinion or a feeling.
 
