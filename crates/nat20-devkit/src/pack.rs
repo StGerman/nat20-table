@@ -19,7 +19,11 @@ fn repo_packs() -> Vec<PathBuf> {
             .filter(|p| p.is_dir())
             .collect(),
         Err(e) => {
-            eprintln!("{}: {e}", scenarios.display());
+            eprintln!(
+                "{}: {e}{}",
+                scenarios.display(),
+                nat20_api_server::paths::studio_missing_hint()
+            );
             std::process::exit(2);
         }
     };

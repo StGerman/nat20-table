@@ -216,7 +216,15 @@ fn cast_with(
         ));
     }
     // The message is on the /admin wire (contract/seat/adventure.jsonl): no path of this machine.
-    let dir = crate::pack::studio().join("scenarios").join(adventure);
+    let studio = crate::pack::studio();
+    if !studio.is_dir() {
+        return Err(
+            "The server has no writers' content: run `cargo run -p xtask -- studio` \
+             in its checkout, or set $NAT20_STUDIO."
+                .to_string(),
+        );
+    }
+    let dir = studio.join("scenarios").join(adventure);
     if !dir.is_dir() {
         return Err(format!(
             "No adventure {adventure} in the server's checkout (`scenarios/`)."
