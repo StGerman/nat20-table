@@ -555,7 +555,7 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         ),
         tool(
             "drop",
-            "A creature puts down one item it carries, wields or wears, and it lies on the ground at its feet: a goblin that yields throws down its blade. Takes no action, in a fight or out of one. The item then lies under a handle the state's ground_items shows, for anyone to pick up.",
+            "A creature puts down one item it carries or a weapon it wields, and it lies on the ground at its feet: a goblin that yields throws down its blade. Worn armor and shields don't drop. Takes no action, in a fight or out of one. The human's character drops something only when their player says so. The item then lies under a handle the state's ground_items shows, for anyone to pick up.",
             Shape::new(vec![
                 ("actor", handle_prop().describe("Who drops it.")),
                 ("item", string().describe("An item id as on the sheet, such as scimitar.")),
@@ -572,7 +572,7 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         ),
         tool(
             "pick_up",
-            "Out of combat, a character picks up an item lying on the ground within 5 feet (move there first), by its handle in the state's ground_items. It goes into their pack.",
+            "Out of combat, a character picks up an item lying on the ground within 5 feet (move there first), by its handle in the state's ground_items. It goes into their pack. The human's character picks something up only when their player says so.",
             Shape::new(vec![
                 ("actor", handle_prop().describe("Who picks it up.")),
                 ("item", string().describe("The item's handle on the ground, such as scimitar_1.")),
