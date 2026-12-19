@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
+use indexmap::IndexMap;
 use nat20_api_contract::Handle;
 use nat20_seat_contract::Language;
 use nat20_seat_contract::admin::TableSeats;
@@ -17,7 +18,9 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::agents::dm::{ModelDm, ModelDmConfig};
-use crate::agents::player::{Human, ModelPlayer, ModelPlayerConfig, OpenSession, card_name};
+use crate::agents::player::{
+    Human, ModelPlayer, ModelPlayerConfig, OpenSession, Speech, card_name,
+};
 use crate::agents::{DmAgent, PlayerAgent, Seat};
 use crate::engine::GameEngine;
 use crate::guards;
@@ -61,6 +64,8 @@ pub struct LiveOptions {
     /// The saved party the run plays and saves (API-45); the pack's own characters, saved
     /// nowhere, when absent.
     pub party: Option<Party>,
+    /// The run's language (CON-82): the agents' prompts name it, and the seat's words follow it.
+    pub language: Language,
 }
 
 impl Default for LiveOptions {
@@ -73,6 +78,7 @@ impl Default for LiveOptions {
             max_steps: 50_000,
             seed: None,
             party: None,
+            language: Language::En,
         }
     }
 }
@@ -139,12 +145,86 @@ impl Cast {
         self.pack.adventure.title.clone()
     }
 
+    /// The adventure's title in `language`: a Russian run's is the pack's `title_ru`, when it
+    /// has one.
+    pub fn title_in(&self, language: Language) -> String {
+        let adventure = &self.pack.adventure;
+        match language {
+            Language::Ru => adventure
+                .title_ru
+                .clone()
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| adventure.title.clone()),
+            Language::En => adventure.title.clone(),
+        }
+    }
+
     /// How the seat names each party member: the name on its card.
     pub fn seat_names(&self) -> BTreeMap<String, String> {
         self.names
             .iter()
             .map(|(h, names)| (h.0.clone(), names.get(1).unwrap_or(&h.0).clone()))
             .collect()
+    }
+
+    /// How the seat names each party member in `language`: a Russian run's is the member's
+    /// `name_ru`, when the pack gives one (a made hero has none, and keeps the name on its card).
+    pub fn seat_names_in(&self, language: Language) -> BTreeMap<String, String> {
+        let mut names = self.seat_names();
+        if language == Language::Ru {
+            for p in &self.pack.adventure.party {
+                let ru = p.name_ru.as_ref().filter(|r| !r.is_empty());
+                if let (Some(ru), Some(name)) = (ru, names.get_mut(&p.handle)) {
+                    ru.clone_into(name);
+                }
+            }
+        }
+        names
+    }
+
+    /// The Russian names an AI player's prompt gives (AGT-38): the party's, then the places the
+    /// party knows; never an NPC's (Rule 3). Empty in English.
+    pub fn player_names(&self, language: Language) -> Result<Vec<String>, String> {
+        if language == Language::En {
+            return Ok(Vec::new());
+        }
+        let mut names = crate::agents::language::russian_names(&self.pack.adventure, false);
+        names.extend(crate::pack::campaign::known_place_names(&self.dir)?);
+        Ok(names)
+    }
+
+    /// What a Russian seat calls the pack's and the world's things (TS `seatRuNames`, AGT-98):
+    /// the world's places, goods, peoples and place NPCs, the party by its `name_ru`, each NPC
+    /// (`npc:<id>` and its bare id) by the glossary's word for it or the name part of its
+    /// `name_ru`, and each anchor (`anchor:<id>`). Empty in English.
+    pub fn seat_ru_names(&self, language: Language) -> Result<IndexMap<String, String>, String> {
+        if language == Language::En {
+            return Ok(IndexMap::new());
+        }
+        let adventure = &self.pack.adventure;
+        let mut names = crate::pack::campaign::world_seat_names(&self.dir)?;
+        for p in &adventure.party {
+            if let Some(ru) = p.name_ru.as_ref().filter(|r| !r.is_empty()) {
+                names.insert(p.handle.clone(), ru.clone());
+            }
+        }
+        for n in &adventure.npcs {
+            let short = adventure.glossary_ru.get(&crate::words::titled(&n.id));
+            let name = short.cloned().or_else(|| {
+                n.name_ru
+                    .as_deref()
+                    .filter(|r| !r.is_empty())
+                    .map(crate::pack::campaign::short_ru)
+            });
+            if let Some(name) = name {
+                names.insert(format!("npc:{}", n.id), name.clone());
+                names.insert(n.id.clone(), name);
+            }
+        }
+        for (id, name) in &adventure.anchors_ru {
+            names.insert(format!("anchor:{id}"), name.clone());
+        }
+        Ok(names)
     }
 }
 
@@ -508,8 +588,9 @@ pub async fn play(
     stop: CancellationToken,
 ) -> Result<RunReport, String> {
     std::fs::create_dir_all(run_dir).map_err(|e| format!("{}: {e}", run_dir.display()))?;
-    // One language in the table's code (F08 dropped): the run is English.
-    let language = Language::En;
+    // The run's language reaches the agents through their prompts (CON-82); the seat's words
+    // and names follow it.
+    let language = options.language;
     let adventure = &cast.pack.adventure;
     // The pack's site keeps its deeds (ENG-44): a person killed in one scene stays dead later.
     let site = site_of(adventure)?;
@@ -545,7 +626,11 @@ pub async fn play(
     let mut table = TableOptions::new(engine.clone(), cast.human.clone(), ai.clone());
     table.seated = seat.is_some();
     table.record_inputs = true;
-    table.names = Some(SeatNames::new(language, Vec::new(), people_book(adventure)));
+    table.names = Some(SeatNames::new(
+        language,
+        cast.seat_ru_names(language)?,
+        people_book(adventure),
+    ));
     let ids = guards::pack_ids(&cast.dir)?;
     let rolls = engine.clone();
     table.speech_guard = Some(guards::speech_guard(
@@ -607,6 +692,7 @@ pub async fn play(
         .as_ref()
         .map(|h| names.get(&h.0).cloned().unwrap_or_else(|| h.0.clone()));
     let living_world = cast.campaign.is_some();
+    let player_names = cast.player_names(language)?;
     let mut players: Vec<Arc<dyn PlayerAgent>> = Vec::new();
     for (handle, card, class) in &cast.ai {
         let mut config = ModelPlayerConfig::new(
@@ -620,6 +706,10 @@ pub async fn play(
         config.open = Some(open.clone());
         // On a campaign the AI players get the road tools (AGT-80).
         config.living_world = living_world;
+        config.speech = Speech {
+            language,
+            names: player_names.clone(),
+        };
         players.push(Arc::new(ModelPlayer::new(config, &cast.prompts)?));
     }
     let ai_names: Vec<String> = ai.iter().map(|h| h.0.clone()).collect();
@@ -631,6 +721,7 @@ pub async fn play(
     );
     config.open = Some(open);
     config.living_world = living_world;
+    config.language = language;
     config.voice = voice;
     config.seat_ended = seat_ended;
     let dm: Arc<dyn DmAgent> = Arc::new(ModelDm::new(config, &cast.pack, &cast.prompts)?);
@@ -937,6 +1028,9 @@ fn settings(cast: &Cast, options: &LiveOptions) -> Value {
         "player-model": {"value": options.players.0, "from": "default"},
         "effort": {"value": options.players.1, "from": "default"},
     });
+    if options.language != Language::En {
+        settings["lang"] = json!({"value": options.language, "from": "flag"});
+    }
     if let Some(seed) = options.seed {
         settings["seed"] = json!({"value": seed, "from": "flag"});
     }
@@ -1084,6 +1178,34 @@ mod tests {
         let other = stands_the_table(&dir, &table(&["torva", "bren"])).unwrap_err();
         assert!(other.contains("Bren doesn't stand"), "{other}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A Russian run of the Mill (CON-82) shows its Russian title and names, gives the seat the
+    /// pack's Russian words, and gives the AI players the party's names and no NPC's; an English
+    /// run keeps the card names and gives no Russian at all.
+    #[test]
+    fn the_mill_in_russian() {
+        let seated = cast(&repo(), "the_silent_mill", true).expect("the cast");
+        assert_eq!(seated.title_in(Language::Ru), "Тихая мельница");
+        assert_eq!(seated.title_in(Language::En), "The Silent Mill");
+        let ru = seated.seat_names_in(Language::Ru);
+        assert_eq!(ru.get("maren").map(String::as_str), Some("Марен"));
+        assert_eq!(seated.seat_names_in(Language::En), seated.seat_names());
+        let words = seated.seat_ru_names(Language::Ru).expect("the words");
+        assert_eq!(words.get("bren").map(String::as_str), Some("Брен"));
+        assert!(words.contains_key("npc:osric_hale"), "{words:?}");
+        assert!(words.keys().any(|k| k.starts_with("anchor:")), "{words:?}");
+        assert!(seated.seat_ru_names(Language::En).expect("none").is_empty());
+        let players = seated.player_names(Language::Ru).expect("the names");
+        assert!(
+            players.iter().any(|n| n.starts_with("ilsa: Ильза")),
+            "{players:?}"
+        );
+        assert!(
+            !players.iter().any(|n| n.starts_with("osric_hale")),
+            "{players:?}"
+        );
+        assert!(seated.player_names(Language::En).expect("none").is_empty());
     }
 
     /// The Mill casts as its pack seats it: Bren the human's, the others AI players with a card

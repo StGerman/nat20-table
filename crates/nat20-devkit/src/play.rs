@@ -11,7 +11,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use nat20_seat_contract::{
-    AdminError, NewTable, TableOpened, TableParty, TableSeat, TableSeats, TableSource, TableState,
+    AdminError, Language, NewTable, TableOpened, TableParty, TableSeat, TableSeats, TableSource,
+    TableState,
 };
 use nat20_table::{art::ArtRoots, link, qr, server, token};
 use reqwest::Method;
@@ -52,6 +53,8 @@ pub struct PlayOptions {
     pub party: Option<TableParty>,
     /// Who sits (MAP-47); the adventure's world's table when absent.
     pub table: Option<TableSeats>,
+    /// The run's language (CON-82); English when absent.
+    pub language: Option<Language>,
     /// Listen on this machine only (an all-AI table always does: nobody needs to reach it).
     pub local: bool,
     /// The checkout: its adventures, prompts and art.
@@ -158,6 +161,7 @@ async fn drive(
             party: options.party.clone(),
             table: options.table.clone(),
             hero: None,
+            language: options.language,
         },
     };
     let opened: TableOpened = admin(port, token, Method::POST, "/admin/tables", Some(&new)).await?;
@@ -472,6 +476,7 @@ mod tests {
             seat,
             party: None,
             table: None,
+            language: None,
             local: true,
             repo: Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
             runs: runs.to_path_buf(),

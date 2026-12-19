@@ -627,6 +627,7 @@ async fn new_table(
             party,
             table,
             hero,
+            language,
         } => {
             live_game(
                 &shared,
@@ -637,6 +638,7 @@ async fn new_table(
                     table: table.as_ref(),
                     hero: hero.as_deref(),
                 },
+                language.unwrap_or(Language::En),
                 &relay,
                 &stop,
             )
@@ -872,6 +874,7 @@ async fn live_game(
     shared: &Arc<Shared>,
     adventure: &str,
     seating: Seating<'_>,
+    language: Language,
     relay: &RelayHandle,
     stop: &CancellationToken,
 ) -> Result<Game, (StatusCode, Json<AdminError>)> {
@@ -933,20 +936,21 @@ async fn live_game(
             run_dir.display()
         ))
     })?;
-    let title = cast.title();
+    let title = cast.title_in(language);
     let seat = SeatHandle::spawn(
         SeatConfig {
             run,
-            language: Language::En,
+            language,
             handle: cast.human.as_ref().map(|h| h.0.clone()).unwrap_or_default(),
             title: title.clone(),
-            names: Some(cast.seat_names()),
+            names: Some(cast.seat_names_in(language)),
             tape: Some(run_dir.join(seat::SEAT_WIRE_JSONL)),
         },
         stop.clone(),
     );
     let options = live::LiveOptions {
         party,
+        language,
         ..live::LiveOptions::for_seat(phone)
     };
     let task = tokio::spawn({

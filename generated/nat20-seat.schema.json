@@ -7940,7 +7940,7 @@
           ]
         },
         {
-          "description": "A live game of an adventure, in English: the model plays the Narrator and the AI players.",
+          "description": "A live game of an adventure: the model plays the Narrator and the AI players.",
           "type": "object",
           "properties": {
             "adventure": {
@@ -7957,6 +7957,17 @@
             "kind": {
               "type": "string",
               "const": "adventure"
+            },
+            "language": {
+              "description": "The run's language (CON-82): the Narrator and the AI players write in it, and the\nseat's own words and names follow it; English when absent.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Language"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "party": {
               "description": "The saved party the game plays and saves on every exit (API-45); the pack's own\ncharacters, saved nowhere, when absent.",

@@ -43,7 +43,7 @@ pub enum TableSource {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         language: Option<Language>,
     },
-    /// A live game of an adventure, in English: the model plays the Narrator and the AI players.
+    /// A live game of an adventure: the model plays the Narrator and the AI players.
     Adventure {
         /// The adventure's folder under the checkout's `scenarios/`, e.g. `the_silent_mill`.
         adventure: String,
@@ -64,6 +64,10 @@ pub enum TableSource {
         /// `table`, `party` or `seat: ai`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hero: Option<String>,
+        /// The run's language (CON-82): the Narrator and the AI players write in it, and the
+        /// seat's own words and names follow it; English when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<Language>,
     },
     /// A visit to the arrivals book (CON-90, own-hero design §4.1): the clerk asks, the phone
     /// answers, and the book closes on the hero's entry.

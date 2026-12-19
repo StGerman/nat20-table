@@ -441,7 +441,7 @@ public enum Admin {
     public enum TableSource: Equatable, Sendable, Codable {
         /// A recorded seat wire played to the phone with no model: each ask waits for any answer.
         case replay(ReplayBody)
-        /// A live game of an adventure, in English: the model plays the Narrator and the AI players.
+        /// A live game of an adventure: the model plays the Narrator and the AI players.
         case adventure(AdventureBody)
         /// A visit to the arrivals book (CON-90, own-hero design §4.1): the clerk asks, the phone
         /// answers, and the book closes on the hero's entry.
@@ -471,7 +471,7 @@ public enum Admin {
             }
         }
 
-        /// A live game of an adventure, in English: the model plays the Narrator and the AI players.
+        /// A live game of an adventure: the model plays the Narrator and the AI players.
         public struct AdventureBody: Equatable, Sendable, Codable {
             /// The adventure's folder under the checkout's `scenarios/`, e.g. `the_silent_mill`.
             public let adventure: String
@@ -480,6 +480,9 @@ public enum Admin {
             /// who shares the hero's trade in the world's default table, at a phone's seat; not with
             /// `table`, `party` or `seat: ai`.
             public let hero: String?
+            /// The run's language (CON-82): the Narrator and the AI players write in it, and the
+            /// seat's own words and names follow it; English when absent.
+            public let language: Language?
             /// The saved party the game plays and saves on every exit (API-45); the pack's own
             /// characters, saved nowhere, when absent.
             public let party: TableParty?
@@ -489,9 +492,10 @@ public enum Admin {
             /// under `characters/`; the adventure's world's default table when absent.
             public let table: TableSeats?
 
-            public init(adventure: String, hero: String? = nil, party: TableParty? = nil, seat: TableSeat? = nil, table: TableSeats? = nil) {
+            public init(adventure: String, hero: String? = nil, language: Language? = nil, party: TableParty? = nil, seat: TableSeat? = nil, table: TableSeats? = nil) {
                 self.adventure = adventure
                 self.hero = hero
+                self.language = language
                 self.party = party
                 self.seat = seat
                 self.table = table
