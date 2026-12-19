@@ -2,6 +2,12 @@
 //! the AI players and the seat each answer through a trait, so the loop plays the same with model
 //! agents, scripted stand-ins (CON-54 PR 1) or a phone at the seat.
 
+/// The run's language, named in the DM's and the players' system prompts: with no language
+/// named, a scene summary once came out in Lithuanian and the narration followed it (run
+/// the_silent_mill-2026-12-19T07-10-06-090Z). The table plays English only until CON-82 brings
+/// Russian back through this line.
+pub const RUN_LANGUAGE: &str = "The game is played in English: write everything in English, narration, speech, notes and summaries alike.";
+
 pub mod clerk;
 pub mod dm;
 pub mod player;

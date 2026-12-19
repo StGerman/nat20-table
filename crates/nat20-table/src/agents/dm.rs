@@ -266,8 +266,9 @@ pub fn dm_prompt(
     let party = party.join(", ");
     let ladder = ladder();
     let text = &pack.text;
+    let language = crate::agents::RUN_LANGUAGE;
     Ok(format!(
-        r#"You are the Dungeon Master of "{title}", a game of Dungeons & Dragons (fifth edition, 2024 rules). {seats}{pronouns}
+        r#"You are the Dungeon Master of "{title}", a game of Dungeons & Dragons (fifth edition, 2024 rules). {seats}{pronouns} {language}
 
 ## How this table works
 
@@ -1359,6 +1360,10 @@ mod tests {
                         "{id}: only a human table can pause for intervention"
                     );
                     assert!(prompt.contains("listener remains unconvinced"), "{id}");
+                    assert!(
+                        prompt.contains(crate::agents::RUN_LANGUAGE),
+                        "{id}: the DM is told the run's language"
+                    );
                     let tools = dm.function_tools();
                     let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
                     let unique: HashSet<&str> = names.iter().copied().collect();

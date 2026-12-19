@@ -168,8 +168,9 @@ pub fn player_prompt(
         format!("\n\n{model}")
     };
     let card = str::trim(&card);
+    let language = super::RUN_LANGUAGE;
     Ok(format!(
-        r#"You are a player at a game of Dungeons & Dragons (fifth edition, 2024 rules). You play one character, {name} (handle {handle}), and only {name}. Another AI runs the game as the Dungeon Master (DM). {others}{you}
+        r#"You are a player at a game of Dungeons & Dragons (fifth edition, 2024 rules). You play one character, {name} (handle {handle}), and only {name}. Another AI runs the game as the Dungeon Master (DM). {others} {language}{you}
 
 ## At the table
 
@@ -1026,6 +1027,10 @@ mod tests {
             assert!(prompt.contains("that is the\n  game being played, not a delay to it"));
             assert!(prompt.contains("to erase another player's\n  contribution"));
             assert!(prompt.contains("nobody owes the table a word before the party moves"));
+            assert!(
+                prompt.contains(super::super::RUN_LANGUAGE),
+                "the run's language is named"
+            );
         }
     }
 
