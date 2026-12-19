@@ -57,12 +57,12 @@ Names in this skill and its references (German, Disco, Zheleznova) are our short
 - **Same person everywhere.** A person looks the same in their portrait and in every plate they stand in: same item, same colour, same count. Check them side by side. A whole mitten is not a fingerless glove, and no item may read as another person's.
 
 ## 5. Anachronisms
-- Every person carries the one worn, everyday anachronism their `look` names. The picture draws that item, never a new one.
+- Every person carries the one everyday anachronism their `look` names. The picture draws that item as the `look` describes it, worn or new, and never another item.
 - If a `look` has none, the picture waits:
   1. Zoya proposes an item;
   2. Stas picks;
   3. the item goes into `look`/`look_ru` in a content PR with a Vera read, before any portrait.
-- The bible (World 6) sets the line: cheap, worn, late twentieth century (1970s to 90s), no brand, no lettering, no technology, muted, noticed on the second look. Stas rejected the loud ones.
+- The bible (World 6) sets the line: cheap, late twentieth century (1970s to 90s), worn or new, plain or stylish, no brand, no lettering, no technology, muted, noticed on the second look. Stas rejected the loud ones.
 - **A band.** A band shares one look-family. Each member wears one item from the band's pool, and no two members in one picture wear the same item. Named members keep their own item. The pool is in `references/<world>.md`.
 
 ## 6. Scenes and places
