@@ -44,6 +44,14 @@ fn a_saved_hero_takes_the_companions_seat_at_the_mill() {
     let seat = made_hero::party_by_role("wizard").unwrap().left;
     assert_eq!(cast.human, Some(Handle(seat.to_owned())));
     assert_eq!(cast.seat_names().get(seat).map(String::as_str), Some("Ann"));
+    // A Russian seat names the hero, who has no Russian name, by the name on the card (CON-82).
+    let ru = nat20_seat_contract::Language::Ru;
+    assert_eq!(
+        cast.seat_names_in(ru).get(seat).map(String::as_str),
+        Some("Ann")
+    );
+    let words = cast.seat_ru_names(ru).expect("the words");
+    assert_eq!(words.get(seat).map(String::as_str), Some("Ann"));
     assert!(cast.ai.iter().all(|(h, _, _)| h.0 != seat));
     assert_eq!(cast.ai.len(), 3);
     assert!(

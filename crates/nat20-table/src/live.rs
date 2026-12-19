@@ -194,7 +194,8 @@ impl Cast {
     }
 
     /// What a Russian seat calls the pack's and the world's things (TS `seatRuNames`, AGT-98):
-    /// the world's places, goods, peoples and place NPCs, the party by its `name_ru`, each NPC
+    /// the world's places, goods, peoples and place NPCs, the party as [`Cast::seat_names_in`]
+    /// names it, each NPC
     /// (`npc:<id>` and its bare id) by the glossary's word for it or the name part of its
     /// `name_ru`, and each anchor (`anchor:<id>`). Empty in English.
     pub fn seat_ru_names(&self, language: Language) -> Result<IndexMap<String, String>, String> {
@@ -203,11 +204,9 @@ impl Cast {
         }
         let adventure = &self.pack.adventure;
         let mut names = crate::pack::campaign::world_seat_names(&self.dir)?;
-        for p in &adventure.party {
-            if let Some(ru) = p.name_ru.as_ref().filter(|r| !r.is_empty()) {
-                names.insert(p.handle.clone(), ru.clone());
-            }
-        }
+        // Every seat, a made hero's with no Russian name by the name on its card: the seat
+        // names a handle it has no Russian word for by the handle itself.
+        names.extend(self.seat_names_in(language));
         for n in &adventure.npcs {
             let short = adventure.glossary_ru.get(&crate::words::titled(&n.id));
             let name = short.cloned().or_else(|| {
