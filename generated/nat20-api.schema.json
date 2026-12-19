@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.88"
+    "version": "1.0.0-dev.89"
   },
   "$defs": {
     "Ability": {
@@ -180,6 +180,13 @@
               "type": "null"
             }
           ]
+        },
+        "items": {
+          "description": "Items on the ground the option can take as its target (`pick_up`, §4.19), with their\ndistance; `submit.targets` names one by its handle. Left out when none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ItemCandidate"
+          }
         },
         "max_targets": {
           "description": "How many targets `submit` may name: 0 for `none`, `self`, `point` and `area`, 1 for\n`single`.",
@@ -5036,6 +5043,40 @@
       "required": [
         "handle",
         "amount"
+      ]
+    },
+    "ItemCandidate": {
+      "description": "An item on the ground an option can target (§4.19).",
+      "type": "object",
+      "properties": {
+        "distance_ft": {
+          "description": "Distance from the actor, in feet.",
+          "type": "number",
+          "format": "float"
+        },
+        "handle": {
+          "description": "The item's handle on the ground, such as `scimitar_1`.",
+          "$ref": "#/$defs/Handle"
+        },
+        "in_range": {
+          "description": "Whether it is within the option's range now.",
+          "type": "boolean"
+        },
+        "item": {
+          "description": "Its item id, as on a sheet.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its display name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "handle",
+        "item",
+        "name",
+        "distance_ft",
+        "in_range"
       ]
     },
     "ItemLine": {

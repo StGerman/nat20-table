@@ -3305,9 +3305,15 @@ impl Game {
         aim: Option<&Aim>,
         variant: Option<&str>,
     ) -> Result<Picked, ApiError> {
+        // A target is a creature, or an item on the ground for an option that takes one (§4.19).
         let target_entities = targets
             .iter()
-            .map(|t| self.entity(t))
+            .map(
+                |t| match self.scene.ground.iter().find(|g| g.handle == *t) {
+                    Some(g) => Ok(g.entity),
+                    None => self.entity(t),
+                },
+            )
             .collect::<Result<Vec<_>, _>>()?;
         let option = self
             .options_now(entity)
@@ -3589,6 +3595,7 @@ impl Game {
             .iter()
             .map(|c| (c.handle.clone(), c.entity, c.side))
             .collect();
+        let ground: Vec<ground::GroundEntry> = self.scene.ground.clone();
         // What an area can be aimed at: each other living creature, then each anchor.
         let aims: Vec<(Aim, TargetInstance)> = scene_entities
             .iter()
@@ -3644,6 +3651,7 @@ impl Game {
                 };
                 let mut usable: Vec<ActionVariantId> = Vec::new();
                 let mut targets: Vec<TargetCandidate> = Vec::new();
+                let mut items: Vec<nat20_api_contract::ItemCandidate> = Vec::new();
                 let mut shape = None;
                 let mut area = None;
                 for variant in &variant_ids {
@@ -3747,7 +3755,36 @@ impl Game {
                                 in_range,
                             });
                         }
-                        if found.is_empty() {
+                        // An item on the ground is a target only for an option that may take
+                        // one (`pick_up`, §4.19); core's allowed targets say which.
+                        for g in &ground {
+                            let Some(mut probe) = start(engine, variant.as_ref()) else {
+                                continue;
+                            };
+                            probe.target_entity(engine, g.entity);
+                            let in_range = match probe.state() {
+                                Ok(ActionBuilderState::Targets {
+                                    path_to_target: Some(TargetPathFindingResult::AlreadyInRange(_)),
+                                    ..
+                                }) => true,
+                                Ok(ActionBuilderState::Targets {
+                                    path_to_target: Some(TargetPathFindingResult::PathFound(path)),
+                                    ..
+                                }) if path.path_result.reaches_goal() => false,
+                                _ => continue,
+                            };
+                            let distance_ft = ground::item_distance_ft(engine, entity, g.entity);
+                            if !items.iter().any(|i| i.handle.0 == g.handle) {
+                                items.push(nat20_api_contract::ItemCandidate {
+                                    handle: Handle(g.handle.clone()),
+                                    item: goods::short_item_id(&g.item),
+                                    name: ground::item_display_name(&g.item),
+                                    distance_ft,
+                                    in_range,
+                                });
+                            }
+                        }
+                        if found.is_empty() && items.is_empty() {
                             continue;
                         }
                     }
@@ -3794,6 +3831,7 @@ impl Game {
                         spell: names::option_spell(context),
                         item: names::option_item(engine, entity, context),
                         area,
+                        items: std::mem::take(&mut items),
                     },
                     action_id: action_id.clone(),
                     context: index,
@@ -4908,9 +4946,18 @@ impl Game {
                     .collect()
             })
             .unwrap_or_default();
+        // Items on the ground answer to their handles too: a `pick_up`'s `action` names the item
+        // it takes (§4.19).
+        let mut named = self.scene.handles.clone();
+        named.extend(
+            self.scene
+                .ground
+                .iter()
+                .map(|g| (g.entity, g.handle.clone())),
+        );
         let mut writer = LogWriter {
             engine,
-            handles: &self.scene.handles,
+            handles: &named,
             round: encounter.map(|e| e.round() as u32),
             hp: &mut self.hp,
             keys: &mut self.keys,
@@ -4928,6 +4975,37 @@ impl Game {
         for event in new_events {
             entries.extend(writer.entries(event));
         }
+        // An item taken off the ground (`pick_up`, in a fight or out of one) leaves the scene's
+        // ground; core has despawned its world item by now (§4.19).
+        use nat20_api_contract::EventKind as Kind;
+        for event in new_events {
+            let EngineKind::ItemPickedUp { entity, .. } = &event.kind else {
+                continue;
+            };
+            let Some(index) = self
+                .scene
+                .ground
+                .iter()
+                .position(|g| !engine.world.contains(g.entity))
+            else {
+                continue;
+            };
+            let taken = self.scene.ground.remove(index);
+            entries.push(Pending::public(
+                encounter.map(|e| e.round() as u32),
+                Kind::ItemPickedUp {
+                    actor: Handle(
+                        self.scene
+                            .handles
+                            .get(&entity.id())
+                            .cloned()
+                            .unwrap_or_else(|| format!("{:?}", entity.id())),
+                    ),
+                    item: goods::short_item_id(&taken.item),
+                    handle: Handle(taken.handle),
+                },
+            ));
+        }
 
         // A walk core made for an option is logged as a `move` is, once the walker has stopped:
         // right before its `action` when it got to act, else first, or last for a walk on after
@@ -4935,7 +5013,6 @@ impl Game {
         // walker busy. A walker a reaction holds mid-walk has its walk so far logged now, so the
         // reaction can name it (protocol §3), and walks on from there; any other walk still under
         // way waits for the next batch.
-        use nat20_api_contract::EventKind as Kind;
         for walk in std::mem::take(&mut self.walks) {
             let actor = Handle(
                 self.scene

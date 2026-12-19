@@ -622,6 +622,25 @@ pub struct ActionOption {
     /// catch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub area: Option<OptionArea>,
+    /// Items on the ground the option can take as its target (`pick_up`, §4.19), with their
+    /// distance; `submit.targets` names one by its handle. Left out when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<ItemCandidate>,
+}
+
+/// An item on the ground an option can target (§4.19).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ItemCandidate {
+    /// The item's handle on the ground, such as `scimitar_1`.
+    pub handle: Handle,
+    /// Its item id, as on a sheet.
+    pub item: String,
+    /// Its display name.
+    pub name: String,
+    /// Distance from the actor, in feet.
+    pub distance_ft: f32,
+    /// Whether it is within the option's range now.
+    pub in_range: bool,
 }
 
 /// The area an option fills, and a preview of each aim.
