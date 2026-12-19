@@ -236,16 +236,17 @@ impl Game {
 }
 
 /// An item that can lie on the ground: any registry item but a stat block's own weapon. A natural
-/// weapon (a wolf's Bite) and a monster's stat-block weapon weigh nothing and are worth nothing in
-/// core's registry, which says of each "only a monster stat block equips it; it is not loot"
-/// (Copilot on table #854).
+/// weapon (a wolf's Bite) weighs nothing and is worth nothing in core's registry, which says of
+/// each "only a monster stat block equips it; it is not loot" (Copilot on table #854); a
+/// stat-block weapon with a price is its monster's own (`monster_weapon`).
 fn ground_item_id(item: &str) -> Result<ItemId, ApiError> {
     let id = core_item_id(item)?;
     let stat_block_only = match ItemsRegistry::get(&id) {
         Some(ItemInstance::Weapon(weapon)) => {
             let item = weapon.item();
-            item.weight.get::<uom::si::mass::kilogram>() == 0.0
-                && item.value.values.values().all(|coins| *coins == 0)
+            (item.weight.get::<uom::si::mass::kilogram>() == 0.0
+                && item.value.values.values().all(|coins| *coins == 0))
+                || monster_weapon(&id)
         }
         _ => false,
     };
@@ -258,6 +259,18 @@ fn ground_item_id(item: &str) -> Result<ItemId, ApiError> {
         ));
     }
     Ok(id)
+}
+
+/// Whether `id` is a weapon only one monster's stat block equips, priced like the weapon it
+/// stands in for (the Guard Captain's 2d10 Longsword, 3 lb and 15 GP): core names each one after
+/// its monster, `<monster>_<weapon>`, and lists it in that monster's gear (Copilot on table #862).
+fn monster_weapon(id: &ItemId) -> bool {
+    let short = |id: &str| id.rsplit('.').next().unwrap_or_default().to_owned();
+    let item = short(&id.to_string());
+    MonstersRegistry::keys().any(|monster| {
+        item.starts_with(&format!("{}_", short(&monster.to_string())))
+            && MonstersRegistry::get(monster).is_some_and(|block| block.gear.contains(id))
+    })
 }
 
 /// Whether `id` is a weapon: the one thing in a slot a creature only holds, so a drop lets it
@@ -291,5 +304,22 @@ pub(super) fn item_display_name(item: &ItemId) -> String {
     match ItemsRegistry::get(item) {
         Some(instance) => instance.item().name.clone(),
         None => short_item_id(item),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A monster's own weapons never lie on the ground, priced or not; the weapon it stands in
+    /// for, and a monster's ordinary gear, do.
+    #[test]
+    fn only_ordinary_weapons_lie_on_the_ground() {
+        for own in ["wolf_bite", "guard_captain_longsword", "spy_shortsword"] {
+            assert!(ground_item_id(own).is_err(), "{own}");
+        }
+        for loot in ["longsword", "scimitar", "shortsword", "rope"] {
+            assert!(ground_item_id(loot).is_ok(), "{loot}");
+        }
     }
 }
