@@ -369,7 +369,7 @@ fn own_words_that_name_no_pronoun_are_noted_and_he_asks_again() {
     assert_eq!(v.pronoun_said(), None);
     assert_eq!(
         &v.said()[said..],
-        ["«Записано».", "«Как о тебе рассказывать?»"]
+        ["«Записано».", "«А для рассказа пишу „он“ или „она“?»"]
     );
     // The question stands as it was, answers and all, and the words are not lost.
     assert_eq!(v.offers(), offers);

@@ -160,6 +160,10 @@
         "en": "\"How should the story speak of you?\"",
         "ru": "«Как о тебе рассказывать?»"
       },
+      "ask_again": {
+        "en": "\"And for the story, do I put 'he', 'she' or 'they'?\"",
+        "ru": "«А для рассказа пишу „он“ или „она“?»"
+      },
       "offers": [
         {
           "id": "he",

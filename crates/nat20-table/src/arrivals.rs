@@ -195,6 +195,9 @@ struct Says {
 struct FieldLines {
     id: String,
     ask: Pair,
+    /// The question asked a second time, narrower, after own words that did not answer it.
+    #[serde(default)]
+    ask_again: Option<Pair>,
     #[serde(default)]
     offers: serde_json::Value,
     #[serde(default)]
@@ -1211,7 +1214,10 @@ impl<'b> Visit<'b> {
             None => {
                 let pen = quoted(self.lang, &self.say(&self.book.pen.noted));
                 self.said.push(pen);
-                let ask = self.say(&self.book.field(Field::Pronoun).ask);
+                // The second ask names the words he can write, so the same question is not put
+                // again as if nothing had been said (Vera's read, table #851).
+                let field = self.book.field(Field::Pronoun);
+                let ask = self.say(field.ask_again.as_ref().unwrap_or(&field.ask));
                 self.said.push(ask);
                 self.stage = Stage::Asked(Asked::Field(Field::Pronoun));
             }
