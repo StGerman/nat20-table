@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "96ddf985f35de98622241a21da1b3d24dfdddbca648d297d6bcafacf6fbf3243"
+    public static let hash = "19bb03a205348ff1ed71e97d528da1010d93cda5c59d6ce61988fae5a562f233"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -356,8 +356,8 @@ public enum Wire {
         }
     }
 
-    /// The arrivals book's page: the form's seven fields, the description, his observations, and
-    /// whether the book is closed. Every text is in the run's language, written by the table.
+    /// The arrivals book's page: the form's seven fields, the description, his observations, the
+    /// hero's doodle, and whether the book is closed. Every text is in the run's language, written by the table.
     public struct BookPage: Equatable, Sendable, Codable {
         /// The field he asks now (CON-88): one of `fields`' ids, `description` at "That you?" and
         /// while the player writes its lines; absent between questions, at his "but" and at the
@@ -368,16 +368,22 @@ public enum Wire {
         /// The description's lines as they stand: the body with the species word first, the mark,
         /// and what the hero carries. Empty until he writes it.
         public let description: [String]
+        /// The hero's doodle (CON-110, own-hero design §4.6, decision 0150), as art paths: the pencil
+        /// figure that stands where the face will be, one for each people, trade and he / she. Absent
+        /// until what the hero is, the trade and how the hero is spoken of are all written; it changes
+        /// when one of them does.
+        public let doodle: SeatThemed?
         /// The seven fields in his usual order: `name`, `pronoun`, `species`, `trade`, `origin`,
         /// `one_thing`, `description`.
         public let fields: [BookField]
         /// His observations, the "but"s, in order; a struck one stays, marked.
         public let observations: [BookObservation]
 
-        public init(asking: String? = nil, closed: Bool, description: [String], fields: [BookField], observations: [BookObservation]) {
+        public init(asking: String? = nil, closed: Bool, description: [String], doodle: SeatThemed? = nil, fields: [BookField], observations: [BookObservation]) {
             self.asking = asking
             self.closed = closed
             self.description = description
+            self.doodle = doodle
             self.fields = fields
             self.observations = observations
         }

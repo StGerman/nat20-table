@@ -672,3 +672,53 @@ fn a_name_of_his_is_written_as_the_name() {
     assert_eq!(v.field(Field::Name), Some("Old Peg"));
     assert_eq!(v.observations().len(), 1, "the namesake line");
 }
+
+/// The hero's doodle (CON-110, design §4.6, decision 0150) is named once what the hero is, the
+/// trade and how the hero is spoken of are written, by the book's ids.
+#[test]
+fn the_doodle_is_named_once_species_trade_and_pronoun_are_written() {
+    let b = book();
+    let mut v = Visit::open(&b, Lang::En);
+    fill(&mut v, Field::Species);
+    assert_eq!(v.page().doodle, None);
+    fill(&mut v, Field::Trade);
+    assert_eq!(v.page().doodle, None, "nobody said he or she yet");
+    v.play(Move::Ask(Field::Pronoun)).unwrap();
+    v.own_words("She.").unwrap();
+    v.write_pronoun(Some(Pronoun::She)).unwrap();
+    let species = v.field(Field::Species).unwrap().to_owned();
+    let trade = v.field(Field::Trade).unwrap().to_owned();
+    let doodle = v.page().doodle.expect("a doodle");
+    assert_eq!(
+        doodle.light,
+        format!("heroes/light/{species}-she-{trade}.webp")
+    );
+    assert_eq!(
+        doodle.dark,
+        format!("heroes/dark/{species}-she-{trade}.webp")
+    );
+}
+
+/// Only he and she were drawn: "they" takes one of the two by the hero's name, the same one
+/// every time, and none before the name is written.
+#[test]
+fn a_hero_spoken_of_as_they_takes_one_of_the_two_figures_by_the_name() {
+    let b = book();
+    let figure = |name: &str| {
+        let mut v = Visit::open(&b, Lang::En);
+        fill(&mut v, Field::Species);
+        fill(&mut v, Field::Trade);
+        v.play(Move::Ask(Field::Pronoun)).unwrap();
+        v.own_words("They.").unwrap();
+        v.write_pronoun(Some(Pronoun::They)).unwrap();
+        assert_eq!(v.page().doodle, None, "no name yet");
+        v.play(Move::Ask(Field::Name)).unwrap();
+        v.own_words(name).unwrap();
+        v.write_name(name).unwrap();
+        v.page().doodle.expect("a doodle").light
+    };
+    let ann = figure("Ann");
+    assert_eq!(ann, figure("Ann"));
+    assert!(ann.contains("-he-") || ann.contains("-she-"), "{ann}");
+    assert_ne!(ann, figure("Anm"), "the next name over takes the other");
+}

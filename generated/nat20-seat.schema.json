@@ -462,7 +462,7 @@
       ]
     },
     "BookPage": {
-      "description": "The arrivals book's page: the form's seven fields, the description, his observations, and\nwhether the book is closed. Every text is in the run's language, written by the table.",
+      "description": "The arrivals book's page: the form's seven fields, the description, his observations, the\nhero's doodle, and whether the book is closed. Every text is in the run's language, written by the table.",
       "type": "object",
       "properties": {
         "asking": {
@@ -482,6 +482,17 @@
           "items": {
             "type": "string"
           }
+        },
+        "doodle": {
+          "description": "The hero's doodle (CON-110, own-hero design §4.6, decision 0150), as art paths: the pencil\nfigure that stands where the face will be, one for each people, trade and he / she. Absent\nuntil what the hero is, the trade and how the hero is spoken of are all written; it changes\nwhen one of them does.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeatThemed"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "fields": {
           "description": "The seven fields in his usual order: `name`, `pronoun`, `species`, `trade`, `origin`,\n`one_thing`, `description`.",

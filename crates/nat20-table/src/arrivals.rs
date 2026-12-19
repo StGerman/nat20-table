@@ -15,7 +15,7 @@ use std::path::Path;
 
 use nat20_seat_contract::{
     BookField, BookObservation, BookPage, Choice, ChoiceAct, HumanPrompt, Language, PlayerIntent,
-    SeatCommand, SuggestState, SuggestionUsed, TableEvent,
+    SeatCommand, SeatThemed, SuggestState, SuggestionUsed, TableEvent,
 };
 use serde::Deserialize;
 
@@ -635,7 +635,34 @@ impl<'b> Visit<'b> {
                 Stage::ThatYou | Stage::Dictating => Some(Field::Description.id().to_string()),
                 _ => None,
             },
+            doodle: self.doodle(),
         }
+    }
+
+    /// The hero's doodle (design §4.6, decision 0150) as art paths, once what the hero is, the
+    /// trade and how the hero is spoken of are written: `heroes/<theme>/<species>-<he|she>-<trade>.webp`.
+    /// Only he and she were drawn, so a hero spoken of as "they" takes one of the two by the
+    /// hero's name, the same one every time, and has none until the name is written.
+    fn doodle(&self) -> Option<SeatThemed> {
+        let species = self.filled.get(&Field::Species)?;
+        let trade = self.filled.get(&Field::Trade)?;
+        let who = match self.pronoun? {
+            Pronoun::He => "he",
+            Pronoun::She => "she",
+            Pronoun::They => {
+                let name = self.name.as_deref()?;
+                if name.bytes().fold(0u8, u8::wrapping_add) % 2 == 0 {
+                    "he"
+                } else {
+                    "she"
+                }
+            }
+        };
+        let art = |theme: &str| format!("heroes/{theme}/{species}-{who}-{trade}.webp");
+        Some(SeatThemed {
+            light: art("light"),
+            dark: art("dark"),
+        })
     }
 
     /// A field as the page shows it: a written answer's words, not its id.

@@ -2,7 +2,7 @@
 //! with `Authorization: Bearer <seat token>`, served only once this seat's own events have named the
 //! file: a place's picture, plans and chapter drawing once a scene opened there with them, a portrait
 //! once the character has seen that creature or met that person, the party map's sheets and pieces
-//! once the seat's map names them. A guessed name, or one not named yet, gets the same 404 as a
+//! once the seat's map names them, the made hero's doodle once the arrivals book's page names it. A guessed name, or one not named yet, gets the same 404 as a
 //! missing file, so the route says nothing a window was not told. The token never rides in the URL,
 //! so an address is the same across runs and caches; a URL that carries one is refused.
 
@@ -47,6 +47,14 @@ pub struct ArtGate(Arc<Mutex<BTreeSet<String>>>);
 impl ArtGate {
     /// Reads what an event shown to the seat names.
     pub fn see(&self, event: &TableEvent) {
+        if let TableEvent::Book { book } = event {
+            if let Some(doodle) = &book.doodle {
+                let mut named = self.0.lock().expect("art gate lock");
+                named.insert(doodle.light.clone());
+                named.insert(doodle.dark.clone());
+            }
+            return;
+        }
         let TableEvent::Situation {
             situation,
             positions,
@@ -224,6 +232,9 @@ pub fn file_of(art: &str, roots: &ArtRoots) -> Option<PathBuf> {
                 .join(theme)
                 .join(f),
         ),
+        ["heroes", theme @ ("light" | "dark"), f] if file_of_kind(f, "-", ".webp") => {
+            Some(roots.portraits.join("heroes").join(theme).join(f))
+        }
         ["portraits", f] if file_of_kind(f, "_", ".jpg") => {
             Some(world_face(f, roots).unwrap_or_else(|| roots.portraits.join(f)))
         }
@@ -309,6 +320,10 @@ mod tests {
                 "/w/wend/sheets/pieces/ru/dark/area.line.x.webp",
             ),
             ("portraits/bren.jpg", "/p/bren.jpg"),
+            (
+                "heroes/dark/halfling-she-wizard.webp",
+                "/p/heroes/dark/halfling-she-wizard.webp",
+            ),
         ] {
             assert_eq!(file_of(art, &r), Some(PathBuf::from(file)), "{art}");
         }
@@ -322,6 +337,10 @@ mod tests {
             "map/wend/coast-light.webp",
             "portraits/../bren.jpg",
             "portraits/sub/bren.jpg",
+            "heroes/halfling-she-wizard.webp",
+            "heroes/grey/halfling-she-wizard.webp",
+            "heroes/dark/../../bren.webp",
+            "heroes/dark/halfling-she-wizard.png",
             "",
         ] {
             assert_eq!(file_of(art, &r), None, "{art}");
@@ -375,5 +394,24 @@ mod tests {
             assert!(gate.has(art), "{art}");
         }
         assert!(!gate.has("portraits/goblin.jpg"));
+    }
+
+    #[test]
+    fn the_book_page_names_the_heros_doodle_and_nothing_before_it() {
+        let page = |doodle: &str| -> TableEvent {
+            serde_json::from_str(&format!(
+                r#"{{"kind":"book","book":{{"fields":[],"description":[],"observations":[],"closed":false{doodle}}}}}"#
+            ))
+            .expect("a book page")
+        };
+        let gate = ArtGate::default();
+        gate.see(&page(""));
+        assert!(!gate.has("heroes/light/halfling-she-wizard.webp"));
+        gate.see(&page(
+            r#","doodle":{"light":"heroes/light/halfling-she-wizard.webp","dark":"heroes/dark/halfling-she-wizard.webp"}"#,
+        ));
+        assert!(gate.has("heroes/light/halfling-she-wizard.webp"));
+        assert!(gate.has("heroes/dark/halfling-she-wizard.webp"));
+        assert!(!gate.has("heroes/light/halfling-he-wizard.webp"));
     }
 }
