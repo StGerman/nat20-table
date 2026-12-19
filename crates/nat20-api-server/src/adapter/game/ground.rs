@@ -50,7 +50,7 @@ impl Game {
     /// time (SRD 5.2.1, Armor), so a drop refuses them.
     pub fn drop_item(&mut self, actor: &str, item: &str) -> Result<String, ApiError> {
         let entity = self.entity(actor)?;
-        let id = core_item_id(item)?;
+        let id = ground_item_id(item)?;
         ensure_inventory(&mut self.engine, entity);
         let location = if systems::inventory::item_count(&self.engine.world, entity, &id) > 0 {
             ItemLocation::Inventory(InventoryItemIdentifier::Id {
@@ -121,7 +121,7 @@ impl Game {
 
     /// `place_item`: lays one item from the registry at an anchor of the scene.
     pub fn place_item(&mut self, item: &str, handle: &str, at: &str) -> Result<(), ApiError> {
-        let id = core_item_id(item)?;
+        let id = ground_item_id(item)?;
         if !crate::scene::is_snake_case(handle) || handle == "dm" {
             return Err(error(
                 ErrorCode::BadRequest,
@@ -233,6 +233,31 @@ impl Game {
             .find(|h| !self.handle_taken(h))
             .expect("some number is free")
     }
+}
+
+/// An item that can lie on the ground: any registry item but a stat block's own weapon. A natural
+/// weapon (a wolf's Bite) and a monster's stat-block weapon weigh nothing and are worth nothing in
+/// core's registry, which says of each "only a monster stat block equips it; it is not loot"
+/// (Copilot on table #854).
+fn ground_item_id(item: &str) -> Result<ItemId, ApiError> {
+    let id = core_item_id(item)?;
+    let stat_block_only = match ItemsRegistry::get(&id) {
+        Some(ItemInstance::Weapon(weapon)) => {
+            let item = weapon.item();
+            item.weight.get::<uom::si::mass::kilogram>() == 0.0
+                && item.value.values.values().all(|coins| *coins == 0)
+        }
+        _ => false,
+    };
+    if stat_block_only {
+        return Err(error(
+            ErrorCode::BadRequest,
+            format!(
+                "{item} is part of a creature's stat block, not a thing that can lie on the ground."
+            ),
+        ));
+    }
+    Ok(id)
 }
 
 /// Whether `id` is a weapon: the one thing in a slot a creature only holds, so a drop lets it

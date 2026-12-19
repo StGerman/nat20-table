@@ -6,6 +6,9 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## 1.0.0-dev.89: picking an item up in a fight (2026-12-19)
 - Additive (protocol §4.19, API-81): `ActionOption` gains `items` (`ItemCandidate {handle, item, name, distance_ft, in_range}`), left out when empty, so every older fixture is unchanged. Core's Pick Up is listed as the `pick_up` option while an item lies where the actor could reach it; `submit.targets` names the item by its handle. Its `action` names the item's handle and `item_picked_up` follows, as out of combat. New fixture `ground_fight.jsonl`. The seat and relay wires are unchanged: the seat sends its own choices, not the options.
 
+## Engine contract unchanged, a creature's own weapons stay on it (2026-12-19)
+- No wire type changes (protocol §4.19, Copilot on table #854): `drop` and `place_item` refuse a stat block's own weapon, a natural one such as a wolf's Bite or a monster's stat-block weapon, as `bad_request`; nothing of it lies on the ground. `ground_items.jsonl` gains gr-19.
+
 ## 1.0.0-dev.88: items on the ground (2026-12-19)
 - Additive (protocol §4.19, core #161's world items): commands `drop{actor, item}` (result `{handle}`), `place_item{item, handle, at}` and `pick_up{actor, item}` (out of combat); events `item_dropped`, `item_placed` and `item_picked_up`, all public; `State` gains `ground_items` (`GroundItem` for the DM, `GroundItemObserved` with `distance_ft` for a player), left out when nothing lies on the ground, so every older fixture is unchanged. New fixture `ground_items.jsonl` (scene `ground_yard`); `errors.jsonl` c-3 lists the three new command names. The seat wire carries the engine's events and state, so its hash changes too; the goldens are stamped by `xtask gen` and the Swift types regenerate.
 
