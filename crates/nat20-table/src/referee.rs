@@ -9,7 +9,7 @@
 //! It knows no socket: the route that carries the wire and the loop that opens the wakes hand it
 //! messages and send what it answers.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -19,6 +19,7 @@ use nat20_seat_contract::{
     WakeKind,
 };
 use serde_json::Value;
+use tokio::sync::watch;
 
 use crate::journal::{Committed, OpJournal, Refusal};
 use crate::responses::ToolResult;
@@ -61,6 +62,20 @@ pub enum TurnEnd {
     Interrupted,
 }
 
+/// What claiming a wake gave.
+enum Claim {
+    /// This caller ends it, alone, with its own reason.
+    Owned,
+    /// The device holds its checkpoint and nobody began to end it: it goes on.
+    Resume,
+    /// Someone else is ending it: this turns true once it is closed.
+    Closing(watch::Receiver<bool>),
+    /// It is closed, or was never opened.
+    Gone,
+    /// Another device's `hello` overtook the caller's.
+    Stale,
+}
+
 /// Why a call was not admitted.
 enum Admission {
     /// Another device took the table over: the table's epoch now.
@@ -78,6 +93,17 @@ struct Capability {
     charged: BTreeSet<u64>,
     deadline: Instant,
     open: bool,
+    /// Someone began to end it: it is never resumed again, and nobody else ends it.
+    ending: bool,
+    /// True once it is closed, for whoever waits on the one ending it.
+    closed: watch::Sender<bool>,
+}
+
+/// A wake interrupted with no checkpoint, whose `scene_reset` every `hello` carries until the
+/// loop wakes its agent again.
+struct PendingReset {
+    agent: String,
+    committed: Vec<AgentToolResult>,
 }
 
 #[derive(Default)]
@@ -86,6 +112,7 @@ struct Desk {
     next_wake: u64,
     wakes: HashMap<String, Capability>,
     ended: Vec<(String, TurnEnd)>,
+    resets: BTreeMap<u64, (String, PendingReset)>,
 }
 
 type Revision = dyn Fn() -> u64 + Send + Sync;
@@ -125,6 +152,8 @@ impl Referee {
     pub fn wake(&self, spec: WakeSpec) -> RefereeMessage {
         let revision = (self.revision)();
         self.desk(|d| {
+            // The agent is woken again: its reset has done its work.
+            d.resets.retain(|_, (_, reset)| reset.agent != spec.agent);
             d.next_wake += 1;
             let wake = format!("w{}", d.next_wake);
             d.wakes.insert(
@@ -137,6 +166,8 @@ impl Referee {
                     charged: BTreeSet::new(),
                     deadline: Instant::now() + spec.deadline,
                     open: true,
+                    ending: false,
+                    closed: watch::Sender::new(false),
                 },
             );
             RefereeMessage::Wake {
@@ -153,8 +184,13 @@ impl Referee {
     }
 
     /// Cancels a wake: its later calls are refused.
+    /// A wake someone else is ending ends their way, and this waits for it to close.
     pub async fn cancel(&self, wake: &str) -> RefereeMessage {
-        self.end(wake, TurnEnd::Cancelled).await;
+        match self.claim(wake, None, false) {
+            Claim::Owned => self.end(wake, TurnEnd::Cancelled).await,
+            Claim::Closing(closed) => closing(closed).await,
+            Claim::Resume | Claim::Gone | Claim::Stale => {}
+        }
         RefereeMessage::Cancel { wake: wake.into() }
     }
 
@@ -163,22 +199,57 @@ impl Referee {
         self.desk(|d| std::mem::take(&mut d.ended))
     }
 
-    /// Ends a wake once its running calls are done, and answers what it committed. The journal
-    /// takes no new call of it from the start. The wait and the closing run in a task of their
-    /// own, so a handler dropped while it waits (the device went away) still closes the wake and
-    /// writes how it ended, once, for [`Referee::take_ended`] (Copilot on table #882).
-    async fn end(&self, wake: &str, how: TurnEnd) -> Vec<Committed> {
+    /// Claims an open wake, in one hold of the desk. The first claim owns its end, and its
+    /// reason is the one written; every later one waits on that close and never starts a second
+    /// (Copilot on table #884). With `checkpoint` (a `hello` that holds the wake's checkpoint)
+    /// a wake nobody began to end is resumed instead. With `epoch`, only while the table's epoch
+    /// is still that one, so a `hello` that another device's `hello` overtook ends nothing more
+    /// (Copilot on table #883).
+    fn claim(&self, wake: &str, epoch: Option<u64>, checkpoint: bool) -> Claim {
+        self.desk(|d| {
+            if epoch.is_some_and(|e| e != d.epoch) {
+                return Claim::Stale;
+            }
+            let Some(cap) = d.wakes.get_mut(wake).filter(|cap| cap.open) else {
+                return Claim::Gone;
+            };
+            if cap.ending {
+                return Claim::Closing(cap.closed.subscribe());
+            }
+            if checkpoint && !self.journal.ended(wake) {
+                return Claim::Resume;
+            }
+            cap.ending = true;
+            Claim::Owned
+        })
+    }
+
+    /// Ends a claimed wake once its running calls are done. The journal takes no new call of it
+    /// from the start. The wait and the closing run in a task of their own, so a handler dropped
+    /// while it waits (the device went away) still closes the wake and writes how it ended, once,
+    /// for [`Referee::take_ended`]; an interrupted wake's `scene_reset` is kept for every later
+    /// `hello` until its agent is woken again (Copilot on table #882, #883).
+    async fn end(&self, wake: &str, how: TurnEnd) {
         let (journal, desk, wake) = (self.journal.clone(), self.desk.clone(), wake.to_string());
         let closing = tokio::spawn(async move {
             let committed = journal.interrupt(&wake).await.committed;
             let mut d = desk.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(cap) = d.wakes.get_mut(&wake).filter(|cap| cap.open) {
-                cap.open = false;
-                d.ended.push((wake, how));
+            let Some(cap) = d.wakes.get_mut(&wake).filter(|cap| cap.open) else {
+                return;
+            };
+            cap.open = false;
+            cap.closed.send_replace(true);
+            let agent = cap.agent.clone();
+            if how == TurnEnd::Interrupted {
+                let committed = committed.iter().map(result).collect();
+                d.resets.insert(
+                    wake_number(&wake),
+                    (wake.clone(), PendingReset { agent, committed }),
+                );
             }
-            committed
+            d.ended.push((wake, how));
         });
-        closing.await.unwrap_or_default()
+        let _ = closing.await;
     }
 
     /// Answers one message of the device's runtime. `run` runs a tool call that passed the
@@ -203,8 +274,7 @@ impl Referee {
                 vec![self.tool_calls(epoch, &wake, calls, &run).await]
             }
             RuntimeMessage::TurnDone { wake, text, .. } => {
-                self.finish(&wake, TurnEnd::Done(text)).await;
-                Vec::new()
+                self.finish(epoch, &wake, TurnEnd::Done(text)).await
             }
             RuntimeMessage::TurnFailed {
                 wake,
@@ -212,9 +282,8 @@ impl Referee {
                 retryable,
                 ..
             } => {
-                self.finish(&wake, TurnEnd::Failed { failure, retryable })
-                    .await;
-                Vec::new()
+                self.finish(epoch, &wake, TurnEnd::Failed { failure, retryable })
+                    .await
             }
             RuntimeMessage::Cancelled { .. } => Vec::new(),
         }
@@ -225,40 +294,62 @@ impl Referee {
     async fn hello(&self, checkpoints: &[String]) -> Vec<RefereeMessage> {
         let (epoch, mut open) = self.desk(|d| {
             d.epoch += 1;
-            let open: Vec<(String, String)> = d
+            let open: Vec<String> = d
                 .wakes
                 .iter()
                 .filter(|(_, cap)| cap.open)
-                .map(|(wake, cap)| (wake.clone(), cap.agent.clone()))
+                .map(|(wake, _)| wake.clone())
                 .collect();
             (d.epoch, open)
         });
-        open.sort_by_key(|(wake, _)| wake_number(wake));
+        open.sort_by_key(|wake| wake_number(wake));
         let mut out = vec![RefereeMessage::Welcome { epoch }];
-        for (wake, agent) in open {
-            // A wake an earlier `hello` began to interrupt takes no new call: it is reset here
-            // too, even when this device holds its checkpoint (Copilot on table #882).
-            if checkpoints.contains(&wake) && !self.journal.ended(&wake) {
-                let results = self.journal.committed(&wake).iter().map(result).collect();
-                out.push(RefereeMessage::Resumed { wake, results });
-            } else {
-                let committed = self.end(&wake, TurnEnd::Interrupted).await;
-                let committed = committed.iter().map(result).collect();
-                out.push(RefereeMessage::SceneReset {
-                    wake,
-                    agent,
-                    committed,
-                });
+        for wake in open {
+            // A wake someone began to end takes no new call: it is never resumed, even when this
+            // device holds its checkpoint (Copilot on table #882). It ends the way its first
+            // closer said: interrupted, with its reset below, or done, failed or cancelled, which
+            // the loop learns from `take_ended` and which needs no reset (Copilot on table #884).
+            match self.claim(&wake, Some(epoch), checkpoints.contains(&wake)) {
+                Claim::Resume => {
+                    let results = self.journal.committed(&wake).iter().map(result).collect();
+                    out.push(RefereeMessage::Resumed { wake, results });
+                }
+                Claim::Owned => self.end(&wake, TurnEnd::Interrupted).await,
+                Claim::Closing(closed) => closing(closed).await,
+                Claim::Gone => {}
+                // Another device took over while this one waited: it ends nothing more.
+                Claim::Stale => break,
             }
         }
+        // Every reset not yet followed by a new wake for its agent, this hello's and earlier ones.
+        let resets = self.desk(|d| {
+            d.resets
+                .values()
+                .map(|(wake, reset)| RefereeMessage::SceneReset {
+                    wake: wake.clone(),
+                    agent: reset.agent.clone(),
+                    committed: reset.committed.clone(),
+                })
+                .collect::<Vec<_>>()
+        });
+        out.extend(resets);
         out
     }
 
-    async fn finish(&self, wake: &str, end: TurnEnd) {
-        let was_open = self.desk(|d| d.wakes.get(wake).is_some_and(|cap| cap.open));
-        if was_open {
-            self.end(wake, end).await;
+    /// The runtime's own end of a wake, unless someone else is already ending it their way. A
+    /// device another one took over after its message was read hears `stale` all the same
+    /// (Copilot on table #884).
+    async fn finish(&self, epoch: u64, wake: &str, end: TurnEnd) -> Vec<RefereeMessage> {
+        match self.claim(wake, Some(epoch), false) {
+            Claim::Owned => self.end(wake, end).await,
+            Claim::Stale => {
+                return vec![RefereeMessage::Stale {
+                    epoch: self.epoch(),
+                }];
+            }
+            Claim::Resume | Claim::Closing(_) | Claim::Gone => {}
         }
+        Vec::new()
     }
 
     /// Runs one model response's calls, in order. Once another device takes the table over, the
@@ -349,7 +440,9 @@ impl Referee {
                 return Err(Admission::Stale(d.epoch));
             }
             let refused = |r| Err(Admission::Refused(r));
-            let Some(cap) = d.wakes.get_mut(wake).filter(|cap| cap.open) else {
+            // A wake someone began to end takes no new call, even before its closer reaches the
+            // journal (Copilot on table #884).
+            let Some(cap) = d.wakes.get_mut(wake).filter(|cap| cap.open && !cap.ending) else {
                 return refused(CallRefusal::WakeEnded);
             };
             if Instant::now() > cap.deadline {
@@ -383,6 +476,11 @@ impl Referee {
             refused: Some(refusal),
         }
     }
+}
+
+/// Waits until the wake whose `closed` this is was closed by the one ending it.
+async fn closing(mut closed: watch::Receiver<bool>) {
+    let _ = closed.wait_for(|closed| *closed).await;
 }
 
 /// The arguments, when they are a JSON object no longer than [`MAX_ARGUMENTS`].
@@ -553,16 +651,37 @@ mod tests {
         let _ = cut.await;
         go.notify_one();
         let _ = device_a.await;
-        // The task that closes the wake runs on after the dropped `hello`; the next `hello`
-        // either finds the wake still open and resets it, or finds it closed and its end written.
+        // The task that closes the wake runs on after the dropped `hello`; let it finish, then
+        // the next `hello` still carries the reset, with the call in it (Copilot on table #883).
+        for _ in 0..200 {
+            if referee.desk(|d| !d.resets.is_empty()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
         let said = referee.handle(lost_hello(), run).await;
         assert_eq!(said[0], RefereeMessage::Welcome { epoch: 3 });
-        let reset = said.iter().any(|m| {
-            matches!(m, RefereeMessage::SceneReset { wake, committed, .. }
-                if wake == "w1" && committed.len() == 1 && committed[0].text == "dropped")
-        });
-        let written = referee.take_ended() == vec![("w1".to_string(), TurnEnd::Interrupted)];
-        assert!(reset || written, "{said:?}");
+        assert!(
+            matches!(&said[1], RefereeMessage::SceneReset { wake, committed, .. }
+                if wake == "w1" && committed.len() == 1 && committed[0].text == "dropped"),
+            "{said:?}"
+        );
+        // Once the loop wakes the agent again, the reset is no longer carried.
+        referee.wake(spec(5));
+        let resume_w2 = RuntimeMessage::Hello {
+            wire: 1,
+            hash: String::new(),
+            checkpoints: vec!["w2".into()],
+        };
+        let said = referee
+            .handle(resume_w2, |_, _, _| async { unreachable!() })
+            .await;
+        assert!(
+            !said
+                .iter()
+                .any(|m| matches!(m, RefereeMessage::SceneReset { .. })),
+            "{said:?}"
+        );
     }
 
     /// A `hello` with no checkpoint waits on the wake's running call; a newer `hello` that holds
@@ -608,6 +727,70 @@ mod tests {
         );
     }
 
+    /// Two open wakes: an older `hello` with no checkpoint waits on the first wake's running call
+    /// while a newer `hello` takes over and resumes the second; the older one, going on, ends
+    /// nothing more, and the newer device's wake still takes calls (Copilot on table #883).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_overtaken_hello_ends_nothing_more() {
+        let referee = Arc::new(Referee::new(|| 0));
+        let (started, go, run) = gated();
+        referee.handle(hello(), run.clone()).await;
+        referee.wake(spec(5));
+        referee.wake(WakeSpec {
+            agent: "maren".into(),
+            ..spec(5)
+        });
+        let device_a = tokio::spawn({
+            let (referee, run) = (referee.clone(), run.clone());
+            async move { referee.handle(calls(1, "w1", &[(1, "slow")]), run).await }
+        });
+        started.notified().await;
+        let older = tokio::spawn({
+            let (referee, run) = (referee.clone(), run.clone());
+            async move { referee.handle(lost_hello(), run).await }
+        });
+        while !referee.journal.ended("w1") {
+            tokio::task::yield_now().await;
+        }
+        let newer = tokio::spawn({
+            let (referee, run) = (referee.clone(), run.clone());
+            async move {
+                let checkpoints = RuntimeMessage::Hello {
+                    wire: 1,
+                    hash: String::new(),
+                    checkpoints: vec!["w1".into(), "w2".into()],
+                };
+                referee.handle(checkpoints, run).await
+            }
+        });
+        while referee.epoch() < 3 {
+            tokio::task::yield_now().await;
+        }
+        go.notify_one();
+        let _ = device_a.await;
+        let _ = older.await;
+        let said = newer.await.unwrap();
+        assert!(
+            said.iter()
+                .any(|m| matches!(m, RefereeMessage::Resumed { wake, .. } if wake == "w2")),
+            "{said:?}"
+        );
+        assert!(
+            said.iter()
+                .any(|m| matches!(m, RefereeMessage::SceneReset { wake, .. } if wake == "w1")),
+            "{said:?}"
+        );
+        go.notify_one();
+        let next = referee.handle(calls(3, "w2", &[(1, "quick")]), run).await;
+        let RefereeMessage::ToolResults { results, .. } = &next[0] else {
+            panic!("{next:?}");
+        };
+        assert_eq!(
+            results[0].refused, None,
+            "w2 is the newer device's: {next:?}"
+        );
+    }
+
     /// `turn_done`'s handler is dropped while the wake's last call runs: the wake still closes and
     /// its end is written (Copilot on table #882).
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -648,6 +831,176 @@ mod tests {
         assert_eq!(
             ended,
             vec![("w1".to_string(), TurnEnd::Done(String::new()))]
+        );
+    }
+
+    /// What the table and the devices said when two closers raced for one wake.
+    struct Race {
+        first: Vec<RefereeMessage>,
+        second: Vec<RefereeMessage>,
+        ended: Vec<(String, TurnEnd)>,
+        later: Vec<RefereeMessage>,
+    }
+
+    /// Device A's call on `w1` is running when `first` arrives and begins to end the wake; then
+    /// `second` arrives while that end waits on the call. The call finishes, and a newer device
+    /// says `hello` with `w1`'s checkpoint afterwards (`later`).
+    async fn race(first: Option<RuntimeMessage>, second: Option<RuntimeMessage>) -> Race {
+        let referee = Arc::new(Referee::new(|| 0));
+        let (started, go, run) = gated();
+        referee.handle(hello(), run.clone()).await;
+        referee.wake(spec(5));
+        let device_a = tokio::spawn({
+            let (referee, run) = (referee.clone(), run.clone());
+            async move { referee.handle(calls(1, "w1", &[(1, "slow")]), run).await }
+        });
+        started.notified().await;
+        // `None` is the table's `cancel`.
+        let send = |message: Option<RuntimeMessage>| {
+            let (referee, run) = (referee.clone(), run.clone());
+            tokio::spawn(async move {
+                match message {
+                    Some(message) => referee.handle(message, run).await,
+                    None => vec![referee.cancel("w1").await],
+                }
+            })
+        };
+        let first = send(first);
+        while !referee.journal.ended("w1") {
+            tokio::task::yield_now().await;
+        }
+        let second = send(second);
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        go.notify_one();
+        let _ = device_a.await;
+        let (first, second) = (first.await.unwrap(), second.await.unwrap());
+        let ended = referee.take_ended();
+        let later = referee.handle(hello(), run).await;
+        Race {
+            first,
+            second,
+            ended,
+            later,
+        }
+    }
+
+    fn turn_done(epoch: u64) -> RuntimeMessage {
+        RuntimeMessage::TurnDone {
+            epoch,
+            wake: "w1".into(),
+            text: "all said".into(),
+        }
+    }
+
+    fn resets(said: &[RefereeMessage]) -> usize {
+        said.iter()
+            .filter(|m| matches!(m, RefereeMessage::SceneReset { .. }))
+            .count()
+    }
+
+    fn resumed(said: &[RefereeMessage]) -> usize {
+        said.iter()
+            .filter(|m| matches!(m, RefereeMessage::Resumed { .. }))
+            .count()
+    }
+
+    /// `turn_done` begins to end the wake, then a device takes over holding its checkpoint: the
+    /// turn ends done, once; the `hello` neither resumes it nor resets it, then or later
+    /// (Copilot on table #884).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_takeover_after_turn_done_leaves_it_done() {
+        let race = race(Some(turn_done(1)), Some(hello())).await;
+        assert_eq!(
+            race.ended,
+            vec![("w1".to_string(), TurnEnd::Done("all said".into()))]
+        );
+        assert_eq!((resumed(&race.second), resets(&race.second)), (0, 0));
+        assert_eq!((resumed(&race.later), resets(&race.later)), (0, 0));
+    }
+
+    /// A device takes over with no checkpoint, then the old device's `turn_done` arrives: it is
+    /// stale, the wake ends interrupted, once, and every later `hello` carries its reset
+    /// (Copilot on table #884).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn turn_done_after_a_takeover_is_stale() {
+        let race = race(Some(lost_hello()), Some(turn_done(1))).await;
+        assert_eq!(race.second, vec![RefereeMessage::Stale { epoch: 2 }]);
+        assert_eq!(race.ended, vec![("w1".to_string(), TurnEnd::Interrupted)]);
+        assert_eq!(resets(&race.first), 1, "{:?}", race.first);
+        assert_eq!(resets(&race.later), 1, "{:?}", race.later);
+    }
+
+    /// The table cancels the wake, then a device takes over holding its checkpoint: the wake
+    /// ends cancelled, once, and is neither resumed nor reset (Copilot on table #884).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_takeover_after_cancel_leaves_it_cancelled() {
+        let race = race(None, Some(hello())).await;
+        assert_eq!(
+            race.first,
+            vec![RefereeMessage::Cancel { wake: "w1".into() }]
+        );
+        assert_eq!(race.ended, vec![("w1".to_string(), TurnEnd::Cancelled)]);
+        assert_eq!((resumed(&race.second), resets(&race.second)), (0, 0));
+        assert_eq!((resumed(&race.later), resets(&race.later)), (0, 0));
+    }
+
+    /// A device takes over with no checkpoint, then the table cancels the wake: the cancel waits
+    /// for the close and ends nothing of its own; the wake ends interrupted, once, and its reset
+    /// stays (Copilot on table #884).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_cancel_after_a_takeover_leaves_it_interrupted() {
+        let race = race(Some(lost_hello()), None).await;
+        assert_eq!(
+            race.second,
+            vec![RefereeMessage::Cancel { wake: "w1".into() }]
+        );
+        assert_eq!(race.ended, vec![("w1".to_string(), TurnEnd::Interrupted)]);
+        assert_eq!(resets(&race.first), 1, "{:?}", race.first);
+        assert_eq!(resets(&race.later), 1, "{:?}", race.later);
+    }
+
+    /// A wake is claimed for ending and its closer has not reached the journal yet: a new call of
+    /// the same epoch is refused `wake_ended` and never runs (Copilot on table #884).
+    #[tokio::test]
+    async fn a_claimed_wake_takes_no_new_call_before_its_closer_runs() {
+        let referee = Referee::new(|| 0);
+        let run = |_: String, _: String, _: Value| async {
+            ToolResult {
+                text: "ran".into(),
+                is_error: false,
+                settles_as: None,
+            }
+        };
+        referee.handle(hello(), run).await;
+        referee.wake(spec(5));
+        assert!(matches!(referee.claim("w1", None, false), Claim::Owned));
+        assert!(!referee.journal.ended("w1"));
+        let said = referee.handle(calls(1, "w1", &[(1, "quick")]), run).await;
+        let RefereeMessage::ToolResults { results, .. } = &said[0] else {
+            panic!("{said:?}");
+        };
+        assert_eq!(results[0].refused, Some(CallRefusal::WakeEnded), "{said:?}");
+    }
+
+    /// Another device takes over after the old one's `turn_done` was read but before it claims
+    /// the wake: the old device hears `stale` with the epoch now, and the wake is not ended by it
+    /// (Copilot on table #884).
+    #[tokio::test]
+    async fn turn_done_overtaken_before_its_claim_hears_stale() {
+        let referee = Referee::new(|| 0);
+        let (_, _, run) = gated();
+        referee.handle(hello(), run.clone()).await;
+        referee.wake(spec(5));
+        referee.handle(hello(), run).await;
+        let said = referee.finish(1, "w1", TurnEnd::Done(String::new())).await;
+        assert_eq!(said, vec![RefereeMessage::Stale { epoch: 2 }]);
+        assert!(
+            referee
+                .take_ended()
+                .iter()
+                .all(|(_, how)| *how != TurnEnd::Done(String::new()))
         );
     }
 
