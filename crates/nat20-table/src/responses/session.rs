@@ -399,13 +399,36 @@ fn broken(agent: &str, error: &PromptError) -> TurnError {
     TurnError::Failed(format!("{agent}: the agent run broke: {error}"))
 }
 
-/// The text a reply wrote, part by part.
-fn texts_of(response: &CompletionResponse) -> impl Iterator<Item = String> + '_ {
-    response.choice.iter().filter_map(|item| match item {
-        AssistantContent::Text(text) if !str::trim(&text.text).is_empty() => {
-            Some(text.text.clone())
-        }
-        _ => None,
+/// The text a reply wrote, one entry per output message with its parts joined, as the reply's
+/// raw `output` holds them (rig flattens every message's parts into one list, which would lose
+/// where one message ends: Copilot on table #879).
+fn texts_of(response: &CompletionResponse) -> Vec<String> {
+    let messages = response.raw.get("output").and_then(Value::as_array);
+    messages
+        .into_iter()
+        .flatten()
+        .filter(|item| item.get("type").and_then(Value::as_str) == Some("message"))
+        .map(|item| {
+            item.get("content")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|part| part.get("text").and_then(Value::as_str))
+                .collect::<String>()
+        })
+        .filter(|text| !str::trim(text).is_empty())
+        .collect()
+}
+
+/// Whether the reply called at least one tool the turn offers: then an invalid call beside it is
+/// dropped and the rest run, since rig's `Skip` would leave every call of the reply unrun
+/// (Copilot on table #879).
+fn calls_a_tool(response: &CompletionResponse, tools: &[Arc<ToolDefinition>]) -> bool {
+    response.choice.iter().any(|item| match item {
+        AssistantContent::ToolCall(call) => tools
+            .iter()
+            .any(|tool| tool.name.as_str() == call.function.name.as_str()),
+        _ => false,
     })
 }
 
@@ -564,6 +587,7 @@ impl Worker {
                     .map_err(|e| TurnError::Failed(format!("{name}: {e}")))?;
                     let response = self.call(run, &prepared.request, token, reason).await?;
                     run.texts.extend(texts_of(&response));
+                    let valid_beside = calls_a_tool(&response, &self.definitions);
                     let turn = ModelTurn::from_policy(&response, prepared.policy);
                     let mut outcome = agent.model_response(turn).map_err(|e| broken(name, &e))?;
                     while let ModelTurnOutcome::NeedsResolution(context) = outcome {
@@ -579,9 +603,16 @@ impl Worker {
                             Instant::now(),
                             self.traced(input, &text),
                         );
-                        outcome = agent
-                            .resolve_invalid_tool_call(InvalidToolCallAction::Skip { reason: text })
-                            .map_err(|e| broken(name, &e))?;
+                        // Beside a good call the bad one is dropped, so the good ones run; alone,
+                        // it is answered, so the model hears what went wrong and tries again.
+                        outcome = if valid_beside {
+                            agent.ignore_invalid_tool_call()
+                        } else {
+                            agent.resolve_invalid_tool_call(InvalidToolCallAction::Skip {
+                                reason: text,
+                            })
+                        }
+                        .map_err(|e| broken(name, &e))?;
                     }
                 }
                 AgentRunStep::CallTools { calls } => {
@@ -1177,6 +1208,82 @@ mod tests {
                 Say.run(name, args).await
             })
         }
+    }
+
+    /// A call to a tool the turn doesn't offer, beside a good one: the good one still runs and the
+    /// bad one is dropped (rig's `Skip` would have left both unrun). A reply whose message comes
+    /// in two parts is one text (Copilot on table #879).
+    #[tokio::test]
+    async fn a_good_call_beside_an_unknown_one_still_runs_and_a_message_keeps_its_parts() {
+        let output = json!([
+            {"type": "function_call", "call_id": "c1", "name": "say", "arguments": "{}"},
+            {"type": "function_call", "call_id": "c2", "name": "nope", "arguments": "{}"},
+        ]);
+        let last = json!([{"type": "message", "role": "assistant", "content": [
+            {"type": "output_text", "text": "Ilsa checks the latch "},
+            {"type": "output_text", "text": "before opening the door."},
+        ]}]);
+        let fake = Arc::new(FakeTransport::new(move |_, n| {
+            let output = if n == 1 { output.clone() } else { last.clone() };
+            ScriptedAnswer {
+                events: vec![CallItem::Data(
+                    json!({"type": "response.completed", "response": {"output": output}})
+                        .to_string(),
+                )],
+                end: None,
+            }
+        }));
+        let session = open(fake.clone(), None);
+        let answer = session.turn("x", "summary").await.unwrap();
+        assert_eq!(
+            answer.final_text,
+            "Ilsa checks the latch before opening the door."
+        );
+        let input = fake.bodies()[1]["input"].as_array().unwrap().clone();
+        let outputs: Vec<_> = input
+            .iter()
+            .filter(|i| i["type"] == "function_call_output")
+            .map(|i| (i["call_id"].clone(), i["output"].clone()))
+            .collect();
+        assert_eq!(outputs, vec![(json!("c1"), json!("said"))]);
+        assert!(
+            !input.iter().any(|i| i["call_id"] == "c2"),
+            "the unknown call is dropped: {input:?}"
+        );
+        session.close().await;
+    }
+
+    /// An unknown call alone is answered, so the model hears what went wrong.
+    #[tokio::test]
+    async fn an_unknown_call_alone_is_answered() {
+        let output = json!([
+            {"type": "function_call", "call_id": "c1", "name": "nope", "arguments": "{}"},
+        ]);
+        let fake = Arc::new(FakeTransport::new(move |_, n| {
+            if n > 1 {
+                return text("again");
+            }
+            ScriptedAnswer {
+                events: vec![CallItem::Data(
+                    json!({"type": "response.completed", "response": {"output": output}})
+                        .to_string(),
+                )],
+                end: None,
+            }
+        }));
+        let session = open(fake.clone(), None);
+        assert_eq!(
+            session.turn("x", "summary").await.unwrap().final_text,
+            "again"
+        );
+        let input = fake.bodies()[1]["input"].as_array().unwrap().clone();
+        let answered: Vec<_> = input
+            .iter()
+            .filter(|i| i["type"] == "function_call_output")
+            .map(|i| i["output"].clone())
+            .collect();
+        assert_eq!(answered, vec![json!("No tool named nope.")]);
+        session.close().await;
     }
 
     #[tokio::test(start_paused = true)]
