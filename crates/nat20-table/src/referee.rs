@@ -138,8 +138,8 @@ impl Referee {
     }
 
     /// Cancels a wake: its later calls are refused.
-    pub fn cancel(&self, wake: &str) -> RefereeMessage {
-        self.end(wake);
+    pub async fn cancel(&self, wake: &str) -> RefereeMessage {
+        self.end(wake).await;
         RefereeMessage::Cancel { wake: wake.into() }
     }
 
@@ -148,13 +148,13 @@ impl Referee {
         self.desk(|d| std::mem::take(&mut d.ended))
     }
 
-    fn end(&self, wake: &str) -> Vec<Committed> {
+    async fn end(&self, wake: &str) -> Vec<Committed> {
         self.desk(|d| {
             if let Some(cap) = d.wakes.get_mut(wake) {
                 cap.open = false;
             }
         });
-        self.journal.interrupt(wake).committed
+        self.journal.interrupt(wake).await.committed
     }
 
     /// Answers one message of the device's runtime. `run` runs a tool call that passed the
@@ -166,7 +166,7 @@ impl Referee {
     {
         let epoch = self.epoch();
         match message {
-            RuntimeMessage::Hello { checkpoints, .. } => self.hello(&checkpoints),
+            RuntimeMessage::Hello { checkpoints, .. } => self.hello(&checkpoints).await,
             RuntimeMessage::ToolCalls { epoch: e, .. }
             | RuntimeMessage::TurnDone { epoch: e, .. }
             | RuntimeMessage::TurnFailed { epoch: e, .. }
@@ -179,7 +179,7 @@ impl Referee {
                 vec![self.tool_calls(&wake, calls, &run).await]
             }
             RuntimeMessage::TurnDone { wake, text, .. } => {
-                self.finish(&wake, TurnEnd::Done(text));
+                self.finish(&wake, TurnEnd::Done(text)).await;
                 Vec::new()
             }
             RuntimeMessage::TurnFailed {
@@ -188,7 +188,8 @@ impl Referee {
                 retryable,
                 ..
             } => {
-                self.finish(&wake, TurnEnd::Failed { failure, retryable });
+                self.finish(&wake, TurnEnd::Failed { failure, retryable })
+                    .await;
                 Vec::new()
             }
             RuntimeMessage::Cancelled { .. } => Vec::new(),
@@ -197,7 +198,7 @@ impl Referee {
 
     /// A good `hello` (the route checked its wire and hash): a new epoch, then each open wake
     /// resumed from the device's checkpoint, or interrupted.
-    fn hello(&self, checkpoints: &[String]) -> Vec<RefereeMessage> {
+    async fn hello(&self, checkpoints: &[String]) -> Vec<RefereeMessage> {
         let (epoch, mut open) = self.desk(|d| {
             d.epoch += 1;
             let open: Vec<(String, String)> = d
@@ -215,7 +216,7 @@ impl Referee {
                 let results = self.journal.committed(&wake).iter().map(result).collect();
                 out.push(RefereeMessage::Resumed { wake, results });
             } else {
-                let committed = self.end(&wake).iter().map(result).collect();
+                let committed = self.end(&wake).await.iter().map(result).collect();
                 out.push(RefereeMessage::SceneReset {
                     wake,
                     agent,
@@ -226,10 +227,10 @@ impl Referee {
         out
     }
 
-    fn finish(&self, wake: &str, end: TurnEnd) {
+    async fn finish(&self, wake: &str, end: TurnEnd) {
         let was_open = self.desk(|d| d.wakes.get(wake).is_some_and(|cap| cap.open));
         if was_open {
-            self.end(wake);
+            self.end(wake).await;
             self.desk(|d| d.ended.push((wake.into(), end)));
         }
     }
