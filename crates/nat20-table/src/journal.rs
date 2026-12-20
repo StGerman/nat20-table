@@ -21,11 +21,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
-use crate::responses::{ToolResult, request_key_text};
+use crate::responses::ToolResult;
 
 /// One call as the table keeps it once it ran.
 #[derive(Debug, Clone, PartialEq)]
@@ -107,12 +107,47 @@ pub struct OpJournal {
     revision: Arc<Revision>,
 }
 
-/// The digest of a call: its tool and its arguments, keys sorted, so the same call written in
-/// another key order is the same call.
+/// The digest of a call: its tool and its arguments, keys sorted at every depth and numbers as
+/// written, so the same call in another key order is the same call and two integers past `f64`'s
+/// precision stay two calls (Copilot on table #880).
 pub fn digest(name: &str, args: &Value) -> String {
-    let text = request_key_text(&json!({"name": name, "args": args}));
+    let mut text = String::new();
+    canonical(&Value::String(name.into()), &mut text);
+    text.push('\n');
+    canonical(args, &mut text);
     let hash = Sha256::digest(text.as_bytes());
     hash.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// JSON text of `value` with every object's keys sorted; leaves as serde_json writes them.
+fn canonical(value: &Value, out: &mut String) {
+    match value {
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            out.push('{');
+            for (n, key) in keys.into_iter().enumerate() {
+                if n > 0 {
+                    out.push(',');
+                }
+                canonical(&Value::String(key.clone()), out);
+                out.push(':');
+                canonical(&map[key], out);
+            }
+            out.push('}');
+        }
+        Value::Array(items) => {
+            out.push('[');
+            for (n, item) in items.iter().enumerate() {
+                if n > 0 {
+                    out.push(',');
+                }
+                canonical(item, out);
+            }
+            out.push(']');
+        }
+        leaf => out.push_str(&leaf.to_string()),
+    }
 }
 
 impl OpJournal {
@@ -199,12 +234,32 @@ impl OpJournal {
         let wake = wake.to_string();
         let wakes = self.wakes.clone();
         tokio::spawn(async move {
-            let result = call.await;
+            // The tool runs in a task of its own, so a panic in it is caught here: the call is
+            // written down as failed, every waiter hears it, and it never runs again (Copilot on
+            // table #880).
+            let result = match tokio::spawn(call).await {
+                Ok(result) => result,
+                Err(e) => {
+                    eprintln!("nat20: {name} (op {op} of wake {wake}) broke on the table: {e}");
+                    ToolResult {
+                        text: format!("{name} broke on the table; its effect is unknown"),
+                        is_error: true,
+                        settles_as: None,
+                    }
+                }
+            };
+            // The revision is read the same way: a panic there leaves the tool's answer standing,
+            // with revision 0 for unknown, so the slot still ends (Copilot on table #882).
+            let revision = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| revision()))
+                .unwrap_or_else(|_| {
+                    eprintln!("nat20: the table's revision broke after {name} (op {op})");
+                    0
+                });
             let committed = Committed {
                 op,
                 name,
                 result,
-                revision: revision(),
+                revision,
             };
             {
                 let mut wakes = wakes.lock().unwrap_or_else(PoisonError::into_inner);
@@ -234,14 +289,32 @@ impl OpJournal {
     }
 
     /// Ends `wake` as interrupted, for a phone that has no checkpoint to resume it from: what it
-    /// committed stays, and it takes no more calls. A call still running ends and is kept.
-    pub fn interrupt(&self, wake: &str) -> Interrupted {
-        let mut wakes = self.wakes.lock().unwrap_or_else(PoisonError::into_inner);
-        let log = wakes.entry(wake.to_string()).or_default();
-        log.ended = true;
+    /// committed stays, and it takes no more calls. A call still running is awaited first, so the
+    /// answer holds every effect the wake had and nothing of it changes the world after (Copilot
+    /// on table #880).
+    pub async fn interrupt(&self, wake: &str) -> Interrupted {
+        let running: Vec<watch::Receiver<Option<Committed>>> = {
+            let mut wakes = self.wakes.lock().unwrap_or_else(PoisonError::into_inner);
+            let log = wakes.entry(wake.to_string()).or_default();
+            log.ended = true;
+            log.ops
+                .values()
+                .filter_map(|slot| match slot {
+                    Slot::Running { done, .. } => Some(done.clone()),
+                    Slot::Done { .. } => None,
+                })
+                .collect()
+        };
+        for mut done in running {
+            while done.borrow_and_update().is_none() {
+                if done.changed().await.is_err() {
+                    break;
+                }
+            }
+        }
         Interrupted {
             wake: wake.into(),
-            committed: done_of(log),
+            committed: self.committed(wake),
         }
     }
 }
@@ -260,6 +333,7 @@ fn done_of(log: &WakeLog) -> Vec<Committed> {
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    use serde_json::json;
     use tokio::sync::Notify;
 
     use super::*;
@@ -341,6 +415,113 @@ mod tests {
         assert_eq!(runs.load(Ordering::SeqCst), 3, "the slow call ran once");
     }
 
+    /// The revision callback panics after the tool ran: the tool's answer stands with revision 0,
+    /// the slot ends, and the call never runs again (Copilot on table #882).
+    #[tokio::test]
+    async fn a_revision_that_panics_still_ends_the_call() {
+        let journal = OpJournal::new(|| panic!("no revision"));
+        let runs = Arc::new(AtomicUsize::new(0));
+        let call = {
+            let runs = runs.clone();
+            move || async move {
+                runs.fetch_add(1, Ordering::SeqCst);
+                said("dropped")
+            }
+        };
+        let args = json!({});
+        let first = journal
+            .run("w1", 1, "drop_item", &args, call.clone())
+            .await
+            .unwrap();
+        assert_eq!((first.result.text.as_str(), first.revision), ("dropped", 0));
+        assert_eq!(
+            journal
+                .run("w1", 1, "drop_item", &args, call)
+                .await
+                .unwrap(),
+            first
+        );
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert_eq!(journal.interrupt("w1").await.committed, vec![first]);
+    }
+
+    /// Two integers past `f64`'s precision are two calls; key order is not (Copilot on table #880).
+    #[test]
+    fn the_digest_keeps_every_digit_and_ignores_key_order() {
+        let a =
+            json!({"n": 9_007_199_254_740_992_u64, "deep": {"b": 1, "a": [2, {"y": 1, "x": 0}]}});
+        let b =
+            json!({"n": 9_007_199_254_740_993_u64, "deep": {"b": 1, "a": [2, {"y": 1, "x": 0}]}});
+        let a_again: Value = serde_json::from_str(
+            r#"{"deep": {"a": [2, {"x": 0, "y": 1}], "b": 1}, "n": 9007199254740992}"#,
+        )
+        .unwrap();
+        assert_ne!(digest("t", &a), digest("t", &b));
+        assert_eq!(digest("t", &a), digest("t", &a_again));
+        assert_ne!(digest("t", &a), digest("u", &a));
+    }
+
+    /// A wake interrupted while one of its calls runs waits for that call, and its answer holds
+    /// the call's effect (Copilot on table #880).
+    #[tokio::test]
+    async fn an_interrupt_waits_for_the_call_still_running() {
+        let journal = Arc::new(OpJournal::new(|| 7));
+        let go = Arc::new(Notify::new());
+        let started = Arc::new(Notify::new());
+        let call = {
+            let (go, started) = (go.clone(), started.clone());
+            move || async move {
+                started.notify_one();
+                go.notified().await;
+                said("dropped")
+            }
+        };
+        let first = tokio::spawn({
+            let journal = journal.clone();
+            async move { journal.run("w1", 1, "drop_item", &json!({}), call).await }
+        });
+        started.notified().await;
+        let interrupting = tokio::spawn({
+            let journal = journal.clone();
+            async move { journal.interrupt("w1").await }
+        });
+        tokio::task::yield_now().await;
+        assert!(
+            !interrupting.is_finished(),
+            "the interrupt waits for the running call"
+        );
+        go.notify_one();
+        let ended = interrupting.await.unwrap();
+        assert_eq!(ended.committed.len(), 1);
+        assert_eq!(ended.committed[0].result.text, "dropped");
+        assert_eq!(first.await.unwrap().unwrap().result.text, "dropped");
+    }
+
+    /// A tool that panics is written down as failed: every waiter hears it, and the same call is
+    /// answered from the journal, never run again (Copilot on table #880).
+    #[tokio::test]
+    async fn a_tool_that_panics_is_answered_once_and_never_runs_again() {
+        let journal = OpJournal::new(|| 3);
+        let runs = Arc::new(AtomicUsize::new(0));
+        let call = {
+            let runs = runs.clone();
+            move || async move {
+                runs.fetch_add(1, Ordering::SeqCst);
+                panic!("the tool broke");
+            }
+        };
+        let args = json!({});
+        let first = journal
+            .run("w1", 1, "boom", &args, call.clone())
+            .await
+            .unwrap();
+        assert!(first.result.is_error, "{}", first.result.text);
+        let again = journal.run("w1", 1, "boom", &args, call).await.unwrap();
+        assert_eq!(again, first);
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert_eq!(journal.committed("w1"), vec![first]);
+    }
+
     /// A wake with no checkpoint to resume from ends as interrupted: what it committed stays, and
     /// it takes no more calls.
     #[tokio::test]
@@ -351,7 +532,7 @@ mod tests {
             .run("w1", 1, "remember", &json!({"fact": "a"}), call)
             .await
             .expect("ran");
-        let ended = journal.interrupt("w1");
+        let ended = journal.interrupt("w1").await;
         assert_eq!(ended.committed.len(), 1);
         assert_eq!(ended.committed[0].name, "remember");
         let late = journal

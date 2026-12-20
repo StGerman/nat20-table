@@ -57,11 +57,21 @@ pub enum TurnEnd {
     },
 }
 
+/// Why a call was not admitted.
+enum Admission {
+    /// Another device took the table over: the table's epoch now.
+    Stale(u64),
+    /// The capability refuses it.
+    Refused(CallRefusal),
+}
+
 struct Capability {
     agent: String,
     tools: BTreeSet<String>,
     budget: u32,
     used: u32,
+    /// The ops that spent a call of the budget.
+    charged: BTreeSet<u64>,
     deadline: Instant,
     open: bool,
 }
@@ -120,6 +130,7 @@ impl Referee {
                     tools: spec.tools.iter().cloned().collect(),
                     budget: spec.budget,
                     used: 0,
+                    charged: BTreeSet::new(),
                     deadline: Instant::now() + spec.deadline,
                     open: true,
                 },
@@ -138,8 +149,8 @@ impl Referee {
     }
 
     /// Cancels a wake: its later calls are refused.
-    pub fn cancel(&self, wake: &str) -> RefereeMessage {
-        self.end(wake);
+    pub async fn cancel(&self, wake: &str) -> RefereeMessage {
+        self.end(wake).await;
         RefereeMessage::Cancel { wake: wake.into() }
     }
 
@@ -148,13 +159,17 @@ impl Referee {
         self.desk(|d| std::mem::take(&mut d.ended))
     }
 
-    fn end(&self, wake: &str) -> Vec<Committed> {
+    /// Ends a wake once its running calls are done. The journal takes no new call of it from the
+    /// start; the wake is marked closed only after the wait, so a `hello` dropped while it waits
+    /// leaves the wake open for the next `hello` to reset (Copilot on table #882).
+    async fn end(&self, wake: &str) -> Vec<Committed> {
+        let committed = self.journal.interrupt(wake).await.committed;
         self.desk(|d| {
             if let Some(cap) = d.wakes.get_mut(wake) {
                 cap.open = false;
             }
         });
-        self.journal.interrupt(wake).committed
+        committed
     }
 
     /// Answers one message of the device's runtime. `run` runs a tool call that passed the
@@ -166,7 +181,7 @@ impl Referee {
     {
         let epoch = self.epoch();
         match message {
-            RuntimeMessage::Hello { checkpoints, .. } => self.hello(&checkpoints),
+            RuntimeMessage::Hello { checkpoints, .. } => self.hello(&checkpoints).await,
             RuntimeMessage::ToolCalls { epoch: e, .. }
             | RuntimeMessage::TurnDone { epoch: e, .. }
             | RuntimeMessage::TurnFailed { epoch: e, .. }
@@ -176,10 +191,10 @@ impl Referee {
                 vec![RefereeMessage::Stale { epoch }]
             }
             RuntimeMessage::ToolCalls { wake, calls, .. } => {
-                vec![self.tool_calls(&wake, calls, &run).await]
+                vec![self.tool_calls(epoch, &wake, calls, &run).await]
             }
             RuntimeMessage::TurnDone { wake, text, .. } => {
-                self.finish(&wake, TurnEnd::Done(text));
+                self.finish(&wake, TurnEnd::Done(text)).await;
                 Vec::new()
             }
             RuntimeMessage::TurnFailed {
@@ -188,7 +203,8 @@ impl Referee {
                 retryable,
                 ..
             } => {
-                self.finish(&wake, TurnEnd::Failed { failure, retryable });
+                self.finish(&wake, TurnEnd::Failed { failure, retryable })
+                    .await;
                 Vec::new()
             }
             RuntimeMessage::Cancelled { .. } => Vec::new(),
@@ -197,7 +213,7 @@ impl Referee {
 
     /// A good `hello` (the route checked its wire and hash): a new epoch, then each open wake
     /// resumed from the device's checkpoint, or interrupted.
-    fn hello(&self, checkpoints: &[String]) -> Vec<RefereeMessage> {
+    async fn hello(&self, checkpoints: &[String]) -> Vec<RefereeMessage> {
         let (epoch, mut open) = self.desk(|d| {
             d.epoch += 1;
             let open: Vec<(String, String)> = d
@@ -215,7 +231,7 @@ impl Referee {
                 let results = self.journal.committed(&wake).iter().map(result).collect();
                 out.push(RefereeMessage::Resumed { wake, results });
             } else {
-                let committed = self.end(&wake).iter().map(result).collect();
+                let committed = self.end(&wake).await.iter().map(result).collect();
                 out.push(RefereeMessage::SceneReset {
                     wake,
                     agent,
@@ -226,17 +242,19 @@ impl Referee {
         out
     }
 
-    fn finish(&self, wake: &str, end: TurnEnd) {
+    async fn finish(&self, wake: &str, end: TurnEnd) {
         let was_open = self.desk(|d| d.wakes.get(wake).is_some_and(|cap| cap.open));
         if was_open {
-            self.end(wake);
+            self.end(wake).await;
             self.desk(|d| d.ended.push((wake.into(), end)));
         }
     }
 
-    /// Runs one model response's calls, in order.
+    /// Runs one model response's calls, in order. Once another device takes the table over, the
+    /// rest of the batch is not run and the device hears `stale` (Copilot on table #881).
     async fn tool_calls<R, Fut>(
         &self,
+        epoch: u64,
         wake: &str,
         calls: Vec<AgentToolCall>,
         run: &R,
@@ -247,7 +265,10 @@ impl Referee {
     {
         let mut results = Vec::with_capacity(calls.len());
         for call in calls {
-            results.push(self.tool_call(wake, call, run).await);
+            match self.tool_call(epoch, wake, call, run).await {
+                Ok(result) => results.push(result),
+                Err(now) => return RefereeMessage::Stale { epoch: now },
+            }
         }
         RefereeMessage::ToolResults {
             wake: wake.into(),
@@ -255,7 +276,14 @@ impl Referee {
         }
     }
 
-    async fn tool_call<R, Fut>(&self, wake: &str, call: AgentToolCall, run: &R) -> AgentToolResult
+    /// One call; `Err` with the table's epoch when another device took the table over first.
+    async fn tool_call<R, Fut>(
+        &self,
+        epoch: u64,
+        wake: &str,
+        call: AgentToolCall,
+        run: &R,
+    ) -> Result<AgentToolResult, u64>
     where
         R: Fn(String, String, Value) -> Fut,
         Fut: Future<Output = ToolResult> + Send + 'static,
@@ -263,15 +291,20 @@ impl Referee {
         let args = parse(&call.arguments);
         // A call sent before is the journal's to answer, and spends nothing again.
         let agent = if self.journal.has(wake, call.op) {
+            let now = self.epoch();
+            if now != epoch {
+                return Err(now);
+            }
             self.desk(|d| d.wakes.get(wake).map(|cap| cap.agent.clone()))
         } else {
-            match self.admit(wake, &call.name, args.is_some()) {
+            match self.admit(epoch, wake, call.op, &call.name, args.is_some()) {
                 Ok(agent) => Some(agent),
-                Err(refusal) => return self.refused(call.op, refusal),
+                Err(Admission::Stale(now)) => return Err(now),
+                Err(Admission::Refused(refusal)) => return Ok(self.refused(call.op, refusal)),
             }
         };
         let (Some(agent), Some(args)) = (agent, args) else {
-            return self.refused(call.op, CallRefusal::BadArguments);
+            return Ok(self.refused(call.op, CallRefusal::BadArguments));
         };
         let name = call.name.clone();
         let running = {
@@ -283,33 +316,48 @@ impl Referee {
             .run(wake, call.op, &call.name, &args, running)
             .await
         {
-            Ok(committed) => result(&committed),
-            Err(Refusal::OtherCall { .. }) => self.refused(call.op, CallRefusal::OtherCall),
-            Err(Refusal::WakeEnded { .. }) => self.refused(call.op, CallRefusal::WakeEnded),
+            Ok(committed) => Ok(result(&committed)),
+            Err(Refusal::OtherCall { .. }) => Ok(self.refused(call.op, CallRefusal::OtherCall)),
+            Err(Refusal::WakeEnded { .. }) => Ok(self.refused(call.op, CallRefusal::WakeEnded)),
         }
     }
 
-    /// Checks a new call against its wake's capability and spends one call of its budget.
-    fn admit(&self, wake: &str, name: &str, args_ok: bool) -> Result<String, CallRefusal> {
+    /// Checks a new call against the epoch and its wake's capability, in one hold of the desk,
+    /// and spends one call of its budget; an op already charged (the same op sent twice at once)
+    /// spends nothing again (Copilot on table #881).
+    fn admit(
+        &self,
+        epoch: u64,
+        wake: &str,
+        op: u64,
+        name: &str,
+        args_ok: bool,
+    ) -> Result<String, Admission> {
         self.desk(|d| {
-            let cap = d
-                .wakes
-                .get_mut(wake)
-                .filter(|cap| cap.open)
-                .ok_or(CallRefusal::WakeEnded)?;
+            if d.epoch != epoch {
+                return Err(Admission::Stale(d.epoch));
+            }
+            let refused = |r| Err(Admission::Refused(r));
+            let Some(cap) = d.wakes.get_mut(wake).filter(|cap| cap.open) else {
+                return refused(CallRefusal::WakeEnded);
+            };
             if Instant::now() > cap.deadline {
-                return Err(CallRefusal::Expired);
+                return refused(CallRefusal::Expired);
             }
             if !cap.tools.contains(name) {
-                return Err(CallRefusal::NotAllowed);
+                return refused(CallRefusal::NotAllowed);
+            }
+            if cap.charged.contains(&op) {
+                return Ok(cap.agent.clone());
             }
             if cap.used >= cap.budget {
-                return Err(CallRefusal::BudgetSpent);
+                return refused(CallRefusal::BudgetSpent);
             }
             if !args_ok {
-                return Err(CallRefusal::BadArguments);
+                return refused(CallRefusal::BadArguments);
             }
             cap.used += 1;
+            cap.charged.insert(op);
             Ok(cap.agent.clone())
         })
     }
@@ -386,6 +434,138 @@ mod tests {
                 settles_as: None,
             },
         }
+    }
+
+    fn calls(epoch: u64, wake: &str, ops: &[(u64, &str)]) -> RuntimeMessage {
+        RuntimeMessage::ToolCalls {
+            epoch,
+            wake: wake.into(),
+            calls: ops
+                .iter()
+                .map(|(op, name)| AgentToolCall {
+                    op: *op,
+                    name: (*name).into(),
+                    arguments: "{}".into(),
+                })
+                .collect(),
+        }
+    }
+
+    fn hello() -> RuntimeMessage {
+        RuntimeMessage::Hello {
+            wire: 1,
+            hash: String::new(),
+            checkpoints: vec!["w1".into()],
+        }
+    }
+
+    fn spec(budget: u32) -> WakeSpec {
+        WakeSpec {
+            agent: "dm".into(),
+            kind: WakeKind::Narrate,
+            events: Vec::new(),
+            tools: vec!["slow".into(), "quick".into()],
+            budget,
+            deadline: Duration::from_secs(600),
+        }
+    }
+
+    /// Device A's batch is running when device B takes over with A's checkpoint: the call that
+    /// started finishes, the rest of A's batch never runs, and A hears `stale` (Copilot on table
+    /// #881).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_takeover_stops_the_rest_of_the_old_devices_batch() {
+        let referee = Arc::new(Referee::new(|| 0));
+        let started = Arc::new(tokio::sync::Notify::new());
+        let go = Arc::new(tokio::sync::Notify::new());
+        let ran = Arc::new(Mutex::new(Vec::<String>::new()));
+        let run = {
+            let (started, go, ran) = (started.clone(), go.clone(), ran.clone());
+            move |_: String, name: String, _: Value| {
+                let (started, go, ran) = (started.clone(), go.clone(), ran.clone());
+                async move {
+                    if name == "slow" {
+                        started.notify_one();
+                        go.notified().await;
+                    }
+                    ran.lock().unwrap().push(name);
+                    ToolResult {
+                        text: "ok".into(),
+                        is_error: false,
+                        settles_as: None,
+                    }
+                }
+            }
+        };
+        referee.handle(hello(), run.clone()).await;
+        referee.wake(spec(5));
+        let device_a = tokio::spawn({
+            let (referee, run) = (referee.clone(), run.clone());
+            async move {
+                referee
+                    .handle(calls(1, "w1", &[(1, "slow"), (2, "quick")]), run)
+                    .await
+            }
+        });
+        started.notified().await;
+        let welcome = referee.handle(hello(), run.clone()).await;
+        assert_eq!(welcome[0], RefereeMessage::Welcome { epoch: 2 });
+        go.notify_one();
+        assert_eq!(
+            device_a.await.unwrap(),
+            vec![RefereeMessage::Stale { epoch: 2 }]
+        );
+        assert_eq!(*ran.lock().unwrap(), vec!["slow".to_string()]);
+    }
+
+    /// The same new op sent twice at once spends one call of the budget (Copilot on table #881).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_same_op_sent_twice_at_once_spends_one_call() {
+        let referee = Arc::new(Referee::new(|| 0));
+        let go = Arc::new(tokio::sync::Notify::new());
+        let run = {
+            let go = go.clone();
+            move |_: String, name: String, _: Value| {
+                let go = go.clone();
+                async move {
+                    if name == "slow" {
+                        go.notified().await;
+                    }
+                    ToolResult {
+                        text: "ok".into(),
+                        is_error: false,
+                        settles_as: None,
+                    }
+                }
+            }
+        };
+        referee.handle(hello(), run.clone()).await;
+        referee.wake(spec(2));
+        let twice: Vec<_> = (0..2)
+            .map(|_| {
+                let (referee, run) = (referee.clone(), run.clone());
+                tokio::spawn(
+                    async move { referee.handle(calls(1, "w1", &[(1, "slow")]), run).await },
+                )
+            })
+            .collect();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        go.notify_waiters();
+        for one in twice {
+            let said = one.await.unwrap();
+            let RefereeMessage::ToolResults { results, .. } = &said[0] else {
+                panic!("{said:?}");
+            };
+            assert_eq!(results[0].refused, None, "{said:?}");
+        }
+        let next = referee.handle(calls(1, "w1", &[(2, "quick")]), run).await;
+        let RefereeMessage::ToolResults { results, .. } = &next[0] else {
+            panic!("{next:?}");
+        };
+        assert_eq!(
+            results[0].refused, None,
+            "the second call of the budget is still there"
+        );
     }
 
     /// Replays `contract/seat/agent/*.jsonl` (Rule 1) against a referee on a scripted Narrator in
