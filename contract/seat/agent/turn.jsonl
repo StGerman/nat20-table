@@ -1,0 +1,23 @@
+{"runtime":{"type":"hello","wire":1,"hash":"$AGENT_HASH"}}
+{"referee":{"type":"welcome","epoch":1}}
+{"wake":{"agent":"dm","kind":"narrate","tools":["drop_item","remember"],"budget":3,"deadline_ms":600000}}
+{"referee":{"type":"wake","wake":"w1","agent":"dm","kind":"narrate","revision":0,"tools":["drop_item","remember"],"budget":3,"deadline_ms":600000}}
+{"runtime":{"type":"tool_calls","epoch":1,"wake":"w1","calls":[{"op":1,"name":"drop_item","arguments":"{\"actor\":\"goblin\",\"item\":\"scimitar\"}"},{"op":2,"name":"pass_time","arguments":"{\"span\":\"hour\"}"}]}}
+{"referee":{"type":"tool_results","wake":"w1","results":[{"op":1,"revision":1,"text":"it lies on the ground as scimitar_1","is_error":false},{"op":2,"revision":1,"text":"not now: that tool is not yours on this wake","is_error":true,"refused":"not_allowed"}]}}
+{"runtime":{"type":"hello","wire":1,"hash":"$AGENT_HASH","checkpoints":["w1"]}}
+{"referee":{"type":"welcome","epoch":2}}
+{"referee":{"type":"resumed","wake":"w1","results":[{"op":1,"revision":1,"text":"it lies on the ground as scimitar_1","is_error":false}]}}
+{"runtime":{"type":"tool_calls","epoch":1,"wake":"w1","calls":[{"op":3,"name":"remember","arguments":"{\"fact\":\"late\"}"}]}}
+{"referee":{"type":"stale","epoch":2}}
+{"runtime":{"type":"tool_calls","epoch":2,"wake":"w1","calls":[{"op":1,"name":"drop_item","arguments":"{\"item\":\"scimitar\",\"actor\":\"goblin\"}"},{"op":1,"name":"drop_item","arguments":"{\"actor\":\"goblin\",\"item\":\"torch\"}"},{"op":3,"name":"remember","arguments":"not json"},{"op":3,"name":"remember","arguments":"{\"fact\":\"The goblin dropped its scimitar in the yard.\"}"},{"op":4,"name":"remember","arguments":"{\"fact\":\"The yard is quiet.\"}"},{"op":5,"name":"remember","arguments":"{\"fact\":\"One too many.\"}"}]}}
+{"referee":{"type":"tool_results","wake":"w1","results":[{"op":1,"revision":1,"text":"it lies on the ground as scimitar_1","is_error":false},{"op":1,"revision":1,"text":"that call was already made with other arguments","is_error":true,"refused":"other_call"},{"op":3,"revision":1,"text":"the arguments are not a JSON object the tool can read","is_error":true,"refused":"bad_arguments"},{"op":3,"revision":1,"text":"remembered","is_error":false},{"op":4,"revision":1,"text":"remembered","is_error":false},{"op":5,"revision":1,"text":"not now: this wake has made all the calls it may","is_error":true,"refused":"budget_spent"}]}}
+{"runtime":{"type":"turn_done","epoch":2,"wake":"w1","text":""}}
+{"runtime":{"type":"tool_calls","epoch":2,"wake":"w1","calls":[{"op":1,"name":"drop_item","arguments":"{\"actor\":\"goblin\",\"item\":\"scimitar\"}"},{"op":6,"name":"remember","arguments":"{\"fact\":\"After the end.\"}"}]}}
+{"referee":{"type":"tool_results","wake":"w1","results":[{"op":1,"revision":1,"text":"it lies on the ground as scimitar_1","is_error":false},{"op":6,"revision":1,"text":"not now: that wake is over","is_error":true,"refused":"wake_ended"}]}}
+{"wake":{"agent":"maren","kind":"declare","events":[3],"tools":["say"],"budget":2,"deadline_ms":600000}}
+{"referee":{"type":"wake","wake":"w2","agent":"maren","kind":"declare","revision":1,"events":[3],"tools":["say"],"budget":2,"deadline_ms":600000}}
+{"runtime":{"type":"hello","wire":1,"hash":"$AGENT_HASH"}}
+{"referee":{"type":"welcome","epoch":3}}
+{"referee":{"type":"scene_reset","wake":"w2","agent":"maren","committed":[]}}
+{"runtime":{"type":"tool_calls","epoch":3,"wake":"w2","calls":[{"op":1,"name":"say","arguments":"{\"text\":\"Late.\"}"}]}}
+{"referee":{"type":"tool_results","wake":"w2","results":[{"op":1,"revision":1,"text":"not now: that wake is over","is_error":true,"refused":"wake_ended"}]}}

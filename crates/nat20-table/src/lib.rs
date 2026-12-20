@@ -70,6 +70,7 @@ pub mod pack;
 pub mod prompts;
 pub mod qr;
 pub mod reactions;
+pub mod referee;
 pub mod relay;
 pub mod replay;
 pub mod responses;

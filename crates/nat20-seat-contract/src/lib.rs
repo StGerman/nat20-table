@@ -14,6 +14,8 @@
 //!   viewer and the data a window draws from them.
 //! - [`relay`]: the relay wire at `/table/{id}/relay`: the table hands each model call to the
 //!   player's device, which posts it with its own ChatGPT sign-in and streams the answer back.
+//! - [`agent`]: the agent wire (CON-96, decision 0140): the table wakes the agents that think on
+//!   the player's device, and runs the tool calls they send once each, through its journal.
 //! - [`admin`]: the `/admin` routes the `nat20` command line calls on `127.0.0.1` (design §5.4),
 //!   and the server file it finds them by.
 //!
@@ -23,16 +25,18 @@
 use schemars::JsonSchema;
 
 pub mod admin;
+pub mod agent;
 pub mod relay;
 pub mod seat;
 pub mod table;
 
 pub use admin::*;
+pub use agent::*;
 pub use relay::*;
 pub use seat::*;
 pub use table::*;
 
-/// Schema root: every message of the three wires. Exported by `xtask gen`; not itself sent.
+/// Schema root: every message of the four wires. Exported by `xtask gen`; not itself sent.
 #[derive(JsonSchema)]
 #[allow(dead_code, missing_docs)]
 pub struct Nat20Seat {
@@ -40,6 +44,8 @@ pub struct Nat20Seat {
     pub page: PageMessage,
     pub device: DeviceMessage,
     pub table: TableMessage,
+    pub runtime: RuntimeMessage,
+    pub referee: RefereeMessage,
     pub new_table: NewTable,
     pub table_opened: TableOpened,
     pub table_list: TableList,

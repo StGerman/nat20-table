@@ -6,7 +6,7 @@
 //!   `nat20-pregen.schema.json`) and the sha256 over the three (`nat20-api.schema.sha256`), which
 //!   `hello` carries;
 //! - from `nat20-seat-contract`, `generated/nat20-seat.schema.json` (every message of the seat,
-//!   relay and `/admin` wires), `generated/nat20-seat.wires.json` (each wire's version and hash,
+//!   relay, agent and `/admin` wires), `generated/nat20-seat.wires.json` (each wire's version and hash,
 //!   which `hello` carries and the app is built against, CON-48) and
 //!   `generated/Wire.generated.swift` (the app's types for the seat wire, and both wires' versions
 //!   and hashes, [`swift`]) and `generated/Admin.generated.swift` (the `/admin` wire's types, for
@@ -30,7 +30,8 @@ use nat20_api_contract::{
 };
 
 use nat20_seat_contract::{
-    DeviceMessage, HostMessage, Nat20Seat, PageMessage, RELAY_VERSION, TableMessage, WIRE_VERSION,
+    AGENT_VERSION, DeviceMessage, HostMessage, Nat20Seat, PageMessage, RELAY_VERSION,
+    RefereeMessage, RuntimeMessage, TableMessage, WIRE_VERSION,
 };
 use schemars::{JsonSchema, Schema};
 use serde_json::{Value, json};
@@ -50,6 +51,14 @@ struct SeatWire {
 struct RelayWire {
     device: DeviceMessage,
     table: TableMessage,
+}
+
+/// What the agent wire's hash covers: both directions.
+#[derive(JsonSchema)]
+#[allow(dead_code)]
+struct AgentWire {
+    runtime: RuntimeMessage,
+    referee: RefereeMessage,
 }
 
 fn main() -> ExitCode {
@@ -140,12 +149,13 @@ fn gen_all(root: &Path) {
     bundle.insert("title".into(), "Nat20Seat".into());
     bundle.insert(
         "x-nat20-wires".into(),
-        json!({ "seat": WIRE_VERSION, "relay": RELAY_VERSION }),
+        json!({ "seat": WIRE_VERSION, "relay": RELAY_VERSION, "agent": AGENT_VERSION }),
     );
     write(root, "generated/nat20-seat.schema.json", &pretty(&bundle));
     let wires = json!({
         "seat": { "version": WIRE_VERSION, "hash": hash(WIRE_VERSION, schemars::schema_for!(SeatWire)) },
         "relay": { "version": RELAY_VERSION, "hash": hash(RELAY_VERSION, schemars::schema_for!(RelayWire)) },
+        "agent": { "version": AGENT_VERSION, "hash": hash(AGENT_VERSION, schemars::schema_for!(AgentWire)) },
     });
     write(root, "generated/nat20-seat.wires.json", &pretty(&wires));
     let header = [

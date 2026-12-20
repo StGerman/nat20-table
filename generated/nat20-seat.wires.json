@@ -1,4 +1,8 @@
 {
+  "agent": {
+    "hash": "6dede31014a833fec9ab4d6a093b7c3703d60c354e373dc1a1f9e633292a31db",
+    "version": 1
+  },
   "relay": {
     "hash": "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503",
     "version": 1
