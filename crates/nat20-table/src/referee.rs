@@ -274,8 +274,7 @@ impl Referee {
                 vec![self.tool_calls(epoch, &wake, calls, &run).await]
             }
             RuntimeMessage::TurnDone { wake, text, .. } => {
-                self.finish(epoch, &wake, TurnEnd::Done(text)).await;
-                Vec::new()
+                self.finish(epoch, &wake, TurnEnd::Done(text)).await
             }
             RuntimeMessage::TurnFailed {
                 wake,
@@ -284,8 +283,7 @@ impl Referee {
                 ..
             } => {
                 self.finish(epoch, &wake, TurnEnd::Failed { failure, retryable })
-                    .await;
-                Vec::new()
+                    .await
             }
             RuntimeMessage::Cancelled { .. } => Vec::new(),
         }
@@ -338,11 +336,20 @@ impl Referee {
         out
     }
 
-    /// The runtime's own end of a wake, unless someone else is already ending it their way.
-    async fn finish(&self, epoch: u64, wake: &str, end: TurnEnd) {
-        if let Claim::Owned = self.claim(wake, Some(epoch), false) {
-            self.end(wake, end).await;
+    /// The runtime's own end of a wake, unless someone else is already ending it their way. A
+    /// device another one took over after its message was read hears `stale` all the same
+    /// (Copilot on table #884).
+    async fn finish(&self, epoch: u64, wake: &str, end: TurnEnd) -> Vec<RefereeMessage> {
+        match self.claim(wake, Some(epoch), false) {
+            Claim::Owned => self.end(wake, end).await,
+            Claim::Stale => {
+                return vec![RefereeMessage::Stale {
+                    epoch: self.epoch(),
+                }];
+            }
+            Claim::Resume | Claim::Closing(_) | Claim::Gone => {}
         }
+        Vec::new()
     }
 
     /// Runs one model response's calls, in order. Once another device takes the table over, the
@@ -433,7 +440,9 @@ impl Referee {
                 return Err(Admission::Stale(d.epoch));
             }
             let refused = |r| Err(Admission::Refused(r));
-            let Some(cap) = d.wakes.get_mut(wake).filter(|cap| cap.open) else {
+            // A wake someone began to end takes no new call, even before its closer reaches the
+            // journal (Copilot on table #884).
+            let Some(cap) = d.wakes.get_mut(wake).filter(|cap| cap.open && !cap.ending) else {
                 return refused(CallRefusal::WakeEnded);
             };
             if Instant::now() > cap.deadline {
@@ -950,6 +959,49 @@ mod tests {
         assert_eq!(race.ended, vec![("w1".to_string(), TurnEnd::Interrupted)]);
         assert_eq!(resets(&race.first), 1, "{:?}", race.first);
         assert_eq!(resets(&race.later), 1, "{:?}", race.later);
+    }
+
+    /// A wake is claimed for ending and its closer has not reached the journal yet: a new call of
+    /// the same epoch is refused `wake_ended` and never runs (Copilot on table #884).
+    #[tokio::test]
+    async fn a_claimed_wake_takes_no_new_call_before_its_closer_runs() {
+        let referee = Referee::new(|| 0);
+        let run = |_: String, _: String, _: Value| async {
+            ToolResult {
+                text: "ran".into(),
+                is_error: false,
+                settles_as: None,
+            }
+        };
+        referee.handle(hello(), run).await;
+        referee.wake(spec(5));
+        assert!(matches!(referee.claim("w1", None, false), Claim::Owned));
+        assert!(!referee.journal.ended("w1"));
+        let said = referee.handle(calls(1, "w1", &[(1, "quick")]), run).await;
+        let RefereeMessage::ToolResults { results, .. } = &said[0] else {
+            panic!("{said:?}");
+        };
+        assert_eq!(results[0].refused, Some(CallRefusal::WakeEnded), "{said:?}");
+    }
+
+    /// Another device takes over after the old one's `turn_done` was read but before it claims
+    /// the wake: the old device hears `stale` with the epoch now, and the wake is not ended by it
+    /// (Copilot on table #884).
+    #[tokio::test]
+    async fn turn_done_overtaken_before_its_claim_hears_stale() {
+        let referee = Referee::new(|| 0);
+        let (_, _, run) = gated();
+        referee.handle(hello(), run.clone()).await;
+        referee.wake(spec(5));
+        referee.handle(hello(), run).await;
+        let said = referee.finish(1, "w1", TurnEnd::Done(String::new())).await;
+        assert_eq!(said, vec![RefereeMessage::Stale { epoch: 2 }]);
+        assert!(
+            referee
+                .take_ended()
+                .iter()
+                .all(|(_, how)| *how != TurnEnd::Done(String::new()))
+        );
     }
 
     type ToolFuture = std::pin::Pin<Box<dyn Future<Output = ToolResult> + Send>>;
