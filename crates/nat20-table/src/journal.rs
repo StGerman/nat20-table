@@ -281,6 +281,12 @@ impl OpJournal {
         wakes.get(wake).is_some_and(|log| log.ops.contains_key(&op))
     }
 
+    /// Whether `wake` was interrupted: it takes no new call.
+    pub fn ended(&self, wake: &str) -> bool {
+        let wakes = self.wakes.lock().unwrap_or_else(PoisonError::into_inner);
+        wakes.get(wake).is_some_and(|log| log.ended)
+    }
+
     /// Every call `wake` committed so far, in op order: what a phone that resumes from its
     /// checkpoint gets back (design §3, `Resume`).
     pub fn committed(&self, wake: &str) -> Vec<Committed> {

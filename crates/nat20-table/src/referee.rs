@@ -43,18 +43,22 @@ pub struct WakeSpec {
     pub deadline: Duration,
 }
 
-/// How a wake ended, as the runtime said it.
+/// How a wake ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TurnEnd {
-    /// The run finished, with its last text.
+    /// The runtime said its run finished, with its last text.
     Done(String),
-    /// The run did not finish.
+    /// The runtime said its run did not finish.
     Failed {
         /// Why.
         failure: TurnFailure,
         /// Whether waking the agent again could get further.
         retryable: bool,
     },
+    /// The table cancelled it.
+    Cancelled,
+    /// A device took over with no checkpoint of it: its agent starts its scene afresh.
+    Interrupted,
 }
 
 /// Why a call was not admitted.
@@ -88,23 +92,23 @@ type Revision = dyn Fn() -> u64 + Send + Sync;
 
 /// One table's referee.
 pub struct Referee {
-    journal: OpJournal,
+    journal: Arc<OpJournal>,
     revision: Arc<Revision>,
-    desk: Mutex<Desk>,
+    desk: Arc<Mutex<Desk>>,
 }
 
 impl Referee {
     /// A referee whose results read the table's revision from `revision` (the engine's log head).
     pub fn new(revision: impl Fn() -> u64 + Send + Sync + 'static) -> Self {
         let revision: Arc<Revision> = Arc::new(revision);
-        let journal = OpJournal::new({
+        let journal = Arc::new(OpJournal::new({
             let revision = revision.clone();
             move || revision()
-        });
+        }));
         Referee {
             journal,
             revision,
-            desk: Mutex::new(Desk::default()),
+            desk: Arc::new(Mutex::new(Desk::default())),
         }
     }
 
@@ -150,7 +154,7 @@ impl Referee {
 
     /// Cancels a wake: its later calls are refused.
     pub async fn cancel(&self, wake: &str) -> RefereeMessage {
-        self.end(wake).await;
+        self.end(wake, TurnEnd::Cancelled).await;
         RefereeMessage::Cancel { wake: wake.into() }
     }
 
@@ -159,17 +163,22 @@ impl Referee {
         self.desk(|d| std::mem::take(&mut d.ended))
     }
 
-    /// Ends a wake once its running calls are done. The journal takes no new call of it from the
-    /// start; the wake is marked closed only after the wait, so a `hello` dropped while it waits
-    /// leaves the wake open for the next `hello` to reset (Copilot on table #882).
-    async fn end(&self, wake: &str) -> Vec<Committed> {
-        let committed = self.journal.interrupt(wake).await.committed;
-        self.desk(|d| {
-            if let Some(cap) = d.wakes.get_mut(wake) {
+    /// Ends a wake once its running calls are done, and answers what it committed. The journal
+    /// takes no new call of it from the start. The wait and the closing run in a task of their
+    /// own, so a handler dropped while it waits (the device went away) still closes the wake and
+    /// writes how it ended, once, for [`Referee::take_ended`] (Copilot on table #882).
+    async fn end(&self, wake: &str, how: TurnEnd) -> Vec<Committed> {
+        let (journal, desk, wake) = (self.journal.clone(), self.desk.clone(), wake.to_string());
+        let closing = tokio::spawn(async move {
+            let committed = journal.interrupt(&wake).await.committed;
+            let mut d = desk.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(cap) = d.wakes.get_mut(&wake).filter(|cap| cap.open) {
                 cap.open = false;
+                d.ended.push((wake, how));
             }
+            committed
         });
-        committed
+        closing.await.unwrap_or_default()
     }
 
     /// Answers one message of the device's runtime. `run` runs a tool call that passed the
@@ -227,11 +236,14 @@ impl Referee {
         open.sort_by_key(|(wake, _)| wake_number(wake));
         let mut out = vec![RefereeMessage::Welcome { epoch }];
         for (wake, agent) in open {
-            if checkpoints.contains(&wake) {
+            // A wake an earlier `hello` began to interrupt takes no new call: it is reset here
+            // too, even when this device holds its checkpoint (Copilot on table #882).
+            if checkpoints.contains(&wake) && !self.journal.ended(&wake) {
                 let results = self.journal.committed(&wake).iter().map(result).collect();
                 out.push(RefereeMessage::Resumed { wake, results });
             } else {
-                let committed = self.end(&wake).await.iter().map(result).collect();
+                let committed = self.end(&wake, TurnEnd::Interrupted).await;
+                let committed = committed.iter().map(result).collect();
                 out.push(RefereeMessage::SceneReset {
                     wake,
                     agent,
@@ -245,8 +257,7 @@ impl Referee {
     async fn finish(&self, wake: &str, end: TurnEnd) {
         let was_open = self.desk(|d| d.wakes.get(wake).is_some_and(|cap| cap.open));
         if was_open {
-            self.end(wake).await;
-            self.desk(|d| d.ended.push((wake.into(), end)));
+            self.end(wake, end).await;
         }
     }
 
@@ -518,6 +529,165 @@ mod tests {
         assert_eq!(*ran.lock().unwrap(), vec!["slow".to_string()]);
     }
 
+    /// A `hello` with no checkpoint is dropped while it waits for the wake's running call: the
+    /// next `hello` still finds the wake and resets it, with the call in it (Copilot on table #882).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_reset_cut_short_comes_with_the_next_hello() {
+        let referee = Arc::new(Referee::new(|| 0));
+        let (started, go, run) = gated();
+        referee.handle(hello(), run.clone()).await;
+        referee.wake(spec(5));
+        let device_a = tokio::spawn({
+            let (referee, run) = (referee.clone(), run.clone());
+            async move { referee.handle(calls(1, "w1", &[(1, "slow")]), run).await }
+        });
+        started.notified().await;
+        let cut = tokio::spawn({
+            let (referee, run) = (referee.clone(), run.clone());
+            async move { referee.handle(lost_hello(), run).await }
+        });
+        while !referee.journal.ended("w1") {
+            tokio::task::yield_now().await;
+        }
+        cut.abort();
+        let _ = cut.await;
+        go.notify_one();
+        let _ = device_a.await;
+        // The task that closes the wake runs on after the dropped `hello`; the next `hello`
+        // either finds the wake still open and resets it, or finds it closed and its end written.
+        let said = referee.handle(lost_hello(), run).await;
+        assert_eq!(said[0], RefereeMessage::Welcome { epoch: 3 });
+        let reset = said.iter().any(|m| {
+            matches!(m, RefereeMessage::SceneReset { wake, committed, .. }
+                if wake == "w1" && committed.len() == 1 && committed[0].text == "dropped")
+        });
+        let written = referee.take_ended() == vec![("w1".to_string(), TurnEnd::Interrupted)];
+        assert!(reset || written, "{said:?}");
+    }
+
+    /// A `hello` with no checkpoint waits on the wake's running call; a newer `hello` that holds
+    /// the wake's checkpoint gets `scene_reset` too, not `resumed`, since the wake takes no new
+    /// call; the end is written once (Copilot on table #882).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_wake_being_reset_is_reset_for_a_newer_device_too() {
+        let referee = Arc::new(Referee::new(|| 0));
+        let (started, go, run) = gated();
+        referee.handle(hello(), run.clone()).await;
+        referee.wake(spec(5));
+        let device_a = tokio::spawn({
+            let (referee, run) = (referee.clone(), run.clone());
+            async move { referee.handle(calls(1, "w1", &[(1, "slow")]), run).await }
+        });
+        started.notified().await;
+        let lost = tokio::spawn({
+            let (referee, run) = (referee.clone(), run.clone());
+            async move { referee.handle(lost_hello(), run).await }
+        });
+        while !referee.journal.ended("w1") {
+            tokio::task::yield_now().await;
+        }
+        let newer = tokio::spawn({
+            let (referee, run) = (referee.clone(), run.clone());
+            async move { referee.handle(hello(), run).await }
+        });
+        while referee.epoch() < 3 {
+            tokio::task::yield_now().await;
+        }
+        go.notify_one();
+        let _ = device_a.await;
+        let _ = lost.await;
+        let said = newer.await.unwrap();
+        assert!(
+            matches!(&said[1], RefereeMessage::SceneReset { wake, committed, .. }
+                if wake == "w1" && committed.len() == 1),
+            "{said:?}"
+        );
+        assert_eq!(
+            referee.take_ended(),
+            vec![("w1".to_string(), TurnEnd::Interrupted)]
+        );
+    }
+
+    /// `turn_done`'s handler is dropped while the wake's last call runs: the wake still closes and
+    /// its end is written (Copilot on table #882).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_end_cut_short_is_still_written() {
+        let referee = Arc::new(Referee::new(|| 0));
+        let (started, go, run) = gated();
+        referee.handle(hello(), run.clone()).await;
+        referee.wake(spec(5));
+        let device_a = tokio::spawn({
+            let (referee, run) = (referee.clone(), run.clone());
+            async move { referee.handle(calls(1, "w1", &[(1, "slow")]), run).await }
+        });
+        started.notified().await;
+        let done = RuntimeMessage::TurnDone {
+            epoch: 1,
+            wake: "w1".into(),
+            text: String::new(),
+        };
+        let ending = tokio::spawn({
+            let (referee, run) = (referee.clone(), run.clone());
+            async move { referee.handle(done, run).await }
+        });
+        while !referee.journal.ended("w1") {
+            tokio::task::yield_now().await;
+        }
+        ending.abort();
+        let _ = ending.await;
+        go.notify_one();
+        let _ = device_a.await;
+        let mut ended = Vec::new();
+        for _ in 0..200 {
+            ended = referee.take_ended();
+            if !ended.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(
+            ended,
+            vec![("w1".to_string(), TurnEnd::Done(String::new()))]
+        );
+    }
+
+    type ToolFuture = std::pin::Pin<Box<dyn Future<Output = ToolResult> + Send>>;
+    type Notice = Arc<tokio::sync::Notify>;
+
+    /// A tool that tells the test it started and answers once the test says go.
+    fn gated() -> (
+        Notice,
+        Notice,
+        impl Fn(String, String, Value) -> ToolFuture + Clone,
+    ) {
+        let started = Arc::new(tokio::sync::Notify::new());
+        let go = Arc::new(tokio::sync::Notify::new());
+        let run = {
+            let (started, go) = (started.clone(), go.clone());
+            move |_: String, _: String, _: Value| {
+                let (started, go) = (started.clone(), go.clone());
+                Box::pin(async move {
+                    started.notify_one();
+                    go.notified().await;
+                    ToolResult {
+                        text: "dropped".into(),
+                        is_error: false,
+                        settles_as: None,
+                    }
+                }) as ToolFuture
+            }
+        };
+        (started, go, run)
+    }
+
+    fn lost_hello() -> RuntimeMessage {
+        RuntimeMessage::Hello {
+            wire: 1,
+            hash: String::new(),
+            checkpoints: Vec::new(),
+        }
+    }
+
     /// The same new op sent twice at once spends one call of the budget (Copilot on table #881).
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn the_same_op_sent_twice_at_once_spends_one_call() {
@@ -549,8 +719,9 @@ mod tests {
                 )
             })
             .collect();
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        go.notify_waiters();
+        // One tool runs; `notify_one` keeps its permit if the tool is not waiting yet (Copilot on
+        // table #882).
+        go.notify_one();
         for one in twice {
             let said = one.await.unwrap();
             let RefereeMessage::ToolResults { results, .. } = &said[0] else {
