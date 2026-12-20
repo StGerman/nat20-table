@@ -248,11 +248,18 @@ impl OpJournal {
                     }
                 }
             };
+            // The revision is read the same way: a panic there leaves the tool's answer standing,
+            // with revision 0 for unknown, so the slot still ends (Copilot on table #882).
+            let revision = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| revision()))
+                .unwrap_or_else(|_| {
+                    eprintln!("nat20: the table's revision broke after {name} (op {op})");
+                    0
+                });
             let committed = Committed {
                 op,
                 name,
                 result,
-                revision: revision(),
+                revision,
             };
             {
                 let mut wakes = wakes.lock().unwrap_or_else(PoisonError::into_inner);
@@ -406,6 +413,36 @@ mod tests {
         let (one, two) = (one.await.expect("joined"), two.await);
         assert_eq!(one, two);
         assert_eq!(runs.load(Ordering::SeqCst), 3, "the slow call ran once");
+    }
+
+    /// The revision callback panics after the tool ran: the tool's answer stands with revision 0,
+    /// the slot ends, and the call never runs again (Copilot on table #882).
+    #[tokio::test]
+    async fn a_revision_that_panics_still_ends_the_call() {
+        let journal = OpJournal::new(|| panic!("no revision"));
+        let runs = Arc::new(AtomicUsize::new(0));
+        let call = {
+            let runs = runs.clone();
+            move || async move {
+                runs.fetch_add(1, Ordering::SeqCst);
+                said("dropped")
+            }
+        };
+        let args = json!({});
+        let first = journal
+            .run("w1", 1, "drop_item", &args, call.clone())
+            .await
+            .unwrap();
+        assert_eq!((first.result.text.as_str(), first.revision), ("dropped", 0));
+        assert_eq!(
+            journal
+                .run("w1", 1, "drop_item", &args, call)
+                .await
+                .unwrap(),
+            first
+        );
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert_eq!(journal.interrupt("w1").await.committed, vec![first]);
     }
 
     /// Two integers past `f64`'s precision are two calls; key order is not (Copilot on table #880).

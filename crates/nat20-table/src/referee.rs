@@ -159,13 +159,17 @@ impl Referee {
         self.desk(|d| std::mem::take(&mut d.ended))
     }
 
+    /// Ends a wake once its running calls are done. The journal takes no new call of it from the
+    /// start; the wake is marked closed only after the wait, so a `hello` dropped while it waits
+    /// leaves the wake open for the next `hello` to reset (Copilot on table #882).
     async fn end(&self, wake: &str) -> Vec<Committed> {
+        let committed = self.journal.interrupt(wake).await.committed;
         self.desk(|d| {
             if let Some(cap) = d.wakes.get_mut(wake) {
                 cap.open = false;
             }
         });
-        self.journal.interrupt(wake).await.committed
+        committed
     }
 
     /// Answers one message of the device's runtime. `run` runs a tool call that passed the
