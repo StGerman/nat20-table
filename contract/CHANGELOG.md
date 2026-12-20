@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, the agent wire (2026-12-20; engine contract unchanged)
+- New wire (CON-96, decision 0140, protocol §10): `RuntimeMessage` (`hello`, `tool_calls`, `turn_done`, `turn_failed`, `cancelled`) and `RefereeMessage` (`welcome`, `wake`, `tool_results`, `cancel`, `resumed`, `scene_reset`, `stale`), with `AgentToolCall`, `AgentToolResult`, `WakeKind`, `TurnFailure` and `CallRefusal`. `generated/nat20-seat.wires.json` gains `agent` (version 1 and its hash); the schema bundle carries the new messages. New fixture `contract/seat/agent/turn.jsonl`, replayed against the referee on a scripted Narrator. The seat and relay wires, their hashes and the generated Swift are unchanged: the device's agent runtime is a Rust crate (CON-98), so the app has no Swift types to read here.
+
 ## Seat contract 1, the hero's doodle on the book's page (2026-12-20; engine contract unchanged)
 - Additive (CON-110, protocol §10, own-hero design §4.6, decision 0150): `BookPage` gains `doodle` (`SeatThemed {light, dark}`, art paths `heroes/<theme>/<species>-<he|she>-<trade>.webp`), left out until what the hero is, the trade and how the hero is spoken of are all written; "they" takes one of the two figures by the hero's name. The art route serves `heroes/<light|dark>/<file>.webp` from `portraits/heroes/` of the content root once a `book` page named it. `contract/seat/arrivals.jsonl` carries it from the trade's answer on (`halfling-she-wizard`). The seat wire's hash changes; a reader that does not know the field shows the page as before.
 

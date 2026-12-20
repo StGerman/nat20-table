@@ -219,6 +219,13 @@ impl OpJournal {
         });
     }
 
+    /// Whether `(wake, op)` was sent before, running or done: such a call is answered from the
+    /// journal, so it spends nothing of the wake's capability again.
+    pub fn has(&self, wake: &str, op: u64) -> bool {
+        let wakes = self.wakes.lock().unwrap_or_else(PoisonError::into_inner);
+        wakes.get(wake).is_some_and(|log| log.ops.contains_key(&op))
+    }
+
     /// Every call `wake` committed so far, in op order: what a phone that resumes from its
     /// checkpoint gets back (design §3, `Resume`).
     pub fn committed(&self, wake: &str) -> Vec<Committed> {

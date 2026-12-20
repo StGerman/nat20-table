@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Nat20Seat",
-  "description": "Schema root: every message of the three wires. Exported by `xtask gen`; not itself sent.",
+  "description": "Schema root: every message of the four wires. Exported by `xtask gen`; not itself sent.",
   "type": "object",
   "properties": {
     "admin_error": {
@@ -25,6 +25,12 @@
     "page": {
       "$ref": "#/$defs/PageMessage"
     },
+    "referee": {
+      "$ref": "#/$defs/RefereeMessage"
+    },
+    "runtime": {
+      "$ref": "#/$defs/RuntimeMessage"
+    },
     "server_file": {
       "$ref": "#/$defs/ServerFile"
     },
@@ -46,6 +52,8 @@
     "page",
     "device",
     "table",
+    "runtime",
+    "referee",
     "new_table",
     "table_opened",
     "table_list",
@@ -56,6 +64,7 @@
     "hero_list"
   ],
   "x-nat20-wires": {
+    "agent": 1,
     "relay": 1,
     "seat": 1
   },
@@ -329,6 +338,82 @@
         }
       ]
     },
+    "AgentToolCall": {
+      "description": "One tool call the model made.",
+      "type": "object",
+      "properties": {
+        "arguments": {
+          "description": "The model's arguments, verbatim: a JSON object as text, at most 64,000 characters.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The tool's name.",
+          "type": "string"
+        },
+        "op": {
+          "description": "The call's number within its wake, from 1. Sent again with the same tool and arguments\n(after a reconnect, from a checkpoint, from another device), it is answered from the\njournal and never runs twice.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "name",
+        "arguments"
+      ]
+    },
+    "AgentToolResult": {
+      "description": "The table's answer to one tool call.",
+      "type": "object",
+      "properties": {
+        "is_error": {
+          "description": "The tool failed or the call was refused.",
+          "type": "boolean"
+        },
+        "op": {
+          "description": "The call's op.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "refused": {
+          "description": "Why the table did not run the call. Left out when it ran.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallRefusal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision": {
+          "description": "The table's revision after it: the revision the agent sees now.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "settles_as": {
+          "description": "The settlement: this result makes the agent's move count as this (a combined decision\nsettles as `end_turn`). Left out when it settles nothing.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "What the tool says to the model.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "revision",
+        "text",
+        "is_error"
+      ]
+    },
     "Aim": {
       "description": "Where an area is aimed: its centre, or for an area that starts at the actor, the direction it\npoints.",
       "oneOf": [
@@ -514,6 +599,41 @@
         "description",
         "observations",
         "closed"
+      ]
+    },
+    "CallRefusal": {
+      "description": "Why the table did not run a tool call.",
+      "oneOf": [
+        {
+          "description": "The wake may not call this tool.",
+          "type": "string",
+          "const": "not_allowed"
+        },
+        {
+          "description": "The wake's budget of calls is spent.",
+          "type": "string",
+          "const": "budget_spent"
+        },
+        {
+          "description": "The wake's deadline passed.",
+          "type": "string",
+          "const": "expired"
+        },
+        {
+          "description": "The arguments are not a JSON object, or are too long.",
+          "type": "string",
+          "const": "bad_arguments"
+        },
+        {
+          "description": "The op was sent before with another tool or other arguments.",
+          "type": "string",
+          "const": "other_call"
+        },
+        {
+          "description": "The wake is over: done, cancelled or interrupted, or never opened.",
+          "type": "string",
+          "const": "wake_ended"
+        }
       ]
     },
     "CardCame": {
@@ -4889,6 +5009,218 @@
         }
       ]
     },
+    "RefereeMessage": {
+      "description": "What the table sends.",
+      "oneOf": [
+        {
+          "description": "The `hello` was good: this device runs the table's agents now.",
+          "type": "object",
+          "properties": {
+            "epoch": {
+              "description": "The epoch every later message of this device carries.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "welcome"
+            }
+          },
+          "required": [
+            "type",
+            "epoch"
+          ]
+        },
+        {
+          "description": "Wake an agent: run it until its tools are done.",
+          "type": "object",
+          "properties": {
+            "agent": {
+              "description": "Who: `dm` for the Narrator, else the AI player's handle.",
+              "type": "string"
+            },
+            "budget": {
+              "description": "How many tool calls it may make.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "deadline_ms": {
+              "description": "How long the table waits for its calls, in milliseconds from now.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "events": {
+              "description": "The engine events it is about, by their `seq`: the device already has them.",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              }
+            },
+            "kind": {
+              "description": "What for.",
+              "$ref": "#/$defs/WakeKind"
+            },
+            "revision": {
+              "description": "The table's revision the wake was opened at.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "tools": {
+              "description": "The tools this wake may call; any other is refused.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "wake"
+            },
+            "wake": {
+              "description": "The wake's id: `w1`, `w2`, … per table.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "wake",
+            "agent",
+            "kind",
+            "revision",
+            "tools",
+            "budget",
+            "deadline_ms"
+          ]
+        },
+        {
+          "description": "The answers to one `tool_calls`, in its order.",
+          "type": "object",
+          "properties": {
+            "results": {
+              "description": "One per call.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AgentToolResult"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "tool_results"
+            },
+            "wake": {
+              "description": "The wake.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "wake",
+            "results"
+          ]
+        },
+        {
+          "description": "Stop the wake: its later calls are refused. The runtime answers `cancelled`.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "cancel"
+            },
+            "wake": {
+              "description": "The wake.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "wake"
+          ]
+        },
+        {
+          "description": "The device holds a checkpoint of this open wake: every call the table committed for it, in\nop order. The runtime goes on from its checkpoint with these, and sends again any call\nit sent that has no result here.",
+          "type": "object",
+          "properties": {
+            "results": {
+              "description": "Its committed calls.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AgentToolResult"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "resumed"
+            },
+            "wake": {
+              "description": "The wake.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "wake",
+            "results"
+          ]
+        },
+        {
+          "description": "The device had no checkpoint of this open wake: it is interrupted, what it committed stands,\nand the agent starts its scene's sessions afresh. A new `wake` for the agent follows.",
+          "type": "object",
+          "properties": {
+            "agent": {
+              "description": "Its agent.",
+              "type": "string"
+            },
+            "committed": {
+              "description": "What the interrupted wake committed, in op order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AgentToolResult"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "scene_reset"
+            },
+            "wake": {
+              "description": "The interrupted wake.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "wake",
+            "agent",
+            "committed"
+          ]
+        },
+        {
+          "description": "The message carried an epoch older than the table's: another device runs the agents now.",
+          "type": "object",
+          "properties": {
+            "epoch": {
+              "description": "The table's epoch.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "stale"
+            }
+          },
+          "required": [
+            "type",
+            "epoch"
+          ]
+        }
+      ]
+    },
     "ResourcePool": {
       "description": "A limited-use feature.",
       "type": "object",
@@ -5274,6 +5606,171 @@
             "total",
             "outcome",
             "advantage"
+          ]
+        }
+      ]
+    },
+    "RuntimeMessage": {
+      "description": "What the device's agent runtime sends. Every message after `hello` carries the epoch the\ntable's `welcome` gave it; one with an older epoch is answered `stale` and changes nothing.",
+      "oneOf": [
+        {
+          "description": "A runtime is here, built against this wire. Saying it takes the table over: the table\nraises its epoch, and every later message of the device before it is answered `stale`.",
+          "type": "object",
+          "properties": {
+            "checkpoints": {
+              "description": "The open wakes this device holds a checkpoint of and can resume. Every other open\nwake is interrupted and its agent gets a `scene_reset`.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "hash": {
+              "description": "The wire's hash: 64 lowercase hex digits.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "hello"
+            },
+            "wire": {
+              "description": "The wire's version.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "wire",
+            "hash"
+          ]
+        },
+        {
+          "description": "The tool calls one model response made, in its order: the table runs them one by one, in\nthat order, and answers them together with `tool_results`.",
+          "type": "object",
+          "properties": {
+            "calls": {
+              "description": "The calls.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AgentToolCall"
+              }
+            },
+            "epoch": {
+              "description": "The epoch.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "tool_calls"
+            },
+            "wake": {
+              "description": "The wake they belong to.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "epoch",
+            "wake",
+            "calls"
+          ]
+        },
+        {
+          "description": "The agent's run ended: the runtime has finished draining the wake. Whether the agent's move\ncounted is the table's settlement, said with each tool result, never this.",
+          "type": "object",
+          "properties": {
+            "epoch": {
+              "description": "The epoch.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "text": {
+              "description": "The run's last text; empty when the run ended on its tools.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "turn_done"
+            },
+            "wake": {
+              "description": "The wake.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "epoch",
+            "wake",
+            "text"
+          ]
+        },
+        {
+          "description": "The agent's run ended without finishing.",
+          "type": "object",
+          "properties": {
+            "epoch": {
+              "description": "The epoch.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "failure": {
+              "description": "Why.",
+              "$ref": "#/$defs/TurnFailure"
+            },
+            "retryable": {
+              "description": "Whether waking the agent again could get further.",
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "turn_failed"
+            },
+            "wake": {
+              "description": "The wake.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "epoch",
+            "wake",
+            "failure",
+            "retryable"
+          ]
+        },
+        {
+          "description": "The runtime stopped the wake the table cancelled; nothing more comes for it.",
+          "type": "object",
+          "properties": {
+            "epoch": {
+              "description": "The epoch.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "cancelled"
+            },
+            "wake": {
+              "description": "The wake.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "epoch",
+            "wake"
           ]
         }
       ]
@@ -8262,6 +8759,36 @@
         "speed_ft"
       ]
     },
+    "TurnFailure": {
+      "description": "Why an agent's run ended without finishing.",
+      "oneOf": [
+        {
+          "description": "No sign-in on the device, or its refresh failed.",
+          "type": "string",
+          "const": "signed_out"
+        },
+        {
+          "description": "The player's plan is out of model calls for now.",
+          "type": "string",
+          "const": "plan_limit"
+        },
+        {
+          "description": "The model answered with an error, or nothing, after the runtime's retries.",
+          "type": "string",
+          "const": "model_error"
+        },
+        {
+          "description": "The run reached the budget the wake gave it.",
+          "type": "string",
+          "const": "budget_spent"
+        },
+        {
+          "description": "The runtime stopped the run itself: the app went to the background or closed.",
+          "type": "string",
+          "const": "stopped"
+        }
+      ]
+    },
     "Visibility": {
       "description": "Who may see an event, tagged by `scope`.",
       "oneOf": [
@@ -8308,6 +8835,101 @@
             "scope",
             "handle"
           ]
+        }
+      ]
+    },
+    "WakeKind": {
+      "description": "The wake's kind: the same name means the Narrator's wake when `agent` is `dm`, else a player's.",
+      "oneOf": [
+        {
+          "description": "The Narrator: a scene was loaded, open it.",
+          "type": "string",
+          "const": "scene_open"
+        },
+        {
+          "description": "The Narrator: the human acted out of combat, with the AI players' declarations after it.",
+          "type": "string",
+          "const": "table_turn"
+        },
+        {
+          "description": "The Narrator: the human typed free text on their combat turn, map it to decisions.",
+          "type": "string",
+          "const": "map_combat"
+        },
+        {
+          "description": "The Narrator: new engine events to narrate.",
+          "type": "string",
+          "const": "narrate"
+        },
+        {
+          "description": "The Narrator: the human answered a surrender offer in words.",
+          "type": "string",
+          "const": "surrender_words"
+        },
+        {
+          "description": "The Narrator: a fight ended.",
+          "type": "string",
+          "const": "combat_over"
+        },
+        {
+          "description": "The Narrator: a draw offered two or three road cards.",
+          "type": "string",
+          "const": "pick"
+        },
+        {
+          "description": "The Narrator: a player's own words on the road card waiting.",
+          "type": "string",
+          "const": "card_words"
+        },
+        {
+          "description": "The Narrator: the journey is over, suggest road cards.",
+          "type": "string",
+          "const": "suggest"
+        },
+        {
+          "description": "A player: its combat turn.",
+          "type": "string",
+          "const": "combat_turn"
+        },
+        {
+          "description": "A player: a reaction it may take.",
+          "type": "string",
+          "const": "reaction"
+        },
+        {
+          "description": "A player: out of combat, before anyone has the floor, raise a hand or pass.",
+          "type": "string",
+          "const": "hand"
+        },
+        {
+          "description": "A player: out of combat, with the floor, at most one declaration.",
+          "type": "string",
+          "const": "declare"
+        },
+        {
+          "description": "A player: the Narrator granted it one of its own options out of combat.",
+          "type": "string",
+          "const": "granted"
+        },
+        {
+          "description": "A player: in a fight, not on its turn, one line or pass.",
+          "type": "string",
+          "const": "bark"
+        },
+        {
+          "description": "The Narrator: the road moved on. A player: the Narrator proposed a road step it drives.",
+          "type": "string",
+          "const": "road"
+        },
+        {
+          "description": "The Narrator: a road card came with no pick. A player: a road card waits for its word.",
+          "type": "string",
+          "const": "card"
+        },
+        {
+          "description": "The scene's summary, the Narrator's or a player's.",
+          "type": "string",
+          "const": "summary"
         }
       ]
     },
