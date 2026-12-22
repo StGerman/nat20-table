@@ -87,14 +87,27 @@ impl ModelWire {
 }
 
 /// An item of the history as the next call sends it. With `store: false` no item may point at a
-/// stored one: ids and statuses are dropped, except a reasoning item's id, which travels with its
-/// encrypted content.
+/// stored one: ids and statuses are dropped. A reasoning item keeps only its type, its id and
+/// encrypted content (which travel together) and its summary, as the old history path did; its
+/// output-only `status` never goes back (Copilot on table #879).
 fn for_input(item: &Value) -> Value {
     let Some(fields) = item.as_object() else {
         return item.clone();
     };
     if fields.get("type").and_then(Value::as_str) == Some("reasoning") {
-        return item.clone();
+        let mut out = Map::new();
+        out.insert("type".into(), Value::String("reasoning".into()));
+        for key in ["id", "encrypted_content"] {
+            if let Some(value) = fields.get(key).filter(|v| !v.is_null()) {
+                out.insert(key.into(), value.clone());
+            }
+        }
+        let summary = match fields.get("summary") {
+            None | Some(Value::Null) => Value::Array(Vec::new()),
+            Some(summary) => summary.clone(),
+        };
+        out.insert("summary".into(), summary);
+        return Value::Object(out);
     }
     let mut rest: Map<String, Value> = fields.clone();
     rest.remove("id");
@@ -240,7 +253,8 @@ mod tests {
         assert_eq!(keys, sorted);
     }
 
-    /// A reply's items go back with no id or status but a reasoning item's id.
+    /// A reply's items go back with no id or status but a reasoning item's id; a reasoning item
+    /// drops its status too.
     #[test]
     fn the_history_points_at_no_stored_item() {
         let wire = ModelWire::new("m");
@@ -265,7 +279,8 @@ mod tests {
         )
         .expect("a request");
         let completed = json!({"type": "response.completed", "response": {"output": [
-            {"type": "reasoning", "id": "rs_1", "encrypted_content": "E", "summary": []},
+            {"type": "reasoning", "id": "rs_1", "encrypted_content": "E", "summary": [],
+             "status": "completed"},
             {"type": "function_call", "id": "fc_1", "call_id": "c1", "name": "say",
              "arguments": "{}", "status": "completed"},
         ]}});
@@ -305,6 +320,10 @@ mod tests {
         let reasoning = input.iter().find(|i| i["type"] == "reasoning");
         assert_eq!(reasoning.expect("the reasoning")["id"], "rs_1");
         assert_eq!(reasoning.expect("the reasoning")["encrypted_content"], "E");
+        assert!(
+            reasoning.expect("the reasoning").get("status").is_none(),
+            "{input:?}"
+        );
         let kinds: Vec<&Value> = input.iter().map(|i| &i["type"]).collect();
         assert_eq!(
             kinds,
