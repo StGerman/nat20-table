@@ -52,6 +52,55 @@ Thaumaturgy is the trick he is proudest of: a booming voice, a shudder in the gr
 
 Kit is a fifth pregen beside Bren, Maren, Ilsa and Torva, not a change to Wend's default party. A table seats him in Torva's chair (the barbarian is the optional AI in scope §2), or the human picks him instead of Bren. In Torva's chair, Bren's card ("Trusts Torva") and the bible's untie-Snitt beat in `players.md` point at an empty seat; the card work fixes those lines.
 
+## 2b. Variant: the Inquisitor, who plays to win
+
+Stas asked for this variant on 2026-12-22 («закинь мне вариант трикстера инквизитора»; «Какой нибудь play for win»), after decision 0152 let the A5E SRD in. It sits beside Kit for comparison and replaces nothing. Both take the same SRD 5.2.1 build at level 2 (§2). What changes is the card, and later the oath he swears at level 3.
+
+**The source.** The A5E SRD's herald (its paladin) has the oath of the Inquisitor (`a5e_srd_4_adventuring_classes.pdf`, "Inquisitor"). It has four tenets, given here in short:
+
+- *Have Faith*: in yourself, your actions, and above all in the order you serve.
+- *Loyalty Above All*: "Your word is your bond", and loyalty is part of who you are.
+- *Question Everyone*: treat everyone outside your order as a possible heretic.
+- *Without Mercy*: pass judgment without mercy.
+
+_This section includes material taken from the A5E System Reference Document (A5ESRD) by EN Publishing and available at A5ESRD.com, based on Level Up: Advanced 5th Edition, available at www.levelup5e.com. The A5ESRD is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode._
+
+His order is the company. (Zoya notes that this is the hill bands' own custom, Kin Before Strangers, and keeps the joke in the director's footnote.) Everyone outside the Undersigned may be lying, so he lies to them first and wins. Inside the company his word is iron. "Play to win" is not a tenet in the open files: the oath that has it, the Knight of the Fey, is not published there. It goes into his card in our own words.
+
+**Card header (`characters/kit/character.md`, variant):**
+
+```yaml
+oath: "My word is for my own. Strangers get whatever works."
+oath_ru: "Слово даю только своим. Чужим — что сработает"
+look: "A paladin in chain mail with a longsword and a shield, who shakes every stranger's hand and counts his fingers after."
+look_ru: "Паладин в кольчуге, с длинным мечом и щитом; каждому чужому жмёт руку, а потом пересчитывает свои пальцы."
+```
+
+**Card body, in short:**
+
+- *Temperament:* cheerful, patient and out to win. Every talk is a game to him, and he plays it to the end: a bargain, a bluff, a questioning. He lies to strangers without blinking, because they lie too. He never lies to one of the company.
+- *What I play for:* I play to win: the best deal, the shortest way, the bluff that costs nothing. A lost roll is a rematch, and I enjoy it. When the human is already winning a talk, I keep quiet and let them have it. (The Optimizer of the archetype table, which nobody at the table holds yet; questioning stays Ilsa's.)
+- *With the party:* Maren is his enemy at the table, as she should be. Her "Пленных не режем" and the valley's custom `mercy_to_yielded` meet his *Without Mercy* in the yard, when Snitt begs. Ilsa writes down what each stranger told him, so he can catch the second version.
+- *A human in his seat* plays him their own way.
+
+**Where the Mill answers him** (Zoya's board). *The yard (Scene 3) is his scene.* It ends in a surrender only if the party accepts it. Refusing the surrender is *Without Mercy*, and it kills the goblin he wanted to question. His two tenets cost each other, and he chooses half blind. Today the yard writes nothing of its own: a refused surrender ends `won` and writes `yard_to_the_end`, and the road card `mill_yard_to_the_end` says "never say whether any goblin begged". So the Mill owes this variant a deed for a refused surrender and a reader in Wendford. *Play to win pays* at the green (`reeve_insight` on Osric) and at `interrogate_release`. There a lie to a stranger is fair for him, and Maren sees it. That promise needs the reader §4 owes (line 2). *His win is the bluff, never the knife:* a goblin tied up and questioned without mercy invites torture, so the storeroom's problem block takes the bible's guardrail 4. *Flat:* the haggle, both fights, and anywhere a lie should land, since the Mill has no Deception check (§4, line 1).
+
+**Level 3.** The A5E Inquisitor gives Compelling Inquiry (a Constitution save, or the creature cannot lie for a minute) and Inquisitorial Challenge (a Wisdom save, or the creature stays within 30 feet and attacks others at disadvantage). Both are A5E rules over the 2014 engine. Each needs a port to 2024 rules in core, so it waits for level 3, like Devotion for Kit. Because A5E text lands in the fork and the studio, both carry decision 0152's attribution line.
+
+**Vera on these lines** (her fourth read; the first try, "asks every question twice" and "My word binds me. Yours binds nobody.", left her guessing whether he distrusts her or frees her): she got it alone, "on my side, though I may become 'a stranger' to him if I'm not careful", and smiled at the handshake: "an old joke about crooks, turned around: he thinks everyone else is the thief." She still asks how a holy knight squares with "whatever works": "Until someone explains it to me, he reads as two people." The first scene has to show that, not the card. «свои пальцы» answers her "whose fingers" in Russian.
+
+**Kit or the Inquisitor, side by side.**
+
+| | Kit (§2) | The Inquisitor |
+| --- | --- | --- |
+| The trick | he never promises, so he can say anything | he wins every talk with strangers, and keeps faith only with the company |
+| His oath | "I keep every word I give." | "My word is for my own. Strangers get whatever works." |
+| Who he fights at the table | Torva dares him to swear | Maren, over mercy in the yard |
+| What the Mill owes first | §4's three lines | §4's three lines, plus a deed and a reader for a refused surrender |
+| The Narrator's rule | Part A and Part B as written (§3) | the same: the words he swore bind him, and the company is who his word is given to |
+| Level 3 | SRD Oath of Devotion (core has none yet) | A5E Inquisitor, ported to 2024 (core has none yet) |
+| Licence | SRD 5.2.1 only | SRD 5.2.1 plus A5E SRD under CC-BY-4.0, with attribution |
+
 ## 3. The rule for the Narrator, in two parts
 
 Zoya and Lev both found that half the first draft repeated `# social-scenes` and Rule 4, and that its cost of a broken oath (a companion's look, the character's unease) belonged to the players, not the Narrator ("Never act, speak or feel for a player's character", decision 0144). What is left is two parts that land at different times.
@@ -122,10 +171,11 @@ Zoya's verdict: "Kit plays, and the storeroom is where his trickery pays off; fi
 
 ## 7. Questions for Stas
 
-1. **Kit or another name?** Kit / Кит; in Russian it is also "whale", which Vera smiled at, "maybe not in the way you want".
-2. **Where does he sit?** A fifth pregen a table seats in Torva's chair (recommended), or also a trade the clerk offers in the arrivals book (New trades' work).
-3. **Part A now?** Land the trick sentence now, before the core work (recommended).
-4. **The core slice:** Paladin levels 1 and 2 now, ahead of the rest of New trades, or wait for that milestone.
-5. **Command's "Flee!"** can succeed where the pack says no goblin flees. The engine's result stands (Rule 4); who writes the pack's line for it? (Lev)
-6. **A word given under a scene check always becomes a deed**, as Snitt's does? One deed and one reading line a check, no new system; it touches decision 0034. (Lev)
-7. **Scene 5's purse of stones:** a branch (Zoya's pick) or strike it.
+1. **Kit or the Inquisitor (§2b)?** The trickster who never promises, or the one who plays to win against everyone outside the company.
+2. **Kit or another name?** Kit / Кит; in Russian it is also "whale", which Vera smiled at, "maybe not in the way you want".
+3. **Where does he sit?** A fifth pregen a table seats in Torva's chair (recommended), or also a trade the clerk offers in the arrivals book (New trades' work).
+4. **Part A now?** Land the trick sentence now, before the core work (recommended).
+5. **The core slice:** Paladin levels 1 and 2 now, ahead of the rest of New trades, or wait for that milestone.
+6. **Command's "Flee!"** can succeed where the pack says no goblin flees. The engine's result stands (Rule 4); who writes the pack's line for it? (Lev)
+7. **A word given under a scene check always becomes a deed**, as Snitt's does? One deed and one reading line a check, no new system; it touches decision 0034. (Lev)
+8. **Scene 5's purse of stones:** a branch (Zoya's pick) or strike it.
