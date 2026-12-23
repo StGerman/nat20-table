@@ -5,7 +5,7 @@
 //! `game/src/table/guide.ts`, CON-53). Every engine option brings its own text, the rule's
 //! `summary` from core, so no rule text lives here.
 
-use nat20_api_contract::ActionCost;
+use nat20_api_contract::{ActionCost, ReactionOption};
 use nat20_seat_contract::Language;
 
 use crate::words::Ui;
@@ -46,4 +46,64 @@ pub fn cost_text(cost: Option<&ActionCost>, lang: Language) -> Option<String> {
         parts.push(panel.slot(i64::from(level)));
     }
     (!parts.is_empty()).then(|| parts.join(" · "))
+}
+
+/// A reaction as it is offered, under `name`: with what it costs beyond the reaction, so a smite
+/// cast free and a smite that spends a slot don't read the same.
+pub fn reaction_label(option: &ReactionOption, name: &str, lang: Language) -> String {
+    let Some(mut cost) = cost_text(option.cost.as_ref(), lang) else {
+        return name.to_owned();
+    };
+    let levelled = option
+        .option_id
+        .0
+        .strip_prefix("cast/")
+        .is_some_and(|spell| spell.contains('/'));
+    if levelled && option.cost.as_ref().is_some_and(|c| c.spell_slot.is_none()) {
+        cost = format!("{cost} · {}", Ui(lang).panel().no_slot());
+    }
+    format!("{name} ({cost})")
+}
+
+#[cfg(test)]
+mod tests {
+    use nat20_api_contract::OptionId;
+
+    use super::*;
+
+    #[test]
+    fn a_smites_two_offers_read_apart() {
+        let label = |id: &str, spell_slot: Option<u8>, spends: bool, lang| {
+            let option = ReactionOption {
+                choice: 0,
+                option_id: OptionId(id.into()),
+                name: String::new(),
+                cost: spends.then_some(ActionCost {
+                    action: 0,
+                    bonus_action: 1,
+                    reaction: 0,
+                    movement_ft: 0,
+                    spell_slot,
+                }),
+            };
+            reaction_label(&option, "Smite", lang)
+        };
+        let smite = "cast/divine_smite/1";
+        assert_eq!(
+            label(smite, None, true, Language::En),
+            "Smite (Bonus Action · free this time)"
+        );
+        assert_eq!(
+            label(smite, Some(1), true, Language::En),
+            "Smite (Bonus Action · level 1 slot)"
+        );
+        assert_eq!(
+            label(smite, None, true, Language::Ru),
+            "Smite (Быстрое действие · в этот раз даром)"
+        );
+        assert_eq!(
+            label("opportunity_attack", None, false, Language::En),
+            "Smite"
+        );
+    }
 }

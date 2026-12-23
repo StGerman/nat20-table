@@ -25,7 +25,9 @@ use nat20_core::{
         class::{CastingReadinessModel, ClassAndSubclass},
         d20::{D20Check, D20CheckDC},
         health::{hit_point_dice::HitPointDice, life_state::LifeState},
-        id::{ActionId, ClassId, EntityIdentifier, FeatId, ItemId, SpeciesId, SubspeciesId},
+        id::{
+            ActionId, ClassId, EntityIdentifier, FeatId, ItemId, SpeciesId, SpellId, SubspeciesId,
+        },
         items::{
             equipment::slots::EquipmentSlot,
             inventory::{Inventory, ItemContainer},
@@ -37,7 +39,10 @@ use nat20_core::{
         saving_throw::{SavingThrowKind, SavingThrowSet},
         skill::{Skill, SkillSet},
         species::CreatureType,
-        spells::{spell::SpellFlag, spellbook::Spellbook},
+        spells::{
+            spell::SpellFlag,
+            spellbook::{GrantedSpellSource, Spellbook},
+        },
     },
     engine::engine_state::EngineState,
     registry::registry::{
@@ -317,6 +322,19 @@ pub fn concentration(engine: &EngineState, entity: Entity) -> Option<SheetConcen
     })
 }
 
+/// A spell's line on the sheet; `None` for one the registry doesn't have.
+fn spell_line(id: &SpellId, prepared: bool) -> Option<SpellLine> {
+    let spell = SpellsRegistry::get(id)?;
+    let word = tail(id.id(), "spell.");
+    Some(SpellLine {
+        name: title(&word.replace('_', " ")),
+        id: word,
+        level: spell.base_level(),
+        prepared,
+        concentration: spell.has_flag(SpellFlag::Concentration),
+    })
+}
+
 fn spellcasting(engine: &EngineState, entity: Entity) -> (Vec<SpellcastingLine>, Vec<SpellLine>) {
     let world = &engine.world;
     let (Ok(levels), Ok(book)) = (
@@ -384,20 +402,29 @@ fn spellcasting(engine: &EngineState, entity: Entity) -> (Vec<SpellcastingLine>,
                 .iter()
                 .map(|id| (id, learned_castable)),
         ) {
-            let Some(spell) = SpellsRegistry::get(id) else {
-                continue;
-            };
             let word = tail(id.id(), "spell.");
             if spells.iter().any(|s: &SpellLine| s.id == word) {
                 continue;
             }
-            spells.push(SpellLine {
-                name: title(&word.replace('_', " ")),
-                id: word,
-                level: spell.base_level(),
-                prepared: is_prepared,
-                concentration: spell.has_flag(SpellFlag::Concentration),
-            });
+            spells.extend(spell_line(id, is_prepared));
+        }
+    }
+    // What a feat or a species gives (Magic Initiate) is always ready. A spell also cast as a
+    // class's keeps that line, now marked ready.
+    for (source, granted) in book.granted_spells() {
+        if !matches!(
+            source,
+            GrantedSpellSource::Feat(_) | GrantedSpellSource::Species(_)
+        ) {
+            continue;
+        }
+        for id in granted.spells.keys() {
+            let word = tail(id.id(), "spell.");
+            if let Some(known) = spells.iter_mut().find(|s| s.id == word) {
+                known.prepared = true;
+            } else if let Some(line) = spell_line(id, true) {
+                spells.push(line);
+            }
         }
     }
     spells.sort_by(|a, b| (a.level, &a.name).cmp(&(b.level, &b.name)));

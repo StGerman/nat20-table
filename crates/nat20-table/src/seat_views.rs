@@ -36,6 +36,7 @@ fn class_ru(class: &str) -> Option<&'static str> {
         "cleric" => "жрец",
         "wizard" => "волшебник",
         "barbarian" => "варвар",
+        "paladin" => "паладин",
         "rogue" => "плут",
         _ => return None,
     })

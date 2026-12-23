@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Instant;
 
 use nat20_api_contract::{Awaiting, CommandResult, Event, EventKind, Handle, State};
+use nat20_seat_contract::Language;
 use serde_json::json;
 use tokio::sync::{Notify, watch};
 
@@ -14,7 +15,8 @@ use super::{
 };
 use crate::agents::{PlayerWake, WakeError};
 use crate::fight_words::used_words_line;
-use crate::reactions::{doer_after, may_react, trigger_in};
+use crate::guide::reaction_label;
+use crate::reactions::{declines, doer_after, may_react, trigger_in};
 use crate::seat_data::event_names;
 use crate::seat_lines::event_line;
 use crate::state::About;
@@ -115,12 +117,18 @@ impl TableLoop {
             return Ok(());
         }
         self.table(|s| s.reset_retries(&handle.0));
-        let mut lines = vec![format!("You may react now: {}", trigger.summary)];
-        lines.extend(
-            options
-                .iter()
-                .map(|o| format!("- {}: {}", o.choice, o.name)),
-        );
+        let mut lines = vec![if reacting_to(&trigger.summary).as_ref() == Some(handle) {
+            "You may add to what you just did:".to_owned()
+        } else {
+            format!("You may react now: {}", trigger.summary)
+        }];
+        lines.extend(options.iter().map(|o| {
+            format!(
+                "- {}: {}",
+                o.choice,
+                reaction_label(o, &o.name, Language::En)
+            )
+        }));
         lines.push("Call react with the choice number, or react with null to let it pass.".into());
         let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
         let briefing = self.player_briefing(handle, &lines).await?;
@@ -135,17 +143,18 @@ impl TableLoop {
         Ok(())
     }
 
-    /// Declines `handle`'s pending reaction when it answers a party member; true if it did.
+    /// Declines `handle`'s pending reaction when nobody need be asked (`declines`); true if it
+    /// did. `ai` is whether an AI player holds the seat.
     pub(super) async fn decline_reaction_to_ally(
         &self,
         handle: &Handle,
-        own: bool,
+        ai: bool,
     ) -> Result<bool, WakeError> {
         let Awaiting::Reaction {
             actor,
             prompt_id,
             trigger,
-            ..
+            options,
         } = self.awaiting()
         else {
             return Ok(false);
@@ -156,7 +165,8 @@ impl TableLoop {
         let Some(about) = reacting_to(&trigger.summary) else {
             return Ok(false);
         };
-        if !self.table(|s| s.party().contains(&about)) || (&about == handle && !own) {
+        let party = self.table(|s| s.party());
+        if !declines(handle, &about, &party, &options, ai) {
             return Ok(false);
         }
         let request =

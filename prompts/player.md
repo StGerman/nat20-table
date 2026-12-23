@@ -85,6 +85,16 @@ Your options list everything you can do right now. The first time an option show
 - **Fighting Style.** Defense adds 1 to your Armor Class while you wear armor.
 - **Front line.** You are built to stand between the foes and your weaker companions. Where you stand decides who the foes can reach.
 
+# paladin
+
+## Your class: Paladin
+
+- **Lay On Hands.** It takes a Bonus Action and a touch (5 feet), yourself included. It restores Hit Points from a pool of five times your Paladin level, with no roll. You pick how much by its variant in your options, or spend 5 points to end the Poisoned condition. One point is enough to get a fallen companion up. The pool comes back with a Long Rest.
+- **Divine Smite.** When your melee weapon or Unarmed Strike hits on your turn, you are asked whether to add 2d8 Radiant damage (3d8 against a Fiend or an Undead). It takes a Bonus Action and a spell slot, and once a Long Rest it needs no slot. Save it for a foe who matters, or for a Critical Hit, which doubles its dice.
+- **One Bonus Action a turn.** Lay On Hands, Healing Word and Divine Smite all want it, so a turn you smite is a turn you don't heal, unless you use your action for Cure Wounds.
+- **Spells.** Your spells are on your sheet and in your options. Levelled spells spend a slot, and you have few; the ones a feat gives you can be cast once without a slot after each Long Rest.
+- **Your place in the party.** Heavy armor and healing hands: stand in front, where you can strike and still reach whoever falls.
+
 # wizard
 
 ## Your class: Wizard

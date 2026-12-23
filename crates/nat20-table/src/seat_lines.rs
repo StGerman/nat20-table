@@ -52,6 +52,16 @@ pub fn ru_dictionary() -> &'static RuDictionary {
     })
 }
 
+/// An option's entry by its id. A listing tells a second option of one id apart with a number at
+/// the end (`cast/healing_word/1/1`, the one that spends a slot): it is called the same.
+fn by_option<'a, T>(map: &'a HashMap<String, T>, id: &str) -> Option<&'a T> {
+    map.get(id).or_else(|| {
+        let (same, number) = id.rsplit_once('/')?;
+        number.parse::<u32>().ok()?;
+        map.get(same)
+    })
+}
+
 /// A road card as the seat reads it: the card an event belongs to (the card named by the latest
 /// `card_shown` at or before the event), with its choices' words in the run's language and the
 /// own move's words, so advice names a choice, not its id.
@@ -413,9 +423,7 @@ impl SeatNames {
     /// An option by id; `name` is the engine's English name.
     pub fn option(&self, id: &str, name: &str) -> String {
         if self.ru() {
-            ru_dictionary()
-                .options
-                .get(id)
+            by_option(&ru_dictionary().options, id)
                 .cloned()
                 .unwrap_or_else(|| name.into())
         } else {
@@ -449,9 +457,7 @@ impl SeatNames {
     /// An option's rule summary for the action card.
     pub fn summary(&self, id: &str, summary: Option<&str>) -> Option<String> {
         if self.ru() {
-            ru_dictionary()
-                .summaries
-                .get(id)
+            by_option(&ru_dictionary().summaries, id)
                 .cloned()
                 .or_else(|| summary.map(String::from))
         } else {
@@ -1641,6 +1647,16 @@ fn concentration_ru(reason: ConcentrationEndReason) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A second option of one id carries a number at its end; it is called the same.
+    #[test]
+    fn a_numbered_option_keeps_its_russian_name() {
+        let options = &ru_dictionary().options;
+        let name = |id: &str| by_option(options, id).map(String::as_str);
+        assert_eq!(name("cast/healing_word/1"), Some("Целебное слово"));
+        assert_eq!(name("cast/healing_word/1/1"), Some("Целебное слово"));
+        assert_eq!(name("cast/healing_word/x"), None);
+    }
 
     #[test]
     fn a_handle_splits_as_the_ts_patterns_split_it() {

@@ -625,17 +625,22 @@ impl LogWriter<'_> {
                             new_life_state,
                             prevented,
                         }) => {
-                            let key = self.keys.key();
-                            let roll = keyed(
-                                modifier_roll(
-                                    RollKind::Healing,
-                                    "healing".into(),
-                                    healer.clone(),
-                                    healing,
-                                ),
-                                &key,
+                            // Healing with no dice (Lay On Hands' pool) is no roll and cites
+                            // nothing, as fixed damage above.
+                            let roll = modifier_roll(
+                                RollKind::Healing,
+                                "healing".into(),
+                                healer.clone(),
+                                healing,
                             );
-                            entries.push(self.public(EventKind::Roll { roll }));
+                            let rolled =
+                                matches!(&roll, RollView::Full { dice, .. } if !dice.is_empty());
+                            let source = rolled.then(|| {
+                                let key = self.keys.key();
+                                let roll = keyed(roll, &key);
+                                entries.push(self.public(EventKind::Roll { roll }));
+                                RollId(key)
+                            });
                             // A target that can't regain Hit Points (core #157's `prevented`, a
                             // Mummy's curse): the roll stands, nothing was regained.
                             if *prevented {
@@ -650,7 +655,7 @@ impl LogWriter<'_> {
                             entries.push(self.public(EventKind::Healed {
                                 target: Handle(target.clone()),
                                 amount: (healing.total().max(0) as u32).min(missing),
-                                source_roll: Some(RollId(key)),
+                                source_roll: source,
                             }));
                             entries.push(self.hit_points(target_entity, &target, healing.total()));
                             new_life_state

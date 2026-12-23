@@ -1,0 +1,75 @@
+{
+  "_comment": "Kit, the trickster paladin (CHR-19, decision 0151): a Human Acolyte with Defense in Chain Mail with a Shield, AC 19 and 18 Hit Points, spell save DC 13 and spell attack +5. Both Magic Initiates: the Acolyte grants the Cleric one, Versatile gives the Wizard one. One Potion of Healing, as each pregen carries, and the Priest's Pack's Lamp.",
+  "id": "paladin_l2",
+  "name": "Kit",
+  "species": "nat20_core::species.human",
+  "background": "nat20_core::background.acolyte",
+  "class": "nat20_core::class.paladin",
+  "level": 2,
+  "ability_scores": {
+    "_comment": "The SRD 5.2.1 standard array; the Acolyte adds 2 to Charisma and 1 to Wisdom, so Chain Mail's Strength 13 is met.",
+    "strength": 14,
+    "dexterity": 8,
+    "constitution": 13,
+    "intelligence": 10,
+    "wisdom": 12,
+    "charisma": 15,
+    "plus_2": "charisma",
+    "plus_1": "wisdom"
+  },
+  "choices": [
+    {
+      "_comment": "Versatile: the Acolyte already grants Magic Initiate (Cleric).",
+      "prompt_id": "choice.human.versatile",
+      "picks": ["nat20_core::feat.magic_initiate.wizard"]
+    },
+    {
+      "prompt_id": "choice.magic_initiate.wizard.cantrips",
+      "picks": ["nat20_core::spell.prestidigitation", "nat20_core::spell.minor_illusion"]
+    },
+    {
+      "prompt_id": "choice.magic_initiate.wizard.spell",
+      "picks": ["nat20_core::spell.unseen_servant"]
+    },
+    {
+      "prompt_id": "choice.magic_initiate.cleric.cantrips",
+      "picks": ["nat20_core::spell.thaumaturgy", "nat20_core::spell.guidance"]
+    },
+    {
+      "prompt_id": "choice.magic_initiate.cleric.spell",
+      "picks": ["nat20_core::spell.healing_word"]
+    },
+    {
+      "_comment": "Level 1 prepares two.",
+      "prompt_id": "choice.spells",
+      "picks": ["nat20_core::spell.bless", "nat20_core::spell.command"]
+    },
+    {
+      "prompt_id": "choice.fighting_style",
+      "picks": ["nat20_core::feat.fighting_style.defense"]
+    },
+    {
+      "_comment": "Level 2 prepares a third; Divine Smite is always prepared.",
+      "prompt_id": "choice.spells",
+      "picks": ["nat20_core::spell.cure_wounds"]
+    }
+  ],
+  "skills": ["intimidation", "persuasion"],
+  "skill_choices": [
+    {
+      "_comment": "Skillful.",
+      "source": "nat20_core::species.human",
+      "skills": ["performance"]
+    }
+  ],
+  "equipment": [
+    { "item": "nat20_core::item.chain_mail", "quantity": 1, "equip": "armor" },
+    { "item": "nat20_core::item.longsword", "quantity": 1, "equip": "melee_main_hand" },
+    { "item": "nat20_core::item.shield", "quantity": 1, "equip": "melee_off_hand" },
+    { "item": "nat20_core::item.javelin", "quantity": 6 },
+    { "item": "nat20_core::item.potion_of_healing", "quantity": 1 },
+    { "item": "nat20_core::item.lamp", "quantity": 1 },
+    { "item": "nat20_core::item.robe", "quantity": 1 }
+  ],
+  "money": "17 GP"
+}

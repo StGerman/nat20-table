@@ -18,6 +18,7 @@ use crate::choices::{
     Listing, SeatTalk, about_id, blank, build_choices, choice_lines, condition_refusal,
     mark_strong_side, road_choices,
 };
+use crate::guide::reaction_label;
 use crate::seat_data::{positions_of, road_data, sheet_data, unavailable_of, uses_of};
 use crate::seat_views::{map_lines_ru, sheet_ru, state_ru};
 use crate::situation::situation_of;
@@ -436,8 +437,13 @@ impl TableLoop {
         }
         let ru = self.language() == Language::Ru;
         let to = reacting_to(&trigger.summary);
+        let own = to.as_ref() == Some(&human);
+        let words = self.words();
+        let lang = self.language();
         let (summary, names) = self.table(|s| {
-            let summary = if ru {
+            let summary = if own {
+                words.add_to_own().to_owned()
+            } else if ru {
                 match &to {
                     Some(to) => format!("можно ответить: {}.", s.names.who(&to.0)),
                     None => "можно ответить.".to_string(),
@@ -448,11 +454,8 @@ impl TableLoop {
             let names: Vec<String> = options
                 .iter()
                 .map(|o| {
-                    if ru {
-                        s.names.option(&o.option_id.0, &o.name)
-                    } else {
-                        o.name.clone()
-                    }
+                    let name = s.names.option(&o.option_id.0, &o.name);
+                    reaction_label(o, &name, lang)
                 })
                 .collect();
             (summary, names)

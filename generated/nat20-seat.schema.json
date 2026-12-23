@@ -7016,7 +7016,7 @@
           }
         },
         "spells": {
-          "description": "Spells it can cast or prepare: cantrips, then levelled spells by level, each by name.\nA class that prepares from its entire list (the Cleric) lists only what is prepared.",
+          "description": "Spells it can cast or prepare: cantrips, then levelled spells by level, each by name.\nA class that prepares from its entire list (the Cleric) lists only what is prepared.\nSpells a feat or a species gives (Magic Initiate) are listed as prepared.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/SpellLine"

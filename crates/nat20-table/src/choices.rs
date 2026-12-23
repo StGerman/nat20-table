@@ -40,6 +40,7 @@ type Item = Choice;
 
 /// Rule summaries' and healing's option ids.
 const SECOND_WIND: &str = "fighter/second_wind";
+const LAY_ON_HANDS: &str = "paladin/lay_on_hands";
 
 // DEPRECATED(AGT-180): drop: numbered choices go into the agents' and the app's hands (F36, Stas,
 // 2026-12-11; decision 0123).
@@ -170,8 +171,8 @@ fn about_of(option: &ActionOption, names: &SeatNames) -> ChoiceAbout {
 }
 
 /// Moves that restore Hit Points, so a seat can offer healing only for someone hurt (nat20-app
-/// design §7.1) without guessing from the id: Second Wind, a healing potion, the SRD's healing
-/// spells.
+/// design §7.1) without guessing from the id: Second Wind, Lay On Hands, a healing potion, the
+/// SRD's healing spells.
 fn heals(option: &ActionOption) -> bool {
     const HEALING_SPELLS: [&str; 10] = [
         "cure_wounds",
@@ -185,7 +186,7 @@ fn heals(option: &ActionOption) -> bool {
         "aura_of_vitality",
         "goodberry",
     ];
-    if option.option_id.0 == SECOND_WIND {
+    if [SECOND_WIND, LAY_ON_HANDS].contains(&option.option_id.0.as_str()) {
         return true;
     }
     if let Some(item) = &option.item {
