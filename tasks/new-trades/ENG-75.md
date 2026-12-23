@@ -5,7 +5,7 @@ title: "Magic Initiate casts its level 1 spell with slots too, and a Human may t
 pri: P2
 dest: Fork
 size: S
-state: todo
+state: done
 ---
 
 Three gaps found for Kit's build (`docs/design/trickster-paladin-design.md` §6):
@@ -18,4 +18,4 @@ Check: a character with the Cleric feat casts Healing Word free, then again with
 
 ## Status
 
-todo.
+done 2026-12-23: core #179, tested in `core/tests/origin_feats.rs`. Versatile now offers every SRD Origin feat, and a background whose feat is already taken is refused. Unseen Servant is narrated, not a creature on the map.
