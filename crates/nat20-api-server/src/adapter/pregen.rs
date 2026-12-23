@@ -743,7 +743,9 @@ mod tests {
     fn a_missing_pregen_names_the_known_ones() {
         let error = read("wizard_l9").unwrap_err();
         assert!(
-            error.contains("known pregens: barbarian_l2, cleric_l2, fighter_l2, wizard_l2"),
+            error.contains(
+                "known pregens: barbarian_l2, cleric_l2, fighter_l2, paladin_l2, wizard_l2"
+            ),
             "{error}"
         );
         assert!(read("../fighter_l2").is_err());

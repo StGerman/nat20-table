@@ -7,7 +7,7 @@
 {"host":{"event":{"book":{"asking":"name","closed":false,"description":[],"fields":[{"field":"name"},{"field":"pronoun"},{"field":"species"},{"field":"trade"},{"field":"origin"},{"field":"one_thing"},{"field":"description"}],"observations":[]},"kind":"book"},"seq":4,"type":"event"}}
 {"host":{"event":{"choices":[{"act":{"kind":"own_words"},"label":"Say it in my own words.","number":1}],"kind":"options","lines":["1. Say it in my own words."]},"seq":5,"type":"event"}}
 {"host":{"id":"a1","prompt":{"kind":"book"},"type":"ask"}}
-{"host":{"rows":["Ann","Tom","Kit"],"state":"rows","type":"suggest"}}
+{"host":{"rows":["Ann","Tom","Alex"],"state":"rows","type":"suggest"}}
 {"page":{"id":"a1","intent":{"kind":"text","suggestion":{"edited":false,"n":1},"text":"Ann"},"type":"intent"}}
 {"host":{"event":{"kind":"narration","speaker":"clerk","text":"\"Good name. It owes money in three taverns already.\" He writes. \"Ann the Second. The debts are the first Ann's.\""},"seq":6,"type":"event"}}
 {"host":{"event":{"kind":"narration","speaker":"clerk","text":"\"I'll put 'she', same as the first.\""},"seq":7,"type":"event"}}

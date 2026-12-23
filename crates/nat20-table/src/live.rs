@@ -1082,13 +1082,9 @@ mod tests {
     fn the_mill_has_a_people_book() {
         let mill = cast(&repo(), "the_silent_mill", true).expect("the cast");
         let book = people_book(&mill.pack.adventure);
-        let maren = book
-            .party
-            .iter()
-            .find(|p| p.handle == "maren")
-            .expect("maren");
-        assert_eq!(maren.names.first().map(String::as_str), Some("Maren"));
-        assert!(maren.look.as_deref().is_some_and(|l| !l.is_empty()));
+        let kit = book.party.iter().find(|p| p.handle == "kit").expect("kit");
+        assert_eq!(kit.names.first().map(String::as_str), Some("Kit"));
+        assert!(kit.look.as_deref().is_some_and(|l| !l.is_empty()));
         assert_eq!(book.party.len(), 4);
         let reeve = book
             .npcs
@@ -1097,7 +1093,7 @@ mod tests {
             .expect("the reeve");
         assert!(!reeve.names.is_empty());
         let names = SeatNames::new(Language::En, Vec::new(), book);
-        assert_eq!(names.person("maren"), "Maren");
+        assert_eq!(names.person("kit"), "Kit");
     }
 
     fn seats(party: &[&str], human: Option<&str>) -> TableSeats {
@@ -1110,9 +1106,9 @@ mod tests {
     /// A table named on the play command seats in its order, the human where it says (MAP-47).
     #[test]
     fn a_named_table_seats_in_its_order() {
-        let table = seats(&["maren", "ilsa", "bren", "torva"], Some("maren"));
+        let table = seats(&["kit", "ilsa", "bren", "torva"], Some("kit"));
         let mill = cast_seated(&repo(), "the_silent_mill", true, Some(&table)).expect("the cast");
-        assert_eq!(mill.human.as_ref().map(|h| h.0.as_str()), Some("maren"));
+        assert_eq!(mill.human.as_ref().map(|h| h.0.as_str()), Some("kit"));
         let ai: Vec<&str> = mill.ai.iter().map(|(h, _, _)| h.0.as_str()).collect();
         assert_eq!(ai, ["ilsa", "bren", "torva"]);
         let party: Vec<&str> = mill
@@ -1122,7 +1118,7 @@ mod tests {
             .iter()
             .map(|p| p.handle.as_str())
             .collect();
-        assert_eq!(party, ["maren", "ilsa", "bren", "torva"]);
+        assert_eq!(party, ["kit", "ilsa", "bren", "torva"]);
         // Bren's AI player plays by his own card.
         let bren = mill
             .ai
@@ -1142,14 +1138,14 @@ mod tests {
                 .err()
                 .expect("refused")
         };
-        let all = ["bren", "torva", "maren", "ilsa"];
+        let all = ["bren", "torva", "kit", "ilsa"];
         assert!(refused(seats(&[], None)).contains("names nobody"));
         assert!(refused(seats(&["bren", "bren"], Some("bren"))).contains("bren twice"));
         assert!(refused(seats(&["../worlds"], None)).contains("not a character's name"));
         assert!(refused(seats(&["templates"], None)).contains("no character templates"));
         assert!(refused(seats(&all, Some("rufus"))).contains("rufus is not at the table"));
         assert!(
-            refused(seats(&["bren", "torva", "maren"], Some("bren"))).contains("leaves ilsa out")
+            refused(seats(&["bren", "torva", "kit"], Some("bren"))).contains("leaves ilsa out")
         );
     }
 
@@ -1188,7 +1184,7 @@ mod tests {
         assert_eq!(seated.title_in(Language::Ru), "Тихая мельница");
         assert_eq!(seated.title_in(Language::En), "The Silent Mill");
         let ru = seated.seat_names_in(Language::Ru);
-        assert_eq!(ru.get("maren").map(String::as_str), Some("Марен"));
+        assert_eq!(ru.get("kit").map(String::as_str), Some("Кит"));
         assert_eq!(seated.seat_names_in(Language::En), seated.seat_names());
         let words = seated.seat_ru_names(Language::Ru).expect("the words");
         assert_eq!(words.get("bren").map(String::as_str), Some("Брен"));

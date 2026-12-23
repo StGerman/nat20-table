@@ -2838,9 +2838,7 @@ mod tests {
         let options = TableOptions::new(Arc::new(engine), None, Vec::new());
         let (game, _emits) = GameState::new(options);
         let dm = DmTools::new(game.clone(), None);
-        let party: Vec<String> = ["bren", "torva", "maren", "ilsa"]
-            .map(String::from)
-            .to_vec();
+        let party: Vec<String> = ["bren", "torva", "kit", "ilsa"].map(String::from).to_vec();
         assert!(
             dm.load_scene("s1_village_green", None)
                 .await

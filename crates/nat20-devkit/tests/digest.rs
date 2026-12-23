@@ -3,10 +3,15 @@
 //! the digest shows the engine state that makes each planted line a contradiction. The judge reads
 //! the same records; CI never calls it.
 
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 use nat20_devkit::digest::{RunDigest, digest_run, pack_party};
 use nat20_duel::game_audit::read_transcript;
+use nat20_table::pack::characters::{Table, party_records};
 
 fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -19,11 +24,61 @@ fn fixture(file: &str) -> String {
     fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
+/// Copies `from` to `to` with the company as it stood when the fixture was recorded: Maren in the
+/// seat Kit has now (CHR-19). A replay needs the scenes the run was played on, and the fixture is
+/// frozen.
+fn copy_with_maren(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let (path, copy) = (entry.path(), to.join(entry.file_name()));
+        if path.is_dir() {
+            copy_with_maren(&path, &copy);
+        } else if path.extension().is_some_and(|e| e == "json") {
+            let text = fs::read_to_string(&path).unwrap();
+            let text = text
+                .replace("\"kit\"", "\"maren\"")
+                .replace("\"paladin_l2\"", "\"cleric_l2\"");
+            fs::write(&copy, text).unwrap();
+        } else {
+            fs::copy(&path, &copy).unwrap();
+        }
+    }
+}
+
+/// The Mill as the fixture's run was played on it, copied once for this binary's tests. The world's
+/// table seats Kit now, so the copy lists its own party.
+fn recorded_mill() -> &'static Path {
+    static MILL: OnceLock<PathBuf> = OnceLock::new();
+    MILL.get_or_init(|| {
+        let mill = nat20_table::pack::studio_of(&repo()).join("scenarios/the_silent_mill");
+        let copy = Path::new(env!("CARGO_TARGET_TMPDIR")).join("digest-mill");
+        let _ = fs::remove_dir_all(&copy);
+        copy_with_maren(&mill, &copy);
+        let table = Table {
+            party: ["torva", "bren", "maren", "ilsa"].map(str::to_owned).into(),
+            human: Some("bren".to_owned()),
+            stands_in: std::collections::BTreeMap::new(),
+        };
+        let party: Vec<serde_json::Value> = party_records(&table)
+            .unwrap()
+            .iter()
+            .map(|r| r.to_value())
+            .collect();
+        let skeleton = copy.join("adventure.json");
+        let mut adventure: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&skeleton).unwrap()).unwrap();
+        adventure["party"] = party.into();
+        fs::write(&skeleton, adventure.to_string()).unwrap();
+        copy
+    })
+}
+
 fn digest(engine_log: &str) -> RunDigest {
-    let pack = nat20_table::pack::studio_of(&repo()).join("scenarios/the_silent_mill");
-    let party = pack_party(&pack).unwrap();
+    let pack = recorded_mill();
+    let party = pack_party(pack).unwrap();
     let transcript = read_transcript(&fixture("transcript.jsonl")).unwrap();
-    digest_run(&pack, party, engine_log, &transcript).unwrap()
+    digest_run(pack, party, engine_log, &transcript).unwrap()
 }
 
 #[test]
