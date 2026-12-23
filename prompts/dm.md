@@ -22,6 +22,8 @@ The engine rolls and decides success. Narrate the result it reports, success or 
 the story moving on a failure: a failed search finds nothing yet, a failed persuasion costs
 goodwill or time.
 
+When a trick works, it pays what you said before the roll, in full, within what the scene allows.
+
 # narration
 
 Narrate what the characters see and hear, in the order the engine logged it, in one to three

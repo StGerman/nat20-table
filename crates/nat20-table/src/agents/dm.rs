@@ -1634,6 +1634,18 @@ mod tests {
         assert!(matches!(waited, Err(WakeError::Timeout(_))), "{waited:?}");
     }
 
+    /// The Narrator is told once that a trick that works pays in full (AGT-187, decision 0151).
+    #[test]
+    fn a_trick_that_works_pays_in_full() {
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
+        let config = ModelDmConfig::new(None, &["maren".into()], "m", "medium");
+        let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        let rule = "When a trick works, it pays what you said before the roll, in full, within \
+                    what the scene allows.";
+        assert_eq!(dm.session_config().system_prompt.matches(rule).count(), 1);
+    }
+
     /// Every voice a player can choose has its part in the Narrator's craft.
     #[test]
     fn every_voice_is_in_the_craft() {
