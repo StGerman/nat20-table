@@ -130,19 +130,19 @@ At the Mill he keeps up. From level 3 her Life Domain leaves him far behind, so 
 | Repo | PRs | What |
 | --- | --- | --- |
 | nat20-table | 1 | Part A of the rule, now |
-| nat20 (core) | 1 | For the Mill: Paladin levels 1 and 2 with Lay On Hands and Divine Smite; Unseen Servant |
+| nat20 (core) | 1 | For the Mill: Paladin levels 1 and 2 with Lay On Hands and Divine Smite; Magic Initiate's level 1 spell cast with a slot (today only its one free cast works, and Kit's Healing Word needs slots); Unseen Servant, on the Wizard feat's list with Minor Illusion; that feat among the Human's *Versatile* picks (today only Savage Attacker and Skilled) |
 | nat20 (core) | 1 | For level 3: Channel Divinity on a Paladin, Sanctuary, Purify Food and Drink, Command's Drop and Halt enforced (today they are only told), and an Advantage on one roll that names its skills |
 | nat20-studio | 2 | Story-space 22; `characters/kit/`, his face, and §5's owed lines |
 | nat20-table | 1 | The `oath` header into the party line, Part B, a seat for Kit, the `content.lock` move |
 | nat20-table | 1 | The oath in the overlay, with level 3 |
 
-Core already has Command, Thaumaturgy, Guidance, Bless, Cure Wounds, Healing Word, Shield of Faith, Prestidigitation, Minor Illusion, Aid, Magic Initiate and Acolyte. Weapon Mastery stays out, as for the Fighter. Zone of Truth waits for level 5.
+Core already has Command, Thaumaturgy, Guidance, Bless, Cure Wounds, Healing Word, Shield of Faith, Prestidigitation, Minor Illusion, Aid, both Magic Initiate feats and Acolyte. Weapon Mastery stays out, as for the Fighter. Zone of Truth waits for level 5.
 
 Exit rows, each with its lowest layer (decision 0080):
 
 | # | Row | Lowest layer |
 | --- | --- | --- |
-| 1 | Kit's build stands at level 2: Lay On Hands, Divine Smite, Healing Word | no model (core test) |
+| 1 | Kit's build stands at level 2: Lay On Hands, Divine Smite, Healing Word once free and again with a slot | no model (core test) |
 | 2 | `interrogate_release` writes the deed and names who rolled | no model (pack test) |
 | 3 | The party line carries Kit's oath in both languages | no model (table test) |
 | 4 | At level 3, Word spends Channel Divinity and no slot, and Good Name gives Advantage on Persuasion and refuses Deception | no model (core test) |
