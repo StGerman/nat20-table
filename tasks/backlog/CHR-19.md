@@ -5,7 +5,7 @@ title: "Kit sits in Maren's seat: his folder, his face and the Mill's lines"
 pri: P2
 dest: Ours
 size: M
-state: todo
+state: partial
 ---
 
 Stas put Kit in the party in place of Maren, playable by the human and by an AI (2026-12-23; design `docs/design/trickster-paladin-design.md` §2 and §5). The work is in nat20-studio, then the `content.lock` move here:
@@ -22,4 +22,4 @@ Check: the Mill loads with Kit as the human's character, and with Bren as the hu
 
 ## Status
 
-todo. ENG-74 and ENG-75 are in the pinned core. The table reads him right (contract 1.0.0-dev.90, `paladin.jsonl`): Divine Smite offers say what they cost and an AI Paladin is asked, Lay On Hands reaches himself, the sheet lists his feats' spells, the player prompt has a Paladin part, and the Russian words are in. Left: the folder, the seat and the lines above. API-82 lets him cast healing on himself.
+partial. Kit sits in the party: his folder and his seat in the Mill, *Fair in Wend* and *The Way Back* (nat20-studio #12), and the table reads that content. A made Cleric takes his seat, where Maren's used to be; `live.rs` seats him as the human's character and beside a human Bren. The Godmother prototype's boy is Joss. Left: his portrait (nat20-studio #13, then the lock) and the live run of Scenes 3 to 5. API-82 lets him cast healing on himself.

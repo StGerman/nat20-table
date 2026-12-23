@@ -226,7 +226,7 @@ mod tests {
 
     #[test]
     fn the_four_read_and_their_names_are_their_builds() {
-        for id in ["bren", "torva", "maren", "ilsa"] {
+        for id in ["bren", "torva", "kit", "maren", "ilsa"] {
             let c = read_character(id).unwrap();
             let (_, name) = c.build.clone().expect("a build");
             assert_eq!(c.header.name, name, "{id}");
