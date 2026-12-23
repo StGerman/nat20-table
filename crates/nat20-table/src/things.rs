@@ -246,6 +246,16 @@ mod tests {
     use super::*;
     use crate::seat_lines::PeopleBook;
 
+    /// A Russian seat names every weapon, armour and light in Russian (Stas's phone run of
+    /// 2026-12-23 offered "Torch").
+    #[test]
+    fn every_known_item_has_a_russian_name() {
+        let known = &crate::seat_lines::ru_dictionary().things;
+        for id in WEAPONS.iter().chain(ARMOUR).chain(LIGHTS) {
+            assert!(known.get(*id).is_some_and(|n| !n.is_empty()), "{id}");
+        }
+    }
+
     #[test]
     fn kinds_follow_the_id() {
         assert_eq!(kind_of("potion_of_healing"), SeatThingKind::Potion);

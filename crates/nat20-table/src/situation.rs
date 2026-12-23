@@ -128,6 +128,17 @@ pub fn situation_of(
         people: None,
         concentration_name: None,
     };
+    // A Russian seat shows its own names over the engine's English ones: a creature's, a spell's.
+    if names.language == Language::Ru {
+        let seen = std::iter::once(&me.handle)
+            .chain(others.iter().map(|c| &c.handle))
+            .chain(initiative);
+        situation.shown = Some(seen.map(|h| (h.0.clone(), names.person(&h.0))).collect());
+        situation.concentration_name = me
+            .concentration
+            .as_ref()
+            .map(|c| names.thing(&c.spell, &c.spell));
+    }
     let people = people_of(state, names, &names.people);
     if !people.is_empty() {
         situation.people = Some(people);
