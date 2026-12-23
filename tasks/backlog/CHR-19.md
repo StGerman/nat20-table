@@ -22,4 +22,4 @@ Check: the Mill loads with Kit as the human's character, and with Bren as the hu
 
 ## Status
 
-partial. Kit sits in the party: his folder and his seat in the Mill, *Fair in Wend* and *The Way Back* (nat20-studio #12), and the table reads that content. A made Cleric takes his seat, where Maren's used to be; `live.rs` seats him as the human's character and beside a human Bren. The Godmother prototype's boy is Joss in the studio. Left: his face (three variants, Stas picks), Joss in this repository's two Godmother designs, and the live run of Scenes 3 to 5. API-82 lets him cast healing on himself.
+partial. Kit sits in the party: his folder and his seat in the Mill, *Fair in Wend* and *The Way Back* (nat20-studio #12), and the table reads that content. A made Cleric takes his seat, where Maren's used to be; `live.rs` seats him as the human's character and beside a human Bren. The Godmother prototype's boy is Joss. Left: his portrait (nat20-studio #13, then the lock) and the live run of Scenes 3 to 5. API-82 lets him cast healing on himself.
