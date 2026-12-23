@@ -292,9 +292,9 @@ mod tests {
 
     use futures_util::future::BoxFuture;
     use indexmap::IndexMap;
-    use nat20_api_contract::Handle;
+    use nat20_api_contract::{CommandResult, Handle};
     use nat20_seat_contract::{
-        SeatFocus, SeatPicture, SeatPlace, SeatPlanArt, SeatPlanFrame, TableEvent,
+        Language, SeatFocus, SeatPicture, SeatPlace, SeatPlanArt, SeatPlanFrame, TableEvent,
     };
 
     use crate::agents::{DmAgent, Seat, WakeResult};
@@ -302,6 +302,7 @@ mod tests {
     use crate::pack::pick::{PlacePicture, PlacePlan, ScenePictures};
     use crate::pack::place::{Focus, Frame, Theme, Time};
     use crate::scripted::{ScriptedSeat, SeatPolicy, TrailDm};
+    use crate::seat_lines::SeatNames;
     use crate::state::{GameState, TableOptions, write_out};
     use crate::table_loop::{LoopOptions, TableLoop};
     use crate::tools::DmTools;
@@ -525,6 +526,64 @@ mod tests {
                 .expect("the map"),
             None,
             "an unchanged map is not sent again"
+        );
+    }
+
+    /// The Mill's yard at a Russian seat: the panel names the wolves and goblins and the party in
+    /// Russian, over the engine's English names (Stas's phone run of 2026-12-23 showed "Goblin
+    /// Warrior" and "Torva"); an English seat gets no names of its own.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_russian_seat_names_the_creatures_in_russian() {
+        let dir = crate::pack::studio().join("scenarios/the_silent_mill");
+        let engine = Arc::new(
+            GameEngine::start("table", &dir, Some(1))
+                .await
+                .expect("the engine"),
+        );
+        let mut options = TableOptions::new(engine, Some(Handle("bren".into())), vec![]);
+        options.seated = true;
+        let (game, _emits) = GameState::new(options);
+        let seat = Arc::new(ScriptedSeat::new("bren", vec![], SeatPolicy::Pass, &[]));
+        let table = TableLoop::new(LoopOptions::new(
+            game,
+            Arc::new(Heard::default()),
+            vec![],
+            Some(seat as Arc<dyn Seat>),
+        ));
+        for load in [
+            serde_json::json!({"cmd": "load_scene", "scene_id": "s1_village_green"}),
+            serde_json::json!({"cmd": "load_scene", "scene_id": "s3_mill_yard", "party": ["bren", "torva"]}),
+        ] {
+            let r = table.request("dm", load).await.expect("the scene");
+            assert!(r.result.is_some(), "{r:?}");
+        }
+        let seen = table
+            .request("bren", serde_json::json!({"cmd": "get_state"}))
+            .await
+            .expect("the state");
+        let Some(CommandResult::GetState { state }) = seen.result else {
+            panic!("{seen:?}");
+        };
+        let shown = |language| {
+            let ru = IndexMap::from([("torva".to_string(), "Торва".to_string())]);
+            let names = SeatNames::new(language, ru, Default::default());
+            crate::situation::situation_of(&state, None, None, &names)
+                .expect("a situation")
+                .shown
+        };
+        assert_eq!(shown(Language::En), None);
+        let ru = shown(Language::Ru).expect("the names");
+        assert_eq!(ru.get("torva").map(String::as_str), Some("Торва"));
+        let foes: Vec<&String> = ru
+            .iter()
+            .filter(|(h, _)| h.starts_with("goblin") || h.starts_with("wolf"))
+            .map(|(_, name)| name)
+            .collect();
+        assert_eq!(foes.len(), 7);
+        assert!(
+            foes.iter()
+                .all(|n| n.starts_with("Гоблин") || n.starts_with("Волк")),
+            "{foes:?}"
         );
     }
 
