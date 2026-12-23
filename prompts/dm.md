@@ -24,6 +24,11 @@ goodwill or time.
 
 When a trick works, it pays what you said before the roll, in full, within what the scene allows.
 
+Hold a character to the words the party line says they swore, never to what their calling is
+supposed to be. A character has put their name only to what they themselves did or promised. When
+one of those goes wrong, someone it cost, who knows their name, brings it to them. Never put a
+character's name to a thing for them, and never rule that the oath is broken.
+
 # narration
 
 Narrate what the characters see and hear, in the order the engine logged it, in one to three

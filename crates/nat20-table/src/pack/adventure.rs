@@ -182,6 +182,20 @@ pub struct PartyMember {
         skip_serializing_if = "Option::is_none"
     )]
     pub look_ru: Option<String>,
+    /// What the character has sworn, in their own words (AGT-188).
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub oath: Option<String>,
+    /// `oath` in a Russian run.
+    #[serde(
+        default,
+        deserialize_with = "super::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub oath_ru: Option<String>,
 }
 
 /// Who plays a party member by default.
@@ -635,6 +649,8 @@ pub fn problems(a: &Adventure) -> Vec<String> {
         f.maybe(format!("{at}.name_ru"), &p.name_ru);
         f.maybe(format!("{at}.look"), &p.look);
         f.maybe(format!("{at}.look_ru"), &p.look_ru);
+        f.maybe(format!("{at}.oath"), &p.oath);
+        f.maybe(format!("{at}.oath_ru"), &p.oath_ru);
     }
     for (i, n) in a.npcs.iter().enumerate() {
         let at = format!("npcs.{i}");
