@@ -1,6 +1,9 @@
 //! The session (TS `session.ts`, `turn.ts`, `clock.ts`): one task per agent that takes turns one at
-//! a time, so the history grows in order, and runs each turn's tool loop: call, run the tools it
-//! asked for, call again, until the model stops. A [`SessionHandle`] is what callers hold.
+//! a time, so the history grows in order. Each turn is one rig [`AgentRun`] (decision 0123, agent
+//! harness design §3.1, step R2), a sans-I/O state machine this task steps: call, run the tools it
+//! asked for, call again, until the model stops. The task keeps what the run doesn't know: when a
+//! turn settles or stops early, the cut and its `NOT_RUN` answers, the clock that stands still while
+//! the phone is away, and retries. A [`SessionHandle`] is what callers hold.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -9,18 +12,26 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
-use super::body::{
-    FunctionTool, RETRY_DELAYS_MS, TurnError, error_of, for_history, is_function_call,
-    request_body, retryable, text_of,
+use rig_agent::run::{
+    AgentRun, AgentRunStep, InvalidToolCallAction, InvalidToolCallReason, ModelTurn,
+    ModelTurnOutcome, PendingToolCall, PromptError, RunSpec, ToolAnswer, prepare_request,
 };
+use rig_core::completion::{
+    CompletionRequest, CompletionResponse, Effort, Message, ProviderCapabilities, Reasoning,
+    ToolDefinition,
+};
+use rig_core::message::{AssistantContent, ToolName};
+use rig_core::tool::{ToolOutput, ToolResult as RigToolResult};
+
+use super::body::{FunctionTool, RETRY_DELAYS_MS, TurnError, error_of, retryable};
 use super::direct::now_ms;
-use super::stream::{ReadResponse, read_response};
 use super::transport::SharedTransport;
+use super::wire::{ModelWire, read_payloads};
 use crate::pack::json::Json;
 use crate::tracing::{PromptLink, TracedCall, TracedTool, TracedTurn, Tracer};
 use crate::usage::{ApiCallTiming, Outcome, UsageLog, UsageRecord, api_equivalent_usd};
@@ -50,8 +61,6 @@ pub trait ToolSet: Send + Sync {
     fn run<'a>(&'a self, name: &'a str, args: Value) -> ToolsFuture<'a>;
 }
 
-type OnPartialFn = dyn Fn(&str, &str) + Send + Sync;
-
 /// A session's config (TS `SessionConfig` and `ResponsesConfig`).
 #[derive(Clone)]
 pub struct SessionConfig {
@@ -77,8 +86,6 @@ pub struct SessionConfig {
     pub usage: Option<Arc<Mutex<UsageLog>>>,
     /// Where turns are traced, with the role's prompt link.
     pub tracer: Option<(Tracer, Option<PromptLink>)>,
-    /// Told each growing fragment of a tool's input while the model writes it.
-    pub on_partial: Option<Arc<OnPartialFn>>,
     /// Waits before each try again; a test sets them to 0.
     pub retry_delays_ms: [u64; 3],
 }
@@ -98,7 +105,6 @@ impl SessionConfig {
             stop_on: HashMap::new(),
             usage: None,
             tracer: None,
-            on_partial: None,
             retry_delays_ms: RETRY_DELAYS_MS,
         }
     }
@@ -190,14 +196,7 @@ impl SessionHandle {
     ) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
         let settling = Arc::new(AtomicBool::new(false));
-        let worker = Worker {
-            tool_list: tools.tools(),
-            tools,
-            config: config.clone(),
-            transport: transport.clone(),
-            history: Vec::new(),
-            settling: settling.clone(),
-        };
+        let worker = Worker::new(config.clone(), transport.clone(), tools, settling.clone());
         let task = tokio::spawn(worker.run(rx));
         SessionHandle {
             agent: config.agent.clone(),
@@ -367,13 +366,108 @@ async fn turn_clock(
 struct Worker {
     tools: Arc<dyn ToolSet>,
     tool_list: Vec<FunctionTool>,
+    definitions: Vec<Arc<ToolDefinition>>,
+    spec: RunSpec,
+    wire: ModelWire,
     config: SessionConfig,
     transport: SharedTransport,
-    history: Vec<Value>,
+    history: Vec<Arc<Message>>,
     settling: Arc<AtomicBool>,
 }
 
+/// The table's effort names in rig's: `max` and `xhigh` have no higher step than `high`.
+fn effort_of(effort: &str) -> Effort {
+    match effort {
+        "low" => Effort::Low,
+        "medium" => Effort::Medium,
+        _ => Effort::High,
+    }
+}
+
+/// A tool as rig lists it; a nameless tool is a bug of the seat that lists it.
+fn definition(tool: &FunctionTool) -> Option<Arc<ToolDefinition>> {
+    let name = ToolName::new(tool.name.clone()).ok()?;
+    Some(Arc::new(ToolDefinition::new(
+        name,
+        tool.description.clone(),
+        tool.parameters.clone(),
+    )))
+}
+
+/// A protocol error of the run: the table drove it out of order, which is a bug.
+fn broken(agent: &str, error: &PromptError) -> TurnError {
+    TurnError::Failed(format!("{agent}: the agent run broke: {error}"))
+}
+
+/// The text a reply wrote, one entry per output message with its parts joined, as the reply's
+/// raw `output` holds them (rig flattens every message's parts into one list, which would lose
+/// where one message ends: Copilot on table #879).
+fn texts_of(response: &CompletionResponse) -> Vec<String> {
+    let messages = response.raw.get("output").and_then(Value::as_array);
+    messages
+        .into_iter()
+        .flatten()
+        .filter(|item| item.get("type").and_then(Value::as_str) == Some("message"))
+        .map(|item| {
+            item.get("content")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|part| part.get("text").and_then(Value::as_str))
+                .collect::<String>()
+        })
+        .filter(|text| !str::trim(text).is_empty())
+        .collect()
+}
+
+/// Whether the reply called at least one tool the turn offers: then an invalid call beside it is
+/// dropped and the rest run, since rig's `Skip` would leave every call of the reply unrun
+/// (Copilot on table #879).
+fn calls_a_tool(response: &CompletionResponse, tools: &[Arc<ToolDefinition>]) -> bool {
+    response.choice.iter().any(|item| match item {
+        AssistantContent::ToolCall(call) => tools
+            .iter()
+            .any(|tool| tool.name.as_str() == call.function.name.as_str()),
+        _ => false,
+    })
+}
+
+/// What the model reads for a call to a tool it was not given.
+fn no_tool(name: &str) -> String {
+    format!("No tool named {name}.")
+}
+
+/// What the model reads for a call whose arguments are not a JSON object.
+fn not_json(name: &str) -> String {
+    format!("The arguments for {name} are not valid JSON.")
+}
+
 impl Worker {
+    fn new(
+        config: SessionConfig,
+        transport: SharedTransport,
+        tools: Arc<dyn ToolSet>,
+        settling: Arc<AtomicBool>,
+    ) -> Self {
+        let tool_list = tools.tools();
+        let definitions = tool_list.iter().filter_map(definition).collect();
+        let mut spec = RunSpec::new();
+        spec.preamble = Some(config.system_prompt.clone());
+        spec.options.reasoning = Some(Reasoning::Effort(effort_of(&config.effort)));
+        spec.options.parallel_tool_calls = Some(true);
+        Worker {
+            tools,
+            tool_list,
+            definitions,
+            spec,
+            wire: ModelWire::new(&config.model),
+            config,
+            transport,
+            history: Vec::new(),
+            settling,
+        }
+    }
+
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Turn>) {
         while let Some(turn) = rx.recv().await {
             self.take(turn).await;
@@ -444,7 +538,9 @@ impl Worker {
         self.settling.store(false, Ordering::SeqCst);
     }
 
-    /// The loop of one turn: call, run the tools it asked for, call again, until the model stops.
+    /// The loop of one turn on its own [`AgentRun`]: call, run the tools it asked for, call again,
+    /// until the model stops. However it ends, the run's history, every call answered, is the
+    /// session's history for the next turn.
     async fn turn_loop(
         &mut self,
         run: &mut TurnRun,
@@ -456,71 +552,154 @@ impl Worker {
         if token.is_cancelled() {
             return Err(reason_of(reason, &self.config.agent));
         }
-        self.history
-            .push(json!({"role": "user", "content": run.message}));
+        let mut agent = AgentRun::new(Message::user(run.message.clone()))
+            .with_history(self.history.clone())
+            .max_turns(usize::MAX);
+        let looped = self.drive(&mut agent, run, token, reason, answer).await;
+        self.history = agent.full_history().into_iter().map(Arc::new).collect();
+        looped
+    }
+
+    /// Steps the run until it is done, the model stops, or a settling call also stops it.
+    async fn drive(
+        &self,
+        agent: &mut AgentRun,
+        run: &mut TurnRun,
+        token: &CancellationToken,
+        reason: &Reason,
+        answer: &mut Option<oneshot::Sender<Result<TurnResult, TurnError>>>,
+    ) -> Result<(), TurnError> {
+        let name = &self.config.agent;
         loop {
-            let response = self.call(run, token, reason).await?;
-            self.history.extend(response.output.iter().map(for_history));
-            let texts = response
-                .output
-                .iter()
-                .map(text_of)
-                .filter(|t| !str::trim(t).is_empty());
-            run.texts.extend(texts);
-            let calls: Vec<&Value> = response
-                .output
-                .iter()
-                .filter(|i| is_function_call(i))
-                .collect();
-            if calls.is_empty() {
-                return Ok(());
-            }
-            if self.run_calls(run, &calls, token, reason, answer).await? {
-                return Ok(());
+            match agent.next_step().map_err(|e| broken(name, &e))? {
+                AgentRunStep::CallModel {
+                    prompt, history, ..
+                } => {
+                    let prepared = prepare_request(
+                        &self.spec,
+                        &ProviderCapabilities::default(),
+                        Message::clone(&prompt),
+                        &history,
+                        self.definitions.clone(),
+                        agent.output_tool_name(),
+                        None,
+                    )
+                    .map_err(|e| TurnError::Failed(format!("{name}: {e}")))?;
+                    let response = self.call(run, &prepared.request, token, reason).await?;
+                    run.texts.extend(texts_of(&response));
+                    let valid_beside = calls_a_tool(&response, &self.definitions);
+                    let turn = ModelTurn::from_policy(&response, prepared.policy);
+                    let mut outcome = agent.model_response(turn).map_err(|e| broken(name, &e))?;
+                    while let ModelTurnOutcome::NeedsResolution(context) = outcome {
+                        let text = match context.reason {
+                            InvalidToolCallReason::MalformedArguments { .. } => {
+                                not_json(&context.tool_name)
+                            }
+                            _ => no_tool(&context.tool_name),
+                        };
+                        let input = Value::String(context.args.clone().unwrap_or_default());
+                        run.add_tool(
+                            &context.tool_name,
+                            Instant::now(),
+                            self.traced(input, &text),
+                        );
+                        // Beside a good call the bad one is dropped, so the good ones run; alone,
+                        // it is answered, so the model hears what went wrong and tries again.
+                        outcome = if valid_beside {
+                            agent.ignore_invalid_tool_call()
+                        } else {
+                            agent.resolve_invalid_tool_call(InvalidToolCallAction::Skip {
+                                reason: text,
+                            })
+                        }
+                        .map_err(|e| broken(name, &e))?;
+                    }
+                }
+                AgentRunStep::CallTools { calls } => {
+                    if self
+                        .run_calls(agent, run, calls, token, reason, answer)
+                        .await?
+                    {
+                        return Ok(());
+                    }
+                }
+                AgentRunStep::Done(_) => return Ok(()),
             }
         }
+    }
+
+    /// What a refused call's trace holds, when the session traces.
+    fn traced(&self, input: Value, text: &str) -> Option<(Value, String, bool)> {
+        self.config
+            .tracer
+            .is_some()
+            .then(|| (input, text.to_string(), true))
     }
 
     /// Runs the response's function calls in order and answers each; true when a settling call
     /// also ends the loop (`stop_on`). The rest of that response's calls still run first.
     async fn run_calls(
-        &mut self,
+        &self,
+        agent: &mut AgentRun,
         run: &mut TurnRun,
-        calls: &[&Value],
+        calls: Vec<PendingToolCall>,
         token: &CancellationToken,
         reason: &Reason,
         answer: &mut Option<oneshot::Sender<Result<TurnResult, TurnError>>>,
     ) -> Result<bool, TurnError> {
+        let agent_name = &self.config.agent;
         let mut stop = false;
-        let tracing = self.config.tracer.is_some();
-        for (i, call) in calls.iter().enumerate() {
+        let mut calls = calls.into_iter();
+        while let Some(call) = calls.next() {
             // A turn cut by its limit or a cancel runs none of its remaining tools. Each still gets
             // an output in the history: a call with none makes the API refuse every later call.
             if token.is_cancelled() {
-                for left in &calls[i..] {
-                    self.history.push(json!({
-                        "type": "function_call_output",
-                        "call_id": left.get("call_id").and_then(Value::as_str).unwrap_or_default(),
-                        "output": NOT_RUN,
-                    }));
-                }
-                return Err(reason_of(reason, &self.config.agent));
+                let unrun = std::iter::once(call).chain(calls).filter_map(not_run);
+                agent
+                    .answer_all(unrun)
+                    .map_err(|e| broken(agent_name, &e))?;
+                return Err(reason_of(reason, agent_name));
             }
-            let field = |key: &str| {
-                call.get(key)
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string()
+            let exec = match call {
+                PendingToolCall::Execute(exec) => exec,
+                PendingToolCall::Malformed(malformed) => {
+                    let name = malformed.name().as_str().to_string();
+                    let text = not_json(&name);
+                    let input = Value::String(malformed.raw_arguments().to_string());
+                    run.add_tool(&name, Instant::now(), self.traced(input, &text));
+                    let skip = InvalidToolCallAction::Skip { reason: text };
+                    agent
+                        .answer(malformed.answer(Some(skip)))
+                        .map_err(|e| broken(agent_name, &e))?;
+                    continue;
+                }
+                other => {
+                    return Err(TurnError::Failed(format!(
+                        "{agent_name}: a tool call of a kind the table can't run: {other:?}"
+                    )));
+                }
             };
-            let (name, call_id, arguments) = (field("name"), field("call_id"), field("arguments"));
+            let name = exec.name().as_str().to_string();
+            let input = exec.arguments();
             let started = Instant::now();
-            let (input, result) = self.run_tool(&name, &arguments).await;
-            self.history.push(json!({
-                "type": "function_call_output",
-                "call_id": call_id,
-                "output": result.text,
-            }));
-            let traced = tracing.then(|| (input, result.text.clone(), result.is_error));
+            let result = if self.tool_list.iter().any(|t| t.name == name) {
+                self.tools.run(&name, input.clone()).await
+            } else {
+                ToolResult {
+                    text: no_tool(&name),
+                    is_error: true,
+                    settles_as: None,
+                }
+            };
+            let output = RigToolResult::success(ToolOutput::text(result.text.clone()));
+            agent
+                .answer(exec.answer(output))
+                .map_err(|e| broken(agent_name, &e))?;
+            let traced = self
+                .config
+                .tracer
+                .is_some()
+                .then(|| (input, result.text.clone(), result.is_error));
             run.add_tool(&name, started, traced);
             if result.is_error {
                 continue;
@@ -548,75 +727,46 @@ impl Worker {
         Ok(stop)
     }
 
-    /// One call through its tool (TS `runTool`): an unknown tool and arguments that are not JSON
-    /// come back as refused calls the model reads; the turn goes on.
-    async fn run_tool(&self, name: &str, json: &str) -> (Value, ToolResult) {
-        let refused = |text: String| ToolResult {
-            text,
-            is_error: true,
-            settles_as: None,
-        };
-        if !self.tool_list.iter().any(|t| t.name == name) {
-            return (
-                Value::String(json.into()),
-                refused(format!("No tool named {name}.")),
-            );
-        }
-        let raw = if str::trim(json).is_empty() {
-            json!({})
-        } else {
-            match serde_json::from_str::<Value>(json) {
-                Ok(raw) => raw,
-                Err(_) => {
-                    return (
-                        Value::String(json.into()),
-                        refused(format!("The arguments for {name} are not valid JSON.")),
-                    );
-                }
-            }
-        };
-        let result = self.tools.run(name, raw.clone()).await;
-        (raw, result)
-    }
-
     /// One call, tried again after a server error or no answer; a refused one fails the turn.
     async fn call(
         &self,
         run: &mut TurnRun,
+        request: &CompletionRequest,
         token: &CancellationToken,
         reason: &Reason,
-    ) -> Result<ReadResponse, TurnError> {
-        let body = request_body(
-            &self.config.model,
-            &self.config.effort,
-            &self.config.system_prompt,
-            &self.history,
-            &self.tool_list,
-        );
+    ) -> Result<CompletionResponse, TurnError> {
         let agent = &self.config.agent;
+        let body = self
+            .wire
+            .body(request, &self.config.system_prompt)
+            .map_err(|e| TurnError::Failed(format!("{agent}: {e}")))?;
         for attempt in 0.. {
             // A turn cut while its last tool ran posts nothing more.
             if token.is_cancelled() {
                 return Err(reason_of(reason, agent));
             }
             let started = run.next_start();
-            let on_partial = if run.settled_at.is_none() {
-                self.config.on_partial.as_deref()
-            } else {
-                None
-            };
             let call = self.transport.post(&body, token.clone());
-            let response = read_response(call, token, on_partial)
+            let payloads = read_payloads(call, token)
                 .await
                 .ok_or_else(|| reason_of(reason, agent))?;
-            if response.end.status == 200 {
-                run.add_call(started, &response, self.config.tracer.is_some());
-                return Ok(response);
-            }
+            let first_at = payloads.first_at;
+            let replied = if payloads.end.status == 200 {
+                self.wire.reply(request, payloads.data)
+            } else {
+                Err(payloads.end)
+            };
+            let end = match replied {
+                Ok(response) => {
+                    run.add_call(started, first_at, &response, self.config.tracer.is_some());
+                    return Ok(response);
+                }
+                Err(end) => end,
+            };
             let delays = self.config.retry_delays_ms;
-            if !retryable(&response.end) || attempt >= delays.len() {
+            if !retryable(&end) || attempt >= delays.len() {
                 let fix = self.transport.sign_in_fix();
-                return Err(error_of(agent, &response.end, fix.as_deref()));
+                return Err(error_of(agent, &end, fix.as_deref()));
             }
             tokio::select! {
                 biased;
@@ -661,6 +811,22 @@ impl Worker {
             tracer.turn(run.trace(&self.config, &result), link.clone());
         }
         result
+    }
+}
+
+/// The answer a call its cut turn never ran gets.
+fn not_run(call: PendingToolCall) -> Option<ToolAnswer> {
+    match call {
+        PendingToolCall::Execute(exec) => {
+            Some(exec.answer(RigToolResult::success(ToolOutput::text(NOT_RUN))))
+        }
+        PendingToolCall::Malformed(malformed) => {
+            let skip = InvalidToolCallAction::Skip {
+                reason: NOT_RUN.into(),
+            };
+            Some(malformed.answer(Some(skip)))
+        }
+        _ => None,
     }
 }
 
@@ -713,40 +879,37 @@ impl TurnRun {
             .map_or(self.sent_at, |c| c.tools_done.unwrap_or(c.ended))
     }
 
-    fn add_call(&mut self, started: Instant, response: &ReadResponse, tracing: bool) {
-        let count = |key: &str| {
-            response
-                .usage
-                .as_ref()
-                .and_then(|u| u.get(key))
-                .and_then(Value::as_u64)
-                .unwrap_or(0)
-        };
-        let cached = response
-            .usage
-            .as_ref()
-            .and_then(|u| u.pointer("/input_tokens_details/cached_tokens"))
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        if let Some(model) = &response.model {
-            self.model.clone_from(model);
+    fn add_call(
+        &mut self,
+        started: Instant,
+        first_at: Option<Instant>,
+        response: &CompletionResponse,
+        tracing: bool,
+    ) {
+        let usage = response.usage;
+        let cached = usage.cached_input_tokens.unwrap_or(0);
+        if let Some(model) = response.raw.get("model").and_then(Value::as_str) {
+            self.model = model.to_string();
         }
+        let content = response
+            .raw
+            .get("output")
+            .and_then(Value::as_array)
+            .filter(|_| tracing)
+            .cloned()
+            .unwrap_or_default();
         self.calls.push(CallRun {
             started,
             ended: Instant::now(),
-            first_at: response.first_at,
+            first_at,
             tools: Vec::new(),
             tool_ms: 0.0,
             tools_done: None,
             // OpenAI counts cached tokens inside `input_tokens`; the record counts them apart.
-            input: count("input_tokens").saturating_sub(cached),
+            input: usage.input_tokens.unwrap_or(0).saturating_sub(cached),
             cache_read: cached,
-            output: count("output_tokens"),
-            content: if tracing {
-                response.output.clone()
-            } else {
-                Vec::new()
-            },
+            output: usage.output_tokens.unwrap_or(0),
+            content,
         });
     }
 
@@ -871,6 +1034,7 @@ mod tests {
     };
     use super::*;
     use crate::relay::CallItem;
+    use serde_json::json;
 
     /// One tool, `say`, that answers `said`.
     struct Say;
@@ -1046,6 +1210,82 @@ mod tests {
         }
     }
 
+    /// A call to a tool the turn doesn't offer, beside a good one: the good one still runs and the
+    /// bad one is dropped (rig's `Skip` would have left both unrun). A reply whose message comes
+    /// in two parts is one text (Copilot on table #879).
+    #[tokio::test]
+    async fn a_good_call_beside_an_unknown_one_still_runs_and_a_message_keeps_its_parts() {
+        let output = json!([
+            {"type": "function_call", "call_id": "c1", "name": "say", "arguments": "{}"},
+            {"type": "function_call", "call_id": "c2", "name": "nope", "arguments": "{}"},
+        ]);
+        let last = json!([{"type": "message", "role": "assistant", "content": [
+            {"type": "output_text", "text": "Ilsa checks the latch "},
+            {"type": "output_text", "text": "before opening the door."},
+        ]}]);
+        let fake = Arc::new(FakeTransport::new(move |_, n| {
+            let output = if n == 1 { output.clone() } else { last.clone() };
+            ScriptedAnswer {
+                events: vec![CallItem::Data(
+                    json!({"type": "response.completed", "response": {"output": output}})
+                        .to_string(),
+                )],
+                end: None,
+            }
+        }));
+        let session = open(fake.clone(), None);
+        let answer = session.turn("x", "summary").await.unwrap();
+        assert_eq!(
+            answer.final_text,
+            "Ilsa checks the latch before opening the door."
+        );
+        let input = fake.bodies()[1]["input"].as_array().unwrap().clone();
+        let outputs: Vec<_> = input
+            .iter()
+            .filter(|i| i["type"] == "function_call_output")
+            .map(|i| (i["call_id"].clone(), i["output"].clone()))
+            .collect();
+        assert_eq!(outputs, vec![(json!("c1"), json!("said"))]);
+        assert!(
+            !input.iter().any(|i| i["call_id"] == "c2"),
+            "the unknown call is dropped: {input:?}"
+        );
+        session.close().await;
+    }
+
+    /// An unknown call alone is answered, so the model hears what went wrong.
+    #[tokio::test]
+    async fn an_unknown_call_alone_is_answered() {
+        let output = json!([
+            {"type": "function_call", "call_id": "c1", "name": "nope", "arguments": "{}"},
+        ]);
+        let fake = Arc::new(FakeTransport::new(move |_, n| {
+            if n > 1 {
+                return text("again");
+            }
+            ScriptedAnswer {
+                events: vec![CallItem::Data(
+                    json!({"type": "response.completed", "response": {"output": output}})
+                        .to_string(),
+                )],
+                end: None,
+            }
+        }));
+        let session = open(fake.clone(), None);
+        assert_eq!(
+            session.turn("x", "summary").await.unwrap().final_text,
+            "again"
+        );
+        let input = fake.bodies()[1]["input"].as_array().unwrap().clone();
+        let answered: Vec<_> = input
+            .iter()
+            .filter(|i| i["type"] == "function_call_output")
+            .map(|i| i["output"].clone())
+            .collect();
+        assert_eq!(answered, vec![json!("No tool named nope.")]);
+        session.close().await;
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_call_its_cut_turn_never_ran_is_still_answered_in_the_history() {
         let call = |id: &str| json!({"type": "function_call", "call_id": id, "name": "say", "arguments": "{}"});
@@ -1178,5 +1418,61 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(20)).await;
         assert!(matches!(turn.await.unwrap(), Err(TurnError::Timeout(_))));
         session.close().await;
+    }
+
+    /// A turn recorded through the rig path plays again with no model: each call finds its
+    /// recorded answer by its body, the same result comes back, and nothing is left over.
+    #[tokio::test]
+    async fn a_recorded_turn_replays_through_the_rig_path_with_no_model() {
+        use super::super::record::{RecordingTransport, ReplayTransport, read_recording};
+        let say =
+            json!({"type": "function_call", "call_id": "c1", "name": "say", "arguments": "{}"});
+        let reasoning =
+            json!({"type": "reasoning", "id": "rs_1", "encrypted_content": "E", "summary": []});
+        let script = move |_: &Value, n: usize| match n {
+            1 => ScriptedAnswer {
+                events: vec![CallItem::Data(
+                    json!({"type": "response.completed", "response": {
+                        "output": [reasoning.clone(), say.clone()],
+                        "usage": {"input_tokens": 10, "output_tokens": 2,
+                                  "input_tokens_details": {"cached_tokens": 8}}}})
+                    .to_string(),
+                )],
+                end: None,
+            },
+            _ => text("The green is quiet."),
+        };
+        let dir = std::env::temp_dir().join(format!("nat20-rig-replay-{}", std::process::id()));
+        let file = dir.join("responses.jsonl");
+        let recording = Arc::new(RecordingTransport::new(
+            Arc::new(FakeTransport::new(script)),
+            &file,
+        ));
+        let session = open(recording.clone(), None);
+        let first = session.turn("Narrate.", "narrate").await.expect("a turn");
+        let second = session.turn("Again.", "narrate").await.expect("a turn");
+        session.close().await;
+        recording.written().await;
+        assert_eq!(first.usage.cache_read_tokens, 8);
+        assert_eq!(first.usage.input_tokens, 2);
+        assert_eq!(first.usage.tools, vec!["say".to_string()]);
+
+        let calls = read_recording(&file).expect("the recording");
+        assert_eq!(calls.len(), 3);
+        let stops = Arc::new(Mutex::new(Vec::new()));
+        let heard = stops.clone();
+        let replay = Arc::new(ReplayTransport::new(calls, move |why| {
+            heard.lock().unwrap().push(why.to_string());
+        }));
+        let again = open(replay.clone(), None);
+        let replayed = again.turn("Narrate.", "narrate").await.expect("a turn");
+        let replayed_second = again.turn("Again.", "narrate").await.expect("a turn");
+        again.close().await;
+        assert_eq!(replayed.final_text, first.final_text);
+        assert_eq!(replayed_second.final_text, second.final_text);
+        let report = replay.report();
+        assert_eq!((report.answered, report.unused), (3, 0));
+        assert!(stops.lock().unwrap().is_empty(), "{:?}", report.stopped);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
