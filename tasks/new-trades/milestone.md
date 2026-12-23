@@ -21,7 +21,7 @@ Not written yet. It comes with the scope and the system design, each row naming 
 
 # Tasks
 
-None yet; they come after the scope and design are accepted (regulate first). ENG-50 and ENG-51 move here from the backlog then.
+The Paladin's first slice goes ahead of the rest, for Kit (decision 0151): ENG-74 (levels 1 and 2), ENG-75 (Magic Initiate) and ENG-76 (level 3 and the Oath of Devotion). The others come after the scope and design are accepted (regulate first). ENG-50 and ENG-51 move here from the backlog then.
 
 # Status
 
