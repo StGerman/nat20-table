@@ -43,7 +43,7 @@ Its body in short; the full text is written and goes into the studio PR:
 | --- | --- |
 | Species, background | Human, Acolyte (+2 Charisma, +1 Wisdom) |
 | Abilities (standard array) | Str 14, Dex 8, Con 13, Int 10, Wis 13, Cha 17 |
-| Skills | Insight, Religion (Acolyte); Persuasion, Intimidation (Paladin); one from the Human's *Skillful*: Deception as Stas listed it, or Perception (§9, question 1) |
+| Skills | Insight, Religion (Acolyte); Persuasion, Intimidation (Paladin); Performance (the Human's *Skillful*), in place of the Deception first listed: a speech on the green, a toast, his own biography aloud. The SRD's Deception is "Tell a convincing lie", the one thing he does not do |
 | Magic Initiate (Cleric), from Acolyte | Thaumaturgy, Guidance; Healing Word |
 | Magic Initiate (Wizard), from the Human's *Versatile* | Prestidigitation, Minor Illusion; Unseen Servant |
 | Fighting Style | Defense |
@@ -97,7 +97,20 @@ The bible comes first. Zoya asks for Story-space 22, "A character is held to the
 
 ## 5. Where he sits, and where the Mill answers him
 
-**The seat.** Stas wants to try him in Maren's place: Bren, Torva, Ilsa, Kit. Maren stays in the studio, whole and in reserve. The change is more than the party list: the table seats only characters the adventure's first scene stands, so the Mill's scenes name Kit where they name her (below).
+**The seat.** Kit takes Maren's place in the party (Stas, 2026-12-23): Bren, Torva, Ilsa, Kit. He is playable by the human and by an AI, like Bren. Bren stays the human's seat by default, and a table can name Kit instead. Maren stays in the studio, whole and in reserve. The change is more than the party list: the table seats only characters the adventure's first scene stands, so the Mill's scenes name Kit where they name her (below).
+
+**The company's voice.** Stas wants Kit to take the talking. Plain SRD rules are enough for it. Against the storeroom's DC 13:
+
+| Who persuades Snitt | Chance |
+| --- | --- |
+| Bren alone (+3) | 55% |
+| Kit alone (+5) | 65% |
+| Kit, with his own Guidance first | 78% |
+| Kit, with Bren's Help | 88% |
+| Kit, with both | 95% |
+
+- *A human plays Kit:* the talks are theirs, and so is the haggle over pay.
+- *An AI plays Kit:* he speaks first when nobody has, and the human could end up watching (decision 0144 forbids that). So his card has one line for the AI: when a companion has begun an answer, he lets them finish it, because a good line needs a witness. The haggle stays the human's by the scene's own rule.
 
 | Most healing in a day | Kit | Maren |
 | --- | --- | --- |
@@ -108,7 +121,7 @@ At the Mill he keeps up. From level 3 her Life Domain leaves him far behind, so 
 
 **The bill already exists.** A scene check's deed records who rolled it. On the road, Wendford's card `mill_goblin_taken_alive` has the reeve ask for one name to put the goblin against, and its choice `own_name` writes `named_self_for_the_goblin`, which Osric remembers. That is Kit's oath, asked by the world before Kit existed. The card is the company's vote, so if Kit is outvoted the notch isn't his.
 
-- **Scene 1, the green.** He can win the reeve over (`reeve_persuasion`). The haggle over pay stays the human's: an AI player who asks for more gets no roll.
+- **Scene 1, the green.** He can win the reeve over (`reeve_persuasion`). The haggle over pay is his only when a human plays him: an AI player who asks for more gets no roll.
 - **Scene 3, the yard.** The last goblin can beg, and the party decides. Kit wants him alive, and Osric's card needs him alive.
 - **Scene 4, the storeroom: his real test.** "I'll let you go" rolls `interrogate_release` and writes `promised_snitt_his_freedom` on either result. Now his name is on it.
 - **Scene 5, the cellar.** Gritch sells Wenna for a thrown purse and does not count it. If Kit buys her, she tells the whole green in Scene 6: "They bought me. Gritch took the grain." The trick works, and the bill is read out in public.
@@ -118,7 +131,7 @@ At the Mill he keeps up. From level 3 her Life Domain leaves him far behind, so 
 
 1. Scene 6's question about the goblin goes first to whoever promised, "because you gave him your word". Today it goes to whoever holds the rope or the blade, and only the closing line reads `promised_snitt_his_freedom`. A "freed" deed stands beside the promise.
 2. Kit stands where `maren` does: Scenes 1, 3 and 5, `adventure.json` and Wend's default table. The cards of Bren, Ilsa and Torva name her too.
-3. One sentence on Kit's card says how a temple boy came to be one of the seven who signed (§9, question 4). The lore's page on the seven follows, and so do his cell on the bible's compass and his column in its company table.
+3. One sentence on Kit's card says how a temple boy came to be one of the seven who signed (§9, question 3). The lore's page on the seven follows, and so do his cell on the bible's compass and his column in its company table.
 4. The missing boy in the Godmother prototype is also called Kit, and he gets a new name.
 
 **What can wait for the road:** 14 notes in the road's decks name Maren. The worst is Bel at the gate in `wendmouth.json`, where Maren speaks first over a death.
@@ -145,10 +158,11 @@ Exit rows, each with its lowest layer (decision 0080):
 | 1 | Kit's build stands at level 2: Lay On Hands, Divine Smite, Healing Word once free and again with a slot | no model (core test) |
 | 2 | `interrogate_release` writes the deed and names who rolled | no model (pack test) |
 | 3 | The party line carries Kit's oath in both languages | no model (table test) |
-| 4 | At level 3, Sacred Weapon spends one Channel Divinity and adds Charisma to the longsword's attack rolls for 10 minutes | no model (core test) |
-| 5 | Scenes 3 to 5 with Kit in Maren's seat: a trick that works pays in full, and the Narrator signs nothing for him | live run, smaller (`play:scene`) |
-| 6 | The Mill to its end without Maren: nobody dies for want of her healing, and nobody speaks as if she were there | a full run |
-| 7 | A person plays beside Kit and tells the story afterwards; Kit's name is in it, and so is theirs | a person |
+| 4 | A table seats the Mill's party with Kit as the human's character, and with Bren as the human's and Kit as an AI | no model (table test) |
+| 5 | At level 3, Sacred Weapon spends one Channel Divinity and adds Charisma to the longsword's attack rolls for 10 minutes | no model (core test) |
+| 6 | Scenes 3 to 5 with an AI Kit and a human Bren: the human still has the say in the talks, a trick that works pays in full, and the Narrator signs nothing for him | live run, smaller (`play:scene`) |
+| 7 | The Mill to its end without Maren: nobody dies for want of her healing, and nobody speaks as if she were there | a full run |
+| 8 | A person plays beside Kit and tells the story afterwards; Kit's name is in it, and so is theirs | a person |
 
 ## 7. The reads
 
@@ -175,10 +189,9 @@ Kept short, so nobody proposes them twice. All of them were Stas's calls, except
 
 ## 9. Questions for Stas
 
-1. **Deception or Perception?** Lev and the thread recommend Perception. The SRD's Deception is "Tell a convincing lie", which is the one thing Kit does not do, and no check at the Mill uses it.
-2. **Defense or Blessed Warrior?** Your own table had Blessed Warrior, with Thaumaturgy and Light. The sheet has Defense, because Kit already has four cantrips and the healer should be hard to hit.
-3. **His god: nameless, or Embra?** Zoya recommends Embra, whose shrines already stand on the roads.
-4. **When did he sign the lord's sheet: before Ulf read it aloud, or after?** The sheet also signed away the claims of those who hadn't signed. Zoya recommends before: his name already stands under something he must answer for.
-5. **Part A of the rule now?** Recommended: it needs no Kit.
-6. **The Paladin's first two levels now, or with New trades?** Recommended: now, and level 3 after the Mill is played with him.
-7. **The Russian words:** «Подпишу всё, что сделаю. И отвечу за всё, на чём стоит моё имя» and «Китоград». Both are the thread's.
+1. **Defense or Blessed Warrior?** Your own table had Blessed Warrior, with Thaumaturgy and Light. The sheet has Defense, because Kit already has four cantrips and the healer should be hard to hit.
+2. **His god: nameless, or Embra?** Zoya recommends Embra, whose shrines already stand on the roads.
+3. **When did he sign the lord's sheet: before Ulf read it aloud, or after?** The sheet also signed away the claims of those who hadn't signed. Zoya recommends before: his name already stands under something he must answer for.
+4. **Part A of the rule now?** Recommended: it needs no Kit.
+5. **The Paladin's first two levels now, or with New trades?** Recommended: now, and level 3 after the Mill is played with him.
+6. **The Russian words:** «Подпишу всё, что сделаю. И отвечу за всё, на чём стоит моё имя» and «Китоград». Both are the thread's.
