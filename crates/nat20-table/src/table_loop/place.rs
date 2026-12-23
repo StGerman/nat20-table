@@ -46,7 +46,7 @@ impl TableLoop {
     }
 
     /// Picks the opened scene's picture from its place record and keeps it for the seat; the
-    /// picture's `shows` line, for the Narrator's brief. The seat hears of the place only once
+    /// picture's `shows` line, for the Narrator's brief. The seat hears of the place just before
     /// its opening is told, never while a road card holds it.
     pub(super) async fn pick_place(&self, scene_id: &str) -> Result<Option<String>, WakeError> {
         let Some(scene) = self.pictures.get(scene_id) else {
@@ -402,7 +402,13 @@ mod tests {
             ),
             ("m3_s3_yard".to_string(), yard),
         ]);
-        let (places, openings) = play(pictures).await;
+        let (places, openings, opened_at) = play(pictures).await;
+        // Each place is named before its opening is told, so the page turns under the last words
+        // told on the way and not above them (Stas's phone run of 2026-12-23).
+        assert_eq!(
+            opened_at,
+            [Some("The green"), None, Some("The yard"), None, None].map(|n| n.map(String::from))
+        );
         // In the order played: the green, the road with no place, the yard, and none after it.
         let mut order: Vec<Option<SeatPlace>> = Vec::new();
         for place in places {
@@ -453,7 +459,7 @@ mod tests {
             told, 1,
             "the yard's opening, and no other, is told what the picture shows"
         );
-        let (plain, _) = play(IndexMap::new()).await;
+        let (plain, ..) = play(IndexMap::new()).await;
         assert!(
             plain.iter().all(Option::is_none),
             "a table with no places tells none"
@@ -529,10 +535,11 @@ mod tests {
     }
 
     /// The trail from the green with no AI players and the human fighting by rule: the place of
-    /// each situation the seat was shown, and the Narrator's scene opening briefings.
+    /// each situation the seat was shown, the Narrator's scene opening briefings, and the place the
+    /// seat had last heard of as each opening was told.
     async fn play(
         pictures: IndexMap<String, ScenePictures>,
-    ) -> (Vec<Option<SeatPlace>>, Vec<String>) {
+    ) -> (Vec<Option<SeatPlace>>, Vec<String>, Vec<Option<String>>) {
         let data = crate::pack::repo().join("crates/nat20-api-server/data");
         let engine = Arc::new(
             GameEngine::start("table", &data, Some(5))
@@ -563,8 +570,21 @@ mod tests {
         table.run("m3_s1_green", None).await.expect("the run");
         drop(table);
         let _ = tokio::time::timeout(std::time::Duration::from_secs(10), writer).await;
-        let places = seat
-            .shown()
+        let shown = seat.shown();
+        let mut named = None;
+        let mut opened_at = Vec::new();
+        for e in &shown {
+            match e {
+                TableEvent::Situation { place, .. } => {
+                    named = place.as_ref().map(|p| p.name.clone());
+                }
+                TableEvent::Narration { text, .. } if text == "A new place opens before you." => {
+                    opened_at.push(named.clone());
+                }
+                _ => {}
+            }
+        }
+        let places = shown
             .into_iter()
             .filter_map(|e| match e {
                 TableEvent::Situation { place, .. } => Some(place.map(|p| *p)),
@@ -576,7 +596,7 @@ mod tests {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        (places, openings)
+        (places, openings, opened_at)
     }
 
     /// A creature spawned or placed while a fight runs joins it and is met; out of a fight it is

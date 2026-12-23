@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, a place is named before its opening (2026-12-23; engine contract unchanged)
+- Order only, no field changes (protocol §10): the `situation` that first names a scene's `place` comes just before the narration that opens it; it came after it, so a window could only guess which of the last paragraphs belonged to the new place, and hid the last words told on the way behind "Turn the page" (Stas's phone run). The app reads both orders (nat20-app).
+
 ## 1.0.0-dev.90: what a reaction costs, and a Paladin at the table (2026-12-23)
 - Additive (protocol §3): `ReactionOption` gains `cost` (`ActionCost`), left out when the option spends no more than the reaction. Divine Smite is offered twice under one id, free once a day and with a slot; the cost tells them apart. Shield now carries its slot (`m4_party.jsonl`, `reactions.jsonl`). Spells in a reaction prompt come after the other options, the ones that spend no slot first; core lists them in no fixed order.
 - Values change (protocol §4.2): the sheet's `spells` lists what a feat or a species gives, Magic Initiate's cantrips and spell. Healing with no dice (Lay On Hands) logs no empty `healing` roll, and its `healed` has no `source_roll`, as fixed damage has none. Lay On Hands lists its actor among the targets, and its variants are named after what they do ("5 Hit Points", "Cure poison"). "Paladin's Smite" keeps its apostrophe.

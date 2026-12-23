@@ -1199,6 +1199,9 @@ impl TableLoop {
         if pay_later {
             lines.push("The merchant pays the Blades next, and you narrate that on its own: open the arrival here without the pay, the purse or any coin.".into());
         }
+        // The seat hears of the place before its opening, so its page turns there and not above the
+        // last words told on the way here; the page holds the place until the opening is told.
+        self.show_situation(None, None).await?;
         self.wake_dm(DmWake::SceneOpen, None, &lines).await?;
         self.st(|st| st.arrival_opened = pay_later);
         self.settle().await
