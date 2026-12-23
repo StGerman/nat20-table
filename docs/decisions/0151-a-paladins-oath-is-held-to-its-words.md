@@ -1,8 +1,8 @@
 # 0151. A trickster paladin: an SRD Paladin devoted to his own name, held to the words he swore
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-22, revised 2026-12-23 before acceptance
-- **Decided by:** Proposed by the thread on Stas's ask (ideas chat, 2026-12-22: «Может ли быть паладин трикстер? Для The Mill. Готовый персонаж + правило для мастера»). Stas accepted the character (Kit, 2026-12-22) and gave the choice of oath to Lev, who chose B; then Stas proposed A himself (2026-12-23: «пусть преданность собственному имени»). Stas decides the whole by `/lgtm` on the PR that carries `docs/design/trickster-paladin-design.md`.
+- **Decided by:** Proposed by the thread on Stas's ask (ideas chat, 2026-12-22: «Может ли быть паладин трикстер? Для The Mill. Готовый персонаж + правило для мастера»). Stas accepted the character (Kit, 2026-12-22) and gave the choice of oath to Lev, who chose B; then Stas proposed A himself (2026-12-23: «пусть преданность собственному имени»). Stas accepted the whole with `/lgtm` on table #885 (2026-12-23).
 
 ## Context
 

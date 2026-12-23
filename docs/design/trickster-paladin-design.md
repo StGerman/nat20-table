@@ -1,6 +1,6 @@
 # Kit, a trickster paladin for The Silent Mill
 
-Status: Proposed. Drafted 2026-12-22 on Stas's ask («Может ли быть паладин трикстер? Для The Mill. Готовый персонаж + правило для мастера»), on main bad4052; rewritten 2026-12-23 for the Kit Stas accepted. Decision [0151](../decisions/0151-a-paladins-oath-is-held-to-its-words.md) (Proposed). No rows and no code until Stas reads it.
+Status: Accepted (Stas, 2026-12-23, `/lgtm` on table #885). Drafted 2026-12-22 on Stas's ask («Может ли быть паладин трикстер? Для The Mill. Готовый персонаж + правило для мастера»), on main bad4052; rewritten 2026-12-23 for the Kit Stas accepted. Decision [0151](../decisions/0151-a-paladins-oath-is-held-to-its-words.md) (Accepted).
 
 ## 1. The answer
 
@@ -188,6 +188,8 @@ Kept short, so nobody proposes them twice. All of them were Stas's calls, except
 | In My Name, a power of our own (Lev) | Devotion as written, sworn to his own name, needs no homebrew |
 
 ## 9. Questions for Stas
+
+Accepted with the design, each as recommended: Defense; Embra; before Ulf read it aloud; Part A now; the Paladin's first two levels now and level 3 after the Mill is played with him; the Russian words as written.
 
 1. **Defense or Blessed Warrior?** Your own table had Blessed Warrior, with Thaumaturgy and Light. The sheet has Defense, because Kit already has four cantrips and the healer should be hard to hit.
 2. **His god: nameless, or Embra?** Zoya recommends Embra, whose shrines already stand on the roads.

@@ -222,6 +222,7 @@ Upstream declines AI-authored contributions, so nothing goes upstream and the fo
 - The ruleset is 2024 (SRD 5.2.1). 2014 data only fills missing fields.
 - Allowed sources:
   - SRD 5.1 and 5.2 (CC-BY-4.0), with attribution;
+  - the A5E System Reference Document by EN Publishing, taken under CC-BY-4.0 with its attribution line, and only from the files published on a5esrd.com, never a5e.tools or the Level Up books; its rules are not 2024's, so SRD 5.2.1 wins where they meet (decision 0152);
   - Foundry dnd5e: **structured fields only**, from records tagged CC-BY-4.0. Never its text, art, pregens or 2014 packs;
   - 5e-bits numbers;
   - our own text;
