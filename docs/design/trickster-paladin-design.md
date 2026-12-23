@@ -1,181 +1,183 @@
-# A trickster paladin for The Silent Mill
+# Kit, a trickster paladin for The Silent Mill
 
-Status: Proposed. Drafted 2026-12-22 on Stas's ask («Может ли быть паладин трикстер? Для The Mill. Готовый персонаж + правило для мастера»), on main bad4052, then revised on Zoya's and Lev's reads and Vera's read of the card lines (§6). Decision [0151](../decisions/0151-a-paladins-oath-is-held-to-its-words.md) (Proposed). No rows and no code until Stas reads it.
+Status: Proposed. Drafted 2026-12-22 on Stas's ask («Может ли быть паладин трикстер? Для The Mill. Готовый персонаж + правило для мастера»), on main bad4052; rewritten 2026-12-23 for the Kit Stas accepted. Decision [0151](../decisions/0151-a-paladins-oath-is-held-to-its-words.md) (Proposed). No rows and no code until Stas reads it.
 
 ## 1. The answer
 
-Yes, inside SRD 5.2.1. Two facts make it work without inventing an oath:
+Yes. Kit is a vain young paladin who wants the capital named after him while he is alive. He gets there by giving people what they want in a way that also gets him what he wants, and he signs everything he does.
 
-- **At level 2 a Paladin has sworn no named oath yet.** The subclass comes at level 3 ("Paladin Subclass"), and subclasses are out of the Demo Run's scope. A level 2 pregen's oath is the character's own words, which are ours to write.
-- **The one SRD oath, Devotion, binds the word given, not every word said.** Its first tenet: "Let your word be your promise." A lie is not a promise. A paladin who lies freely and never breaks a promise keeps the letter of it, and a game called Fine Print can hardly ask for a better knight.
+Three things hold him together, and each was tested against a Kit that failed (§8):
 
-Oath of the Ancients, which the ideas chat proposed, is not in SRD 5.2.1 (Rule 7), so it is out. The SRD's sidebar "Breaking Your Oath" sets the tone for the Narrator: a paladin who transgresses seeks absolution and starts fresh; one who keeps violating the oath is a question for the player, not for the dice.
+- **A trickster is not a liar.** The victim of a good trick says, "The rat. And yet, formally, he's right." Kit offers exactly what he says and lets the other side's greed or pride do the rest.
+- **The motive is vanity.** It is never a wound, a rescue or a revenge.
+- **The oath is the engine of his trouble.** "I'll put my name to everything I do. And I'll answer for everything I put my name to." The first half is his ambition, and the second is the bill.
 
-## 2. The pregen: Kit
+He is played at the Mill at level 2, like the rest of the party. The own hero's scope has the Mill's end bring level 3, and that is where his oath gets its power (§3).
 
-**Card header (`characters/kit/character.md` in nat20-studio):**
+## 2. The pregen
+
+**The card** (`characters/kit/character.md` in nat20-studio), its header:
 
 ```yaml
 name: "Kit"
 name_ru: "Кит"
 names: ["Kit", "Кит", "Кита", "Киту", "Китом", "Ките"]
 pronouns: he/him
-oath: "I keep every word I give."
-oath_ru: "Данное слово держу"
-look: "A paladin in chain mail with a longsword and a shield, who never says \"I promise\"."
-look_ru: "Паладин в кольчуге, с длинным мечом и щитом; никогда не говорит «обещаю»."
+oath: "I'll put my name to everything I do. And I'll answer for everything I put my name to."
+oath_ru: "Подпишу всё, что сделаю. И отвечу за всё, на чём стоит моё имя."
+look: "A slim young man in polished chain mail, dark hair combed back, with a big white lace collar and ink on his fingers."
+look_ru: "Стройный молодой человек в начищенной кольчуге; тёмные волосы зачёсаны назад, пышный белый кружевной воротник, пальцы в чернилах."
 ```
 
-**Card body, in short** (written in full with Zoya, in the format of `maren`'s):
+Its body in short; the full text is written and goes into the studio PR:
 
-- *Who:* a Human Paladin, the company's standard-bearer in the war. He swore his oath at nineteen over a dead captain who had broken his.
-- *Goal:* to see the people who trusted the company get what they were promised, by the shortest road, true or not.
-- *Temperament:* quick, warm and shameless. He tells a guard whatever opens the gate and a child whatever stops the crying. He never says "I promise" unless he will die keeping it; asked for one, he says "I'll see".
-- *With the party:* Maren's quarrel is his Thaumaturgy: she watches the speaker, not the page, and catches him faking her trade. Torva plays for "You wouldn't", so she is the one who dares him to swear. Ilsa counts his promises in the notebook. No line for Bren, who is the human's.
-- *A human in his seat* plays Kit their own way, as Bren's card says.
-- *What I play for:* the moment the trick lands, and the moment someone asks him to swear.
+- **Before.** A novice at a temple in Saltmouth, and a sincere believer. Sent to collect money for a courtyard, he put up a board of donors with the largest gift first, and brought in more than all the other novices together. A rich merchant paid for the gate and had his name carved over it. When trouble came and people ran for the temple, the merchant wanted the gate shut. "Your name's on the outside, sir," said Kit. "And if the others follow them in? Who answers for that?" "I will." He picked up the shield a guard had put down and went out.
+- **Goal.** The capital is to be called Kitsgate (Китоград) in his lifetime. One day a stranger will ask, "Kit? As in Kitsgate?", and he will answer, "Other way round."
+- **The door his oath has nailed shut.** He may leave a thing unsaid, choose his words, and let a man go on thinking what he already thought. He never denies a thing he did, never lets another be blamed for it, and never passes his own work off as a god's.
+- **Quirk.** He loves healing people, because they usually ask him his name.
+- **With the party.** Bren has ideas, and Kit asks how big they could get. Ilsa is his future biographer. Torva is his best accomplice, and the one who says no. He stakes his own pay, supper and name; before a scheme touches anyone else's, he tells them what it may cost and asks. Bren's answer belongs to whoever plays Bren.
 
-**Build (`characters/kit/build.json`), all SRD 5.2.1:**
+**The build** (`characters/kit/build.json`), all SRD 5.2.1:
 
-| | Pick | Why |
+| | Pick |
+| --- | --- |
+| Species, background | Human, Acolyte (+2 Charisma, +1 Wisdom) |
+| Abilities (standard array) | Str 14, Dex 8, Con 13, Int 10, Wis 13, Cha 17 |
+| Skills | Insight, Religion (Acolyte); Persuasion, Intimidation (Paladin); one from the Human's *Skillful*: Deception as Stas listed it, or Perception (§9, question 1) |
+| Magic Initiate (Cleric), from Acolyte | Thaumaturgy, Guidance; Healing Word |
+| Magic Initiate (Wizard), from the Human's *Versatile* | Prestidigitation, Minor Illusion; Unseen Servant |
+| Fighting Style | Defense |
+| Equipment | Chain Mail, Shield, Longsword, 6 Javelins, Holy Symbol, Priest's Pack, Calligrapher's Supplies, one Potion of Healing as every pregen |
+
+| | Level 2, at the Mill | Level 3, after it |
 | --- | --- | --- |
-| Species | Human | *Skillful* gives Deception, which the Paladin's own list lacks |
-| Background | Acolyte (+2 Charisma, +1 Wisdom) | Insight and Religion; *Magic Initiate (Cleric)*: Thaumaturgy and Guidance, one level 1 spell (Bless) |
-| Versatile | Skilled: Performance, Sleight of Hand, Perception | the patter, the coin trick, the eye for a mark |
-| Paladin skills | Persuasion, Athletics | |
-| Abilities (standard array) | Str 14, Dex 10, Con 13, Int 8, Wis 12+1, Cha 15+2 | Charisma 17 drives Deception, spells and Lay on Hands; Strength 14 wears chain mail |
-| Fighting Style (level 2) | Defense | as the Fighter's template |
-| Prepared spells (3) | Command, Cure Wounds, Heroism; Divine Smite always prepared (Paladin's Smite) | Command is a trickster's spell: one word, "Drop!", "Kneel!" |
-| Equipment | Paladin option A: Chain Mail, Shield, Longsword, 6 Javelins, Holy Symbol, Priest's Pack; one Potion of Healing as every pregen | |
+| HP, AC | 18, 19 | 25, 19 |
+| Lay On Hands | 10 | 15 |
+| Level 1 slots | 2 | 3 |
+| Prepared | Bless, Command, Cure Wounds | Bless, Cure Wounds, Purify Food and Drink, Shield of Faith |
+| Always prepared | Divine Smite | Divine Smite, Command, Sanctuary |
+| Channel Divinity | none | 2 uses |
 
-Thaumaturgy is the trick he is proudest of: a booming voice, a shudder in the ground, a door flung open, any of which can sell a sign from the gods that no god sent. Level 3 and the Oath of Devotion stay out: the Mill has no level-up and no scene to swear in. His swearing is owed to a later quest, as a deed.
+Strength 16 with Charisma 16 is not worth chasing: Charisma 16 and 17 both give +3, and Strength 16 adds about one point of damage a round.
 
-Kit is a fifth pregen beside Bren, Maren, Ilsa and Torva, not a change to Wend's default party. A table seats him in Torva's chair (the barbarian is the optional AI in scope §2), or the human picks him instead of Bren. In Torva's chair, Bren's card ("Trusts Torva") and the bible's untie-Snitt beat in `players.md` point at an empty seat; the card work fixes those lines.
+## 3. The oath: the Oath of the Given Name
 
-## 2b. Variant: the Inquisitor, who plays to win
+Stas handed this choice to Lev after a survey of what is open. Six paladin oaths are published under CC-BY-4.0: the SRD's Devotion and five in the A5E SRD. None is about glory, trickery or bargains. Lev kept Devotion's frame and replaced what does not fit Kit, its magic sword. The names are Zoya's.
 
-Stas asked for this variant on 2026-12-22 («закинь мне вариант трикстера инквизитора»; «Какой нибудь play for win»), after decision 0152 let the A5E SRD in. It sits beside Kit for comparison and replaces nothing. Both take the same SRD 5.2.1 build at level 2 (§2). What changes is the card, and later the oath he swears at level 3.
+**Клятва собственного имени.** The words are the two sentences on the card. At level 3 it gives:
 
-**The source.** The A5E SRD's herald (its paladin) has the oath of the Inquisitor (`a5e_srd_4_adventuring_classes.pdf`, "Inquisitor"). It has four tenets, given here in short:
+**Channel Divinity: In My Name («Моим именем»).** Kit says his own name aloud, spends one use and chooses one:
 
-- *Have Faith*: in yourself, your actions, and above all in the order you serve.
-- *Loyalty Above All*: "Your word is your bond", and loyalty is part of who you are.
-- *Question Everyone*: treat everyone outside your order as a possible heretic.
-- *Without Mercy*: pass judgment without mercy.
+- **Word («Слово»).** As a Magic action he casts Command without a spell slot, always on one creature he can see within 60 feet. If it fails a Wisdom save, it obeys one word on its next turn: Approach, Drop, Flee, Grovel or Halt. If it saves, nothing happens, the use is spent, and it has heard his name.
+- **Good Name («Доброе имя»).** Before he rolls a Persuasion or Intimidation check, he takes Advantage on that one roll. It never works on Deception, and it compels nobody: a failed check stands, and the other side may still say no.
 
-_This section includes material taken from the A5E System Reference Document (A5ESRD) by EN Publishing and available at A5ESRD.com, based on Level Up: Advanced 5th Edition, available at www.levelup5e.com. The A5ESRD is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode._
+**Oath spells, always prepared.** Level 3: Command and Sanctuary. Level 5: Aid and Zone of Truth. The level 7 aura stays Devotion's; that is a direction only.
 
-His order is the company. (Zoya notes that this is the hill bands' own custom, Kin Before Strangers, and keeps the joke in the director's footnote.) Everyone outside the Undersigned may be lying, so he lies to them first and wins. Inside the company his word is iron. "Play to win" is not a tenet in the open files: the oath that has it, the Knight of the Fey, is not published there. It goes into his card in our own words.
+**Its size.** Against the SRD's save DC of 13, a goblin or the boss fails Word 65% of the time and a wolf 55%. Good Name moves a DC 13 Persuasion check from 65% to 88%. If a trace shows the boss locked down, the cap is ready: a creature that saved against Word is immune to it until a Long Rest.
 
-**Card header (`characters/kit/character.md`, variant):**
+**Licence.** The frame, Command, Sanctuary, Aid, Zone of Truth and the aura are SRD 5.2.1 (CC-BY-4.0, already attributed). In My Name and its two uses are our own text. Nothing here comes from the A5E SRD or from a Wizards of the Coast book.
 
-```yaml
-oath: "My word is for my own. Strangers get whatever works."
-oath_ru: "Слово даю только своим. Чужим — что сработает"
-look: "A paladin in chain mail with a longsword and a shield, who shakes every stranger's hand and counts his fingers after."
-look_ru: "Паладин в кольчуге, с длинным мечом и щитом; каждому чужому жмёт руку, а потом пересчитывает свои пальцы."
-```
+**Where it lives.** The Paladin class goes into core's own registry tree. The oath is ours alone, so it goes into this repo's overlay under `nat20_demo::` (Rule 6). The Narrator never sees a subclass name, only Kit's words.
 
-**Card body, in short:**
+## 4. The rule for the Narrator, in two parts
 
-- *Temperament:* cheerful, patient and out to win. Every talk is a game to him, and he plays it to the end: a bargain, a bluff, a questioning. He lies to strangers without blinking, because they lie too. He never lies to one of the company.
-- *What I play for:* I play to win: the best deal, the shortest way, the bluff that costs nothing. A lost roll is a rematch, and I enjoy it. When the human is already winning a talk, I keep quiet and let them have it. (The Optimizer of the archetype table, which nobody at the table holds yet; questioning stays Ilsa's.)
-- *With the party:* Maren is his enemy at the table, as she should be. Her "Пленных не режем" and the valley's custom `mercy_to_yielded` meet his *Without Mercy* in the yard, when Snitt begs. Ilsa writes down what each stranger told him, so he can catch the second version.
-- *A human in his seat* plays him their own way.
-
-**Where the Mill answers him** (Zoya's board). *The yard (Scene 3) is his scene.* It ends in a surrender only if the party accepts it. Refusing the surrender is *Without Mercy*, and it kills the goblin he wanted to question. His two tenets cost each other, and he chooses half blind. Today the yard writes nothing of its own: a refused surrender ends `won` and writes `yard_to_the_end`, and the road card `mill_yard_to_the_end` says "never say whether any goblin begged". So the Mill owes this variant a deed for a refused surrender and a reader in Wendford. *Play to win pays* at the green (`reeve_insight` on Osric) and at `interrogate_release`. There a lie to a stranger is fair for him, and Maren sees it. That promise needs the reader §4 owes (line 2). *His win is the bluff, never the knife:* a goblin tied up and questioned without mercy invites torture, so the storeroom's problem block takes the bible's guardrail 4. *Flat:* the haggle, both fights, and anywhere a lie should land, since the Mill has no Deception check (§4, line 1).
-
-**Level 3.** The A5E Inquisitor gives Compelling Inquiry (a Constitution save, or the creature cannot lie for a minute) and Inquisitorial Challenge (a Wisdom save, or the creature stays within 30 feet and attacks others at disadvantage). Both are A5E rules over the 2014 engine. Each needs a port to 2024 rules in core, so it waits for level 3, like Devotion for Kit. Because A5E text lands in the fork and the studio, both carry decision 0152's attribution line.
-
-**Vera on these lines** (her fourth read; the first try, "asks every question twice" and "My word binds me. Yours binds nobody.", left her guessing whether he distrusts her or frees her): she got it alone, "on my side, though I may become 'a stranger' to him if I'm not careful", and smiled at the handshake: "an old joke about crooks, turned around: he thinks everyone else is the thief." She still asks how a holy knight squares with "whatever works": "Until someone explains it to me, he reads as two people." The first scene has to show that, not the card. «свои пальцы» answers her "whose fingers" in Russian.
-
-**Kit or the Inquisitor, side by side.**
-
-| | Kit (§2) | The Inquisitor |
-| --- | --- | --- |
-| The trick | he never promises, so he can say anything | he wins every talk with strangers, and keeps faith only with the company |
-| His oath | "I keep every word I give." | "My word is for my own. Strangers get whatever works." |
-| Who he fights at the table | Torva dares him to swear | Maren, over mercy in the yard |
-| What the Mill owes first | §4's three lines | §4's three lines, plus a deed and a reader for a refused surrender |
-| The Narrator's rule | Part A and Part B as written (§3) | the same: the words he swore bind him, and the company is who his word is given to |
-| Level 3 | SRD Oath of Devotion (core has none yet) | A5E Inquisitor, ported to 2024 (core has none yet) |
-| Licence | SRD 5.2.1 only | SRD 5.2.1 plus A5E SRD under CC-BY-4.0, with attribution |
-
-## 3. The rule for the Narrator, in two parts
-
-Zoya and Lev both found that half the first draft repeated `# social-scenes` and Rule 4, and that its cost of a broken oath (a companion's look, the character's unease) belonged to the players, not the Narrator ("Never act, speak or feel for a player's character", decision 0144). What is left is two parts that land at different times.
-
-**Part A, the trick (prompt only, can land now).** One sentence after the paragraph on checks:
+**Part A, the trick** (prompt only, can land now). One sentence after the paragraph on checks:
 
 > When a trick works, it pays what you said before the roll, in full, within what the scene allows.
 
-"Within what the scene allows" keeps the pack's limits: Gritch's "a title alone buys nothing" still holds, and so does "Nobody runs" in a fight.
+"Within what the scene allows" keeps the pack's limits: Gritch's "a title alone buys nothing" still holds, and so does "Nothing here surrenders or flees" in the cellar.
 
-**Part B, the oath (lands with Kit).** After it:
+**Part B, the oath** (lands with Kit). After it:
 
-> An oath binds what its words say. Hold a character to the words the party line says they swore, never to what their calling is supposed to be: a lie breaks an oath only if the oath forbids lying. When a character breaks a word they gave, those it was given to and those who heard it answer it, in what they do and say next. Never answer it for a companion, never tell a character's feelings, and never rule that the oath is broken.
+> Hold a character to the words the party line says they swore, never to what their calling is supposed to be. A character has put their name only to what they themselves did or promised. When one of those goes wrong, someone it cost, who knows their name, brings it to them. Never put a character's name to a thing for them, and never rule that the oath is broken.
 
-**How the Narrator knows the oath.** The card's new `oath` and `oath_ru` header lines go into the Narrator's party line ("Kit has sworn: I keep every word I give."). Without them, "the words they swore" asks the model for what it was never given, and it invents (Lev). Kit only for now: no oath lines for the other four, which would be new story. It is no hidden data: the player sees it on the card (Rule 3 unchanged); the engine wire is untouched (Rule 1).
+The card's `oath` and `oath_ru` lines go into the Narrator's party line ("Kit has sworn: I'll put my name to everything I do…"). The prompt already says never to act, speak or feel for a player's character, so Part B doesn't repeat it. Without the oath lines the model is asked for words it was never given, and it invents (Lev). Only Kit has one for now. The player sees it on the card, so it is no hidden data (Rule 3), and the engine wire is untouched (Rule 1).
 
-**The bible first.** Zoya asks for a line in her bible before the prompt rule, so it does not grow from habit: Story-space 22, "A character is held to the words they swore, never to what their calling is supposed to be." It is a studio PR, merged on her read (decision 0127).
+The bible comes first. Zoya asks for Story-space 22, "A character is held to the words they swore, never to what their calling is supposed to be", in a studio PR that merges on her read (decision 0127).
 
-## 4. Where the Mill answers him, and what it owes
+## 5. Where he sits, and where the Mill answers him
 
-Zoya's board and Lev's count of the Mill's twelve scene checks (Persuasion 7, Intimidation 2, Insight, Perception and Survival 1 each; Deception 0) agree on where Kit plays:
+**The seat.** Stas wants to try him in Maren's place: Bren, Torva, Ilsa, Kit. Maren stays in the studio, whole and in reserve. The change is more than the party list: the table seats only characters the adventure's first scene stands, so the Mill's scenes name Kit where they name her (below).
 
-- **Scene 1, the green.** A false claim gets a check, and Bertil asks the claimer straight about Wenna: the moment someone asks him to swear. A god's sign faked with Thaumaturgy costs Osric the village's calm.
-- **Scene 4, the storeroom: his real test.** "I'll let you go" rolls `interrogate_release` and writes `promised_snitt_his_freedom` on either result; "I'll see" rolls the Persuasion check and writes nothing. Snitt bargains for everything, so he will ask Kit to swear.
-- **Scene 5, the cellar.** Gritch "does not count" the purse.
-- **Flat:** both fights ("Nobody runs", "Nothing here surrenders or flees"), and the haggle, where a lie for more pay rolls the same check as an honest ask.
+| Most healing in a day | Kit | Maren |
+| --- | --- | --- |
+| Level 2 | 42 | 46 |
+| Level 3 | 59 | 134 |
 
-What the Mill owes before Kit's tricks carry anything (each a studio change, Zoya's lines):
+At the Mill he keeps up. From level 3 her Life Domain leaves him far behind, so a road built for her healing needs another look before he travels it. What the company loses is a person: the one who argues for a prisoner's life. Kit wants prisoners alive too, for his own reason: a dead goblin tells nobody who beat him.
 
-1. **Scene 4 has no Deception check.** A lie to Snitt writes neither `knows_cellar_layout` nor `boss_warned`, so the trickster's own move carries nothing into Scene 5.
-2. **`promised_snitt_his_freedom` has no reader** (`worlds/wend/deeds.md`), and nothing records whether it was kept. Lev proposes a "freed" deed beside it and a reader at Scene 6, where a villager asks what is to be done with the goblin.
-3. **Scene 5's purse of stones.** The scene begs for one and the ledger moves only coin. Zoya recommends a branch for it (3A), or striking it (3B).
+**The bill already exists.** A scene check's deed records who rolled it. On the road, Wendford's card `mill_goblin_taken_alive` has the reeve ask for one name to put the goblin against, and its choice `own_name` writes `named_self_for_the_goblin`, which Osric remembers. That is Kit's oath, asked by the world before Kit existed. The card is the company's vote, so if Kit is outvoted the notch isn't his.
 
-## 5. What it costs, and the exit rows
+- **Scene 1, the green.** He can win the reeve over (`reeve_persuasion`). The haggle over pay stays the human's: an AI player who asks for more gets no roll.
+- **Scene 3, the yard.** The last goblin can beg, and the party decides. Kit wants him alive, and Osric's card needs him alive.
+- **Scene 4, the storeroom: his real test.** "I'll let you go" rolls `interrogate_release` and writes `promised_snitt_his_freedom` on either result. Now his name is on it.
+- **Scene 5, the cellar.** Gritch sells Wenna for a thrown purse and does not count it. If Kit buys her, she tells the whole green in Scene 6: "They bought me. Gritch took the grain." The trick works, and the bill is read out in public.
+- **Flat:** the cellar fight ("Nothing here surrenders or flees").
 
-**Core has no Paladin.** The fork's registries hold Barbarian, Cleric, Fighter, Warlock and Wizard; `docs/PROGRESS.md` has an empty Paladin section. Paladin is one of the eight classes of the open milestone New trades (`tasks/new-trades/milestone.md`). Kit at level 2 needs its first slice, ahead of the rest:
+**What the content owes before he is played at the Mill:**
 
-| Core work (fork) | What |
-| --- | --- |
-| Paladin class | d10, Wisdom and Charisma saves, armour and weapons, half-caster slots on Charisma, prepared spells |
-| Lay on Hands | a pool of 5 × level, a Bonus Action touch, 5 points to end Poisoned |
-| Fighting Style at 2 | the existing feats |
-| Paladin's Smite, Divine Smite | the spell after a hit, one free cast a Long Rest |
-| Heroism | one spell |
+1. Scene 6's question about the goblin goes first to whoever promised, "because you gave him your word". Today it goes to whoever holds the rope or the blade, and only the closing line reads `promised_snitt_his_freedom`. A "freed" deed stands beside the promise.
+2. Kit stands where `maren` does: Scenes 1, 3 and 5, `adventure.json` and Wend's default table. The cards of Bren, Ilsa and Torva name her too.
+3. One sentence on Kit's card says how a temple boy came to be one of the seven who signed (§9, question 4). The lore's page on the seven follows, and so do his cell on the bible's compass and his column in its company table.
+4. The missing boy in the Godmother prototype is also called Kit, and he gets a new name.
 
-The fork already has Command, Thaumaturgy, Guidance, Bless, Cure Wounds, Magic Initiate (Cleric), Skilled and Acolyte. Weapon Mastery stays out, as for the Fighter. There is no shortcut: a level 2 card played as narration breaks Rule 4 in a fight.
+**What can wait for the road:** 14 notes in the road's decks name Maren. The worst is Bel at the gate in `wendmouth.json`, where Maren speaks first over a death.
+
+## 6. What it costs, and the exit rows
+
+**Core has no Paladin.** It is one of the eight classes of the open milestone New trades (`tasks/new-trades/milestone.md`). Kit needs its first slice ahead of the rest. There is no shortcut: a card played as narration breaks Rule 4 in a fight.
 
 | Repo | PRs | What |
 | --- | --- | --- |
 | nat20-table | 1 | Part A of the rule, now |
-| nat20 (core) | 1 | Paladin levels 1 and 2 with Divine Smite, Lay on Hands and Heroism |
-| nat20-studio | 2 | Story-space 22 in the bible; `characters/kit/` and the Mill's three owed lines (§4) |
-| nat20-table | 1 | the `oath` header into the Narrator's party line, Part B, the `content.lock` bump and a seat for Kit |
+| nat20 (core) | 1 | For the Mill: Paladin levels 1 and 2 with Lay On Hands and Divine Smite; Unseen Servant |
+| nat20 (core) | 1 | For level 3: Channel Divinity on a Paladin, Sanctuary, Purify Food and Drink, Command's Drop and Halt enforced (today they are only told), and an Advantage on one roll that names its skills |
+| nat20-studio | 2 | Story-space 22; `characters/kit/`, his face, and §5's owed lines |
+| nat20-table | 1 | The `oath` header into the party line, Part B, a seat for Kit, the `content.lock` move |
+| nat20-table | 1 | The oath in the overlay, with level 3 |
+
+Core already has Command, Thaumaturgy, Guidance, Bless, Cure Wounds, Healing Word, Shield of Faith, Prestidigitation, Minor Illusion, Aid, Magic Initiate and Acolyte. Weapon Mastery stays out, as for the Fighter. Zone of Truth waits for level 5.
 
 Exit rows, each with its lowest layer (decision 0080):
 
 | # | Row | Lowest layer |
 | --- | --- | --- |
-| 1 | Kit's build stands at level 2: Lay on Hands, Divine Smite, Deception proficient | no model (core test) |
-| 2 | `interrogate_release` writes the deed, naming who rolled; "I'll see" writes none | no model (pack test) |
-| 3 | The party line carries Kit's oath, in both languages | no model (table test) |
-| 4 | Scenes 3 to 4 with Kit in Torva's chair: a lie to Snitt is rolled, a promise is remembered as a promise | live run, smaller (`play:scene`) |
-| 5 | Two people play Kit and Bren through the Mill and tell different stories | a person (paired retelling) |
+| 1 | Kit's build stands at level 2: Lay On Hands, Divine Smite, Healing Word | no model (core test) |
+| 2 | `interrogate_release` writes the deed and names who rolled | no model (pack test) |
+| 3 | The party line carries Kit's oath in both languages | no model (table test) |
+| 4 | At level 3, Word spends Channel Divinity and no slot, and Good Name gives Advantage on Persuasion and refuses Deception | no model (core test) |
+| 5 | Scenes 3 to 5 with Kit in Maren's seat: a trick that works pays in full, and the Narrator signs nothing for him | live run, smaller (`play:scene`) |
+| 6 | The Mill to its end without Maren: nobody dies for want of her healing, and nobody speaks as if she were there | a full run |
+| 7 | A person plays beside Kit and tells the story afterwards; Kit's name is in it, and so is theirs | a person |
 
-## 6. The reads
+## 7. The reads
 
-Zoya's verdict: "Kit plays, and the storeroom is where his trickery pays off; first fix the look, the thread, and the two missing carriers (S4, S5)." Lev's: "Take Kit; the rule as drafted charges a broken oath to the wrong people and records it nowhere the road can read." Both are folded in above. Vera read three look lines. The first ("only three notches cut in its rim", on the holy symbol) read as broken promises, and a believer cutting a holy object rang false; the second (three notches on the belt) read as three kills, and a grown man with three promises in his life as a stage prop. On the third, the one above, she got the trick on her own: "a man who dodges the word but not the act", and she will believe it "once I see him wriggle around the word in a scene". Her full answers are in the PR.
+All three read this Kit; Zoya's and Vera's full answers are in the PR.
 
-## 7. Questions for Stas
+- **Zoya** (this document): "Kit belongs at the Mill, and its best bill for him is the promise to Snitt." She found four wrong facts in §5 and two sentences to repair in Part B. All are folded in.
+- **Lev** chose the oath: "Kit's oath is Devotion with the sword taken out and his name put in, and the world already asks, on Osric's tally stick, whose name goes on the bill." That is its author's view, not a test.
+- **Vera** (the card and the oath's power): she would have him as her healer, because "He heals first and fishes for his name afterwards." She smiled at "Other way round." and at the night tied to a tree. In My Name lost her a little: there "he turned from a person into a manual", so a player should meet it in the story and not on the card. She doubts the lace collar over chain mail: "A portrait, not a man on the road."
 
-1. **Kit or the Inquisitor (§2b)?** The trickster who never promises, or the one who plays to win against everyone outside the company.
-2. **Kit or another name?** Kit / Кит; in Russian it is also "whale", which Vera smiled at, "maybe not in the way you want".
-3. **Where does he sit?** A fifth pregen a table seats in Torva's chair (recommended), or also a trade the clerk offers in the arrivals book (New trades' work).
-4. **Part A now?** Land the trick sentence now, before the core work (recommended).
-5. **The core slice:** Paladin levels 1 and 2 now, ahead of the rest of New trades, or wait for that milestone.
-6. **Command's "Flee!"** can succeed where the pack says no goblin flees. The engine's result stands (Rule 4); who writes the pack's line for it? (Lev)
-7. **A word given under a scene check always becomes a deed**, as Snitt's does? One deed and one reading line a check, no new system; it touches decision 0034. (Lev)
-8. **Scene 5's purse of stones:** a branch (Zoya's pick) or strike it.
+## 8. Rejected on the way
+
+Kept short, so nobody proposes them twice. All of them were Stas's calls on 2026-12-22, except the last, which is Lev's.
+
+| Rejected | Why |
+| --- | --- |
+| Kit who never says "I promise" | A man who dodges one word; Stas took the vain Kit instead |
+| The Inquisitor (A5E), who plays to win | A liar, not a trickster |
+| The Green Knight's exchange of blows (A5E) | Too complicated |
+| A captain's broken oath, and any revenge | Not his motive |
+| A sign painter, and other funny trades | Invented to fit one detail; back to the Acolyte |
+| "Where my name stands, so will I" | He did not like it; the older words stay |
+| An oath where Kit takes the blow or the blame for another | It takes the consequence off the human and charges it to the only healer |
+
+## 9. Questions for Stas
+
+1. **Deception or Perception?** Lev and the thread recommend Perception. The SRD's Deception is "Tell a convincing lie", which is the one thing Kit does not do, and no check at the Mill uses it.
+2. **Defense or Blessed Warrior?** Your own table had Blessed Warrior, with Thaumaturgy and Light. The sheet has Defense, because Kit already has four cantrips and the healer should be hard to hit.
+3. **His god: nameless, or Embra?** Zoya recommends Embra, whose shrines already stand on the roads.
+4. **When did he sign the lord's sheet: before Ulf read it aloud, or after?** The sheet also signed away the claims of those who hadn't signed. Zoya recommends before: his name already stands under something he must answer for.
+5. **Part A of the rule now?** Recommended: it needs no Kit.
+6. **The Paladin's first two levels now, or with New trades?** Recommended: now, and level 3 after the Mill is played with him.
+7. **The Russian words:** «Подпишу всё, что сделаю. И отвечу за всё, на чём стоит моё имя» and «Китоград». Both are the thread's.
