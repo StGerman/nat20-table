@@ -54,30 +54,30 @@ Its body in short; the full text is written and goes into the studio PR:
 | HP, AC | 18, 19 | 25, 19 |
 | Lay On Hands | 10 | 15 |
 | Level 1 slots | 2 | 3 |
-| Prepared | Bless, Command, Cure Wounds | Bless, Cure Wounds, Purify Food and Drink, Shield of Faith |
-| Always prepared | Divine Smite | Divine Smite, Command, Sanctuary |
+| Prepared | Bless, Command, Cure Wounds | Bless, Command, Cure Wounds, Purify Food and Drink |
+| Always prepared | Divine Smite | Divine Smite, Protection from Evil and Good, Shield of Faith |
 | Channel Divinity | none | 2 uses |
 
 Strength 16 with Charisma 16 is not worth chasing: Charisma 16 and 17 both give +3, and Strength 16 adds about one point of damage a round.
 
-## 3. The oath: the Oath of the Given Name
+## 3. The oath: Devotion, to his own name
 
-Stas handed this choice to Lev after a survey of what is open. Six paladin oaths are published under CC-BY-4.0: the SRD's Devotion and five in the A5E SRD. None is about glory, trickery or bargains. Lev kept Devotion's frame and replaced what does not fit Kit, its magic sword. The names are Zoya's.
+Stas's idea (2026-12-23): «у нас есть клятва "Преданность", и пусть преданность собственному имени». Kit swears the SRD's Oath of Devotion exactly as written. The joke is only in what he is devoted to. His two sentences on the card are his own words for it, and the SRD's tenets read as if they were written about him:
 
-**Клятва собственного имени.** The words are the two sentences on the card. At level 3 it gives:
+| SRD 5.2.1 | On Kit |
+| --- | --- |
+| "Let your word be your promise." | Naturally: his name is under it. |
+| "Protect the weak and never fear to act." | The temple gate. |
+| "Let your honorable deeds be an example." | He means to have them written down. |
+| **Sacred Weapon.** Channel Divinity, as part of the Attack action: for 10 minutes he adds Charisma to attack rolls with the longsword (+4 becomes +7), and it shines. | The light comes from his name, burning on the blade. Even at night everyone sees who has arrived. |
+| **Oath spells.** Level 3: Protection from Evil and Good, Shield of Faith. Level 5: Aid, Zone of Truth. | He is glad to be asked under a Zone of Truth whether it was him. |
+| **Aura of Devotion**, level 7: he and the allies near him can't be Charmed. | He is already in love. |
 
-**Channel Divinity: In My Name («Моим именем»).** Kit says his own name aloud, spends one use and chooses one:
+The name on the blade is how the Narrator tells it, and it has no rule effect. He prepares Command as an ordinary Paladin spell.
 
-- **Word («Слово»).** As a Magic action he casts Command without a spell slot, always on one creature he can see within 60 feet. If it fails a Wisdom save, it obeys one word on its next turn: Approach, Drop, Flee, Grovel or Halt. If it saves, nothing happens, the use is spent, and it has heard his name.
-- **Good Name («Доброе имя»).** Before he rolls a Persuasion or Intimidation check, he takes Advantage on that one roll. It never works on Deception, and it compels nobody: a failed check stands, and the other side may still say no.
+**What it replaces.** Lev had designed a power of our own, In My Name: Command without a slot on one creature, or Advantage on one Persuasion or Intimidation check. Without it, Kit's tricks run on his +5 Persuasion, Command and his cantrips, with no extra pull in a talk. In return there is no homebrew to build, balance or explain, and New trades needs Devotion for the clerk's paladins anyway.
 
-**Oath spells, always prepared.** Level 3: Command and Sanctuary. Level 5: Aid and Zone of Truth. The level 7 aura stays Devotion's; that is a direction only.
-
-**Its size.** Against the SRD's save DC of 13, a goblin or the boss fails Word 65% of the time and a wolf 55%. Good Name moves a DC 13 Persuasion check from 65% to 88%. If a trace shows the boss locked down, the cap is ready: a creature that saved against Word is immune to it until a Long Rest.
-
-**Licence.** The frame, Command, Sanctuary, Aid, Zone of Truth and the aura are SRD 5.2.1 (CC-BY-4.0, already attributed). In My Name and its two uses are our own text. Nothing here comes from the A5E SRD or from a Wizards of the Coast book.
-
-**Where it lives.** The Paladin class goes into core's own registry tree. The oath is ours alone, so it goes into this repo's overlay under `nat20_demo::` (Rule 6). The Narrator never sees a subclass name, only Kit's words.
+**Licence.** All of it is SRD 5.2.1 (CC-BY-4.0, already attributed). It goes into core's own registry tree (Rule 6). The Narrator is given Kit's words and no subclass name, so it never holds him to what "devotion" is supposed to mean.
 
 ## 4. The rule for the Narrator, in two parts
 
@@ -131,10 +131,10 @@ At the Mill he keeps up. From level 3 her Life Domain leaves him far behind, so 
 | --- | --- | --- |
 | nat20-table | 1 | Part A of the rule, now |
 | nat20 (core) | 1 | For the Mill: Paladin levels 1 and 2 with Lay On Hands and Divine Smite; Magic Initiate's level 1 spell cast with a slot (today only its one free cast works, and Kit's Healing Word needs slots); Unseen Servant, on the Wizard feat's list with Minor Illusion; that feat among the Human's *Versatile* picks (today only Savage Attacker and Skilled) |
-| nat20 (core) | 1 | For level 3: Channel Divinity on a Paladin, Sanctuary, Purify Food and Drink, Command's Drop and Halt enforced (today they are only told), and an Advantage on one roll that names its skills |
+| nat20 (core) | 1 | For level 3: Channel Divinity on a Paladin, the Oath of Devotion with Sacred Weapon, Protection from Evil and Good, Purify Food and Drink, Command's Drop and Halt enforced (today they are only told) |
 | nat20-studio | 2 | Story-space 22; `characters/kit/`, his face, and §5's owed lines |
 | nat20-table | 1 | The `oath` header into the party line, Part B, a seat for Kit, the `content.lock` move |
-| nat20-table | 1 | The oath in the overlay, with level 3 |
+| nat20-table | 1 | The core pin and Kit's level 3 build |
 
 Core already has Command, Thaumaturgy, Guidance, Bless, Cure Wounds, Healing Word, Shield of Faith, Prestidigitation, Minor Illusion, Aid, both Magic Initiate feats and Acolyte. Weapon Mastery stays out, as for the Fighter. Zone of Truth waits for level 5.
 
@@ -145,7 +145,7 @@ Exit rows, each with its lowest layer (decision 0080):
 | 1 | Kit's build stands at level 2: Lay On Hands, Divine Smite, Healing Word once free and again with a slot | no model (core test) |
 | 2 | `interrogate_release` writes the deed and names who rolled | no model (pack test) |
 | 3 | The party line carries Kit's oath in both languages | no model (table test) |
-| 4 | At level 3, Word spends Channel Divinity and no slot, and Good Name gives Advantage on Persuasion and refuses Deception | no model (core test) |
+| 4 | At level 3, Sacred Weapon spends one Channel Divinity and adds Charisma to the longsword's attack rolls for 10 minutes | no model (core test) |
 | 5 | Scenes 3 to 5 with Kit in Maren's seat: a trick that works pays in full, and the Narrator signs nothing for him | live run, smaller (`play:scene`) |
 | 6 | The Mill to its end without Maren: nobody dies for want of her healing, and nobody speaks as if she were there | a full run |
 | 7 | A person plays beside Kit and tells the story afterwards; Kit's name is in it, and so is theirs | a person |
@@ -155,12 +155,12 @@ Exit rows, each with its lowest layer (decision 0080):
 All three read this Kit; Zoya's and Vera's full answers are in the PR.
 
 - **Zoya** (this document): "Kit belongs at the Mill, and its best bill for him is the promise to Snitt." She found four wrong facts in §5 and two sentences to repair in Part B. All are folded in.
-- **Lev** chose the oath: "Kit's oath is Devotion with the sword taken out and his name put in, and the world already asks, on Osric's tally stick, whose name goes on the bill." That is its author's view, not a test.
-- **Vera** (the card and the oath's power): she would have him as her healer, because "He heals first and fishes for his name afterwards." She smiled at "Other way round." and at the night tied to a tree. In My Name lost her a little: there "he turned from a person into a manual", so a player should meet it in the story and not on the card. She doubts the lace collar over chain mail: "A portrait, not a man on the road."
+- **Lev** designed the power this version replaces, and turned down the Surety (§8). His reading still holds: "the world already asks, on Osric's tally stick, whose name goes on the bill."
+- **Vera** (the card, and the power this version replaces): she would have him as her healer, because "He heals first and fishes for his name afterwards." She smiled at "Other way round." and at the night tied to a tree. That power lost her: at it "he turned from a person into a manual". That is one more reason to drop it. She doubts the lace collar over chain mail: "A portrait, not a man on the road."
 
 ## 8. Rejected on the way
 
-Kept short, so nobody proposes them twice. All of them were Stas's calls on 2026-12-22, except the last, which is Lev's.
+Kept short, so nobody proposes them twice. All of them were Stas's calls, except the Surety, which was Lev's.
 
 | Rejected | Why |
 | --- | --- |
@@ -171,6 +171,7 @@ Kept short, so nobody proposes them twice. All of them were Stas's calls on 2026
 | A sign painter, and other funny trades | Invented to fit one detail; back to the Acolyte |
 | "Where my name stands, so will I" | He did not like it; the older words stay |
 | An oath where Kit takes the blow or the blame for another | It takes the consequence off the human and charges it to the only healer |
+| In My Name, a power of our own (Lev) | Devotion as written, sworn to his own name, needs no homebrew |
 
 ## 9. Questions for Stas
 

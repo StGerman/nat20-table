@@ -1,8 +1,8 @@
-# 0151. A trickster paladin: an SRD Paladin with an oath of our own, held to its words
+# 0151. A trickster paladin: an SRD Paladin devoted to his own name, held to the words he swore
 
 - **Status:** Proposed
 - **Date:** 2026-12-22, revised 2026-12-23 before acceptance
-- **Decided by:** Proposed by the thread on Stas's ask (ideas chat, 2026-12-22: «Может ли быть паладин трикстер? Для The Mill. Готовый персонаж + правило для мастера»). Stas accepted the character (Kit, 2026-12-22) and gave the choice of oath to Lev, who chose A. Stas decides the whole by `/lgtm` on the PR that carries `docs/design/trickster-paladin-design.md`.
+- **Decided by:** Proposed by the thread on Stas's ask (ideas chat, 2026-12-22: «Может ли быть паладин трикстер? Для The Mill. Готовый персонаж + правило для мастера»). Stas accepted the character (Kit, 2026-12-22) and gave the choice of oath to Lev, who chose B; then Stas proposed A himself (2026-12-23: «пусть преданность собственному имени»). Stas decides the whole by `/lgtm` on the PR that carries `docs/design/trickster-paladin-design.md`.
 
 ## Context
 
@@ -12,13 +12,13 @@ Six paladin oaths are published under CC-BY-4.0: Devotion in SRD 5.2.1, and Inqu
 
 ## Options
 
-### A. An oath of our own on Devotion's frame (Lev's choice)
-- Pro: the power is Kit's own sentence: he says his name, and then he is answerable. It uses one spell core already has (Command) and one plain Advantage. It is all SRD plus our own text.
-- Con: homebrew. Core must let Channel Divinity pay for a spell and must bind an Advantage to named skills, and the numbers are ours to watch.
+### A. Devotion as written, sworn to his own name (Stas's idea)
+- Pro: no homebrew. The SRD's tenets, the shining sword and the aura all read as jokes about a vain man, and New trades needs Devotion anyway.
+- Con: its power is a fighter's. Kit has no extra pull in a talk beyond his Persuasion and Command.
 
-### B. Devotion as written, with Kit's words over it
-- Pro: no design, and New trades needs Devotion anyway.
-- Con: its signature power is a shining sword. The card would say one thing and the sheet another.
+### B. An oath of our own on Devotion's frame (Lev's choice)
+- Pro: the power is Kit's own sentence: he says his name, and either commands one creature or gets Advantage on one honest persuasion.
+- Con: homebrew for one character. Core must let Channel Divinity pay for a spell and bind an Advantage to named skills, and the numbers are ours to watch. It lost Vera where Kit "turned from a person into a manual".
 
 ### C. An oath from the A5E SRD
 - Pro: ready rules under an open licence.
@@ -34,10 +34,10 @@ Six paladin oaths are published under CC-BY-4.0: Devotion in SRD 5.2.1, and Inqu
 
 ## Decision
 
-Proposed: A, the Oath of the Given Name («Клятва собственного имени»). Its Channel Divinity, In My Name, gives either Command without a slot on one creature, or Advantage on one Persuasion or Intimidation check, never Deception. The class goes into core and the oath into our overlay.
+Proposed: A. Kit swears the SRD's Oath of Devotion, and what he is devoted to is his own name. The card carries his own two sentences. The class and the oath go into core. That the shining sword shows his name is told, never ruled.
 
 The Narrator holds a character to the words they swore, never to what their calling is supposed to be. A character has put their name only to what they themselves did or promised; when one of those goes wrong, someone it cost, who knows their name, brings it to them. The Narrator never signs for a character and never rules the oath broken. The trick sentence of the rule can land before Kit, and the oath sentences land with him.
 
 ## When to revisit
 
-When a trace shows Word locking down a boss (then a creature that saved is immune until a Long Rest), when a second character carries an oath line, or when New trades brings Devotion for the clerk's paladins.
+When a run shows Kit's talk has no more pull than anyone else's (then B is ready), when a second character carries an oath line, or when New trades lets the clerk write a paladin, who needs words of their own.
