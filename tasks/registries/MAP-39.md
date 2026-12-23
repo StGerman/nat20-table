@@ -34,3 +34,5 @@ Open: `plates/index.json` and `places.ts` move to the records with the picture p
 Written 2026-11-28 from `docs/design/registries-and-picture-book-design.md` §11, after Stas accepted its §9 recommendations (card in the thread, 2026-11-28).
 
 2026-12-04 (table PR "MAP-39 painted plans on the seat"): plan records gain `frame_ft` (west, east, south, north in feet, north up), fitted by hand to where the gate, the mill door, the trough, the kennel and the woodpile are drawn on the yard, and the well, the oak and the reeve's porch on the green (error up to about 4 ft); a test holds every non-edge anchor inside it. `SeatPlace` gains `plan_art { light, dark? }` for the time of day and `plan_frame_ft`, sent only with it; `/art` serves `plans/<world>/<file>` once named. The old `plates/index.json` went with AGT-159 (table #587). Open: Zoya's four questions above, for Stas.
+
+2026-12-23 (table PR "Russian place names in a Russian game"): the seat got every place's English name, look and picture words whatever the run's language (Stas's phone run of 2026-12-23 showed "Wendford green" over a Russian story); `Cast::pictures_in` now reads them in the run's language.

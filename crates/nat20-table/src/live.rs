@@ -131,7 +131,8 @@ pub struct Cast {
 /// What the human's seat draws of the pack's world (TS `driver.ts` with a web seat).
 #[derive(Default)]
 pub struct CastArt {
-    /// Each scene's place record and its pictures, by scene id (AGT-159).
+    /// Each scene's place record and its pictures in English, by scene id (AGT-159);
+    /// [`Cast::pictures_in`] gives a run's language.
     pub pictures: indexmap::IndexMap<String, crate::pack::pick::ScenePictures>,
     /// The world's baked party map (MAP-40).
     pub map: Option<crate::seat_map::MapSource>,
@@ -157,6 +158,18 @@ impl Cast {
                 .unwrap_or_else(|| adventure.title.clone()),
             Language::En => adventure.title.clone(),
         }
+    }
+
+    /// Each scene's place and its pictures in `language`: a Russian run's have their Russian names
+    /// and words (MAP-39). Empty when no human is seated.
+    pub fn pictures_in(
+        &self,
+        language: Language,
+    ) -> Result<IndexMap<String, crate::pack::pick::ScenePictures>, String> {
+        if language == Language::En || self.art.pictures.is_empty() {
+            return Ok(self.art.pictures.clone());
+        }
+        crate::pack::pick::read_scene_pictures(&self.dir, &self.pack.adventure, true)
     }
 
     /// How the seat names each party member: the name on its card.
@@ -804,7 +817,7 @@ pub async fn play(
         keeps_party: options.party.is_some(),
         start_day: Some(c.start_day),
     });
-    lo.pictures = cast.art.pictures.clone();
+    lo.pictures = cast.pictures_in(language)?;
     lo.map = cast.art.map.clone();
     lo.chapter = cast.art.chapter.clone();
     let table = TableLoop::new(lo);
@@ -1073,6 +1086,21 @@ mod tests {
             ("medium", "low")
         );
         assert_eq!(ai.time_limit, phone.time_limit);
+    }
+
+    /// A Russian run names its places in Russian, an English one in English (Stas's phone run of
+    /// 2026-12-23 showed "Wendford green" over a Russian story).
+    #[test]
+    fn a_russian_run_names_its_places_in_russian() {
+        let mill = cast(&repo(), "the_silent_mill", true).expect("the cast");
+        let name = |language| {
+            let pictures = mill.pictures_in(language).expect("the pictures");
+            pictures["s1_village_green"].name.clone()
+        };
+        assert_eq!(name(Language::En), "Wendford green");
+        assert_eq!(name(Language::Ru), "Площадь в Вендфорде");
+        let unseated = cast(&repo(), "the_silent_mill", false).expect("the cast");
+        assert!(unseated.pictures_in(Language::Ru).expect("none").is_empty());
     }
 
     /// The Mill's people book carries the party's names and looks and the pack's named people,
