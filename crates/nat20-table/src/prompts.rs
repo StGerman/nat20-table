@@ -49,7 +49,7 @@ impl PromptName {
 }
 
 /// The class blocks of the `player` prompt, one per class a pregen can have.
-pub const CLASS_PARTS: [&str; 4] = ["barbarian", "cleric", "fighter", "wizard"];
+pub const CLASS_PARTS: [&str; 5] = ["barbarian", "cleric", "fighter", "paladin", "wizard"];
 
 /// What each prompt must hold, checked when a label loads: its parts, its variables, and whether
 /// it may have other parts (the `dm` prompt's other parts are craft, in file order).

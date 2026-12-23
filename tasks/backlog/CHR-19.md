@@ -22,4 +22,4 @@ Check: the Mill loads with Kit as the human's character, and with Bren as the hu
 
 ## Status
 
-todo. The card and its text can go first; seating him waits on ENG-74 and ENG-75.
+todo. ENG-74 and ENG-75 are in the pinned core. The table reads him right (contract 1.0.0-dev.90, `paladin.jsonl`): Divine Smite offers say what they cost and an AI Paladin is asked, Lay On Hands reaches himself, the sheet lists his feats' spells, the player prompt has a Paladin part, and the Russian words are in. Left: the folder, the seat and the lines above. API-82 lets him cast healing on himself.

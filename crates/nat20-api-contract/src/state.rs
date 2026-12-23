@@ -318,6 +318,7 @@ pub struct Sheet {
     pub spellcasting: Vec<SpellcastingLine>,
     /// Spells it can cast or prepare: cantrips, then levelled spells by level, each by name.
     /// A class that prepares from its entire list (the Cleric) lists only what is prepared.
+    /// Spells a feat or a species gives (Magic Initiate) are listed as prepared.
     pub spells: Vec<SpellLine>,
     /// The spell it is concentrating on, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -878,6 +879,11 @@ pub struct ReactionOption {
     pub option_id: OptionId,
     /// Display name, e.g. "Opportunity Attack".
     pub name: String,
+    /// What it costs, when that is more than the reaction itself: a Bonus Action, a spell slot.
+    /// Two options with one id, such as Divine Smite cast free and Divine Smite cast with a
+    /// slot, are told apart by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<ActionCost>,
 }
 
 /// Why combat ended.

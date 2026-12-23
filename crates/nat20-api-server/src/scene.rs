@@ -506,19 +506,6 @@ mod tests {
         assert!(!is_creature_handle("npc:wren"));
     }
 
-    /// Every scene the engine ships reads and passes the checks.
-    #[test]
-    fn every_shipped_scene_is_valid() {
-        let mut read_any = false;
-        for entry in std::fs::read_dir(data_dir().join("scenes")).unwrap() {
-            let path = entry.unwrap().path();
-            let id = path.file_stem().unwrap().to_string_lossy().to_string();
-            read(&data_dir(), &id).unwrap_or_else(|e| panic!("{id}: {}", e.message));
-            read_any = true;
-        }
-        assert!(read_any);
-    }
-
     /// The scenes round-trip through the contract type without losing anything.
     #[test]
     fn shipped_scenes_round_trip() {

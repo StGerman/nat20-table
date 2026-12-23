@@ -30,9 +30,17 @@ pub fn variant_stem(id: &ActionVariantId) -> String {
 }
 
 /// A variant's display name from its last word: `help/sleight_of_hand` becomes
-/// `Sleight of Hand`.
+/// `Sleight of Hand`. Lay On Hands' amounts say what they do instead: `One` and `Poisoned` alone
+/// don't.
 pub fn variant_name(id: &ActionVariantId) -> String {
     let id = id.id();
+    match id {
+        "variant.lay_on_hands.one" => return "1 Hit Point".into(),
+        "variant.lay_on_hands.five" => return "5 Hit Points".into(),
+        "variant.lay_on_hands.full" => return "As much as it needs, while the pool lasts".into(),
+        "variant.lay_on_hands.poisoned" => return "Cure poison".into(),
+        _ => {}
+    }
     let last = id.rsplit('.').next().unwrap_or(id);
     title(&last.replace('_', " ")).replace(" Of ", " of ")
 }
@@ -192,7 +200,11 @@ pub fn effect_spell(effect: &EffectId) -> String {
     rest.split('.').next().unwrap_or(rest).to_string()
 }
 
-/// `second wind` becomes `Second Wind`.
+/// Id words that are a possessive.
+const POSSESSIVES: [(&str, &str); 2] = [("hunters", "hunter's"), ("paladins", "paladin's")];
+
+/// `second wind` becomes `Second Wind`, and `paladins smite` `Paladin's Smite`: an id drops the
+/// apostrophe.
 pub fn title(words: &str) -> String {
     words
         .split(' ')
@@ -202,6 +214,10 @@ pub fn title(words: &str) -> String {
             if i > 0 && ["a", "an", "and", "of", "the", "to"].contains(&w) {
                 return w.to_string();
             }
+            let w = POSSESSIVES
+                .iter()
+                .find(|(id, _)| *id == w)
+                .map_or(w, |(_, word)| word);
             let mut chars = w.chars();
             match chars.next() {
                 Some(first) => first.to_uppercase().chain(chars).collect(),
@@ -261,5 +277,23 @@ mod tests {
         let name = |id: &str| spell_variant_name("Command", &id.parse().unwrap());
         assert_eq!(name("nat20_core::variant.command.flee"), "Command: Flee");
         assert_eq!(name("nat20_core::variant.command.halt"), "Command: Halt");
+    }
+
+    /// An amount of healing and a cure say what they do, not `One` or `Poisoned`.
+    #[test]
+    fn lay_on_hands_variants_say_what_they_do() {
+        let name = |id: &str| variant_name(&id.parse().unwrap());
+        assert_eq!(name("nat20_core::variant.lay_on_hands.one"), "1 Hit Point");
+        assert_eq!(
+            name("nat20_core::variant.lay_on_hands.poisoned"),
+            "Cure poison"
+        );
+    }
+
+    /// Ids drop the apostrophe; names keep it.
+    #[test]
+    fn a_possessive_keeps_its_apostrophe() {
+        assert_eq!(title("paladins smite"), "Paladin's Smite");
+        assert_eq!(title("shield of faith"), "Shield of Faith");
     }
 }

@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.90: what a reaction costs, and a Paladin at the table (2026-12-23)
+- Additive (protocol §3): `ReactionOption` gains `cost` (`ActionCost`), left out when the option spends no more than the reaction. Divine Smite is offered twice under one id, free once a day and with a slot; the cost tells them apart. Shield now carries its slot (`m4_party.jsonl`, `reactions.jsonl`). Spells in a reaction prompt come after the other options, the ones that spend no slot first; core lists them in no fixed order.
+- Values change (protocol §4.2): the sheet's `spells` lists what a feat or a species gives, Magic Initiate's cantrips and spell. Healing with no dice (Lay On Hands) logs no empty `healing` roll, and its `healed` has no `source_roll`, as fixed damage has none. Lay On Hands lists its actor among the targets, and its variants are named after what they do ("5 Hit Points", "Cure poison"). "Paladin's Smite" keeps its apostrophe.
+- New fixture `paladin.jsonl` (scene `paladin_camp`, the build `kit`); `cast.jsonl` cs-4 names the fifth build. The seat wire carries the engine's sheet and state, so its schema bundle and the Swift types regenerate; the seat's own messages are unchanged.
+
 ## Seat contract 1, the agent wire (2026-12-20; engine contract unchanged)
 - New wire (CON-96, decision 0140, protocol §10): `RuntimeMessage` (`hello`, `tool_calls`, `turn_done`, `turn_failed`, `cancelled`) and `RefereeMessage` (`welcome`, `wake`, `tool_results`, `cancel`, `resumed`, `scene_reset`, `stale`), with `AgentToolCall`, `AgentToolResult`, `WakeKind`, `TurnFailure` and `CallRefusal`. `generated/nat20-seat.wires.json` gains `agent` (version 1 and its hash); the schema bundle carries the new messages. New fixture `contract/seat/agent/turn.jsonl`, replayed against the referee on a scripted Narrator. The seat and relay wires, their hashes and the generated Swift are unchanged: the device's agent runtime is a Rust crate (CON-98), so the app has no Swift types to read here.
 

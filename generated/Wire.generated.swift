@@ -5552,6 +5552,7 @@ public enum Wire {
         public let spellcasting: [SpellcastingLine]
         /// Spells it can cast or prepare: cantrips, then levelled spells by level, each by name.
         /// A class that prepares from its entire list (the Cleric) lists only what is prepared.
+        /// Spells a feat or a species gives (Magic Initiate) are listed as prepared.
         public let spells: [SpellLine]
         /// Subclass id, once chosen.
         public let subclass: String?
