@@ -57,7 +57,7 @@ Col stands at his gate in his striped knitted hat, cutting a notch in his stick.
 
 On the bald top above the farm the old fires are burning, with people standing round them, black against the light. Col has known every one of them all his life.
 
-"Kit's up there," Col says. "My boy. Or he was." He cuts another notch and does not say what it's for. "Ask his mother. I'm not the one who put a copper in the roots."
+"Joss's up there," Col says. "My boy. Or he was." He cuts another notch and does not say what it's for. "Ask his mother. I'm not the one who put a copper in the roots."
 
 The hill knows you are coming. It heard the ewe.
 
@@ -138,7 +138,7 @@ What do you do?
 
 > Your choice: Cut Moll down, as you promised Hesta.
 
-Moll drops into your arms, asleep and warm and heavier than she looks. Across the chamber Ilsa saws Kit's cocoon open, and the bobble hat comes out first.
+Moll drops into your arms, asleep and warm and heavier than she looks. Across the chamber Ilsa saws Joss's cocoon open, and the bobble hat comes out first.
 
 The Godmother comes down her thread onto Tansy's cocoon and settles there, legs folded round it. The silk creaks. The small hand pushes, slower, and stops, and pushes again.
 
@@ -233,15 +233,15 @@ Nell wipes her slate clean with her sleeve and stands up. Osric lets out a breat
 ### Scene 7. Breakfast
 *The Highsteads fold gate, morning*
 
-The children are awake and starving, and by the time the families come up the path they have eaten everything the company was carrying. Kit, in his bobble hat, eats your bread and looks over your sword like a buyer at the fair; going by his face, he thinks it overpriced. Moll wants honey. Nobody has any honey.
+The children are awake and starving, and by the time the families come up the path they have eaten everything the company was carrying. Joss, in his bobble hat, eats your bread and looks over your sword like a buyer at the fair; going by his face, he thinks it overpriced. Moll wants honey. Nobody has any honey.
 
 Maren goes down the path to meet the Ashbys before they reach the gate. You can't hear what she says. Tansy's father takes his hat off. Her mother keeps hers on, walks past Maren up to the gate, and stands at the end of it with her hands in her apron.
 
-Kit's mother comes last, in a man's coat. She looks at you before she looks at her son. "You were with the salt man when he came up the slope and crossed my wool out of his book. No wool, no salt. No salt, no mutton through the winter." Then she kneels and buttons Kit's coat up to the top, gets it wrong, and starts again.
+Joss's mother comes last, in a man's coat. She looks at you before she looks at her son. "You were with the salt man when he came up the slope and crossed my wool out of his book. No wool, no salt. No salt, no mutton through the winter." Then she kneels and buttons Joss's coat up to the top, gets it wrong, and starts again.
 
 Gwyn looks into the meal sack and ties it shut again. "There's no more up here than there was yesterday," she says. "Less. Somebody ate breakfast."
 
-Kit's mother says, to the buttons: "The winter of the long frost, my mother put a copper in the roots. In the night a woman came with a lantern and took me home to her table. I carded her wool till the thaw and never knew her name. That was a godmother." She does up the last button. "I put my copper in the same root."
+Joss's mother says, to the buttons: "The winter of the long frost, my mother put a copper in the roots. In the night a woman came with a lantern and took me home to her table. I carded her wool till the thaw and never knew her name. That was a godmother." She does up the last button. "I put my copper in the same root."
 
 What do you do with the children?
 - Give each child back to its mother.
@@ -266,7 +266,7 @@ Then Tansy's mother, from the end of the gate. "I've..." she says, and stops. Sh
 
 She holds out her hand to Moll. Hesta lets her go.
 
-Kit asks Gwyn whether he gets a name too, like the sheep. Gwyn looks him over. "When I know what you're like."
+Joss asks Gwyn whether he gets a name too, like the sheep. Gwyn looks him over. "When I know what you're like."
 
 > **If no child woke**
 >
@@ -284,7 +284,7 @@ Kit asks Gwyn whether he gets a name too, like the sheep. Gwyn looks him over. "
 
 ## PART B. Notes for the producer (what changed from the first draft)
 
-a) The custom is said in passing, lowercase, by people who take it for granted: Hesta at the well, Gwyn at the gate (the lantern used to come down), Col's copper, Hesta on the hill ("she has them"), then her "the Godmother" with a capital. Kit's mother now confirms it, and the line turns.
+a) The custom is said in passing, lowercase, by people who take it for granted: Hesta at the well, Gwyn at the gate (the lantern used to come down), Col's copper, Hesta on the hill ("she has them"), then her "the Godmother" with a capital. Joss's mother now confirms it, and the line turns.
 b) The warning comes, then the player makes two choices (cut Moll down, carry her out to Hesta), and the slowing hand is in sight before each. Tansy dies on the second choice. Ilsa shows it.
 c) The Godmother dodges and wraps Torva in silk, sits on Tansy, drops on Maren and knocks the lamp over, runs once she is grounded. Two of the player's choices go against her.
 d) Torva and Maren state the vote before the Nell question. Scene 7 says "even goes your way".
@@ -295,6 +295,8 @@ g) Dawn at the fold gate now sits inside the box.
 Not followed: reeve and Embra get a clause each, not an explanation. Cut: the narrator's line about the farms; it said the theme aloud. Owed: in the other way Tansy lives, so its Breakfast needs its own bowl line.
 
 ## PART C. Vera's reads, verbatim
+
+When she read it, the boy from Bald Hill was called Kit. He is Joss now, since Kit is the company's Paladin (CHR-19).
 
 ### First draft
 

@@ -555,10 +555,12 @@ The hero starts alone. **The one who shares the hero's trade left the company th
 
 | The hero's trade | Not in the party: owns the show | Met at Saltmouth | Met at the Halfway |
 | --- | --- | --- | --- |
-| Fighter | Bren | Maren (heals) | Torva, Ilsa |
-| Barbarian | Torva | Maren | Bren, Ilsa |
-| Cleric | Maren | Bren (covers) | Torva, Ilsa |
-| Wizard | Ilsa | Maren | Bren, Torva |
+| Fighter | Bren | Kit (heals) | Torva, Ilsa |
+| Barbarian | Torva | Kit | Bren, Ilsa |
+| Cleric | Kit | Bren (covers) | Torva, Ilsa |
+| Wizard | Ilsa | Kit | Bren, Torva |
+
+Kit is a Paladin, not a Cleric; he took Maren's seat as the healer (CHR-19), so a made Cleric takes his.
 
 One balanced party of four for the Mill, every time, with no new companion to write. **Bren played by the table is "he"** (Stas, card, 2026-12-19): the card for AI play carries the pronoun, and a human playing Bren still chooses. Owed: three cards say "Bren's call" and become "the company's call"; the Mill seats the human as `bren` in `adventure.json` and Scene 6 says "Bren, else the first living character".
 
