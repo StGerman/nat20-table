@@ -1529,7 +1529,9 @@ impl TableLoop {
 
     /// Counts the combat rounds in a row in which nothing moved the fight on, and stops the run
     /// as `stalled` at `stall_rounds` of them (AGT-192): a fight where nobody attacks, heals or
-    /// rolls a save or check never ends by itself. Whether the run stopped.
+    /// rolls a save or check never ends by itself. Only at a table with no human: a human's
+    /// evening isn't ended for a fight both sides stopped, which AGT-193 lets end. Whether the
+    /// run stopped.
     fn fight_still(&self, kind: &EventKind) -> bool {
         let still = self.st(|st| {
             match stillness(kind) {
@@ -1539,7 +1541,11 @@ impl TableLoop {
             }
             st.still_rounds
         });
-        if self.stall_rounds == 0 || still < self.stall_rounds || self.ended() {
+        if self.stall_rounds == 0
+            || still < self.stall_rounds
+            || self.ended()
+            || self.table(|s| s.human.is_some())
+        {
             return false;
         }
         let why = format!(
@@ -1693,29 +1699,32 @@ mod stall_tests {
         }
     }
 
-    /// The Mill's yard fight, Bren at the human's seat and Torva an AI player whose wakes fail,
-    /// stopping at `stall_rounds` still rounds; the scene loads already seen by the loop.
-    async fn yard_fight(stall_rounds: u32) -> (Arc<TableLoop>, Arc<Refused>) {
+    /// The Mill's yard fight, stopping at `stall_rounds` still rounds, with Bren at the human's
+    /// seat if `human`, else an AI player, and Torva an AI player whose wakes fail; the scene
+    /// loads already seen by the loop.
+    async fn yard_fight(stall_rounds: u32, human: bool) -> (Arc<TableLoop>, Arc<Refused>) {
         let dir = crate::pack::studio().join("scenarios/the_silent_mill");
         let engine = GameEngine::start("table", &dir, Some(1))
             .await
             .expect("the engine");
-        let torva = Handle("torva".into());
-        let mut options = TableOptions::new(
-            Arc::new(engine),
-            Some(Handle("bren".into())),
-            vec![torva.clone()],
-        );
-        options.seated = true;
+        let (bren, torva) = (Handle("bren".into()), Handle("torva".into()));
+        let refused = Arc::new(Refused(torva.clone()));
+        let mut players = vec![refused.clone() as Arc<dyn PlayerAgent>];
+        let (seated, ais, seat) = if human {
+            let seat = ScriptedSeat::new("bren", vec![], SeatPolicy::Pass, &[]);
+            (
+                Some(bren),
+                vec![torva],
+                Some(Arc::new(seat) as Arc<dyn Seat>),
+            )
+        } else {
+            players.push(Arc::new(Refused(bren.clone())));
+            (None, vec![bren, torva], None)
+        };
+        let mut options = TableOptions::new(Arc::new(engine), seated, ais);
+        options.seated = human;
         let (game, _emits) = GameState::new(options);
-        let seat = Arc::new(ScriptedSeat::new("bren", vec![], SeatPolicy::Pass, &[]));
-        let refused = Arc::new(Refused(torva));
-        let mut lo = LoopOptions::new(
-            game,
-            Arc::new(TrailDm::default()),
-            vec![refused.clone() as Arc<dyn PlayerAgent>],
-            Some(seat as Arc<dyn Seat>),
-        );
+        let mut lo = LoopOptions::new(game, Arc::new(TrailDm::default()), players, seat);
         lo.stall_rounds = stall_rounds;
         let table = TableLoop::new(lo);
         for command in [
@@ -1737,32 +1746,30 @@ mod stall_tests {
         (table, refused)
     }
 
-    /// A fight where nobody attacks, heals or rolls stops the run as stalled once `stall_rounds`
-    /// rounds have begun with nothing that moved it on (AGT-192); one round short, it plays on.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_fight_where_nobody_acts_stops_the_run() {
-        let (table, _) = yard_fight(3).await;
-        let bren = Handle("bren".into());
-        let goblin = Handle("goblin_1".into());
-        let round = |number| EventKind::Round { number };
-        let turn = |actor: &Handle| {
-            [
-                EventKind::TurnStart {
-                    actor: actor.clone(),
-                },
-                EventKind::TurnEnd {
-                    actor: actor.clone(),
-                },
-            ]
-        };
+    /// Two rounds of turns that only start and end, then a third round.
+    fn still_rounds(table: &TableLoop) -> bool {
+        let (bren, goblin) = (Handle("bren".into()), Handle("goblin_1".into()));
         for number in 1..=2 {
-            assert!(!table.fight_still(&round(number)));
-            for kind in turn(&bren).iter().chain(&turn(&goblin)) {
-                assert!(!table.fight_still(kind));
+            assert!(!table.fight_still(&EventKind::Round { number }));
+            for actor in [&bren, &goblin] {
+                let actor = actor.clone();
+                assert!(!table.fight_still(&EventKind::TurnStart {
+                    actor: actor.clone()
+                }));
+                assert!(!table.fight_still(&EventKind::TurnEnd { actor }));
             }
         }
         assert!(!table.ended(), "two still rounds are not a stall");
-        assert!(table.fight_still(&round(3)));
+        table.fight_still(&EventKind::Round { number: 3 })
+    }
+
+    /// At a table with no human, a fight where nobody attacks, heals or rolls stops the run as
+    /// stalled once `stall_rounds` rounds have begun with nothing that moved it on (AGT-192); one
+    /// round short, it plays on.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_fight_where_nobody_acts_stops_the_run() {
+        let (table, _) = yard_fight(3, false).await;
+        assert!(still_rounds(&table));
         let (ended, stop) = table.table(|s| (s.ended.clone(), s.stop));
         assert_eq!(stop, Some(StopKind::Stalled));
         assert_eq!(
@@ -1773,11 +1780,20 @@ mod stall_tests {
         );
     }
 
+    /// A human's table plays on through a fight both sides stopped: their evening isn't ended
+    /// for it (AGT-193 lets such a fight end).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_still_fight_never_ends_a_humans_evening() {
+        let (table, _) = yard_fight(3, true).await;
+        assert!(!still_rounds(&table));
+        assert!(!table.ended());
+    }
+
     /// The yard's own fight, played by the engine's foes while the party only ends its turns:
     /// their attacks and damage move it on, so it runs to its end without a stall.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_fight_with_blows_never_stalls() {
-        let (table, _) = yard_fight(2).await;
+        let (table, _) = yard_fight(2, false).await;
         for _ in 0..400 {
             let Awaiting::Action { actor, prompt_id } = table.awaiting() else {
                 break;
@@ -1822,7 +1838,7 @@ mod stall_tests {
     /// (AGT-192); an answer in between starts the count again.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_seat_whose_wakes_keep_failing_stops_the_run() {
-        let (table, refused) = yard_fight(0).await;
+        let (table, refused) = yard_fight(0, true).await;
         let agent = refused as Arc<dyn PlayerAgent>;
         for _ in 1..FAILED_WAKES {
             let woke = table
