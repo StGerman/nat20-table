@@ -2,7 +2,7 @@
 type: Task
 id: ENG-51
 title: "The cleric pregen cannot level up to 4: core refuses the answer"
-pri: P2
+pri: P1
 dest: Fork
 size: S
 state: todo
@@ -15,5 +15,9 @@ No shipped run reaches 2,700 XP yet: saved parties stand at level 3.
 Check: the cleric pregen at 2,700 XP levels to 4 on the recommended picks: test, no model.
 
 ## Status
+
+todo. Moved from the backlog to New trades on 2026-12-24 (table #905, design §12 PR 2, with ENG-50's core half). Priority P1 since then. Diagnose on the synced `master` (core #180), where `level_up` says why it refuses. Waits on: nothing.
+
+Earlier note:
 
 todo.
