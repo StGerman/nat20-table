@@ -1,8 +1,8 @@
-# 0154. An item's state is kept without item instances: charges by item id, attunement on the creature
+# 0154. A carried item is an instance in core, with its own charges and attunement
 
 - **Status:** Proposed
 - **Date:** 2026-12-24
-- **Decided by:** not yet decided. Lev Neiman proposes C in `docs/design/things-design.md` (§3, §4 question 1, §17 question 2); accepted by Stas's `/lgtm` on the PR that brings it
+- **Decided by:** Stas, in the Things thread on 2026-12-24 (16:48Z, «Заряды считаются по экземплярам»), picking A over Lev's C; accepted with his `/lgtm` on the PR that brings it
 
 ## Context
 
@@ -50,23 +50,22 @@ Charges are a resource on whoever holds the item, granted by the item's effect, 
 
 ## Decision
 
-Proposed: C. It keeps every count right in every case the table can reach today, changes none of the inventory code the upstream sync is rewriting, and its one wrong case (two of a kind) is visible, harmless and absent from every pack.
+A. Each carried item is an instance with its own state: charges left, who is attuned to it, known or not. Lev had proposed C, for its smaller change; Stas chose A, so two wands of one kind keep their own counts and an attunement belongs to one particular cloak, as the SRD says.
 
 ## Consequences
 
-- Core gains a count of spent charges per item id, a charge cost on an item's action, a dawn regain by dice with a roll id, and the last-charge roll (design rules Ch1 to Ch4); and a creature's attunements (At1 to At5).
-- A test states the sharing outright, so nobody finds it by surprise: two wands of one kind, one count.
-- The writers' rule until this is revisited: one of each charged item per game.
-- A Healer's Kit is ten uses in the pack, not an item with charges, so two kits in one party are twenty uses.
-- Charges are not saved in a roster: a new session starts every item full, as it starts with full Hit Points and uses (protocol §4.15). Attunement is saved.
-- An unknown thing, if built, lives in the adapter and our overlay, not in core.
-- Rows follow from `docs/design/things-design.md` §14 (PRs 6, 7 and 24); the ids are Yan's.
+- Core gains an item instance: an id of its own beside the registry id, carried through `Inventory`, `Loadout`, `WorldItem`, `take`, `drop`, `pick_up`, `give`, `steal` and `loot`. It lands as its own core PR, before attunement and charges, on `master` after the upstream sync (core #180), and it is the first thing the fork's next sync may conflict in: the sync PR keeps our instance and says so.
+- The engine wire keeps registry ids where it names a kind of thing (an option `use/<item>`, a ledger line) and gains an instance handle where it names one particular thing (the sheet's `ItemLine`, `ground_items`, `give` and `loot` of one charged item); the contract change and its fixtures come in the table PR after the pin (Rule 1).
+- Charges spent and attunement live on the instance: a charge cost on an item's action, a dawn regain by dice with a roll id, and the last-charge roll (design rules Ch1 to Ch4); at most three attuned instances per creature (At1 to At5). Another creature attuning to the instance ends the first holder's attunement.
+- Things that simply run out (a Healer's Kit's ten uses) stay counted as copies in the pack.
+- The roster saves each carried instance with its charges and attunement, and a new session restores them (design T8).
+- An unknown thing is an instance whose true item the DM's view shows and the others' do not; it needs no stand-in item.
+- Rows follow from `docs/design/things-design.md` §14 as amended by its "Stas's answers" section; the ids are Yan's.
 
 ## Revisit when
 
-- Upstream adds item instances to core: move the count onto the instance and drop the world's.
-- A pack wants two of one charged item in one game.
-- A trace shows a player noticing that two items share charges, or that an attunement did not end when another hero bonded with the same thing.
+- Upstream adds item instances of its own to core: move ours onto theirs at that sync.
+- The instance handle on the wire proves heavier for the Narrator than a registry id (a trace where he names the wrong one of two).
 
 ## Sources
 

@@ -2,6 +2,22 @@
 
 Status: Proposed. Lev Neiman, 2026-12-24, branch `table/things-scope-design` at main 9192f4c; fork `StGerman/nat20` `master` at 94782d6; contract 1.0.0-dev.90; studio at bd76b5a. Scope: `docs/scope/things-scope.md` (Proposed, same branch, not yet accepted). It answers the five questions of the scope's §7 by number (§4) and gives a view on each of its §8 questions (§17). The one choice with real alternatives is decision 0154 (Proposed). Author's read: this page carries no verdict on itself. Zoya and Vera have not read it yet (§18).
 
+## Stas's answers (2026-12-24)
+
+Stas answered §17 and the scope's §8 in the thread at 16:48Z. Where the sections below still say otherwise, this section wins; the body is rewritten when the rows are filed.
+
+1. **Identification: yes as refined.** A thing is known when found unless the pack lays it as unknown; then a Short Rest reveals it (§9). With item instances (answer 5) an unknown thing is an instance whose true item only the DM's view carries, so §9's stand-in items are not needed. PR 24 stays, as a table PR after the instance PR.
+2. **Arrows are not counted** («Стрел не считаем»). Rules A1 to A4 and `ammunition_recovered` are cut; ammunition lands as data, and a ranged weapon fires without spending any, as today. The studio's arrows-first PR (PR 17) is dropped, and so are the fighter's silent bow and the stat-block exception: nothing runs out.
+3. **All SRD gear and tools as data: yes** (PR 9).
+4. **Items only in the A5E SRD are in this box, now** (decision 0152): 131 common and uncommon magic items (58 common, 73 uncommon) and about 60 gear items SRD 5.2.1 lacks, per the comparison of 2026-12-24 (`srd-coverage/a5e-vs-srd521/` in the shared files). Each is rewritten to 2024 terms in our registry with the A5E notice line, sorted into data, narrated and needs-a-rule by the same factory (§6), and lands in batches after PR 12; an A5E item that needs a rule of another box lands with it. A5E's own weapon and armour properties, its cultural weapons and its extra firearms are not taken; where A5E and SRD 5.2.1 share an item, the SRD's text stands (0152).
+5. **Charges per instance** («Заряды считаются по экземплярам»): decision 0154 is A, item instances in core, not C. A new core PR before attunement (call it PR 5a, after PR 5): the instance and its id through inventory, loadout, the ground and every transfer. Charges and attunement (PRs 6 and 7) then sit on the instance, and T8 saves the instances in the roster. The engine wire gains an instance handle where it names one particular thing (PR 20).
+6. **Wearing and wielding: always,** in a fight too. In a fight, drawing or stowing a weapon or a shield is the turn's one free object interaction (SRD 5.2.1); armour is donned and doffed only out of a fight, as its minutes say. `equip` and `unequip` (PR 14) are served in both modes, and the fight's options list "take in hand" while the interaction is unspent.
+7. **A line only for a thing that does something: yes** (§10).
+8. **Buttons' words from the seat:** explained in the thread; answer pending.
+9. **The made hero's pack: the SRD's whole pack** («целиком по SRD!»), Zoya's 1A. PR 17 becomes a studio PR that names each template's SRD pack and the four backgrounds' gear, then its lock bump. The same studio PR adds the sentences 1A needs: Scenes 4 and 6 of the Mill name a rope or Manacles of the hero's own beside Snitt's rope, and the road's cards say whose rations they spend, the wagon's or the hero's (§11).
+
+Still open with Stas: T6 (the Narrator lays a magic thing only from the pack's list) and the other cuts of §17 question 4 (Loading waits for level 5, no +1 armour, no Tinderbox needed).
+
 ## 1. Summary
 
 A hero's pack starts to matter. Arrows run out and half come back after a fight. A found sword, shield or cloak can be put on, which the table cannot do today. A magic thing asks for a rest before it serves, and a wand says how many charges it has left.
