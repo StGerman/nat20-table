@@ -62,6 +62,7 @@ Record 0129 (what v1.0 is and its order) merged with table #719 on 2026-12-12; i
 | — | Walls and cover, Wings (`tasks/walls-and-cover/`, `wings/`) | no spec yet | v1.0 gate since 2026-12-24; no rows; Wings waits on Walls and cover |
 | — | Rooms you can enter, Water (`tasks/rooms-you-enter/`, `water/`) | no spec yet | v1.0 gate since 2026-12-24; no rows; Water waits on Rooms you can enter |
 | — | Summons, Long tail (`tasks/summons/`, `long-tail/`) | no spec yet | v1.0 gate since 2026-12-24; no rows |
+| — | Hide and Stealth (`tasks/hide-and-stealth/`) | no spec yet | opened 2026-12-24 (Stas, on New trades' scope question 4); no rows; whether it gates v1.0 is not said |
 | — | SRD bestiary (`tasks/srd-bestiary/`) | — | done 2026-12-14: every row closed, the six exit rows on tests with no model; last four monsters core #159, 2026-12-18 |
 | — | «Камень A» (no folder) | scope, design, 0087, 0088 on main (table #417, merged 2026-12-03) | deprioritised (Stas, 2026-12-11 18:18Z); no rows |
 | — | Tech talk demo (`tasks/tech-talk/`) | — | closed 2026-12-12, not held (Stas, 08:21Z); CON-19, AGT-135, AGT-136 done |
@@ -121,6 +122,7 @@ Not priced: no box has a scope. The data counts assume senses, speeds other than
 
 - table #834, Lev's design draft "The Narrator knows the player" with decision 0146: design paths, so it waits for your `/lgtm`; open since 2026-12-18.
 - SRD tier 1: climb and jump (8 items) is in none of the boxes; Wings or the long tail? Listed with the long tail until you say.
+- Hide and Stealth (opened 2026-12-24): does it gate v1.0, and where does it go in the order?
 - SRD tier 1: the order of the rule-bound boxes among themselves, beyond Walls and cover before Wings and Rooms you can enter before Water.
 - Own hero: your half of the pair, only after the all-AI half on the same build passed; one sitting (3 to 3.5 h) or two evenings (scope §9).
 - The front door: yours or your colleague's (2026-12-12). The store-readiness check: Rozalia's, after the New Year (2026-12-15). Nothing on the page moves them.
