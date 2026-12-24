@@ -162,6 +162,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0150](0150-the-heros-doodle-is-one-of-104-drawn-figures.md) | The hero's doodle on the book's page is one of 104 figures drawn beforehand and kept in nat20-studio, picked by the table and sent to the page as an art path (A); not bundled in the app and picked by ids on the wire (B), drawn at the table (C) or a silhouette per trade (D) | Accepted | 2026-12-19 | Stas (thread, 2026-12-18 and 2026-12-19; `/lgtm` on table #875) |
 | [0151](0151-a-paladins-oath-is-held-to-its-words.md) | A trickster paladin swears the SRD's Oath of Devotion as written, to his own name, and the Narrator holds him to the words he swore (A); not an oath of our own (B), an A5E oath (C), an oath that takes another's blow or blame (D) or a paladin in name only (E) | Accepted | 2026-12-23 | Stas |
 | [0152](0152-a5e-srd-is-an-allowed-source.md) | The A5E SRD is an allowed source under CC-BY-4.0, from a5esrd.com only, with its attribution line (A); not under OGL or ORC (B), not refused (C) | Accepted | 2026-12-22 | Stas (project chat, 2026-12-22) |
+| [0155](0155-tier-one-is-placed-in-wend-as-a-mix.md) | Tier 1 enters Wend as a mix: a coast quest at `wendmouth_spare`, drawn zone scenes, people and stocks, spells through the class lists (A), counted by what a scene, person or stock can put in front of a party (2); not one big tier 1 pack (B), additions to exit-run packs (C) or a bestiary place outside the story (D) | Proposed | 2026-12-24 | Stas (on the scope PR) |
 
 ## Open questions to watch
 
