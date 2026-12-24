@@ -342,6 +342,7 @@ mod tests {
             pictures: vec![],
             plans: vec![],
             people: IndexMap::new(),
+            anchors: IndexMap::new(),
         }
     }
 

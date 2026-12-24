@@ -8,7 +8,7 @@ use nat20_api_contract::{
     ActionOption, Awaiting, CommandResult, Event, EventKind, Handle, Sheet, State, TurnBudget,
 };
 use nat20_seat_contract::{
-    Choice, ChoiceAct, HumanPrompt, Language, PlayerIntent, SeatCommand, TableEvent,
+    Choice, ChoiceAct, ChoicePick, HumanPrompt, Language, PlayerIntent, SeatCommand, TableEvent,
 };
 use serde_json::{Value, json};
 
@@ -79,7 +79,7 @@ impl TableLoop {
         let since = self.log_head();
         self.offer_choices(true).await?;
         while !self.ended() && self.same_turn(&human, since).await? {
-            let prompt = if self.st(|st| st.on_top) {
+            let prompt = if self.st(|st| st.on_top()) {
                 HumanPrompt::CombatTurn {}
             } else {
                 HumanPrompt::Pick {}
@@ -88,7 +88,7 @@ impl TableLoop {
                 break;
             };
             match intent {
-                PlayerIntent::Back {} => self.back_to_top(true),
+                PlayerIntent::Back {} => self.back(true),
                 PlayerIntent::Option { number } => {
                     let Some((act, _)) = self.pick_choice(number) else {
                         continue;
@@ -114,18 +114,19 @@ impl TableLoop {
     /// Resolves a number on the list on screen. A line that opens a follow-up pick shows it and
     /// gives none; a number not on the list says so.
     pub(super) fn pick_choice(&self, number: u32) -> Option<(ChoiceAct, String)> {
-        let choice = self.st(|st| st.shown.iter().find(|c| c.number == number).cloned());
+        let choice = self.st(|st| st.shown().iter().find(|c| c.number == number).cloned());
         let Some(choice) = choice else {
             let w = self.words();
             self.info(w.no_such_number(), &w.no_such_on_list(i64::from(number)));
             return None;
         };
-        if let Some(next) = choice.next {
-            self.st(|st| {
-                st.shown = next.clone();
-                st.on_top = false;
-            });
-            self.show(pick_list(choice.label, next));
+        if let Some(choices) = choice.next {
+            let pick = match choice.pick {
+                Some(head) => OpenPick { head, choices },
+                None => OpenPick::titled(choice.label, choices),
+            };
+            self.show(pick.event());
+            self.st(|st| st.picks.push(pick));
             return None;
         }
         self.st(LoopState::back_on_top);
@@ -137,6 +138,8 @@ impl TableLoop {
         let (top, data) = self.st(|st| (st.top.clone(), st.list_data.clone()));
         TableEvent::Options {
             title: None,
+            back: None,
+            note: None,
             lines: choice_lines(&top),
             choices: top,
             budget: budget.map(Box::new),
@@ -147,16 +150,20 @@ impl TableLoop {
         }
     }
 
-    /// Leaves a follow-up pick for the options it came from (AGT-48 Q5).
-    pub(super) fn back_to_top(&self, combat: bool) {
-        if self.st(|st| st.on_top) {
+    /// Leaves a follow-up pick for the list it was opened from: the pick above it, or the turn's
+    /// own options (AGT-48 Q5, CON-111).
+    pub(super) fn back(&self, combat: bool) {
+        if self.st(|st| st.picks.pop()).is_none() {
             return;
         }
-        let budget = self.st(|st| {
-            st.back_on_top();
-            st.last_options.as_ref().and_then(|o| o.budget.clone())
-        });
-        self.show(self.top_options(budget.filter(|_| combat)));
+        let list = match self.st(|st| st.picks.last().map(OpenPick::event)) {
+            Some(above) => above,
+            None => {
+                let budget = self.st(|st| st.last_options.as_ref().and_then(|o| o.budget.clone()));
+                self.top_options(budget.filter(|_| combat))
+            }
+        };
+        self.show(list);
     }
 
     /// Sends what a number stands for, as the human's own viewer.
@@ -192,24 +199,29 @@ impl TableLoop {
                 let v = with_prompt(json!({"cmd": "move", "actor": h, "to": to, "partial": true}));
                 send(game, h, v, moved_text, None, None).await?
             }
-            ChoiceAct::DashMove { to } => {
-                // Two decisions on one number: the Dash takes this prompt, the walk the next.
-                let v = with_prompt(json!({"cmd": "submit", "actor": h, "option_id": "dash"}));
-                let dashed = send(game, h, v, |_| "dashed".into(), None, None).await?;
+            // Two decisions on one number: the Dash or the Disengage takes this prompt, the walk
+            // the next.
+            ChoiceAct::DashMove { to } | ChoiceAct::DisengageMove { to } => {
+                let (option, done) = match act {
+                    ChoiceAct::DashMove { .. } => ("dash", "dashed"),
+                    _ => ("disengage", "disengaged"),
+                };
+                let v = with_prompt(json!({"cmd": "submit", "actor": h, "option_id": option}));
+                let first = send(game, h, v, |_| done.into(), None, None).await?;
                 match self.awaiting() {
-                    Awaiting::Action { actor, prompt_id } if dashed.ok && actor == human => {
+                    Awaiting::Action { actor, prompt_id } if first.ok && actor == human => {
                         let v = json!({"cmd": "move", "actor": h, "prompt_id": prompt_id, "to": to, "partial": true});
                         let walk = send(game, h, v, moved_text, None, None).await?;
                         if walk.ok {
                             ToolOutcome {
-                                text: format!("dashed, {}", walk.text),
+                                text: format!("{done}, {}", walk.text),
                                 ..walk
                             }
                         } else {
                             walk
                         }
                     }
-                    _ => dashed,
+                    _ => first,
                 }
             }
             ChoiceAct::EndTurn {} => {
@@ -528,7 +540,7 @@ impl TableLoop {
                 choice(1, w.accept_surrender(&list)),
                 choice(2, w.fight_on().into()),
             ];
-            self.show(pick_list(w.surrender().into(), choices));
+            self.show(OpenPick::titled(w.surrender().into(), choices).event());
             let Some(intent) = self.ask(HumanPrompt::Surrender {}).await? else {
                 return Ok(());
             };
@@ -876,13 +888,21 @@ impl TableLoop {
         let rested =
             !combat && matches!(&state, Some(State::Player { me, .. }) if me.hp >= me.hp_max);
         let w = self.words();
+        let kinds = match &state {
+            Some(State::Player { scene_id, .. }) => scene_id
+                .as_ref()
+                .and_then(|id| self.pictures.get(id))
+                .map(|place| &place.anchors),
+            _ => None,
+        };
         let mut top = self.table(|s| {
             let talk = SeatTalk {
                 words: w,
                 names: &s.names,
             };
             let shown_state = state.as_ref().filter(|_| combat);
-            let mut top = build_choices(&listing.listing(), shown_state, combat, talk, rested);
+            let mut top =
+                build_choices(&listing.listing(), shown_state, combat, kinds, talk, rested);
             // Out of a fight, whoever may drive the caravan can move it on or end the day (AGT-80).
             if let (
                 false,
@@ -957,9 +977,8 @@ impl TableLoop {
         });
         let budget = listing.budget.clone();
         self.st(|st| {
-            st.top = top.clone();
-            st.shown = top;
-            st.on_top = true;
+            st.top = top;
+            st.back_on_top();
             st.list_data = data;
             st.last_options = Some(listing.clone());
         });
@@ -993,17 +1012,36 @@ fn choice(number: u32, label: String) -> Choice {
     }
 }
 
-/// A follow-up pick: `choices` under `title`, with nothing else.
-fn pick_list(title: String, choices: Vec<Choice>) -> TableEvent {
-    TableEvent::Options {
-        title: Some(title),
-        lines: choice_lines(&choices),
-        choices,
-        budget: None,
-        preset: None,
-        unavailable: None,
-        uses: None,
-        card: None,
+/// A follow-up pick on screen: how it is headed, and its lines.
+pub(super) struct OpenPick {
+    head: ChoicePick,
+    choices: Vec<Choice>,
+}
+
+impl OpenPick {
+    /// `choices` under `title`, with nothing else.
+    fn titled(title: String, choices: Vec<Choice>) -> Self {
+        let head = ChoicePick {
+            title,
+            back: None,
+            note: None,
+        };
+        Self { head, choices }
+    }
+
+    fn event(&self) -> TableEvent {
+        TableEvent::Options {
+            title: Some(self.head.title.clone()),
+            back: self.head.back.clone(),
+            note: self.head.note.clone(),
+            lines: choice_lines(&self.choices),
+            choices: self.choices.clone(),
+            budget: None,
+            preset: None,
+            unavailable: None,
+            uses: None,
+            card: None,
+        }
     }
 }
 
@@ -1025,17 +1063,25 @@ fn joined(handles: &[Handle]) -> String {
 }
 
 impl LoopState {
+    /// Whether the turn's own list is on screen, not a follow-up pick.
+    pub(super) fn on_top(&self) -> bool {
+        self.picks.is_empty()
+    }
+
+    /// The lines on screen.
+    pub(super) fn shown(&self) -> &[Choice] {
+        self.picks.last().map_or(&self.top, |pick| &pick.choices)
+    }
+
     /// Shows the turn's own list again.
     fn back_on_top(&mut self) {
-        self.shown = self.top.clone();
-        self.on_top = true;
+        self.picks.clear();
     }
 
     /// Forgets the human's lists.
     pub(super) fn clear_lists(&mut self) {
         self.top.clear();
-        self.shown.clear();
-        self.on_top = true;
+        self.picks.clear();
         self.list_data = ListData::default();
     }
 }
@@ -1068,4 +1114,125 @@ fn unsearched(
             && c.health == nat20_api_contract::HealthBand::Down
             && !searched.contains(&c.handle)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use nat20_seat_contract::GoPurpose;
+
+    use super::*;
+    use crate::agents::Seat;
+    use crate::engine::GameEngine;
+    use crate::scripted::{ScriptedSeat, SeatPolicy, TrailDm};
+    use crate::state::{GameState, TableOptions};
+    use crate::table_loop::LoopOptions;
+
+    /// The Mill's yard fight on the human's first turn, the human next to goblin 3 and the one
+    /// friend at the gate, with its place record's kinds.
+    async fn yard_turn() -> (Arc<TableLoop>, Arc<ScriptedSeat>) {
+        let dir = crate::pack::studio().join("scenarios/the_silent_mill");
+        let engine = GameEngine::start("table", &dir, Some(1))
+            .await
+            .expect("the engine");
+        let mut options = TableOptions::new(Arc::new(engine), Some(Handle("bren".into())), vec![]);
+        options.seated = true;
+        let (game, _emits) = GameState::new(options);
+        let seat = Arc::new(ScriptedSeat::new("bren", vec![], SeatPolicy::Pass, &[]));
+        let mut lo = LoopOptions::new(
+            game,
+            Arc::new(TrailDm::default()),
+            vec![],
+            Some(seat.clone() as Arc<dyn Seat>),
+        );
+        let adventure = &crate::pack::read::read_pack(&dir)
+            .expect("the pack")
+            .adventure;
+        lo.pictures =
+            crate::pack::pick::read_scene_pictures(&dir, adventure, false).expect("the places");
+        let table = TableLoop::new(lo);
+        for command in [
+            json!({"cmd": "load_scene", "scene_id": "s1_village_green"}),
+            json!({"cmd": "load_scene", "scene_id": "s3_mill_yard", "party": ["bren", "torva"]}),
+            json!({"cmd": "move", "actor": "bren", "to": {"kind": "creature", "handle": "goblin_3"}}),
+            json!({"cmd": "start_combat", "encounter_id": "yard_fight"}),
+        ] {
+            let answer = table.observed("dm", command).await.expect("the yard");
+            assert!(answer.ok, "{answer:?}");
+        }
+        for _ in 0..40 {
+            let command = match table.awaiting() {
+                Awaiting::Action { actor, .. } if actor.0 == "bren" => break,
+                Awaiting::Action { actor, prompt_id } => {
+                    json!({"cmd": "end_turn", "actor": actor, "prompt_id": prompt_id})
+                }
+                other => panic!("the fight waits for {other:?}"),
+            };
+            let answer = table.observed("dm", command).await.expect("a turn");
+            assert!(answer.ok, "{answer:?}");
+        }
+        (table, seat)
+    }
+
+    /// The number of the first line on screen that `wanted` picks out.
+    fn number(table: &TableLoop, wanted: impl Fn(&Choice) -> bool) -> u32 {
+        table
+            .st(|st| st.shown().iter().find(|c| wanted(c)).map(|c| c.number))
+            .expect("the line on the list")
+    }
+
+    fn goes(choice: &Choice, purpose: GoPurpose) -> bool {
+        choice.go.as_ref().is_some_and(|go| go.purpose == purpose)
+    }
+
+    /// "Go" asks what for, then where, and `back` leaves one step at a time (CON-111). The picks
+    /// the window is shown are the ones `contract/seat/go-tape.jsonl` holds.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn go_asks_what_for_then_where_and_back_goes_one_step_up() {
+        let (table, _seat) = yard_turn().await;
+        table.offer_choices(true).await.expect("the options");
+        let title = || table.st(|st| st.picks.last().map(|p| p.head.title.clone()));
+        let go = number(&table, |c| c.pick.is_some());
+        assert!(table.pick_choice(go).is_none());
+        let what_for = table.st(|st| st.picks.last().map(OpenPick::event));
+        let foe = number(&table, |c| goes(c, GoPurpose::Foe));
+        assert!(table.pick_choice(foe).is_none());
+        let which = table.st(|st| st.picks.last().map(OpenPick::event));
+        assert_eq!(title().as_deref(), Some("Which one?"));
+
+        let tape = include_str!("../../../../contract/seat/go-tape.jsonl");
+        let told: Vec<Value> = tape
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).expect("a tape line"))
+            .filter(|line| line["event"]["kind"] == "options")
+            .map(|line| line["event"].clone())
+            .collect();
+        let shown = [&what_for, &which, &what_for].map(|e| json!(e));
+        assert_eq!(told, shown);
+
+        table.back(true);
+        assert_eq!(title().as_deref(), Some("Go. What for?"));
+        table.back(true);
+        assert!(table.st(|st| st.on_top()));
+    }
+
+    /// "Step back safely" is one number for two decisions: the Disengage, then the walk, so the
+    /// goblin beside the human gets no blow in the back (CON-111).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn stepping_back_disengages_and_then_walks() {
+        let (table, _seat) = yard_turn().await;
+        table.offer_choices(true).await.expect("the options");
+        table.pick_choice(number(&table, |c| c.pick.is_some()));
+        let back = number(&table, |c| goes(c, GoPurpose::StepBack));
+        let (act, _) = table
+            .pick_choice(back)
+            .expect("one place, so it goes at once");
+        assert!(matches!(act, ChoiceAct::DisengageMove { .. }), "{act:?}");
+        let outcome = table.human_act(&act).await.expect("the walk");
+        assert!(outcome.ok, "{outcome:?}");
+        assert!(
+            outcome.text.starts_with("disengaged, moved ") && !outcome.text.contains("provoked"),
+            "{outcome:?}"
+        );
+        assert!(matches!(table.awaiting(), Awaiting::Action { actor, .. } if actor.0 == "bren"));
+    }
 }
