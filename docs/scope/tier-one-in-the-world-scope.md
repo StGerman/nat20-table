@@ -29,6 +29,18 @@ Stas answered §9 in the thread. Where the sections below still say otherwise, t
 
 Still open after the answers: Zoya's per-entry rows (question 4); possession and forced action (her choice 1: forced action such as Suggestion, Dominate and possession never targets the human or a companion, and amendment 2 narrows to Charmed; choice 2: possession on NPCs only); the peoples' names; the quest names; Bald Hill (may The Fires say why the fires were lit); her amendment 4 ("a celestial or fiend appears as a person with someone who profits from it, never as a power's messenger"); and the `barrow_lights` card's `look` choice, which writes no deed.
 
+## Stas's answers, round 4 (2026-12-24, 18:02Z, on the design's §16)
+
+1. Command: «никаких исключений» (no exceptions). Every forced action works one way: the Godmother's Command falls under the same rule as the rest (decision 0157), see design §16.
+2. AI companions fall under the rule: yes.
+3. A blow gives one more Resist: yes.
+4. Counting: looser (the `stands` variant block).
+5. Playable fish-folk: Humanoid, Blood Frenzy kept after the seeded count, in Own hero after Water: yes.
+6. Everyone else down and the one standing compelled: the effect ends and that hero fights on alone (Zoya's B).
+7. What a driven body did: only witnesses remember it, as someone else's hands, never on the hero's sheet (Zoya's B).
+8. The Incubus/Succubus moves from the Halfway inn to another house in Midwend (Zoya's A).
+9. The five new persons: no, not as Zoya proposed. They go to Astra and are accepted as a wave of their own («отдельной волной»): the persons wave (design §13, PR 12). Zoya's homes stay as the slots Astra writes into.
+
 ## Stas's answers, round 3 (2026-12-24, 16:33Z to 16:34Z)
 
 - The caves under the Cape: «Пещеры дракона» (The Dragon's Caves).

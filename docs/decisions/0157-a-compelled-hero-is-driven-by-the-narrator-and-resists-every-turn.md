@@ -34,7 +34,7 @@ C, by Stas's three rules. The design makes them checkable (rules C1 to C12) and 
 - Core, contract and table work: design §13, PRs 6 to 8, after ENG-65. No piece that compels is placed in Wend before them.
 - A studio PR amends guardrail 8 and Story-space 1; Zoya words it (decision 0127).
 - A driven turn writes no deed in the character's name (Story-space 20 stands).
-- Open in the design's §16: whether Command stays the engine's, whether AI companions fall under the rule, and whether a blow gives one more resist.
+- Stas, 2026-12-24 18:02Z: no exceptions, so the Godmother's Command is the same effect for one turn (its save at the word is the Resist); AI companions fall under the rule; a blow gives one more Resist; when everyone else is down the effect ends and the compelled hero fights on; what a driven body did is remembered only by witnesses, as someone else's hands. The Godmother's design §7.3 changes to match.
 
 ## Revisit when
 

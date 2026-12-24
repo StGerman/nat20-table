@@ -181,6 +181,7 @@ A paper read, not a count.
 | 8 | table: the driven turn | the wake and `drive`, the prompt brief, Resist and the lines, the AI seat, the counts | 7; Vera on §10; 1 |
 | 9 | studio: a wave per box | Things, New trades (overlay caster blocks as a table data PR), Wings, Water, Summons, the long tail | its box on main; a compelling piece also 8 |
 | 10 | studio: the nine quests | «Жёлтый флаг», «Полный пансион»: open in Wave 0. «Малая вода»: Water. «Пещеры дракона», «Ягнятопад»: Wings. «Дамба»: Wings, Summons, the long tail. «Плясуны»: the long tail, Wings, 8. «От заката»: ENG-64, Things, Summons, 8. «Костры»: the long tail, after the Godmother | as listed |
+| 12 | studio: the persons wave | the five people for the four lycanthropes and the Green Hag, written by Astra into Zoya's slots (§8), read by Zoya and Vera, accepted by Stas as a wave of their own | Astra's pages; 6 to 8 and New trades (shape change) before any is placed |
 | 11 | table: Dina's new check | flags narration that moves the human's hero on a turn the engine does not mark driven | 8 |
 
 ## 14. Risks
@@ -205,7 +206,7 @@ The scope's rows 1 to 7 stand. Refined or added:
 
 ## 16. Questions for Stas
 
-1. **Command.** The Godmother's forced turn is one word, one turn, played by the engine. Does the new rule replace it? **Recommendation: no.** Its save at the word is its resist, and there is nothing to drive. Cost: two kinds of lost turn at the seat.
+1. **Command.** The Godmother's forced turn is one word, one turn, played by the engine. Does the new rule replace it? **Recommendation: no.** Its save at the word is its resist, and there is nothing to drive. Cost: two kinds of lost turn at the seat. **Stas: no exceptions.** One mechanism for every forced action. Read here as: Command is Compelled for one turn; its save at the word is that turn's Resist, and on a failure the Narrator drives the one turn within the word's options (approach, drop, flee, grovel, halt). The Godmother's design §7.3 changes to match; that edit goes with its own box's rows.
 2. **Companions.** Your rule softens for the hero; Zoya picked "NPCs only" for possession. **Recommendation: AI companions fall under the same rule.** A compelled companion is when the human chooses whether to strike a friend. Cost: a companion can go down by the party's own hand, and there is no resurrection.
 3. **The blow that gives a resist (C7),** from Dominate Person's own clause. **Recommendation: yes.** Without it the player's part in their own compulsion is one button with one right answer.
 4. **Looser counting with the variant block** (three variants of two kinds; a second table row), or strict (no code; about 45 more zone scenes, about 9 more studio PRs for you to merge, by the scope's arithmetic). **Recommendation: looser.**
@@ -215,6 +216,8 @@ The scope's rows 1 to 7 stand. Refined or added:
 7. **What a driven body did** (Zoya): (A) nobody reads it, as §8 has it; (B) the fight's end writes `compelled_<kind>` with `by`, read only by a witness, never on the hero's own sheet. **Recommendation (Zoya's): B.** Deeds come back.
 8. **The Incubus/Succubus at the Halfway inn**, which is the prologue's inn (0149) (Zoya): (A) move it to another house in Midwend; (B) keep it. **Recommendation (Zoya's): A.** The human's first inn keeps one uncanny lodger, not two.
 9. **The five homes in §8** are new persons. **Recommendation: take them as proposed;** each pays deeds already owed.
+
+**Stas's answers (2026-12-24, 18:02Z):** 1 no exceptions (above); 2 yes; 3 yes; 4 looser; 5 yes; 6 B; 7 B; 8 A; 9 no: the persons go to Astra and come as a wave of their own (PR 12). Zoya's five homes stay as the slots she writes into.
 
 ## 17. Zoya and Vera
 
