@@ -75,7 +75,12 @@ pub fn spawn(engine: &mut EngineState, file: &PregenFile) -> Result<Entity, Stri
         Character::new(Name::new(file.name.clone())),
         None,
     );
-    match build(engine, entity, file) {
+    // An owner keeps core's random AI off the character (see `table_owner`)
+    let owned = engine
+        .world
+        .insert_one(entity, super::table_owner())
+        .map_err(|e| e.to_string());
+    match owned.and_then(|()| build(engine, entity, file)) {
         Ok(()) => Ok(entity),
         Err(e) => {
             let _ = engine.despawn(entity);
@@ -533,6 +538,18 @@ mod tests {
 
     fn bren() -> PregenFile {
         read("fighter_l2").expect("Bren's file reads")
+    }
+
+    /// Core leaves a creature with no owner to its own random AI, which would act for a
+    /// character or a monster in a fight; the table owns everything it spawns
+    #[test]
+    fn core_ai_acts_for_nothing_the_table_spawns() {
+        let mut engine = engine();
+        let bren = spawn(&mut engine, &bren()).unwrap();
+        let goblin = super::super::monster::spawn(&mut engine, "goblin_warrior").unwrap();
+        for entity in [bren, goblin] {
+            assert!(nat20_core::systems::control::controller(&engine, entity).is_some());
+        }
     }
 
     /// Builds `file`, expecting a refusal that contains `needle` and leaves no entity behind.
