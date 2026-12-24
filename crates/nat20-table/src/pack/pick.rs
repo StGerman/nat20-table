@@ -13,7 +13,7 @@ use serde::Serialize;
 use super::{
     adventure::Adventure,
     json::Json,
-    place::{Focus, Frame, PlaceRecord, Theme, Time},
+    place::{AnchorKind, Focus, Frame, PlaceRecord, Theme, Time},
     places::read_place_records,
     read::pack_world,
     read_json,
@@ -80,6 +80,8 @@ pub struct ScenePictures {
     pub plans: Vec<PlacePlan>,
     /// Creature handle to person id, from the scene file and its spawns.
     pub people: IndexMap<String, String>,
+    /// What kind of thing each of its anchors is, by anchor id (CON-111).
+    pub anchors: IndexMap<String, AnchorKind>,
 }
 
 /// What the party's state says, for a pick.
@@ -329,6 +331,11 @@ fn shown_of(
             })
             .collect(),
         people,
+        anchors: place
+            .anchors
+            .iter()
+            .map(|a| (a.id.clone(), a.kind))
+            .collect(),
     }
 }
 
@@ -388,6 +395,7 @@ mod tests {
             pictures: vec![],
             plans,
             people: IndexMap::new(),
+            anchors: IndexMap::new(),
         }
     }
 

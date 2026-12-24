@@ -18,8 +18,8 @@ use serde_json::{Value, json};
 use super::{JourneyEnd, OwnMove, TableLoop, Woke};
 use crate::agents::{PlayerAgent, PlayerWake, WakeError};
 use crate::choices::{
-    CardSeen, OWN_MOVE, SeatTalk, card_choices, choice_lines, level_up_choices, road_choices,
-    takes_move,
+    CardSeen, OWN_MOVE, SeatTalk, blank, card_choices, choice_lines, level_up_choices,
+    road_choices, takes_move,
 };
 use crate::seat_data::{CardWords as SeatCardWords, card_data};
 use crate::seat_lines::{coin_phrase, coins_ru};
@@ -1303,6 +1303,8 @@ impl TableLoop {
             }
             let list = TableEvent::Options {
                 title: Some(w.choices_title().into()),
+                back: None,
+                note: None,
                 lines,
                 choices: choices.clone(),
                 budget: None,
@@ -1452,6 +1454,8 @@ impl TableLoop {
             });
             self.show(TableEvent::Options {
                 title: Some(title),
+                back: None,
+                note: None,
                 lines: choice_lines(&choices),
                 choices: choices.clone(),
                 budget: None,
@@ -1645,11 +1649,7 @@ impl TableLoop {
                 out.push(Choice {
                     number: u32::try_from(n + 1).unwrap_or(u32::MAX),
                     label: w.not_yet().into(),
-                    name: None,
-                    act: None,
-                    next: None,
-                    target: None,
-                    about: None,
+                    ..blank()
                 });
                 out
             };
@@ -1689,6 +1689,8 @@ impl TableLoop {
                     .collect();
                 self.show(TableEvent::Options {
                     title: Some(title.into()),
+                    back: None,
+                    note: None,
                     lines: choice_lines(&marked),
                     choices: choices.clone(),
                     budget: None,

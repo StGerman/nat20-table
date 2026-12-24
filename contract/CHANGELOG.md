@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, what for and then where (CON-111, 2026-12-24; engine contract unchanged)
+- Additive (protocol §10): the fight's move line opens the Go pick, purposes first, then places. `Choice` gains `pick` (`ChoicePick`: `title`, `back?`, `note?`), how the pick in `next` is headed, and `go` (`ChoiceGo`: `purpose`, `under?`, `reach?`, `reach_line?`); `options` gains `back` and `note`; `ChoiceAct` gains `disengage_move{to}`, a Disengage and then the walk, beside `dash_move`. A client that knows none of them still shows and answers the lines by `label` and `number`.
+- Behaviour: a destination has one line, not a walk and a Dash; one too far for a Dash is named in `note`. The intent `back` returns to the pick above, not always to the turn's own list.
+- New fixture `contract/seat/go.jsonl` with its tape.
+
 ## Seat contract 1, a place is named before its opening (2026-12-23; engine contract unchanged)
 - Order only, no field changes (protocol §10): the `situation` that first names a scene's `place` comes just before the narration that opens it; it came after it, so a window could only guess which of the last paragraphs belonged to the new place, and hid the last words told on the way behind "Turn the page" (Stas's phone run). The app reads both orders (nat20-app).
 

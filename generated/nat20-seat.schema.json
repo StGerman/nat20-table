@@ -797,6 +797,17 @@
             }
           ]
         },
+        "go": {
+          "description": "On a line of the \"Go\" pick: what the walk is for and how it gets there (CON-111).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChoiceGo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "label": {
           "description": "How it reads.",
           "type": "string"
@@ -823,6 +834,17 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "pick": {
+          "description": "How the pick in `next` is headed; absent when `label` heads it (CON-111).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChoicePick"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "target": {
           "description": "The creature it is aimed at.",
@@ -932,6 +954,24 @@
             "kind": {
               "type": "string",
               "const": "dash_move"
+            },
+            "to": {
+              "description": "Where to.",
+              "$ref": "#/$defs/MoveTarget"
+            }
+          },
+          "required": [
+            "kind",
+            "to"
+          ]
+        },
+        {
+          "description": "Disengage, then walk to `to`, as far as the movement left goes (CON-111).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "disengage_move"
             },
             "to": {
               "description": "Where to.",
@@ -1079,6 +1119,71 @@
             "observation"
           ]
         }
+      ]
+    },
+    "ChoiceGo": {
+      "description": "A line of the \"Go\" pick (CON-111): a purpose on its first step, a place on its second. The\nline's `name` is how the purpose or the place reads.",
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "description": "What the walk is for.",
+          "$ref": "#/$defs/GoPurpose"
+        },
+        "reach": {
+          "description": "How the walk gets there this turn; absent on a purpose that opens a pick.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GoReach"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reach_line": {
+          "description": "`reach` in words, with what it costs: \"on foot\", \"running: no strike this turn\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "under": {
+          "description": "The line under the name: what the purpose is good for, or where the creature stands.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "purpose"
+      ]
+    },
+    "ChoicePick": {
+      "description": "How a follow-up pick is headed (CON-111). Every text is in the run's language.",
+      "type": "object",
+      "properties": {
+        "back": {
+          "description": "The step its back button returns to, as the button reads: \"What for\"; absent when the\nbutton only says \"Back\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "description": "A quiet line under it: who is too far to reach this turn.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "Its title: \"Go. What for?\", \"Which one?\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
       ]
     },
     "ChoiceTarget": {
@@ -3514,6 +3619,61 @@
       "required": [
         "id",
         "name"
+      ]
+    },
+    "GoPurpose": {
+      "description": "What a walk in a fight is for (CON-111).",
+      "oneOf": [
+        {
+          "description": "Next to a hostile creature.",
+          "type": "string",
+          "const": "foe"
+        },
+        {
+          "description": "Next to one of the party.",
+          "type": "string",
+          "const": "friend"
+        },
+        {
+          "description": "To a thing that stands in the place: a trough, a woodpile. It gives no cover yet.",
+          "type": "string",
+          "const": "thing"
+        },
+        {
+          "description": "To any other named spot, or next to a creature on no side.",
+          "type": "string",
+          "const": "spot"
+        },
+        {
+          "description": "Out of a foe's reach with no blow in the back: Disengage, then the walk.",
+          "type": "string",
+          "const": "step_back"
+        },
+        {
+          "description": "To a door or an edge of the place.",
+          "type": "string",
+          "const": "way_out"
+        }
+      ]
+    },
+    "GoReach": {
+      "description": "How a walk gets there this turn (CON-111). Distances are straight lines, so a crooked route\ncan still stop short.",
+      "oneOf": [
+        {
+          "description": "On this turn's movement.",
+          "type": "string",
+          "const": "on_foot"
+        },
+        {
+          "description": "Only after a Dash.",
+          "type": "string",
+          "const": "running"
+        },
+        {
+          "description": "Not even after a Dash: the walk goes as far as it can.",
+          "type": "string",
+          "const": "part_way"
+        }
       ]
     },
     "Handle": {
@@ -7822,6 +7982,13 @@
           "description": "Numbered decisions the human can pick by number, or a follow-up pick inside one.",
           "type": "object",
           "properties": {
+            "back": {
+              "description": "The step a follow-up pick goes back to, as its back button reads (\"What for\"); absent\nwhen the button only says \"Back\" (CON-111).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "budget": {
               "description": "What is left of the human's combat turn.",
               "anyOf": [
@@ -7861,6 +8028,13 @@
               "items": {
                 "type": "string"
               }
+            },
+            "note": {
+              "description": "A quiet line under a follow-up pick: who is too far to reach this turn (CON-111).",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "preset": {
               "description": "The number an empty answer takes, when one is marked (AGT-80, AGT-87).",
