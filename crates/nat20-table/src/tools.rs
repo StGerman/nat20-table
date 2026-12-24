@@ -204,8 +204,14 @@ pub async fn send(
     if let Some(human) = waiting
         && !(viewer == "dm" && cmd == "end_combat")
     {
+        // An AI player isn't told whose answer it is (decision 0153).
+        let whose = if viewer == "dm" {
+            format!("{human}'s answer")
+        } else {
+            "its answer".into()
+        };
         return Ok(not_now(&format!(
-            "the surrender offer waits on {human}'s answer; nothing happens before it"
+            "the surrender offer waits on {whose}; nothing happens before it"
         )));
     }
     game.one_at_a_time(viewer, || async move {
