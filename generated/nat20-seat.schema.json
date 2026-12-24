@@ -1313,6 +1313,11 @@
           "description": "A scenario trigger ended it.",
           "type": "string",
           "const": "scenario"
+        },
+        {
+          "description": "The DM ended it: both sides stood down, and nobody won.",
+          "type": "string",
+          "const": "truce"
         }
       ]
     },

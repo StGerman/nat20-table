@@ -114,6 +114,11 @@ pub struct EncounterView {
     /// (a wolf beside surrendering goblins) is never here and fights on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub surrendering: Vec<Handle>,
+    /// Whether `end_combat{truce}` would be accepted now: the encounter is running and a whole
+    /// round has passed with no blow struck (AGT-193). The engine works this out; the DM decides
+    /// whether the two sides have made peace. Left out while false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub truce_available: bool,
 }
 
 /// A scene spawn as the DM sees it.
@@ -898,4 +903,6 @@ pub enum CombatOverReason {
     Fled,
     /// A scenario trigger ended it.
     Scenario,
+    /// The DM ended it: both sides stood down, and nobody won.
+    Truce,
 }

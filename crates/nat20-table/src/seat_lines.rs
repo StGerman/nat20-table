@@ -935,6 +935,7 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         EventKind::CombatOver { winner, reason } => match (reason, winner) {
             (CombatOverReason::Surrender, _) => "Бой окончен: враг сдался.".into(),
             (CombatOverReason::Fled, _) => "Бой окончен: враг бежал.".into(),
+            (CombatOverReason::Truce, _) => "Бой окончен: никто больше не нападает.".into(),
             (CombatOverReason::SideDown, Some(Side::Party)) => "Бой окончен: отряд победил.".into(),
             (CombatOverReason::SideDown, Some(Side::Hostile)) => {
                 "Бой окончен: победа за врагом.".into()

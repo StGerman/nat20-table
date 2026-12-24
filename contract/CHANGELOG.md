@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.91: a truce ends a fight (AGT-193, 2026-12-24)
+- Additive (protocol §4.4): `EndCombatReason` gains `truce` and `CombatOverReason` gains `truce`. `end_combat{truce}` is accepted in any fight once a whole round has passed with no attack, saving throw or damage roll and no damage taken; nobody wins, the other side becomes `neutral`, and nobody moves. `EncounterView` gains `truce_available`, left out while false (DM view only, protocol §5). A scene file or `start_fight` that lists `truce` in `end_reasons` is refused, as `surrender` is.
+- New fixture `truce.jsonl` (scene `truce_yard`). The seat wire carries the engine's state, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged. Decision 0158.
+
 ## Seat contract 1, what for and then where (CON-111, 2026-12-24; engine contract unchanged)
 - Additive (protocol §10): the fight's move line opens the Go pick, purposes first, then places. `Choice` gains `pick` (`ChoicePick`: `title`, `back?`, `note?`), how the pick in `next` is headed, and `go` (`ChoiceGo`: `purpose`, `under?`, `reach?`, `reach_line?`); `options` gains `back` and `note`; `ChoiceAct` gains `disengage_move{to}`, a Disengage and then the walk, beside `dash_move`. A client that knows none of them still shows and answers the lines by `label` and `number`.
 - Behaviour: a destination has one line, not a walk and a Dash; one too far for a Dash is named in `note`. The intent `back` returns to the pick above, not always to the turn's own list.
