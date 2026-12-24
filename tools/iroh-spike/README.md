@@ -34,3 +34,21 @@ Through n0's public relays (`euc1`). The same numbers from Mac to Mac first, the
 - The connection does not survive 2 minutes in the background (`timed out`), as expected on iOS; the reconnect is what counts.
 - The app is 16 MB with the iroh library (unstripped `.a` 151 MB before linking).
 - The relayed picture is the one miss. It is the same from the Mac, so it is the public relay's throughput, not the phone. Re-measure on our own relay on Fly before cloud art goes through it.
+
+## Our own relay on Fly, 2026-12-24 (CON-103)
+
+`nat20-relay` in `iad` against n0's public relay, which picked `use1`, also in Virginia, that
+morning. Both ends on Stas's MacBook Air at home in Israel, relay only, medians of 5 runs in the
+same hour, a 318,000-byte file.
+
+| Measure | Our relay | n0's public relay |
+|---|---|---|
+| Picture | 1.85 s (1.76 to 1.92) | 7.07 s (7.04 to 7.13) |
+| Connect | 0.72 s | 0.85 s |
+| 1 KB round trip, p95 of 50 | 292 ms | 307 ms |
+
+- The round trips are nearly equal, so distance does not explain the difference: the public relay's
+  throughput does. With a wrong token nothing connects.
+- 2026-12-17's 2.6 s through n0 went over Frankfurt, so it does not compare with these.
+- Here every byte crosses the ocean twice (Mac, relay, Mac). A cloud table sits beside the relay,
+  so its bytes cross once. That path, and the iPhone's, are not measured yet.
