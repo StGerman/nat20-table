@@ -11,6 +11,24 @@ Inputs:
 - nat20-studio at `content.lock` bd76b5a; fork `master` at 94782d6 (the table's pin, per table #903's roadmap).
 - Things (table #904, decision 0154) and New trades (table #905, decision 0153), both open: they own the rules and data for items, classes and spells. This box owns where tier 1 is met in the world.
 
+## Stas's answers (2026-12-24, 15:55Z)
+
+Stas answered §9 in the thread. Where the sections below still say otherwise, this section wins; the counts are redone when the rows are filed.
+
+1. Present = a scene, person or stock can put it in front of a party: «ДА».
+2. Spells count through the clerk's class lists, plus a caster for each of the about 25 that shape a scene: «ДА».
+3. A mix: «Да».
+4. Tone: «Разбираем каждого отдельно и принимаем решения как адаптировать его под тон или тон под него» (each entry on its own: bend it to the tone, or the tone to it). Zoya's pass of the same day takes every flagged entry one by one and bends each to the tone, so the hold list is empty: `srd-coverage/tier1-in-the-world/zoya-board-2-2026-12-24.md` in the project's shared files. Her rows wait for Stas's read.
+5. Ghost possession: Stas asked what the problem is. Open, with Zoya's choices 1 and 2 below.
+6. Merfolk and sahuagin: Stas asked who they are. Zoya's two readings of each are in the same page; he names them.
+7. Will-o'-Wisp: «давай сразу в курганы»: it goes to the barrows. That is where the barrow-lights rows already wait (Stas, 2026-12-12, Godmother design §9). It takes away the carrier for `owes_sedge_a_favour`; the barrows quest calls that favour in instead.
+8. Names: since it is a mix, several quests, each with name options. Zoya lists nine quests in the same page; Vera read the names (`vera-quest-names-2026-12-24.md`, shared files). Open.
+9. Zoya's bible amendments as a studio PR: «Да».
+10. No full exit pair: «Нет проверяем коробки» (each box tests its own rules).
+11. Lev's short design before rows: «Обязательно как закроем все вопросы» (once every question is closed).
+
+Still open after the answers: Zoya's per-entry rows (question 4); possession and forced action (her choice 1: forced action such as Suggestion, Dominate and possession never targets the human or a companion, and amendment 2 narrows to Charmed; choice 2: possession on NPCs only); the peoples' names; the quest names; Bald Hill (may The Fires say why the fires were lit); her amendment 4 ("a celestial or fiend appears as a person with someone who profits from it, never as a power's messenger"); and the `barrow_lights` card's `look` choice, which writes no deed.
+
 ## 1. Goal
 
 A party in Wend can meet every SRD 5.2.1 tier 1 monster, spell and magic item at least once: someone casts it, holds it, sells it, or a scene stands it.
