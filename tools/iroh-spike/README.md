@@ -37,18 +37,19 @@ Through n0's public relays (`euc1`). The same numbers from Mac to Mac first, the
 
 ## Our own relay on Fly, 2026-12-24 (CON-103)
 
-`nat20-relay` in `iad` against n0's public relay, which picked `use1`, also in Virginia, that
-morning. Both ends on Stas's MacBook Air at home in Israel, relay only, medians of 5 runs in the
-same hour, a 318,000-byte file.
+`nat20-relay` in `iad`, relay only, medians of 5 runs, a 318,000-byte file, the phone side on Stas's
+MacBook Air at home in Israel. The cloud path had the table on a temporary Fly Machine in `iad`
+beside the relay, since deleted; the other two had it on the same Mac, in the same hour, and n0's
+relay picked `use1`, also in Virginia.
 
-| Measure | Our relay | n0's public relay |
-|---|---|---|
-| Picture | 1.85 s (1.76 to 1.92) | 7.07 s (7.04 to 7.13) |
-| Connect | 0.72 s | 0.85 s |
-| 1 KB round trip, p95 of 50 | 292 ms | 307 ms |
+| Measure | Cloud path: table in `iad`, our relay | Mac to Mac, our relay | Mac to Mac, n0's relay |
+|---|---|---|---|
+| Picture | 0.90 s (0.89 to 0.99) | 1.85 s (1.76 to 1.92) | 7.07 s (7.04 to 7.13) |
+| Connect | 0.75 s | 0.72 s | 0.85 s |
+| 1 KB round trip, p95 of 50 | 152 ms | 292 ms | 307 ms |
 
-- The round trips are nearly equal, so distance does not explain the difference: the public relay's
-  throughput does. With a wrong token nothing connects.
+- Mac to Mac, the round trips through the two relays are nearly equal, so distance does not explain
+  the picture: the public relay's throughput does. With a wrong token nothing connects.
+- The cloud path is twice as fast as Mac to Mac because its bytes cross the ocean once, not twice.
 - 2026-12-17's 2.6 s through n0 went over Frankfurt, so it does not compare with these.
-- Here every byte crosses the ocean twice (Mac, relay, Mac). A cloud table sits beside the relay,
-  so its bytes cross once. That path, and the iPhone's, are not measured yet.
+- Not measured: the iPhone, on cellular, through our relay.
