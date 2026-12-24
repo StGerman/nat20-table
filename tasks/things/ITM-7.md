@@ -5,7 +5,7 @@ title: "Starting gear: the missing weapons and armour, ammunition, foci, packs, 
 pri: P1
 dest: Fork
 size: M
-state: todo
+state: done
 area: "2. Items"
 ---
 
@@ -15,4 +15,4 @@ Done (design PR 1, `docs/design/things-design.md` §14): the equipment seed unde
 
 ## Status
 
-todo. First Things core PR; New trades' starting equipment and its Bard, Rogue, Druid and Monk tool grants wait on it (agreed between the threads, 2026-12-24). Branch off fork `master` after the upstream sync (core #180). Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).
+done 2026-12-24 in core #183 (merge commit 1c0c69d): the seed, 111 item files, tool proficiency (classes, backgrounds, the Soldier's Gaming Set choice) and packs that unpack into their contents; the table pins it in API-91. First Things core PR; New trades' starting equipment and its Bard, Rogue, Druid and Monk tool grants wait on it (agreed between the threads, 2026-12-24). Branch off fork `master` after the upstream sync (core #180). Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).
