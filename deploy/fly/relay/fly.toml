@@ -1,0 +1,31 @@
+# Our iroh relay (CON-103, iroh-transport-design.md §4, decision 0142): one small always-on Machine
+# in iad, HTTPS on the shared IPv4, beside the front and the game Machines.
+# First time, from this folder: see README.md.
+app = "nat20-relay"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  internal_port = 80
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 500
+    hard_limit = 1000
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
