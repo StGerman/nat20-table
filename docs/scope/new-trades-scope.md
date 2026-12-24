@@ -7,7 +7,7 @@ Runs in parallel with Things («Вещи», `tasks/things/`), which drafts its o
 
 ## Stas's answers (2026-12-24)
 
-Stas answered §9 in the thread, 16:39Z: question 2 (Invisible) yes; 3 (Metamagic) yes; 4 (Hide stays out) yes, and Hide and Stealth gets a milestone of its own in the roadmap (`tasks/hide-and-stealth/`, same PR); 5 (Weapon Mastery for the company, with the bench) yes. Question 1 he asked back: does the book need all eight, when a Warlock looks much like a Wizard and a Paladin like a Fighter, and can it be made smaller? The thread put three ways to him on a card (all twelve with figures drawn by look, 104 new figures; seven trades by look with the clerk picking the class; all eight with 208); this page changes when he picks. Where the sections below still ask these questions, this section wins.
+Stas answered §9 in the thread, 16:39Z: question 2 (Invisible) yes; 3 (Metamagic) yes; 4 (Hide stays out) yes, and Hide and Stealth gets a milestone of its own in the roadmap (`tasks/hide-and-stealth/`, same PR); 5 (Weapon Mastery for the company, with the bench) yes. Question 1 he asked back: does the book need all eight, when a Warlock looks much like a Wizard and a Paladin like a Fighter, and can it be made smaller? On the card that followed (16:43Z) he picked «12 классов, рисунки по облику»: all twelve trades stay a choice in the book, and figures are drawn by look. Paladin shares the Fighter's figures, Sorcerer and Warlock the Wizard's, Ranger and Rogue one new look in leathers, and Bard, Druid and Monk get a look each: four new looks, 104 figures, not 208 (design rule H0). Where the sections below still ask these questions, this section wins.
 
 ## 1. Goal
 

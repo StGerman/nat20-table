@@ -12,7 +12,7 @@ New trades (`docs/scope/new-trades-scope.md`, Proposed) brings the SRD 5.2.1's t
 - The SRD lets a hero with Weapon Mastery pick its weapon kinds freely and change them on a Long Rest, and says "you can" of every property. Bren carries one kind of weapon, Torva one, Kit two.
 - A narrated cast reaches the table as its `action` event and a save's roll; the Narrator tells it from the spell's name (ENG-55's Status). A narrated payload can carry no effect, so a spell that lasts an hour leaves nothing in state.
 - Hunter's Lore and Divine Sense reveal a creature's type and immunities, which Rule 3 keeps out of every player view and out of free text. Narration is public text.
-- Four of the eight new trades wait on Things' first core PR; each new trade owes 26 drawn figures (decision 0150).
+- Four of the eight new trades wait on Things' first core PR; each new trade owed 26 drawn figures under decision 0150; since Stas's card of 2026-12-24 16:43Z figures go by look (design rule H0), so the eight new trades need four new looks, 104 figures, and Paladin, Sorcerer and Warlock none.
 
 ## Options
 
@@ -35,8 +35,8 @@ New trades (`docs/scope/new-trades-scope.md`, Proposed) brings the SRD 5.2.1's t
 - C. Both features dropped with a note. Pro: nothing to build. Con: a Hunter's and a Paladin's level 3 are a line nothing reads.
 
 ### 5. When a new trade is offered
-- A. When its own parts are at the content lock: its template and 26 figures, its lines, prompt part, Russian name and seat in the party table (rule H1). The first four open before the last four. Pro: no trade waits on another's art or on Things; a missing figure hides one trade and fails nothing. Con: for a while the book offers eight trades, not twelve.
-- B. All eight in one PR after everything lands. Pro: one moment. Con: eight trades wait on 208 figures and on Things' first core PR.
+- A. When its own parts are at the content lock: its template and its look's figures (rule H0), its lines, prompt part, Russian name and seat in the party table (rule H1). The first four open before the last four. Pro: no trade waits on another's art or on Things; a missing figure hides one trade and fails nothing. Con: for a while the book offers eight trades, not twelve.
+- B. All eight in one PR after everything lands. Pro: one moment. Con: eight trades wait on all 104 new figures and on Things' first core PR.
 
 ## Decision
 
