@@ -121,7 +121,11 @@ fn for_input(item: &Value) -> Value {
 }
 
 /// How a call whose payloads didn't make an answer ended: a failure event keeps its code (a stop
-/// code its status), and a stream cut short is no answer, which is tried again.
+/// code its status), and a stream cut short is no answer, which is tried again. The error sits in
+/// `response.error` of a `response.failed`, in `error` of an `error` event, or on the event
+/// itself. rig stops at the first failure event, so an `error` event that comes before
+/// `response.failed` must give the code too: else the plan's limit is told as a server error,
+/// tried again and dropped (Stas's table, 2026-12-24).
 fn end_of(error: &ProviderError) -> CallEnd {
     match error {
         ProviderError::ProviderResponse(response) => {
@@ -130,6 +134,7 @@ fn end_of(error: &ProviderError) -> CallEnd {
                 .get("response")
                 .and_then(|r| r.get("error"))
                 .filter(|e| !e.is_null())
+                .or_else(|| event.get("error").filter(|e| e.is_object()))
                 .unwrap_or(&event);
             let text = |key: &str| {
                 failure
@@ -359,6 +364,18 @@ mod tests {
         assert_eq!(
             end.code.as_deref(),
             Some("subscription_sharing_usage_limit_exceeded")
+        );
+        // An `error` event ahead of `response.failed`, its error nested: the code still counts.
+        let nested = json!({"type": "error", "error": {"type": "usage_limit_reached",
+            "code": "subscription_sharing_usage_limit_exceeded", "message": "spent"}});
+        let failed_after = json!({"type": "response.failed", "response": {"error": {
+            "code": "subscription_sharing_usage_limit_exceeded", "message": "spent"}}});
+        let end = wire
+            .reply(&request, vec![nested.to_string(), failed_after.to_string()])
+            .expect_err("no answer");
+        assert_eq!(
+            (end.status, end.code.as_deref()),
+            (429, Some("subscription_sharing_usage_limit_exceeded"))
         );
         let error = json!({"type": "error", "code": "server_error", "message": "boom"});
         let end = wire
