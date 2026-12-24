@@ -1978,7 +1978,7 @@ impl Game {
                 };
                 let reach = uom::si::f32::Length::new::<uom::si::length::foot>(5.0);
                 let near = systems::movement::path_in_range_of_target(
-                    &mut self.engine,
+                    &self.engine,
                     entity,
                     &target,
                     reach,
@@ -3538,7 +3538,16 @@ impl Game {
     pub fn end_turn(&mut self, actor: &str) -> Result<(), ApiError> {
         let entity = self.entity(actor)?;
         self.require_action_prompt(entity)?;
-        systems::combat::end_turn(&mut self.engine, entity);
+        if let Err(refused) = systems::combat::end_turn(&mut self.engine, entity) {
+            let why = match refused {
+                systems::combat::EndTurnError::NotCurrentEntity { .. } => "it is not their turn",
+                systems::combat::EndTurnError::PendingPrompt { .. } => "a reaction is still open",
+            };
+            return Err(error(
+                ErrorCode::NotYourTurn,
+                format!("{} cannot end the turn now: {why}.", self.handle_of(entity)),
+            ));
+        }
         self.settle();
         self.drain();
         self.advance();
@@ -3676,9 +3685,7 @@ impl Game {
                     let (targeting, max_targets) = match targeting_context.kind {
                         // Core fills in the actor and checks no allowed target until the
                         // action is validated: Extinguish (core #150) is only for a burning actor.
-                        TargetingKind::SelfTarget
-                            if engine.validate_action(action, true).is_err() =>
-                        {
+                        TargetingKind::SelfTarget if engine.validate_action(action).is_err() => {
                             continue;
                         }
                         TargetingKind::SelfTarget => (Targeting::OnSelf, 0),
@@ -4296,7 +4303,10 @@ impl Game {
             self.scripted_turn = Some((round, actor, taken + 1));
             return;
         }
-        systems::combat::end_turn(&mut self.engine, actor);
+        // A scripted turn is the current creature's, run only once no prompt is open; core
+        // panicked here before it returned the refusal, and a refusal would stall the fight
+        systems::combat::end_turn(&mut self.engine, actor)
+            .expect("a scripted turn ends on the current creature with no prompt open");
     }
 
     /// The ally policy `hold` (ENG-48, rule A4): an ally never moves. It attacks the nearest
@@ -4352,7 +4362,10 @@ impl Game {
             self.scripted_turn = Some((round, actor, taken + 1));
             return;
         }
-        systems::combat::end_turn(&mut self.engine, actor);
+        // A scripted turn is the current creature's, run only once no prompt is open; core
+        // panicked here before it returned the refusal, and a refusal would stall the fight
+        systems::combat::end_turn(&mut self.engine, actor)
+            .expect("a scripted turn ends on the current creature with no prompt open");
     }
 
     /// Rule T1 (MON-25, `docs/design/srd-bestiary-design.md` §5): at most one action and one
