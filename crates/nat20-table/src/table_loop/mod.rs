@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use nat20_api_contract::{
-    Awaiting, Command, CommandResult, Event, EventKind, Handle, Response, State,
+    Awaiting, Command, CommandResult, Event, EventKind, Handle, Response, RollKind, RollView, State,
 };
 use nat20_seat_contract::{Choice, Language, SeatUnavailable, SeatUse, TableEvent};
 use serde::Serialize;
@@ -46,6 +46,9 @@ pub const REACTION_GRACE: Duration = Duration::from_millis(5_000);
 pub const BARK_TIMEOUT: Duration = Duration::from_millis(8_000);
 /// Model wakes in a row that lost the connection before the run stops as `offline`.
 const OFFLINE_WAKES: u32 = 3;
+/// One seat's model wakes failing in a row stop the run (AGT-192): a request the model refuses
+/// every time is refused again on the next turn, and each fallback is one more turn of nothing.
+const FAILED_WAKES: u32 = 5;
 /// What the nudge says when an AI player's turn is still open after its wake (spec §6).
 const NUDGE: &str = "It is still your turn. Act with submit_decision or move, and end the turn (end_turn, or end_turn: true on submit_decision) when you are done.";
 /// The wakes before a held scene's opening (AGT-100).
@@ -93,7 +96,8 @@ pub struct LoopOptions {
     pub reaction_grace: Duration,
     /// How long a reaction may take before it is cancelled.
     pub bark_timeout: Duration,
-    /// Explore rounds in a row with no engine event before the run stops as `stalled`; 0: never.
+    /// Explore rounds in a row with no engine event, or combat rounds in a row in which nothing
+    /// moved the fight on (AGT-192), before the run stops as `stalled`; 0: never.
     pub stall_rounds: u32,
     /// The run's folder: `session-log.jsonl` is written there at the end.
     pub run_dir: Option<PathBuf>,
@@ -375,6 +379,8 @@ struct LoopState {
     fights_over: i64,
     doer: Option<Handle>,
     quiet_rounds: u32,
+    still_rounds: u32,
+    failed_in_a_row: HashMap<String, u32>,
     explore_rounds: u64,
     offline_wakes: u32,
     failed_wake: HashMap<String, FallbackCause>,
@@ -498,6 +504,36 @@ fn wake_cause(error: &WakeError) -> FallbackCause {
 /// An event's seq as a signed number, against the table's "told up to" marks.
 fn seq(event: &Event) -> i64 {
     i64::try_from(event.seq).unwrap_or(i64::MAX)
+}
+
+/// What an event does to a fight's count of still rounds (AGT-192).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stillness {
+    /// A new round started.
+    Round,
+    /// The fight moved on: an attack, a save, a check, damage or healing, or a fight began or
+    /// ended. Death saves, initiative and recharge dice roll whatever the others do.
+    Moved,
+    /// Neither: a turn's bookkeeping, a move, an option that rolls nothing.
+    Neither,
+}
+
+fn stillness(kind: &EventKind) -> Stillness {
+    let rolled = |roll: &RollView| match roll {
+        RollView::Full { kind, .. } | RollView::Player { kind, .. } => !matches!(
+            kind,
+            RollKind::DeathSave | RollKind::Initiative | RollKind::Table | RollKind::Recharge
+        ),
+    };
+    match kind {
+        EventKind::Round { .. } => Stillness::Round,
+        EventKind::Roll { roll } if rolled(roll) => Stillness::Moved,
+        EventKind::DamageTaken { .. }
+        | EventKind::Healed { .. }
+        | EventKind::CombatStarted { .. }
+        | EventKind::CombatOver { .. } => Stillness::Moved,
+        _ => Stillness::Neither,
+    }
 }
 
 /// Whether an event is only bookkeeping: a part made of nothing else isn't narrated.
@@ -976,6 +1012,9 @@ impl TableLoop {
                 if matches!(event.kind, EventKind::CombatOver { .. }) {
                     self.combat_over(event).await?;
                 }
+                if self.fight_still(&event.kind) {
+                    return Ok(());
+                }
                 let met = self.met_by(&event.kind);
                 if !met.is_empty() {
                     self.meet(&met).await?;
@@ -1308,11 +1347,13 @@ impl TableLoop {
         match answer {
             Ok(said) => {
                 self.online();
+                self.answered(&handle.0);
                 Ok(Woke::Said(said))
             }
             Err(error) if stops_the_run(&error) => Err(error),
             Err(error) => {
                 self.offline(&error);
+                self.failed(&handle.0, &error);
                 self.st(|st| st.failed_wake.insert(handle.0.clone(), wake_cause(&error)));
                 self.log(
                     RecordKind::Error,
@@ -1401,6 +1442,7 @@ impl TableLoop {
         let result = match said {
             Ok(said) => {
                 self.online();
+                self.answered("dm");
                 if self.table(|s| s.exhausted("dm")) {
                     self.table(|s| {
                         s.fallbacks += 1;
@@ -1422,6 +1464,7 @@ impl TableLoop {
             Err(error) if stops_the_run(&error) => Err(error),
             Err(error) => {
                 self.offline(&error);
+                self.failed("dm", &error);
                 let name = crate::agents::dm_wake_name(wake);
                 let timeout = matches!(error, WakeError::Timeout(_));
                 let narrated = self.table(|s| s.wake_narrated);
@@ -1482,6 +1525,59 @@ impl TableLoop {
     /// A model wake came back: the connection is there.
     fn online(&self) {
         self.st(|st| st.offline_wakes = 0);
+    }
+
+    /// Counts the combat rounds in a row in which nothing moved the fight on, and stops the run
+    /// as `stalled` at `stall_rounds` of them (AGT-192): a fight where nobody attacks, heals or
+    /// rolls a save or check never ends by itself. Only at a table with no human: a human's
+    /// evening isn't ended for a fight both sides stopped, which AGT-193 lets end. Whether the
+    /// run stopped.
+    fn fight_still(&self, kind: &EventKind) -> bool {
+        let still = self.st(|st| {
+            match stillness(kind) {
+                Stillness::Round => st.still_rounds += 1,
+                Stillness::Moved => st.still_rounds = 0,
+                Stillness::Neither => {}
+            }
+            st.still_rounds
+        });
+        if self.stall_rounds == 0
+            || still < self.stall_rounds
+            || self.ended()
+            || self.table(|s| s.human.is_some())
+        {
+            return false;
+        }
+        let why = format!(
+            "stalled: {still} combat rounds in a row with no attack, save, check, damage or healing"
+        );
+        self.end(&why, Some(StopKind::Stalled));
+        true
+    }
+
+    /// A seat's model wake answered: its failures in a row start again.
+    fn answered(&self, who: &str) {
+        self.st(|st| st.failed_in_a_row.remove(who));
+    }
+
+    /// A seat's model wake failed with an error that is neither a timeout nor a lost connection:
+    /// `FAILED_WAKES` of them in a row stop the run as `stalled` (AGT-192).
+    fn failed(&self, who: &str, error: &WakeError) {
+        if matches!(error, WakeError::Timeout(_) | WakeError::Lost(_)) {
+            return;
+        }
+        let n = self.st(|st| {
+            let n = st.failed_in_a_row.entry(who.to_string()).or_insert(0);
+            *n += 1;
+            *n
+        });
+        if n >= FAILED_WAKES && !self.ended() {
+            let why = format!(
+                "stalled: {n} model wakes of {who}'s in a row failed: {}",
+                error.message()
+            );
+            self.end(&why, Some(StopKind::Stalled));
+        }
     }
 
     /// A model wake failed: one that lost the connection counts toward the `offline` stop.
@@ -1569,4 +1665,221 @@ fn hand_kind(hand: &Hand) -> String {
 fn a_run_is_send(table: Arc<TableLoop>) {
     fn send<T: Send>(_: T) {}
     send(async move { table.run("scene", None).await });
+}
+
+#[cfg(test)]
+mod stall_tests {
+    use super::*;
+    use crate::agents::{BoxFuture, PlayerAgent, PlayerWake, Seat, WakeResult};
+    use crate::engine::GameEngine;
+    use crate::scripted::{ScriptedSeat, SeatPolicy, TrailDm};
+    use crate::state::{GameState, TableOptions};
+    use crate::tools::PlayerTools;
+
+    /// An AI player whose every model wake fails, as Bren's did with a 400 from round 291 of the
+    /// 2026-12-24 all-AI Mill.
+    struct Refused(Handle);
+
+    impl PlayerAgent for Refused {
+        fn handle(&self) -> &Handle {
+            &self.0
+        }
+
+        fn wake<'a>(
+            &'a self,
+            _wake: PlayerWake,
+            _briefing: &'a str,
+            _tools: &'a Arc<PlayerTools>,
+        ) -> BoxFuture<'a, WakeResult> {
+            Box::pin(async {
+                Err(WakeError::Failed(
+                    "the model refused the request (400: Bad Request)".into(),
+                ))
+            })
+        }
+    }
+
+    /// The Mill's yard fight, stopping at `stall_rounds` still rounds, with Bren at the human's
+    /// seat if `human`, else an AI player, and Torva an AI player whose wakes fail; the scene
+    /// loads already seen by the loop.
+    async fn yard_fight(stall_rounds: u32, human: bool) -> (Arc<TableLoop>, Arc<Refused>) {
+        let dir = crate::pack::studio().join("scenarios/the_silent_mill");
+        let engine = GameEngine::start("table", &dir, Some(1))
+            .await
+            .expect("the engine");
+        let (bren, torva) = (Handle("bren".into()), Handle("torva".into()));
+        let refused = Arc::new(Refused(torva.clone()));
+        let mut players = vec![refused.clone() as Arc<dyn PlayerAgent>];
+        let (seated, ais, seat) = if human {
+            let seat = ScriptedSeat::new("bren", vec![], SeatPolicy::Pass, &[]);
+            (
+                Some(bren),
+                vec![torva],
+                Some(Arc::new(seat) as Arc<dyn Seat>),
+            )
+        } else {
+            players.push(Arc::new(Refused(bren.clone())));
+            (None, vec![bren, torva], None)
+        };
+        let mut options = TableOptions::new(Arc::new(engine), seated, ais);
+        options.seated = human;
+        let (game, _emits) = GameState::new(options);
+        let mut lo = LoopOptions::new(game, Arc::new(TrailDm::default()), players, seat);
+        lo.stall_rounds = stall_rounds;
+        let table = TableLoop::new(lo);
+        for command in [
+            json!({"cmd": "load_scene", "scene_id": "s1_village_green"}),
+            json!({"cmd": "load_scene", "scene_id": "s3_mill_yard", "party": ["bren", "torva"]}),
+        ] {
+            let answer = table.observed("dm", command).await.expect("the yard");
+            assert!(answer.ok, "{answer:?}");
+        }
+        table.new_events("dm", "watch").await.expect("the loads");
+        let answer = table
+            .observed(
+                "dm",
+                json!({"cmd": "start_combat", "encounter_id": "yard_fight"}),
+            )
+            .await
+            .expect("the fight");
+        assert!(answer.ok, "{answer:?}");
+        (table, refused)
+    }
+
+    /// Two rounds of turns that only start and end, then a third round.
+    fn still_rounds(table: &TableLoop) -> bool {
+        let (bren, goblin) = (Handle("bren".into()), Handle("goblin_1".into()));
+        for number in 1..=2 {
+            assert!(!table.fight_still(&EventKind::Round { number }));
+            for actor in [&bren, &goblin] {
+                let actor = actor.clone();
+                assert!(!table.fight_still(&EventKind::TurnStart {
+                    actor: actor.clone()
+                }));
+                assert!(!table.fight_still(&EventKind::TurnEnd { actor }));
+            }
+        }
+        assert!(!table.ended(), "two still rounds are not a stall");
+        table.fight_still(&EventKind::Round { number: 3 })
+    }
+
+    /// At a table with no human, a fight where nobody attacks, heals or rolls stops the run as
+    /// stalled once `stall_rounds` rounds have begun with nothing that moved it on (AGT-192); one
+    /// round short, it plays on.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_fight_where_nobody_acts_stops_the_run() {
+        let (table, _) = yard_fight(3, false).await;
+        assert!(still_rounds(&table));
+        let (ended, stop) = table.table(|s| (s.ended.clone(), s.stop));
+        assert_eq!(stop, Some(StopKind::Stalled));
+        assert_eq!(
+            ended.as_deref(),
+            Some(
+                "stalled: 3 combat rounds in a row with no attack, save, check, damage or healing"
+            )
+        );
+    }
+
+    /// A human's table plays on through a fight both sides stopped: their evening isn't ended
+    /// for it (AGT-193 lets such a fight end).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_still_fight_never_ends_a_humans_evening() {
+        let (table, _) = yard_fight(3, true).await;
+        assert!(!still_rounds(&table));
+        assert!(!table.ended());
+    }
+
+    /// The yard's own fight, played by the engine's foes while the party only ends its turns:
+    /// their attacks and damage move it on, so it runs to its end without a stall.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_fight_with_blows_never_stalls() {
+        let (table, _) = yard_fight(2, false).await;
+        for _ in 0..400 {
+            let Awaiting::Action { actor, prompt_id } = table.awaiting() else {
+                break;
+            };
+            let command = json!({"cmd": "end_turn", "actor": actor, "prompt_id": prompt_id});
+            let answer = table.observed("dm", command).await.expect("a turn");
+            assert!(answer.ok, "{answer:?}");
+        }
+        let events = table.events_since(0).await.expect("the log");
+        let attack = events.iter().find(|e| {
+            matches!(
+                &e.kind,
+                EventKind::Roll {
+                    roll: RollView::Full {
+                        kind: RollKind::Attack,
+                        ..
+                    }
+                }
+            )
+        });
+        assert_eq!(
+            attack.map(|e| stillness(&e.kind)),
+            Some(Stillness::Moved),
+            "an attack moves the fight on"
+        );
+        for event in &events {
+            if let EventKind::Roll {
+                roll:
+                    RollView::Full {
+                        kind: RollKind::DeathSave | RollKind::Initiative,
+                        ..
+                    },
+            } = &event.kind
+            {
+                assert_eq!(stillness(&event.kind), Stillness::Neither);
+            }
+            assert!(!table.fight_still(&event.kind), "stalled at {event:?}");
+        }
+    }
+
+    /// One seat whose model wakes fail `FAILED_WAKES` times in a row stops the run as stalled
+    /// (AGT-192); an answer in between starts the count again.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_seat_whose_wakes_keep_failing_stops_the_run() {
+        let (table, refused) = yard_fight(0, true).await;
+        let agent = refused as Arc<dyn PlayerAgent>;
+        for _ in 1..FAILED_WAKES {
+            let woke = table
+                .wake_player(agent.clone(), PlayerWake::CombatTurn, "", None)
+                .await
+                .expect("a fallback, not a stop");
+            assert_eq!(woke, Woke::Failed);
+        }
+        table.answered("torva");
+        for _ in 1..FAILED_WAKES {
+            table
+                .wake_player(agent.clone(), PlayerWake::CombatTurn, "", None)
+                .await
+                .expect("a fallback");
+        }
+        assert!(!table.ended(), "the answer started the count again");
+        table
+            .wake_player(agent, PlayerWake::CombatTurn, "", None)
+            .await
+            .expect("a fallback");
+        let (ended, stop) = table.table(|s| (s.ended.clone(), s.stop));
+        assert_eq!(stop, Some(StopKind::Stalled));
+        assert_eq!(
+            ended.as_deref(),
+            Some(
+                "stalled: 5 model wakes of torva's in a row failed: the model refused the request (400: Bad Request)"
+            )
+        );
+    }
+
+    #[test]
+    fn what_moves_a_fight_on() {
+        let h = Handle("bren".into());
+        assert_eq!(stillness(&EventKind::Round { number: 2 }), Stillness::Round);
+        assert_eq!(
+            stillness(&EventKind::TurnEnd { actor: h.clone() }),
+            Stillness::Neither
+        );
+        assert_eq!(
+            stillness(&EventKind::TurnStart { actor: h }),
+            Stillness::Neither
+        );
+    }
 }
