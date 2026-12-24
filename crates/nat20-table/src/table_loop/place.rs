@@ -46,7 +46,7 @@ impl TableLoop {
     }
 
     /// Picks the opened scene's picture from its place record and keeps it for the seat; the
-    /// picture's `shows` line, for the Narrator's brief. The seat hears of the place only once
+    /// picture's `shows` line, for the Narrator's brief. The seat hears of the place just before
     /// its opening is told, never while a road card holds it.
     pub(super) async fn pick_place(&self, scene_id: &str) -> Result<Option<String>, WakeError> {
         let Some(scene) = self.pictures.get(scene_id) else {
@@ -292,9 +292,9 @@ mod tests {
 
     use futures_util::future::BoxFuture;
     use indexmap::IndexMap;
-    use nat20_api_contract::Handle;
+    use nat20_api_contract::{CommandResult, Handle};
     use nat20_seat_contract::{
-        SeatFocus, SeatPicture, SeatPlace, SeatPlanArt, SeatPlanFrame, TableEvent,
+        Language, SeatFocus, SeatPicture, SeatPlace, SeatPlanArt, SeatPlanFrame, TableEvent,
     };
 
     use crate::agents::{DmAgent, Seat, WakeResult};
@@ -302,6 +302,7 @@ mod tests {
     use crate::pack::pick::{PlacePicture, PlacePlan, ScenePictures};
     use crate::pack::place::{Focus, Frame, Theme, Time};
     use crate::scripted::{ScriptedSeat, SeatPolicy, TrailDm};
+    use crate::seat_lines::SeatNames;
     use crate::state::{GameState, TableOptions, write_out};
     use crate::table_loop::{LoopOptions, TableLoop};
     use crate::tools::DmTools;
@@ -402,7 +403,13 @@ mod tests {
             ),
             ("m3_s3_yard".to_string(), yard),
         ]);
-        let (places, openings) = play(pictures).await;
+        let (places, openings, opened_at) = play(pictures).await;
+        // Each place is named before its opening is told, so the page turns under the last words
+        // told on the way and not above them (Stas's phone run of 2026-12-23).
+        assert_eq!(
+            opened_at,
+            [Some("The green"), None, Some("The yard"), None, None].map(|n| n.map(String::from))
+        );
         // In the order played: the green, the road with no place, the yard, and none after it.
         let mut order: Vec<Option<SeatPlace>> = Vec::new();
         for place in places {
@@ -453,7 +460,7 @@ mod tests {
             told, 1,
             "the yard's opening, and no other, is told what the picture shows"
         );
-        let (plain, _) = play(IndexMap::new()).await;
+        let (plain, ..) = play(IndexMap::new()).await;
         assert!(
             plain.iter().all(Option::is_none),
             "a table with no places tells none"
@@ -528,11 +535,70 @@ mod tests {
         );
     }
 
+    /// The Mill's yard at a Russian seat: the panel names the wolves and goblins and the party in
+    /// Russian, over the engine's English names (Stas's phone run of 2026-12-23 showed "Goblin
+    /// Warrior" and "Torva"); an English seat gets no names of its own.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_russian_seat_names_the_creatures_in_russian() {
+        let dir = crate::pack::studio().join("scenarios/the_silent_mill");
+        let engine = Arc::new(
+            GameEngine::start("table", &dir, Some(1))
+                .await
+                .expect("the engine"),
+        );
+        let mut options = TableOptions::new(engine, Some(Handle("bren".into())), vec![]);
+        options.seated = true;
+        let (game, _emits) = GameState::new(options);
+        let seat = Arc::new(ScriptedSeat::new("bren", vec![], SeatPolicy::Pass, &[]));
+        let table = TableLoop::new(LoopOptions::new(
+            game,
+            Arc::new(Heard::default()),
+            vec![],
+            Some(seat as Arc<dyn Seat>),
+        ));
+        for load in [
+            serde_json::json!({"cmd": "load_scene", "scene_id": "s1_village_green"}),
+            serde_json::json!({"cmd": "load_scene", "scene_id": "s3_mill_yard", "party": ["bren", "torva"]}),
+        ] {
+            let r = table.request("dm", load).await.expect("the scene");
+            assert!(r.result.is_some(), "{r:?}");
+        }
+        let seen = table
+            .request("bren", serde_json::json!({"cmd": "get_state"}))
+            .await
+            .expect("the state");
+        let Some(CommandResult::GetState { state }) = seen.result else {
+            panic!("{seen:?}");
+        };
+        let shown = |language| {
+            let ru = IndexMap::from([("torva".to_string(), "Торва".to_string())]);
+            let names = SeatNames::new(language, ru, Default::default());
+            crate::situation::situation_of(&state, None, None, &names)
+                .expect("a situation")
+                .shown
+        };
+        assert_eq!(shown(Language::En), None);
+        let ru = shown(Language::Ru).expect("the names");
+        assert_eq!(ru.get("torva").map(String::as_str), Some("Торва"));
+        let foes: Vec<&String> = ru
+            .iter()
+            .filter(|(h, _)| h.starts_with("goblin") || h.starts_with("wolf"))
+            .map(|(_, name)| name)
+            .collect();
+        assert_eq!(foes.len(), 7);
+        assert!(
+            foes.iter()
+                .all(|n| n.starts_with("Гоблин") || n.starts_with("Волк")),
+            "{foes:?}"
+        );
+    }
+
     /// The trail from the green with no AI players and the human fighting by rule: the place of
-    /// each situation the seat was shown, and the Narrator's scene opening briefings.
+    /// each situation the seat was shown, the Narrator's scene opening briefings, and the place the
+    /// seat had last heard of as each opening was told.
     async fn play(
         pictures: IndexMap<String, ScenePictures>,
-    ) -> (Vec<Option<SeatPlace>>, Vec<String>) {
+    ) -> (Vec<Option<SeatPlace>>, Vec<String>, Vec<Option<String>>) {
         let data = crate::pack::repo().join("crates/nat20-api-server/data");
         let engine = Arc::new(
             GameEngine::start("table", &data, Some(5))
@@ -563,8 +629,21 @@ mod tests {
         table.run("m3_s1_green", None).await.expect("the run");
         drop(table);
         let _ = tokio::time::timeout(std::time::Duration::from_secs(10), writer).await;
-        let places = seat
-            .shown()
+        let shown = seat.shown();
+        let mut named = None;
+        let mut opened_at = Vec::new();
+        for e in &shown {
+            match e {
+                TableEvent::Situation { place, .. } => {
+                    named = place.as_ref().map(|p| p.name.clone());
+                }
+                TableEvent::Narration { text, .. } if text == "A new place opens before you." => {
+                    opened_at.push(named.clone());
+                }
+                _ => {}
+            }
+        }
+        let places = shown
             .into_iter()
             .filter_map(|e| match e {
                 TableEvent::Situation { place, .. } => Some(place.map(|p| *p)),
@@ -576,7 +655,7 @@ mod tests {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        (places, openings)
+        (places, openings, opened_at)
     }
 
     /// A creature spawned or placed while a fight runs joins it and is met; out of a fight it is

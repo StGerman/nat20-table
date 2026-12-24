@@ -103,10 +103,12 @@ const MAX_SCRIPTED_ACTIONS_PER_TURN: usize = 4;
 /// Core's Multiattack charge: a further part of a Multiattack under way costs one in place of
 /// the action (core #146).
 const EXTRA_ATTACK: &str = "nat20_core::resource.extra_attack";
-/// Core's default actions that tend a creature a web holds or an infernal wound hurts (core
-/// #149, #153): the actor may take them on itself as well as on a creature beside it.
-const ON_SELF_TOO: [&str; 2] = [
+/// Actions the actor may take on itself as well as on a creature beside it: core's default ones
+/// that tend a creature a web holds or an infernal wound hurts (core #149, #153), and the
+/// Paladin's Lay On Hands, whose touch may be their own.
+const ON_SELF_TOO: [&str; 3] = [
     "nat20_core::action.attack_web",
+    "nat20_core::action.paladin.lay_on_hands",
     "nat20_core::action.stanch_infernal_wound",
 ];
 /// Core's default actions every creature has but can take only in a situation: on a burning
@@ -309,7 +311,8 @@ enum Awaiting {
         trigger: Option<Entity>,
         /// Whether the trigger is the `trigger` creature moving out of reach.
         moving: bool,
-        options: Vec<ActionData>,
+        /// Each option with its place in core's own list, in the order they are offered.
+        options: Vec<(usize, ActionData)>,
     },
     Nothing,
 }
@@ -3501,17 +3504,19 @@ impl Game {
     /// Answers `actor`'s pending reaction prompt; `None` declines.
     pub fn react(&mut self, actor: &str, choice: Option<u32>) -> Result<(), ApiError> {
         let entity = self.entity(actor)?;
-        match self.awaiting() {
+        let index = match self.awaiting() {
             Awaiting::Reaction {
                 reactor, options, ..
-            } if reactor == entity => {
-                if choice.is_some_and(|c| c as usize >= options.len()) {
+            } if reactor == entity => match choice.map(|c| options.get(c as usize)) {
+                Some(None) => {
                     return Err(error(
                         ErrorCode::UnknownOption,
                         format!("{actor} has {} reaction options.", options.len()),
                     ));
                 }
-            }
+                Some(Some((index, _))) => Some(*index),
+                None => None,
+            },
             other => {
                 return Err(error(
                     ErrorCode::NotYourTurn,
@@ -3521,8 +3526,8 @@ impl Game {
                     ),
                 ));
             }
-        }
-        self.react_entity(entity, choice.map(|c| c as usize))?;
+        };
+        self.react_entity(entity, index)?;
         self.settle();
         self.drain();
         self.advance();
@@ -3572,13 +3577,14 @@ impl Game {
                     options: options
                         .iter()
                         .enumerate()
-                        .map(|(i, o)| {
+                        .map(|(i, (_, o))| {
                             let (option_id, name) =
                                 names::option_for(&self.engine, reactor, &o.action_id, &o.context);
                             ReactionOption {
                                 choice: i as u32,
                                 option_id: OptionId(option_id),
                                 name,
+                                cost: reaction_cost(&o.resource_cost),
                             }
                         })
                         .collect(),
@@ -4882,7 +4888,7 @@ impl Game {
                             reactor: c.entity,
                             trigger: event.actor(),
                             moving: matches!(event.kind, EngineKind::MovingOutOfReach { .. }),
-                            options: opts.clone(),
+                            options: in_offer_order(opts),
                         };
                     }
                 }
@@ -5702,6 +5708,25 @@ fn action_cost(map: &HashMap<ResourceId, ResourceAmount>) -> ActionCost {
         }
     }
     cost
+}
+
+/// Reaction options as they are offered: core's order, but spells after the rest, by slot spent
+/// (none first) and id, since core lists one spell's free cast and its slot in no fixed order.
+fn in_offer_order(options: &[ActionData]) -> Vec<(usize, ActionData)> {
+    let mut offered: Vec<(usize, ActionData)> = options.iter().cloned().enumerate().collect();
+    offered.sort_by_key(|(_, o)| {
+        o.context.spell.as_ref().map(|spell| {
+            let slot = action_cost(&o.resource_cost).spell_slot.unwrap_or(0);
+            (slot, spell.id.to_string())
+        })
+    });
+    offered
+}
+
+/// What a reaction costs, when that is more than the reaction itself.
+fn reaction_cost(map: &HashMap<ResourceId, ResourceAmount>) -> Option<ActionCost> {
+    let cost = action_cost(map);
+    (cost.action > 0 || cost.bonus_action > 0 || cost.spell_slot.is_some()).then_some(cost)
 }
 
 fn life_state_of(engine: &EngineState, entity: Entity) -> nat20_api_contract::LifeState {

@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use nat20_api_contract::{Event, EventKind, Handle, LifeState, RollOutcome};
+use nat20_api_contract::{Event, EventKind, Handle, LifeState, ReactionOption, RollOutcome};
 use serde::{Deserialize, Serialize};
 
 use crate::seat_lines::Roll;
@@ -141,4 +141,58 @@ pub fn may_react(
         .filter(|h| conscious.contains(*h) && Some(*h) != next && Some(*h) != trigger.by.as_ref())
         .cloned()
         .collect()
+}
+
+/// Whether the table declines `me`'s reaction to `about` without asking: one to a companion always
+/// (the engine offers a strike at any creature that leaves reach), and an AI player's (`ai`) to
+/// their own hit or check when it spends nothing, as Reckless Attack, which is on the turn's own
+/// list. Divine Smite spends, and is only ever offered here, so it is asked.
+pub fn declines(
+    me: &Handle,
+    about: &Handle,
+    party: &[Handle],
+    options: &[ReactionOption],
+    ai: bool,
+) -> bool {
+    if me == about {
+        return ai && options.iter().all(|o| o.cost.is_none());
+    }
+    party.contains(about)
+}
+
+#[cfg(test)]
+mod tests {
+    use nat20_api_contract::{ActionCost, OptionId};
+
+    use super::*;
+
+    fn offer(id: &str, spends: bool) -> ReactionOption {
+        ReactionOption {
+            choice: 0,
+            option_id: OptionId(id.into()),
+            name: id.into(),
+            cost: spends.then_some(ActionCost {
+                action: 0,
+                bonus_action: 1,
+                reaction: 0,
+                movement_ft: 0,
+                spell_slot: None,
+            }),
+        }
+    }
+
+    #[test]
+    fn a_smite_is_asked_and_a_companion_is_never_struck() {
+        let [kit, bren, wolf] = ["kit", "bren", "wolf"].map(|h| Handle(h.into()));
+        let party = [bren.clone(), kit.clone()];
+        let smite = [offer("cast/divine_smite/1", true)];
+        let reckless = [offer("barbarian/reckless_attack_reaction", false)];
+        let strike = [offer("opportunity_attack", false)];
+        assert!(!declines(&kit, &kit, &party, &smite, true));
+        assert!(declines(&kit, &kit, &party, &reckless, true));
+        assert!(!declines(&kit, &kit, &party, &reckless, false));
+        assert!(declines(&kit, &bren, &party, &strike, true));
+        assert!(declines(&kit, &bren, &party, &strike, false));
+        assert!(!declines(&kit, &wolf, &party, &strike, true));
+    }
 }

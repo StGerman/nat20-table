@@ -582,6 +582,13 @@ impl Seat {
     pub fn no_such_reaction(self) -> &'static str {
         self.pick("No such reaction", "Такого ответа нет")
     }
+    /// A reaction to the hero's own hit or check: Divine Smite, Tactical Mind.
+    pub fn add_to_own(self) -> &'static str {
+        self.pick(
+            "You can put more behind that.",
+            "В это можно вложить больше.",
+        )
+    }
     /// A reaction not on the list.
     pub fn no_such_reaction_text(self, number: i64, count: i64) -> String {
         if self.ru() {
@@ -1462,6 +1469,10 @@ impl Panel {
         } else {
             format!("level {level} slot")
         }
+    }
+    /// A levelled spell cast without one.
+    pub fn no_slot(self) -> &'static str {
+        self.pick("free this time", "в этот раз даром")
     }
     /// The walk's card.
     pub fn move_card(self) -> &'static str {

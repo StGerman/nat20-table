@@ -75,7 +75,7 @@ enum Command {
         #[arg(long, value_name = "NAME", conflicts_with = "replay")]
         roster: Option<String>,
         /// Who sits, by character (`characters/<id>/`): the human's seat first, then the AI
-        /// seats in order (`bren,torva,maren,ilsa`); the adventure's world's table when absent.
+        /// seats in order (`bren,torva,kit,ilsa`); the adventure's world's table when absent.
         #[arg(long, value_name = "HUMAN,AI…", value_parser = parse_table, conflicts_with = "replay")]
         table: Option<TableSeats>,
         /// A hero the arrivals book saved (its id, printed when the book closed) at the phone's
@@ -251,7 +251,7 @@ fn parse_seat(word: &str) -> Result<TableSeat, String> {
     }
 }
 
-/// `--table bren,torva,maren,ilsa`: the human's seat first, then the AI seats in order.
+/// `--table bren,torva,kit,ilsa`: the human's seat first, then the AI seats in order.
 fn parse_table(list: &str) -> Result<TableSeats, String> {
     let party: Vec<String> = list.split(',').map(|id| id.trim().to_owned()).collect();
     if party.iter().any(String::is_empty) {

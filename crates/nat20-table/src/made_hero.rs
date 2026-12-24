@@ -12,12 +12,14 @@ use std::{io, path::PathBuf};
 use nat20_api_contract::{CastSeat, Handle, PregenFile};
 use nat20_api_server::template;
 
-/// One companion of the company: the handle the Mill's scenes give them and their trade.
+/// One companion of the company: the handle the Mill's scenes give them and the trade of the made
+/// hero who takes their seat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Companion {
     /// The creature handle in the Mill's first scene, e.g. `bren`.
     pub handle: &'static str,
-    /// The trade, as in [`nat20_api_server::template::TRADES`].
+    /// The trade, as in [`nat20_api_server::template::TRADES`]. Kit is a Paladin; he leaves his
+    /// seat to a made Cleric, one healer for another (CHR-19).
     pub trade: &'static str,
 }
 
@@ -32,7 +34,7 @@ pub const COMPANY: [Companion; 4] = [
         trade: "barbarian",
     },
     Companion {
-        handle: "maren",
+        handle: "kit",
         trade: "cleric",
     },
     Companion {
@@ -55,9 +57,9 @@ pub struct PartyByRole {
 /// The company around a hero of `trade`; `None` for a trade the company has no seat for.
 pub fn party_by_role(trade: &str) -> Option<PartyByRole> {
     let left = COMPANY.iter().find(|c| c.trade == trade)?.handle;
-    // Maren meets the hero at Saltmouth, since the road needs a healer, unless the hero is the
+    // Kit meets the hero at Saltmouth, since the road needs a healer, unless the hero is the
     // cleric; then Bren covers.
-    let saltmouth = if left == "maren" { "bren" } else { "maren" };
+    let saltmouth = if left == "kit" { "bren" } else { "kit" };
     let mut halfway = COMPANY
         .iter()
         .map(|c| c.handle)
@@ -358,10 +360,10 @@ mod tests {
     #[test]
     fn the_party_by_role_is_design_six_two() {
         let table = [
-            ("fighter", "bren", "maren", ["torva", "ilsa"]),
-            ("barbarian", "torva", "maren", ["bren", "ilsa"]),
-            ("cleric", "maren", "bren", ["torva", "ilsa"]),
-            ("wizard", "ilsa", "maren", ["bren", "torva"]),
+            ("fighter", "bren", "kit", ["torva", "ilsa"]),
+            ("barbarian", "torva", "kit", ["bren", "ilsa"]),
+            ("cleric", "kit", "bren", ["torva", "ilsa"]),
+            ("wizard", "ilsa", "kit", ["bren", "torva"]),
         ];
         for (trade, left, saltmouth, halfway) in table {
             assert_eq!(

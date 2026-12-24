@@ -137,3 +137,18 @@ fn core_registries_load_through_the_adapter() {
     fixture_characters();
     assert!(adapter::loaded_class_count() > 0);
 }
+
+/// Every scene the engine ships reads and passes the checks, on the fixtures' own characters.
+#[test]
+fn every_shipped_scene_is_valid() {
+    fixture_characters();
+    let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data");
+    let mut read_any = false;
+    for entry in fs::read_dir(data.join("scenes")).unwrap() {
+        let path = entry.unwrap().path();
+        let id = path.file_stem().unwrap().to_string_lossy().to_string();
+        nat20_api_server::scene::read(&data, &id).unwrap_or_else(|e| panic!("{id}: {}", e.message));
+        read_any = true;
+    }
+    assert!(read_any);
+}

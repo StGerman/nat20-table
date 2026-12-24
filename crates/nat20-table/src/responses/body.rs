@@ -1,9 +1,9 @@
-//! What a Responses call carries and how it can end (TS `request.ts`, `tools.ts`, `items.ts`,
-//! `errors.ts`): the request body, the function tools, the items the history keeps, and the errors a
-//! turn fails with.
+//! What a seat's tools are and how a Responses call can end (TS `tools.ts`, `errors.ts`): the
+//! function tools, which calls are tried again, and the errors a turn fails with. The body itself is
+//! rig's, in `wire`.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 
 use super::transport::CallEnd;
 
@@ -16,112 +16,6 @@ pub struct FunctionTool {
     pub description: String,
     /// Its input as JSON Schema.
     pub parameters: Value,
-}
-
-impl FunctionTool {
-    /// The tool as the body lists it.
-    pub fn to_value(&self) -> Value {
-        json!({
-            "type": "function",
-            "name": self.name,
-            "description": self.description,
-            "parameters": self.parameters,
-            "strict": false,
-        })
-    }
-}
-
-/// The table's effort names in OpenAI's: `max` and `xhigh` have no higher step than `high`.
-fn reasoning_effort(effort: &str) -> &'static str {
-    match effort {
-        "low" => "low",
-        "medium" => "medium",
-        _ => "high",
-    }
-}
-
-/// The body of every call (TS `requestBody`): streamed, never stored, the whole history each time,
-/// and nothing Sign in with ChatGPT refuses. `serde_json` keeps its keys sorted.
-pub fn request_body(
-    model: &str,
-    effort: &str,
-    instructions: &str,
-    history: &[Value],
-    tools: &[FunctionTool],
-) -> Value {
-    json!({
-        "model": model,
-        "instructions": instructions,
-        "input": history,
-        "tools": tools.iter().map(FunctionTool::to_value).collect::<Vec<_>>(),
-        "tool_choice": "auto",
-        "parallel_tool_calls": true,
-        "reasoning": { "effort": reasoning_effort(effort) },
-        // With `store: false` a reasoning item goes back only with its encrypted content.
-        "include": ["reasoning.encrypted_content"],
-        "stream": true,
-        "store": false,
-    })
-}
-
-/// Whether an output item is a function call.
-pub fn is_function_call(item: &Value) -> bool {
-    item.get("type").and_then(Value::as_str) == Some("function_call")
-}
-
-/// The text of a message item, its parts joined; "" for any other item.
-pub fn text_of(item: &Value) -> String {
-    if item.get("type").and_then(Value::as_str) != Some("message") {
-        return String::new();
-    }
-    item.get("content")
-        .and_then(Value::as_array)
-        .map(|parts| {
-            parts
-                .iter()
-                .filter_map(|part| part.get("text").and_then(Value::as_str))
-                .collect::<String>()
-        })
-        .unwrap_or_default()
-}
-
-/// JS truthiness of a field, for `...(id ? { id } : {})`.
-fn truthy(value: Option<&Value>) -> bool {
-    match value {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
-        Some(_) => true,
-    }
-}
-
-/// An output item as it goes back into the next call's input (TS `forHistory`). With `store: false`
-/// no item may point at a stored one: ids and statuses are dropped, except a reasoning item's id,
-/// which travels with its encrypted content.
-pub fn for_history(item: &Value) -> Value {
-    let Some(fields) = item.as_object() else {
-        return item.clone();
-    };
-    if fields.get("type").and_then(Value::as_str) == Some("reasoning") {
-        let mut out = Map::new();
-        out.insert("type".into(), json!("reasoning"));
-        for key in ["id", "encrypted_content"] {
-            if truthy(fields.get(key)) {
-                out.insert(key.into(), fields[key].clone());
-            }
-        }
-        let summary = match fields.get("summary") {
-            None | Some(Value::Null) => json!([]),
-            Some(summary) => summary.clone(),
-        };
-        out.insert("summary".into(), summary);
-        return Value::Object(out);
-    }
-    let mut rest = fields.clone();
-    rest.remove("id");
-    rest.remove("status");
-    Value::Object(rest)
 }
 
 /// Waits before each try again after a server error, a rate limit or no answer: three more tries,
@@ -268,52 +162,6 @@ mod tests {
             code: code.map(str::to_string),
             ..CallEnd::default()
         }
-    }
-
-    #[test]
-    fn the_body_is_the_ts_body_with_its_keys_sorted() {
-        let tool = FunctionTool {
-            name: "say".into(),
-            description: "Say it.".into(),
-            parameters: json!({"type": "object", "properties": {"to": {"type": "string"}, "text": {"type": "string"}}}),
-        };
-        let body = request_body(
-            "m",
-            "max",
-            "Be brief.",
-            &[json!({"role": "user", "content": "hi"})],
-            &[tool],
-        );
-        assert_eq!(
-            serde_json::to_string(&body).unwrap(),
-            r#"{"include":["reasoning.encrypted_content"],"input":[{"content":"hi","role":"user"}],"instructions":"Be brief.","model":"m","parallel_tool_calls":true,"reasoning":{"effort":"high"},"store":false,"stream":true,"tool_choice":"auto","tools":[{"description":"Say it.","name":"say","parameters":{"properties":{"text":{"type":"string"},"to":{"type":"string"}},"type":"object"},"strict":false,"type":"function"}]}"#
-        );
-    }
-
-    #[test]
-    fn history_drops_ids_and_statuses_but_a_reasonings_id() {
-        assert_eq!(
-            for_history(
-                &json!({"type": "function_call", "id": "fc1", "status": "completed", "call_id": "c", "name": "n", "arguments": "{}"})
-            ),
-            json!({"type": "function_call", "call_id": "c", "name": "n", "arguments": "{}"})
-        );
-        assert_eq!(
-            for_history(
-                &json!({"type": "reasoning", "id": "rs1", "encrypted_content": "x", "status": "s"})
-            ),
-            json!({"type": "reasoning", "id": "rs1", "encrypted_content": "x", "summary": []})
-        );
-        assert_eq!(
-            for_history(&json!({"type": "reasoning", "id": "", "summary": [{"t": 1}]})),
-            json!({"type": "reasoning", "summary": [{"t": 1}]})
-        );
-        assert_eq!(
-            text_of(
-                &json!({"type": "message", "content": [{"text": "a"}, {"x": 1}, {"text": "b"}]})
-            ),
-            "ab"
-        );
     }
 
     #[test]

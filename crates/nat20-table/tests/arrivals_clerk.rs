@@ -27,15 +27,17 @@ fn call(name: &str, args: Value) -> ScriptedAnswer {
     }
 }
 
-/// The last thing the table sent the model: its message, or the answer to its last call.
+/// The last thing the table sent the model: its message's text, or the answer to its last call.
 fn last(body: &Value) -> String {
     let item = body["input"].as_array().and_then(|a| a.last()).cloned();
     let item = item.unwrap_or_default();
-    item["content"]
-        .as_str()
-        .or(item["output"].as_str())
-        .unwrap_or_default()
-        .to_string()
+    let parts = item["content"].as_array().into_iter().flatten();
+    let message: String = parts.filter_map(|p| p["text"].as_str()).collect();
+    if message.is_empty() {
+        item["output"].as_str().unwrap_or_default().to_string()
+    } else {
+        message
+    }
 }
 
 /// A model that does what each message asks: the first move listed, a line by `line`, and a plain

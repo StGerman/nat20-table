@@ -1,4 +1,4 @@
-//! The two wires' versions and hashes, made from `nat20-seat-contract` by `xtask gen` into
+//! The wires' versions and hashes, made from `nat20-seat-contract` by `xtask gen` into
 //! `generated/nat20-seat.wires.json` (CON-48). The TS table says the same pair, read from the same
 //! file, and the app is built against it (`contract/seat/goldens/wire.json`, `ci/pull-goldens.sh`).
 
@@ -19,11 +19,12 @@ pub struct WireId {
 struct Wires {
     seat: WireId,
     relay: WireId,
+    agent: WireId,
 }
 
 static WIRES: LazyLock<Wires> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../../generated/nat20-seat.wires.json"))
-        .expect("generated/nat20-seat.wires.json holds both wires")
+        .expect("generated/nat20-seat.wires.json holds the wires")
 });
 
 /// The seat wire this server speaks.
@@ -34,4 +35,9 @@ pub fn seat() -> WireId {
 /// The relay wire this server speaks.
 pub fn relay() -> WireId {
     WIRES.relay.clone()
+}
+
+/// The agent wire this server speaks (CON-96).
+pub fn agent() -> WireId {
+    WIRES.agent.clone()
 }

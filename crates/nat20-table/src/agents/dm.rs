@@ -22,7 +22,7 @@ use super::schema::{
     positive_int, string, tool,
 };
 use super::{BoxFuture, DmAgent, WakeError, WakeResult, dm_wake_name, language};
-use crate::pack::adventure::GOODS_SINCE;
+use crate::pack::adventure::{GOODS_SINCE, PartyMember};
 use crate::pack::read::PackText;
 use crate::prompts::{PromptName, Prompts};
 use crate::responses::{
@@ -157,6 +157,23 @@ fn voice_line(voice: NarratorVoice, section: &str) -> String {
     )
 }
 
+/// What the party's characters have sworn, each in the words on their card in the run's language;
+/// empty when nobody has (AGT-188, decision 0151). The words alone: the name of a rules oath would
+/// bring its own meaning with it.
+fn oath_line(party: &[PartyMember], language: Language) -> String {
+    party
+        .iter()
+        .filter_map(|p| {
+            let russian = p.oath_ru.as_deref().filter(|_| language == Language::Ru);
+            let words = russian.or(p.oath.as_deref())?;
+            Some(match language {
+                Language::Ru => format!(" {} has sworn: «{words}»", p.handle),
+                _ => format!(" {} has sworn: \"{words}\"", p.handle),
+            })
+        })
+        .collect()
+}
+
 /// The DM's system prompt: the same for every session of a run.
 pub fn dm_prompt(
     prompts: &Prompts,
@@ -195,6 +212,7 @@ pub fn dm_prompt(
             named.join(", ")
         )
     };
+    let oaths = oath_line(&adventure.party, language);
     let you_rule = match human {
         Some(h) => format!(
             "- The human sits at the table as {h}, so narration speaks to {h} as \"you\" (second person singular), and of everyone else by name: \"you raise your shield as Torva's arrow flies\". Narration to the table or to {h} uses \"you\" for {h} alone; for the whole party say the party or the names. Narration to one AI player's handle alone speaks to that character as \"you\".\n"
@@ -277,7 +295,7 @@ pub fn dm_prompt(
     let text = &pack.text;
     let language = language::sentence(language);
     Ok(format!(
-        r#"You are the Dungeon Master of "{title}", a game of Dungeons & Dragons (fifth edition, 2024 rules). {seats}{pronouns} {language}
+        r#"You are the Dungeon Master of "{title}", a game of Dungeons & Dragons (fifth edition, 2024 rules). {seats}{pronouns}{oaths} {language}
 
 ## How this table works
 
@@ -1632,6 +1650,45 @@ mod tests {
             .await
             .expect("the wait ended");
         assert!(matches!(waited, Err(WakeError::Timeout(_))), "{waited:?}");
+    }
+
+    /// The Narrator is told once that a trick that works pays in full (AGT-187, decision 0151).
+    #[test]
+    fn a_trick_that_works_pays_in_full() {
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
+        let config = ModelDmConfig::new(None, &["maren".into()], "m", "medium");
+        let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        let rule = "When a trick works, it pays what you said before the roll, in full, within \
+                    what the scene allows.";
+        assert_eq!(dm.session_config().system_prompt.matches(rule).count(), 1);
+    }
+
+    /// The Narrator holds a character to their own words, and hears of an oath only from a card
+    /// that has one (AGT-188, decision 0151).
+    #[test]
+    fn an_oath_reaches_the_narrator_in_the_cards_words() {
+        let mut pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
+        for p in &mut pack.adventure.party {
+            (p.oath, p.oath_ru) = (None, None);
+        }
+        let prompt = |pack: &PackText, language| {
+            dm_prompt(&prompts(), pack, None, &["torva".into()], language).expect("the prompt")
+        };
+        let rule = "Hold a character to the words the party line says they swore";
+        assert_eq!(prompt(&pack, Language::En).matches(rule).count(), 1);
+        assert!(!prompt(&pack, Language::En).contains("has sworn"));
+        let torva = pack
+            .adventure
+            .party
+            .iter_mut()
+            .find(|p| p.handle == "torva")
+            .expect("Torva");
+        torva.oath = Some("I'll carry the sack.".into());
+        torva.oath_ru = Some("Мешок понесу я.".into());
+        assert!(prompt(&pack, Language::En).contains("torva has sworn: \"I'll carry the sack.\""));
+        assert!(prompt(&pack, Language::Ru).contains("torva has sworn: «Мешок понесу я.»"));
     }
 
     /// Every voice a player can choose has its part in the Narrator's craft.

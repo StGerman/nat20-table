@@ -5,7 +5,7 @@ title: "The agent wire: typed wakes, capabilities and settlement"
 pri: P1
 dest: Ours
 size: L
-state: todo
+state: partial
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -13,4 +13,6 @@ Done: `docs/design/agents-on-device-design.md` §2, §4 and §5, contract first 
 
 ## Status
 
-todo. Written 2026-12-15 from `docs/design/agents-on-device-design.md` §9 step 3, decision 0140 (accepted by Stas, 2026-12-14). Builds on CON-95.
+partial, 2026-12-20: the wire's messages are in `nat20-seat-contract::agent` (fixture `contract/seat/agent/turn.jsonl`, protocol §10) and the referee answers them (`crates/nat20-table/src/referee.rs`): wakes with their capability (tools, budget, deadline) held on the table, every call checked against it and its arguments, run once through CON-95's journal, one model response's calls run in order and answered together, settlement on each result, epochs fencing a device that was taken over, `resume` and `scene_reset` on `hello`, `cancel`. Left: the route that carries the wire, the table loop waking agents through it in place of the relay, the wake's typed context with CON-97's templates, the tool schemas checked per tool, bounded queues with play before diagnostics, and the old relay's retirement.
+
+Written 2026-12-15 from `docs/design/agents-on-device-design.md` §9 step 3, decision 0140 (accepted by Stas, 2026-12-14). Builds on CON-95.

@@ -86,7 +86,15 @@ fn each_trade_sits_in_its_companions_seat_and_the_party_is_four_trades() {
                 assert_ne!(sheet["name"], "Ann", "{trade}: {handle}");
             }
         }
-        let all: BTreeSet<String> = TRADES.iter().map(|t| (*t).to_owned()).collect();
+        // A made Cleric takes Kit's seat, so the party is the four trades; beside any other hero
+        // Kit, a Paladin, is the healer (CHR-19).
+        let all: BTreeSet<String> = TRADES
+            .iter()
+            .map(|t| match *t {
+                "cleric" if trade != "cleric" => "paladin".to_owned(),
+                t => t.to_owned(),
+            })
+            .collect();
         assert_eq!(trades, all, "{trade}");
     }
 

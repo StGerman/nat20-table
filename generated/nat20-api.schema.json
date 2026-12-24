@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.89"
+    "version": "1.0.0-dev.90"
   },
   "$defs": {
     "Ability": {
@@ -6531,6 +6531,17 @@
           "format": "uint32",
           "minimum": 0
         },
+        "cost": {
+          "description": "What it costs, when that is more than the reaction itself: a Bonus Action, a spell slot.\nTwo options with one id, such as Divine Smite cast free and Divine Smite cast with a\nslot, are told apart by it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActionCost"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "name": {
           "description": "Display name, e.g. \"Opportunity Attack\".",
           "type": "string"
@@ -8835,7 +8846,7 @@
           }
         },
         "spells": {
-          "description": "Spells it can cast or prepare: cantrips, then levelled spells by level, each by name.\nA class that prepares from its entire list (the Cleric) lists only what is prepared.",
+          "description": "Spells it can cast or prepare: cantrips, then levelled spells by level, each by name.\nA class that prepares from its entire list (the Cleric) lists only what is prepared.\nSpells a feat or a species gives (Magic Initiate) are listed as prepared.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/SpellLine"

@@ -87,7 +87,7 @@ enum Cmd {
         #[arg(long, value_name = "NAME")]
         roster: Option<String>,
         /// Who sits, by character (`characters/<id>/`): the human's seat first, then the AI
-        /// seats in order (`bren,torva,maren,ilsa`); the adventure's world's table when absent.
+        /// seats in order (`bren,torva,kit,ilsa`); the adventure's world's table when absent.
         #[arg(long, value_name = "HUMAN,AI…", value_parser = parse_table)]
         table: Option<TableSeats>,
         /// Start the saved party over with the adventure's own characters.
@@ -447,7 +447,7 @@ fn seat(id: &str, from: u64, take: bool) -> ExitCode {
     }
 }
 
-/// `--table bren,torva,maren,ilsa`: the human's seat first, then the AI seats in order.
+/// `--table bren,torva,kit,ilsa`: the human's seat first, then the AI seats in order.
 fn parse_table(list: &str) -> Result<TableSeats, String> {
     let party: Vec<String> = list.split(',').map(|id| id.trim().to_owned()).collect();
     if party.iter().any(String::is_empty) {

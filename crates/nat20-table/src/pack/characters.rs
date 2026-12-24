@@ -43,6 +43,10 @@ pub struct Header {
     pub look: Option<String>,
     /// What anyone sees, in Russian.
     pub look_ru: Option<String>,
+    /// What they have sworn, in their own words, never the name of an oath (AGT-188).
+    pub oath: Option<String>,
+    /// The same words in Russian.
+    pub oath_ru: Option<String>,
 }
 
 /// One character's folder, read.
@@ -200,6 +204,8 @@ pub fn party_records(table: &Table) -> Result<Vec<Json>, String> {
             put("name_ru", c.header.name_ru.as_deref().map(text));
             put("look", c.header.look.as_deref().map(text));
             put("look_ru", c.header.look_ru.as_deref().map(text));
+            put("oath", c.header.oath.as_deref().map(text));
+            put("oath_ru", c.header.oath_ru.as_deref().map(text));
             Ok(Json::Object(record))
         })
         .collect()
@@ -220,7 +226,7 @@ mod tests {
 
     #[test]
     fn the_four_read_and_their_names_are_their_builds() {
-        for id in ["bren", "torva", "maren", "ilsa"] {
+        for id in ["bren", "torva", "kit", "maren", "ilsa"] {
             let c = read_character(id).unwrap();
             let (_, name) = c.build.clone().expect("a build");
             assert_eq!(c.header.name, name, "{id}");

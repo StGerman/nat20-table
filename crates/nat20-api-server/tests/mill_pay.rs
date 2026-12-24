@@ -6,7 +6,7 @@
 use nat20_api_server::Server;
 use serde_json::{Value, json};
 
-const PARTY: [&str; 4] = ["bren", "torva", "maren", "ilsa"];
+const PARTY: [&str; 4] = ["bren", "torva", "kit", "ilsa"];
 
 struct Mill {
     server: Server,
@@ -112,8 +112,8 @@ fn the_reeve_pays_twenty_thirty_or_forty_and_no_more() {
         );
     }
     let mut mill = Mill::new(1);
-    mill.back_on_the_green("maren");
-    let refused = mill.pay("maren", 41);
+    mill.back_on_the_green("kit");
+    let refused = mill.pay("kit", 41);
     assert_eq!(
         refused["error"]["reason"], "insufficient_funds",
         "{refused}"
