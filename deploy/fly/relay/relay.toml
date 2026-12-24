@@ -1,0 +1,18 @@
+# iroh-relay's own config (CON-103, iroh-transport-design.md §4). Fly's edge holds TLS on 443 and
+# hands plain HTTP to port 80 here, so the relay runs without its own certificate and without QUIC
+# address discovery (that needs UDP on a dedicated IPv4; the cloud path is always relayed anyway).
+http_bind_addr = "[::]:80"
+enable_quic_addr_discovery = false
+
+# Metrics stay inside the Machine: Fly's services only publish port 80.
+enable_metrics = true
+metrics_bind_addr = "127.0.0.1:9090"
+
+# The URL clients dial, which relay protocol v3 binds each handshake to.
+relay_urls = ["https://nat20-relay.fly.dev/"]
+
+# Only our endpoints relay through it: each presents a bearer token. The token comes from the Fly
+# secret IROH_RELAY_ACCESS_TOKEN, which fills this list at start; with the secret missing the list
+# stays empty and the relay refuses to start, rather than open to anyone.
+[access]
+shared_token = []

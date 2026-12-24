@@ -10,6 +10,10 @@ dialing a table on the Mac by its endpoint id, off the home network, through n0'
   `IROH_SPIKE_RELAY_ONLY=1` forces the relay, as a cloud table on Fly would see it.
 - `./build-ios.sh`: the static library for the iPhone, the harness app (`ios/`), installed on the
   paired phone.
+- `IROH_SPIKE_RELAY=<url>` and `IROH_SPIKE_RELAY_TOKEN=<token>` put both sides on our own relay
+  (`deploy/fly/relay/`, CON-103) instead of n0's; the phone side then dials the table's id with
+  that relay named, as the link's `via` will. `build-ios.sh` bakes them into the harness when they
+  are set in its shell.
 
 Pass (design §7): connects off-LAN in under 3 s; reconnects on return in under 2 s; tool round trip
 p95 under 400 ms relayed; `cargo deny check` clean.
@@ -30,3 +34,22 @@ Through n0's public relays (`euc1`). The same numbers from Mac to Mac first, the
 - The connection does not survive 2 minutes in the background (`timed out`), as expected on iOS; the reconnect is what counts.
 - The app is 16 MB with the iroh library (unstripped `.a` 151 MB before linking).
 - The relayed picture is the one miss. It is the same from the Mac, so it is the public relay's throughput, not the phone. Re-measure on our own relay on Fly before cloud art goes through it.
+
+## Our own relay on Fly, 2026-12-24 (CON-103)
+
+`nat20-relay` in `iad`, relay only, medians of 5 runs, a 318,000-byte file, the phone side on Stas's
+MacBook Air at home in Israel. The cloud path had the table on a temporary Fly Machine in `iad`
+beside the relay, since deleted; the other two had it on the same Mac, in the same hour, and n0's
+relay picked `use1`, also in Virginia.
+
+| Measure | Cloud path: table in `iad`, our relay | Mac to Mac, our relay | Mac to Mac, n0's relay |
+|---|---|---|---|
+| Picture | 0.90 s (0.89 to 0.99) | 1.85 s (1.76 to 1.92) | 7.07 s (7.04 to 7.13) |
+| Connect | 0.75 s | 0.72 s | 0.85 s |
+| 1 KB round trip, p95 of 50 | 152 ms | 292 ms | 307 ms |
+
+- Mac to Mac, the round trips through the two relays are nearly equal, so distance does not explain
+  the picture: the public relay's throughput does. With a wrong token nothing connects.
+- The cloud path is twice as fast as Mac to Mac because its bytes cross the ocean once, not twice.
+- 2026-12-17's 2.6 s through n0 went over Frankfurt, so it does not compare with these.
+- Not measured: the iPhone, on cellular, through our relay.
