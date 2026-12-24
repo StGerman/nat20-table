@@ -47,8 +47,10 @@ impl ModelWire {
     }
 
     /// The body of `request` as JSON with its keys in code-point order (N08), with `instructions`
-    /// word for word (rig trims them) and every history item as [`for_input`] leaves it. A request
-    /// rig can't write is a bug of ours, told as such.
+    /// word for word (rig trims them) and every history item as [`for_input`] leaves it. No
+    /// reasoning summary is asked for: rig asks for an `auto` one, which the table never reads and
+    /// which made the players' turns about twice as slow as before rig (CON-94 live check,
+    /// 2026-12-23). A request rig can't write is a bug of ours, told as such.
     pub(crate) fn body(
         &self,
         request: &CompletionRequest,
@@ -65,6 +67,9 @@ impl ModelWire {
             serde_json::from_slice(&bytes).map_err(|e| format!("the request was not JSON: {e}"))?;
         if let Some(fields) = body.as_object_mut() {
             fields.insert("instructions".into(), Value::String(instructions.into()));
+            if let Some(Value::Object(reasoning)) = fields.get_mut("reasoning") {
+                reasoning.remove("summary");
+            }
         }
         if let Some(Value::Array(input)) = body.get_mut("input") {
             for item in input.iter_mut() {
