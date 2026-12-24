@@ -78,6 +78,13 @@ pub enum TableEvent {
         /// The follow-up pick's name; absent on the turn's own list.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
+        /// The step a follow-up pick goes back to, as its back button reads ("What for"); absent
+        /// when the button only says "Back" (CON-111).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        back: Option<String>,
+        /// A quiet line under a follow-up pick: who is too far to reach this turn (CON-111).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
         /// The lines as text, in order.
         lines: Vec<String>,
         /// The same list as data.
@@ -269,8 +276,7 @@ pub enum HumanPrompt {
 /// One numbered line of the human's options.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Choice {
-    // Field order is the TS key order (number, label, name, act, next, target, about), so a
-    // choice written by the Rust table reads byte for byte as the TS one.
+    // Field order is the order a choice is written in; new fields go last.
     /// Its number, from 1.
     pub number: u32,
     /// How it reads.
@@ -290,6 +296,74 @@ pub struct Choice {
     /// The option it plays, for the seat's action card (AGT-70).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<ChoiceAbout>,
+    /// How the pick in `next` is headed; absent when `label` heads it (CON-111).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pick: Option<ChoicePick>,
+    /// On a line of the "Go" pick: what the walk is for and how it gets there (CON-111).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub go: Option<ChoiceGo>,
+}
+
+/// How a follow-up pick is headed (CON-111). Every text is in the run's language.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ChoicePick {
+    /// Its title: "Go. What for?", "Which one?".
+    pub title: String,
+    /// The step its back button returns to, as the button reads: "What for"; absent when the
+    /// button only says "Back".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back: Option<String>,
+    /// A quiet line under it: who is too far to reach this turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// A line of the "Go" pick (CON-111): a purpose on its first step, a place on its second. The
+/// line's `name` is how the purpose or the place reads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ChoiceGo {
+    /// What the walk is for.
+    pub purpose: GoPurpose,
+    /// The line under the name: what the purpose is good for, or where the creature stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub under: Option<String>,
+    /// How the walk gets there this turn; absent on a purpose that opens a pick.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reach: Option<GoReach>,
+    /// `reach` in words, with what it costs: "on foot", "running: no strike this turn".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reach_line: Option<String>,
+}
+
+/// What a walk in a fight is for (CON-111).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum GoPurpose {
+    /// Next to a hostile creature.
+    Foe,
+    /// Next to one of the party.
+    Friend,
+    /// To a thing that stands in the place: a trough, a woodpile. It gives no cover yet.
+    Thing,
+    /// To any other named spot, or next to a creature on no side.
+    Spot,
+    /// Out of a foe's reach with no blow in the back: Disengage, then the walk.
+    StepBack,
+    /// To a door or an edge of the place.
+    WayOut,
+}
+
+/// How a walk gets there this turn (CON-111). Distances are straight lines, so a crooked route
+/// can still stop short.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum GoReach {
+    /// On this turn's movement.
+    OnFoot,
+    /// Only after a Dash.
+    Running,
+    /// Not even after a Dash: the walk goes as far as it can.
+    PartWay,
 }
 
 /// What picking a numbered line does, tagged by `kind`.
@@ -308,6 +382,11 @@ pub enum ChoiceAct {
     },
     /// Dash, then walk to `to` on the doubled movement, as far as it goes.
     DashMove {
+        /// Where to.
+        to: MoveTarget,
+    },
+    /// Disengage, then walk to `to`, as far as the movement left goes (CON-111).
+    DisengageMove {
         /// Where to.
         to: MoveTarget,
     },

@@ -21,6 +21,7 @@ use serde::Deserialize;
 
 use nat20_api_server::template::Picks;
 
+use crate::choices::blank;
 use crate::seat::SeatHandle;
 
 /// The book's language: the run's.
@@ -1942,6 +1943,8 @@ pub async fn run<C: Clerk>(
             options_out = true;
             seat.show(TableEvent::Options {
                 title: None,
+                back: None,
+                note: None,
                 lines: options
                     .iter()
                     .enumerate()
@@ -1953,11 +1956,8 @@ pub async fn run<C: Clerk>(
                     .map(|(i, o)| Choice {
                         number: u32::try_from(i + 1).unwrap_or(u32::MAX),
                         label: o.says.clone(),
-                        name: None,
                         act: o.move_.act(),
-                        next: None,
-                        target: None,
-                        about: None,
+                        ..blank()
                     })
                     .collect(),
                 budget: None,

@@ -1303,8 +1303,8 @@ impl ScriptedSeat {
     /// TS `ScriptedSeat.fight`.
     fn fight(&self, prompt: &HumanPrompt, book: &mut SeatBook) -> PlayerIntent {
         if matches!(prompt, HumanPrompt::Pick {}) {
-            let hostile = book.choices.iter().find(|c| hostile(c));
-            let number = hostile.or(book.choices.first()).map_or(1, |c| c.number);
+            let foe = book.choices.iter().find(|c| hostile(c) || walks_to_foe(c));
+            let number = foe.or(book.choices.first()).map_or(1, |c| c.number);
             return Self::option(number);
         }
         if !matches!(prompt, HumanPrompt::CombatTurn {}) {
@@ -1322,12 +1322,7 @@ impl ScriptedSeat {
         let walk = book
             .choices
             .iter()
-            .find(|c| {
-                c.next.as_ref().is_some_and(|next| {
-                    next.iter()
-                        .any(|n| matches!(n.act, Some(ChoiceAct::Move { .. })) && hostile(n))
-                })
-            })
+            .find(|c| walks_to_foe(c))
             .map(|c| c.number);
         let dash = book
             .choices
@@ -1428,6 +1423,15 @@ impl ScriptedSeat {
             None => Self::text("I keep watch."),
         }
     }
+}
+
+/// A line that walks to a foe, or opens a pick with one that does.
+fn walks_to_foe(choice: &Choice) -> bool {
+    let walks = matches!(
+        choice.act,
+        Some(ChoiceAct::Move { .. } | ChoiceAct::DashMove { .. })
+    );
+    (walks && hostile(choice)) || choice.next.iter().flatten().any(walks_to_foe)
 }
 
 /// A line whose target is hostile.

@@ -87,6 +87,10 @@ show it. When someone goes down, show what the creatures and NPCs near it do; th
 characters act on their own turns. A wound stays in the fight: an arrow that went in is there until
 someone pulls it, a bloodied beast moves like one, a fire on someone's clothes is put out or burns on.
 
+Words in a fight are heard. When a character calls to a foe who can speak (a plea, an offer, a
+threat), that foe answers in its next beat, in a few words or one plain act, by its own want. A foe
+the scene says never yields refuses so that the table hears it.
+
 Never the same line twice in a fight. Before you write, read your lines from this fight. No verb of
 striking, no picture and no sentence opening comes back: if the last line began with the one who
 struck, begin this one with the target, the sound or the ground. A miss needs a reason the fight has
@@ -143,6 +147,10 @@ settle it. A change of subject cannot. If someone has deferred an answer, rememb
 and when. At that moment let them take it up themselves or show what stops them. Never require
 the same question twice. Keep a live question across a change of scene.
 
+When a companion asks for a rest, or the scene offers one, say once, before the party goes on, whether
+there is time for it here and what waiting may cost. Then the choice is theirs: a party that goes on
+has chosen to.
+
 When players try something the adventure didn't plan (rob the reeve, set the mill on fire), turn
 the intent into what the engine can do. First consider what the plan has already solved.
 Use a check only for what is still uncertain. Let a good solution stand. Nothing changes hands and
@@ -165,6 +173,10 @@ a conversation, leave a companion's question unanswered, or make someone forget 
 about to say. Let the most important thing that just happened change the scene, and show it in
 what a person does before what they say: whom they turn to, what they drop, whom they cut off.
 An unanswered line is not lost: its speaker may press it.
+
+When a player hands a talk to a companion ("Kit, question him"), play it out with that companion:
+the other side answers them, and a check their words call for is theirs. The one who handed it over
+can step in at any time.
 
 Take up what the human brought first, then hear the others. Let a joke, bluff or proposal
 change what a witness asks, risks or refuses. Play that witness's own interest and their own

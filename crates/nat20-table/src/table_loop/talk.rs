@@ -79,8 +79,8 @@ impl TableLoop {
                 (question && !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()))
                     .then(|| text.parse::<u32>().ok())
                     .flatten()
-                    .and_then(|n| st.shown.iter().find(|c| c.number == n));
-            let by_label = st.shown.iter().find(|c| c.label.to_lowercase() == text);
+                    .and_then(|n| st.shown().iter().find(|c| c.number == n));
+            let by_label = st.shown().iter().find(|c| c.label.to_lowercase() == text);
             by_number.or(by_label).map(|c| c.number)
         });
         match line {
@@ -96,7 +96,7 @@ impl TableLoop {
         loop {
             let prompt = if self.table(|s| s.question.is_some()) {
                 HumanPrompt::Answer {}
-            } else if !self.st(|st| st.on_top) {
+            } else if !self.st(|st| st.on_top()) {
                 HumanPrompt::Pick {}
             } else {
                 HumanPrompt::Explore {}
@@ -111,7 +111,7 @@ impl TableLoop {
                     line = text;
                     break;
                 }
-                PlayerIntent::Back {} => self.back_to_top(false),
+                PlayerIntent::Back {} => self.back(false),
                 PlayerIntent::Option { number } => {
                     if self.st(|st| st.top.is_empty()) {
                         self.offer_choices(false).await?;
