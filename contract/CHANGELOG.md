@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the core pin with Weapon Mastery and new gear (2026-12-24)
+- No wire type changes: the core pin moves to fork `master` 7f2fd22, which brings New trades' core #186 (Light) and #189 (Weapon Mastery, applied by itself as SRD 5.2.1 has it) and Things' core #185 (tool checks), #187 (Heavy), #190, #191 and #192 (thrown and used gear, Antitoxin, Basic Poison, the Net). Values change: a weapon's mastery (Sap, Cleave and the others core has) now takes effect and is logged, so every fixture with a weapon hit re-records; a saving throw against Poisoned or Charmed now gets Dwarven Resilience's and Fey Ancestry's Advantage.
+- Fixtures re-recorded at their seeds, except: `m3_trail.jsonl` moves to seed 88 (was 54), with every Milestone 3 feature still shown, and `nat20-duel`'s seeded trail test follows; `m5_fights.jsonl` moves to seed 176 (was 30), where both fights are won and the rats still arrive on round 3, and the yard fight no longer shows a move refused for lack of movement; `fight_terms.jsonl` keeps its steps, with a turn retargeted where Weapon Mastery changed who stands.
+
 ## Seat contract 1, what for and then where (CON-111, 2026-12-24; engine contract unchanged)
 - Additive (protocol §10): the fight's move line opens the Go pick, purposes first, then places. `Choice` gains `pick` (`ChoicePick`: `title`, `back?`, `note?`), how the pick in `next` is headed, and `go` (`ChoiceGo`: `purpose`, `under?`, `reach?`, `reach_line?`); `options` gains `back` and `note`; `ChoiceAct` gains `disengage_move{to}`, a Disengage and then the walk, beside `dash_move`. A client that knows none of them still shows and answers the lines by `label` and `number`.
 - Behaviour: a destination has one line, not a walk and a Dash; one too far for a Dash is named in `note`. The intent `back` returns to the pick above, not always to the turn's own list.

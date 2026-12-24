@@ -172,8 +172,11 @@ fn narrations(transcript: &[TranscriptRecord]) -> Vec<&TranscriptRecord> {
         .collect()
 }
 
-/// An event as the divergence check compares it: its seq, kind and text.
-fn event_keys(response: &Value) -> Vec<(Value, Value, Value)> {
+/// An event as the divergence check compares it: its kind and text. Not its seq: a rule added
+/// since the run was recorded can lay an event the viewer never sees (Weapon Mastery's Sap is the
+/// sapped creature's owner's to see), which numbers every later event one higher while each
+/// response the run's viewers got stays the same.
+fn event_keys(response: &Value) -> Vec<(Value, Value)> {
     response["events"]
         .as_array()
         .into_iter()
@@ -186,7 +189,7 @@ fn event_keys(response: &Value) -> Vec<(Value, Value, Value)> {
             } else {
                 e["text"].clone()
             };
-            (e["seq"].clone(), e["kind"].clone(), text)
+            (e["kind"].clone(), text)
         })
         .collect()
 }
