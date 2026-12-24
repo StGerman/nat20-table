@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "19bb03a205348ff1ed71e97d528da1010d93cda5c59d6ce61988fae5a562f233"
+    public static let hash = "aa33ac2a72f5d1955a3dc16a4670e4ad6c0c5300296c0e8c0dd360ac367d4a44"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -599,6 +599,8 @@ public enum Wire {
         public let about: ChoiceAbout?
         /// The command it sends; absent when it opens a follow-up pick.
         public let act: ChoiceAct?
+        /// On a line of the "Go" pick: what the walk is for and how it gets there (CON-111).
+        public let go: ChoiceGo?
         /// How it reads.
         public let label: String
         /// The move's own name when `label` also names its target.
@@ -607,16 +609,20 @@ public enum Wire {
         public let next: [Choice]?
         /// Its number, from 1.
         public let number: Int
+        /// How the pick in `next` is headed; absent when `label` heads it (CON-111).
+        public let pick: ChoicePick?
         /// The creature it is aimed at.
         public let target: ChoiceTarget?
 
-        public init(about: ChoiceAbout? = nil, act: ChoiceAct? = nil, label: String, name: String? = nil, next: [Choice]? = nil, number: Int, target: ChoiceTarget? = nil) {
+        public init(about: ChoiceAbout? = nil, act: ChoiceAct? = nil, go: ChoiceGo? = nil, label: String, name: String? = nil, next: [Choice]? = nil, number: Int, pick: ChoicePick? = nil, target: ChoiceTarget? = nil) {
             self.about = about
             self.act = act
+            self.go = go
             self.label = label
             self.name = name
             self.next = next
             self.number = number
+            self.pick = pick
             self.target = target
         }
     }
@@ -652,6 +658,8 @@ public enum Wire {
         case move(MoveBody)
         /// Dash, then walk to `to` on the doubled movement, as far as it goes.
         case dashMove(DashMoveBody)
+        /// Disengage, then walk to `to`, as far as the movement left goes (CON-111).
+        case disengageMove(DisengageMoveBody)
         /// End the turn.
         case endTurn
         /// Move the caravan on one stretch (AGT-80).
@@ -695,6 +703,16 @@ public enum Wire {
 
         /// Dash, then walk to `to` on the doubled movement, as far as it goes.
         public struct DashMoveBody: Equatable, Sendable, Codable {
+            /// Where to.
+            public let to: MoveTarget
+
+            public init(to: MoveTarget) {
+                self.to = to
+            }
+        }
+
+        /// Disengage, then walk to `to`, as far as the movement left goes (CON-111).
+        public struct DisengageMoveBody: Equatable, Sendable, Codable {
             /// Where to.
             public let to: MoveTarget
 
@@ -757,6 +775,7 @@ public enum Wire {
             case "submit": self = .submit(try SubmitBody(from: decoder))
             case "move": self = .move(try MoveBody(from: decoder))
             case "dash_move": self = .dashMove(try DashMoveBody(from: decoder))
+            case "disengage_move": self = .disengageMove(try DisengageMoveBody(from: decoder))
             case "end_turn": self = .endTurn
             case "travel": self = .travel(try TravelBody(from: decoder))
             case "rest_night": self = .restNight(try RestNightBody(from: decoder))
@@ -781,6 +800,9 @@ public enum Wire {
             case .dashMove(let body):
                 try container.encode("dash_move", forKey: .kind)
                 try body.encode(to: encoder)
+            case .disengageMove(let body):
+                try container.encode("disengage_move", forKey: .kind)
+                try body.encode(to: encoder)
             case .endTurn: try container.encode("end_turn", forKey: .kind)
             case .travel(let body):
                 try container.encode("travel", forKey: .kind)
@@ -799,6 +821,50 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .unknown(let tag): try container.encode(tag, forKey: .kind)
             }
+        }
+    }
+
+    /// A line of the "Go" pick (CON-111): a purpose on its first step, a place on its second. The
+    /// line's `name` is how the purpose or the place reads.
+    public struct ChoiceGo: Equatable, Sendable, Codable {
+        /// What the walk is for.
+        public let purpose: GoPurpose
+        /// How the walk gets there this turn; absent on a purpose that opens a pick.
+        public let reach: GoReach?
+        /// `reach` in words, with what it costs: "on foot", "running: no strike this turn".
+        public let reachLine: String?
+        /// The line under the name: what the purpose is good for, or where the creature stands.
+        public let under: String?
+
+        public init(purpose: GoPurpose, reach: GoReach? = nil, reachLine: String? = nil, under: String? = nil) {
+            self.purpose = purpose
+            self.reach = reach
+            self.reachLine = reachLine
+            self.under = under
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case purpose
+            case reach
+            case reachLine = "reach_line"
+            case under
+        }
+    }
+
+    /// How a follow-up pick is headed (CON-111). Every text is in the run's language.
+    public struct ChoicePick: Equatable, Sendable, Codable {
+        /// The step its back button returns to, as the button reads: "What for"; absent when the
+        /// button only says "Back".
+        public let back: String?
+        /// A quiet line under it: who is too far to reach this turn.
+        public let note: String?
+        /// Its title: "Go. What for?", "Which one?".
+        public let title: String
+
+        public init(back: String? = nil, note: String? = nil, title: String) {
+            self.back = back
+            self.note = note
+            self.title = title
         }
     }
 
@@ -2872,6 +2938,101 @@ public enum Wire {
         public init(id: String, name: String) {
             self.id = id
             self.name = name
+        }
+    }
+
+    /// What a walk in a fight is for (CON-111).
+    public enum GoPurpose: Hashable, Sendable, Codable {
+        /// Next to a hostile creature.
+        case foe
+        /// Next to one of the party.
+        case friend
+        /// To a thing that stands in the place: a trough, a woodpile. It gives no cover yet.
+        case thing
+        /// To any other named spot, or next to a creature on no side.
+        case spot
+        /// Out of a foe's reach with no blow in the back: Disengage, then the walk.
+        case stepBack
+        /// To a door or an edge of the place.
+        case wayOut
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .foe: "foe"
+            case .friend: "friend"
+            case .thing: "thing"
+            case .spot: "spot"
+            case .stepBack: "step_back"
+            case .wayOut: "way_out"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "foe": self = .foe
+            case "friend": self = .friend
+            case "thing": self = .thing
+            case "spot": self = .spot
+            case "step_back": self = .stepBack
+            case "way_out": self = .wayOut
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
+    /// How a walk gets there this turn (CON-111). Distances are straight lines, so a crooked route
+    /// can still stop short.
+    public enum GoReach: Hashable, Sendable, Codable {
+        /// On this turn's movement.
+        case onFoot
+        /// Only after a Dash.
+        case running
+        /// Not even after a Dash: the walk goes as far as it can.
+        case partWay
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .onFoot: "on_foot"
+            case .running: "running"
+            case .partWay: "part_way"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "on_foot": self = .onFoot
+            case "running": self = .running
+            case "part_way": self = .partWay
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
         }
     }
 
@@ -6239,6 +6400,9 @@ public enum Wire {
 
         /// Numbered decisions the human can pick by number, or a follow-up pick inside one.
         public struct OptionsBody: Equatable, Sendable, Codable {
+            /// The step a follow-up pick goes back to, as its back button reads ("What for"); absent
+            /// when the button only says "Back" (CON-111).
+            public let back: String?
             /// What is left of the human's combat turn.
             public let budget: TurnBudget?
             /// A road card's list: the card as the human's world view has it (AGT-140).
@@ -6247,6 +6411,8 @@ public enum Wire {
             public let choices: [Choice]
             /// The lines as text, in order.
             public let lines: [String]
+            /// A quiet line under a follow-up pick: who is too far to reach this turn (CON-111).
+            public let note: String?
             /// The number an empty answer takes, when one is marked (AGT-80, AGT-87).
             public let preset: Int?
             /// The follow-up pick's name; absent on the turn's own list.
@@ -6256,11 +6422,13 @@ public enum Wire {
             /// What is left of the human's limited uses and spell slots (AGT-140).
             public let uses: [SeatUse]?
 
-            public init(budget: TurnBudget? = nil, card: SeatCard? = nil, choices: [Choice], lines: [String], preset: Int? = nil, title: String? = nil, unavailable: [SeatUnavailable]? = nil, uses: [SeatUse]? = nil) {
+            public init(back: String? = nil, budget: TurnBudget? = nil, card: SeatCard? = nil, choices: [Choice], lines: [String], note: String? = nil, preset: Int? = nil, title: String? = nil, unavailable: [SeatUnavailable]? = nil, uses: [SeatUse]? = nil) {
+                self.back = back
                 self.budget = budget
                 self.card = card
                 self.choices = choices
                 self.lines = lines
+                self.note = note
                 self.preset = preset
                 self.title = title
                 self.unavailable = unavailable

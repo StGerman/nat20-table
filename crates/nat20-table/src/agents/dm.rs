@@ -1664,6 +1664,24 @@ mod tests {
         assert_eq!(dm.session_config().system_prompt.matches(rule).count(), 1);
     }
 
+    /// The Narrator answers what the 12-23 Mill run left hanging, each rule told once: a talk
+    /// handed to a companion, a rest asked for, a plea in a fight (AGT-189).
+    #[test]
+    fn a_companions_talk_rest_and_plea_get_an_answer() {
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
+        let config = ModelDmConfig::new(None, &["kit".into()], "m", "medium");
+        let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+        let prompt = &dm.session_config().system_prompt;
+        for rule in [
+            "When a player hands a talk to a companion",
+            "When a companion asks for a rest, or the scene offers one",
+            "Words in a fight are heard.",
+        ] {
+            assert_eq!(prompt.matches(rule).count(), 1, "{rule}");
+        }
+    }
+
     /// The Narrator holds a character to their own words, and hears of an oath only from a card
     /// that has one (AGT-188, decision 0151).
     #[test]

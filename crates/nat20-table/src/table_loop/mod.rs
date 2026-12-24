@@ -354,10 +354,10 @@ impl Woke {
 /// The loop's own state, behind its lock.
 #[derive(Default)]
 struct LoopState {
+    /// The turn's own list.
     top: Vec<Choice>,
-    shown: Vec<Choice>,
-    /// Whether `shown` is `top` (TS compares the arrays by identity).
-    on_top: bool,
+    /// The follow-up picks open over `top`, the one on screen last: `back` leaves one at a time.
+    picks: Vec<human::OpenPick>,
     last_options: Option<human::Listed>,
     /// Who laid the human hero's Grappled, Frightened and Charmed conditions, from its sheet
     /// as the list last read it: a refusal names them (CON-72).
@@ -669,10 +669,7 @@ impl TableLoop {
             map: options.map,
             chapter: options.chapter,
             book,
-            st: Mutex::new(LoopState {
-                on_top: true,
-                ..LoopState::default()
-            }),
+            st: Mutex::new(LoopState::default()),
             barks: Mutex::new(HashMap::new()),
         })
     }

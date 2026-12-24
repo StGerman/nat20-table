@@ -7,7 +7,7 @@
 //! with it (design §5.5). `game/test/words-parity.test.ts` holds every line against the TS words.
 
 use nat20_api_contract::{Condition, ErrorCode, HealthBand, LifeState, RejectReason, Side, Skill};
-use nat20_seat_contract::Language;
+use nat20_seat_contract::{GoPurpose, GoReach, Language};
 use serde::{Deserialize, Serialize};
 
 // DEPRECATED(CON-87): drop down to `numbers`: helpers of the seat's sentences (N22 dropped by Stas,
@@ -174,6 +174,125 @@ impl Seat {
     pub fn move_menu(self) -> &'static str {
         self.pick("Move…", "Идти…")
     }
+    /// The "Go" pick's title, on its first step (CON-111).
+    pub fn go_title(self) -> &'static str {
+        self.pick("Go. What for?", "Идти. Зачем?")
+    }
+    /// The first step as the back button of the second names it.
+    pub fn go_back(self) -> &'static str {
+        self.pick("What for", "Зачем")
+    }
+    /// What a walk is for.
+    pub fn go_purpose(self, purpose: GoPurpose) -> &'static str {
+        match purpose {
+            GoPurpose::Foe => self.pick("At a foe", "К врагу"),
+            GoPurpose::Friend => self.pick("Beside a friend", "К своим"),
+            GoPurpose::Thing => self.pick("Behind something", "За чем-нибудь"),
+            GoPurpose::StepBack => self.pick("Step back safely", "Отойти без удара в спину"),
+            GoPurpose::WayOut => self.pick("To a way out", "К выходу"),
+            GoPurpose::Spot => self.pick("Somewhere else", "Куда-то ещё"),
+        }
+    }
+    /// What standing next to a foe is good for; `beside` is one next to the human already.
+    pub fn next_to_foe(self, beside: bool) -> &'static str {
+        if beside {
+            self.pick("walk up to another one", "подойти к другому")
+        } else {
+            self.pick(
+                "stand next to one, to strike",
+                "встать рядом, чтобы ударить",
+            )
+        }
+    }
+    /// What standing next to a friend is good for.
+    pub fn next_to_friend(self) -> &'static str {
+        self.pick("shield them, hand a potion", "прикрыть, подать зелье")
+    }
+    /// The second step's title.
+    pub fn go_which(self, purpose: GoPurpose) -> &'static str {
+        match purpose {
+            GoPurpose::Foe => self.pick("Which one?", "К какому?"),
+            GoPurpose::Friend => self.pick("Beside whom?", "К кому?"),
+            GoPurpose::Thing => self.pick("Behind what?", "Где встать?"),
+            GoPurpose::StepBack => self.pick("Step back where?", "Куда отойти?"),
+            GoPurpose::WayOut => self.pick("Which way out?", "К какому выходу?"),
+            GoPurpose::Spot => self.pick("Where to?", "Куда?"),
+        }
+    }
+    /// How a walk gets there this turn; `no_strike` is a run that spends the action.
+    pub fn reach_line(self, reach: GoReach, no_strike: bool) -> &'static str {
+        match (reach, no_strike) {
+            (GoReach::Running, true) => {
+                self.pick("running: no strike this turn", "бегом, без удара")
+            }
+            (GoReach::Running, false) => self.pick("running", "бегом"),
+            (GoReach::PartWay, _) => self.pick("part of the way", "часть пути"),
+            (GoReach::OnFoot, _) => self.pick("on foot", "шагом"),
+        }
+    }
+    /// What stepping back safely costs.
+    pub fn after_disengage(self, no_strike: bool) -> &'static str {
+        if no_strike {
+            self.pick(
+                "but no strike this turn",
+                "но ударить в этот ход уже не выйдет",
+            )
+        } else {
+            self.pick("and you can still strike", "и ударить ещё успеешь")
+        }
+    }
+    /// Stepping back safely where only one place is left to go.
+    pub fn step_back_to(self, place: &str, no_strike: bool) -> String {
+        if no_strike {
+            let cost = self.pick("No strike this turn", "Ударить в этот ход уже не выйдет");
+            format!("{place}. {cost}")
+        } else {
+            format!("{place}, {}", self.after_disengage(false))
+        }
+    }
+    /// Where a creature stands, by the place's own name ("the woodpile", "by the wagon").
+    pub fn stands_by(self, place: &str) -> String {
+        let (own, word) = if self.ru() {
+            ("у ", "рядом")
+        } else {
+            ("by ", "by")
+        };
+        if place.starts_with(own) {
+            place.to_owned()
+        } else {
+            format!("{word} {place}")
+        }
+    }
+    /// A friend at 0 Hit Points.
+    pub fn lies_down(self) -> &'static str {
+        self.pick("down", "лежит")
+    }
+    /// The foes standing at a place.
+    pub fn held_by(self, who: &str) -> String {
+        if self.ru() {
+            format!("там {who}")
+        } else if who.contains(", ") {
+            format!("{who} are there")
+        } else {
+            format!("{who} is there")
+        }
+    }
+    /// The foes next to the human already, under the list: no walk to them is offered.
+    pub fn beside_you(self, names: &str) -> String {
+        if self.ru() {
+            format!("Уже рядом с тобой: {names}.")
+        } else {
+            format!("Next to you already: {names}.")
+        }
+    }
+    /// What the turn can't reach, under the list.
+    pub fn too_far(self, names: &str) -> String {
+        if self.ru() {
+            format!("В этот ход не дойти: {names}.")
+        } else {
+            format!("Too far this turn: {names}.")
+        }
+    }
     /// The line that ends the turn.
     pub fn end_turn(self) -> &'static str {
         self.pick("End turn", "Закончить ход")
@@ -184,58 +303,6 @@ impl Seat {
             Side::Party => self.pick("party", "свой"),
             Side::Hostile => self.pick("hostile", "враг"),
             Side::Neutral => self.pick("neutral", "не враг"),
-        }
-    }
-    /// A distance in feet.
-    pub fn feet(self, ft: i64) -> String {
-        if self.ru() {
-            feet_ru(ft)
-        } else {
-            format!("{ft} ft")
-        }
-    }
-    /// A walk to a creature.
-    pub fn next_to(self, name: &str) -> String {
-        if self.ru() {
-            format!("Подойти: {name}")
-        } else {
-            format!("next to {name}")
-        }
-    }
-    /// A walk to a place.
-    pub fn to_place(self, name: &str) -> String {
-        if self.ru() {
-            format!("Идти: {name}")
-        } else {
-            format!("to {name}")
-        }
-    }
-    /// A walk this turn's movement doesn't finish.
-    pub fn stops_short(self, ft: i64) -> String {
-        if self.ru() {
-            format!("; за ход только {}, не дойти", feet_ru(ft))
-        } else {
-            format!("; {ft} ft this turn, stops short")
-        }
-    }
-    /// A walk's line.
-    pub fn move_to(self, place: &str, about: &str) -> String {
-        if self.ru() {
-            format!("{place} ({about})")
-        } else {
-            format!("Move {place} ({about})")
-        }
-    }
-    /// A Dash, then a walk.
-    pub fn dash_move(self, place: &str, about: &str) -> String {
-        if self.ru() {
-            let mut chars = place.chars();
-            let lowered: String = chars
-                .next()
-                .map_or_else(String::new, |c| c.to_lowercase().chain(chars).collect());
-            format!("Рывок, потом {lowered} ({about})")
-        } else {
-            format!("Dash, then move {place} ({about})")
         }
     }
     /// A target to walk to first.

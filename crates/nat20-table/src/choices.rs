@@ -4,14 +4,16 @@
 //! multi-target and area options open a follow-up pick from the option's own list. Built only
 //! from the human's own `legal_actions` and state, both already projected for the human's viewer.
 
+use indexmap::IndexMap;
 use nat20_api_contract::{
     ActionOption, Aim, CardChoiceDm, CardChoiceView, CardDm, CardPlayer, Condition,
-    ConditionSource, Handle, HealthBand, ItemCandidate, LevelUpChoice, Lodging, MoveTarget, Pace,
-    RejectReason, Sheet, Side, Skill, State, TargetCandidate, Targeting, TurnBudget, WorldPlayer,
-    WorldPosition,
+    ConditionSource, Handle, ItemCandidate, LevelUpChoice, Lodging, Pace, RejectReason, Sheet,
+    Side, Skill, State, TargetCandidate, Targeting, TurnBudget, WorldPlayer, WorldPosition,
 };
 use nat20_seat_contract::{Choice, ChoiceAbout, ChoiceAct, ChoiceTarget, DecisionInput, Language};
 
+use crate::go_menu::go_choice;
+use crate::pack::place::AnchorKind;
 use crate::seat_lines::SeatNames;
 use crate::view::feet;
 use crate::words::Seat;
@@ -44,8 +46,8 @@ const LAY_ON_HANDS: &str = "paladin/lay_on_hands";
 
 // DEPRECATED(AGT-180): drop: numbered choices go into the agents' and the app's hands (F36, Stas,
 // 2026-12-11; decision 0123).
-/// The numbered list for the human's options. In a fight it ends with a move pick (anchors and
-/// the creatures the human can see) and End turn; out of combat moving is the DM's call, made in
+/// The numbered list for the human's options. In a fight it ends with the "Go" pick
+/// ([`go_choice`]; `kinds` is what the place record says each anchor is) and End turn; out of combat moving is the DM's call, made in
 /// words. `rested` is out of a fight with the human's character at full Hit Points (their own
 /// sheet): no Second Wind line, and one potion line that opens its targets (AGT-114; TS
 /// `buildChoices`).
@@ -53,10 +55,10 @@ pub fn build_choices(
     result: &Listing<'_>,
     state: Option<&State>,
     combat: bool,
+    kinds: Option<&IndexMap<String, AnchorKind>>,
     talk: SeatTalk<'_>,
     rested: bool,
 ) -> Vec<Choice> {
-    let about = |option: &ActionOption| about_of(option, talk.names);
     // Out of a fight the actions that only a fight has stay off the list (run 2026-11-13); words
     // still start one.
     let mut items: Vec<Item> = result
@@ -66,24 +68,14 @@ pub fn build_choices(
             combat || (!fight_only(&o.option_id.0) && !(rested && o.option_id.0 == SECOND_WIND))
         })
         .flat_map(|option| {
-            let own = about(option);
+            let own = about_of(option, talk.names);
             option_items(option, talk, !combat && rested)
                 .into_iter()
-                .map(move |item| tagged(item, &own, &dash_about()))
+                .map(move |item| tagged(item, &own))
         })
         .collect();
     if combat && let Some(state) = state {
-        let moves = move_items(state, reach_of(result, state).as_ref(), talk);
-        let dash = result.options.iter().find(|o| o.option_id.0 == "dash");
-        if !moves.is_empty() {
-            let item = Item {
-                label: talk.words.move_menu().to_owned(),
-                next: Some(numbered(moves)),
-                ..blank()
-            };
-            let dash = dash.map_or_else(dash_about, about);
-            items.push(tagged(item, &about_id("move"), &dash));
-        }
+        items.extend(go_choice(result, state, kinds, talk));
     }
     if combat && result.can_end_turn {
         items.push(Item {
@@ -134,6 +126,8 @@ pub(crate) fn blank() -> Item {
         name: None,
         target: None,
         about: None,
+        pick: None,
+        go: None,
     }
 }
 
@@ -148,11 +142,7 @@ pub(crate) fn about_id(id: &str) -> ChoiceAbout {
     }
 }
 
-fn dash_about() -> ChoiceAbout {
-    about_id("dash")
-}
-
-fn about_of(option: &ActionOption, names: &SeatNames) -> ChoiceAbout {
+pub(crate) fn about_of(option: &ActionOption, names: &SeatNames) -> ChoiceAbout {
     // A rule summary the dictionary lacks stays off a Russian seat rather than read in English.
     let english = if names.language == Language::Ru {
         None
@@ -200,19 +190,13 @@ fn heals(option: &ActionOption) -> bool {
         .is_some_and(|spell| !spell.is_empty() && HEALING_SPELLS.contains(&spell))
 }
 
-/// An item and the follow-up picks under it, marked with the option they play. A Dash-and-move
-/// line plays Dash.
-fn tagged(item: Item, about: &ChoiceAbout, dash: &ChoiceAbout) -> Item {
-    let own = if matches!(item.act, Some(ChoiceAct::DashMove { .. })) {
-        dash
-    } else {
-        about
-    };
+/// An item and the follow-up picks under it, marked with the option they play.
+fn tagged(item: Item, about: &ChoiceAbout) -> Item {
     Item {
-        about: Some(own.clone()),
+        about: Some(about.clone()),
         next: item
             .next
-            .map(|next| next.into_iter().map(|c| tagged(c, about, dash)).collect()),
+            .map(|next| next.into_iter().map(|c| tagged(c, about)).collect()),
         ..item
     }
 }
@@ -557,7 +541,7 @@ pub fn choice_lines(choices: &[Choice]) -> Vec<String> {
         .collect()
 }
 
-fn numbered(items: Vec<Item>) -> Vec<Choice> {
+pub(crate) fn numbered(items: Vec<Item>) -> Vec<Choice> {
     items
         .into_iter()
         .zip(1..)
@@ -816,133 +800,6 @@ fn aim_label(aim: &Aim, names: &SeatNames) -> String {
     }
 }
 
-/// How far the human can walk this turn, and how much farther a Dash at this prompt would take
-/// them.
-struct Reach {
-    movement_ft: f64,
-    dash_ft: Option<f64>,
-}
-
-fn reach_of(result: &Listing<'_>, state: &State) -> Option<Reach> {
-    let budget = result.budget?;
-    let State::Player { me, .. } = state else {
-        return None;
-    };
-    // A Dash adds the creature's Speed again (SRD 5.2.1, Dash), and each Dash this turn adds it
-    // once more (core counts every Dash instance), so `me.speed_ft` is the Speed times one plus
-    // the Dashes.
-    let dashes = me.effects.iter().filter(|e| e.id == "dash").count();
-    let dash = result.options.iter().any(|o| o.option_id.0 == "dash");
-    let speed = f64::round(f64::from(me.speed_ft) / (1 + dashes) as f64);
-    Some(Reach {
-        movement_ft: f64::from(budget.movement_ft),
-        dash_ft: dash.then_some(speed),
-    })
-}
-
-/// Where the human can walk: next to a creature it can see (hostile first), or to a place. A
-/// destination farther than this turn's movement says so, since the walk stops short, and when a
-/// Dash would get there a line to Dash and walk follows it. Distances are straight lines and
-/// "next to" means 5 ft away, so a crooked route can still stop short; the engine walks it as far
-/// as it goes.
-fn move_items(state: &State, reach: Option<&Reach>, talk: SeatTalk<'_>) -> Vec<Item> {
-    let w = talk.words;
-    let State::Player {
-        others, anchors, ..
-    } = state
-    else {
-        return Vec::new();
-    };
-    let side_order = |side: Side| match side {
-        Side::Hostile => 0,
-        Side::Neutral => 1,
-        Side::Party => 2,
-    };
-    let mut creatures: Vec<_> = others
-        .iter()
-        .filter(|c| c.health != HealthBand::Down)
-        .collect();
-    creatures.sort_by(|a, b| {
-        side_order(a.side)
-            .cmp(&side_order(b.side))
-            .then(f64::from(a.distance_ft).total_cmp(&f64::from(b.distance_ft)))
-            .then_with(|| str::cmp(&a.handle.0, &b.handle.0))
-    });
-    let mut places: Vec<_> = anchors.iter().collect();
-    places.sort_by(|a, b| {
-        f64::from(a.distance_ft)
-            .total_cmp(&f64::from(b.distance_ft))
-            .then_with(|| str::cmp(&a.id, &b.id))
-    });
-    let mut items = Vec::new();
-    for c in creatures {
-        let who = talk.names.who(&c.handle.0);
-        let about = format!("{}, {}", w.side(c.side), w.feet(feet(c.distance_ft)));
-        let target = ChoiceTarget {
-            handle: c.handle.clone(),
-            side: c.side,
-            in_range: false,
-            name: Some(who.clone()),
-        };
-        items.extend(walk_items(
-            &w.next_to(&who),
-            &about,
-            (f64::from(c.distance_ft) - 5.0).max(0.0),
-            &MoveTarget::Creature {
-                handle: c.handle.clone(),
-            },
-            reach,
-            w,
-            Some(target),
-        ));
-    }
-    for a in places {
-        items.extend(walk_items(
-            &w.to_place(&talk.names.anchor(&a.id, &a.name)),
-            &w.feet(feet(a.distance_ft)),
-            f64::from(a.distance_ft),
-            &MoveTarget::Anchor {
-                anchor: a.id.clone(),
-            },
-            reach,
-            w,
-            None,
-        ));
-    }
-    items
-}
-
-/// The line to walk somewhere, and the line to Dash and walk there when only a Dash reaches it.
-fn walk_items(
-    place: &str,
-    about: &str,
-    need_ft: f64,
-    to: &MoveTarget,
-    reach: Option<&Reach>,
-    words: Seat,
-    target: Option<ChoiceTarget>,
-) -> Vec<Item> {
-    let short = reach.filter(|r| need_ft > r.movement_ft);
-    let stops = short.map_or_else(String::new, |r| words.stops_short(r.movement_ft as i64));
-    let walk = Item {
-        label: words.move_to(place, &format!("{about}{stops}")),
-        act: Some(ChoiceAct::Move { to: to.clone() }),
-        target,
-        ..blank()
-    };
-    match short.and_then(|r| r.dash_ft.map(|d| (r, d))) {
-        Some((r, dash_ft)) if need_ft <= r.movement_ft + dash_ft => vec![
-            walk,
-            Item {
-                label: words.dash_move(place, about),
-                act: Some(ChoiceAct::DashMove { to: to.clone() }),
-                ..blank()
-            },
-        ],
-        _ => vec![walk],
-    }
-}
-
 /// The Escape option's id (CON-72).
 const ESCAPE: &str = "escape";
 /// Escape's two variants, each by the skill it checks.
@@ -1005,7 +862,10 @@ pub fn condition_refusal(
             .map(|s| &s.by)
     };
     match (reason?, act?) {
-        (RejectReason::ConditionPrevents, ChoiceAct::Move { .. } | ChoiceAct::DashMove { .. }) => {
+        (
+            RejectReason::ConditionPrevents,
+            ChoiceAct::Move { .. } | ChoiceAct::DashMove { .. } | ChoiceAct::DisengageMove { .. },
+        ) => {
             let feared: Vec<Handle> = by(Condition::Frightened).cloned().collect();
             (!feared.is_empty()).then(|| talk.words.too_afraid_to_near(&talk.names.list(&feared)))
         }
@@ -1116,7 +976,7 @@ mod tests {
             can_end_turn: false,
             budget: None,
         };
-        let mut choices = build_choices(&listing, None, true, talk, false);
+        let mut choices = build_choices(&listing, None, true, None, talk, false);
         mark_strong_side(&mut choices, sheet, talk.words);
         choices.into_iter().map(|c| c.label).collect()
     }
