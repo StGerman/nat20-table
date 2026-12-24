@@ -5,6 +5,10 @@ Inputs: `tasks/new-trades/milestone.md` (table #710); `docs/roadmap.md`, section
 
 Runs in parallel with Things («Вещи», `tasks/things/`), which drafts its own scope and design at the same time. The two boxes agreed (2026-12-24) who writes which registry files and how their core PRs and pin moves take turns: §7.
 
+## Stas's answers (2026-12-24)
+
+Stas answered §9 in the thread, 16:39Z: question 2 (Invisible) yes; 3 (Metamagic) yes; 4 (Hide stays out) yes, and Hide and Stealth gets a milestone of its own in the roadmap (`tasks/hide-and-stealth/`, same PR); 5 (Weapon Mastery for the company, with the bench) yes. Question 1 he asked back: does the book need all eight, when a Warlock looks much like a Wizard and a Paladin like a Fighter, and can it be made smaller? The thread put three ways to him on a card (all twelve with figures drawn by look, 104 new figures; seven trades by look with the clerk picking the class; all eight with 208); this page changes when he picks. Where the sections below still ask these questions, this section wins.
+
 ## 1. Goal
 
 A made hero can follow any of the SRD 5.2.1's twelve classes, and every class plays to level 4 by the SRD's rules, with its SRD subclass at 3 and its spells of levels 0 to 2 that need no rule outside this box.
