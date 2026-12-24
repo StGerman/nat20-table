@@ -32,7 +32,7 @@ look_ru: "Стройный молодой человек в начищенной
 Its body in short; the full text is written and goes into the studio PR:
 
 - **Before.** A novice at a temple in Saltmouth, and a sincere believer. Sent to collect money for a courtyard, he put up a board of donors with the largest gift first, and brought in more than all the other novices together. A rich merchant paid for the gate and had his name carved over it. When trouble came and people ran for the temple, the merchant wanted the gate shut. "Your name's on the outside, sir," said Kit. "And if the others follow them in? Who answers for that?" "I will." He picked up the shield a guard had put down and went out.
-- **Goal.** The capital is to be called Kitsgate (Китоград) in his lifetime. One day a stranger will ask, "Kit? As in Kitsgate?", and he will answer, "Other way round."
+- **Goal.** The capital is to be called Kit's Gate (Китоград) in his lifetime. One day a stranger will ask, "Kit? As in Kit's Gate?", and he will answer, "Other way round."
 - **The door his oath has nailed shut.** He may leave a thing unsaid, choose his words, and let a man go on thinking what he already thought. He never denies a thing he did, never lets another be blamed for it, and never passes his own work off as a god's.
 - **Quirk.** He loves healing people, because they usually ask him his name.
 - **With the party.** Bren has ideas, and Kit asks how big they could get. Ilsa is his future biographer. Torva is his best accomplice, and the one who says no. He stakes his own pay, supper and name; before a scheme touches anyone else's, he tells them what it may cost and asks. Bren's answer belongs to whoever plays Bren.
@@ -43,7 +43,7 @@ Its body in short; the full text is written and goes into the studio PR:
 | --- | --- |
 | Species, background | Human, Acolyte (+2 Charisma, +1 Wisdom) |
 | Abilities (standard array) | Str 14, Dex 8, Con 13, Int 10, Wis 13, Cha 17 |
-| Skills | Insight, Religion (Acolyte); Persuasion, Intimidation (Paladin); Performance (the Human's *Skillful*), in place of the Deception first listed: a speech on the green, a toast, his own biography aloud. The SRD's Deception is "Tell a convincing lie", the one thing he does not do |
+| Skills | Insight, Religion (Acolyte); Persuasion, Intimidation (Paladin); Deception (the Human's *Skillful*; Stas, 2026-12-24, in place of Performance): for the misleading truth and what he leaves unsaid. His card still forbids him to deny a thing he did |
 | Magic Initiate (Cleric), from Acolyte | Thaumaturgy, Guidance; Healing Word |
 | Magic Initiate (Wizard), from the Human's *Versatile* | Prestidigitation, Minor Illusion; Unseen Servant |
 | Fighting Style | Defense |
