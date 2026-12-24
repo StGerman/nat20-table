@@ -29,6 +29,15 @@ Stas answered §9 in the thread. Where the sections below still say otherwise, t
 
 Still open after the answers: Zoya's per-entry rows (question 4); possession and forced action (her choice 1: forced action such as Suggestion, Dominate and possession never targets the human or a companion, and amendment 2 narrows to Charmed; choice 2: possession on NPCs only); the peoples' names; the quest names; Bald Hill (may The Fires say why the fires were lit); her amendment 4 ("a celestial or fiend appears as a person with someone who profits from it, never as a power's messenger"); and the `barrow_lights` card's `look` choice, which writes no deed.
 
+## Stas's answers, round 2 (2026-12-24, 16:17Z to 16:31Z)
+
+Zoya's pages 3 (`zoya-board-3-2026-12-24.md`) and Vera's reads are in the project's shared files.
+
+- Quest names: the gallows on Dancers' Cape «Плясуны»; the barrows «Костры»; the caravanserai «От заката»; the Highsteads pasture: Stas proposes «Ягнятопад»; the Dyke: Stas asks «Камни»?; the caves under the Cape: another option (Zoya's new options in page 3). The quarantine yard «Жёлтый флаг», the Cork «Малая вода» and the Larder «Полный пансион» stand unless Stas says otherwise.
+- Zoya's amendment 4 («a celestial or fiend appears as a person with someone who profits from it, never as a power's messenger»): yes.
+- Merfolk: out of Wend (Merfolk Skirmisher on the hold list; the Merrow with it, pending his answer). The sahuagin stay as fish-folk under another name; their reference is the sea demons, the fish-men of One Piece as a mood only (our own drawings; Rule 7 keeps any book's art out). Stas asks to think about making them a playable people (Zoya page 3 §4: after Water).
+- Possession, lycanthropy and every compulsion stay dangerous, softened for the hero (16:19Z). His rules (16:31Z): (1) the Narrator, not the engine, drives the compelled body, to entertain the player while they are a passenger and to go as wild as it can (a lycanthrope sniffs, scratches like a dog, howls at the moon); the engine still rolls and resolves every attack, save and damage (Rule 4); (2) on every turn the human has their own move, to resist: «это обязательно»; (3) the effect never outlasts the fight. This needs guardrail 8 and commandment 1 amended in the bible (studio PR) and the four lycanthropes placed (Werewolf, Wererat, Wereboar, Weretiger have no home yet). Lev writes the rule in the design.
+
 ## 1. Goal
 
 A party in Wend can meet every SRD 5.2.1 tier 1 monster, spell and magic item at least once: someone casts it, holds it, sells it, or a scene stands it.
