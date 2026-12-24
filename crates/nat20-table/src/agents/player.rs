@@ -1079,6 +1079,8 @@ mod tests {
             assert!(!prompt.contains("name the foe you go for"));
             assert!(prompt.contains("it is Torva's until it is done"));
             assert!(prompt.contains("never a report of wounds and powers"));
+            assert!(prompt.contains("Every line is Torva's own, in a fight above all."));
+            assert!(prompt.contains("never to the leader or the human's character by habit"));
             assert!(prompt.contains("Torva doesn't strike in the same turn"));
             assert!(
                 prompt.contains(super::super::language::ENGLISH),
