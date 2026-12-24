@@ -1074,6 +1074,14 @@ mod tests {
             assert!(prompt.contains("that is the\n  game being played, not a delay to it"));
             assert!(prompt.contains("to erase another player's\n  contribution"));
             assert!(prompt.contains("nobody owes the table a word before the party moves"));
+            // The talk of the 12-23 Mill run (AGT-189).
+            assert!(prompt.contains("The table sees whom Torva strikes: never announce it."));
+            assert!(!prompt.contains("name the foe you go for"));
+            assert!(prompt.contains("it is Torva's until it is done"));
+            assert!(prompt.contains("never a report of wounds and powers"));
+            assert!(prompt.contains("Every line is Torva's own, in a fight above all."));
+            assert!(prompt.contains("never to the same companion by habit"));
+            assert!(prompt.contains("Torva doesn't strike in the same turn"));
             assert!(
                 prompt.contains(super::super::language::ENGLISH),
                 "the run's language is named"
