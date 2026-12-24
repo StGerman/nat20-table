@@ -7,9 +7,7 @@
 
 use nat20_core::hecs::Entity;
 use nat20_core::{
-    components::{
-        ai::PlayerControlledTag, id::MonsterId, level::ExperienceAwarded, species::CreatureType,
-    },
+    components::{id::MonsterId, level::ExperienceAwarded, species::CreatureType},
     engine::engine_state::EngineState,
     registry::registry::MonstersRegistry,
     systems,
@@ -62,12 +60,12 @@ pub fn spawn(engine_state: &mut EngineState, monster: &str) -> Result<Entity, St
     let entity = systems::monsters::spawn(engine_state, &id)
         .map_err(|e| format!("Stat block {monster}: {e}."))?;
     // The server runs monster turns with its own scripted policy, so the
-    // engine's built-in random AI must not act for this creature.
+    // engine's built-in random AI must not act for this creature: it has an owner.
     // The table pays XP for a won fight itself (`Game::award_xp`), so core's own
     // award on defeat must not pay for this creature too.
     if let Err(e) = engine_state
         .world
-        .insert(entity, (PlayerControlledTag, ExperienceAwarded))
+        .insert(entity, (super::table_owner(), ExperienceAwarded))
     {
         let _ = engine_state.despawn(entity);
         return Err(format!("Stat block {monster}: {e}."));

@@ -1,6 +1,6 @@
 # Roadmap
 
-As of 2026-12-12 11:13Z, main 5cecc6a5 (table #714 merged); open PRs as they stood at that minute. Cloud deploy's lines updated 2026-12-12 18:20Z after tables #718, #733 and #735 merged (status only, table #736). Own hero's lines updated 2026-12-14 on main a8fae04, after Stas's go to build it (21:01Z); the other lines are as of 2026-12-12 and not re-swept. Kept by Yan (decision 0065); states from `git log origin/main`, `gh api` and the task files. Order, "Order now", "Waiting on Stas" are rewritten from Stas's decisions of 2026-12-11 and 2026-12-12; the November order, its calendar and the Glass Table waits are in `git log -- docs/roadmap.md` (the page of 2026-11-21, main d63e333, with its additions of 2026-11-28 and 2026-12-11). "SRD tier 1", Delivery and Amendments are kept, with notes where a fact changed.
+As of 2026-12-24, main cc9d8b0 (table #902 merged 07:22Z); open PRs as they stood that morning. Kept by Yan (decision 0065); states from `git log origin/main`, `gh api` and the task files. "Order now", Order and "Waiting on Stas" are rewritten from Stas's decisions of 2026-12-11, 2026-12-12, 2026-12-14 and 2026-12-24; the page of 2026-12-12 (with its own-hero lines of 2026-12-14) and the November order are in `git log -- docs/roadmap.md`. "SRD tier 1", Delivery and Amendments are kept, with notes where a fact changed.
 
 ## Order now
 
@@ -9,60 +9,60 @@ The goal is v1.0 = Friends and Family (Stas, 2026-12-11 18:38Z and 18:50Z), on t
 - the own hero and prologue;
 - cloud deploy (18:38Z). Several sessions in parallel are kept in the same box: at 18:18Z he named them, with cloud deploy, as missing from the roadmap, not as a v1.0 need (Claude's reading; listed as not decided in record 0129);
 - Chapter 1, "The Silent Mill plus glue": one playthrough from making the hero to the end of Arachas, The Godmother inside it;
-- SRD tier 1, KR B9 (20:42Z: «B9 нужен к v1.0»): monsters up to CR 4 («рейтинг опасности до 4»). Whether "whole" counts the rule-bound boxes (Wings, Summons, Water, the long tail) is open until his PR and marketing colleague's buy-in (20:47Z); until then they are not ordered before v1.0.
+- SRD tier 1, KR B9 (20:42Z: «B9 нужен к v1.0»), monsters up to CR 4 («рейтинг опасности до 4»), and the whole of it: Stas, 2026-12-24 07:22Z, on a card about the v1.0 scope, pressed «Весь первый ярус SRD» ("the whole SRD tier 1"), against Claude's recommendation. The items that need new engine rules count: Wings (flight and zones), Summons, Water and the long tail come before v1.0, and with them Walls and cover (Wings waits on it) and Rooms you can enter (Water waits on it). For Things all 79 magic items count;
+- every tier 1 entry in the world at least once: Stas, 2026-12-24 07:25Z, asked to plan a content pack of NPCs, events and small things that brings flight, the long tail and the other mechanics into v1, so that all of tier 1 appears somewhere in the world. The box is "Tier 1 in the world".
 
-Priorities (Stas, 2026-12-11 18:18Z): 1 own hero and prologue; 2 CON-56 and agent turns on rig (decision 0123); 3 nat20 content toward the whole SRD. «Камень» A and B are deprioritised. Levels 5 to 10 wait for Chapter 2 (20:24Z).
+Priorities (Stas, 2026-12-11 18:18Z): 1 own hero and prologue; 2 CON-56 (done 2026-12-19, table #865) and agent turns on rig (decision 0123); 3 nat20 content toward the whole SRD. «Камень» A and B are deprioritised. Levels 5 to 10 wait for Chapter 2 (20:24Z).
 
 Dependency map: <https://claude.ai/artifact/Bxb6tbGe9thQps3Dm3L6qw>. OKR draft: <https://claude.ai/artifact/7mRrq8pVynHy1KCDDHUTnq> (its key results and scores are Claude's draft, not accepted numbers).
 
-Stas, 2026-12-12 08:21Z, in the thread "Plan the road to v1.0": «Ok for all recommendation», to six asks put to him at 08:19Z, each with a recommendation: write the rows for the hero's core half (yes); start the SRD bestiary's scope and design (yes); start the pass on The Godmother's scope and design (yes); record what v1.0 is and this order as a decision (yes, Proposed, for his approval); who writes the cloud deploy scope and whether its folder is made now (its own thread with Yan; the folder now); close the tech talk as not held or give it a date (close).
+Done from the iteration of 2026-12-12 07:45Z (Stas: «1. Да 2. Оба паралельно … 4. Отдавай яну и включи пожалуйста TS leave в ближайшую итерацию»): CON-55, the cutover (exit rows 4 and 5 played on build `b10949b2`, Stas's half 2026-12-13, the all-AI half 2026-12-14); CON-56, the TypeScript leaves (2026-12-19, table #865); ENG-53, Restrained (core #103, pin table #723, 2026-12-12); the hero's core half (core #105 to #109, 2026-12-12); the SRD bestiary (done 2026-12-14, the last four monsters in core #159 on 2026-12-18).
 
-**Now** (the nearest iteration; Stas, 2026-12-12 07:45Z: «1. Да 2. Оба паралельно … 4. Отдавай яну и включи пожалуйста TS leave в ближайшую итерацию»; his answer 3 names the owner of the front door: himself or his PR and marketing colleague):
+**Now** (on Stas's words of 2026-12-14 and 2026-12-24):
 
-1. CON-55, the cutover. Gate: `tasks/rust-table/` exit rows 4 and 5 on one build, an all-AI full Mill on the Rust table, then Stas at the iPhone. Waits on table #713 (open, touches CLAUDE.md, so it waits for Stas), the all-AI half, and Stas's half only after that half passes.
-2. CON-56, the TypeScript leaves. Gate: exit row 6. Waits on CON-55. Owed first: saved parties (`--roster`) on the Rust table (table #713's body; table #715, open), and the four `game/` reads in CON-56's Status.
-3. ENG-53, Restrained, the first core PR. Gate: a core test per clause, then the pin. Waits on nothing; core #103 merged 2026-12-12 10:56Z; the pin is table #723, open.
-4. In the fork, in parallel, beside the cutover: the hero's core half and the SRD bestiary.
-   - The hero's core half is creation design §7 E3, E4, E5, the core PR of E11 and the narrated-spell shell: CHR-13, CHR-14, CHR-15, ENG-54 and ENG-55 in `tasks/own-hero/`, written on his go of 08:21Z; all done 2026-12-12 (core #105 to #109) and in the table's core pin.
-5. Own hero and prologue, the rest (Stas, 2026-12-14 21:01Z: «Запускай "Свой герой" и пролог до 3-го уровня, вместе с сумкой и листом героя (CON-58/59) - но пожалуйста жди ревью от Copilot минимум 1 прогон»). Gate: `docs/scope/your-own-hero-scope.md` §4 (Proposed), design §7.1's eleven rows, row 8 the exit pair. Rows API-79, API-80, CHR-16 to CHR-18, CON-88 to CON-90, CON-92, AGT-182, AGT-183, MAP-57 to MAP-63, with CON-58 and CON-59 moved in; four lanes and the critical path in scope §8. Waits on the scope's `/lgtm`, which lands the rows. Every PR waits for one Copilot round before auto-merge.
-   - The SRD bestiary waits on ENG-53 and on its own scope and design ("regulate first"; ENG-53 is its only row; the scope and design have his go of 08:21Z and are Proposed in table #722, open: Waiting on Stas).
+1. Own hero and prologue, priority 1 (Stas, 2026-12-14 21:01Z: «Запускай "Свой герой" и пролог до 3-го уровня, вместе с сумкой и листом героя (CON-58/59) - но пожалуйста жди ревью от Copilot минимум 1 прогон»). Gate: `docs/scope/your-own-hero-scope.md` §4 (on main), design §7.1's eleven rows, row 8 the exit pair. Rows: 11 done, 5 partial, 10 todo. Every PR waits for one Copilot round before auto-merge. Stas's half of the pair only after the all-AI half on the same build passes.
+2. Things («Вещи») and New trades («Новые ремёсла»), in parallel (Stas, 2026-12-24), each scope and system design first. Their decisions, 0154 (Things) and 0153 (New trades), are being drafted in their threads; neither is on main. New trades has ENG-74 and ENG-75 done and ENG-76 todo, Kit's paladin slice (decision 0151), ahead of its scope. Things has no rows; all 79 tier 1 magic items count.
+3. Tier 1 in the world (`tasks/tier-one-in-the-world/`): scope drafting, its own PR (Stas, 2026-12-24 07:25Z, above). It can start now on the 122 monsters and 18 spells that are in the engine and have no home in a pack.
 
-**Next** (after the cutover):
+**Open, not ordered since 2026-12-12:**
 
-- Agent turns on rig (decision 0123, Proposed; no rows). The describer and suggester come back on it as side agents (CON-54).
+- The table in Rust, the rest: CON-48, CON-53, CON-54 partial; the milestone stays open.
+- Agent turns on rig (decision 0123): CON-94 merged in table #879, in `tasks/cloud-deploy/`. The describer and suggester come back on it as side agents (CON-54).
 - Own hero and prologue, second build, after its exit pair: the kobold, hobgoblin and satyr (CHR-18, E13) and their peoples (MAP-63, E14), with no new pair. The drawn face (E16) is CON-91 in the backlog, P2.
-- Things: CON-58 and CON-59 moved into the own hero on 2026-12-14 (Stas, 21:01Z); API-69 stays in the backlog (P2). The narrated-spell shell came from the hero (ENG-55, done).
-- Cards become scenes: the code rows wait on the cutover and AGT-149.
-- Sign in with ChatGPT: nine rows are open (AGT-141, AGT-149, AGT-169, CON-32, CON-34, CON-35, CON-36, CON-38 and the pair AGT-151). CON-32 waits for the cutover and is built in Rust after it (its own Status, 2026-12-06, decision 0118); for CON-34, CON-36 and AGT-149 the rust-table milestone says their rest is built in Rust unless they finish on TS first (`tasks/rust-table/milestone.md`, "What it moves"); what each of the nine still needs, and which of them the port already met, is for the next sweep.
+- Cards become scenes: 3 rows done, 10 todo; its code rows waited on the cutover (done) and AGT-149.
+- Sign in with ChatGPT: 6 rows partial, 2 todo; what each still needs after the port is for the next sweep.
 
 **Later** (the rest of v1.0):
 
-- Chapter 1: on the Chapter 1 road The Way Back stands before The Godmother, the chapter's last pack; and the glue, which has no doc. The Godmother's scope, design and prototype were accepted with table #721 (merged 2026-12-13 on Stas's `/lgtm`); its rows are `tasks/the-godmother/` (20 rows, filed 2026-12-13), and the first is G0, 200 seeded fights of fight 2, which gates the content rows (Stas, 2026-12-13). It waits on the cutover, Recharge and the Giant Spider in the SRD bestiary (ENG-62, MON-24), the narrated-spell shell for Light and Thaumaturgy (ENG-55, done 2026-12-12), Cards become scenes (API-64, ENG-52, MAP-41, MAP-42), MAP-13 and the registries milestone. The company reaches level 3 by the engine's level-up (decision 0119). Its scope §7 also makes a farm state wait on «Камень A», which is off the road; the design defers that to one read line with no carrier yet (design §9), so nothing in the pack waits on it.
-- Cloud deploy, with several sessions in parallel kept in its box (see the needs above): folder `tasks/cloud-deploy/`, rows CON-73 to CON-82; scope, system design and decision 0128 accepted by Stas on 2026-12-12 (table #718, rows table #733, renumbered in table #735). Waits on the cutover; its exit also on the store release, Russian back at the Rust table (CON-82) and a read of OpenAI's terms.
-- SRD tier 1 beyond the bestiary: New trades (on the own hero), Things, and the rule-bound boxes, which are open (see above).
+- Chapter 1: on the Chapter 1 road The Way Back stands before The Godmother, the chapter's last pack; and the glue, which has no doc. The Godmother's scope, design and prototype were accepted with table #721 (merged 2026-12-13 on Stas's `/lgtm`); its rows are `tasks/the-godmother/` (filed 2026-12-13; 1 partial, 20 todo), and the first is G0 (ENG-67, partial), 200 seeded fights of fight 2, which gates the content rows (Stas, 2026-12-13). It waited on the cutover (done 2026-12-14) and Recharge and the Giant Spider in the SRD bestiary (ENG-62, MON-24; the bestiary is done); it waits on the narrated-spell shell for Light and Thaumaturgy (ENG-55, done 2026-12-12), Cards become scenes (API-64, ENG-52, MAP-41, MAP-42), MAP-13 and the registries milestone. The company reaches level 3 by the engine's level-up (decision 0119). Its scope §7 also makes a farm state wait on «Камень A», which is off the road; the design defers that to one read line with no carrier yet (design §9), so nothing in the pack waits on it.
+- Cloud deploy, with several sessions in parallel kept in its box (see the needs above): folder `tasks/cloud-deploy/`, rows CON-73 to CON-82 and CON-94 to CON-105 (1 done, CON-82, Russian back at the Rust table; 4 partial; 17 todo); scope, system design and decision 0128 accepted by Stas on 2026-12-12 (table #718, rows table #733, renumbered in table #735). The cutover it waited on is done; its exit also waits on the store release and a read of OpenAI's terms.
+- SRD tier 1, the rule-bound boxes, before v1.0 since 2026-12-24: Walls and cover, then Wings; Rooms you can enter, then Water; Summons; the long tail. No spec, no rows; Stas has not ordered them among themselves.
 - The front door (a true README, CONTRIBUTING, how to pick a task): owned by Stas or his PR and marketing colleague (2026-12-12 07:45Z answer 3). The store-readiness check (Apple account, App Review, the privacy policy, OpenAI's answer to the interest form): owned by Rozalia, after the New Year (Stas, 2026-12-15). Not a Claude thread; no rows.
 - A landing page: one simple page with what a newcomer needs to know about the project (his colleague's advice; Stas, 2026-12-12 07:47Z: not now, rate it against the objectives and place it here). Rated on the OKR draft's 0 to 3 scale, Claude's rating: Play 1, Build 2, Scale 1. It pays once a stranger has something to open from it: the front door for a builder, a playable v1.0 for a player, so it comes with the front door and no earlier. English first; a Russian first draft exists as the buy-in page of 2026-12-11. No rows, no owner named.
 
-Off the road to v1.0: «Камень A» (deprioritised 2026-12-11), Walls and cover and Rooms you can enter (until Wings or Water is ordered), the tech talk (closed 2026-12-12, not held), the backlog milestones below.
+Off the road to v1.0: «Камень A» (deprioritised 2026-12-11), the tech talk (closed 2026-12-12, not held), the backlog milestones below.
 
-No accepted decision record carries this order or what v1.0 is; both stand on Stas's words quoted above. Record 0129 is Proposed in table #719 and waits for his `/lgtm` (Waiting on Stas).
+Record 0129 (what v1.0 is and its order) merged with table #719 on 2026-12-12; its index row still says Proposed. No record carries the decision of 2026-12-24; it stands on Stas's card quoted above.
 
 ## Order
 
 | # | Milestone | Gate (one line) | Status |
 |---|---|---|---|
-| — | The table in Rust (`tasks/rust-table/`) | its exit rows 1 to 6: parity with no model, an all-AI full Mill and Stas on the iPhone on one Rust build, no TS left | open: CON-46, 47, 49, 50, 51, 52, 57 done; CON-48, 53, 54, 55 partial; CON-56 todo. The cutover is table #713, open |
-| — | Own hero and prologue (`tasks/own-hero/`) | scope §4 (Proposed, 2026-12-14): design §7.1's eleven rows, ending with the pair, Stas's half after the AI half passed | open: build go 2026-12-14 21:01Z; core half done (5 rows); 20 rows todo (18 new, plus CON-58 and CON-59 moved in), landing with the scope's `/lgtm`; 0119 and 0121 Accepted (Stas, 21:18Z). Plan: 21 PRs, Stas 6 to 6.5 h, 6 to 10 days to the pair. Priority 1 |
-| — | SRD bestiary (`tasks/srd-bestiary/`) | scope and design Proposed in table #722, open | open; ENG-53 todo, its first row, ahead of the scope (Stas 2026-12-12) |
-| — | Things (`tasks/things/`) | no spec yet | open, no rows in the folder; its bag moved: CON-58, CON-59 to the own hero (2026-12-14), API-69 in the backlog, todo |
-| — | Cards become scenes (`tasks/cards-become-scenes/`) | its rows 9 to 11: the timed small run, Stas at Wendford and the bridge, then 0043's pair | open, 10 rows todo; rewritten for decision 0124 (table #692) |
-| — | Sign in with ChatGPT (`tasks/sign-in-with-chatgpt/`) | scope §4, the pair on terra through SIWC | open: 6 rows partial, 3 todo |
-| — | People, places and the picture book (`tasks/registries/`) | its exit, ending with Stas playing the Mill on the iPhone (AGT-160) | open: 5 rows partial, 6 todo |
-| — | The Godmother, inside Chapter 1, after The Way Back (`tasks/the-godmother/`) | its exit rows 1 to 38 (scope §4 and design §15), ending with the pair on one build; G0's table read by Stas first | open: 20 rows todo (filed 2026-12-13); scope, design and prototype accepted with table #721; not priced |
+| — | Own hero and prologue (`tasks/own-hero/`) | scope §4: design §7.1's eleven rows, ending with the pair, Stas's half after the AI half passed | open, priority 1: 11 rows done, 5 partial, 10 todo. Plan: 21 PRs, Stas 6 to 6.5 h, 6 to 10 days to the pair |
+| — | Things (`tasks/things/`) | no spec yet: scope and design first, decision 0154 drafting in its thread | open, no rows; all 79 tier 1 magic items count (2026-12-24); in parallel with New trades |
+| — | New trades (`tasks/new-trades/`) | no spec yet: scope and design first, decision 0153 drafting in its thread | open: ENG-74, ENG-75 done, ENG-76 todo (Kit's paladin, decision 0151); in parallel with Things |
+| — | Tier 1 in the world (`tasks/tier-one-in-the-world/`) | no spec yet: scope drafting, its own PR | every tier 1 entry placed in a pack at least once (Stas, 2026-12-24 07:25Z) |
+| — | The table in Rust (`tasks/rust-table/`) | its exit rows 1 to 6: parity with no model, an all-AI full Mill and Stas on the iPhone on one Rust build, no TS left | open: 10 rows done (CON-55 and CON-56 among them; rows 4 and 5 on `b10949b2`); CON-48, 53, 54 partial |
+| — | Cards become scenes (`tasks/cards-become-scenes/`) | its rows 9 to 11: the timed small run, Stas at Wendford and the bridge, then 0043's pair | open: 3 rows done, 10 todo; rewritten for decision 0124 (table #692) |
+| — | Sign in with ChatGPT (`tasks/sign-in-with-chatgpt/`) | scope §4, the pair on terra through SIWC | open: 6 rows partial, 2 todo |
+| — | People, places and the picture book (`tasks/registries/`) | its exit, ending with Stas playing the Mill on the iPhone (AGT-160) | open: 5 rows partial, 5 todo |
+| — | The Godmother, inside Chapter 1, after The Way Back (`tasks/the-godmother/`) | its exit rows 1 to 38 (scope §4 and design §15), ending with the pair on one build; G0's table read by Stas first | open: 1 row partial (ENG-67, G0), 20 todo; scope, design and prototype accepted with table #721; not priced |
 | — | Chapter 1 glue, "The Silent Mill plus glue" (no folder) | no spec yet | from making the hero to the end of Arachas (Stas, 2026-12-11 18:50Z) |
-| — | Cloud deploy (`tasks/cloud-deploy/`) | scope §4 rows 1 to 10, ending with a friend from the App Store at the cloud table | open: CON-73 to CON-82 todo; scope, design and 0128 accepted 2026-12-12 |
-| — | New trades, Wings, Summons (`tasks/new-trades/`, `wings/`, `summons/`) | no spec yet | open, no rows; see "SRD tier 1" |
-| — | Walls and cover, Rooms you can enter | no spec yet | open, no rows |
+| — | Cloud deploy (`tasks/cloud-deploy/`) | scope §4 rows 1 to 10, ending with a friend from the App Store at the cloud table | open: 1 row done, 4 partial, 17 todo; scope, design and 0128 accepted 2026-12-12 |
+| — | Walls and cover, Wings (`tasks/walls-and-cover/`, `wings/`) | no spec yet | v1.0 gate since 2026-12-24; no rows; Wings waits on Walls and cover |
+| — | Rooms you can enter, Water (`tasks/rooms-you-enter/`, `water/`) | no spec yet | v1.0 gate since 2026-12-24; no rows; Water waits on Rooms you can enter |
+| — | Summons, Long tail (`tasks/summons/`, `long-tail/`) | no spec yet | v1.0 gate since 2026-12-24; no rows |
+| — | SRD bestiary (`tasks/srd-bestiary/`) | — | done 2026-12-14: every row closed, the six exit rows on tests with no model; last four monsters core #159, 2026-12-18 |
 | — | «Камень A» (no folder) | scope, design, 0087, 0088 on main (table #417, merged 2026-12-03) | deprioritised (Stas, 2026-12-11 18:18Z); no rows |
 | — | Tech talk demo (`tasks/tech-talk/`) | — | closed 2026-12-12, not held (Stas, 08:21Z); CON-19, AGT-135, AGT-136 done |
 | — | Glass Table | — | closed 2026-11-28 without the DMG and the pair (0099) |
@@ -98,6 +98,8 @@ The Rust port's freeze (row "The table in Rust") holds `game/src/` only. Core wo
 
 2026-12-12: Restrained moved from the Godmother to its own first core PR, ENG-53 in the SRD bestiary (Stas, 07:45Z). The table below still counts it with the Godmother; the counts are not redone, because the per-item list is not in this repo.
 
+2026-12-24: the whole of tier 1 gates v1.0, the rule-bound items included (Stas, 07:22Z, card option «Весь первый ярус SRD», against Claude's recommendation), and every entry appears in the world at least once (07:25Z). Recount the same day: full tier 1 is 217 monsters, 141 spells and 79 magic items (plus the 63 class features and 8 species rows missing on 2026-12-11). In core at fork `master` 94782d6 (the table's pin): 131 monsters, 45 spells, 0 magic items. Placed in the world (nat20-studio at `content.lock` bd76b5a): 9 monsters, 27 spells, 0 magic items. The per-item list is `srd-coverage/tier1-in-the-world/tier1-in-the-world-2026-12-24.csv` in the project's shared files, not in this repo. The table below keeps the counts of 2026-12-11.
+
 | Box | Rules it carries | Data items it lands | Rule-bound items that land with it | Waits on |
 |---|---|---|---|---|
 | Own hero and prologue (existing; design, 0119, 0121; `tasks/own-hero/`) | vision, Darkvision and light (§5, E11), Blinded, Invisible; the narrated-spell shell (core refuses an empty payload today); racial lineage spells | 8 rows: the 7 missing SRD species and one row for the 7 missing Dragonborn ancestries (species in E3 and E4; the ancestries are in no E row yet); the shell carries the 60 narrated items | 6 (3 spells, 3 items) | its own rows |
@@ -107,8 +109,9 @@ The Rust port's freeze (row "The table in Rust") holds `game/src/` only. Core wo
 | SRD bestiary (new; the SRD road, KR B4) | Grappled, Charmed, Frightened, Unconscious, Petrified, Deafened, condition immunity, swarms; Restrained (ENG-53) | 88 monsters | 38 (24 monsters, 6 spells, 6 items, 2 features) | ENG-53, and its own scope and design before any other row; runs in parallel through a content factory and auto-approval |
 | Wings (new) | flight (56 items, the biggest rule, L, own design); zones and auras that persist, difficult terrain among them | none | 69 (54 monsters, 10 spells, 5 items) | Walls and cover (`tasks/walls-and-cover/`): navmesh and geometry, UPS-24 and UPS-25 first |
 | Summons (new) | summons with a table side, its own design: Find Familiar, Find Steed, Spiritual Weapon, Flaming Sphere, Wild Companion, items | none | 13 (7 spells, 4 items, 1 feature, 1 monster) | none named |
-| Water (no folder; after Rooms you can enter, `tasks/rooms-you-enter/`) | water in place layouts, swimming | none | 15 (11 monsters, 4 items) | Rooms you can enter |
-| Long tail (backlog, one task per rule later; no files now) | size change, create item, split, item damage, illusion, incorporeal, ethereal, engulf, possession, metamagic; and climb and jump (unplaced, question below) | none | 24 (9 monsters, 5 spells, 8 items, 2 features); 8 of them only need climb and jump | — |
+| Water (`tasks/water/`; after Rooms you can enter, `tasks/rooms-you-enter/`) | water in place layouts, swimming | none | 15 (11 monsters, 4 items) | Rooms you can enter |
+| Long tail (`tasks/long-tail/`, one task per rule later) | size change, create item, split, item damage, illusion, incorporeal, ethereal, engulf, possession, metamagic; and climb and jump (unplaced, question below) | none | 24 (9 monsters, 5 spells, 8 items, 2 features); 8 of them only need climb and jump | — |
+| Tier 1 in the world (new, 2026-12-24; `tasks/tier-one-in-the-world/`) | none of its own | placement of every tier 1 entry in a pack (NPCs, events, small things) | — | each box above, as its rules land; can start now on the 122 in-engine monsters and 18 spells with no home |
 
 Totals: data 272 = 8 + 49 + 127 + 88 (the Godmother's two are among the bestiary's 88); rule-bound 196 = the fourth column without Things, whose 30 are inside the other rows.
 
@@ -116,16 +119,12 @@ Not priced: no box has a scope. The data counts assume senses, speeds other than
 
 ## Waiting on Stas
 
-- table #713, the cutover (CON-55): touches CLAUDE.md and `.github/`, so it waits for your `/lgtm` (decision 0126).
-- table #719, decision record 0129 (Proposed), what v1.0 is and this order: a design path, so it waits for your `/lgtm`.
-- table #717, writers' content moves to nat20-studio (decision 0127): a design path, so it waits for your `/lgtm`.
-- table #722, the SRD bestiary's scope and system design (Proposed): design paths, so it waits for your `/lgtm`.
-- The rust-table exit row 5: `nat20 new` in a terminal, Mill scenes 1 and 3 from the iPhone, on the build where row 4's all-AI Mill passed. Play it only after row 4 passes.
-- SRD tier 1: whether the rule-bound boxes gate v1.0, after his colleague's buy-in (2026-12-11 20:47Z).
+- table #834, Lev's design draft "The Narrator knows the player" with decision 0146: design paths, so it waits for your `/lgtm`; open since 2026-12-18.
 - SRD tier 1: climb and jump (8 items) is in none of the boxes; Wings or the long tail? Listed with the long tail until you say.
-- Own hero: `/lgtm` on its scope (lands the 18 new rows and the two moved in); your half of the pair in one sitting (3 to 3.5 h) or two evenings (scope §9).
+- SRD tier 1: the order of the rule-bound boxes among themselves, beyond Walls and cover before Wings and Rooms you can enter before Water.
+- Own hero: your half of the pair, only after the all-AI half on the same build passed; one sitting (3 to 3.5 h) or two evenings (scope §9).
 - The front door: yours or your colleague's (2026-12-12). The store-readiness check: Rozalia's, after the New Year (2026-12-15). Nothing on the page moves them.
-- UPS-1 (P0, since 2026-10-19): squash merge is still on in the fork (`allow_squash_merge` true on 2026-12-12); Dependabot alerts are not readable from a session.
+- UPS-1 (P0, since 2026-10-19): squash merge is still on in the fork (`allow_squash_merge` true on 2026-12-24); Dependabot alerts are not readable from a session.
 
 ## Delivery
 
@@ -144,11 +143,11 @@ Not priced: no box has a scope. The data counts assume senses, speeds other than
 - PRs for M13 and Allies are not counted in this pass: the stacks share a window (table #411 to #441) and need `GET commits/<sha>/pulls` per row to split; still owed.
 - Glass Table, plan: Stas 6.3 to 7.9 h in total (review 4.1 to 5.1, at the Mac 2.2 to 4.2); build 148 to 205 USD; runs 39 to 48 USD with one failed pair. Note added 2026-12-12: closed 2026-11-28 without the DMG or the pair (0099), so no actuals; the row stays the plan.
 - Cards become scenes, repriced 2026-11-28 with MAP-43 (PR 2b) and MAP-44 (PR 2c): build 183 to 219 USD (was 133 to 144: MAP-41 12 to 14, MAP-42 30 to 32, API-64 15 to 16, ENG-52 38 to 40, AGT-164 30 to 32, AGT-165 8 to 10; plus MAP-43 35 to 50 from MAP-41's three timed examples, MAP-44 15 to 25 with its six pictures outside the price). Stas's review 4.05 to 5.0 h (was 2.8 to 3.5, with table #536; MAP-43 0.75 to 1.0, MAP-44 0.5 with the picture picks). Stas at the table 0.8 to 1.2 h, unchanged: MAP-44 adds no run. Play runs on ChatGPT Plus: two small runs and the pair, each AI half against SIWC's 50% of a five-hour window. A failed pair adds about 2 h of Stas and a day; row 9's timed small run is the cheapest place to find an evening that is too long (risk 1). Note added 2026-12-12: repriced again in its milestone file for 0115 (build 251 to 310 USD, review 5.6 to 7.25 h); 0124 (table #692) shrinks MAP-42 and grows API-64, not yet repriced.
-- The table in Rust has no Delivery row until its exit pair is played; its price is in `tasks/rust-table/milestone.md`.
+- The table in Rust has no Delivery row until the milestone closes; its price is in `tasks/rust-table/milestone.md`. Note added 2026-12-24: its exit pair passed on `b10949b2`, Stas's half (row 5) on 2026-12-13, 52.8 min, and the all-AI half (row 4) on 2026-12-14 (CON-55's Status); CON-48, CON-53, CON-54 are still partial.
 
 Against the baseline: Cards become scenes plan, PRs 0.30 to 0.33, Stas at the table 0.73 to 1.10, run dollars not comparable (play moves to ChatGPT Plus). M13 days 1.5, runs 0.51, Stas 0.37, pairs passed first time. Allies days 3.1 to 3.4, runs 0.62, Stas 0.61, its human half failed.
 
-Cheapest saving for the cutover pair: Stas plays row 5 only after row 4's all-AI Mill passed on the same build. A failed human half costs Stas his time at the table again and a day (Allies, the last failed human half: 0.66 h; the rust-table milestone prices rows 4 and 5 at about 0.75 h); a failed all-AI half costs none of his time.
+Cheapest saving for the cutover pair: Stas plays row 5 only after row 4's all-AI Mill passed on the same build. A failed human half costs Stas his time at the table again and a day (Allies, the last failed human half: 0.66 h; the rust-table milestone prices rows 4 and 5 at about 0.75 h); a failed all-AI half costs none of his time. Note added 2026-12-24: the cutover pair was played the other way round, Stas's half first, and both halves passed; the same saving applies to the own hero's pair.
 
 ## Amendments (proposed; rules silent, followed here)
 
