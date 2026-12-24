@@ -32,8 +32,8 @@ B. The players' frame never says whether a companion's player is a person or an 
 
 - `player.rs`: the frame is the same at a table with a human and one without, but for that sentence; a table test with no model holds it, and holds that no prompt says "human" or "AI player" (AGT-190).
 - A player's tool refused during a surrender offer no longer names whose answer it waits on.
-- The bible's players' book (`bible/players.md` in nat20-studio) still speaks of "the human" in rules 1 to 6; a studio PR on Zoya's read turns them into rules for any companion. Until then the table's frame wins.
-- Still visible to a companion: the "you" of the narration, and the human's own words, which read as a person's. That is the reverse Turing test itself.
+- The bible's players' book (`bible/players.md` in nat20-studio) spoke of "the human" in rules 1 to 6; studio #16, on Zoya's read, turns them into rules toward any other player.
+- Still visible to a companion: the "you" of the narration, the human's own words, which read as a person's, and the order on a card, where the human gives their word first (0062). That is the reverse Turing test itself.
 
 ## Revisit when
 
