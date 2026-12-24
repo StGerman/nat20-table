@@ -50,7 +50,7 @@ Record 0129 (what v1.0 is and its order) merged with table #719 on 2026-12-12; i
 |---|---|---|---|
 | — | Own hero and prologue (`tasks/own-hero/`) | scope §4: design §7.1's eleven rows, ending with the pair, Stas's half after the AI half passed | open, priority 1: 11 rows done, 5 partial, 10 todo. Plan: 21 PRs, Stas 6 to 6.5 h, 6 to 10 days to the pair |
 | — | Things (`tasks/things/`) | no spec yet: scope and design first, decision 0154 drafting in its thread | open, no rows; all 79 tier 1 magic items count (2026-12-24); in parallel with New trades |
-| — | New trades (`tasks/new-trades/`) | no spec yet: scope and design first, decision 0153 drafting in its thread | open: ENG-74, ENG-75 done, ENG-76 todo (Kit's paladin, decision 0151); in parallel with Things |
+| — | New trades (`tasks/new-trades/`) | design §14's nine exit rows, ending with three all-AI live scenes (Druid in a form, Bard's die out of a fight, Hunter's mark) | open: scope, design and 0153 accepted 2026-12-24 (table #905); 41 rows (ENG-74, ENG-75 done; 39 todo), filed 2026-12-24; in parallel with Things |
 | — | Tier 1 in the world (`tasks/tier-one-in-the-world/`) | no spec yet: scope drafting, its own PR | every tier 1 entry placed in a pack at least once (Stas, 2026-12-24 07:25Z) |
 | — | The table in Rust (`tasks/rust-table/`) | its exit rows 1 to 6: parity with no model, an all-AI full Mill and Stas on the iPhone on one Rust build, no TS left | open: 10 rows done (CON-55 and CON-56 among them; rows 4 and 5 on `b10949b2`); CON-48, 53, 54 partial |
 | — | Cards become scenes (`tasks/cards-become-scenes/`) | its rows 9 to 11: the timed small run, Stas at Wendford and the bridge, then 0043's pair | open: 3 rows done, 10 todo; rewritten for decision 0124 (table #692) |

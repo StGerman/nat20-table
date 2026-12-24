@@ -1,8 +1,8 @@
 # 0153. New trades: a song, a form and a told spell on the record
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
-- **Decided by:** not decided yet; Stas, by his answers to the design's §15 and his `/lgtm` on the PR that brings it
+- **Decided by:** Stas, `/lgtm` on table #905 (2026-12-24 17:11Z), which merged the design with its recommended answers; he answered the scope's §9 in the thread (16:39Z) and picked figures by look on a card (16:43Z)
 
 ## Context
 
