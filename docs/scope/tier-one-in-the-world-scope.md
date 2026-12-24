@@ -95,9 +95,9 @@ Every new piece writes at least two deeds, each with its reader in the same pass
 ## 3. Out
 
 - No additions to the Mill, *Fair in Wend* or *The Way Back*: they are exit-run contracts.
-- No engine rule. Every rule is its box's (Things, New trades, Wings, Water, Summons, the long tail, the Godmother, Own hero).
+- ~~No engine rule.~~ Struck after round 2: the compulsion rule (decision 0157) is an engine rule; which box carries its rows is open. Every other rule is its box's (Things, New trades, Wings, Water, Summons, the long tail, the Godmother, Own hero).
 - No new map places unless Stas picks Zoya's question 10 B. The Cape, the Larder, the caravanserai and the quarantine yard stand as scenes inside the coast quest.
-- No charm or forced action on the human's character outside a written rule (Zoya's amendment 2); no ghost possession of the human (question 5); no resurrection.
+- No resurrection. (The bans on charm, forced action and ghost possession of the human were struck after round 2: decision 0157 is the written rule.)
 - The entries on the hold list Stas accepts (question 4) stay in core and out of the world at v1.0.
 - The barrow lights stay owed; the thirty-three war dead, Behind the Door and the Lodger's Mummy are untouched (Zoya, board §5).
 
