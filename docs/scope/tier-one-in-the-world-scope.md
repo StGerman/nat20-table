@@ -29,6 +29,13 @@ Stas answered §9 in the thread. Where the sections below still say otherwise, t
 
 Still open after the answers: Zoya's per-entry rows (question 4); possession and forced action (her choice 1: forced action such as Suggestion, Dominate and possession never targets the human or a companion, and amendment 2 narrows to Charmed; choice 2: possession on NPCs only); the peoples' names; the quest names; Bald Hill (may The Fires say why the fires were lit); her amendment 4 ("a celestial or fiend appears as a person with someone who profits from it, never as a power's messenger"); and the `barrow_lights` card's `look` choice, which writes no deed.
 
+## Stas's answers, round 3 (2026-12-24, 16:33Z to 16:34Z)
+
+- The caves under the Cape: «Пещеры дракона» (The Dragon's Caves).
+- The Dyke quest: «Дамба» (The Dam).
+- The Merrow goes out with the merfolk: «Да». Both are on the hold list by his word.
+- Every question of §9 is closed; Lev's design comes next (his answer 11).
+
 ## Stas's answers, round 2 (2026-12-24, 16:17Z to 16:31Z)
 
 Zoya's pages 3 (`zoya-board-3-2026-12-24.md`) and Vera's reads are in the project's shared files.
