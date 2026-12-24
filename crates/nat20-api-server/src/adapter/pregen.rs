@@ -301,6 +301,16 @@ impl<'a> Answers<'a> {
                     _ if is_equipment(spec) => {
                         return gold_option(spec);
                     }
+                    id if is_tool(spec)
+                        && !self
+                            .file
+                            .choices
+                            .iter()
+                            .enumerate()
+                            .any(|(i, c)| !used.choices[i] && c.prompt_id == id) =>
+                    {
+                        return first_tool(spec);
+                    }
                     id => {
                         let i = self
                             .file
@@ -391,6 +401,23 @@ fn is_equipment(spec: &ChoiceSpec) -> bool {
         .all(|o| matches!(o, ChoiceItem::Equipment { .. }))
 }
 
+/// A tool proficiency to choose, e.g. the Soldier's one kind of Gaming Set.
+fn is_tool(spec: &ChoiceSpec) -> bool {
+    spec.options
+        .iter()
+        .all(|o| matches!(o, ChoiceItem::ToolProficiency(_)))
+}
+
+/// A file that names no tool for a tool prompt takes its first option, as a kit prompt
+/// takes its gold: until the hero files name their own (Things, CHR-30), no check
+/// uses a tool, so the pick changes nothing at the table.
+fn first_tool(spec: &ChoiceSpec) -> Result<LevelUpDecision, String> {
+    spec.options
+        .first()
+        .map(|o| LevelUpDecision::single_choice_with_id(spec.id.clone(), o.clone()))
+        .ok_or_else(|| format!("{} offers no tool", spec.id))
+}
+
 fn gold_option(spec: &ChoiceSpec) -> Result<LevelUpDecision, String> {
     spec.options
         .iter()
@@ -411,6 +438,7 @@ fn option_id(item: &ChoiceItem) -> Option<String> {
         ChoiceItem::Feat(id) => id.to_string(),
         ChoiceItem::Species(id) => id.to_string(),
         ChoiceItem::Subspecies(id) => id.to_string(),
+        ChoiceItem::ToolProficiency(id) => id.to_string(),
         ChoiceItem::Equipment { .. } => return None,
     })
 }
