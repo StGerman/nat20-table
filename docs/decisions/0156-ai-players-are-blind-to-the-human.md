@@ -1,4 +1,4 @@
-# 0153. The AI players are not told which player is human
+# 0156. The AI players are not told which player is human
 
 - **Status:** Accepted
 - **Date:** 2026-12-24

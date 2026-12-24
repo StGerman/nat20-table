@@ -42,7 +42,7 @@ pub enum Human {
     /// A table with no human (AGT-40).
     None,
     /// A human plays one of the others; which one, the prompt doesn't say. Either way the prompt
-    /// never says that a human plays (decision 0153): only whom the DM tells the story to.
+    /// never says that a human plays (decision 0156): only whom the DM tells the story to.
     Unnamed,
     /// The human plays the character of this name, as the table calls it (a made hero in a
     /// companion's seat goes by the hero's name, not the seat's handle).
@@ -144,7 +144,7 @@ pub fn player_prompt(
     };
     let vars = [("name", name.as_str())];
     let model = prompts.part(PromptName::Player, "model", &vars)?;
-    // Blind to the human (decision 0153): the prompt never says whether a companion's player is a
+    // Blind to the human (decision 0156): the prompt never says whether a companion's player is a
     // person or an AI. A human at the table changes one thing, whom the DM tells the story to.
     let lead = match human {
         Human::None => None,
@@ -1010,7 +1010,7 @@ mod tests {
         assert_eq!(declaration("BOTH Ilsa\nwaits"), Some("Ilsa waits".into()));
     }
 
-    /// The players are blind to the human (decision 0153): a human at the table changes only whom
+    /// The players are blind to the human (decision 0156): a human at the table changes only whom
     /// the DM tells the story to, and no prompt says that a person or an AI plays anyone. No table's
     /// team rules let an apology or a change of subject erase a companion's contribution.
     #[test]

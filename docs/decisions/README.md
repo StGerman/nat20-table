@@ -162,7 +162,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0150](0150-the-heros-doodle-is-one-of-104-drawn-figures.md) | The hero's doodle on the book's page is one of 104 figures drawn beforehand and kept in nat20-studio, picked by the table and sent to the page as an art path (A); not bundled in the app and picked by ids on the wire (B), drawn at the table (C) or a silhouette per trade (D) | Accepted | 2026-12-19 | Stas (thread, 2026-12-18 and 2026-12-19; `/lgtm` on table #875) |
 | [0151](0151-a-paladins-oath-is-held-to-its-words.md) | A trickster paladin swears the SRD's Oath of Devotion as written, to his own name, and the Narrator holds him to the words he swore (A); not an oath of our own (B), an A5E oath (C), an oath that takes another's blow or blame (D) or a paladin in name only (E) | Accepted | 2026-12-23 | Stas |
 | [0152](0152-a5e-srd-is-an-allowed-source.md) | The A5E SRD is an allowed source under CC-BY-4.0, from a5esrd.com only, with its attribution line (A); not under OGL or ORC (B), not refused (C) | Accepted | 2026-12-22 | Stas (project chat, 2026-12-22) |
-| [0153](0153-ai-players-are-blind-to-the-human.md) | The AI players are not told which player is human; the Narrator still knows (B); not told by rule (A), not a blind Narrator too (C) | Accepted | 2026-12-24 | Stas (project thread, 2026-12-24) |
+| [0156](0156-ai-players-are-blind-to-the-human.md) | The AI players are not told which player is human; the Narrator still knows (B); not told by rule (A), not a blind Narrator too (C) | Accepted | 2026-12-24 | Stas (project thread, 2026-12-24) |
 
 ## Open questions to watch
 
