@@ -333,6 +333,13 @@ fn jpg(text: &str) -> bool {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
     })
 }
+/// Takes one rule's verdict: whether it holds, where in the record, and what it asks.
+type Check<'a> = dyn FnMut(bool, String, &str) + 'a;
+
+/// What an id must be.
+const SNAKE: &str = "a plain snake_case id";
+/// What a picture's file must be named.
+const JPG: &str = "<name>.jpg: lower-case letters, digits and -";
 
 impl PlaceRecord {
     /// The rules the TS schema adds to the record's shape, each `path: message`. Every rule is
@@ -345,10 +352,10 @@ impl PlaceRecord {
                 out.push(format!("{at}: {message}"));
             }
         };
-        let snake = "a plain snake_case id";
-        check(snake_id(&self.id), "id".into(), snake);
+
+        check(snake_id(&self.id), "id".into(), SNAKE);
         if let Some(inside) = &self.inside {
-            check(snake_id(inside), "in".into(), snake);
+            check(snake_id(inside), "in".into(), SNAKE);
         }
         for (field, text) in [
             ("name", &self.name),
@@ -364,92 +371,13 @@ impl PlaceRecord {
             "at least one anchor",
         );
         for (i, a) in self.anchors.iter().enumerate() {
-            let at = format!("anchors.{i}");
-            check(snake_id(&a.id), format!("{at}.id"), snake);
-            check(one_line(&a.name), format!("{at}.name"), "one line");
-            check(one_line(&a.name_ru), format!("{at}.name_ru"), "one line");
-            if let Some(footprint) = &a.footprint_ft {
-                check(
-                    footprint.len() >= 3,
-                    format!("{at}.footprint_ft"),
-                    "at least 3 points",
-                );
-            }
-            if let Some(height) = a.height_ft {
-                check(height > 0.0, format!("{at}.height_ft"), "more than 0");
-            }
-            if let Some(to) = &a.leads_to {
-                check(snake_id(to), format!("{at}.leads_to"), snake);
-            }
-            let prop = a.kind == AnchorKind::Prop;
-            check(
-                !prop || (a.footprint_ft.is_some() && a.solid.is_some() && a.height_ft.is_some()),
-                at.clone(),
-                "a prop needs footprint_ft, solid and height_ft",
-            );
-            check(
-                prop || (a.footprint_ft.is_none()
-                    && a.solid.is_none()
-                    && a.cover.is_none()
-                    && a.height_ft.is_none()),
-                at.clone(),
-                "only a prop has footprint_ft, solid, cover or height_ft",
-            );
-            check(
-                a.kind != AnchorKind::Door || a.leads_to.is_some(),
-                at.clone(),
-                "a door needs leads_to",
-            );
-            check(
-                a.leads_to.is_none() || matches!(a.kind, AnchorKind::Door | AnchorKind::Edge),
-                at.clone(),
-                "only a door or an edge leads to a place",
-            );
+            a.problems(&format!("anchors.{i}"), &mut check);
         }
         for (i, p) in self.pictures.iter().enumerate() {
-            let at = format!("pictures.{i}");
-            check(
-                jpg(&p.file),
-                format!("{at}.file"),
-                "<name>.jpg: lower-case letters, digits and -",
-            );
-            if let Some(when) = &p.when {
-                check(snake_id(when), format!("{at}.when"), snake);
-            }
-            for (j, who) in p.people.iter().enumerate() {
-                check(snake_id(who), format!("{at}.people.{j}"), snake);
-            }
-            check(one_line(&p.shows), format!("{at}.shows"), "one line");
-            check(one_line(&p.shows_ru), format!("{at}.shows_ru"), "one line");
-            let unit = |v: f64| (0.0..=1.0).contains(&v);
-            check(
-                unit(p.focus.x) && unit(p.focus.y),
-                format!("{at}.focus"),
-                "0 to 1",
-            );
+            p.problems(&format!("pictures.{i}"), &mut check);
         }
         for (i, p) in self.plans.iter().enumerate() {
-            let at = format!("plans.{i}");
-            check(
-                jpg(&p.file),
-                format!("{at}.file"),
-                "<name>.jpg: lower-case letters, digits and -",
-            );
-            check(p.time != Time::Any, format!("{at}.time"), "day or night");
-            let f = p.frame_ft;
-            check(
-                f.east_ft > f.west_ft && f.north_ft > f.south_ft,
-                format!("{at}.frame_ft"),
-                "east past west and north past south",
-            );
-            for a in self.anchors.iter().filter(|a| a.kind != AnchorKind::Edge) {
-                let (x, y) = (a.position_ft.x_ft, a.position_ft.y_ft);
-                check(
-                    (f.west_ft..=f.east_ft).contains(&x) && (f.south_ft..=f.north_ft).contains(&y),
-                    format!("{at}.frame_ft"),
-                    &format!("holds anchor {}", a.id),
-                );
-            }
+            p.problems(&format!("plans.{i}"), &self.anchors, &mut check);
         }
         // Every place has a map (Stas, 2026-12-17; MAP-56): "Who's where" never stands on a blank
         // page. The app dims the light night plan on a dark sheet, so none is drawn night-dark.
@@ -467,6 +395,95 @@ impl PlaceRecord {
             );
         }
         out
+    }
+}
+
+impl PlaceAnchor {
+    fn problems(&self, at: &str, check: &mut Check<'_>) {
+        let a = self;
+        check(snake_id(&a.id), format!("{at}.id"), SNAKE);
+        check(one_line(&a.name), format!("{at}.name"), "one line");
+        check(one_line(&a.name_ru), format!("{at}.name_ru"), "one line");
+        if let Some(footprint) = &a.footprint_ft {
+            check(
+                footprint.len() >= 3,
+                format!("{at}.footprint_ft"),
+                "at least 3 points",
+            );
+        }
+        if let Some(height) = a.height_ft {
+            check(height > 0.0, format!("{at}.height_ft"), "more than 0");
+        }
+        if let Some(to) = &a.leads_to {
+            check(snake_id(to), format!("{at}.leads_to"), SNAKE);
+        }
+        let prop = a.kind == AnchorKind::Prop;
+        check(
+            !prop || (a.footprint_ft.is_some() && a.solid.is_some() && a.height_ft.is_some()),
+            at.to_owned(),
+            "a prop needs footprint_ft, solid and height_ft",
+        );
+        check(
+            prop || (a.footprint_ft.is_none()
+                && a.solid.is_none()
+                && a.cover.is_none()
+                && a.height_ft.is_none()),
+            at.to_owned(),
+            "only a prop has footprint_ft, solid, cover or height_ft",
+        );
+        check(
+            a.kind != AnchorKind::Door || a.leads_to.is_some(),
+            at.to_owned(),
+            "a door needs leads_to",
+        );
+        check(
+            a.leads_to.is_none() || matches!(a.kind, AnchorKind::Door | AnchorKind::Edge),
+            at.to_owned(),
+            "only a door or an edge leads to a place",
+        );
+    }
+}
+
+impl Picture {
+    fn problems(&self, at: &str, check: &mut Check<'_>) {
+        let p = self;
+        check(jpg(&p.file), format!("{at}.file"), JPG);
+        if let Some(when) = &p.when {
+            check(snake_id(when), format!("{at}.when"), SNAKE);
+        }
+        for (j, who) in p.people.iter().enumerate() {
+            check(snake_id(who), format!("{at}.people.{j}"), SNAKE);
+        }
+        check(one_line(&p.shows), format!("{at}.shows"), "one line");
+        check(one_line(&p.shows_ru), format!("{at}.shows_ru"), "one line");
+        let unit = |v: f64| (0.0..=1.0).contains(&v);
+        check(
+            unit(p.focus.x) && unit(p.focus.y),
+            format!("{at}.focus"),
+            "0 to 1",
+        );
+    }
+}
+
+impl Plan {
+    fn problems(&self, at: &str, anchors: &[PlaceAnchor], check: &mut Check<'_>) {
+        let p = self;
+        check(jpg(&p.file), format!("{at}.file"), JPG);
+        check(p.time != Time::Any, format!("{at}.time"), "day or night");
+        let f = p.frame_ft;
+        check(
+            f.east_ft > f.west_ft && f.north_ft > f.south_ft,
+            format!("{at}.frame_ft"),
+            "east past west and north past south",
+        );
+        for a in anchors.iter().filter(|a| a.kind != AnchorKind::Edge) {
+            let (x, y) = (a.position_ft.x_ft, a.position_ft.y_ft);
+            check(
+                (f.west_ft..=f.east_ft).contains(&x) && (f.south_ft..=f.north_ft).contains(&y),
+                format!("{at}.frame_ft"),
+                &format!("holds anchor {}", a.id),
+            );
+        }
     }
 }
 
