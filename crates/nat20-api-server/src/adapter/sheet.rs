@@ -17,7 +17,7 @@ use nat20_api_contract::{
     ResourcePool, Sheet, SheetConcentration, Side, Skill as WireSkill, SkillLine, SpellLine,
     SpellSlots, SpellcastingLine, ToolLine,
 };
-use nat20_core::hecs::Entity;
+use nat20_core::hecs::{Entity, World};
 use nat20_core::uom;
 use nat20_core::{
     components::{
@@ -63,70 +63,17 @@ pub fn sheet(
     handles: &HashMap<Entity, String>,
 ) -> Sheet {
     let world = &engine.world;
-    let levels = world.get::<&CharacterLevels>(entity).ok();
-    let xp = levels.as_deref().map(|levels| Experience {
-        points: levels.experience(),
-        next_level: levels.experience_for_next_level(),
-        can_level_up: levels.can_level_up(),
-    });
-    let (level, class, subclass) = match levels.as_deref() {
-        Some(levels) => {
-            // Characters in the demo have one class; the first class is the one listed.
-            let first = levels.all_classes().iter().max_by_key(|(_, p)| p.level());
-            (
-                Some(levels.total_level()),
-                first.map(|(id, _)| class_word(id)),
-                first
-                    .and_then(|(_, p)| p.subclass())
-                    .map(|id| tail(id.id(), "subclass.")),
-            )
-        }
-        None => (None, None, None),
-    };
-    drop(levels);
-
-    let species = match world.get::<&SpeciesId>(entity) {
-        Ok(id) if !id.id().is_empty() => tail(id.id(), "species."),
-        _ => world
-            .get::<&CreatureType>(entity)
-            .map(|t| t.to_string().to_lowercase())
-            .unwrap_or_default(),
-    };
-
+    let CharacterLines {
+        xp,
+        level,
+        class,
+        subclass,
+    } = character_lines(world, entity);
+    let species = species(world, entity);
     let proficiency_bonus =
         systems::helpers::level(world, entity).map_or(0, |level| level.proficiency_bonus());
-
-    let scores = systems::helpers::get_component::<AbilityScoreMap>(world, entity);
-    let saves = systems::helpers::get_component::<SavingThrowSet>(world, entity);
-    let abilities = ABILITIES
-        .iter()
-        .map(|&(ability, wire)| {
-            let save = saves.get(&SavingThrowKind::Ability(ability));
-            AbilityLine {
-                ability: wire,
-                score: scores.get(&ability).total().clamp(0, 30) as u8,
-                modifier: scores.ability_modifier(&ability).total() as i8,
-                save_bonus: bonus(engine, entity, save),
-                save_proficient: save.proficiency().is_some(),
-            }
-        })
-        .collect();
-    drop((scores, saves));
-
-    let skill_set = systems::helpers::get_component::<SkillSet>(world, entity);
-    let skills = SKILLS
-        .iter()
-        .map(|&(skill, wire)| {
-            let check = skill_set.get(&skill);
-            SkillLine {
-                skill: wire,
-                bonus: bonus(engine, entity, check),
-                proficiency: wire_proficiency(check.proficiency().map(|p| p.level())),
-            }
-        })
-        .collect::<Vec<_>>();
-    let initiative_bonus = bonus(engine, entity, skill_set.get(&Skill::Initiative));
-    drop(skill_set);
+    let abilities = ability_lines(engine, entity);
+    let (skills, initiative_bonus) = skill_lines(engine, entity);
 
     let points = systems::helpers::get_component::<
         nat20_core::components::health::hit_points::HitPoints,
@@ -138,28 +85,7 @@ pub fn sheet(
     );
     drop(points);
 
-    let (life_state, death_saves) = match world.get::<&LifeState>(entity) {
-        Ok(state) => {
-            let saves = match &*state {
-                LifeState::Unconscious(throws) => DeathSaves {
-                    successes: throws.successes(),
-                    failures: throws.failures(),
-                },
-                _ => DeathSaves {
-                    successes: 0,
-                    failures: 0,
-                },
-            };
-            (wire_life_state(&state), saves)
-        }
-        Err(_) => (
-            nat20_api_contract::LifeState::Dead,
-            DeathSaves {
-                successes: 0,
-                failures: 0,
-            },
-        ),
-    };
+    let (life_state, death_saves) = life(world, entity);
 
     let speed_m: f32 = systems::movement::speed(engine, entity)
         .total_speed()
@@ -197,18 +123,7 @@ pub fn sheet(
         hp,
         hp_max,
         temp_hp,
-        hit_dice: world
-            .get::<&HitPointDice>(entity)
-            .map(|dice| {
-                dice.pools()
-                    .map(|(die, remaining, max)| HitDicePool {
-                        die: die as u8,
-                        remaining: remaining.into(),
-                        max: max.into(),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
+        hit_dice: hit_dice(world, entity),
         spell_slots,
         spellcasting,
         spells,
@@ -229,6 +144,118 @@ pub fn sheet(
         purse: super::game::purse(engine, entity),
         xp,
     }
+}
+
+/// What a sheet says of a character's levels; all `None` for a creature without any.
+#[derive(Default)]
+struct CharacterLines {
+    xp: Option<Experience>,
+    level: Option<u8>,
+    class: Option<String>,
+    subclass: Option<String>,
+}
+
+fn character_lines(world: &World, entity: Entity) -> CharacterLines {
+    let Ok(levels) = world.get::<&CharacterLevels>(entity) else {
+        return CharacterLines::default();
+    };
+    // Characters in the demo have one class; the first class is the one listed.
+    let first = levels.all_classes().iter().max_by_key(|(_, p)| p.level());
+    CharacterLines {
+        xp: Some(Experience {
+            points: levels.experience(),
+            next_level: levels.experience_for_next_level(),
+            can_level_up: levels.can_level_up(),
+        }),
+        level: Some(levels.total_level()),
+        class: first.map(|(id, _)| class_word(id)),
+        subclass: first
+            .and_then(|(_, p)| p.subclass())
+            .map(|id| tail(id.id(), "subclass.")),
+    }
+}
+
+/// A character's species, or a monster's creature type.
+fn species(world: &World, entity: Entity) -> String {
+    match world.get::<&SpeciesId>(entity) {
+        Ok(id) if !id.id().is_empty() => tail(id.id(), "species."),
+        _ => world
+            .get::<&CreatureType>(entity)
+            .map(|t| t.to_string().to_lowercase())
+            .unwrap_or_default(),
+    }
+}
+
+fn ability_lines(engine: &EngineState, entity: Entity) -> Vec<AbilityLine> {
+    let world = &engine.world;
+    let scores = systems::helpers::get_component::<AbilityScoreMap>(world, entity);
+    let saves = systems::helpers::get_component::<SavingThrowSet>(world, entity);
+    ABILITIES
+        .iter()
+        .map(|&(ability, wire)| {
+            let save = saves.get(&SavingThrowKind::Ability(ability));
+            AbilityLine {
+                ability: wire,
+                score: scores.get(&ability).total().clamp(0, 30) as u8,
+                modifier: scores.ability_modifier(&ability).total() as i8,
+                save_bonus: bonus(engine, entity, save),
+                save_proficient: save.proficiency().is_some(),
+            }
+        })
+        .collect()
+}
+
+/// The skill lines, and the initiative bonus, which core keeps as a skill.
+fn skill_lines(engine: &EngineState, entity: Entity) -> (Vec<SkillLine>, i8) {
+    let skill_set = systems::helpers::get_component::<SkillSet>(&engine.world, entity);
+    let skills = SKILLS
+        .iter()
+        .map(|&(skill, wire)| {
+            let check = skill_set.get(&skill);
+            SkillLine {
+                skill: wire,
+                bonus: bonus(engine, entity, check),
+                proficiency: wire_proficiency(check.proficiency().map(|p| p.level())),
+            }
+        })
+        .collect();
+    let initiative = bonus(engine, entity, skill_set.get(&Skill::Initiative));
+    (skills, initiative)
+}
+
+/// The life state, with the death saves an unconscious creature has made.
+fn life(world: &World, entity: Entity) -> (nat20_api_contract::LifeState, DeathSaves) {
+    let state = world.get::<&LifeState>(entity).ok();
+    let (successes, failures) = match state.as_deref() {
+        Some(LifeState::Unconscious(throws)) => (throws.successes(), throws.failures()),
+        _ => (0, 0),
+    };
+    let life_state = match state.as_deref() {
+        Some(state) => wire_life_state(state),
+        None => nat20_api_contract::LifeState::Dead,
+    };
+    (
+        life_state,
+        DeathSaves {
+            successes,
+            failures,
+        },
+    )
+}
+
+fn hit_dice(world: &World, entity: Entity) -> Vec<HitDicePool> {
+    world
+        .get::<&HitPointDice>(entity)
+        .map(|dice| {
+            dice.pools()
+                .map(|(die, remaining, max)| HitDicePool {
+                    die: die as u8,
+                    remaining: remaining.into(),
+                    max: max.into(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The flat bonus the engine adds to `check` when it rolls it for `entity`. Runs the same
