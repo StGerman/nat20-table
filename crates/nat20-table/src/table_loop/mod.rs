@@ -380,6 +380,9 @@ struct LoopState {
     doer: Option<Handle>,
     quiet_rounds: u32,
     still_rounds: u32,
+    /// The count of still rounds at which the DM was last asked whether the fight is at a truce
+    /// (AGT-193); 0: not in this stretch.
+    truce_asked: u32,
     failed_in_a_row: HashMap<String, u32>,
     explore_rounds: u64,
     offline_wakes: u32,
@@ -1536,7 +1539,10 @@ impl TableLoop {
         let still = self.st(|st| {
             match stillness(kind) {
                 Stillness::Round => st.still_rounds += 1,
-                Stillness::Moved => st.still_rounds = 0,
+                Stillness::Moved => {
+                    st.still_rounds = 0;
+                    st.truce_asked = 0;
+                }
                 Stillness::Neither => {}
             }
             st.still_rounds
@@ -1670,11 +1676,14 @@ fn a_run_is_send(table: Arc<TableLoop>) {
 #[cfg(test)]
 mod stall_tests {
     use super::*;
-    use crate::agents::{BoxFuture, PlayerAgent, PlayerWake, Seat, WakeResult};
+    use crate::agents::{BoxFuture, DmAgent, PlayerAgent, PlayerWake, Seat, WakeResult};
     use crate::engine::GameEngine;
     use crate::scripted::{ScriptedSeat, SeatPolicy, TrailDm};
     use crate::state::{GameState, TableOptions};
+    use crate::tools::DmTools;
     use crate::tools::PlayerTools;
+    use crate::transcript::DmWake;
+    use std::sync::Mutex;
 
     /// An AI player whose every model wake fails, as Bren's did with a 400 from round 291 of the
     /// 2026-12-24 all-AI Mill.
@@ -1867,6 +1876,97 @@ mod stall_tests {
                 "stalled: 5 model wakes of torva's in a row failed: the model refused the request (400: Bad Request)"
             )
         );
+    }
+
+    /// A DM that takes a truce whenever the table asks about one, and counts the asks.
+    #[derive(Default)]
+    struct TruceDm(Mutex<u32>);
+
+    impl DmAgent for TruceDm {
+        fn wake<'a>(
+            &'a self,
+            wake: DmWake,
+            briefing: &'a str,
+            tools: &'a Arc<DmTools>,
+        ) -> BoxFuture<'a, WakeResult> {
+            Box::pin(async move {
+                if wake == DmWake::Narrate && briefing.contains("end_combat with truce") {
+                    *self.0.lock().unwrap() += 1;
+                    tools.end_combat("truce").await?;
+                }
+                Ok(None)
+            })
+        }
+    }
+
+    /// A fight both sides stopped ends in a truce (AGT-193): once a whole round has passed with
+    /// no blow, the table asks the DM, the DM ends it, and the scene is back in explore mode with
+    /// the foes neutral. Before that round has passed, nobody is asked.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_fight_both_sides_stopped_ends_in_a_truce() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("table", &dir, Some(5))
+            .await
+            .expect("the engine");
+        let bren = Handle("bren".into());
+        let (game, _emits) = GameState::new(TableOptions::new(
+            Arc::new(engine),
+            None,
+            vec![bren.clone()],
+        ));
+        let dm = Arc::new(TruceDm::default());
+        let lo = LoopOptions::new(
+            game,
+            dm.clone(),
+            vec![Arc::new(Refused(bren)) as Arc<dyn PlayerAgent>],
+            None,
+        );
+        let table = TableLoop::new(lo);
+        for command in [
+            json!({"cmd": "load_scene", "scene_id": "truce_yard"}),
+            json!({"cmd": "start_combat", "encounter_id": "yard_fight"}),
+        ] {
+            let answer = table.observed("dm", command).await.expect("the yard");
+            assert!(answer.ok, "{answer:?}");
+        }
+        // Round 1 has begun: no whole round has passed yet.
+        let feed = async |seen: &mut u64| {
+            let events = table.events_since(*seen).await.expect("the log");
+            *seen = events.last().map_or(*seen, |e| e.seq);
+            for event in &events {
+                table.fight_still(&event.kind);
+            }
+            events
+                .iter()
+                .any(|e| matches!(e.kind, EventKind::Round { number: 2 }))
+        };
+        let mut seen = 0;
+        assert!(!feed(&mut seen).await);
+        table.ask_truce().await.expect("the ask");
+        assert_eq!(*dm.0.lock().unwrap(), 0, "asked in round 1");
+        // Everyone ends a turn with no blow, and round 2 begins.
+        loop {
+            let Awaiting::Action { actor, prompt_id } = table.awaiting() else {
+                panic!("the fight waits for {:?}", table.awaiting());
+            };
+            let command = json!({"cmd": "end_turn", "actor": actor, "prompt_id": prompt_id});
+            let answer = table.observed("dm", command).await.expect("a turn");
+            assert!(answer.ok, "{answer:?}");
+            if feed(&mut seen).await {
+                break;
+            }
+        }
+        table.ask_truce().await.expect("the ask");
+        assert_eq!(*dm.0.lock().unwrap(), 1, "asked once round 2 began");
+        assert!(!matches!(table.awaiting(), Awaiting::Action { .. }));
+        let events = table.events_since(0).await.expect("the log");
+        assert!(events.iter().any(|e| matches!(
+            e.kind,
+            EventKind::CombatOver {
+                reason: nat20_api_contract::CombatOverReason::Truce,
+                winner: None
+            }
+        )));
     }
 
     #[test]

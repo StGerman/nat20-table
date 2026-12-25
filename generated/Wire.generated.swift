@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "aa33ac2a72f5d1955a3dc16a4670e4ad6c0c5300296c0e8c0dd360ac367d4a44"
+    public static let hash = "36014caae8e09c265d6545da581025a7ac0f0becd9a8faac1b8824ef74361877"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -946,6 +946,8 @@ public enum Wire {
         case fled
         /// A scenario trigger ended it.
         case scenario
+        /// The DM ended it: both sides stood down, and nobody won.
+        case truce
         /// A value this build does not know: kept as sent, never made here.
         case unknown(String)
 
@@ -956,6 +958,7 @@ public enum Wire {
             case .surrender: "surrender"
             case .fled: "fled"
             case .scenario: "scenario"
+            case .truce: "truce"
             case .unknown(let raw): raw
             }
         }
@@ -967,6 +970,7 @@ public enum Wire {
             case "surrender": self = .surrender
             case "fled": self = .fled
             case "scenario": self = .scenario
+            case "truce": self = .truce
             default: self = .unknown(rawValue)
             }
         }

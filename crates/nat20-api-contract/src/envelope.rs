@@ -185,8 +185,9 @@ pub enum Command {
         encounter_id: String,
     },
     /// Ends the running fight early, only for a reason its encounter allows: `surrender` while
-    /// its surrender condition holds, `scenario` when it lists that end reason. A fight that ends
-    /// by itself (a side is down) needs no `end_combat`: the scene is already back in explore mode.
+    /// its surrender condition holds, `scenario` or `fled` when it lists that end reason, `truce`
+    /// in any fight once a whole round has passed with no blow struck. A fight that ends by itself
+    /// (a side is down) needs no `end_combat`: the scene is already back in explore mode.
     EndCombat {
         /// Why combat ends.
         reason: EndCombatReason,
@@ -327,7 +328,8 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         surrender: Option<SurrenderCondition>,
         /// Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with
-        /// `on_end` (`bad_request`): a flight is a party win and would write the `won` deed.
+        /// `on_end` (`bad_request`): a flight is a party win and would write the `won` deed. A
+        /// `truce` needs no listing and is never listed.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         end_reasons: Vec<EndCombatReason>,
         /// What the world remembers when the fight ends, as a scene encounter's `on_end`, with
@@ -613,6 +615,12 @@ pub enum EndCombatReason {
     Fled,
     /// The story ends the fight; the encounter must list `scenario` in its `end_reasons`.
     Scenario,
+    /// Both sides have stood down: a truce, a parley that held, foes that spare the fallen.
+    /// Accepted in any fight once a whole round has passed with no blow (an attack, a saving
+    /// throw, a damage roll or damage taken), as the DM's `truce_available` shows; never listed in
+    /// `end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,
+    /// and each stays where it is.
+    Truce,
 }
 
 /// One response line written by the engine, answering exactly one [`Request`].

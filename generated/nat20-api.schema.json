@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.90"
+    "version": "1.0.0-dev.91"
   },
   "$defs": {
     "Ability": {
@@ -1329,6 +1329,11 @@
           "description": "A scenario trigger ended it.",
           "type": "string",
           "const": "scenario"
+        },
+        {
+          "description": "The DM ended it: both sides stood down, and nobody won.",
+          "type": "string",
+          "const": "truce"
         }
       ]
     },
@@ -2681,6 +2686,10 @@
           "items": {
             "$ref": "#/$defs/Handle"
           }
+        },
+        "truce_available": {
+          "description": "Whether `end_combat{truce}` would be accepted now: the encounter is running and a whole\nround has passed with no blow struck (AGT-193). The engine works this out; the DM decides\nwhether the two sides have made peace. Left out while false.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -2706,6 +2715,11 @@
           "description": "The story ends the fight; the encounter must list `scenario` in its `end_reasons`.",
           "type": "string",
           "const": "scenario"
+        },
+        {
+          "description": "Both sides have stood down: a truce, a parley that held, foes that spare the fallen.\nAccepted in any fight once a whole round has passed with no blow (an attack, a saving\nthrow, a damage roll or damage taken), as the DM's `truce_available` shows; never listed in\n`end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,\nand each stays where it is.",
+          "type": "string",
+          "const": "truce"
         }
       ]
     },
@@ -7221,7 +7235,7 @@
           ]
         },
         {
-          "description": "Ends the running fight early, only for a reason its encounter allows: `surrender` while\nits surrender condition holds, `scenario` when it lists that end reason. A fight that ends\nby itself (a side is down) needs no `end_combat`: the scene is already back in explore mode.",
+          "description": "Ends the running fight early, only for a reason its encounter allows: `surrender` while\nits surrender condition holds, `scenario` or `fled` when it lists that end reason, `truce`\nin any fight once a whole round has passed with no blow struck. A fight that ends by itself\n(a side is down) needs no `end_combat`: the scene is already back in explore mode.",
           "type": "object",
           "properties": {
             "cmd": {
@@ -7519,7 +7533,7 @@
               "const": "start_fight"
             },
             "end_reasons": {
-              "description": "Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with\n`on_end` (`bad_request`): a flight is a party win and would write the `won` deed.",
+              "description": "Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with\n`on_end` (`bad_request`): a flight is a party win and would write the `won` deed. A\n`truce` needs no listing and is never listed.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/EndCombatReason"

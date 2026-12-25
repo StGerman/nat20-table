@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.91: a truce ends a fight (AGT-193, 2026-12-24)
+- Additive (protocol §4.4): `EndCombatReason` gains `truce` and `CombatOverReason` gains `truce`. `end_combat{truce}` is accepted in any fight once a whole round has passed with no attack, saving throw or damage roll and no damage taken; nobody wins, the other side becomes `neutral`, and nobody moves. `EncounterView` gains `truce_available`, left out while false (DM view only, protocol §5). A scene file or `start_fight` that lists `truce` in `end_reasons` is refused, as `surrender` is.
+- New fixture `truce.jsonl` (scene `truce_yard`). The seat wire carries the engine's state, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged. Decision 0158.
+
 ## Engine contract unchanged, the core pin with Ritual casting (2026-12-25)
 - No wire type changes. The core pin moves to fork `master` a49c5cf, which brings New trades' core #223: a spell with the Ritual tag that a caster has ready (Detect Magic, Speak with Animals, Unseen Servant) is also offered as a Ritual out of a fight, at its own level, with no slot or use. Values change: such a spell can have one more option in a caster's offers out of a fight, with a cost that spends no slot. In a fight nothing changes.
 

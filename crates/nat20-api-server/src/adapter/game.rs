@@ -14,10 +14,10 @@ use nat20_api_contract::{
     Consequence, Control, CreatureFull, DcSource, Encounter, EncounterView, EndCombatReason,
     EndRule, EndWhen, ErrorCode, ErrorHint, EventKind, Handle, Hazard, HealthBand, HelpSpec,
     HitDiceSpend, HitPointsRegained, Light, Mode, MoveTarget, OptionArea, OptionId, OptionVariant,
-    Placement, PointFt, PregenFile, ReactionOption, RejectReason, RollId, RosterCharacter,
-    RosterChoice, ScenarioCheck, SceneFile, Sheet, Side, Spawn, SpawnUnless, SpawnView, SpawnWhen,
-    SurrenderCondition, SurrenderTrigger, TargetCandidate, Targeting, TurnBudget,
-    UnavailableOption, Visibility,
+    Placement, PointFt, PregenFile, ReactionOption, RejectReason, RollId, RollKind, RollView,
+    RosterCharacter, RosterChoice, ScenarioCheck, SceneFile, Sheet, Side, Spawn, SpawnUnless,
+    SpawnView, SpawnWhen, SurrenderCondition, SurrenderTrigger, TargetCandidate, Targeting,
+    TurnBudget, UnavailableOption, Visibility,
 };
 use nat20_core::components::vision::LightLevel;
 use nat20_core::hecs::{self, Entity};
@@ -385,6 +385,10 @@ pub struct Game {
     spawn_round: u32,
     /// Creatures that surrendered this session; `loot` may take what they carry.
     yielded: HashSet<Entity>,
+    /// The round of the running fight's last blow (an attack, a saving throw, a damage roll or
+    /// damage taken), 0 before its first: from two rounds after it, a truce may end the fight
+    /// (AGT-193). Counted as the log's entries are taken.
+    blow_round: u32,
     /// How the last scene fight ended, for its `on_end` deeds (API-57), until the session takes
     /// it with the `combat_over` it came with.
     fight_end: Option<FightEnd>,
@@ -759,6 +763,7 @@ impl Game {
             provokers: None,
             spawn_round: 0,
             yielded: HashSet::new(),
+            blow_round: 0,
             fight_end: None,
             stalls: 0,
             listed: None,
@@ -878,6 +883,11 @@ impl Game {
         // A walk paused by a reaction that a scripted creature settled inside the same command
         // logs two `moved` with nothing between them; the reader sees one walk (ENG-22).
         let mut entries: Vec<Pending> = Vec::with_capacity(self.pending.len());
+        for entry in &self.pending {
+            if is_blow(&entry.kind) {
+                self.blow_round = self.blow_round.max(entry.round.unwrap_or(0));
+            }
+        }
         for entry in std::mem::take(&mut self.pending) {
             if let (
                 Some(Pending {
@@ -2144,6 +2154,7 @@ impl Game {
         self.encounter = Some(encounter);
         self.scene_encounter = Some(encounter_id.to_owned());
         self.scene.fought.insert(encounter_id.to_owned());
+        self.blow_round = 0;
         self.winner = None;
         self.scripted_turn = None;
         self.scripted_block = None;
@@ -2816,6 +2827,17 @@ impl Game {
                 }
                 (Vec::new(), None, CombatOverReason::Scenario)
             }
+            EndCombatReason::Truce => {
+                if !self.truce_holds() {
+                    return Err(rejected(
+                        RejectReason::ConditionNotMet,
+                        format!(
+                            "No whole round of {id} has passed without a blow struck, so it is no truce yet."
+                        ),
+                    ));
+                }
+                (Vec::new(), None, CombatOverReason::Truce)
+            }
             EndCombatReason::Surrender => {
                 let Some(condition) = found.surrender.as_ref().filter(|c| self.surrender_holds(c))
                 else {
@@ -2909,6 +2931,9 @@ impl Game {
             self.pending
                 .push(Pending::public(round, EventKind::Surrendered { handles }));
         }
+        if reason == CombatOverReason::Truce {
+            self.make_peace(&participants);
+        }
         if reason == CombatOverReason::Fled {
             let handles = fleeing.iter().map(|e| Handle(self.handle_of(*e))).collect();
             self.pending
@@ -2950,6 +2975,7 @@ impl Game {
                     .filter(|c| running == Some(e.id.as_str()) && self.surrender_holds(c));
                 EncounterView {
                     id: e.id.clone(),
+                    truce_available: running == Some(e.id.as_str()) && self.truce_holds(),
                     running: running == Some(e.id.as_str()),
                     surrender_available: holding.is_some(),
                     surrendering: holding
@@ -2963,6 +2989,43 @@ impl Game {
                 }
             })
             .collect()
+    }
+
+    /// Whether a truce may end the running fight: a whole round has passed with no blow struck,
+    /// the round before this one and this one so far (AGT-193).
+    fn truce_holds(&self) -> bool {
+        self.round()
+            .is_some_and(|round| round >= self.blow_round + 2)
+    }
+
+    /// After a truce, every participant not on the party's side becomes `neutral`, and it and
+    /// the party's creatures stop being enemies to each other, as after a surrender: each one's
+    /// attitude toward the other side's creatures only, so their factions keep theirs.
+    fn make_peace(&mut self, participants: &[Entity]) {
+        let of_side = |party: bool| -> Vec<Entity> {
+            self.scene
+                .creatures
+                .iter()
+                .filter(|c| participants.contains(&c.entity))
+                .filter(|c| (c.side == Side::Party) == party)
+                .map(|c| c.entity)
+                .collect()
+        };
+        let (party, others) = (of_side(true), of_side(false));
+        for (one, toward) in [(&party, &others), (&others, &party)] {
+            for entity in one {
+                self.attitude_overrides(*entity, |overrides| {
+                    for other in toward {
+                        overrides.entities.insert(*other, Attitude::Neutral);
+                    }
+                });
+            }
+        }
+        for creature in &mut self.scene.creatures {
+            if others.contains(&creature.entity) {
+                creature.side = Side::Neutral;
+            }
+        }
     }
 
     /// The creatures a surrender under `condition` would make neutral: its creatures in the scene
@@ -5746,6 +5809,21 @@ fn life_state_of(engine: &EngineState, entity: Entity) -> nat20_api_contract::Li
     match engine.world.get::<&LifeState>(entity) {
         Ok(state) => wire_life_state(&state),
         Err(_) => nat20_api_contract::LifeState::Dead,
+    }
+}
+
+/// Whether an event is a blow struck in a fight: an attack, a saving throw or a damage roll, or
+/// damage taken (AGT-193). A death save, a check, healing or a move is none.
+fn is_blow(kind: &EventKind) -> bool {
+    match kind {
+        EventKind::Roll {
+            roll: RollView::Full { kind, .. } | RollView::Player { kind, .. },
+        } => matches!(
+            kind,
+            RollKind::Attack | RollKind::SavingThrow | RollKind::Damage
+        ),
+        EventKind::DamageTaken { .. } => true,
+        _ => false,
     }
 }
 
