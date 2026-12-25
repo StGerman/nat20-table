@@ -14,7 +14,7 @@ use rig_core::providers::openai::OpenAIConfig;
 use rig_core::providers::openai::responses_api::wire::Responses;
 use rig_core::providers::openai::wire::Dialect;
 use rig_core::wire::{Body, Mode, Wire as _, WireFrame, decode_reply};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::body::stop_status;
@@ -34,6 +34,30 @@ fn table_dialect() -> Dialect {
 #[derive(Clone)]
 pub(crate) struct ModelWire {
     responses: Responses,
+    prompt_in_input: bool,
+    /// The session's own id, in every body as `prompt_cache_key`. A transport sends it as a header
+    /// too ([`session_of`]): without the header ChatGPT spreads a session's calls over machines
+    /// that don't share a cache, and Sol read its prompt from the cache in 1 call of 7, with it in
+    /// 7 of 7 (AGT-198, 2026-12-25).
+    session: String,
+}
+
+/// The session a body belongs to, as its transport names it in [`SESSION_HEADERS`].
+pub(crate) fn session_of(body: &Value) -> Option<&str> {
+    body.get("prompt_cache_key").and_then(Value::as_str)
+}
+
+/// The headers that keep a session's calls where its cache is. The phone sends the same two.
+pub(crate) const SESSION_HEADERS: [&str; 2] = ["session-id", "session_id"];
+
+/// Whether `model` reads its prompt from the input's first message. From GPT-6.2 on, OpenAI puts
+/// the top-level `instructions` after the input and never caches them, so a seat's long prompt
+/// is billed in full on every call; a `developer` message at the head of the input is cached
+/// with the history behind it (developers.openai.com, Prompt caching; AGT-198).
+fn prompt_in_input(model: &str) -> bool {
+    ["gpt-6.2-", "gpt-6.3-"]
+        .iter()
+        .any(|family| model.starts_with(family))
 }
 
 impl ModelWire {
@@ -43,11 +67,14 @@ impl ModelWire {
         let provider = OpenAIConfig::with_key(&table_dialect(), "carried-by-the-transport");
         ModelWire {
             responses: Responses::new(provider, model).with_store(false),
+            prompt_in_input: prompt_in_input(model),
+            session: crate::token::fresh(),
         }
     }
 
     /// The body of `request` as JSON with its keys in code-point order (N08), with `instructions`
-    /// word for word (rig trims them) and every history item as [`for_input`] leaves it. No
+    /// word for word (rig trims them), where the model caches them ([`prompt_in_input`]), and every
+    /// history item as [`for_input`] leaves it. No
     /// reasoning summary is asked for: rig asks for an `auto` one, which the table never reads and
     /// which made the players' turns about twice as slow as before rig (CON-94 live check,
     /// 2026-12-23). A request rig can't write is a bug of ours, told as such.
@@ -66,7 +93,15 @@ impl ModelWire {
         let mut body: Value =
             serde_json::from_slice(&bytes).map_err(|e| format!("the request was not JSON: {e}"))?;
         if let Some(fields) = body.as_object_mut() {
-            fields.insert("instructions".into(), Value::String(instructions.into()));
+            fields.insert(
+                "prompt_cache_key".into(),
+                Value::String(self.session.clone()),
+            );
+            if self.prompt_in_input {
+                fields.remove("instructions");
+            } else {
+                fields.insert("instructions".into(), Value::String(instructions.into()));
+            }
             if let Some(Value::Object(reasoning)) = fields.get_mut("reasoning") {
                 reasoning.remove("summary");
             }
@@ -74,6 +109,9 @@ impl ModelWire {
         if let Some(Value::Array(input)) = body.get_mut("input") {
             for item in input.iter_mut() {
                 *item = for_input(item);
+            }
+            if self.prompt_in_input {
+                input.insert(0, developer(instructions));
             }
         }
         Ok(body)
@@ -89,6 +127,15 @@ impl ModelWire {
         let frames = payloads.into_iter().map(WireFrame::Text);
         decode_reply(&self.responses, request, Mode::Streaming, frames).map_err(|e| end_of(&e))
     }
+}
+
+/// The seat's prompt as the input's first message.
+fn developer(prompt: &str) -> Value {
+    json!({
+        "type": "message",
+        "role": "developer",
+        "content": [{"type": "input_text", "text": prompt}],
+    })
 }
 
 /// An item of the history as the next call sends it. With `store: false` no item may point at a
@@ -253,6 +300,8 @@ mod tests {
             .expect("a body");
         assert_eq!(body["instructions"], "You are the Narrator.\n");
         assert_eq!(body["model"], "gpt-6.1-terra");
+        assert_eq!(session_of(&body), Some(wire.session.as_str()));
+        assert_ne!(wire.session, ModelWire::new("gpt-6.1-terra").session);
         assert_eq!(body["store"], false);
         assert_eq!(body["stream"], true);
         assert_eq!(body["include"], json!(["reasoning.encrypted_content"]));
@@ -261,6 +310,21 @@ mod tests {
         let mut sorted = keys.clone();
         sorted.sort();
         assert_eq!(keys, sorted);
+    }
+
+    /// A model that never caches `instructions` reads the prompt as the input's first message, the
+    /// history after it, and no `instructions` at all.
+    #[test]
+    fn a_model_that_never_caches_instructions_reads_the_prompt_first_in_the_input() {
+        let body = ModelWire::new("gpt-6.2-sol")
+            .body(&request(), "You are the Narrator.\n")
+            .expect("a body");
+        assert!(body.get("instructions").is_none(), "{body}");
+        let input = body["input"].as_array().expect("the input");
+        assert_eq!(input[0]["role"], "developer");
+        assert_eq!(input[0]["content"][0]["text"], "You are the Narrator.\n");
+        assert_eq!(input.len(), 2, "{body}");
+        assert_eq!(input[1]["role"], "user");
     }
 
     /// A reply's items go back with no id or status but a reasoning item's id; a reasoning item

@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Relay behaviour, the session of a model call (AGT-198, 2026-12-25; engine contract unchanged)
+- No wire type changes and no hash changes: a call's body stays opaque. Every body carries `prompt_cache_key`, one per agent's session, and the device sends its value as the headers `session-id` and `session_id` (protocol §10). A device that doesn't yet plays on as before, with fewer reads from the cache.
+
 ## 1.0.0-dev.96, the core pin with the old four's gaps (CHR-23, 2026-12-25)
 - Doc only: `PregenSkillChoice.source` may name a class feature's effect, such as `nat20_core::effect.wizard.scholar`. A pregen file answers the Wizard's level 2 Scholar there; no field changes and no fixture changes.
 - The core pin moves to fork `master` 1c8638b, which brings New trades' core #243.
