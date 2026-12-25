@@ -1,5 +1,5 @@
 //! The party as the roster saves it (API-45): each character's pregen, level, XP, the level-up
-//! picks made in play, gear, coins, Exhaustion and hunger. Hit Points are not kept.
+//! picks made in play, gear, attunements, charges spent, coins, Exhaustion and hunger. Hit Points are not kept.
 
 use nat20_api_contract::{EquipSlot, PregenItem, RosterCharacter};
 use nat20_core::components::{
@@ -82,6 +82,7 @@ impl Game {
             choices.retain(|c| c.level != open.level());
         }
         let exhaustion = systems::exhaustion::exhaustion(world, entity);
+        let (attuned, charges_spent) = self.saved_bonds(entity);
         Some(RosterCharacter {
             handle: Handle(creature.handle.clone()),
             pregen,
@@ -89,6 +90,8 @@ impl Game {
             xp,
             choices,
             equipment: gear(&self.engine, entity),
+            attuned,
+            charges_spent,
             purse: goods::purse(&self.engine, entity).coins,
             exhaustion: exhaustion.level,
             malnutrition: exhaustion.from_malnutrition,

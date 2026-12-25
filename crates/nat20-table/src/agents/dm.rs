@@ -606,6 +606,15 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
             ]),
         ),
         tool(
+            "attune",
+            "A character means to make a magic thing their own: on the sheet it says \"needs attunement\", and its magic doesn't work for them yet. Call it out of a fight once they say so; it happens at the end of their next Short Rest, one thing per rest, three things at most, so they need a short_rest after it. With end, they let a thing go at that rest instead and keep it in the pack. At the table say that the thing will serve them or stops serving them, never the word attunement. The human's character does this only when their player says so.",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("Whose thing it is.")),
+                ("item", string().describe("An item id as on the sheet, such as cloak_of_protection. They must carry or wear it.")),
+                ("end", boolean().optional().describe("true to let the thing go instead.")),
+            ]),
+        ),
+        tool(
             "place_item",
             "Lay an item at one of the scene's anchors when the scene says it lies there (a rope coiled on a post), so the characters can pick it up. Only what the scene's text puts there.",
             Shape::new(vec![
@@ -916,6 +925,10 @@ impl DmSeat {
             "drop" => t.drop_item(str_of("actor"), str_of("item")).await?,
             "equip" => t.equip(str_of("actor"), str_of("item")).await?,
             "unequip" => t.unequip(str_of("actor"), str_of("item")).await?,
+            "attune" => {
+                t.attune(str_of("actor"), str_of("item"), a["end"] == true)
+                    .await?
+            }
             "place_item" => {
                 t.place_item(str_of("item"), str_of("handle"), str_of("at"))
                     .await?

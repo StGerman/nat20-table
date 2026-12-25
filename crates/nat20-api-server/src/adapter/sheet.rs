@@ -12,10 +12,10 @@ use super::{
     names::{self, title},
 };
 use nat20_api_contract::{
-    Ability as WireAbility, AbilityLine, DeathSaves, Experience, FeatureLine, Handle, HitDicePool,
-    ItemLine, ProficiencyLevel as WireProficiency, Recharge, ResourcePool, Sheet,
-    SheetConcentration, Side, Skill as WireSkill, SkillLine, SpellLine, SpellSlots,
-    SpellcastingLine, ToolLine,
+    Ability as WireAbility, AbilityLine, Attunement, DeathSaves, Experience, FeatureLine, Handle,
+    HitDicePool, ItemCharges, ItemLine, ProficiencyLevel as WireProficiency, Recharge,
+    ResourcePool, Sheet, SheetConcentration, Side, Skill as WireSkill, SkillLine, SpellLine,
+    SpellSlots, SpellcastingLine, ToolLine,
 };
 use nat20_core::hecs::Entity;
 use nat20_core::uom;
@@ -440,7 +440,7 @@ fn equipment(engine: &EngineState, entity: Entity) -> Vec<ItemLine> {
     let loadout = systems::loadout::loadout(world, entity);
     for slot in SLOTS {
         if let Some(id) = loadout.item_in_slot(&slot) {
-            lines.push(item_line(id, true));
+            lines.push(item_line(engine, entity, id, true));
         }
     }
     drop(loadout);
@@ -449,15 +449,29 @@ fn equipment(engine: &EngineState, entity: Entity) -> Vec<ItemLine> {
             let word = tail(id.id(), "item.");
             match lines.iter_mut().find(|l| !l.equipped && l.id == word) {
                 Some(line) => line.quantity += 1,
-                None => lines.push(item_line(id, false)),
+                None => lines.push(item_line(engine, entity, id, false)),
             }
         }
     }
     lines
 }
 
-fn item_line(id: &ItemId, equipped: bool) -> ItemLine {
+fn item_line(engine: &EngineState, entity: Entity, id: &ItemId, equipped: bool) -> ItemLine {
     let word = tail(id.id(), "item.");
+    let world = &engine.world;
+    let attunement = systems::attunement::requires_attunement(id).then(|| {
+        if systems::attunement::is_attuned(world, entity, id) {
+            Attunement::Attuned
+        } else if super::game::bonds::wishes_for(world, entity, id) {
+            Attunement::Pending
+        } else {
+            Attunement::Needed
+        }
+    });
+    let charges = systems::charges::definition(id).map(|definition| ItemCharges {
+        left: systems::charges::left(engine, id).unwrap_or(0),
+        max: definition.max,
+    });
     ItemLine {
         name: ItemsRegistry::get(id)
             .map(|item| item.item().name.clone())
@@ -465,6 +479,8 @@ fn item_line(id: &ItemId, equipped: bool) -> ItemLine {
         id: word,
         quantity: 1,
         equipped,
+        attunement,
+        charges,
     }
 }
 

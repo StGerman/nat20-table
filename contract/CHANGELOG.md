@@ -6,6 +6,14 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## Engine contract unchanged, the core pin with Metamagic (2026-12-25)
 - No wire type changes and no fixture changes. The core pin moves to fork `master` 9749c80, which brings New trades' core #237 and #238. A level 2 Sorcerer chooses two of the ten Metamagic options. Each option she knows is one more action in her offers, with no cost. Careful and Heightened Spell's actions target creatures. While an option is chosen, a spell it can change costs its Sorcery Points more; with Quickened Spell, a Bonus Action instead of the Action.
 
+## 1.0.0-dev.94: attunement, charges and what is destroyed (API-94, 2026-12-25)
+- Additive (protocol §4.21): command `attune{actor, item, end?}`, the DM's, held until the creature's next Short Rest; reasons `attunement_full` and `cannot_attune`; events `attuned` and `attunement_ended` for the owner and the DM.
+- Additive: the sheet's `equipment` lines gain `attunement` (`needed`, `pending`, `attuned`) and `charges{left, max}`, for the owner and the DM, left out for an item with neither.
+- Additive: the public event `item_destroyed{actor, item}`; roll kinds `last_charge` (public, the d20 for an item's last charge) and `item_recharge` (DM only, the dice an item rolls at dawn). Dawn comes at the end of `rest_night` and for the days before a roster's next contract or site.
+- Additive (protocol §4.15): a saved character carries `attuned` and `charges_spent`, left out when empty; the roster's `format` stays 2.
+- A fix, no wire type: casting from a wand no longer logs `item_used`, which said that the wand was given to its target. Only a thing used up logs it, as the protocol says. A slotless magic item (a Stone of Good Luck) now works for whoever carries it from the start, or was given it or looted it.
+- New fixtures `attunement.jsonl` (scene `ground_yard`) and `item_charges.jsonl` (scenes `ground_yard` and `vale_town`). `equip.jsonl` gains `attunement` on its magic items and nothing else; `errors.jsonl` line 3 lists the new command. The seat wire carries the engine's events and the sheet, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged.
+
 ## 1.0.0-dev.93: a check with a tool (API-93, 2026-12-25)
 - Additive (protocol §4.3): both kinds of `request_check` take an optional `tool`, an item id. The roll uses the tool's own ability, adds the Proficiency Bonus once when the creature is proficient with the tool, and has Advantage when it is also proficient in the check's skill; its `label` names the tool. A tool the creature doesn't carry is `rejected`, `not_carried`; an item that is not a tool, or a tool on a saving throw, is a `bad_request`.
 - Additive (protocol §4.2, §5): the sheet's `tools` lists the tools a creature is proficient with (`ToolLine{id, name}`), for its owner and the DM, left out when there are none.

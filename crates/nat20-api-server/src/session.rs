@@ -309,6 +309,13 @@ impl Session {
         for deed in &scene.on_load {
             self.remember(deed, by.clone());
         }
+        // The days since the party's last session at a site pass once, with its first scene.
+        let dawns = self
+            .site
+            .as_mut()
+            .map_or(0, |s| std::mem::take(&mut s.dawns));
+        self.game_mut()?.dawn(dawns);
+        self.push_entries();
         Ok(())
     }
 
@@ -620,6 +627,9 @@ impl Session {
                     days: carried.days,
                 },
             ));
+            // The contract starts in the morning of the day after the trip.
+            self.game_mut()?.dawn(carried.days + 1);
+            self.push_entries();
         }
         // The escort's advance (API-47).
         let due = self
@@ -782,6 +792,7 @@ impl Session {
             }
         }
         let (rested, not_rested) = game.night(&party, minutes, world::LONG_REST_MINUTES)?;
+        game.dawn(1);
         // A day of service for each Blade who is not dead (API-47).
         next.escort_night(|b| game.is_dead(b));
         self.campaign = Some(next);
@@ -1408,6 +1419,17 @@ impl Session {
         let result = self.game_mut()?.unequip(actor, item);
         self.after_decision(result)?;
         Ok(CommandResult::Unequip {})
+    }
+
+    /// `attune` (protocol §4.21): the wish is held; nothing changes before the rest.
+    pub fn attune(
+        &mut self,
+        actor: &str,
+        item: &str,
+        end: bool,
+    ) -> Result<CommandResult, ApiError> {
+        self.game_mut()?.attune(actor, item, end)?;
+        Ok(CommandResult::Attune {})
     }
 
     /// `place_item` (protocol §4.19).

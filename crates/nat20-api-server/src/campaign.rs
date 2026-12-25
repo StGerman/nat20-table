@@ -1315,6 +1315,8 @@ pub struct SiteWorld {
     pub place: String,
     /// The memory the session writes into.
     pub memory: world::Memory,
+    /// The dawns between the saved day and this one, still to pass for the party's things.
+    pub dawns: u32,
     /// The places the map lets the party know from the start
     pub known: std::collections::BTreeSet<String>,
     /// The party map's margin notes, when the world has them (decision 0104)
@@ -1366,8 +1368,8 @@ impl SiteWorld {
         let saved = roster
             .and_then(|r| r.world.as_ref())
             .filter(|w| w.map == site.map);
-        let mut memory = match saved {
-            None => world::Memory::new(SITE_HOUR),
+        let (mut memory, dawns) = match saved {
+            None => (world::Memory::new(SITE_HOUR), 0),
             Some(saved) => {
                 let state: world::SavedWorld = serde_json::from_value(saved.state.clone())
                     .map_err(|e| {
@@ -1402,7 +1404,8 @@ impl SiteWorld {
                         (world::Position::At { place }, *memory)
                     }
                 };
-                memory.carried(&map, &from, &site.place, SITE_HOUR).0
+                let (memory, trip) = memory.carried(&map, &from, &site.place, SITE_HOUR);
+                (memory, trip.days + 1)
             }
         };
         // The party has been here: a roster saved from this site carries the place, so its notes
@@ -1414,6 +1417,7 @@ impl SiteWorld {
             map: site.map.clone(),
             place: site.place.clone(),
             memory,
+            dawns,
             known: map
                 .places
                 .iter()

@@ -293,6 +293,31 @@ pub enum EventKind {
         /// The item's id, as on the sheet (`shield`).
         item: String,
     },
+    /// A creature attuned to an item at the end of a Short Rest: its magic works for it now
+    /// (protocol §4.21). Its owner and the DM only: a bond is not seen.
+    Attuned {
+        /// Who is attuned.
+        actor: Handle,
+        /// The item's id, as on the sheet (`cloak_of_protection`).
+        item: String,
+    },
+    /// A creature's attunement to an item ended (protocol §4.21). Its owner and the DM only.
+    AttunementEnded {
+        /// Whose attunement.
+        actor: Handle,
+        /// The item's id, as on the sheet.
+        item: String,
+        /// Why it ended.
+        reason: AttunementEnd,
+    },
+    /// A magic item is gone for good: its last charge destroyed it, or its own use does (protocol
+    /// §4.21). It has left whoever held it. Public.
+    ItemDestroyed {
+        /// Who held it.
+        actor: Handle,
+        /// The item's id, as on the sheet (`wand_of_magic_missiles`).
+        item: String,
+    },
     /// Coin or items changed hands: one entry of the ledger (`nat20-ledger`). Public, except a
     /// theft, which only the thief and the DM see.
     Ledger {
@@ -728,9 +753,27 @@ pub enum RollKind {
     DeathSave,
     /// A roll on a world table, such as a road card draw. Its roller is `world`.
     Table,
+    /// The dice an item rolls at dawn for the charges it regains (SRD 5.2.1, Charges). Its roller
+    /// is `world`. DM only; the owner reads the charges on the sheet.
+    ItemRecharge,
+    /// The d20 rolled when an item's last charge is spent, where the item says it may be destroyed
+    /// (SRD 5.2.1, Charges): a `failure` destroys it. Public.
+    LastCharge,
     /// The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD
     /// 5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.
     Recharge,
+}
+
+/// Why an attunement ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AttunementEnd {
+    /// The creature chose to end it, at a Short Rest.
+    Choice,
+    /// A rest ended and the creature no longer had the item.
+    NotCarried,
+    /// The creature died.
+    Death,
 }
 
 /// One group of dice in a roll.

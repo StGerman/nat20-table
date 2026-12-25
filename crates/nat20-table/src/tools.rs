@@ -39,7 +39,7 @@ pub const AI_FALLS_MAX: u32 = 2;
 pub const OWN_MOVE_RULE: &str = "Answer with own_move_or_answer. First, when the words simply are one of the card's choices, say so in the scene and let the card wait for that choice, with no move: you never decide a card for a player. Otherwise, if one of the card's choices is what the words bring when they work, make them a move: the check they call for, that choice as success, and your narration. Name a failure only when another choice is plainly what happens when the attempt fails, never one that breaks a custom and never a deliberate act the words did not ask for; with no failure named, a failed roll runs no choice and the move is spent. If no choice is what the words would bring, give only the narration, one or two sentences, and the card waits. A success brings a fight only when the words asked for one. Your narration answers the attempt only, never how it turns out: nobody in the scene agrees to it, refuses it or gives way, and nothing is won or lost by it; the engine's roll and the card's choices decide that. The scene still answers: a person on the card, if there is one, says what the plan would cost them or asks something back, and a companion may speak. When you answer a player's words with own_move_or_answer, never call remember for how the attempt turned out.";
 
 /// Commands that change the session. The rest only read it.
-const CHANGES: [&str; 29] = [
+const CHANGES: [&str; 30] = [
     "submit",
     "move",
     "end_turn",
@@ -59,6 +59,7 @@ const CHANGES: [&str; 29] = [
     "drop",
     "equip",
     "unequip",
+    "attune",
     "place_item",
     "pick_up",
     "travel",
@@ -2093,6 +2094,23 @@ impl DmTools {
             .await
     }
 
+    /// Records that a creature means to attune to an item, or to end its attunement, at the end of
+    /// its next Short Rest (protocol §4.21).
+    pub async fn attune(&self, actor: &str, item: &str, end: bool) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "attune", "actor": actor, "item": item, "end": end});
+        self.send(cmd, |_| {
+            if end {
+                format!("{actor} lets {item} go at the end of their next Short Rest; it stays with them until then and after")
+            } else {
+                format!("{item} will serve {actor} from the end of their next Short Rest")
+            }
+        })
+        .await
+    }
+
     /// Lays one item at one of the scene's anchors, as the scene has it there (protocol §4.19).
     pub async fn place_item(&self, item: &str, handle: &str, at: &str) -> Outcome {
         let cmd = json!({"cmd": "place_item", "item": item, "handle": handle, "at": at});
@@ -2398,10 +2416,19 @@ impl DmTools {
             if res["cmd"] != "short_rest" {
                 return "rested".into();
             }
-            items(&res["healed"])
+            let mut told: Vec<String> = items(&res["healed"])
                 .map(|h| format!("{} +{}", str_of(&h["handle"]), number(&h["amount"])))
-                .collect::<Vec<_>>()
-                .join(", ")
+                .collect();
+            told.extend(r.events.iter().filter_map(|e| match &e.kind {
+                EventKind::Attuned { actor, item } => {
+                    Some(format!("{item} serves {} now", actor.0))
+                }
+                EventKind::AttunementEnded { actor, item, .. } => {
+                    Some(format!("{item} no longer serves {}", actor.0))
+                }
+                _ => None,
+            }));
+            told.join(", ")
         })
         .await
     }
@@ -3001,6 +3028,43 @@ mod tests {
         assert!(stowed.ok, "{}", stowed.text);
         let worn = dm.equip("bren", "torch").await.expect("answered");
         assert!(!worn.ok, "{}", worn.text);
+    }
+
+    /// The Narrator promises a found cloak at the next Short Rest, and the rest's answer says it
+    /// serves its owner now (API-94).
+    #[tokio::test]
+    async fn a_found_cloak_serves_after_a_rest() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("bonds", &pack, Some(1))
+            .await
+            .expect("the engine");
+        let options = TableOptions::new(Arc::new(engine), None, Vec::new());
+        let (game, _emits) = GameState::new(options);
+        let dm = DmTools::new(game, None);
+        dm.start_wake();
+        assert!(dm.load_scene("tool_yard", None).await.expect("loaded").ok);
+        let cloak = "cloak_of_protection";
+        let laid = dm
+            .place_item(cloak, "cloak", "chest")
+            .await
+            .expect("answered");
+        assert!(laid.ok, "{}", laid.text);
+        let taken = dm.pick_up("kit", "cloak").await.expect("answered");
+        assert!(taken.ok, "{}", taken.text);
+        let early = dm.attune("kit", cloak, true).await.expect("answered");
+        assert!(!early.ok, "{}", early.text);
+        let meant = dm.attune("kit", cloak, false).await.expect("answered");
+        assert!(meant.ok, "{}", meant.text);
+        let rested = dm
+            .short_rest(&["kit".into()], None)
+            .await
+            .expect("answered");
+        assert!(rested.ok, "{}", rested.text);
+        assert!(
+            rested.text.contains("cloak_of_protection serves kit now"),
+            "{}",
+            rested.text
+        );
     }
 
     /// The Narrator's check with a tool: refused while nobody carries it, rolled once Kit picks it
