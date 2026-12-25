@@ -2771,13 +2771,12 @@ impl DmTools {
 
     /// A character that went its own way is with the company again (AGT-195).
     pub fn companion_returns(&self, actor: &str) -> ToolOutcome {
-        self.game.with(|s| {
-            if s.back(&Handle(actor.into())) {
-                ToolOutcome::ok(&format!("{actor} is with the company again"))
-            } else {
-                not_now(&format!("{actor} never left the company"))
-            }
-        })
+        let head = self.game.engine.log_head();
+        if self.game.bring_back(&Handle(actor.into()), head) {
+            ToolOutcome::ok(&format!("{actor} is with the company again"))
+        } else {
+            not_now(&format!("{actor} never left the company"))
+        }
     }
 
     /// Whether every party member is at 0 Hit Points: the adventure may end early then.
@@ -2909,6 +2908,10 @@ mod tests {
 
         fn log_head(&self) -> u64 {
             self.engine.log_head()
+        }
+
+        fn pass_over(&self, reader: &str, seq: u64) {
+            self.engine.pass_over(reader, seq);
         }
     }
 

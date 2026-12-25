@@ -1026,8 +1026,12 @@ impl TableLoop {
                 // A new scene meets whoever went their own way, and a fight finds them where they
                 // stand (AGT-195).
                 match &event.kind {
-                    EventKind::SceneLoaded { .. } => self.bring_back(&self.handles()),
-                    EventKind::CombatStarted { participants } => self.bring_back(participants),
+                    EventKind::SceneLoaded { .. } => {
+                        self.bring_back(&self.handles(), event.seq);
+                    }
+                    EventKind::CombatStarted { participants } => {
+                        self.bring_back(participants, event.seq);
+                    }
                     _ => {}
                 }
                 let met = self.met_by(&event.kind);
@@ -1258,15 +1262,14 @@ impl TableLoop {
         self.settle().await
     }
 
-    /// Whoever of `handles` went their own way is with the company again, and the DM hears so.
-    fn bring_back(&self, handles: &[Handle]) {
-        self.table(|s| {
-            for handle in handles {
-                if s.back(handle) {
-                    s.tell_dm(&format!("{} is back with the company", handle.0));
-                }
+    /// Whoever of `handles` went their own way is with the company again at the event `seq`, which
+    /// is the first they see, and the DM hears so.
+    fn bring_back(&self, handles: &[Handle], seq: u64) {
+        for handle in handles {
+            if self.game.bring_back(handle, seq.saturating_sub(1)) {
+                self.table(|s| s.tell_dm(&format!("{} is back with the company", handle.0)));
             }
-        });
+        }
     }
 
     /// The scene being played is over: its end time and its fight rounds.
@@ -1718,6 +1721,10 @@ mod stall_tests {
             &self.0
         }
 
+        fn reacts(&self) -> bool {
+            true
+        }
+
         fn wake<'a>(
             &'a self,
             _wake: PlayerWake,
@@ -1833,10 +1840,18 @@ mod stall_tests {
             other => panic!("no player's state: {other:?}"),
         };
         assert!(seen().await);
+        assert!(table.reacting().contains(&torva));
         assert!(table.table(|s| s.leave("torva", "the lane", "to walk")).ok);
         assert!(!seen().await);
-        table.bring_back(std::slice::from_ref(&torva));
+        assert!(!table.reacting().contains(&torva));
+        // What the engine logged while they were gone is never theirs to read.
+        let missed = table.events_since(0).await.expect("the log");
+        let head = missed.last().expect("the fight's start").seq;
+        table.bring_back(std::slice::from_ref(&torva), head + 1);
         assert!(seen().await);
+        let brief = table.player_briefing(&torva, &[]).await.expect("a brief");
+        assert!(brief.contains("You went your own way"), "{brief}");
+        assert!(!brief.contains("What happened:"), "{brief}");
     }
 
     /// The yard's own fight, played by the engine's foes while the party only ends its turns:

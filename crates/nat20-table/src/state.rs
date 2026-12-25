@@ -76,6 +76,8 @@ pub trait TableEngine: Send + Sync {
     ) -> EngineFuture<'a, Result<Response, String>>;
     /// The session log's length after the last response.
     fn log_head(&self) -> u64;
+    /// Never gives `reader` an event up to `seq`; one already past it stays where it is.
+    fn pass_over(&self, reader: &str, seq: u64);
 }
 
 /// What a tool call answers (TS `ToolOutcome`).
@@ -575,6 +577,18 @@ impl GameState {
         f(&mut state)
     }
 
+    /// `handle` went their own way and is with the company again (AGT-195): their player hears so,
+    /// and never reads what the engine logged up to `seq`. False for one who never left.
+    pub fn bring_back(&self, handle: &Handle, seq: u64) -> bool {
+        let back = self.with(|s| s.back(handle));
+        if back {
+            for reader in [handle.0.clone(), format!("bark:{}", handle.0)] {
+                self.engine.pass_over(&reader, seq);
+            }
+        }
+        back
+    }
+
     /// Runs `change` once every earlier change `seat` started has been answered, so each one sees
     /// the retries the ones before it spent: parallel tool calls can't slip past a spent decision.
     pub async fn one_at_a_time<T, F: Future<Output = T>>(
@@ -952,9 +966,9 @@ impl TableState {
         ))
     }
 
-    /// An away character is with the company again, and its player hears so before anything else;
-    /// false for one who never left.
-    pub fn back(&mut self, handle: &Handle) -> bool {
+    /// An away character is with the company again, and its player hears so; false for one who
+    /// never left. [`GameState::bring_back`] is the way in: it passes over what they missed too.
+    fn back(&mut self, handle: &Handle) -> bool {
         let Some(away) = self.away.shift_remove(handle) else {
             return false;
         };
@@ -965,10 +979,10 @@ impl TableState {
             About::default(),
         );
         if let Some(inbox) = self.inboxes.get_mut(handle) {
-            *inbox = vec![format!(
+            inbox.push(format!(
                 "You went your own way ({}; {}), and now you are back with the company. You heard nothing of what they said or did meanwhile.",
                 away.place, away.doing
-            )];
+            ));
         }
         true
     }
@@ -1681,6 +1695,8 @@ mod tests {
         fn log_head(&self) -> u64 {
             0
         }
+
+        fn pass_over(&self, _reader: &str, _seq: u64) {}
     }
 
     #[test]
@@ -1808,8 +1824,8 @@ mod tests {
             .expect("narrated");
         assert!(game.with(|s| s.drain_inbox("ilsa")).is_empty());
         assert_eq!(game.with(|s| s.drain_inbox("torva")).len(), 1);
-        assert!(game.with(|s| s.back(&ilsa)));
-        assert!(!game.with(|s| s.back(&ilsa)));
+        assert!(game.bring_back(&ilsa, 0));
+        assert!(!game.bring_back(&ilsa, 0));
         assert!(!game.with(|s| s.is_away(&ilsa)));
         let heard = game.with(|s| s.drain_inbox("ilsa"));
         assert!(

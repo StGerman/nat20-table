@@ -163,15 +163,9 @@ impl TableLoop {
     /// the floor next, once a round (§4.4, decision 0040).
     async fn talk_round(self: &Arc<Self>, human_line: &str) -> Result<(), WakeError> {
         let started = Instant::now();
-        // Whoever went their own way has no floor, and what happens here is not theirs to hear.
-        let mut handles = Vec::new();
-        for handle in self.handles() {
-            if self.table(|s| s.is_away(&handle)) {
-                self.new_events(&handle.0, &handle.0).await?;
-            } else {
-                handles.push(handle);
-            }
-        }
+        // Whoever went their own way has no floor (AGT-195).
+        let mut handles = self.handles();
+        self.table(|s| handles.retain(|h| !s.is_away(h)));
         // The DM's narration names the characters it tells about; only one it speaks to counts.
         let narrations = self.table(|s| s.take_narrations());
         // A table with no AI player has no talk round, and the report counts none.
