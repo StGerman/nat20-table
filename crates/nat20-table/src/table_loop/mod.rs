@@ -1533,7 +1533,10 @@ impl TableLoop {
                 Ok(None)
             }
         };
-        self.table(|s| s.dm_wake = None);
+        self.table(|s| {
+            s.dm_wake = None;
+            s.unwritten();
+        });
         result
     }
 

@@ -15,7 +15,7 @@
 | H3 | Settle a turn early: a settling tool's success answers the caller while the run drains on (`settle_on`, so a later `remember` is still kept); a stopping tool ends further model calls once that response's calls ran (`stop_on`) | session |
 | H4 | Cut a turn: the table stops it, unrun calls get the `NOT_RUN` answer, history stays valid | session |
 | H5 | Hold the turn clock while the phone that carries the call is away | `Transport::held` |
-| H6 | Side agents: one-shot model calls beside the turns: suggestions (F29), the person card in the hero's words (F30), a streamed narration preview (F31), background reactions in fights (F35) | not ported; TS only |
+| H6 | Side agents: one-shot model calls beside the turns: suggestions (F29), the person card in the hero's words (F30), a streamed narration preview (F31; built from the Narrator's own call instead, decision 0161), background reactions in fights (F35) | not ported; TS only |
 | H7 | Rules that were table code become prompt text: the fight variety hint (F33), the talk floor (F34), numbered choices (F36) | TS and Rust code |
 
 ### Non-functional (as Stas left them on 2026-12-11)
@@ -103,7 +103,7 @@ A side agent is data plus one function:
 - a view: what it reads, built from the seat-visible view only (N05);
 - an output: the seat event it sends, and a deadline after which its answer is dropped.
 
-Each run is one short `AgentRun` on the same transport, in its own task; it never holds the game lock across `await` and never blocks a turn. A stale answer (the event it answered is no longer the latest) is dropped. Side agents spend the human's ChatGPT plan, so each is off by default and switched on per table (`nat20 new … --with suggest`). F31's preview uses rig's streaming driver and sends partial text to the seat.
+Each run is one short `AgentRun` on the same transport, in its own task; it never holds the game lock across `await` and never blocks a turn. A stale answer (the event it answered is no longer the latest) is dropped. Side agents spend the human's ChatGPT plan, so each is off by default and switched on per table (`nat20 new … --with suggest`). F31's preview is not one of them: it is read off the Narrator's own call (decision 0161, CON-125).
 
 ### 3.4 Rules that become prompts (H7)
 F33, F34 and F36 leave table code. Their rule moves into the Narrator's or players' prompt files; what stays in code is only what the engine must check. This changes behaviour against TS, so it lands after CON-55.
@@ -121,7 +121,7 @@ Each step names its lowest test layer (decision 0080).
 | R1 | after CON-55 | rig behind our transport; one side agent, F29 suggestions | test without a model: a recorded call replays through the rig path; small live run: one scene with suggestions on, cache ≥ 80%, suggestion p95 ≤ 6 s |
 | R2 | with CON-56 | the Narrator and players on `AgentRun`; `session.rs` loop, `body.rs`, `stream.rs` go | scripted and replay tests; full all-AI Mill run PASS with AI turn p95 ≤ 10 s and narration p95 ≤ 6 s |
 | R3 | after R2 | tracing through rig's telemetry and an OTLP exporter | one run's Langfuse trace shows the same spans and usage as today's |
-| R4 | after R1 | F30, F31, F35 as side agents; F33, F34, F36 as prompt text | small live run per feature |
+| R4 | after R1 | F30, F35 as side agents (F31 was built without one, decision 0161); F33, F34, F36 as prompt text | small live run per feature |
 
 No dual path outlives the step that replaces it.
 
