@@ -5,7 +5,7 @@ title: "Tool checks: an ability check with a tool, Advantage when the skill is a
 pri: P1
 dest: Fork
 size: S
-state: todo
+state: done
 area: "2. Items"
 ---
 
@@ -15,4 +15,4 @@ Done (design PR 2, rule P2): an ability check made with a tool adds the proficie
 
 ## Status
 
-todo, after ITM-7. Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).
+done 2026-12-24, core #185 (`systems::tools::check`), pinned by the Things pin bump.

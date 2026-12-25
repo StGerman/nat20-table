@@ -1,8 +1,8 @@
 # 0158. A truce ends a fight nobody fights
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
-- **Decided by:** Stas, on the decision card in the thread "Hide the human from AI players" (AGT-193); option A recommended, built while the card waits
+- **Decided by:** Stas, option A on the decision card in the thread "Hide the human from AI players", 2026-12-25 (AGT-193)
 
 ## Context
 

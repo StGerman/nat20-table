@@ -5,7 +5,7 @@ title: "Weapon properties Light and Heavy in play"
 pri: P1
 dest: Fork
 size: S
-state: todo
+state: done
 area: "2. Items"
 ---
 
@@ -15,4 +15,4 @@ Done (design PR 3, rules H1 and L1): Heavy gives Disadvantage on attack rolls to
 
 ## Status
 
-todo, after ITM-7. First to cut if the box runs long: L1 (design §14). Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).
+done 2026-12-24. Heavy is core #187; Light, with Nick, came with New trades' core #186 (ENG-77, `action.light_extra_attack`), which merged first. Both pinned by the Things pin bump.
