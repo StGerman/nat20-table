@@ -161,10 +161,6 @@ impl Game {
                 Visibility::Public,
             );
         }
-        // Core moves items between packs without touching what they do for their holders.
-        for holder in [fallen, looter] {
-            systems::attunement::sync_carried(&mut self.engine, holder);
-        }
         let mut stacks: Vec<(ItemId, u32)> = Vec::new();
         for item in items {
             match stacks.iter_mut().find(|(id, _)| *id == item) {
@@ -187,6 +183,10 @@ impl Game {
                 None,
                 Visibility::Public,
             );
+        }
+        // Core moves items between packs without touching what they do for their holders.
+        for holder in [fallen, looter] {
+            systems::attunement::sync_carried(&mut self.engine, holder);
         }
         Ok(())
     }
