@@ -31,6 +31,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::agents::Seat;
 use crate::floor::Address;
 use crate::mentions::{RosterNames, named_in};
+use crate::responses::whole_sentences;
 use crate::seat_data::{event_names, text_only};
 use crate::seat_lines::{
     CardOnSeat, SeatContext, SeatNames, SeatSite, event_line, roll_of, seat_line, your_line,
@@ -187,6 +188,8 @@ pub enum Emit {
     Input(String),
     /// Something the human's seat shows.
     Show(TableEvent),
+    /// The DM's line as far as it is written; `None` when it came to nothing.
+    Preview(Option<String>),
     /// The DM's narration of the lines the seat was shown failed: show them as they are.
     Unnarrated,
     /// Everything sent before it was written out: the loop waits for it before it asks the seat,
@@ -255,6 +258,11 @@ pub async fn write_out(
             Emit::Show(event) => {
                 if let Some(seat) = &seat {
                     seat.show(event).await;
+                }
+            }
+            Emit::Preview(text) => {
+                if let Some(seat) = &seat {
+                    seat.preview(text).await;
                 }
             }
             Emit::Unnarrated => {
@@ -414,6 +422,8 @@ pub struct TableState {
     pub dm_wake: Option<DmWake>,
     /// Whether the DM wake running has shown a narration yet (AGT-97).
     pub wake_narrated: bool,
+    /// What the seat was shown of the line the DM is writing (CON-124).
+    written: Option<String>,
     /// The last engine lines shown to the human, for `/log`.
     pub recent: Vec<String>,
     /// The newest lines of the story the human was shown (AGT-49).
@@ -516,6 +526,7 @@ impl GameState {
             narrated_to_human: -1,
             dm_wake: None,
             wake_narrated: false,
+            written: None,
             recent: Vec::new(),
             heard: Vec::new(),
             collecting: None,
@@ -641,6 +652,25 @@ impl GameState {
         self.with(|s| s.narrated(text, to));
         self.mention(text).await?;
         Ok(ToolOutcome::ok("said"))
+    }
+
+    /// The DM's line to the table as far as it is written (CON-124): its whole sentences reach the
+    /// seat once the narration guard passes them, after the engine lines they tell, as the line
+    /// itself will. A sentence the guard refuses stops there, and nothing is logged or refused: the
+    /// finished line is what [`GameState::narrate`] judges.
+    pub async fn writes(&self, text: &str) -> Result<(), String> {
+        let Some(whole) = self.with(|s| s.new_sentences(text)) else {
+            return Ok(());
+        };
+        self.flush().await?;
+        self.with(|s| {
+            // The wake may have ended while the lines went out.
+            if s.dm_wake.is_some() {
+                s.written = Some(whole.into());
+                let _ = s.out.send(Emit::Preview(Some(whole.into())));
+            }
+        });
+        Ok(())
     }
 
     /// Sends the roster people a said line names as a `mention` (rule N4); a refusal is logged
@@ -1114,6 +1144,16 @@ impl TableState {
                 self.untold.push(roll.clone());
             }
         }
+        match &event {
+            // The line the DM was writing stands whole now.
+            TableEvent::Narration {
+                speaker, to: None, ..
+            } if speaker == "dm" => self.written = None,
+            TableEvent::Narration { .. } | TableEvent::Question { .. } | TableEvent::End { .. } => {
+                self.unwritten()
+            }
+            _ => {}
+        }
         // These show the held lines as they are: no later narration tells them.
         if matches!(
             event,
@@ -1334,6 +1374,33 @@ impl TableState {
             return spent();
         }
         ToolOutcome::refused(true, &format!("Refused, nobody heard it: {reason}. {fix}"))
+    }
+
+    /// The whole sentences of `text`, the line the DM is writing in its wake, when the seat may see
+    /// them: they say other than it was shown last, and nothing the guard refuses.
+    pub fn new_sentences<'a>(&self, text: &'a str) -> Option<&'a str> {
+        let whole = whole_sentences(text);
+        let shows = self.human.is_some()
+            && self.seated
+            && self.dm_wake.is_some()
+            && !whole.is_empty()
+            && self.written.as_deref() != Some(whole)
+            && !self.exhausted("dm")
+            && (self.narration_guard)(whole).is_none();
+        shows.then_some(whole)
+    }
+
+    /// The line the DM was writing came to nothing: the seat takes back what it was shown of it.
+    /// What it was shown stays on record.
+    pub fn unwritten(&mut self) {
+        let Some(text) = self.written.take() else {
+            return;
+        };
+        if let Some(human) = self.human.clone() {
+            let shown = serde_json::json!({"kind": "preview", "text": text}).to_string();
+            self.record_input(&human.0, &shown, false);
+        }
+        let _ = self.out.send(Emit::Preview(None));
     }
 
     fn narrate_check(&mut self, text: &str, to: Option<&str>) -> Option<ToolOutcome> {
@@ -1841,6 +1908,82 @@ mod tests {
         let mut options = TableOptions::new(Arc::new(Quiet), Some(Handle("bren".into())), players);
         options.seated = true;
         GameState::new(options)
+    }
+
+    /// What the seat was sent of the line being written, in order; `None` where it was taken back.
+    fn previews(emits: &mut mpsc::UnboundedReceiver<Emit>) -> Vec<Option<String>> {
+        std::iter::from_fn(|| emits.try_recv().ok())
+            .filter_map(|emit| match emit {
+                Emit::Preview(text) => Some(text),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A line on its way (CON-124): whole sentences only, each once, and the line itself ends it.
+    #[tokio::test]
+    async fn a_line_reaches_the_seat_a_sentence_at_a_time() {
+        let (game, mut emits) = table();
+        // No wake runs: nothing the DM writes is meant for the table.
+        game.writes("The wheel turns. ").await.expect("written");
+        assert!(previews(&mut emits).is_empty());
+        game.with(|s| s.dm_wake = Some(DmWake::Narrate));
+        for text in [
+            "The wheel",
+            "The wheel turns.",
+            "The wheel turns. A",
+            "The wheel turns. A wolf",
+            "The wheel turns. A wolf howls. ",
+        ] {
+            game.writes(text).await.expect("written");
+        }
+        let said = "The wheel turns. A wolf howls. It is close.";
+        assert!(game.narrate(said, None).await.expect("narrated").ok);
+        game.with(|s| s.unwritten());
+        assert_eq!(
+            previews(&mut emits),
+            [
+                Some("The wheel turns.".into()),
+                Some("The wheel turns. A wolf howls.".into())
+            ],
+            "the line itself takes their place, so nothing is taken back"
+        );
+    }
+
+    /// A refused sentence never reaches the seat, nor does what follows it; what the seat had of
+    /// the line is taken back only when no other takes its place, and stays on record.
+    #[tokio::test]
+    async fn a_refused_line_shows_only_what_was_passed() {
+        let mut options =
+            TableOptions::new(Arc::new(Quiet), Some(Handle("bren".into())), Vec::new());
+        options.seated = true;
+        options.record_inputs = true;
+        options.narration_guard = Some(Box::new(|text: &str| {
+            text.contains("DC").then(|| "it gives a DC".into())
+        }));
+        let (game, mut emits) = GameState::new(options);
+        game.with(|s| s.dm_wake = Some(DmWake::Narrate));
+        let line = "The lock is old. It is DC 12. You kneel. ";
+        for end in 1..=line.len() {
+            game.writes(&line[..end]).await.expect("written");
+        }
+        assert!(!game.narrate(line, None).await.expect("answered").ok);
+        assert_eq!(previews(&mut emits), [Some("The lock is old.".into())]);
+        game.writes("The lock is stiff. You")
+            .await
+            .expect("written");
+        assert_eq!(previews(&mut emits), [Some("The lock is stiff.".into())]);
+        // The DM asks instead: the question must not stand under half a line.
+        assert!(game.ask_human("Do you force it?").await.expect("asked").ok);
+        let sent: Vec<Emit> = std::iter::from_fn(|| emits.try_recv().ok()).collect();
+        let at = |found: &dyn Fn(&Emit) -> bool| sent.iter().position(found);
+        let back = at(&|e| matches!(e, Emit::Preview(None))).expect("taken back");
+        let asked = at(&|e| matches!(e, Emit::Show(TableEvent::Question { .. }))).expect("asked");
+        assert!(back < asked);
+        assert!(
+            sent.iter()
+                .any(|e| matches!(e, Emit::Input(line) if line.contains("The lock is stiff.")))
+        );
     }
 
     /// Design §7.4's outbox rule: many lines said at once, on many threads, reach the

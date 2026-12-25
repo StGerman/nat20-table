@@ -11,6 +11,7 @@ mod record;
 mod session;
 mod transport;
 mod wire;
+mod writing;
 
 pub use crate::relay::CallItem;
 pub use body::{FunctionTool, RETRY_DELAYS_MS, STOP_CODES, TurnError, error_of, retryable};
@@ -26,3 +27,4 @@ pub use transport::{
     CallEnd, FakeTransport, RelayTransport, ResponsesCall, ScriptedAnswer, SharedTransport,
     Transport, ended_call,
 };
+pub use writing::{Written, so_far, whole_sentences};

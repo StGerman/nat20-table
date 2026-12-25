@@ -2770,6 +2770,27 @@ impl DmTools {
         Ok(said)
     }
 
+    /// The DM's line to the table while it is being written (CON-124): what of it may be shown goes
+    /// to the seat, unless [`DmTools::narrate`] would refuse the line whatever it says.
+    pub async fn writes(&self, text: &str) -> Result<(), String> {
+        // Asked at every word: the engine is asked only once a sentence is whole.
+        if self.game.with(|s| s.new_sentences(text).is_none()) {
+            return Ok(());
+        }
+        self.game
+            .one_at_a_time("dm", || async move {
+                let pick = self.game.with(|s| s.dm_wake == Some(DmWake::Pick));
+                if self.with(|d| d.loaded_this_wake || (pick && !d.picked)) {
+                    return Ok(());
+                }
+                if !self.unstood().await?.is_empty() {
+                    return Ok(());
+                }
+                self.game.writes(text).await
+            })
+            .await
+    }
+
     /// DM text to the table or one seat, in the DM's turn after every change it started.
     pub async fn narrate(&self, text: &str, to: Option<&str>) -> Outcome {
         self.game

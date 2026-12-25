@@ -18,7 +18,9 @@ use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::body::stop_status;
+use super::session::ToolSet;
 use super::transport::{CallEnd, ResponsesCall};
+use super::writing::Writing;
 use crate::relay::CallItem;
 
 /// The ChatGPT dialect with no instructions of its own: the table's are the whole of them. The
@@ -222,13 +224,15 @@ pub(crate) struct Payloads {
 }
 
 /// Reads the call to its end; `None` once `cancel` is cancelled. A restart drops everything read
-/// so far.
+/// so far. `tools` see their arguments while they are written.
 pub(crate) async fn read_payloads(
     mut call: ResponsesCall,
     cancel: &CancellationToken,
+    tools: &dyn ToolSet,
 ) -> Option<Payloads> {
     let mut data = Vec::new();
     let mut first_at = None;
+    let mut writing = Writing::default();
     loop {
         let item = tokio::select! {
             biased;
@@ -240,9 +244,13 @@ pub(crate) async fn read_payloads(
             Some(CallItem::Restart) => {
                 data.clear();
                 first_at = None;
+                writing = Writing::default();
             }
             Some(CallItem::Data(payload)) => {
                 first_at.get_or_insert_with(Instant::now);
+                if let Some(written) = writing.take(&payload) {
+                    tools.writing(written).await;
+                }
                 data.push(payload);
             }
         }
