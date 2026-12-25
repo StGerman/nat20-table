@@ -115,7 +115,7 @@ jobs:
           # This format is observed, not a documented public API: fail closed if it changes.
           if [ "$AUTHOR" = "$OWNER" ] && [ -z "$lgtm_at" ] && [ "$orange" -lt "$MAX_ORANGE" ]; then
             # Never let a PR approve changes to its own approval mechanism or review rules.
-            review_policy=$(printf '%s\n' "$files" | grep -E '(^\.github/(workflows|actions)/|(^|/)(AGENTS|CLAUDE)\.md$|^\.claude/)' || true)
+            review_policy=$(printf '%s\n' "$files" | grep -E '(^\.github/(workflows/|actions/|instructions/|copilot-instructions\.md$)|(^|/)(AGENTS|CLAUDE)\.md$|^\.claude/)' || true)
             [ -z "$review_policy" ] || wait_for_stas "it changes review instructions or workflow/action definitions that could replace a required check."
             live=$(gh api "repos/$REPO/pulls/$PR")
             head=$(jq -r '.head.sha' <<<"$live")
