@@ -5,7 +5,7 @@ title: "The gear shelf: the rest of the SRD adventuring gear as items"
 pri: P1
 dest: Fork
 size: S
-state: todo
+state: done
 area: "2. Items"
 ---
 
@@ -13,4 +13,4 @@ Done (design PR 9): every adventuring gear entry not landed by ITM-7 or ITM-8, a
 
 ## Status
 
-todo, after ITM-7. Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).
+done 2026-12-24 by core #197, pinned by the scroll pin bump: 26 plain gear items (Barrel to Vial), each with its SRD cost and weight and its rule in its own words in the description. The equipment seed's NOT_YET is empty: every SRD adventuring gear row is in core. Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).

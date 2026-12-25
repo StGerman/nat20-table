@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the core pin with Spell Scrolls of levels 2 and 3 (2026-12-24)
+- No wire type changes. The core pin moves to fork `master` d1fc607, which brings Things' core #197 (26 more adventuring gear items) and #198 (a plain ability check, the Spell Scrolls of levels 2 and 3, and their reading check). The engine's plain ability check, today only a Spell Scroll's reading check, is logged as a `roll` of the existing kind `ability_check`, labelled "an Intelligence check", against a DC whose `dc_source` is `rule` (10 plus the spell's level, a rule of the game as a death save's DC 10 is). No fixture changes: no fixture reads a scroll.
+
 ## Engine contract unchanged, the core pin with magic items (2026-12-24)
 - No wire type changes. The core pin moves to fork `master` 5c208cd, which brings Things' core #193 (the magic-item seed, the +1 weapon, shield and ammunition, Adamantine and Mithral Armor), #194 (attunement), #195 (charges, the Pipes of Haunting) and #196 (casting a spell from an item: the Wand of Magic Missiles, the Circlet of Blasting, and Spell Scrolls for the cantrips and level 1 spells). No fixture changes. The table does not yet carry attunement, charges or their events (`AttunementChanged`, `ChargesSpent`, `ChargesRegained`, `LastChargeRolled`); that is API-94. An unknown engine event is dropped at the adapter as before.
 
