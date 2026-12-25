@@ -198,6 +198,9 @@ jobs:
         run: cargo test --locked --workspace --all-features --no-run
       - name: Tests, conformance fixture replay, visibility scan
         run: cargo test --locked --workspace --all-features
+      # DAT-14: a tier 1 entry the content places, or core registers, moves in the tier list too.
+      - name: Tier 1 coverage of the content at content.lock (rules K1 and K2)
+        run: cargo run --locked -p nat20-devkit -- coverage
       - name: Collect the visibility scan and core's registries
         run: |
           mkdir -p dist

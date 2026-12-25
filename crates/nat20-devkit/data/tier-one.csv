@@ -1,0 +1,438 @@
+kind,id,name,needs_caster,waits_on
+monster,nat20_core::monster.allosaurus,Allosaurus,,MAP-71
+monster,nat20_core::monster.animated_armor,Animated Armor,,MAP-69
+monster,nat20_core::monster.animated_flying_sword,Animated Flying Sword,,MAP-75
+monster,nat20_core::monster.animated_rug_of_smothering,Animated Rug of Smothering,,MAP-69
+monster,nat20_core::monster.ankheg,Ankheg,,MAP-69
+monster,nat20_core::monster.ankylosaurus,Ankylosaurus,,MAP-71
+monster,nat20_core::monster.ape,Ape,,MAP-69
+monster,nat20_core::monster.archelon,Archelon,,MAP-71
+monster,nat20_core::monster.awakened_shrub,Awakened Shrub,,MAP-69
+monster,nat20_core::monster.awakened_tree,Awakened Tree,,MAP-69
+monster,nat20_core::monster.axe_beak,Axe Beak,,MAP-71
+monster,nat20_core::monster.azer_sentinel,Azer Sentinel,,MAP-75
+monster,nat20_core::monster.baboon,Baboon,,MAP-69
+monster,nat20_core::monster.badger,Badger,,MAP-69
+monster,nat20_core::monster.bandit,Bandit,,
+monster,nat20_core::monster.bandit_captain,Bandit Captain,,MAP-69
+monster,nat20_core::monster.basilisk,Basilisk,,MAP-69
+monster,nat20_core::monster.bat,Bat,,MAP-80
+monster,nat20_core::monster.bearded_devil,Bearded Devil,,MAP-70
+monster,nat20_core::monster.berserker,Berserker,,MAP-70
+monster,nat20_core::monster.black_bear,Black Bear,,MAP-71
+monster,nat20_core::monster.black_dragon_wyrmling,Black Dragon Wyrmling,,MAP-75
+monster,nat20_core::monster.black_pudding,Black Pudding,,MAP-79
+monster,nat20_core::monster.blink_dog,Blink Dog,,MAP-69
+monster,nat20_core::monster.blood_hawk,Blood Hawk,,MAP-75
+monster,nat20_core::monster.blue_dragon_wyrmling,Blue Dragon Wyrmling,,MAP-75
+monster,nat20_core::monster.boar,Boar,,MAP-69
+monster,nat20_core::monster.brass_dragon_wyrmling,Brass Dragon Wyrmling,,MAP-84
+monster,nat20_core::monster.bronze_dragon_wyrmling,Bronze Dragon Wyrmling,,MAP-80
+monster,nat20_core::monster.brown_bear,Brown Bear,,MAP-69
+monster,nat20_core::monster.bugbear_stalker,Bugbear Stalker,,MAP-69
+monster,nat20_core::monster.bugbear_warrior,Bugbear Warrior,,MAP-69
+monster,nat20_core::monster.camel,Camel,,MAP-71
+monster,nat20_core::monster.cat,Cat,,MAP-69
+monster,nat20_core::monster.centaur_trooper,Centaur Trooper,,MAP-69
+monster,nat20_core::monster.chuul,Chuul,,MAP-69
+monster,nat20_core::monster.cockatrice,Cockatrice,,MAP-75
+monster,nat20_core::monster.commoner,Commoner,,
+monster,nat20_core::monster.constrictor_snake,Constrictor Snake,,MAP-69
+monster,nat20_core::monster.copper_dragon_wyrmling,Copper Dragon Wyrmling,,MAP-75
+monster,nat20_core::monster.couatl,Couatl,,MAP-75
+monster,nat20_core::monster.crab,Crab,,MAP-69
+monster,nat20_core::monster.crocodile,Crocodile,,MAP-69
+monster,nat20_core::monster.cultist,Cultist,,MAP-54
+monster,nat20_core::monster.cultist_fanatic,Cultist Fanatic,,MAP-54
+monster,nat20_core::monster.darkmantle,Darkmantle,,MAP-80
+monster,nat20_core::monster.death_dog,Death Dog,,MAP-69
+monster,nat20_core::monster.deer,Deer,,MAP-69
+monster,nat20_core::monster.dire_wolf,Dire Wolf,,MAP-69
+monster,nat20_core::monster.doppelganger,Doppelganger,,MAP-72
+monster,nat20_core::monster.draft_horse,Draft Horse,,
+monster,nat20_core::monster.dretch,Dretch,,MAP-70
+monster,nat20_core::monster.druid,Druid,,MAP-82
+monster,nat20_core::monster.dryad,Dryad,,MAP-70
+monster,nat20_core::monster.dust_mephit,Dust Mephit,,MAP-75
+monster,nat20_core::monster.eagle,Eagle,,MAP-75
+monster,nat20_core::monster.elephant,Elephant,,MAP-71
+monster,nat20_core::monster.elk,Elk,,MAP-69
+monster,nat20_core::monster.ettercap,Ettercap,,MAP-69
+monster,nat20_core::monster.ettin,Ettin,,MAP-69
+monster,nat20_core::monster.flying_snake,Flying Snake,,MAP-75
+monster,nat20_core::monster.frog,Frog,,MAP-69
+monster,nat20_core::monster.gargoyle,Gargoyle,,MAP-75
+monster,nat20_core::monster.gelatinous_cube,Gelatinous Cube,,MAP-78
+monster,nat20_core::monster.ghast,Ghast,,MAP-75
+monster,nat20_core::monster.ghost,Ghost,,MAP-83
+monster,nat20_core::monster.ghoul,Ghoul,,MAP-83
+monster,nat20_core::monster.giant_badger,Giant Badger,,MAP-69
+monster,nat20_core::monster.giant_bat,Giant Bat,,MAP-80
+monster,nat20_core::monster.giant_boar,Giant Boar,,MAP-69
+monster,nat20_core::monster.giant_centipede,Giant Centipede,,MAP-69
+monster,nat20_core::monster.giant_constrictor_snake,Giant Constrictor Snake,,MAP-69
+monster,nat20_core::monster.giant_crab,Giant Crab,,MAP-69
+monster,nat20_core::monster.giant_eagle,Giant Eagle,,MAP-75
+monster,nat20_core::monster.giant_elk,Giant Elk,,MAP-69
+monster,nat20_core::monster.giant_fire_beetle,Giant Fire Beetle,,MAP-69
+monster,nat20_core::monster.giant_frog,Giant Frog,,MAP-69
+monster,nat20_core::monster.giant_goat,Giant Goat,,MAP-69
+monster,nat20_core::monster.giant_hyena,Giant Hyena,,MAP-69
+monster,nat20_core::monster.giant_lizard,Giant Lizard,,MAP-69
+monster,nat20_core::monster.giant_octopus,Giant Octopus,,MAP-79
+monster,nat20_core::monster.giant_owl,Giant Owl,,MAP-75
+monster,nat20_core::monster.giant_rat,Giant Rat,,
+monster,nat20_core::monster.giant_scorpion,Giant Scorpion,,MAP-69
+monster,nat20_core::monster.giant_seahorse,Giant Seahorse,,MAP-76
+monster,nat20_core::monster.giant_spider,Giant Spider,,MAP-54
+monster,nat20_core::monster.giant_toad,Giant Toad,,MAP-69
+monster,nat20_core::monster.giant_venomous_snake,Giant Venomous Snake,,MAP-69
+monster,nat20_core::monster.giant_vulture,Giant Vulture,,MAP-75
+monster,nat20_core::monster.giant_wasp,Giant Wasp,,MAP-81
+monster,nat20_core::monster.giant_weasel,Giant Weasel,,MAP-69
+monster,nat20_core::monster.giant_wolf_spider,Giant Wolf Spider,,MAP-54
+monster,nat20_core::monster.gibbering_mouther,Gibbering Mouther,,MAP-75
+monster,nat20_core::monster.gnoll_warrior,Gnoll Warrior,,MAP-69
+monster,nat20_core::monster.goat,Goat,,MAP-69
+monster,nat20_core::monster.goblin_boss,Goblin Boss,,
+monster,nat20_core::monster.goblin_minion,Goblin Minion,,MAP-69
+monster,nat20_core::monster.goblin_warrior,Goblin Warrior,,
+monster,nat20_core::monster.gold_dragon_wyrmling,Gold Dragon Wyrmling,,MAP-75
+monster,nat20_core::monster.gray_ooze,Gray Ooze,,MAP-78
+monster,nat20_core::monster.green_dragon_wyrmling,Green Dragon Wyrmling,,MAP-75
+monster,nat20_core::monster.green_hag,Green Hag,,MAP-86
+monster,nat20_core::monster.grick,Grick,,MAP-69
+monster,nat20_core::monster.griffon,Griffon,,MAP-81
+monster,nat20_core::monster.grimlock,Grimlock,,MAP-69
+monster,nat20_core::monster.guard,Guard,,
+monster,nat20_core::monster.guard_captain,Guard Captain,,MAP-72
+monster,nat20_core::monster.harpy,Harpy,,MAP-75
+monster,nat20_core::monster.hawk,Hawk,,MAP-75
+monster,nat20_core::monster.hell_hound,Hell Hound,,MAP-70
+monster,nat20_core::monster.hippogriff,Hippogriff,,MAP-75
+monster,nat20_core::monster.hippopotamus,Hippopotamus,,MAP-71
+monster,nat20_core::monster.hobgoblin_captain,Hobgoblin Captain,,MAP-75
+monster,nat20_core::monster.hobgoblin_warrior,Hobgoblin Warrior,,MAP-69
+monster,nat20_core::monster.homunculus,Homunculus,,MAP-82
+monster,nat20_core::monster.hunter_shark,Hunter Shark,,MAP-79
+monster,nat20_core::monster.hyena,Hyena,,MAP-69
+monster,nat20_core::monster.ice_mephit,Ice Mephit,,MAP-75
+monster,nat20_core::monster.imp,Imp,,MAP-84
+monster,nat20_core::monster.incubus,Incubus,,MAP-75
+monster,nat20_core::monster.jackal,Jackal,,MAP-69
+monster,nat20_core::monster.killer_whale,Killer Whale,,MAP-76
+monster,nat20_core::monster.knight,Knight,,MAP-72
+monster,nat20_core::monster.kobold_warrior,Kobold Warrior,,MAP-80
+monster,nat20_core::monster.lamia,Lamia,,MAP-84
+monster,nat20_core::monster.lemure,Lemure,,MAP-70
+monster,nat20_core::monster.lion,Lion,,MAP-71
+monster,nat20_core::monster.lizard,Lizard,,MAP-69
+monster,nat20_core::monster.magma_mephit,Magma Mephit,,MAP-75
+monster,nat20_core::monster.magmin,Magmin,,MAP-69
+monster,nat20_core::monster.manticore,Manticore,,MAP-75
+monster,nat20_core::monster.mastiff,Mastiff,,
+monster,nat20_core::monster.merfolk_skirmisher,Merfolk Skirmisher,,MAP-76
+monster,nat20_core::monster.merrow,Merrow,,MAP-76
+monster,nat20_core::monster.mimic,Mimic,,MAP-69
+monster,nat20_core::monster.minotaur_of_baphomet,Minotaur of Baphomet,,MAP-82
+monster,nat20_core::monster.minotaur_skeleton,Minotaur Skeleton,,MAP-69
+monster,nat20_core::monster.mule,Mule,,MAP-69
+monster,nat20_core::monster.mummy,Mummy,,MAP-69
+monster,nat20_core::monster.nightmare,Nightmare,,MAP-84
+monster,nat20_core::monster.noble,Noble,,MAP-70
+monster,nat20_core::monster.ochre_jelly,Ochre Jelly,,MAP-78
+monster,nat20_core::monster.octopus,Octopus,,MAP-79
+monster,nat20_core::monster.ogre,Ogre,,MAP-69
+monster,nat20_core::monster.ogre_zombie,Ogre Zombie,,MAP-69
+monster,nat20_core::monster.owl,Owl,,MAP-75
+monster,nat20_core::monster.owlbear,Owlbear,,MAP-69
+monster,nat20_core::monster.panther,Panther,,MAP-69
+monster,nat20_core::monster.pegasus,Pegasus,,MAP-81
+monster,nat20_core::monster.phase_spider,Phase Spider,,MAP-82
+monster,nat20_core::monster.piranha,Piranha,,MAP-76
+monster,nat20_core::monster.pirate,Pirate,,MAP-80
+monster,nat20_core::monster.plesiosaurus,Plesiosaurus,,MAP-71
+monster,nat20_core::monster.polar_bear,Polar Bear,,MAP-71
+monster,nat20_core::monster.pony,Pony,,MAP-69
+monster,nat20_core::monster.priest,Priest,,MAP-70
+monster,nat20_core::monster.priest_acolyte,Priest Acolyte,,MAP-70
+monster,nat20_core::monster.pseudodragon,Pseudodragon,,MAP-75
+monster,nat20_core::monster.pteranodon,Pteranodon,,MAP-75
+monster,nat20_core::monster.quasit,Quasit,,MAP-70
+monster,nat20_core::monster.rat,Rat,,MAP-69
+monster,nat20_core::monster.raven,Raven,,MAP-83
+monster,nat20_core::monster.red_dragon_wyrmling,Red Dragon Wyrmling,,MAP-75
+monster,nat20_core::monster.reef_shark,Reef Shark,,MAP-79
+monster,nat20_core::monster.rhinoceros,Rhinoceros,,MAP-71
+monster,nat20_core::monster.riding_horse,Riding Horse,,MAP-69
+monster,nat20_core::monster.rust_monster,Rust Monster,,MAP-78
+monster,nat20_core::monster.saber_toothed_tiger,Saber-Toothed Tiger,,MAP-69
+monster,nat20_core::monster.sahuagin_warrior,Sahuagin Warrior,,MAP-79
+monster,nat20_core::monster.satyr,Satyr,,MAP-70
+monster,nat20_core::monster.scorpion,Scorpion,,MAP-69
+monster,nat20_core::monster.scout,Scout,,MAP-70
+monster,nat20_core::monster.sea_hag,Sea Hag,,MAP-79
+monster,nat20_core::monster.seahorse,Seahorse,,MAP-76
+monster,nat20_core::monster.shadow,Shadow,,MAP-83
+monster,nat20_core::monster.shrieker_fungus,Shrieker Fungus,,MAP-69
+monster,nat20_core::monster.silver_dragon_wyrmling,Silver Dragon Wyrmling,,MAP-75
+monster,nat20_core::monster.skeleton,Skeleton,,MAP-83
+monster,nat20_core::monster.specter,Specter,,MAP-83
+monster,nat20_core::monster.sphinx_of_wonder,Sphinx of Wonder,,MAP-82
+monster,nat20_core::monster.spider,Spider,,MAP-69
+monster,nat20_core::monster.sprite,Sprite,,MAP-75
+monster,nat20_core::monster.spy,Spy,,MAP-70
+monster,nat20_core::monster.steam_mephit,Steam Mephit,,MAP-75
+monster,nat20_core::monster.stirge,Stirge,,MAP-80
+monster,nat20_core::monster.succubus,Succubus,,MAP-75
+monster,nat20_core::monster.swarm_of_bats,Swarm of Bats,,MAP-80
+monster,nat20_core::monster.swarm_of_crawling_claws,Swarm of Crawling Claws,,MAP-69
+monster,nat20_core::monster.swarm_of_insects,Swarm of Insects,,MAP-81
+monster,nat20_core::monster.swarm_of_piranhas,Swarm of Piranhas,,MAP-76
+monster,nat20_core::monster.swarm_of_rats,Swarm of Rats,,MAP-69
+monster,nat20_core::monster.swarm_of_ravens,Swarm of Ravens,,MAP-83
+monster,nat20_core::monster.swarm_of_venomous_snakes,Swarm of Venomous Snakes,,MAP-69
+monster,nat20_core::monster.tiger,Tiger,,MAP-69
+monster,nat20_core::monster.tough,Tough,,MAP-70
+monster,nat20_core::monster.tough_boss,Tough Boss,,MAP-70
+monster,nat20_core::monster.troll_limb,Troll Limb,,MAP-84
+monster,nat20_core::monster.vampire_familiar,Vampire Familiar,,MAP-69
+monster,nat20_core::monster.venomous_snake,Venomous Snake,,MAP-69
+monster,nat20_core::monster.violet_fungus,Violet Fungus,,MAP-69
+monster,nat20_core::monster.vulture,Vulture,,MAP-83
+monster,nat20_core::monster.warhorse,Warhorse,,MAP-69
+monster,nat20_core::monster.warhorse_skeleton,Warhorse Skeleton,,MAP-69
+monster,nat20_core::monster.warrior_infantry,Warrior Infantry,,MAP-70
+monster,nat20_core::monster.warrior_veteran,Warrior Veteran,,MAP-70
+monster,nat20_core::monster.weasel,Weasel,,MAP-69
+monster,nat20_core::monster.wereboar,Wereboar,,MAP-86
+monster,nat20_core::monster.wererat,Wererat,,MAP-86
+monster,nat20_core::monster.weretiger,Weretiger,,MAP-86
+monster,nat20_core::monster.werewolf,Werewolf,,MAP-86
+monster,nat20_core::monster.white_dragon_wyrmling,White Dragon Wyrmling,,MAP-75
+monster,nat20_core::monster.wight,Wight,,MAP-69
+monster,nat20_core::monster.will_o_wisp,Will-o'-Wisp,,MAP-85
+monster,nat20_core::monster.winter_wolf,Winter Wolf,,MAP-69
+monster,nat20_core::monster.wolf,Wolf,,
+monster,nat20_core::monster.worg,Worg,,MAP-69
+monster,nat20_core::monster.zombie,Zombie,,MAP-83
+spell,nat20_core::spell.acid_arrow,Acid Arrow,,MAP-74
+spell,nat20_core::spell.acid_splash,Acid Splash,,
+spell,nat20_core::spell.aid,Aid,yes,MAP-70
+spell,nat20_core::spell.alarm,Alarm,,
+spell,nat20_core::spell.alter_self,Alter Self,,MAP-74
+spell,nat20_core::spell.animal_friendship,Animal Friendship,,MAP-74
+spell,nat20_core::spell.animal_messenger,Animal Messenger,,MAP-74
+spell,nat20_core::spell.arcane_lock,Arcane Lock,,MAP-74
+spell,nat20_core::spell.arcanists_magic_aura,Arcanist's Magic Aura,,MAP-74
+spell,nat20_core::spell.augury,Augury,,MAP-74
+spell,nat20_core::spell.bane,Bane,,MAP-74
+spell,nat20_core::spell.barkskin,Barkskin,,MAP-74
+spell,nat20_core::spell.bless,Bless,,
+spell,nat20_core::spell.blindness_deafness,Blindness/Deafness,,
+spell,nat20_core::spell.blur,Blur,,MAP-74
+spell,nat20_core::spell.burning_hands,Burning Hands,,
+spell,nat20_core::spell.calm_emotions,Calm Emotions,,MAP-74
+spell,nat20_core::spell.charm_person,Charm Person,yes,MAP-74
+spell,nat20_core::spell.chill_touch,Chill Touch,yes,MAP-70
+spell,nat20_core::spell.chromatic_orb,Chromatic Orb,,MAP-74
+spell,nat20_core::spell.color_spray,Color Spray,,MAP-74
+spell,nat20_core::spell.command,Command,,
+spell,nat20_core::spell.comprehend_languages,Comprehend Languages,,MAP-74
+spell,nat20_core::spell.continual_flame,Continual Flame,,MAP-74
+spell,nat20_core::spell.create_or_destroy_water,Create or Destroy Water,,MAP-74
+spell,nat20_core::spell.cure_wounds,Cure Wounds,,
+spell,nat20_core::spell.dancing_lights,Dancing Lights,yes,MAP-70
+spell,nat20_core::spell.darkness,Darkness,yes,MAP-70
+spell,nat20_core::spell.darkvision,Darkvision,,MAP-74
+spell,nat20_core::spell.detect_evil_and_good,Detect Evil and Good,,MAP-74
+spell,nat20_core::spell.detect_magic,Detect Magic,yes,MAP-70
+spell,nat20_core::spell.detect_poison_and_disease,Detect Poison and Disease,,
+spell,nat20_core::spell.detect_thoughts,Detect Thoughts,,MAP-74
+spell,nat20_core::spell.disguise_self,Disguise Self,yes,MAP-84
+spell,nat20_core::spell.dissonant_whispers,Dissonant Whispers,,MAP-74
+spell,nat20_core::spell.divine_favor,Divine Favor,,MAP-74
+spell,nat20_core::spell.divine_smite,Divine Smite,yes,MAP-70
+spell,nat20_core::spell.dragons_breath,Dragon's Breath,,MAP-74
+spell,nat20_core::spell.druidcraft,Druidcraft,yes,MAP-70
+spell,nat20_core::spell.eldritch_blast,Eldritch Blast,yes,MAP-70
+spell,nat20_core::spell.elementalism,Elementalism,,MAP-74
+spell,nat20_core::spell.enhance_ability,Enhance Ability,,MAP-74
+spell,nat20_core::spell.enlarge_reduce,Enlarge/Reduce,yes,MAP-78
+spell,nat20_core::spell.ensnaring_strike,Ensnaring Strike,,MAP-74
+spell,nat20_core::spell.entangle,Entangle,yes,MAP-82
+spell,nat20_core::spell.enthrall,Enthrall,,MAP-74
+spell,nat20_core::spell.expeditious_retreat,Expeditious Retreat,,
+spell,nat20_core::spell.faerie_fire,Faerie Fire,yes,MAP-70
+spell,nat20_core::spell.false_life,False Life,,
+spell,nat20_core::spell.feather_fall,Feather Fall,yes,MAP-75
+spell,nat20_core::spell.find_familiar,Find Familiar,yes,MAP-77
+spell,nat20_core::spell.find_steed,Find Steed,yes,MAP-77
+spell,nat20_core::spell.find_traps,Find Traps,,MAP-74
+spell,nat20_core::spell.fire_bolt,Fire Bolt,,
+spell,nat20_core::spell.flame_blade,Flame Blade,,MAP-74
+spell,nat20_core::spell.flaming_sphere,Flaming Sphere,yes,MAP-77
+spell,nat20_core::spell.floating_disk,Floating Disk,yes,MAP-82
+spell,nat20_core::spell.fog_cloud,Fog Cloud,yes,MAP-75
+spell,nat20_core::spell.gentle_repose,Gentle Repose,,MAP-74
+spell,nat20_core::spell.goodberry,Goodberry,yes,MAP-78
+spell,nat20_core::spell.grease,Grease,yes,MAP-75
+spell,nat20_core::spell.guidance,Guidance,,
+spell,nat20_core::spell.guiding_bolt,Guiding Bolt,,
+spell,nat20_core::spell.gust_of_wind,Gust of Wind,yes,MAP-75
+spell,nat20_core::spell.healing_word,Healing Word,,
+spell,nat20_core::spell.heat_metal,Heat Metal,,MAP-74
+spell,nat20_core::spell.hellish_rebuke,Hellish Rebuke,yes,MAP-70
+spell,nat20_core::spell.heroism,Heroism,,MAP-74
+spell,nat20_core::spell.hex,Hex,yes,MAP-70
+spell,nat20_core::spell.hideous_laughter,Hideous Laughter,,MAP-74
+spell,nat20_core::spell.hold_person,Hold Person,yes,MAP-70
+spell,nat20_core::spell.hunters_mark,Hunter's Mark,,MAP-74
+spell,nat20_core::spell.ice_knife,Ice Knife,,
+spell,nat20_core::spell.identify,Identify,,MAP-74
+spell,nat20_core::spell.illusory_script,Illusory Script,,MAP-74
+spell,nat20_core::spell.inflict_wounds,Inflict Wounds,,MAP-74
+spell,nat20_core::spell.invisibility,Invisibility,yes,MAP-74
+spell,nat20_core::spell.jump,Jump,yes,MAP-78
+spell,nat20_core::spell.knock,Knock,,MAP-74
+spell,nat20_core::spell.lesser_restoration,Lesser Restoration,yes,MAP-70
+spell,nat20_core::spell.levitate,Levitate,yes,MAP-75
+spell,nat20_core::spell.light,Light,,MAP-74
+spell,nat20_core::spell.locate_animals_or_plants,Locate Animals or Plants,,MAP-74
+spell,nat20_core::spell.locate_object,Locate Object,,MAP-74
+spell,nat20_core::spell.longstrider,Longstrider,,
+spell,nat20_core::spell.mage_armor,Mage Armor,,MAP-74
+spell,nat20_core::spell.mage_hand,Mage Hand,,MAP-74
+spell,nat20_core::spell.magic_missile,Magic Missile,,
+spell,nat20_core::spell.magic_mouth,Magic Mouth,,MAP-74
+spell,nat20_core::spell.magic_weapon,Magic Weapon,,MAP-74
+spell,nat20_core::spell.mending,Mending,,
+spell,nat20_core::spell.message,Message,,MAP-74
+spell,nat20_core::spell.mind_spike,Mind Spike,,MAP-74
+spell,nat20_core::spell.minor_illusion,Minor Illusion,,
+spell,nat20_core::spell.mirror_image,Mirror Image,,MAP-74
+spell,nat20_core::spell.misty_step,Misty Step,yes,MAP-70
+spell,nat20_core::spell.moonbeam,Moonbeam,yes,MAP-82
+spell,nat20_core::spell.pass_without_trace,Pass without Trace,yes,MAP-70
+spell,nat20_core::spell.phantasmal_force,Phantasmal Force,yes,MAP-78
+spell,nat20_core::spell.poison_spray,Poison Spray,,
+spell,nat20_core::spell.prayer_of_healing,Prayer of Healing,,MAP-74
+spell,nat20_core::spell.prestidigitation,Prestidigitation,,
+spell,nat20_core::spell.produce_flame,Produce Flame,,MAP-74
+spell,nat20_core::spell.protection_from_evil_and_good,Protection from Evil and Good,,MAP-74
+spell,nat20_core::spell.protection_from_poison,Protection from Poison,,MAP-74
+spell,nat20_core::spell.purify_food_and_drink,Purify Food and Drink,,MAP-74
+spell,nat20_core::spell.ray_of_enfeeblement,Ray of Enfeeblement,yes,MAP-70
+spell,nat20_core::spell.ray_of_frost,Ray of Frost,,
+spell,nat20_core::spell.ray_of_sickness,Ray of Sickness,,
+spell,nat20_core::spell.resistance,Resistance,,MAP-74
+spell,nat20_core::spell.rope_trick,Rope Trick,,MAP-74
+spell,nat20_core::spell.sacred_flame,Sacred Flame,,
+spell,nat20_core::spell.sanctuary,Sanctuary,,MAP-74
+spell,nat20_core::spell.scorching_ray,Scorching Ray,yes,MAP-70
+spell,nat20_core::spell.searing_smite,Searing Smite,,MAP-74
+spell,nat20_core::spell.see_invisibility,See Invisibility,,
+spell,nat20_core::spell.shatter,Shatter,,MAP-74
+spell,nat20_core::spell.shield,Shield,,
+spell,nat20_core::spell.shield_of_faith,Shield of Faith,,
+spell,nat20_core::spell.shillelagh,Shillelagh,,MAP-74
+spell,nat20_core::spell.shining_smite,Shining Smite,,MAP-74
+spell,nat20_core::spell.shocking_grasp,Shocking Grasp,,MAP-74
+spell,nat20_core::spell.silence,Silence,yes,MAP-75
+spell,nat20_core::spell.silent_image,Silent Image,yes,MAP-74
+spell,nat20_core::spell.sleep,Sleep,yes,MAP-74
+spell,nat20_core::spell.sorcerous_burst,Sorcerous Burst,,MAP-74
+spell,nat20_core::spell.spare_the_dying,Spare the Dying,,
+spell,nat20_core::spell.speak_with_animals,Speak with Animals,yes,MAP-70
+spell,nat20_core::spell.spider_climb,Spider Climb,yes,MAP-78
+spell,nat20_core::spell.spike_growth,Spike Growth,yes,MAP-82
+spell,nat20_core::spell.spiritual_weapon,Spiritual Weapon,,MAP-74
+spell,nat20_core::spell.starry_wisp,Starry Wisp,,MAP-74
+spell,nat20_core::spell.suggestion,Suggestion,yes,MAP-84
+spell,nat20_core::spell.thaumaturgy,Thaumaturgy,,
+spell,nat20_core::spell.thunderwave,Thunderwave,,
+spell,nat20_core::spell.true_strike,True Strike,,MAP-74
+spell,nat20_core::spell.unseen_servant,Unseen Servant,,
+spell,nat20_core::spell.vicious_mockery,Vicious Mockery,,MAP-74
+spell,nat20_core::spell.warding_bond,Warding Bond,,MAP-74
+spell,nat20_core::spell.web,Web,,MAP-74
+spell,nat20_core::spell.zone_of_truth,Zone of Truth,,MAP-74
+item,nat20_core::item.adamantine_breastplate nat20_core::item.adamantine_chain_mail nat20_core::item.adamantine_chain_shirt nat20_core::item.adamantine_half_plate_armor nat20_core::item.adamantine_plate_armor nat20_core::item.adamantine_ring_mail nat20_core::item.adamantine_scale_mail nat20_core::item.adamantine_splint_armor,Adamantine Armor,,MAP-73
+item,nat20_core::item.arrow_plus_1 nat20_core::item.bolt_plus_1 nat20_core::item.needle_plus_1 nat20_core::item.sling_bullet_plus_1 nat20_core::item.firearm_bullet_plus_1,Ammunition +1,,MAP-73
+item,nat20_core::item.amulet_of_proof_against_detection_and_location,Amulet of Proof against Detection and Location,,MAP-73
+item,nat20_core::item.bag_of_holding,Bag of Holding,,MAP-73
+item,nat20_core::item.bag_of_tricks,Bag of Tricks,,MAP-77
+item,nat20_core::item.bead_of_nourishment,Bead of Nourishment,,MAP-73
+item,nat20_core::item.boots_of_elvenkind,Boots of Elvenkind,,MAP-73
+item,nat20_core::item.boots_of_striding_and_springing,Boots of Striding and Springing,,MAP-78
+item,nat20_core::item.boots_of_the_winterlands,Boots of the Winterlands,,MAP-73
+item,nat20_core::item.bracers_of_archery,Bracers of Archery,,MAP-73
+item,nat20_core::item.brooch_of_shielding,Brooch of Shielding,,MAP-73
+item,nat20_core::item.broom_of_flying,Broom of Flying,,MAP-75
+item,nat20_core::item.circlet_of_blasting,Circlet of Blasting,,MAP-73
+item,nat20_core::item.cloak_of_elvenkind,Cloak of Elvenkind,,MAP-73
+item,nat20_core::item.cloak_of_protection,Cloak of Protection,,MAP-73
+item,nat20_core::item.cloak_of_the_manta_ray,Cloak of the Manta Ray,,MAP-76
+item,nat20_core::item.decanter_of_endless_water,Decanter of Endless Water,,MAP-73
+item,nat20_core::item.deck_of_illusions,Deck of Illusions,,MAP-78
+item,nat20_core::item.dust_of_disappearance,Dust of Disappearance,,MAP-73
+item,nat20_core::item.dust_of_dryness,Dust of Dryness,,MAP-73
+item,nat20_core::item.dust_of_sneezing_and_choking,Dust of Sneezing and Choking,,MAP-73
+item,nat20_core::item.efficient_quiver,Efficient Quiver,,MAP-73
+item,nat20_core::item.elemental_gem,Elemental Gem,,MAP-77
+item,nat20_core::item.eversmoking_bottle,Eversmoking Bottle,,MAP-75
+item,nat20_core::item.eyes_of_charming,Eyes of Charming,,MAP-73
+item,nat20_core::item.eyes_of_minute_seeing,Eyes of Minute Seeing,,MAP-73
+item,nat20_core::item.eyes_of_the_eagle,Eyes of the Eagle,,MAP-73
+item,nat20_core::item.gauntlets_of_ogre_power,Gauntlets of Ogre Power,,MAP-73
+item,nat20_core::item.gem_of_brightness,Gem of Brightness,,MAP-73
+item,nat20_core::item.gloves_of_missile_snaring,Gloves of Missile Snaring,,MAP-73
+item,nat20_core::item.gloves_of_swimming_and_climbing,Gloves of Swimming and Climbing,,MAP-78
+item,nat20_core::item.gloves_of_thievery,Gloves of Thievery,,MAP-73
+item,nat20_core::item.goggles_of_night,Goggles of Night,,MAP-73
+item,nat20_core::item.hat_of_disguise,Hat of Disguise,,MAP-73
+item,nat20_core::item.headband_of_intellect,Headband of Intellect,,MAP-73
+item,nat20_core::item.helm_of_comprehending_languages,Helm of Comprehending Languages,,MAP-73
+item,nat20_core::item.helm_of_telepathy,Helm of Telepathy,,MAP-73
+item,nat20_core::item.immovable_rod,Immovable Rod,,MAP-82
+item,nat20_core::item.javelin_of_lightning,Javelin of Lightning,,MAP-73
+item,nat20_core::item.lantern_of_revealing,Lantern of Revealing,,MAP-73
+item,nat20_core::item.medallion_of_thoughts,Medallion of Thoughts,,MAP-73
+item,nat20_core::item.mithral_breastplate nat20_core::item.mithral_chain_mail nat20_core::item.mithral_chain_shirt nat20_core::item.mithral_half_plate_armor nat20_core::item.mithral_plate_armor nat20_core::item.mithral_ring_mail nat20_core::item.mithral_scale_mail nat20_core::item.mithral_splint_armor,Mithral Armor,,MAP-73
+item,nat20_core::item.necklace_of_adaptation,Necklace of Adaptation,,MAP-73
+item,nat20_core::item.oil_of_slipperiness,Oil of Slipperiness,,MAP-73
+item,nat20_core::item.pearl_of_power,Pearl of Power,,MAP-73
+item,nat20_core::item.periapt_of_health,Periapt of Health,,MAP-73
+item,nat20_core::item.periapt_of_wound_closure,Periapt of Wound Closure,,MAP-73
+item,nat20_core::item.philter_of_love,Philter of Love,,MAP-73
+item,nat20_core::item.pipes_of_haunting,Pipes of Haunting,,MAP-73
+item,nat20_core::item.pipes_of_the_sewers,Pipes of the Sewers,,MAP-77
+item,nat20_core::item.potion_of_animal_friendship,Potion of Animal Friendship,,MAP-73
+item,nat20_core::item.potion_of_climbing,Potion of Climbing,,MAP-78
+item,nat20_core::item.potion_of_growth,Potion of Growth,,MAP-78
+item,nat20_core::item.potion_of_poison,Potion of Poison,,MAP-73
+item,nat20_core::item.potion_of_acid_resistance nat20_core::item.potion_of_cold_resistance nat20_core::item.potion_of_fire_resistance nat20_core::item.potion_of_force_resistance nat20_core::item.potion_of_lightning_resistance nat20_core::item.potion_of_necrotic_resistance nat20_core::item.potion_of_poison_resistance nat20_core::item.potion_of_psychic_resistance nat20_core::item.potion_of_radiant_resistance nat20_core::item.potion_of_thunder_resistance,Potion of Resistance,,MAP-73
+item,nat20_core::item.potion_of_water_breathing,Potion of Water Breathing,,MAP-73
+item,nat20_core::item.ring_of_jumping,Ring of Jumping,,MAP-78
+item,nat20_core::item.ring_of_mind_shielding,Ring of Mind Shielding,,MAP-73
+item,nat20_core::item.ring_of_swimming,Ring of Swimming,,MAP-79
+item,nat20_core::item.ring_of_warmth,Ring of Warmth,,MAP-73
+item,nat20_core::item.ring_of_water_walking,Ring of Water Walking,,MAP-79
+item,nat20_core::item.robe_of_useful_items,Robe of Useful Items,,MAP-78
+item,nat20_core::item.rope_of_climbing,Rope of Climbing,,MAP-73
+item,nat20_core::item.sending_stones,Sending Stones,,MAP-73
+item,nat20_core::item.sentinel_shield,Sentinel Shield,,MAP-73
+item,nat20_core::item.shield_plus_1,Shield +1,,MAP-73
+item,nat20_core::item.slippers_of_spider_climbing,Slippers of Spider Climbing,,MAP-78
+item,nat20_core::item.staff_of_the_python,Staff of the Python,,MAP-77
+item,nat20_core::item.stone_of_good_luck,Stone of Good Luck (Luckstone),,MAP-73
+item,nat20_core::item.trident_of_fish_command,Trident of Fish Command,,MAP-76
+item,nat20_core::item.wand_of_magic_detection,Wand of Magic Detection,,MAP-73
+item,nat20_core::item.wand_of_magic_missiles,Wand of Magic Missiles,,MAP-73
+item,nat20_core::item.wand_of_secrets,Wand of Secrets,,MAP-73
+item,nat20_core::item.wand_of_the_war_mage_plus_1,Wand of the War Mage +1,,MAP-73
+item,nat20_core::item.wand_of_web,Wand of Web,,MAP-75
+item,nat20_core::item.battleaxe_plus_1 nat20_core::item.blowgun_plus_1 nat20_core::item.club_plus_1 nat20_core::item.dagger_plus_1 nat20_core::item.dart_plus_1 nat20_core::item.flail_plus_1 nat20_core::item.glaive_plus_1 nat20_core::item.greataxe_plus_1 nat20_core::item.greatclub_plus_1 nat20_core::item.greatsword_plus_1 nat20_core::item.halberd_plus_1 nat20_core::item.hand_crossbow_plus_1 nat20_core::item.handaxe_plus_1 nat20_core::item.heavy_crossbow_plus_1 nat20_core::item.javelin_plus_1 nat20_core::item.lance_plus_1 nat20_core::item.light_crossbow_plus_1 nat20_core::item.light_hammer_plus_1 nat20_core::item.longbow_plus_1 nat20_core::item.longsword_plus_1 nat20_core::item.mace_plus_1 nat20_core::item.maul_plus_1 nat20_core::item.morningstar_plus_1 nat20_core::item.musket_plus_1 nat20_core::item.pike_plus_1 nat20_core::item.pistol_plus_1 nat20_core::item.quarterstaff_plus_1 nat20_core::item.rapier_plus_1 nat20_core::item.scimitar_plus_1 nat20_core::item.shortbow_plus_1 nat20_core::item.shortsword_plus_1 nat20_core::item.sickle_plus_1 nat20_core::item.sling_plus_1 nat20_core::item.spear_plus_1 nat20_core::item.trident_plus_1 nat20_core::item.war_pick_plus_1 nat20_core::item.warhammer_plus_1 nat20_core::item.whip_plus_1,Weapon +1,,MAP-73
+item,nat20_core::item.battleaxe_of_warning nat20_core::item.blowgun_of_warning nat20_core::item.club_of_warning nat20_core::item.dagger_of_warning nat20_core::item.dart_of_warning nat20_core::item.flail_of_warning nat20_core::item.glaive_of_warning nat20_core::item.greataxe_of_warning nat20_core::item.greatclub_of_warning nat20_core::item.greatsword_of_warning nat20_core::item.halberd_of_warning nat20_core::item.hand_crossbow_of_warning nat20_core::item.handaxe_of_warning nat20_core::item.heavy_crossbow_of_warning nat20_core::item.javelin_of_warning nat20_core::item.lance_of_warning nat20_core::item.light_crossbow_of_warning nat20_core::item.light_hammer_of_warning nat20_core::item.longbow_of_warning nat20_core::item.longsword_of_warning nat20_core::item.mace_of_warning nat20_core::item.maul_of_warning nat20_core::item.morningstar_of_warning nat20_core::item.musket_of_warning nat20_core::item.pike_of_warning nat20_core::item.pistol_of_warning nat20_core::item.quarterstaff_of_warning nat20_core::item.rapier_of_warning nat20_core::item.scimitar_of_warning nat20_core::item.shortbow_of_warning nat20_core::item.shortsword_of_warning nat20_core::item.sickle_of_warning nat20_core::item.sling_of_warning nat20_core::item.spear_of_warning nat20_core::item.trident_of_warning nat20_core::item.war_pick_of_warning nat20_core::item.warhammer_of_warning nat20_core::item.whip_of_warning,Weapon of Warning,,MAP-73
+item,nat20_core::item.wind_fan,Wind Fan,,MAP-75
+item,nat20_core::item.winged_boots,Winged Boots,,MAP-83

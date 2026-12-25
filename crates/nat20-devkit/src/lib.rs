@@ -6,6 +6,7 @@
 
 pub mod check;
 pub mod clerk;
+pub mod coverage;
 pub mod digest;
 pub mod pack;
 pub mod play;

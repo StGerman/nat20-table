@@ -17,6 +17,8 @@
 //!   pack loaded as the table loads it (CON-60).
 //! - `nat20-dev pack deeds`: each world's deed index, `worlds/<world>/deeds.md` (who writes each deed,
 //!   who reads it, what is owed a reader).
+//! - `nat20-dev coverage [--exit]`: which tier 1 entries of the SRD a party can meet in the world,
+//!   and which wait on a task or are held (DAT-14); `--exit` fails while anything waits.
 //! - `nat20-dev prompts pull|push [--label <labels>]`: `prompts/` and their Langfuse prompts.
 //!
 //! The pack is the one the run's `run.json` names, unless `--pack` gives another; a path not on
@@ -143,6 +145,13 @@ enum Cmd {
         #[command(subcommand)]
         command: RunsCmd,
     },
+    /// Which tier 1 entries of the SRD a party can meet in the world: the tier list against
+    /// core's registries, the writers' content and Stas's hold list (DAT-14).
+    Coverage {
+        /// The v1.0 gate: an entry that still waits on a task fails too.
+        #[arg(long)]
+        exit: bool,
+    },
     /// The packs: `places [<pack>…]` writes each scene file's anchors from its place, `check
     /// [--json] [<pack>…]` checks each pack; every pack in `scenarios/` when none is named.
     Pack {
@@ -224,6 +233,9 @@ fn main() -> ExitCode {
         Cmd::Audit { run, pack } => {
             let pack = pack_of(&run, pack.as_deref());
             audit(pack.as_deref().map_err(Clone::clone), &run)
+        }
+        Cmd::Coverage { exit } => {
+            nat20_devkit::coverage::run(&repo, &nat20_table::pack::studio(), exit)
         }
         Cmd::Digest { run, pack } => {
             pack_of(&run, pack.as_deref()).and_then(|pack| digest(&pack, &run))

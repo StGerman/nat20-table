@@ -5,7 +5,7 @@ title: "The coverage check: `nat20-dev coverage`, the tier 1 list and the hold l
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: done
 ---
 
 Nothing says which tier 1 entries a party can meet in Wend.
@@ -16,4 +16,11 @@ Lowest layer (decision 0080): a test with no model (a fixture tree, in CI); exit
 
 ## Status
 
-todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 2 (table #906). Waits on: nothing open. The hold list lies under `docs/scope/`, so this PR needs Stas's `/lgtm`. `waits_on` is filled from the registries at the pin on the day, not from the recount of 2026-12-24: at pin 70731ca core holds 131 monsters, 52 spells and 51 magic items of the list (fork `master` 557247f: 131, 78, 51). One SRD entry can be many core ids ("Weapon, +1" is a file per weapon, Potion of Resistance a file per damage type), and the list has one `id` column: the PR says how such a row counts. A find at a place has no data form today (`milestone.md`, Status).
+done 2026-12-25 (table #TBD). `cargo run -p nat20-devkit -- coverage`, in CI's `rust-test` on core's pin and `content.lock`. Core at 70731ca and nat20-studio at 09b1b8a: 9 monsters, 31 spells and no item placed, 397 rows waiting, 2 held. How it reads what the design left open:
+
+- An SRD entry that is many core items lists every id, with a space between ("Weapon +1", "Weapon of Warning", Adamantine and Mithral Armor, Ammunition +1, Potion of Resistance): registered when core has them all, placed when the world has one.
+- `needs_caster` marks 42 spells: the 18 of Wave 0 and 24 that shape a scene. The thread that owns the content checked the list and every `waits_on`; Sleep, Silent Image, Invisibility and the Tiger have a provisional home its content PRs may change.
+- `waits_on` holds the task that will place the row, not a wave's name. A core pin that registers spells of an offered class, and a lock bump that places anything, clears the cell in the same PR: K2 fails until it does.
+- A held row core does not have yet waits as well: K1 wants a row that waits on nothing to be registered. For the Merfolk Skirmisher and the Merrow the wait means "until Water puts them in core" and nothing else: nobody writes them a scene.
+- Placed also counts what the design's table does not name: a scene file written by hand, a card's fight, a person a card or the company brings, and a wagon's team. An entry of `stat_blocks` no scene names does not count.
+- A caster is a character at the world's table until a stat block can cast (ENG-64). A stock is a record's `carries.items`; a find has no data form yet (`milestone.md`).
