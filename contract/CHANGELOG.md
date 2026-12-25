@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the core pin with Metamagic (2026-12-25)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` 9749c80, which brings New trades' core #237 and #238. A level 2 Sorcerer chooses two of the ten Metamagic options. Each option she knows is one more action in her offers, with no cost. Careful and Heightened Spell's actions target creatures. While an option is chosen, a spell it can change costs its Sorcery Points more; with Quickened Spell, a Bonus Action instead of the Action.
+
 ## Seat contract 1, who is thinking and whose line lands (CON-119, 2026-12-25; engine contract unchanged)
 - Additive (protocol §10): the seat wire's `busy` gains `who`, everyone the table waits on now (companions' handles, `dm` for the Narrator), and `lands`, the one whose words or deed the story is waiting for. Both are left out when empty, so an older tape reads as before.
 - Behaviour: `on` names the one in `lands` when there is one, not simply the newest wait: a companion with the floor keeps the line while the others decide whether to raise a hand. In English the Narrator's line is "The Narrator is thinking", as the rest of the app names them.
