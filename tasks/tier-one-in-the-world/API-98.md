@@ -16,7 +16,7 @@ Lowest layer (decision 0080): a test with no model (a seeded world); exit row 8.
 
 ## Status
 
-done 2026-12-25 (table #TBD). In a text scene's header:
+done 2026-12-25 (table #985). In a text scene's header:
 
 ```yaml
 stands:
