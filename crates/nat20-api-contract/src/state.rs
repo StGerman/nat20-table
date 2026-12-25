@@ -621,6 +621,15 @@ pub struct ToolLine {
     pub name: String,
 }
 
+/// A tool a creature is proficient with (SRD 5.2.1, Equipment, Tools).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ToolLine {
+    /// Item id from the registry, e.g. `thieves_tools`.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+}
+
 /// A feature on a sheet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FeatureLine {
