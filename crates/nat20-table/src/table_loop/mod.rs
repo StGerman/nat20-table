@@ -397,6 +397,8 @@ struct LoopState {
     settled_later: Option<Event>,
     arrival_opened: bool,
     open_later: Option<OpenLater>,
+    /// Who is here in the variant the engine rolled for the scene loaded last (API-98).
+    who_stands: Option<String>,
     framed: Option<String>,
     first_day: Option<i64>,
     last_day: Option<i64>,
@@ -1112,6 +1114,11 @@ impl TableLoop {
         let card_in_batch = rest
             .iter()
             .any(|e| matches!(e.kind, EventKind::CardResolved { .. }));
+        let who = rest.iter().find_map(|e| match &e.kind {
+            EventKind::SceneStands { variant, .. } => self.dm_tools.who_stands(scene_id, variant),
+            _ => None,
+        });
+        self.st(|st| st.who_stands = who);
         let pay_next = settles || (self.campaign.is_some() && self.pay_waits().await?);
         self.scene_loaded(scene_id, pay_next, card_in_batch).await
     }
@@ -1307,6 +1314,11 @@ impl TableLoop {
             lines.push(format!("This run passes over {}: the party went through on the way here, and nothing in it happened at the table. Bridge it in a sentence at most, without its checks or what they would find.", passed.join(", ")));
         }
         lines.push(format!("Scene {scene_id} is loaded. Open it for the table: what the characters see and hear as they arrive."));
+        if let Some(who) = self.st(|st| st.who_stands.take()) {
+            lines.push(format!(
+                "Who is here this time, besides the people the scene's header lists under here. Place them before you narrate:\n{who}"
+            ));
+        }
         if let Some(shows) = shows {
             lines.push(format!("The table shows the human a picture of this place as you open it. It shows, as fact: \"{shows}\" Your opening must agree with it."));
         }
@@ -2137,5 +2149,91 @@ mod stall_tests {
             stillness(&EventKind::TurnStart { actor: h }),
             Stillness::Neither
         );
+    }
+}
+
+#[cfg(test)]
+mod variant_tests {
+    use super::*;
+    use crate::agents::{BoxFuture, DmAgent, WakeResult};
+    use crate::engine::GameEngine;
+    use crate::state::{GameState, TableOptions};
+    use crate::tools::DmTools;
+    use crate::transcript::DmWake;
+    use std::collections::BTreeSet;
+    use std::sync::Mutex;
+
+    /// A Narrator who keeps what it is told and says nothing.
+    #[derive(Default)]
+    struct Told(Mutex<Vec<String>>);
+
+    impl DmAgent for Told {
+        fn wake<'a>(
+            &'a self,
+            _wake: DmWake,
+            briefing: &'a str,
+            _tools: &'a Arc<DmTools>,
+        ) -> BoxFuture<'a, WakeResult> {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(briefing.into());
+            Box::pin(async { Ok(None) })
+        }
+    }
+
+    /// The den loaded and opened at `seed`: the variant the engine named, and the opening's
+    /// briefing.
+    async fn den(seed: u32) -> (String, String) {
+        let data =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("table", &data, Some(seed))
+            .await
+            .expect("the engine");
+        let bren = Handle("bren".into());
+        let (game, _emits) = GameState::new(TableOptions::new(Arc::new(engine), None, vec![bren]));
+        let told = Arc::new(Told::default());
+        let mut lo = LoopOptions::new(game, told.clone(), vec![], None);
+        let parts = ["wolves_at_home", "goblins_moved_in", "nobody_but_bones"];
+        let stands = parts.map(|v| (v.to_string(), format!("The part of {v}.")));
+        lo.text_scenes = HashMap::from([(
+            "den_variants".to_string(),
+            TextSceneTerms {
+                stands: stands.into(),
+                ..TextSceneTerms::default()
+            },
+        )]);
+        let table = TableLoop::new(lo);
+        let load = json!({"cmd": "load_scene", "scene_id": "den_variants"});
+        let answer = table.observed("dm", load).await.expect("the den");
+        let variant = answer
+            .events
+            .iter()
+            .find_map(|e| match &e.kind {
+                EventKind::SceneStands { variant, .. } => Some(variant.clone()),
+                _ => None,
+            })
+            .expect("a variant");
+        table.follow_events(&answer.events).await.expect("opened");
+        let told = told.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let opening = told.iter().find(|b| b.contains("Open it for the table"));
+        (variant, opening.expect("an opening").clone())
+    }
+
+    /// Rule V2 (exit row 8): over eight seeds the engine's die picks every variant, and the
+    /// opening tells the Narrator who is here in the one it picked and in no other.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_narrator_is_told_the_variant_the_engine_rolled() {
+        let mut met = BTreeSet::new();
+        for seed in 1..=8 {
+            let (variant, opening) = den(seed).await;
+            assert!(
+                opening.contains(&format!("The part of {variant}.")),
+                "{opening}"
+            );
+            assert_eq!(opening.matches("The part of ").count(), 1, "{opening}");
+            met.insert(variant);
+        }
+        assert_eq!(met.len(), 3, "{met:?}");
     }
 }

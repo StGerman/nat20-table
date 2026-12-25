@@ -17,6 +17,7 @@ use super::adventure::Adventure;
 use super::campaign::read_campaign;
 use super::places::{pack_place_problems, scene_places};
 use super::read::{PackText, pack_world, read_pack, skeleton_file, world_people};
+use super::text_scene::{Blocks, TextScene, backticked, file_of};
 
 /// What the load found in one pack.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -195,9 +196,62 @@ fn file_problems(pack: &PackText) -> Vec<String> {
         }
     }
     let names = people.keys().cloned().collect();
+    problems.extend(
+        pack.text_scenes
+            .values()
+            .flat_map(|scene| variant_problems(adventure, scene)),
+    );
     let scenes = scene_places(adventure, &pack.text_scenes);
     problems.extend(pack_place_problems(dir, world.as_deref(), &scenes, &names));
     problems
+}
+
+/// A scene's variants against the pack's creature list (API-98, rule V1): each entry a variant
+/// stands is in `stat_blocks`, and the prose names, in backticks, no other entry: not in a
+/// variant's part, where it would be a third kind, and none at all outside those parts, where the
+/// Narrator would read it on every visit. The entry of a person of `here` or `later` is free.
+fn variant_problems(adventure: &Adventure, scene: &TextScene) -> Vec<String> {
+    let header = &scene.header;
+    if header.stands.is_empty() {
+        return Vec::new();
+    }
+    let listed = |entry: &str| adventure.stat_blocks.iter().any(|b| b.id == entry);
+    let of_person = |entry: &str| {
+        adventure.npcs.iter().any(|n| {
+            n.stat_block.as_deref() == Some(entry)
+                && (header.here.contains(&n.id) || header.later.contains(&n.id))
+        })
+    };
+    let at = file_of(&scene.id);
+    let mut out = Vec::new();
+    for (variant, entries) in &header.stands {
+        for entry in entries.iter().filter(|e| !listed(e)) {
+            out.push(format!(
+                "{at} stands.{variant}: {entry} is no entry of the pack's stat_blocks"
+            ));
+        }
+    }
+    let strays = |prose: &str, entries: &[String]| -> Vec<String> {
+        backticked(prose)
+            .into_iter()
+            .filter(|id| listed(id) && !entries.contains(id) && !of_person(id))
+            .collect()
+    };
+    let blocks = Blocks::of(&scene.prose);
+    for (variant, part) in &blocks.variants {
+        let entries = header.stands.get(variant).map_or(&[][..], Vec::as_slice);
+        for entry in strays(part, entries) {
+            out.push(format!(
+                "{at}: the part of {variant} names {entry}, which stands.{variant} does not list"
+            ));
+        }
+    }
+    for entry in strays(&blocks.rest, &[]) {
+        out.push(format!(
+            "{at} names {entry} outside its variants' parts, so every visit would have it"
+        ));
+    }
+    out
 }
 
 /// Every character the world's table seats (a card given as an absolute path, MAP-47) has a
@@ -462,6 +516,94 @@ mod tests {
             assert!(report.warnings.is_empty(), "{report:#?}");
             assert!(!report.loaded.is_empty(), "{report:#?}");
         }
+    }
+
+    /// A copy of the Mill in the temp folder whose yard is a text scene of two variants, with
+    /// `yard` in place of the header's `stands` and the prose; what loading it finds.
+    fn mill_with_yard(name: &str, yard: &str) -> LoadReport {
+        let root =
+            std::env::temp_dir().join(format!("nat20-variants-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("scenarios/the_silent_mill");
+        let studio = crate::pack::studio();
+        copy(&studio.join("scenarios/the_silent_mill"), &dir);
+        for folder in ["lore", "worlds"] {
+            std::os::unix::fs::symlink(studio.join(folder), root.join(folder)).expect("linked");
+        }
+        let file = dir.join("adventure.json");
+        let mut mill: Value = crate::pack::read_json(&file).expect("the Mill");
+        mill["format_version"] = json!(2);
+        mill["stat_blocks"] = json!([
+            {"id": "grey_wolf", "monster": "wolf"},
+            {"id": "hill_goblin", "monster": "goblin_warrior"},
+            {"id": "cellar_rat", "monster": "giant_rat"},
+        ]);
+        let scenes = mill["scenes"].as_array_mut().expect("the scenes");
+        let at = scenes.iter().position(|s| s["id"] == "s3_mill_yard");
+        scenes[at.expect("the yard")] = json!({"id": "s3_mill_yard"});
+        std::fs::write(&file, mill.to_string()).expect("the skeleton");
+        let text = format!("---\nplace: mill_yard\ntitle: The mill yard\nlater: [snitt]\n{yard}");
+        std::fs::write(dir.join("scenes/s3_mill_yard.md"), text).expect("the yard");
+        if let Ok(adventure) = crate::pack::read::read_skeleton(&dir) {
+            let world = pack_world(&dir, &adventure).expect("the world");
+            let text = crate::pack::read::read_text_scenes(&dir).expect("the yard reads");
+            crate::pack::places::write_pack_places(&dir, &world, &scene_places(&adventure, &text))
+                .expect("the scene files");
+        }
+        let report = load_pack(&dir);
+        std::fs::remove_dir_all(&root).expect("removed");
+        report
+    }
+
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).expect("the folder");
+        for entry in std::fs::read_dir(from).expect("the pack") {
+            let entry = entry.expect("a file").path();
+            let to = to.join(entry.file_name().expect("a name"));
+            if entry.is_dir() {
+                copy(&entry, &to);
+            } else {
+                std::fs::copy(&entry, &to).expect("copied");
+            }
+        }
+    }
+
+    /// A pack with a scene of two variants loads, the engine rolling between them (API-98).
+    #[test]
+    fn a_scene_with_variants_loads() {
+        let report = mill_with_yard(
+            "good",
+            "stands:\n  wolves: [grey_wolf]\n  band: [hill_goblin, grey_wolf]\n---\n\n**Who is here: wolves**\n\nTwo wolves (`grey_wolf`).\n\n**Who is here: band**\n\nA goblin (`hill_goblin`) and a wolf (`grey_wolf`).\n",
+        );
+        assert_eq!(report.problems, Vec::<String>::new());
+        assert!(report.loaded.contains(&"s3_mill_yard".to_string()));
+    }
+
+    /// Rule V1 against the pack's creature list, and the reader's own refusal through the load.
+    #[test]
+    fn a_variant_names_only_what_it_lists_and_the_pack_has() {
+        let report = mill_with_yard(
+            "stray",
+            "stands:\n  wolves: [grey_wolf, bear]\n---\n\nA rat (`cellar_rat`) runs by.\n\n**Who is here: wolves**\n\nWolves (`grey_wolf`) and a goblin (`hill_goblin`).\n",
+        );
+        assert_eq!(
+            report.problems,
+            [
+                "scenes/s3_mill_yard.md stands.wolves: bear is no entry of the pack's stat_blocks",
+                "scenes/s3_mill_yard.md: the part of wolves names hill_goblin, which stands.wolves does not list",
+                "scenes/s3_mill_yard.md names cellar_rat outside its variants' parts, so every visit would have it",
+            ]
+        );
+        let report = mill_with_yard(
+            "third",
+            "stands:\n  all: [grey_wolf, hill_goblin, cellar_rat]\n---\n\n**Who is here: all**\n\nAll.\n",
+        );
+        assert_eq!(
+            report.problems,
+            [
+                "the pack does not read: scenes/s3_mill_yard.md stands.all: 3 kinds of creature, and 2 is the most"
+            ]
+        );
     }
 
     /// The Mill as it stood on 2026-12-19 (MAP-64): its back door went road, cellar, yard,

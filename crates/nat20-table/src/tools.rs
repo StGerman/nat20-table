@@ -1167,6 +1167,8 @@ pub struct TextSceneTerms {
     pub on_end: Vec<Value>,
     /// What the table calls each of those people, by id, in the run's language.
     pub names: HashMap<String, String>,
+    /// Who is here in each of its variants, by the id the engine names (API-98).
+    pub stands: HashMap<String, String>,
 }
 
 /// Checks the DM's terms of an improvised fight and gives the surrender's triggers. `Err` says why
@@ -1500,6 +1502,12 @@ impl DmTools {
                 .and_then(|p| p.current.as_ref())
                 .and_then(|c| c())
         })
+    }
+
+    /// Who is here in the scene's `variant`, as its text says it (API-98).
+    pub(crate) fn who_stands(&self, scene: &str, variant: &str) -> Option<String> {
+        let scenes = &self.passes.as_ref()?.text_scenes;
+        scenes.get(scene)?.stands.get(variant).cloned()
     }
 
     /// The text scene being played (MAP-45), if the scene loaded last is one.
