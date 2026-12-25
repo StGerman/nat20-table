@@ -1051,6 +1051,17 @@ impl TableLoop {
                 if self.fight_still(&event.kind) {
                     return Ok(());
                 }
+                // A new scene meets whoever went their own way, and a fight finds them where they
+                // stand (AGT-195).
+                match &event.kind {
+                    EventKind::SceneLoaded { .. } => {
+                        self.bring_back(&self.handles(), event.seq);
+                    }
+                    EventKind::CombatStarted { participants } => {
+                        self.bring_back(participants, event.seq);
+                    }
+                    _ => {}
+                }
                 let met = self.met_by(&event.kind);
                 if !met.is_empty() {
                     self.meet(&met).await?;
@@ -1279,6 +1290,16 @@ impl TableLoop {
         self.settle().await
     }
 
+    /// Whoever of `handles` went their own way is with the company again at the event `seq`, which
+    /// is the first they see, and the DM hears so.
+    fn bring_back(&self, handles: &[Handle], seq: u64) {
+        for handle in handles {
+            if self.game.bring_back(handle, seq.saturating_sub(1)) {
+                self.table(|s| s.tell_dm(&format!("{} is back with the company", handle.0)));
+            }
+        }
+    }
+
     /// The scene being played is over: its end time and its fight rounds.
     fn end_scene(&self) {
         self.st(|st| {
@@ -1469,6 +1490,7 @@ impl TableLoop {
             briefing.push("What happened:".into());
             briefing.extend(told.iter().map(event_line));
         }
+        briefing.extend(self.table(|s| s.away_line()));
         briefing.extend(lines.iter().cloned());
         // A scene held for a road card is not opened yet: the wakes before it say so (AGT-100).
         if wake != DmWake::SceneOpen && self.st(|st| st.open_later.is_some()) {
@@ -1740,6 +1762,10 @@ mod stall_tests {
             &self.0
         }
 
+        fn reacts(&self) -> bool {
+            true
+        }
+
         fn wake<'a>(
             &'a self,
             _wake: PlayerWake,
@@ -1842,6 +1868,31 @@ mod stall_tests {
         let (table, _) = yard_fight(3, true).await;
         assert!(!still_rounds(&table));
         assert!(!table.ended());
+    }
+
+    /// The human doesn't see a companion who went their own way, and a fight they stand in brings
+    /// them back (AGT-195).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_away_companion_is_off_the_humans_screen_until_a_fight() {
+        let (table, _) = yard_fight(0, true).await;
+        let torva = Handle("torva".into());
+        let seen = async || match table.human_state().await.expect("the state") {
+            Some(State::Player { others, .. }) => others.iter().any(|c| c.handle == torva),
+            other => panic!("no player's state: {other:?}"),
+        };
+        assert!(seen().await);
+        assert!(table.reacting().contains(&torva));
+        assert!(table.table(|s| s.leave("torva", "the lane", "to walk")).ok);
+        assert!(!seen().await);
+        assert!(!table.reacting().contains(&torva));
+        // What the engine logged while they were gone is never theirs to read.
+        let missed = table.events_since(0).await.expect("the log");
+        let head = missed.last().expect("the fight's start").seq;
+        table.bring_back(std::slice::from_ref(&torva), head + 1);
+        assert!(seen().await);
+        let brief = table.player_briefing(&torva, &[]).await.expect("a brief");
+        assert!(brief.contains("You went your own way"), "{brief}");
+        assert!(!brief.contains("What happened:"), "{brief}");
     }
 
     /// The yard's own fight, played by the engine's foes while the party only ends its turns:

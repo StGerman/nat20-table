@@ -382,6 +382,15 @@ impl TableLoop {
 
     // --- Reactions in a fight (party talk §5 R1, AGT-34) -------------------------------------
 
+    /// The AI players who may call out in a fight: whoever went their own way sees none of it
+    /// (AGT-195).
+    pub(super) fn reacting(&self) -> Vec<Handle> {
+        let reacting = self.agents.iter().filter(|a| a.reacts());
+        let mut handles: Vec<Handle> = reacting.map(|a| a.handle().clone()).collect();
+        self.table(|s| handles.retain(|h| !s.is_away(h)));
+        handles
+    }
+
     /// On the most salient event since the last look, every AI player who may react gets a
     /// `bark` wake at once, at most once a round. Nothing waits for them: the first line is
     /// heard the moment it is ready, and the other wakes are cancelled then.
@@ -429,12 +438,7 @@ impl TableLoop {
         if self.ended() || !fight.iter().any(in_round) {
             return Ok(());
         }
-        let reacting: Vec<Handle> = self
-            .agents
-            .iter()
-            .filter(|a| a.reacts())
-            .map(|a| a.handle().clone())
-            .collect();
+        let reacting = self.reacting();
         if reacting.is_empty() {
             return Ok(());
         }

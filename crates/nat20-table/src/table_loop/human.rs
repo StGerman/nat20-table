@@ -847,7 +847,14 @@ impl TableLoop {
         let human = self.human()?;
         let r = self.observed(&human.0, json!({"cmd": "get_state"})).await?;
         Ok(match r.result {
-            Some(CommandResult::GetState { state }) => Some(state),
+            Some(CommandResult::GetState { mut state }) => {
+                // The engine keeps a companion who went their own way where they last stood; the
+                // human no longer sees them (AGT-195).
+                if let State::Player { others, .. } = &mut state {
+                    self.table(|s| others.retain(|c| !s.is_away(&c.handle)));
+                }
+                Some(state)
+            }
             _ => None,
         })
     }
