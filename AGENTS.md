@@ -4,7 +4,31 @@ Codex reads this file when it reviews a PR here. `CLAUDE.md` holds the rules for
 
 ## Code Review Rules
 
-Report a finding only when it changes what the game does, breaks a rule below, or would turn CI red, and name the input or path that triggers it. Each rule below is P1. Never flag style, wording, PR size, or a choice already recorded in `docs/decisions/`, `contract/protocol.md`, an accepted design or scope, or the PR's Before / After / How. A gap that has a file in `tasks/` or answers `not_implemented` is not a finding.
+Do a full engineering review first: correctness, concurrency, error handling, resource leaks, security. The rules below add what this repo needs; they never narrow that review. Name the input, path or interleaving that triggers a finding. Breaking a rule below is P1, except under Keep it simple, which is P2.
+
+Do not flag style, wording or PR size, or a gap that has a file in `tasks/` or answers `not_implemented`. A choice accepted in `docs/decisions/`, `contract/protocol.md` or a design is settled: flag code that departs from it, and a concrete failure it causes, not the choice itself. The PR's own description settles nothing.
+
+### Races, retries and lost state
+
+Trace these when a PR touches `crates/nat20-table/` (the loop, seat, relay, journal, referee, server), the engine thread or anything that spawns a task. For each `await`, ask what another task, a second device or a dropped connection can change before it returns.
+
+- Flag a check and the act it guards split by an `await` or by two lock takes (epoch, open wake, whose turn, pending ask), and a stale handler that goes on after a newer `hello` took the table over.
+- Flag a future that can be dropped or cancelled halfway (a closed socket, `select!`, a timeout) and leaves a half-made change, a slot stuck as running, or a message nobody sends again; and a spawned task whose panic or error nobody sees.
+- Flag a retry, resend or replay that applies an effect twice or answers a different request; two enders of one wake, turn or fight; and a wait with no way out when its sender is gone.
+- Flag events delivered out of order, twice, or to a reader whose cursor was not moved (a companion away, a scene change, a resume), and partial changes kept when a later step fails.
+- Flag a concurrency test that relies on a sleep or on scheduling luck.
+
+### Architecture
+
+- Dependencies point down only: the contract crates know nothing of ours, `nat20-world` and `nat20-ledger` depend on serde only, no client or agent reaches the engine except through the game loop. Each table is plain `tokio` tasks and `mpsc` channels with one owner per piece of state, each engine on its own thread, and no actor or agent-loop framework beyond what a decision names.
+- Flag a second owner or second copy of state that can drift from the first, a second way to do what a module here already does, and a rule or fact moved into a layer that should not know it.
+- Flag a PR that makes a new choice with real alternatives (a new dependency, protocol, store, thread or process, or layer) without a record in `docs/decisions/`, and say which simpler alternative it does not answer.
+
+### Keep it simple
+
+- Flag, with the shorter version named: an abstraction with one user (a trait with one implementation outside tests, a generic with one type, a wrapper that only forwards), an option, flag or parameter nobody sets, code for a case that cannot happen, a compatibility path nothing reads, and dead code the PR leaves behind.
+- Flag a function the PR makes hard to follow: several jobs in one body, or deep nesting an early return would remove. Judge what the PR adds, not what was there.
+- Do not ask for a new abstraction to remove a small repetition.
 
 ### Contract first (Rules 1 and 2)
 
@@ -23,7 +47,7 @@ Report a finding only when it changes what the game does, breaks a rule below, o
 
 ### The core boundary (Rules 5, 6 and 9)
 
-- Only `crates/nat20-api-server/src/adapter/` uses `nat20_core`. Flag a rule worked around here instead of fixed in the fork, a core rev bump mixed with other work, a git dependency pinned by `branch` or taken from a repo that isn't ours, a committed `.cargo/config.toml` patch, and a direct dependency on hecs, parry3d, uom or rerecast. `nat20-world` and `nat20-ledger` depend on serde only.
+- Only `crates/nat20-api-server/src/adapter/` uses `nat20_core`. Flag a rule worked around here instead of fixed in the fork, a core rev bump mixed with other work, a git dependency pinned by `branch` or taken from a repo that isn't ours, a committed `.cargo/config.toml` patch, and a direct dependency on hecs, parry3d, uom or rerecast.
 
 ### SRD 5.2.1
 
