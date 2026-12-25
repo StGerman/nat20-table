@@ -5,7 +5,8 @@
 use std::sync::Arc;
 
 use nat20_api_contract::{
-    ActionOption, Awaiting, CommandResult, Event, EventKind, Handle, Sheet, State, TurnBudget,
+    ActionOption, ApiError, Awaiting, CommandResult, Event, EventKind, Handle, MoveTarget, Sheet,
+    State, TurnBudget,
 };
 use nat20_seat_contract::{
     Choice, ChoiceAct, ChoicePick, HumanPrompt, Language, PlayerIntent, SeatCommand, TableEvent,
@@ -201,28 +202,13 @@ impl TableLoop {
             }
             // Two decisions on one number: the Dash or the Disengage takes this prompt, the walk
             // the next.
-            ChoiceAct::DashMove { to } | ChoiceAct::DisengageMove { to } => {
-                let (option, done) = match act {
-                    ChoiceAct::DashMove { .. } => ("dash", "dashed"),
-                    _ => ("disengage", "disengaged"),
-                };
-                let v = with_prompt(json!({"cmd": "submit", "actor": h, "option_id": option}));
-                let first = send(game, h, v, |_| done.into(), None, None).await?;
-                match self.awaiting() {
-                    Awaiting::Action { actor, prompt_id } if first.ok && actor == human => {
-                        let v = json!({"cmd": "move", "actor": h, "prompt_id": prompt_id, "to": to, "partial": true});
-                        let walk = send(game, h, v, moved_text, None, None).await?;
-                        if walk.ok {
-                            ToolOutcome {
-                                text: format!("{done}, {}", walk.text),
-                                ..walk
-                            }
-                        } else {
-                            walk
-                        }
-                    }
-                    _ => first,
-                }
+            ChoiceAct::DashMove { to } => {
+                let v = with_prompt(json!({"cmd": "submit", "actor": h, "option_id": "dash"}));
+                self.act_and_walk(&human, v, "dashed", to).await?
+            }
+            ChoiceAct::DisengageMove { to } => {
+                let v = with_prompt(json!({"cmd": "submit", "actor": h, "option_id": "disengage"}));
+                self.act_and_walk(&human, v, "disengaged", to).await?
             }
             ChoiceAct::EndTurn {} => {
                 let Some(prompt_id) = &prompt_id else {
@@ -276,24 +262,55 @@ impl TableLoop {
         // The human sees their own action's lines at once. What follows their turn waits for the
         // DM to narrate the turn first.
         self.game.flush_holding(Some(turn_over(&human))).await?;
-        // The engine's line says only that the character moved: a walk that stopped short says so.
-        let moved = outcome.data.as_ref().filter(|_| outcome.ok);
-        if let Some(moved) = moved.filter(|m| m["cmd"] == "move" && m["reached"] == false) {
-            let text = if self.language() == Language::En {
-                format!("You {}.", outcome.text)
-            } else {
-                let feet = f64::round(moved["moved_ft"].as_f64().unwrap_or(0.0));
-                let provoked: Vec<Handle> =
-                    serde_json::from_value(moved["provoked"].clone()).unwrap_or_default();
-                let list = self.table(|s| s.names.list(&provoked));
-                #[allow(clippy::cast_possible_truncation)]
-                let feet = feet as i64;
-                self.words()
-                    .moved_short(feet, &list, moved["taken"] == true)
-            };
-            self.info(self.words().stopped_short(), &text);
-        }
+        self.tell_short_walk(&outcome);
         Ok(outcome)
+    }
+
+    /// An action that opens a walk, then the walk to `to` on the next prompt, as far as it goes.
+    async fn act_and_walk(
+        &self,
+        human: &Handle,
+        action: Value,
+        done: &'static str,
+        to: &MoveTarget,
+    ) -> Result<ToolOutcome, WakeError> {
+        let (game, h) = (&self.game, human.0.as_str());
+        let first = send(game, h, action, |_| done.into(), None, None).await?;
+        match self.awaiting() {
+            Awaiting::Action { actor, prompt_id } if first.ok && actor == *human => {
+                let v = json!({"cmd": "move", "actor": h, "prompt_id": prompt_id, "to": to, "partial": true});
+                let walk = send(game, h, v, moved_text, None, None).await?;
+                if !walk.ok {
+                    return Ok(walk);
+                }
+                Ok(ToolOutcome {
+                    text: format!("{done}, {}", walk.text),
+                    ..walk
+                })
+            }
+            _ => Ok(first),
+        }
+    }
+
+    /// The engine's line says only that the character moved: a walk that stopped short says so.
+    fn tell_short_walk(&self, outcome: &ToolOutcome) {
+        let moved = outcome.data.as_ref().filter(|_| outcome.ok);
+        let Some(moved) = moved.filter(|m| m["cmd"] == "move" && m["reached"] == false) else {
+            return;
+        };
+        let text = if self.language() == Language::En {
+            format!("You {}.", outcome.text)
+        } else {
+            let feet = f64::round(moved["moved_ft"].as_f64().unwrap_or(0.0));
+            let provoked: Vec<Handle> =
+                serde_json::from_value(moved["provoked"].clone()).unwrap_or_default();
+            let list = self.table(|s| s.names.list(&provoked));
+            #[allow(clippy::cast_possible_truncation)]
+            let feet = feet as i64;
+            self.words()
+                .moved_short(feet, &list, moved["taken"] == true)
+        };
+        self.info(self.words().stopped_short(), &text);
     }
 
     /// The human accepts the surrender of `handles`: the fight ends.
@@ -881,94 +898,27 @@ impl TableLoop {
         };
         let error = listed.error.clone();
         let Some(listing) = Listed::of(listed.result).filter(|_| listed.ok) else {
-            self.st(LoopState::clear_lists);
-            let w = self.words();
-            let text = match error {
-                Some(e) if self.language() == Language::En => e.message,
-                _ => w.no_options().into(),
-            };
-            self.info(w.options(), &text);
+            self.no_options(error);
             return Ok(());
         };
         self.see_standing(state.as_ref());
-        // At full Hit Points on the road (their own sheet) healing has no use (AGT-114).
-        let rested =
-            !combat && matches!(&state, Some(State::Player { me, .. }) if me.hp >= me.hp_max);
-        let w = self.words();
-        let kinds = match &state {
-            Some(State::Player { scene_id, .. }) => scene_id
-                .as_ref()
-                .and_then(|id| self.pictures.get(id))
-                .map(|place| &place.anchors),
-            _ => None,
-        };
-        let mut top = self.table(|s| {
-            let talk = SeatTalk {
-                words: w,
-                names: &s.names,
-            };
-            let shown_state = state.as_ref().filter(|_| combat);
-            let mut top =
-                build_choices(&listing.listing(), shown_state, combat, kinds, talk, rested);
-            // Out of a fight, whoever may drive the caravan can move it on or end the day (AGT-80).
-            if let (
-                false,
-                Some(State::Player {
-                    world: Some(world), ..
-                }),
-            ) = (combat, &state)
-            {
-                let first = u32::try_from(top.len() + 1).unwrap_or(u32::MAX);
-                let road = road_choices(world, first, Some(&human), talk);
-                if !road.is_empty() {
-                    s.scout_offered = true;
-                }
-                top.extend(road);
-            }
-            top
-        });
+        let mut top = self.listed_choices(&human, &listing, state.as_ref(), combat);
         let read = self
             .observed(&human.0, json!({"cmd": "get_sheet", "actor": human}))
             .await?;
         let sheet = sheet_of(read.result);
         if let Some(sheet) = &sheet {
-            mark_strong_side(&mut top, sheet, w);
+            mark_strong_side(&mut top, sheet, self.words());
         }
         let sources = sheet
             .as_ref()
             .map(|s| s.condition_sources.clone())
             .unwrap_or_default();
         self.st(|st| st.hero_sources = sources);
-        // Foes ready to give up are the human's to spare, as a move of the turn (AGT-30).
         if combat {
-            let handles = self.surrendering().await?;
-            if !handles.is_empty() {
-                let list = self.table(|s| s.names.list(&handles));
-                let spare = Choice {
-                    act: Some(ChoiceAct::AcceptSurrender { handles }),
-                    about: Some(about_id("accept_surrender")),
-                    ..choice(0, w.accept_surrender(&list))
-                };
-                top.insert(0, spare);
-                for (i, c) in top.iter_mut().enumerate() {
-                    c.number = u32::try_from(i + 1).unwrap_or(u32::MAX);
-                }
-            }
-        }
-        if let Some(xp) = sheet.as_ref().and_then(|s| s.xp.as_ref())
-            && !combat
-            && xp.can_level_up
-        {
-            let level = i64::from(sheet.as_ref().and_then(|s| s.level).unwrap_or(0)) + 1;
-            let line = Choice {
-                act: Some(ChoiceAct::LevelUp {}),
-                about: Some(about_id("level_up")),
-                ..choice(
-                    u32::try_from(top.len() + 1).unwrap_or(u32::MAX),
-                    w.level_up_line(level),
-                )
-            };
-            top.push(line);
+            self.offer_to_spare(&mut top).await?;
+        } else {
+            top.extend(self.level_up_choice(sheet.as_ref(), top.len() + 1));
         }
         let data = self.table(|s| {
             let unavailable = unavailable_of(
@@ -995,6 +945,97 @@ impl TableLoop {
         }
         self.show(self.top_options(budget));
         Ok(())
+    }
+
+    /// The engine listed nothing for the human: the lists are cleared, and the screen says why.
+    fn no_options(&self, error: Option<ApiError>) {
+        self.st(LoopState::clear_lists);
+        let w = self.words();
+        let text = match error {
+            Some(e) if self.language() == Language::En => e.message,
+            _ => w.no_options().into(),
+        };
+        self.info(w.options(), &text);
+    }
+
+    /// The numbered choices of the engine's listing, with the road's out of a fight.
+    fn listed_choices(
+        &self,
+        human: &Handle,
+        listing: &Listed,
+        state: Option<&State>,
+        combat: bool,
+    ) -> Vec<Choice> {
+        // At full Hit Points on the road (their own sheet) healing has no use (AGT-114).
+        let rested =
+            !combat && matches!(state, Some(State::Player { me, .. }) if me.hp >= me.hp_max);
+        let w = self.words();
+        let kinds = match state {
+            Some(State::Player { scene_id, .. }) => scene_id
+                .as_ref()
+                .and_then(|id| self.pictures.get(id))
+                .map(|place| &place.anchors),
+            _ => None,
+        };
+        self.table(|s| {
+            let talk = SeatTalk {
+                words: w,
+                names: &s.names,
+            };
+            let shown_state = state.filter(|_| combat);
+            let mut top =
+                build_choices(&listing.listing(), shown_state, combat, kinds, talk, rested);
+            // Out of a fight, whoever may drive the caravan can move it on or end the day (AGT-80).
+            if let (
+                false,
+                Some(State::Player {
+                    world: Some(world), ..
+                }),
+            ) = (combat, state)
+            {
+                let first = u32::try_from(top.len() + 1).unwrap_or(u32::MAX);
+                let road = road_choices(world, first, Some(human), talk);
+                if !road.is_empty() {
+                    s.scout_offered = true;
+                }
+                top.extend(road);
+            }
+            top
+        })
+    }
+
+    /// Foes ready to give up are the human's to spare, as the first move of the turn (AGT-30).
+    async fn offer_to_spare(&self, top: &mut Vec<Choice>) -> Result<(), WakeError> {
+        let handles = self.surrendering().await?;
+        if handles.is_empty() {
+            return Ok(());
+        }
+        let list = self.table(|s| s.names.list(&handles));
+        let spare = Choice {
+            act: Some(ChoiceAct::AcceptSurrender { handles }),
+            about: Some(about_id("accept_surrender")),
+            ..choice(0, self.words().accept_surrender(&list))
+        };
+        top.insert(0, spare);
+        for (i, c) in top.iter_mut().enumerate() {
+            c.number = u32::try_from(i + 1).unwrap_or(u32::MAX);
+        }
+        Ok(())
+    }
+
+    /// The line that opens a new level, numbered `number`, once the sheet's experience allows it.
+    fn level_up_choice(&self, sheet: Option<&Sheet>, number: usize) -> Option<Choice> {
+        let sheet = sheet?;
+        sheet.xp.as_ref().filter(|xp| xp.can_level_up)?;
+        let level = i64::from(sheet.level.unwrap_or(0)) + 1;
+        Some(Choice {
+            act: Some(ChoiceAct::LevelUp {}),
+            about: Some(about_id("level_up")),
+            ..choice(
+                u32::try_from(number).unwrap_or(u32::MAX),
+                self.words().level_up_line(level),
+            )
+        })
     }
 
     /// The creatures the running fight's surrender would spare now, from the DM view.

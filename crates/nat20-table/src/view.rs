@@ -11,9 +11,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use nat20_api_contract::{
-    ActionOption, Attunement, CaravanView, CardTarget, CheckTest, ClockView, Event, EventKind,
-    Handle, LifeState, ProficiencyLevel, RoadKnown, Sheet, SkillLine, State, Targeting, TurnBudget,
-    WorldDm, WorldPlayer, WorldPosition,
+    ActionOption, Attunement, CaravanView, CardDm, CardPlayer, CardTarget, CheckTest, CheckView,
+    ClockView, EncounterView, EscortView, Event, EventKind, Handle, ItemLine, LifeState, NpcDm,
+    PlaceKnown, ProficiencyLevel, ReachView, RoadKnown, RoadUnexplored, Sheet, SkillLine,
+    SpawnView, State, Targeting, TripLegView, TurnBudget, WorldDm, WorldPlayer, WorldPosition,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -354,17 +355,7 @@ fn world_lines(world: &WorldPlayer) -> Vec<String> {
     if world.drives {
         lines.push("You may move the caravan on (travel) and end the day (rest_night).".into());
     }
-    let places: Vec<String> = world
-        .places
-        .iter()
-        .map(|p| {
-            let market = if p.market { ", market" } else { "" };
-            let inn = p.inn_cp.map_or(String::new(), |cp| {
-                format!(", inn {} a night each", coin_words(cp.into()))
-            });
-            format!("{} ({}, {}{market}{inn})", p.name, p.id, p.kind)
-        })
-        .collect();
+    let places: Vec<String> = world.places.iter().map(place_words).collect();
     lines.push(format!("Known places: {}.", places.join("; ")));
     if !world.roads.is_empty() {
         let roads: Vec<String> = world
@@ -405,51 +396,10 @@ fn world_lines(world: &WorldPlayer) -> Vec<String> {
         s(wagons.len() as u64)
     ));
     if let Some(card) = &world.card {
-        let call = if card.target == CardTarget::Caravan {
-            "the caravan's call"
-        } else {
-            "the Blades decide"
-        };
-        lines.push(format!("A road card waits ({call}): {}", card.text));
-        let choices: Vec<String> = card
-            .choices
-            .iter()
-            .map(|c| format!("{}: {}", c.id, c.text))
-            .collect();
-        lines.push(format!("Choices: {}", choices.join(" | ")));
-        if !card.said.is_empty() {
-            let said: Vec<String> = card
-                .said
-                .iter()
-                .map(|s| format!("{} {}", s.actor.0, s.choice))
-                .collect();
-            lines.push(format!("Said so far: {}.", said.join(", ")));
-        }
-        if !card.waiting_for.is_empty() {
-            lines.push(format!("Waiting for: {}.", handles(&card.waiting_for)));
-        }
+        lines.extend(card_lines(card));
     }
-    if let Some(e) = &world.escort {
-        let done = if e.done { ", done" } else { "" };
-        let blades: Vec<String> = e
-            .blades
-            .iter()
-            .map(|b| {
-                format!(
-                    "{}: {} day{} served, {} paid",
-                    b.handle.0,
-                    b.served,
-                    s(b.served),
-                    coin_words(b.paid_cp)
-                )
-            })
-            .collect();
-        lines.push(format!(
-            "Escort contract: to {} for {} a day each{done}. {}.",
-            named(&e.destination),
-            coin_words(e.wage_cp.into()),
-            blades.join("; ")
-        ));
+    if let Some(escort) = &world.escort {
+        lines.push(escort_line(escort, &named(&escort.destination)));
     }
     if !world.npcs.is_empty() {
         let met: Vec<String> = world
@@ -468,6 +418,66 @@ fn world_lines(world: &WorldPlayer) -> Vec<String> {
         lines.push(format!("People you have met: {}.", met.join("; ")));
     }
     lines
+}
+
+/// A place the party knows: "Vale Town (vale_town, town, market, inn 5 SP a night each)".
+fn place_words(p: &PlaceKnown) -> String {
+    let market = if p.market { ", market" } else { "" };
+    let inn = p.inn_cp.map_or(String::new(), |cp| {
+        format!(", inn {} a night each", coin_words(cp.into()))
+    });
+    format!("{} ({}, {}{market}{inn})", p.name, p.id, p.kind)
+}
+
+/// The road card on the table: whose call it is, its choices, what was said and who is waited for.
+fn card_lines(card: &CardPlayer) -> Vec<String> {
+    let call = if card.target == CardTarget::Caravan {
+        "the caravan's call"
+    } else {
+        "the Blades decide"
+    };
+    let mut lines = vec![format!("A road card waits ({call}): {}", card.text)];
+    let choices: Vec<String> = card
+        .choices
+        .iter()
+        .map(|c| format!("{}: {}", c.id, c.text))
+        .collect();
+    lines.push(format!("Choices: {}", choices.join(" | ")));
+    if !card.said.is_empty() {
+        let said: Vec<String> = card
+            .said
+            .iter()
+            .map(|s| format!("{} {}", s.actor.0, s.choice))
+            .collect();
+        lines.push(format!("Said so far: {}.", said.join(", ")));
+    }
+    if !card.waiting_for.is_empty() {
+        lines.push(format!("Waiting for: {}.", handles(&card.waiting_for)));
+    }
+    lines
+}
+
+/// The escort contract, and what each Blade has served and been paid.
+fn escort_line(e: &EscortView, destination: &str) -> String {
+    let done = if e.done { ", done" } else { "" };
+    let blades: Vec<String> = e
+        .blades
+        .iter()
+        .map(|b| {
+            format!(
+                "{}: {} day{} served, {} paid",
+                b.handle.0,
+                b.served,
+                s(b.served),
+                coin_words(b.paid_cp)
+            )
+        })
+        .collect();
+    format!(
+        "Escort contract: to {destination} for {} a day each{done}. {}.",
+        coin_words(e.wage_cp.into()),
+        blades.join("; ")
+    )
 }
 
 fn handles(list: &[Handle]) -> String {
@@ -555,7 +565,7 @@ pub enum MapForm {
 }
 
 /// A map row: the left part padded, then the right, or the left alone.
-fn row(left: &str, right: &str, width: usize) -> String {
+pub(crate) fn row(left: &str, right: &str, width: usize) -> String {
     if right.is_empty() {
         left.to_owned()
     } else {
@@ -570,59 +580,68 @@ struct Off {
     right: String,
 }
 
-/// `/map` and the side pane (AGT-83, B2 of the travel planner): the way ahead in travel order.
-/// With an escort under way, the route from here to the destination, each next stop with its
-/// rough time and the watch the caravan gets there, as the engine worked them out (`trip`,
-/// `reach`; API-49); then the places off the route, nearest first, a road whose end is unknown as
-/// "? unknown road". Without a route, the roads out of here, nearest first. Times are words and
-/// watches only, never a clock. Only the player's own world view goes in (TS `mapLines`).
-pub fn map_lines(world: &WorldPlayer, form: MapForm) -> Vec<String> {
-    let wide = form == MapForm::Wide;
-    let width = if wide { 26 } else { 20 };
-    let name = |id: &str| place_name(world, id);
-    let today = world.clock.day;
-    let escort = world.escort.as_ref().filter(|e| !e.done);
-    let mut head = vec![format!("Day {today}"), spaced(&world.clock.watch)];
-    if let Some(e) = escort {
-        head.push(format!("to {}", name(&e.destination)));
-    }
-    let mut lines = vec![head.join(" · "), String::new()];
-    let here = match &world.at {
-        WorldPosition::At { place } => Some(place.as_str()),
-        WorldPosition::OnRoad { .. } => None,
-    };
-    let about = |id: &str| {
-        world
-            .places
-            .iter()
-            .find(|p| p.id == id)
-            .map_or(String::new(), |p| {
-                let mut parts = vec![p.kind.clone()];
-                if p.market {
-                    parts.push("market".into());
-                }
-                if p.inn_cp.is_some() {
-                    parts.push("inn".into());
-                }
-                parts.join(", ")
-            })
-    };
-    let road_words = |r: &RoadKnown, miles: u32| {
-        if wide {
-            let country = if r.good_road {
-                "good road".to_owned()
-            } else {
-                format!("{} country", wire(&r.terrain))
-            };
-            format!("{} · {miles} mi · {country}", r.id.replace('_', " "))
-        } else {
-            format!("{miles} mi")
+/// What every part of a map sketch reads: the world, its form, and the way ahead.
+struct Sketch<'a> {
+    world: &'a WorldPlayer,
+    wide: bool,
+    /// Where the right half of a row starts.
+    width: usize,
+    /// The place the caravan is at; `None` on the road.
+    here: Option<&'a str>,
+    /// The legs of the route the party knows.
+    legs: &'a [TripLegView],
+    /// Whether they reach the destination.
+    complete: bool,
+}
+
+impl<'a> Sketch<'a> {
+    fn of(world: &'a WorldPlayer, form: MapForm) -> Self {
+        let wide = form == MapForm::Wide;
+        Self {
+            world,
+            wide,
+            width: if wide { 26 } else { 20 },
+            here: match &world.at {
+                WorldPosition::At { place } => Some(place.as_str()),
+                WorldPosition::OnRoad { .. } => None,
+            },
+            legs: world.trip.as_ref().map_or(&[][..], |t| &t.legs),
+            complete: world.trip.as_ref().is_some_and(|t| t.complete),
         }
-    };
-    let leg_time = |minutes: u32, nights: u32| {
+    }
+
+    /// What a place is: its kind, and whether it has a market and an inn.
+    fn about(&self, id: &str) -> String {
+        let Some(p) = self.world.places.iter().find(|p| p.id == id) else {
+            return String::new();
+        };
+        let mut parts = vec![p.kind.clone()];
+        if p.market {
+            parts.push("market".into());
+        }
+        if p.inn_cp.is_some() {
+            parts.push("inn".into());
+        }
+        parts.join(", ")
+    }
+
+    /// A road's own words, with `miles` of it to go.
+    fn road_words(&self, r: &RoadKnown, miles: u32) -> String {
+        if !self.wide {
+            return format!("{miles} mi");
+        }
+        let country = if r.good_road {
+            "good road".to_owned()
+        } else {
+            format!("{} country", wire(&r.terrain))
+        };
+        format!("{} · {miles} mi · {country}", r.id.replace('_', " "))
+    }
+
+    fn leg_time(&self, minutes: u32, nights: u32) -> String {
         if nights == 0 {
             travel_time(minutes)
-        } else if wide {
+        } else if self.wide {
             let n = if nights == 1 {
                 "one night".to_owned()
             } else {
@@ -632,50 +651,54 @@ pub fn map_lines(world: &WorldPlayer, form: MapForm) -> Vec<String> {
         } else {
             format!("{}, overnight", travel_time(minutes))
         }
-    };
-    match here {
-        Some(here) => {
-            let right = if wide {
-                format!("you are here · {}", about(here))
-            } else {
-                String::new()
-            };
-            lines.push(row(&format!("▶ {}", name(here)), &right, width));
-        }
-        None => lines.push(format!("▶ on the {}", caravan_at(world))),
     }
-    let trip = world.trip.as_ref();
-    let mut on_route: HashSet<&str> = here.into_iter().collect();
-    let legs = trip.map_or(&[][..], |t| t.legs.as_slice());
-    let complete = trip.is_some_and(|t| t.complete);
-    for (i, leg) in legs.iter().enumerate() {
-        let road = world.roads.iter().find(|r| r.id == leg.road);
-        let last = i == legs.len() - 1;
-        let end = if last && complete { "◎" } else { "●" };
+
+    /// The caravan's own row.
+    fn here_row(&self) -> String {
+        let Some(here) = self.here else {
+            return format!("▶ on the {}", caravan_at(self.world));
+        };
+        let right = if self.wide {
+            format!("you are here · {}", self.about(here))
+        } else {
+            String::new()
+        };
+        let name = place_name(self.world, here);
+        row(&format!("▶ {name}"), &right, self.width)
+    }
+
+    /// One leg of the route: the road, then the stop it ends at.
+    fn leg_rows(&self, leg: &TripLegView, last: bool) -> [String; 2] {
+        let road = self.world.roads.iter().find(|r| r.id == leg.road);
         // The leg's own miles: on the road, the first leg is what is left of it, not the road's length.
-        let left = road.map_or(format!("{} mi", leg.miles), |r| road_words(r, leg.miles));
-        lines.push(row(
-            &format!("│ {left}"),
-            &leg_time(leg.minutes, leg.nights),
-            if wide { 38 } else { 20 },
-        ));
-        let arrive = if wide { "arrive " } else { "" };
-        let ends = if wide && last && complete {
+        let left = road.map_or(format!("{} mi", leg.miles), |r| {
+            self.road_words(r, leg.miles)
+        });
+        let end = if last && self.complete { "◎" } else { "●" };
+        let arrive = if self.wide { "arrive " } else { "" };
+        let ends = if self.wide && last && self.complete {
             " · the contract ends"
         } else {
             ""
         };
-        lines.push(row(
-            &format!("{end} {}", name(&leg.to)),
-            &format!("{arrive}{}{ends}", arrival_words(&leg.arrives, today)),
-            width,
-        ));
-        on_route.insert(&leg.to);
+        let when = arrival_words(&leg.arrives, self.world.clock.day);
+        [
+            row(
+                &format!("│ {left}"),
+                &self.leg_time(leg.minutes, leg.nights),
+                if self.wide { 38 } else { 20 },
+            ),
+            row(
+                &format!("{end} {}", place_name(self.world, &leg.to)),
+                &format!("{arrive}{when}{ends}"),
+                self.width,
+            ),
+        ]
     }
-    if trip.is_some_and(|t| !t.complete) {
-        lines.push("│ … then on, by roads you don't know yet".into());
-    }
-    if wide && let Some(last_leg) = legs.last() {
+
+    /// The whole way left: its miles, its time on the road and when the caravan is there.
+    fn way_left(&self, last_leg: &TripLegView) -> [String; 3] {
+        let (legs, today) = (self.legs, self.world.clock.day);
         let miles: u32 = legs.iter().map(|l| l.miles).sum();
         let nights: u32 = legs.iter().map(|l| l.nights).sum();
         let minutes: u32 = legs.iter().map(|l| l.minutes).sum();
@@ -692,106 +715,135 @@ pub fn map_lines(world: &WorldPlayer, form: MapForm) -> Vec<String> {
                 arrival_words(&last_leg.arrives, today)
             )
         };
-        lines.push(String::new());
-        lines.push(format!(
-            "{miles} mi to go · {} on the road",
-            travel_time(minutes)
-        ));
-        lines.push(if complete {
-            when
-        } else {
-            "the rest of the way is new to you".into()
-        });
+        [
+            String::new(),
+            format!("{miles} mi to go · {} on the road", travel_time(minutes)),
+            if self.complete {
+                when
+            } else {
+                "the rest of the way is new to you".into()
+            },
+        ]
     }
-    // Off the route: every road from a place on it that the route doesn't take, nearest first.
-    let taken: HashSet<&str> = legs.iter().map(|l| l.road.as_str()).collect();
-    let mut off: Vec<Off> = Vec::new();
-    let from = |place: &str| {
-        if Some(place) == here {
-            "here".to_owned()
-        } else {
-            name(place)
-        }
-    };
-    for r in &world.roads {
-        if taken.contains(r.id.as_str()) {
-            continue;
-        }
-        for (a, b) in [(&r.from, &r.to), (&r.to, &r.from)] {
-            // A road between two stops the route doesn't take (a shortcut) shows once, from its first end.
-            if !on_route.contains(a.as_str()) || (on_route.contains(b.as_str()) && a == &r.to) {
+
+    /// Off the route: every road from a place on it that the route doesn't take, as the world has
+    /// them.
+    fn off_route(&self) -> Vec<Off> {
+        let taken: HashSet<&str> = self.legs.iter().map(|l| l.road.as_str()).collect();
+        let on_route: HashSet<&str> = self
+            .here
+            .into_iter()
+            .chain(self.legs.iter().map(|l| l.to.as_str()))
+            .collect();
+        let mut off: Vec<Off> = Vec::new();
+        for r in &self.world.roads {
+            if taken.contains(r.id.as_str()) {
                 continue;
             }
-            let time = r
-                .reach
-                .as_ref()
-                .map_or(String::new(), |x| leg_time(x.minutes, x.nights));
-            let right = if wide {
-                let time = if time.is_empty() {
-                    String::new()
-                } else {
-                    format!("   {time}")
-                };
-                format!("{} mi from {}{time}", r.miles, from(a))
-            } else if time.is_empty() {
-                format!("{} mi from {}", r.miles, from(a))
-            } else {
-                time
-            };
-            off.push(Off {
-                label: name(b),
-                miles: r.miles,
-                right,
-            });
+            for (a, b) in [(&r.from, &r.to), (&r.to, &r.from)] {
+                // A road between two stops the route doesn't take (a shortcut) shows once, from its first end.
+                if !on_route.contains(a.as_str()) || (on_route.contains(b.as_str()) && a == &r.to) {
+                    continue;
+                }
+                off.push(self.known_off(r, a, b));
+            }
+        }
+        let unknown = self.world.unexplored.iter();
+        off.extend(
+            unknown
+                .filter(|r| on_route.contains(r.from.as_str()))
+                .map(|r| self.unknown_off(r)),
+        );
+        off
+    }
+
+    /// The time a road takes, when the engine worked it out.
+    fn reach_time(&self, reach: Option<&ReachView>) -> String {
+        reach.map_or(String::new(), |x| self.leg_time(x.minutes, x.nights))
+    }
+
+    fn known_off(&self, r: &RoadKnown, a: &str, b: &str) -> Off {
+        let from = if Some(a) == self.here {
+            "here".to_owned()
+        } else {
+            place_name(self.world, a)
+        };
+        let time = self.reach_time(r.reach.as_ref());
+        let right = if time.is_empty() {
+            format!("{} mi from {from}", r.miles)
+        } else if self.wide {
+            format!("{} mi from {from}   {time}", r.miles)
+        } else {
+            time
+        };
+        Off {
+            label: place_name(self.world, b),
+            miles: r.miles,
+            right,
         }
     }
-    for r in &world.unexplored {
-        if !on_route.contains(r.from.as_str()) {
-            continue;
-        }
-        let time = r
-            .reach
-            .as_ref()
-            .map_or(String::new(), |x| leg_time(x.minutes, x.nights));
-        // An unknown road, not a place (Stas's run, 2026-11-05: "? somewhere new 4 mi from
-        // Saltmouth" read as where the party camped): the line says it is a road and where it starts.
-        let is_here = Some(r.from.as_str()) == here;
+
+    /// An unknown road, not a place (Stas's run, 2026-11-05: "? somewhere new 4 mi from
+    /// Saltmouth" read as where the party camped): the line says it is a road and where it starts.
+    fn unknown_off(&self, r: &RoadUnexplored) -> Off {
+        let is_here = Some(r.from.as_str()) == self.here;
         let out = if is_here {
             "here".to_owned()
         } else {
-            name(&r.from)
+            place_name(self.world, &r.from)
         };
-        off.push(if wide {
-            let time = if time.is_empty() {
-                String::new()
-            } else {
-                format!("   {time}")
-            };
-            Off {
-                label: "? unknown road".into(),
-                miles: r.miles,
-                right: format!("{} mi out of {out}{time}", r.miles),
-            }
+        let time = self.reach_time(r.reach.as_ref());
+        let label = if self.wide || is_here {
+            "? unknown road".into()
         } else {
-            Off {
-                label: if is_here {
-                    "? unknown road".into()
-                } else {
-                    format!("? road out of {out}")
-                },
-                miles: r.miles,
-                right: if time.is_empty() {
-                    format!("{} mi", r.miles)
-                } else {
-                    time
-                },
-            }
-        });
+            format!("? road out of {out}")
+        };
+        let right = match (self.wide, time.is_empty()) {
+            (true, true) => format!("{} mi out of {out}", r.miles),
+            (true, false) => format!("{} mi out of {out}   {time}", r.miles),
+            (false, true) => format!("{} mi", r.miles),
+            (false, false) => time,
+        };
+        Off {
+            label,
+            miles: r.miles,
+            right,
+        }
     }
+}
+
+/// `/map` and the side pane (AGT-83, B2 of the travel planner): the way ahead in travel order.
+/// With an escort under way, the route from here to the destination, each next stop with its
+/// rough time and the watch the caravan gets there, as the engine worked them out (`trip`,
+/// `reach`; API-49); then the places off the route, nearest first, a road whose end is unknown as
+/// "? unknown road". Without a route, the roads out of here, nearest first. Times are words and
+/// watches only, never a clock. Only the player's own world view goes in (TS `mapLines`).
+pub fn map_lines(world: &WorldPlayer, form: MapForm) -> Vec<String> {
+    let map = Sketch::of(world, form);
+    let mut head = vec![
+        format!("Day {}", world.clock.day),
+        spaced(&world.clock.watch),
+    ];
+    if let Some(e) = world.escort.as_ref().filter(|e| !e.done) {
+        head.push(format!("to {}", place_name(world, &e.destination)));
+    }
+    let mut lines = vec![head.join(" · "), String::new(), map.here_row()];
+    for (i, leg) in map.legs.iter().enumerate() {
+        lines.extend(map.leg_rows(leg, i == map.legs.len() - 1));
+    }
+    if world.trip.is_some() && !map.complete {
+        lines.push("│ … then on, by roads you don't know yet".into());
+    }
+    if map.wide
+        && let Some(last_leg) = map.legs.last()
+    {
+        lines.extend(map.way_left(last_leg));
+    }
+    let mut off = map.off_route();
     if !off.is_empty() {
         lines.push(String::new());
         lines.push(
-            match (legs.is_empty(), wide) {
+            match (map.legs.is_empty(), map.wide) {
                 (false, true) => "OFF THE ROUTE",
                 (false, false) => "off the route",
                 (true, true) => "ROADS FROM HERE",
@@ -799,9 +851,10 @@ pub fn map_lines(world: &WorldPlayer, form: MapForm) -> Vec<String> {
             }
             .into(),
         );
+        // Nearest first.
         off.sort_by_key(|o| o.miles);
         for o in off {
-            lines.push(row(&format!("  {}", o.label), &o.right, width));
+            lines.push(row(&format!("  {}", o.label), &o.right, map.width));
         }
     }
     lines
@@ -897,6 +950,18 @@ pub fn format_sheet(sheet: &Sheet) -> String {
             sheet.death_saves.failures
         ));
     }
+    let status = status_words(sheet);
+    if !status.is_empty() {
+        lines.push(status.join(" · "));
+    }
+    lines.extend(skill_lines(sheet));
+    lines.extend(spell_lines(sheet));
+    lines.extend(kit_lines(sheet));
+    lines.join("\n")
+}
+
+/// What holds the character now: conditions, exhaustion, concentration and effects.
+fn status_words(sheet: &Sheet) -> Vec<String> {
     let mut status: Vec<String> = Vec::new();
     if !sheet.conditions.is_empty() {
         let names: Vec<String> = sheet.conditions.iter().map(wire).collect();
@@ -916,9 +981,11 @@ pub fn format_sheet(sheet: &Sheet) -> String {
             .collect();
         status.push(format!("Effects: {}", effects.join(", ")));
     }
-    if !status.is_empty() {
-        lines.push(status.join(" · "));
-    }
+    status
+}
+
+/// The abilities, then the skills, the trained ones apart.
+fn skill_lines(sheet: &Sheet) -> Vec<String> {
     let abilities: Vec<String> = sheet
         .abilities
         .iter()
@@ -938,7 +1005,7 @@ pub fn format_sheet(sheet: &Sheet) -> String {
             )
         })
         .collect();
-    lines.push(format!("Abilities: {}", abilities.join(" · ")));
+    let mut lines = vec![format!("Abilities: {}", abilities.join(" · "))];
     let skill = |s: &SkillLine| {
         let expertise = if s.proficiency == ProficiencyLevel::Expertise {
             " (expertise)"
@@ -967,6 +1034,12 @@ pub fn format_sheet(sheet: &Sheet) -> String {
         .map(skill)
         .collect();
     lines.push(format!("Other skills: {}", other.join(", ")));
+    lines
+}
+
+/// Spellcasting: the numbers, the slots and the spells.
+fn spell_lines(sheet: &Sheet) -> Vec<String> {
+    let mut lines = Vec::new();
     for line in &sheet.spellcasting {
         lines.push(format!(
             "Spellcasting ({}, {}): spell attack {}, spell save difficulty {}",
@@ -1009,6 +1082,12 @@ pub fn format_sheet(sheet: &Sheet) -> String {
     if !levelled.is_empty() {
         lines.push(format!("Spells: {}", levelled.join(", ")));
     }
+    lines
+}
+
+/// Limited uses, Hit Point Dice, equipment and features.
+fn kit_lines(sheet: &Sheet) -> Vec<String> {
+    let mut lines = Vec::new();
     if !sheet.resources.is_empty() {
         let uses: Vec<String> = sheet
             .resources
@@ -1038,45 +1117,44 @@ pub fn format_sheet(sheet: &Sheet) -> String {
         lines.push(format!("Hit Point Dice: {}", dice.join(", ")));
     }
     if !sheet.equipment.is_empty() {
-        let items: Vec<String> = sheet
-            .equipment
-            .iter()
-            .map(|i| {
-                let many = if i.quantity > 1 {
-                    format!(" x{}", i.quantity)
-                } else {
-                    String::new()
-                };
-                let mut notes: Vec<String> = Vec::new();
-                if i.equipped {
-                    notes.push("equipped".into());
-                }
-                match i.attunement {
-                    Some(Attunement::Needed) => notes.push("needs attunement".into()),
-                    Some(Attunement::Pending) => {
-                        notes.push("attuned at the next Short Rest".into());
-                    }
-                    Some(Attunement::Attuned) => notes.push("attuned".into()),
-                    None => {}
-                }
-                if let Some(charges) = i.charges {
-                    notes.push(format!("{} of {} charges", charges.left, charges.max));
-                }
-                let notes = if notes.is_empty() {
-                    String::new()
-                } else {
-                    format!(" ({})", notes.join(", "))
-                };
-                format!("{}{many}{notes}", i.name)
-            })
-            .collect();
+        let items: Vec<String> = sheet.equipment.iter().map(thing_words).collect();
         lines.push(format!("Equipment: {}", items.join(", ")));
     }
     if !sheet.features.is_empty() {
         let features: Vec<&str> = sheet.features.iter().map(|f| f.name.as_str()).collect();
         lines.push(format!("Features: {}", features.join(", ")));
     }
-    lines.join("\n")
+    lines
+}
+
+/// One thing carried: how many, and whether it is worn, attuned and charged.
+fn thing_words(i: &ItemLine) -> String {
+    let many = if i.quantity > 1 {
+        format!(" x{}", i.quantity)
+    } else {
+        String::new()
+    };
+    let mut notes: Vec<String> = Vec::new();
+    if i.equipped {
+        notes.push("equipped".into());
+    }
+    match i.attunement {
+        Some(Attunement::Needed) => notes.push("needs attunement".into()),
+        Some(Attunement::Pending) => {
+            notes.push("attuned at the next Short Rest".into());
+        }
+        Some(Attunement::Attuned) => notes.push("attuned".into()),
+        None => {}
+    }
+    if let Some(charges) = i.charges {
+        notes.push(format!("{} of {} charges", charges.left, charges.max));
+    }
+    let notes = if notes.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", notes.join(", "))
+    };
+    format!("{}{many}{notes}", i.name)
 }
 
 /// The DM's view: every creature with its numbers, the scene's checks, encounters, spawns,
@@ -1148,6 +1226,21 @@ pub fn format_dm_state(state: &State) -> String {
             .collect();
         lines.push(format!("On the ground: {}.", list.join("; ")));
     }
+    lines.extend(scene_rules(checks, encounters, spawns, flags));
+    if let Some(world) = world {
+        lines.extend(dm_world_lines(world));
+    }
+    lines.join("\n")
+}
+
+/// What the scene can do: its checks, encounters and spawns, and the flags set.
+fn scene_rules(
+    checks: &[CheckView],
+    encounters: &[EncounterView],
+    spawns: &[SpawnView],
+    flags: &[String],
+) -> Vec<String> {
+    let mut lines = Vec::new();
     if !checks.is_empty() {
         let list: Vec<String> = checks
             .iter()
@@ -1199,10 +1292,7 @@ pub fn format_dm_state(state: &State) -> String {
     if !flags.is_empty() {
         lines.push(format!("Flags: {}.", flags.join(", ")));
     }
-    if let Some(world) = world {
-        lines.extend(dm_world_lines(world));
-    }
-    lines.join("\n")
+    lines
 }
 
 /// The world as the DM reads it (AGT-80): the player's lines plus the card's id and zone, the
@@ -1256,25 +1346,8 @@ pub fn dm_world_lines(world: &WorldDm) -> Vec<String> {
         wagons.len(),
         s(wagons.len() as u64)
     ));
-    if let Some(c) = &world.card {
-        let choices: Vec<String> = c
-            .choices
-            .iter()
-            .map(|x| format!("{}: {}{}", x.id, x.text, customs_tag(&x.keeps, &x.breaks)))
-            .collect();
-        let waiting = if c.waiting_for.is_empty() {
-            String::new()
-        } else {
-            format!(" Waiting for {}.", handles(&c.waiting_for))
-        };
-        lines.push(format!(
-            "Road card {} ({}, {}): {} Choices: {}.{waiting}",
-            c.id,
-            c.zone,
-            wire(&c.target),
-            c.text,
-            choices.join(" | ")
-        ));
+    if let Some(card) = &world.card {
+        lines.push(dm_card_line(card));
     }
     // The cards a draw offered for the DM's pick (API-53, AGT-88), and what the world remembers.
     for (i, c) in world.offered.iter().enumerate() {
@@ -1303,33 +1376,60 @@ pub fn dm_world_lines(world: &WorldDm) -> Vec<String> {
             coin_words(e.purse_cp)
         ));
     }
-    if !world.npcs.is_empty() {
-        let npcs: Vec<String> = world
-            .npcs
-            .iter()
-            .map(|n| {
-                let of = n
-                    .place
-                    .as_deref()
-                    .filter(|p| !p.is_empty())
-                    .map_or(String::new(), |p| format!(" of {}", named(p)));
-                let dead = if n.alive { "" } else { ", dead" };
-                let met = if n.met { ", met" } else { "" };
-                format!(
-                    "{} ({}, {}, {}){of}{dead}{met}",
-                    n.name,
-                    n.id,
-                    n.monster,
-                    wire(&n.attitude)
-                )
-            })
-            .collect();
-        lines.push(format!("Place NPCs: {}.", npcs.join("; ")));
-        // Who each one is, from the world file: the DM plays them from these notes.
-        for n in &world.npcs {
-            if let Some(notes) = n.notes.as_deref().filter(|s| !s.is_empty()) {
-                lines.push(format!("{} ({}): {notes}", n.name, n.id));
-            }
+    lines.extend(npc_lines(&world.npcs, &named));
+    lines
+}
+
+/// The road card on the table, with its id, zone and what each choice keeps or breaks.
+fn dm_card_line(c: &CardDm) -> String {
+    let choices: Vec<String> = c
+        .choices
+        .iter()
+        .map(|x| format!("{}: {}{}", x.id, x.text, customs_tag(&x.keeps, &x.breaks)))
+        .collect();
+    let waiting = if c.waiting_for.is_empty() {
+        String::new()
+    } else {
+        format!(" Waiting for {}.", handles(&c.waiting_for))
+    };
+    format!(
+        "Road card {} ({}, {}): {} Choices: {}.{waiting}",
+        c.id,
+        c.zone,
+        wire(&c.target),
+        c.text,
+        choices.join(" | ")
+    )
+}
+
+/// Every place NPC, then who each one is, from the world file: the DM plays them from these notes.
+fn npc_lines(npcs: &[NpcDm], named: &impl Fn(&str) -> String) -> Vec<String> {
+    if npcs.is_empty() {
+        return Vec::new();
+    }
+    let list: Vec<String> = npcs
+        .iter()
+        .map(|n| {
+            let of = n
+                .place
+                .as_deref()
+                .filter(|p| !p.is_empty())
+                .map_or(String::new(), |p| format!(" of {}", named(p)));
+            let dead = if n.alive { "" } else { ", dead" };
+            let met = if n.met { ", met" } else { "" };
+            format!(
+                "{} ({}, {}, {}){of}{dead}{met}",
+                n.name,
+                n.id,
+                n.monster,
+                wire(&n.attitude)
+            )
+        })
+        .collect();
+    let mut lines = vec![format!("Place NPCs: {}.", list.join("; "))];
+    for n in npcs {
+        if let Some(notes) = n.notes.as_deref().filter(|s| !s.is_empty()) {
+            lines.push(format!("{} ({}): {notes}", n.name, n.id));
         }
     }
     lines

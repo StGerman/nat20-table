@@ -163,6 +163,49 @@ fn a_bonus_that_drops_the_trades_ability_to_third_is_refused() {
     );
 }
 
+/// One illegal pick of each kind.
+fn illegal(t: &HeroTemplate) -> Vec<Picks> {
+    vec![
+        Picks {
+            arms: Some("a_ballista".into()),
+            ..Picks::default()
+        },
+        Picks {
+            order: Some(vec![Ability::Strength; 6]),
+            ..Picks::default()
+        },
+        Picks {
+            plus_2: Some(t.open.background_abilities[0]),
+            plus_1: Some(t.open.background_abilities[0]),
+            ..Picks::default()
+        },
+        Picks {
+            plus_2: ABILITIES
+                .into_iter()
+                .find(|a| !t.open.background_abilities.contains(a)),
+            ..Picks::default()
+        },
+        Picks {
+            // Human's Skillful gives Survival; Stealth is on no trade's list.
+            skills: Some(vec![Skill::Survival, Skill::Stealth]),
+            ..Picks::default()
+        },
+        Picks {
+            skills: Some(vec![t.open.skills.from[0]]),
+            ..Picks::default()
+        },
+        Picks {
+            choices: [(
+                "choice.cantrips".to_string(),
+                vec!["nat20_core::spell.fireball".to_string()],
+            )]
+            .into_iter()
+            .collect(),
+            ..Picks::default()
+        },
+    ]
+}
+
 /// Every legal pick of every list is taken; each kind of illegal pick is refused and the
 /// template's stays.
 #[test]
@@ -171,46 +214,7 @@ fn an_illegal_pick_takes_the_templates_and_says_why() {
     for t in &templates() {
         let default = template::fit(t, &species, &Picks::default(), "hero", "Hero").unwrap();
         assert!(default.refused.is_empty());
-        let bad: Vec<Picks> = vec![
-            Picks {
-                arms: Some("a_ballista".into()),
-                ..Picks::default()
-            },
-            Picks {
-                order: Some(vec![Ability::Strength; 6]),
-                ..Picks::default()
-            },
-            Picks {
-                plus_2: Some(t.open.background_abilities[0]),
-                plus_1: Some(t.open.background_abilities[0]),
-                ..Picks::default()
-            },
-            Picks {
-                plus_2: ABILITIES
-                    .into_iter()
-                    .find(|a| !t.open.background_abilities.contains(a)),
-                ..Picks::default()
-            },
-            Picks {
-                // Human's Skillful gives Survival; Stealth is on no trade's list.
-                skills: Some(vec![Skill::Survival, Skill::Stealth]),
-                ..Picks::default()
-            },
-            Picks {
-                skills: Some(vec![t.open.skills.from[0]]),
-                ..Picks::default()
-            },
-            Picks {
-                choices: [(
-                    "choice.cantrips".to_string(),
-                    vec!["nat20_core::spell.fireball".to_string()],
-                )]
-                .into_iter()
-                .collect(),
-                ..Picks::default()
-            },
-        ];
-        for p in bad {
+        for p in illegal(t) {
             let fitted = template::fit(t, &species, &p, "hero", "Hero").unwrap();
             assert_eq!(
                 fitted.refused.len(),

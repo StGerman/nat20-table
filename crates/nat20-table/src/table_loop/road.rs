@@ -7,8 +7,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{LazyLock, OnceLock};
 
 use nat20_api_contract::{
-    ArrivalPurse, CardDm, CardPlayer, CardTarget, CommandResult, Event, EventKind, Handle,
-    LevelUpChoice, Lodging, State, WorldDm, WorldPosition,
+    ArrivalPurse, CardDm, CardPlayer, CardTarget, CommandResult, DeedDm, Event, EventKind, Handle,
+    LevelUpChoice, Lodging, OfferedCard, State, WorldDm, WorldPlayer, WorldPosition,
 };
 use nat20_seat_contract::{Choice, ChoiceAct, HumanPrompt, Language, PlayerIntent, TableEvent};
 use regex::Regex;
@@ -22,7 +22,7 @@ use crate::choices::{
     road_choices, takes_move,
 };
 use crate::seat_data::{CardWords as SeatCardWords, card_data};
-use crate::seat_lines::{coin_phrase, coins_ru};
+use crate::seat_lines::{CardOnSeat, coin_phrase, coins_ru};
 use crate::state::{About, RoadStep, ToolOutcome};
 use crate::tools::{AI_FALLS_MAX, CardWords, OWN_MOVE_RULE, card_drawn_line, send, value};
 use crate::transcript::{DmWake, FallbackCause, RecordKind};
@@ -239,6 +239,67 @@ fn preset_choice(card: &CardDm) -> String {
 pub(super) fn choice_of(outcome: &ToolOutcome) -> Option<LevelUpChoice> {
     let choice = outcome.data.as_ref()?.get("choice")?;
     serde_json::from_value(choice.clone()).ok()
+}
+
+/// What the DM is told of the escort's pay, and its ask. Whose purse paid decides the scene
+/// (ENG-49, rule M4): a dead merchant pays nobody. `opened`: its last words told the arrival.
+fn pay_told(destination: &str, purse: ArrivalPurse, text: &str, opened: bool) -> [String; 2] {
+    let (what, scene) = match purse {
+        ArrivalPurse::Owner => (
+            format!(
+                "The caravan reached {destination}, and the merchant paid the Blades what they are owed: {text}"
+            ),
+            "the merchant's words, the coin changing hands",
+        ),
+        ArrivalPurse::Carried => (
+            format!(
+                "The caravan reached {destination}; the merchant is dead, and the Blades were paid from the purse they carried in: {text}"
+            ),
+            "who counts the coin out of the dead merchant's purse, and who takes the wagon",
+        ),
+        ArrivalPurse::Shared => (
+            format!(
+                "The caravan reached {destination}; the merchant is dead, and the Blades shared the purse out on the road, so nobody pays them here: {text}"
+            ),
+            "the gate, the wagon with no merchant, and no one to pay",
+        ),
+    };
+    let ask = if opened {
+        format!(
+            "Your last narration opened the arrival: don't tell it again. Narrate the pay alone as a scene, once, in two to four sentences: {scene}. Name an amount only as the engine's lines give it, never a sum of your own."
+        )
+    } else {
+        format!(
+            "Narrate the arrival and the pay as a scene, in two to four sentences: {scene}. Name an amount only as the engine's lines give it, never a sum of your own."
+        )
+    };
+    [what, ask]
+}
+
+/// The road's lines numbered from 1, with `not_yet` after them.
+fn with_not_yet(lines: Vec<Choice>, not_yet: &str) -> Vec<Choice> {
+    let last = Choice {
+        label: not_yet.into(),
+        ..blank()
+    };
+    lines
+        .into_iter()
+        .chain([last])
+        .zip(1..)
+        .map(|(c, number)| Choice { number, ..c })
+        .collect()
+}
+
+/// The line the human took: by its number, or its own text typed out, as in the round's options.
+fn picked_line<'a>(choices: &'a [Choice], intent: &PlayerIntent) -> Option<&'a Choice> {
+    match intent {
+        PlayerIntent::Option { number } => choices.iter().find(|c| c.number == *number),
+        PlayerIntent::Text { text, .. } => {
+            let typed = str::trim(text).trim_end_matches(['.', '!']).to_lowercase();
+            choices.iter().find(|c| c.label.to_lowercase() == typed)
+        }
+        _ => None,
+    }
 }
 
 impl TableLoop {
@@ -499,102 +560,95 @@ impl TableLoop {
                     self.own_move_fell(card, roll.is_some()).await?;
                 }
             }
-            EventKind::CardResolved { .. } => {
-                // A fall the words left settled at once: the settled card's wake tells both.
-                let fell = self.st(|st| {
-                    st.framed = None;
-                    st.fell_line = None;
-                    st.own_move = None;
-                    st.falls = None;
-                    st.fell_settled.take()
-                });
-                let mut lines = Vec::new();
-                lines.extend(fell.clone());
-                lines.push(format!("A road card was settled: {}", event.text));
-                lines.push("The engine has already applied the card: any fight it brings has started and any creature it brings is placed. Narrate what comes of it in one to three sentences; never start the fight again. Name coin or a price only as the engine's lines give it, never a sum of your own.".into());
-                if fell.is_some() {
-                    lines.push("Then tell how the card was settled.".into());
-                }
-                self.wake_dm(DmWake::Road, None, &lines).await?;
-                self.settle().await?;
-            }
-            EventKind::Night { .. } => {
-                let next = self.dm_world().await?;
-                let mut lines = vec![
-                    format!("The night passed: {}", event.text),
-                    "Narrate the night and the morning in one to three sentences: who slept well, who went hungry, as the engine says.".into(),
-                ];
-                if card_waits(next.as_ref()) {
-                    lines.push("A road card follows: do not close the night.".into());
-                }
-                self.wake_dm(DmWake::Road, None, &lines).await?;
-                self.settle().await?;
-                if let Some(on_night) = self.campaign.as_ref().and_then(|c| c.on_night.clone()) {
-                    on_night().await;
-                }
-                let day = self.dm_world().await?.map(|w| i64::from(w.clock.day));
-                let last = self.st(|st| st.last_day);
-                if let (Some(last), Some(day)) = (last, day)
-                    && day > last
-                {
-                    self.end(&format!("the day limit: day {last} is over"), None);
-                }
-            }
+            EventKind::CardResolved { .. } => self.card_settled(event).await?,
+            EventKind::Night { .. } => self.night_passed(event).await?,
             EventKind::EscortSettled { destination, purse } => {
-                // The destination's arrival card is on the table (ENG-35): the party decides it
-                // first. So does a scene whose opening waits for a road card met on the way.
-                let held = self.st(|st| st.open_later.is_some());
-                if held || card_waits(self.dm_world().await?.as_ref()) {
-                    self.st(|st| st.settled_later = Some(event.clone()));
-                    return Ok(());
-                }
-                // Whose purse paid (ENG-49, rule M4): a dead merchant pays nobody.
-                let text = &event.text;
-                let (what, scene) = match purse {
-                    ArrivalPurse::Owner => (
-                        format!(
-                            "The caravan reached {destination}, and the merchant paid the Blades what they are owed: {text}"
-                        ),
-                        "the merchant's words, the coin changing hands",
-                    ),
-                    ArrivalPurse::Carried => (
-                        format!(
-                            "The caravan reached {destination}; the merchant is dead, and the Blades were paid from the purse they carried in: {text}"
-                        ),
-                        "who counts the coin out of the dead merchant's purse, and who takes the wagon",
-                    ),
-                    ArrivalPurse::Shared => (
-                        format!(
-                            "The caravan reached {destination}; the merchant is dead, and the Blades shared the purse out on the road, so nobody pays them here: {text}"
-                        ),
-                        "the gate, the wagon with no merchant, and no one to pay",
-                    ),
-                };
-                let opened = self.st(|st| st.arrival_opened);
-                let ask = if opened {
-                    format!(
-                        "Your last narration opened the arrival: don't tell it again. Narrate the pay alone as a scene, once, in two to four sentences: {scene}. Name an amount only as the engine's lines give it, never a sum of your own."
-                    )
-                } else {
-                    format!(
-                        "Narrate the arrival and the pay as a scene, in two to four sentences: {scene}. Name an amount only as the engine's lines give it, never a sum of your own."
-                    )
-                };
-                self.wake_dm(DmWake::Road, None, &[what, ask]).await?;
-                self.st(|st| st.arrival_opened = false);
-                self.settle().await?;
-                // The human has one last turn at the destination before the closing (B7); a table
-                // with no human closes at once.
-                if self.table(|s| s.human.is_some()) && !self.in_combat() {
-                    self.st(|st| st.journey_end = Some(JourneyEnd::LastTurn));
-                    let w = self.words();
-                    let place = self.place_words(destination).await?;
-                    self.info(w.journey_end(), &w.last_turn(&place));
-                } else {
-                    self.close_journey(destination).await?;
-                }
+                self.escort_settled(event, destination, *purse).await?;
             }
             _ => {}
+        }
+        Ok(())
+    }
+
+    /// A road card was settled: the DM tells what comes of it.
+    async fn card_settled(self: &Arc<Self>, event: &Event) -> Result<(), WakeError> {
+        // A fall the words left settled at once: the settled card's wake tells both.
+        let fell = self.st(|st| {
+            st.framed = None;
+            st.fell_line = None;
+            st.own_move = None;
+            st.falls = None;
+            st.fell_settled.take()
+        });
+        let mut lines = Vec::new();
+        lines.extend(fell.clone());
+        lines.push(format!("A road card was settled: {}", event.text));
+        lines.push("The engine has already applied the card: any fight it brings has started and any creature it brings is placed. Narrate what comes of it in one to three sentences; never start the fight again. Name coin or a price only as the engine's lines give it, never a sum of your own.".into());
+        if fell.is_some() {
+            lines.push("Then tell how the card was settled.".into());
+        }
+        self.wake_dm(DmWake::Road, None, &lines).await?;
+        self.settle().await
+    }
+
+    /// A night passed: the DM tells it, the night is saved, and the day limit may end the run.
+    async fn night_passed(self: &Arc<Self>, event: &Event) -> Result<(), WakeError> {
+        let next = self.dm_world().await?;
+        let mut lines = vec![
+            format!("The night passed: {}", event.text),
+            "Narrate the night and the morning in one to three sentences: who slept well, who went hungry, as the engine says.".into(),
+        ];
+        if card_waits(next.as_ref()) {
+            lines.push("A road card follows: do not close the night.".into());
+        }
+        self.wake_dm(DmWake::Road, None, &lines).await?;
+        self.settle().await?;
+        if let Some(on_night) = self.campaign.as_ref().and_then(|c| c.on_night.clone()) {
+            on_night().await;
+        }
+        let day = self.dm_world().await?.map(|w| i64::from(w.clock.day));
+        let last = self.st(|st| st.last_day);
+        if let (Some(last), Some(day)) = (last, day)
+            && day > last
+        {
+            self.end(&format!("the day limit: day {last} is over"), None);
+        }
+        Ok(())
+    }
+
+    /// The escort was paid at the destination: the DM tells the arrival and the pay, and the
+    /// journey closes, after the human's last turn if there is one.
+    async fn escort_settled(
+        self: &Arc<Self>,
+        event: &Event,
+        destination: &str,
+        purse: ArrivalPurse,
+    ) -> Result<(), WakeError> {
+        // The destination's arrival card is on the table (ENG-35): the party decides it
+        // first. So does a scene whose opening waits for a road card met on the way.
+        let held = self.st(|st| st.open_later.is_some());
+        if held || card_waits(self.dm_world().await?.as_ref()) {
+            self.st(|st| st.settled_later = Some(event.clone()));
+            return Ok(());
+        }
+        let what = pay_told(
+            destination,
+            purse,
+            &event.text,
+            self.st(|st| st.arrival_opened),
+        );
+        self.wake_dm(DmWake::Road, None, &what).await?;
+        self.st(|st| st.arrival_opened = false);
+        self.settle().await?;
+        // The human has one last turn at the destination before the closing (B7); a table
+        // with no human closes at once.
+        if self.table(|s| s.human.is_some()) && !self.in_combat() {
+            self.st(|st| st.journey_end = Some(JourneyEnd::LastTurn));
+            let w = self.words();
+            let place = self.place_words(destination).await?;
+            self.info(w.journey_end(), &w.last_turn(&place));
+        } else {
+            self.close_journey(destination).await?;
         }
         Ok(())
     }
@@ -760,74 +814,8 @@ impl TableLoop {
         // alone (0041).
         let mut frame = offered.is_empty();
         if !offered.is_empty() && !self.ended() {
-            let deeds = world.as_ref().map(|w| w.deeds.clone()).unwrap_or_default();
-            let mut lines = vec![
-                "Pick a road card: a draw offered these, in the order they were rolled."
-                    .to_string(),
-            ];
-            lines.extend(
-                offered
-                    .iter()
-                    .enumerate()
-                    .map(|(i, c)| offered_line(c, i + 1)),
-            );
-            lines.push(if deeds.is_empty() {
-                "The world remembers no deeds yet.".into()
-            } else {
-                let names: Vec<&str> = deeds.iter().map(|d| d.deed.as_str()).collect();
-                format!("Deeds the world remembers: {}.", names.join(", "))
-            });
-            let mut opening = CARD_OPENING.chars();
-            let lowered: String = opening
-                .next()
-                .map(|c| c.to_lowercase().chain(opening).collect())
-                .unwrap_or_default();
-            lines.push(format!(
-                "Call pick_card once, with the card's id and one line of why. Then {lowered}"
-            ));
-            self.wake_dm(DmWake::Pick, None, &lines).await?;
-            let failed = self.st(|st| st.dm_wake_failed);
-            frame = !self.table(|s| s.wake_narrated) && !failed;
-            world = self.dm_world().await?;
-            let first = world.as_ref().and_then(|w| w.offered.first()).cloned();
-            if let Some(first) = first.filter(|_| !self.ended()) {
-                // A failed wake already counted its fallback; a wake that picked nothing counts
-                // here.
-                if !failed {
-                    self.table(|s| {
-                        s.fallbacks += 1;
-                        let about = About {
-                            cause: Some(FallbackCause::Unanswered),
-                            wake: Some(DmWake::Pick),
-                            narrated: Some(false),
-                            ..About::default()
-                        };
-                        let text = format!(
-                            "the DM picked no road card: the table takes the first card rolled ({})",
-                            first.id
-                        );
-                        s.log(RecordKind::Fallback, &text, "dm", about);
-                    });
-                }
-                let id = first.id.clone();
-                let picked = send(
-                    &self.game,
-                    "dm",
-                    json!({"cmd": "pick_card", "card": id, "reason": "The table took the first card rolled.", "fallback": true}),
-                    |_| format!("the road card {id} is on the table"),
-                    None,
-                    None,
-                )
-                .await?;
-                // A refused pick leaves the cards offered and every road move refused.
-                if !picked.ok {
-                    return Err(WakeError::Failed(format!(
-                        "the table could not pick the road card {}: {}",
-                        first.id, picked.text
-                    )));
-                }
-                world = self.dm_world().await?;
-            }
+            let deeds = world.map(|w| w.deeds).unwrap_or_default();
+            (world, frame) = self.pick_offered(&offered, &deeds).await?;
         }
         let Some(world) = world else { return Ok(false) };
         let Some(card) = world.card.clone() else {
@@ -850,12 +838,110 @@ impl TableLoop {
                 waiting.join(", ")
             )));
         }
-        // A card that came with no pick is opened by a `card` wake before the seats see it.
+        self.open_card(&card, frame).await?;
+        if self.ended() {
+            return Ok(false);
+        }
+        self.system(&format!("card {} goes to the seats", card.id));
+        self.game.flush().await?;
+        if self.words_on_card(&card).await? {
+            return Ok(true);
+        }
+        // A fall on the owner's call starts a fresh round too.
+        if let Some(owner) = owner
+            && self.owner_card(&card.id, &owner).await?
+        {
+            return Ok(true);
+        }
+        let head = self.log_head();
+        self.st(|st| st.card_asked.insert(card.id.clone(), head));
+        Ok(true)
+    }
+
+    /// The DM's pick between the cards a draw offered; the first card rolled when it picked none.
+    /// Returns the world after the pick, and whether the card still has to be opened.
+    async fn pick_offered(
+        self: &Arc<Self>,
+        offered: &[OfferedCard],
+        deeds: &[DeedDm],
+    ) -> Result<(Option<WorldDm>, bool), WakeError> {
+        let mut lines = vec![
+            "Pick a road card: a draw offered these, in the order they were rolled.".to_string(),
+        ];
+        lines.extend(
+            offered
+                .iter()
+                .enumerate()
+                .map(|(i, c)| offered_line(c, i + 1)),
+        );
+        lines.push(if deeds.is_empty() {
+            "The world remembers no deeds yet.".into()
+        } else {
+            let names: Vec<&str> = deeds.iter().map(|d| d.deed.as_str()).collect();
+            format!("Deeds the world remembers: {}.", names.join(", "))
+        });
+        let mut opening = CARD_OPENING.chars();
+        let lowered: String = opening
+            .next()
+            .map(|c| c.to_lowercase().chain(opening).collect())
+            .unwrap_or_default();
+        lines.push(format!(
+            "Call pick_card once, with the card's id and one line of why. Then {lowered}"
+        ));
+        self.wake_dm(DmWake::Pick, None, &lines).await?;
+        let failed = self.st(|st| st.dm_wake_failed);
+        let frame = !self.table(|s| s.wake_narrated) && !failed;
+        let world = self.dm_world().await?;
+        let first = world.as_ref().and_then(|w| w.offered.first()).cloned();
+        let Some(first) = first.filter(|_| !self.ended()) else {
+            return Ok((world, frame));
+        };
+        // A failed wake already counted its fallback; a wake that picked nothing counts
+        // here.
+        if !failed {
+            self.table(|s| {
+                s.fallbacks += 1;
+                let about = About {
+                    cause: Some(FallbackCause::Unanswered),
+                    wake: Some(DmWake::Pick),
+                    narrated: Some(false),
+                    ..About::default()
+                };
+                let text = format!(
+                    "the DM picked no road card: the table takes the first card rolled ({})",
+                    first.id
+                );
+                s.log(RecordKind::Fallback, &text, "dm", about);
+            });
+        }
+        let id = first.id.clone();
+        let picked = send(
+            &self.game,
+            "dm",
+            json!({"cmd": "pick_card", "card": id, "reason": "The table took the first card rolled.", "fallback": true}),
+            |_| format!("the road card {id} is on the table"),
+            None,
+            None,
+        )
+        .await?;
+        // A refused pick leaves the cards offered and every road move refused.
+        if !picked.ok {
+            return Err(WakeError::Failed(format!(
+                "the table could not pick the road card {}: {}",
+                first.id, picked.text
+            )));
+        }
+        Ok((self.dm_world().await?, frame))
+    }
+
+    /// Opens the card before the seats see it: a card that came with no pick (`frame`) by a
+    /// `card` wake. What is left of another card's own move and fall is dropped.
+    async fn open_card(self: &Arc<Self>, card: &CardDm, frame: bool) -> Result<(), WakeError> {
         let framed = self.st(|st| st.framed.clone());
         if frame && framed.as_deref() != Some(card.id.as_str()) && !self.ended() {
             let mut lines = vec![
                 "A road card is on the table.".to_string(),
-                card_drawn_line(&value(&card)),
+                card_drawn_line(&value(card)),
             ];
             if self.st(|st| st.arrival_opened) {
                 lines.push("The scene's opening told the arrival: open only the card.".into());
@@ -895,13 +981,14 @@ impl TableLoop {
                 });
             }
         });
-        if self.ended() {
-            return Ok(false);
-        }
-        self.system(&format!("card {} goes to the seats", card.id));
-        self.game.flush().await?;
+        Ok(())
+    }
+
+    /// Every Blade's word on the card: the human's first, then each AI player's, then the silent
+    /// go with the others. Returns whether an own move fell, which ends the round it fell in
+    /// (decision 0079).
+    async fn words_on_card(self: &Arc<Self>, card: &CardDm) -> Result<bool, WakeError> {
         let human = self.table(|s| s.human.clone());
-        // An own move that falls ends the round it fell in (decision 0079).
         let since = self.log_head();
         if let Some(human) = &human
             && card.waiting_for.contains(human)
@@ -928,50 +1015,53 @@ impl TableLoop {
                 return Ok(true);
             }
         }
+        self.silent_go_along(card, human.as_ref(), since).await
+    }
+
+    /// Whoever is still silent goes with the others (a failed wake or a refusal). Returns whether
+    /// an own move fell.
+    async fn silent_go_along(
+        self: &Arc<Self>,
+        card: &CardDm,
+        human: Option<&Handle>,
+        since: u64,
+    ) -> Result<bool, WakeError> {
         let now = self.dm_world().await?.and_then(|w| w.card);
-        // Whoever is still silent goes with the others (a failed wake or a refusal).
-        if let Some(now) = now.filter(|n| n.id == card.id && !self.ended()) {
-            let choice = preset_choice(&now);
-            for handle in &now.waiting_for {
-                if Some(handle) == human.as_ref() {
-                    continue;
-                }
-                let cause = self.cause_of(&handle.0);
-                self.table(|s| {
-                    s.fallbacks += 1;
-                    let about = About {
-                        cause: Some(cause),
-                        ..About::default()
-                    };
-                    let text = format!(
-                        "{} gives no word on the road card: goes with the others ({choice})",
-                        handle.0
-                    );
-                    s.log(RecordKind::Fallback, &text, &handle.0, about);
-                });
-                send(
-                    &self.game,
-                    &handle.0,
-                    json!({"cmd": "choose_card", "actor": handle, "choice": choice}),
-                    |_| format!("went with the others: {choice}"),
-                    None,
-                    None,
-                )
-                .await?;
-                if self.move_fell_since(since, &card.id).await? {
-                    return Ok(true);
-                }
+        let Some(now) = now.filter(|n| n.id == card.id && !self.ended()) else {
+            return Ok(false);
+        };
+        let choice = preset_choice(&now);
+        for handle in &now.waiting_for {
+            if Some(handle) == human {
+                continue;
+            }
+            let cause = self.cause_of(&handle.0);
+            self.table(|s| {
+                s.fallbacks += 1;
+                let about = About {
+                    cause: Some(cause),
+                    ..About::default()
+                };
+                let text = format!(
+                    "{} gives no word on the road card: goes with the others ({choice})",
+                    handle.0
+                );
+                s.log(RecordKind::Fallback, &text, &handle.0, about);
+            });
+            send(
+                &self.game,
+                &handle.0,
+                json!({"cmd": "choose_card", "actor": handle, "choice": choice}),
+                |_| format!("went with the others: {choice}"),
+                None,
+                None,
+            )
+            .await?;
+            if self.move_fell_since(since, &card.id).await? {
+                return Ok(true);
             }
         }
-        // A fall on the owner's call starts a fresh round too.
-        if let Some(owner) = owner
-            && self.owner_card(&card.id, &owner).await?
-        {
-            return Ok(true);
-        }
-        let head = self.log_head();
-        self.st(|st| st.card_asked.insert(card.id.clone(), head));
-        Ok(true)
+        Ok(false)
     }
 
     /// A player owner's call on a caravan card, once every Blade has advised (S2): the human
@@ -1216,105 +1306,9 @@ impl TableLoop {
             if self.ended() {
                 return Ok(());
             }
-            // The card's words in the run's language, as the seat read them from its deck.
-            let seen = self.table(|s| {
-                s.card_on_seat()
-                    .filter(|c| c.id.as_deref() == Some(card.id.as_str()))
-                    .cloned()
-            });
-            let text = seen
-                .as_ref()
-                .map_or_else(|| card.text.clone(), |s| s.text.clone());
-            let shown_choices: Vec<(String, String)> = card
-                .choices
-                .iter()
-                .map(|c| {
-                    let t = seen
-                        .as_ref()
-                        .and_then(|s| s.choices.get(&c.id).cloned())
-                        .unwrap_or_else(|| c.text.clone());
-                    (c.id.clone(), t)
-                })
-                .collect();
-            let choices = self.table(|s| {
-                let seen_card = CardSeen {
-                    choices: shown_choices
-                        .iter()
-                        .map(|(i, t)| (i.as_str(), t.as_str()))
-                        .collect(),
-                    said: card
-                        .said
-                        .iter()
-                        .map(|x| (&x.actor, x.choice.as_str()))
-                        .collect(),
-                    own_move: card.own_move.as_ref().map(|m| (&m.actor, m.skill)),
-                };
-                card_choices(&seen_card, w, Some(&human), &s.names).0
-            });
-            let n = i64::try_from(choices.len()).unwrap_or(i64::MAX);
-            let decides = if owner {
-                w.your_caravan()
-            } else if card.target == CardTarget::Caravan {
-                w.merchant_decides()
-            } else {
-                w.blades_decide()
-            };
-            // The card as the human's own world view has it, in the seat's words (AGT-140).
-            let state = self.human_state().await?;
-            let fell = self.st(|st| {
-                st.fell_line
-                    .as_ref()
-                    .filter(|(c, _)| *c == card.id)
-                    .map(|(_, rolled)| w.own_move_fell(*rolled))
-            });
-            let viewed = match &state {
-                Some(State::Player {
-                    world: Some(world), ..
-                }) => world.card.clone(),
-                _ => None,
-            };
-            let data = viewed.map(|v| {
-                self.table(|s| {
-                    let words = SeatCardWords {
-                        text: seen.as_ref().map(|c| c.text.clone()),
-                        choices: seen.as_ref().map(|c| c.choices.clone()),
-                        own_move: seen.as_ref().and_then(|c| c.own_move.clone()),
-                    };
-                    Box::new(card_data(&v, decides, &s.names, &words, fell))
-                })
-            });
-            if show_card {
-                self.show(TableEvent::Info {
-                    title: w.on_the_road().into(),
-                    text: [text.as_str(), decides].join("\n"),
-                    sheet: None,
-                    card: data.clone(),
-                });
-            }
+            let choices = self.show_card(&card, &human, owner, show_card).await?;
             show_card = false;
-            // The fall's one line, where the list it points at follows (decision 0079).
-            if let Some(fell) = fell {
-                self.info(w.on_the_road(), fell);
-                self.st(|st| st.fell_line = None);
-            }
-            let mut lines = choice_lines(&choices);
-            if takes_move(card.choices.iter().map(|c| c.id.as_str())) {
-                lines.push(w.own_move_line().into());
-            }
-            let list = TableEvent::Options {
-                title: Some(w.choices_title().into()),
-                back: None,
-                note: None,
-                lines,
-                choices: choices.clone(),
-                budget: None,
-                preset: None,
-                unavailable: None,
-                uses: None,
-                card: data,
-            };
-            self.st(|st| st.card_list = Some(list.clone()));
-            self.show(list);
+            let n = i64::try_from(choices.len()).unwrap_or(i64::MAX);
             // The prompt keeps "or your own words" after a move (design §1.8).
             let intent = self
                 .ask(HumanPrompt::Card {
@@ -1331,45 +1325,10 @@ impl TableLoop {
                         self.info(w.no_such_number(), &w.still_waits(n));
                         continue;
                     };
-                    let since = self.log_head();
-                    let id = picked
-                        .about
-                        .as_ref()
-                        .map(|a| a.id.clone())
-                        .unwrap_or_default();
-                    let outcome = send(
-                        &self.game,
-                        &human.0,
-                        json!({"cmd": "choose_card", "actor": human, "choice": id}),
-                        |_| "your word is given".into(),
-                        None,
-                        None,
-                    )
-                    .await?;
-                    if !outcome.ok {
-                        self.human_rejected(&outcome, None);
-                        show_card = true;
-                        continue;
+                    if self.word_on_card(&card, &human, picked, owner).await? {
+                        return Ok(());
                     }
-                    self.log(
-                        RecordKind::Intent,
-                        &format!("{} on the road card: {}", human.0, picked.label),
-                        &human.0,
-                        About::default(),
-                    );
-                    // A word for a move that fell was taken back (decision 0079): the fall's
-                    // wake tells it, not this line.
-                    let fell = id == OWN_MOVE && self.move_fell_since(since, &card.id).await?;
-                    if !fell {
-                        let gave = if owner {
-                            "made the caravan's call"
-                        } else {
-                            "gave their word"
-                        };
-                        let line = format!("{} {gave} on the road card: {}", human.0, picked.label);
-                        self.table(|s| s.tell_dm(&line));
-                    }
-                    return Ok(());
+                    show_card = true;
                 }
                 PlayerIntent::Text { text, .. } => {
                     // Words on the card: the DM makes them an own move, or answers them in the
@@ -1397,6 +1356,171 @@ impl TableLoop {
                 }
             }
         }
+    }
+
+    /// Shows the human the card, its words first when `show_card`, and the numbered choices, which
+    /// it returns.
+    async fn show_card(
+        &self,
+        card: &CardDm,
+        human: &Handle,
+        owner: bool,
+        show_card: bool,
+    ) -> Result<Vec<Choice>, WakeError> {
+        let w = self.words();
+        // The card's words in the run's language, as the seat read them from its deck.
+        let seen = self.table(|s| {
+            s.card_on_seat()
+                .filter(|c| c.id.as_deref() == Some(card.id.as_str()))
+                .cloned()
+        });
+        let choices = self.choices_on_card(card, human, seen.as_ref());
+        let decides = if owner {
+            w.your_caravan()
+        } else if card.target == CardTarget::Caravan {
+            w.merchant_decides()
+        } else {
+            w.blades_decide()
+        };
+        // The card as the human's own world view has it, in the seat's words (AGT-140).
+        let state = self.human_state().await?;
+        let fell = self.st(|st| {
+            st.fell_line
+                .as_ref()
+                .filter(|(c, _)| *c == card.id)
+                .map(|(_, rolled)| w.own_move_fell(*rolled))
+        });
+        let viewed = match &state {
+            Some(State::Player {
+                world: Some(world), ..
+            }) => world.card.clone(),
+            _ => None,
+        };
+        let data = viewed.map(|v| {
+            self.table(|s| {
+                let words = SeatCardWords {
+                    text: seen.as_ref().map(|c| c.text.clone()),
+                    choices: seen.as_ref().map(|c| c.choices.clone()),
+                    own_move: seen.as_ref().and_then(|c| c.own_move.clone()),
+                };
+                Box::new(card_data(&v, decides, &s.names, &words, fell))
+            })
+        });
+        if show_card {
+            let text = seen.as_ref().map_or(&card.text, |s| &s.text);
+            self.show(TableEvent::Info {
+                title: w.on_the_road().into(),
+                text: [text.as_str(), decides].join("\n"),
+                sheet: None,
+                card: data.clone(),
+            });
+        }
+        // The fall's one line, where the list it points at follows (decision 0079).
+        if let Some(fell) = fell {
+            self.info(w.on_the_road(), fell);
+            self.st(|st| st.fell_line = None);
+        }
+        let mut lines = choice_lines(&choices);
+        if takes_move(card.choices.iter().map(|c| c.id.as_str())) {
+            lines.push(w.own_move_line().into());
+        }
+        let list = TableEvent::Options {
+            title: Some(w.choices_title().into()),
+            back: None,
+            note: None,
+            lines,
+            choices: choices.clone(),
+            budget: None,
+            preset: None,
+            unavailable: None,
+            uses: None,
+            card: data,
+        };
+        self.st(|st| st.card_list = Some(list.clone()));
+        self.show(list);
+        Ok(choices)
+    }
+
+    /// The card's choices, numbered, in the words the seat read from its deck.
+    fn choices_on_card(
+        &self,
+        card: &CardDm,
+        human: &Handle,
+        seen: Option<&CardOnSeat>,
+    ) -> Vec<Choice> {
+        let shown_choices: Vec<(String, String)> = card
+            .choices
+            .iter()
+            .map(|c| {
+                let t = seen
+                    .and_then(|s| s.choices.get(&c.id).cloned())
+                    .unwrap_or_else(|| c.text.clone());
+                (c.id.clone(), t)
+            })
+            .collect();
+        self.table(|s| {
+            let seen_card = CardSeen {
+                choices: shown_choices
+                    .iter()
+                    .map(|(i, t)| (i.as_str(), t.as_str()))
+                    .collect(),
+                said: card
+                    .said
+                    .iter()
+                    .map(|x| (&x.actor, x.choice.as_str()))
+                    .collect(),
+                own_move: card.own_move.as_ref().map(|m| (&m.actor, m.skill)),
+            };
+            card_choices(&seen_card, self.words(), Some(human), &s.names).0
+        })
+    }
+
+    /// The human's word on the card, by its number. Returns whether the engine took it.
+    async fn word_on_card(
+        self: &Arc<Self>,
+        card: &CardDm,
+        human: &Handle,
+        picked: &Choice,
+        owner: bool,
+    ) -> Result<bool, WakeError> {
+        let since = self.log_head();
+        let id = picked
+            .about
+            .as_ref()
+            .map(|a| a.id.clone())
+            .unwrap_or_default();
+        let outcome = send(
+            &self.game,
+            &human.0,
+            json!({"cmd": "choose_card", "actor": human, "choice": id}),
+            |_| "your word is given".into(),
+            None,
+            None,
+        )
+        .await?;
+        if !outcome.ok {
+            self.human_rejected(&outcome, None);
+            return Ok(false);
+        }
+        self.log(
+            RecordKind::Intent,
+            &format!("{} on the road card: {}", human.0, picked.label),
+            &human.0,
+            About::default(),
+        );
+        // A word for a move that fell was taken back (decision 0079): the fall's
+        // wake tells it, not this line.
+        let fell = id == OWN_MOVE && self.move_fell_since(since, &card.id).await?;
+        if !fell {
+            let gave = if owner {
+                "made the caravan's call"
+            } else {
+                "gave their word"
+            };
+            let line = format!("{} {gave} on the road card: {}", human.0, picked.label);
+            self.table(|s| s.tell_dm(&line));
+        }
+        Ok(true)
     }
 
     /// The human's level-up, one choice at a time: the recommended pick in one line first, then
@@ -1588,184 +1712,15 @@ impl TableLoop {
         let Some(owner) = self.dm_world().await?.map(|w| w.caravan.owner) else {
             return Ok(());
         };
-        let human = self.table(|s| s.human.clone());
         let npc_owned = owner.contains(':');
-        let (lodging, step_word) = match step {
-            RoadStep::Inn => (Some(Lodging::Inn), "inn"),
-            RoadStep::Camp => (Some(Lodging::Camp), "camp"),
-            RoadStep::MoveOn => (None, "move_on"),
+        let lodging = match step {
+            RoadStep::Inn => Some(Lodging::Inn),
+            RoadStep::Camp => Some(Lodging::Camp),
+            RoadStep::MoveOn => None,
         };
-        let rest = lodging.is_some();
-        if let Some(human) = human.as_ref().filter(|h| h.0 == owner || npc_owned) {
-            let state = self.human_state().await?;
-            let Some(State::Player {
-                world: Some(world), ..
-            }) = state
-            else {
-                return Ok(());
-            };
-            if !world.drives {
-                return Ok(());
-            }
-            let w = self.words();
-            // Moving on, a Hired Blade may also walk ahead as the scout first (AGT-90).
-            let lines: Vec<Choice> = self.table(|s| {
-                let talk = SeatTalk {
-                    words: w,
-                    names: &s.names,
-                };
-                road_choices(&world, 1, Some(human), talk)
-                    .into_iter()
-                    .filter(|c| match &c.act {
-                        Some(ChoiceAct::RestNight { .. }) => rest,
-                        Some(ChoiceAct::Travel { .. } | ChoiceAct::Scout {}) => !rest,
-                        _ => false,
-                    })
-                    .collect()
-            });
-            if !lines
-                .iter()
-                .any(|c| !matches!(c.act, Some(ChoiceAct::Scout {})))
-            {
-                let what = if rest {
-                    "end the day"
-                } else {
-                    "move the caravan on"
-                };
-                let line = format!(
-                    "{} can't {what} now: nothing on the road offers it. Go on in fiction.",
-                    human.0
-                );
-                self.table(|s| s.tell_dm(&line));
-                return Ok(());
-            }
-            let numbered = |from: Vec<Choice>| -> Vec<Choice> {
-                let n = from.len();
-                let mut out: Vec<Choice> = from
-                    .into_iter()
-                    .zip(1..)
-                    .map(|(c, number)| Choice { number, ..c })
-                    .collect();
-                out.push(Choice {
-                    number: u32::try_from(n + 1).unwrap_or(u32::MAX),
-                    label: w.not_yet().into(),
-                    ..blank()
-                });
-                out
-            };
-            let mut choices = numbered(lines.clone());
-            let preset = choices
-                .iter()
-                .position(
-                    |c| matches!(&c.act, Some(ChoiceAct::RestNight { at }) if Some(*at) == lodging),
-                )
-                .map_or(1, |i| u32::try_from(i + 1).unwrap_or(1));
-            // The human has seen *Walk ahead as the scout*: the AI Blades may scout now.
-            if lines
-                .iter()
-                .any(|c| matches!(c.act, Some(ChoiceAct::Scout {})))
-            {
-                self.table(|s| s.scout_offered = true);
-            }
-            self.game.flush().await?;
-            let title = if rest { w.the_night() } else { w.the_road() };
-            loop {
-                if self.ended() {
-                    return Ok(());
-                }
-                // The line Enter takes ends in the mark (AGT-101).
-                let marked: Vec<Choice> = choices
-                    .iter()
-                    .map(|c| {
-                        if c.number == preset {
-                            Choice {
-                                label: format!("{} {}", c.label, w.marked()),
-                                ..c.clone()
-                            }
-                        } else {
-                            c.clone()
-                        }
-                    })
-                    .collect();
-                self.show(TableEvent::Options {
-                    title: Some(title.into()),
-                    back: None,
-                    note: None,
-                    lines: choice_lines(&marked),
-                    choices: choices.clone(),
-                    budget: None,
-                    preset: Some(preset),
-                    unavailable: None,
-                    uses: None,
-                    card: None,
-                });
-                let Some(intent) = self.ask(HumanPrompt::Road {}).await? else {
-                    return Ok(());
-                };
-                // `/options` shows the road's own list again.
-                if matches!(intent, PlayerIntent::Command { .. }) {
-                    continue;
-                }
-                // A line's own text typed out is that line, as in the round's options.
-                let picked = match &intent {
-                    PlayerIntent::Option { number } => choices.iter().find(|c| c.number == *number),
-                    PlayerIntent::Text { text, .. } => {
-                        let typed = str::trim(text).trim_end_matches(['.', '!']).to_lowercase();
-                        choices.iter().find(|c| c.label.to_lowercase() == typed)
-                    }
-                    _ => None,
-                }
-                .cloned();
-                let Some(picked) = picked else {
-                    let n = i64::try_from(choices.len()).unwrap_or(i64::MAX);
-                    self.info(title, &w.pick_or_enter(n));
-                    continue;
-                };
-                let Some(act) = picked.act.clone() else {
-                    self.log(
-                        RecordKind::Intent,
-                        &format!("{} picked: not yet", human.0),
-                        &human.0,
-                        About::default(),
-                    );
-                    let stays = if rest {
-                        "the party stays up"
-                    } else {
-                        "the caravan stays where it is"
-                    };
-                    let line = format!("{} says not yet: {stays}. Go on from there.", human.0);
-                    self.table(|s| s.tell_dm(&line));
-                    return Ok(());
-                };
-                let outcome = self.human_act(&act).await?;
-                if !outcome.ok {
-                    self.human_rejected(&outcome, Some(&act));
-                    continue;
-                }
-                self.log(
-                    RecordKind::Intent,
-                    &format!("{} picked: {}", human.0, picked.label),
-                    &human.0,
-                    About::default(),
-                );
-                let line = format!("{} took an option: {}", human.0, picked.label);
-                self.table(|s| s.tell_dm(&line));
-                // Walking ahead isn't moving on: the road asks again, without the scout line.
-                if matches!(act, ChoiceAct::Scout {}) {
-                    let kept: Vec<Choice> = choices
-                        .iter()
-                        .filter(|c| {
-                            c.act
-                                .as_ref()
-                                .is_some_and(|a| !matches!(a, ChoiceAct::Scout {}))
-                        })
-                        .cloned()
-                        .collect();
-                    choices = numbered(kept);
-                    continue;
-                }
-                return Ok(());
-            }
+        let human = self.table(|s| s.human.clone());
+        if let Some(human) = human.filter(|h| h.0 == owner || npc_owned) {
+            return self.human_road(&human, lodging).await;
         }
         let driver = if npc_owned {
             self.table(|s| s.players.first().cloned())
@@ -1777,7 +1732,8 @@ impl TableLoop {
         };
         let handle = agent.handle().clone();
         self.table(|s| s.reset_retries(&handle.0));
-        let ask = if rest {
+        let ask = if let Some(at) = lodging {
+            let step_word = word(&at);
             format!(
                 "The party is settling down for the night, as the DM tells it. You drive the caravan: end the day with rest_night with where {step_word}, or say in one line with say why your character keeps going."
             )
@@ -1789,6 +1745,168 @@ impl TableLoop {
             .wake_player(agent, PlayerWake::Road, &briefing, None)
             .await?;
         Ok(())
+    }
+
+    /// The human's word on a road step: the lines that take it, or not yet. `lodging` is where
+    /// the night is spent; with none the step is moving on.
+    async fn human_road(
+        self: &Arc<Self>,
+        human: &Handle,
+        lodging: Option<Lodging>,
+    ) -> Result<(), WakeError> {
+        let rest = lodging.is_some();
+        let state = self.human_state().await?;
+        let Some(State::Player {
+            world: Some(world), ..
+        }) = state
+        else {
+            return Ok(());
+        };
+        if !world.drives {
+            return Ok(());
+        }
+        let w = self.words();
+        let lines = self.road_lines(&world, human, rest);
+        if !lines
+            .iter()
+            .any(|c| !matches!(c.act, Some(ChoiceAct::Scout {})))
+        {
+            let what = if rest {
+                "end the day"
+            } else {
+                "move the caravan on"
+            };
+            let line = format!(
+                "{} can't {what} now: nothing on the road offers it. Go on in fiction.",
+                human.0
+            );
+            self.table(|s| s.tell_dm(&line));
+            return Ok(());
+        }
+        let mut choices = with_not_yet(lines.clone(), w.not_yet());
+        let preset = choices
+            .iter()
+            .position(
+                |c| matches!(&c.act, Some(ChoiceAct::RestNight { at }) if Some(*at) == lodging),
+            )
+            .map_or(1, |i| u32::try_from(i + 1).unwrap_or(1));
+        // The human has seen *Walk ahead as the scout*: the AI Blades may scout now.
+        if lines
+            .iter()
+            .any(|c| matches!(c.act, Some(ChoiceAct::Scout {})))
+        {
+            self.table(|s| s.scout_offered = true);
+        }
+        self.game.flush().await?;
+        let title = if rest { w.the_night() } else { w.the_road() };
+        loop {
+            if self.ended() {
+                return Ok(());
+            }
+            self.show_road_list(title, &choices, preset);
+            let Some(intent) = self.ask(HumanPrompt::Road {}).await? else {
+                return Ok(());
+            };
+            // `/options` shows the road's own list again.
+            if matches!(intent, PlayerIntent::Command { .. }) {
+                continue;
+            }
+            let Some(picked) = picked_line(&choices, &intent).cloned() else {
+                let n = i64::try_from(choices.len()).unwrap_or(i64::MAX);
+                self.info(title, &w.pick_or_enter(n));
+                continue;
+            };
+            let Some(act) = picked.act.clone() else {
+                self.not_yet(human, rest);
+                return Ok(());
+            };
+            let outcome = self.human_act(&act).await?;
+            if !outcome.ok {
+                self.human_rejected(&outcome, Some(&act));
+                continue;
+            }
+            self.log(
+                RecordKind::Intent,
+                &format!("{} picked: {}", human.0, picked.label),
+                &human.0,
+                About::default(),
+            );
+            let line = format!("{} took an option: {}", human.0, picked.label);
+            self.table(|s| s.tell_dm(&line));
+            // Walking ahead isn't moving on: the road asks again, without the scout line.
+            if !matches!(act, ChoiceAct::Scout {}) {
+                return Ok(());
+            }
+            choices.retain(|c| !matches!(c.act, None | Some(ChoiceAct::Scout {})));
+            choices = with_not_yet(choices, w.not_yet());
+        }
+    }
+
+    /// The road's own lines for this step: the night, or moving on, where a Hired Blade may also
+    /// walk ahead as the scout first (AGT-90).
+    fn road_lines(&self, world: &WorldPlayer, human: &Handle, rest: bool) -> Vec<Choice> {
+        let words = self.words();
+        self.table(|s| {
+            let talk = SeatTalk {
+                words,
+                names: &s.names,
+            };
+            road_choices(world, 1, Some(human), talk)
+                .into_iter()
+                .filter(|c| match &c.act {
+                    Some(ChoiceAct::RestNight { .. }) => rest,
+                    Some(ChoiceAct::Travel { .. } | ChoiceAct::Scout {}) => !rest,
+                    _ => false,
+                })
+                .collect()
+        })
+    }
+
+    /// Shows the road's list. The line Enter takes ends in the mark (AGT-101).
+    fn show_road_list(&self, title: &str, choices: &[Choice], preset: u32) {
+        let w = self.words();
+        let marked: Vec<Choice> = choices
+            .iter()
+            .map(|c| {
+                if c.number == preset {
+                    Choice {
+                        label: format!("{} {}", c.label, w.marked()),
+                        ..c.clone()
+                    }
+                } else {
+                    c.clone()
+                }
+            })
+            .collect();
+        self.show(TableEvent::Options {
+            title: Some(title.into()),
+            back: None,
+            note: None,
+            lines: choice_lines(&marked),
+            choices: choices.to_vec(),
+            budget: None,
+            preset: Some(preset),
+            unavailable: None,
+            uses: None,
+            card: None,
+        });
+    }
+
+    /// The human puts the road step off: the DM goes on from there.
+    fn not_yet(&self, human: &Handle, rest: bool) {
+        self.log(
+            RecordKind::Intent,
+            &format!("{} picked: not yet", human.0),
+            &human.0,
+            About::default(),
+        );
+        let stays = if rest {
+            "the party stays up"
+        } else {
+            "the caravan stays where it is"
+        };
+        let line = format!("{} says not yet: {stays}. Go on from there.", human.0);
+        self.table(|s| s.tell_dm(&line));
     }
 }
 

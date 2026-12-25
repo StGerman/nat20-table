@@ -11,7 +11,8 @@ use serde_json::json;
 use tokio::sync::{Notify, watch};
 
 use super::{
-    Bark, FightReaction, PlayerTurn, TableLoop, Woke, ms_since, quiet, stop_of, stops_the_run,
+    Bark, FightReaction, LoopState, PlayerTurn, TableLoop, Woke, ms_since, quiet, stop_of,
+    stops_the_run,
 };
 use crate::agents::{PlayerWake, WakeError};
 use crate::fight_words::used_words_line;
@@ -28,7 +29,6 @@ use crate::view::reacting_to;
 /// Cuts one bark short, with the reason the transcript gives; held weakly by the reaction floor.
 type WeakCut = Weak<dyn Fn(&'static str) + Send + Sync>;
 
-/// The ask of a `bark` wake, after what just happened in the player's own view (R1 spec §5).
 /// Still rounds before the DM is asked whether the fight is at a truce (AGT-193): two round starts
 /// with no blow between them, a whole round.
 const TRUCE_ROUNDS: u32 = 2;
@@ -37,7 +37,46 @@ const TRUCE_ASK: [&str; 2] = [
     "Nobody has struck a blow for a whole round. If both sides have stopped fighting (a truce, a parley that held, foes sparing the fallen), call end_combat with truce and nothing else: you tell how the fight ends when the table asks next.",
     "If anyone still means to fight, narrate the standoff in one sentence instead.",
 ];
+/// The ask of a `bark` wake, after what just happened in the player's own view (R1 spec §5).
 const BARK_ASK: &str = "Something just happened in the fight, and it isn't your turn. If you react aloud, say one short line with say; otherwise answer PASS. Call no other tool.";
+
+/// The fight running in `events`, or else the one they ended: where it starts among them, its
+/// events and its number in the run, `fights_over` being the fights over by now. `None` when no
+/// round of a fight is in them.
+fn fight_in(events: &[Event], fights_over: i64) -> Option<(usize, &[Event], i64)> {
+    let overs: Vec<usize> = events
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| matches!(e.kind, EventKind::CombatOver { .. }))
+        .map(|(i, _)| i)
+        .collect();
+    let in_round = |fight: &[Event]| fight.iter().any(|e| e.round.is_some());
+    let start = overs.last().map_or(0, |i| i + 1);
+    if in_round(&events[start..]) {
+        return Some((start, &events[start..], fights_over));
+    }
+    let (over, before) = overs.split_last()?;
+    let start = before.last().map_or(0, |i| i + 1);
+    in_round(&events[start..*over]).then_some((start, &events[start..*over], fights_over - 1))
+}
+
+impl LoopState {
+    /// Keeps the rounds each fight went through, for the report.
+    fn count_round(&mut self, event: &Event) {
+        if matches!(event.kind, EventKind::CombatOver { .. }) {
+            self.fights_over += 1;
+        } else if let Some(round) = event.round {
+            let key = format!(
+                "{}:{}:{round}",
+                self.fights_over,
+                event.scene.as_deref().unwrap_or("")
+            );
+            if !self.fight_rounds.contains(&key) {
+                self.fight_rounds.push(key);
+            }
+        }
+    }
+}
 
 impl TableLoop {
     /// Whether the engine waits on `handle`'s action.
@@ -400,44 +439,14 @@ impl TableLoop {
             let doer = st.doer.clone();
             st.doer = doer_after(&events, doer.clone());
             for e in &events {
-                if matches!(e.kind, EventKind::CombatOver { .. }) {
-                    st.fights_over += 1;
-                } else if let Some(round) = e.round {
-                    let key = format!(
-                        "{}:{}:{round}",
-                        st.fights_over,
-                        e.scene.as_deref().unwrap_or("")
-                    );
-                    if !st.fight_rounds.contains(&key) {
-                        st.fight_rounds.push(key);
-                    }
-                }
+                st.count_round(e);
             }
             doer
         });
-        // The fight running, or else the one this batch ended.
-        let overs: Vec<usize> = events
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| matches!(e.kind, EventKind::CombatOver { .. }))
-            .map(|(i, _)| i)
-            .collect();
-        let in_round = |e: &Event| e.round.is_some();
-        let mut start = overs.last().map_or(0, |i| i + 1);
-        let mut fight = &events[start..];
-        let mut fight_index = self.st(|st| st.fights_over);
-        if !fight.iter().any(in_round) && !overs.is_empty() {
-            start = if overs.len() >= 2 {
-                overs[overs.len() - 2] + 1
-            } else {
-                0
-            };
-            fight = &events[start..overs[overs.len() - 1]];
-            fight_index -= 1;
-        }
-        if self.ended() || !fight.iter().any(in_round) {
+        let running = fight_in(&events, self.st(|st| st.fights_over));
+        let Some((start, fight, fight_index)) = running.filter(|_| !self.ended()) else {
             return Ok(());
-        }
+        };
         let reacting = self.reacting();
         if reacting.is_empty() {
             return Ok(());
@@ -483,25 +492,7 @@ impl TableLoop {
         }
         self.st(|st| st.reacted_in = Some(key));
         // Every brief first: once the first wake starts, a line can be heard at any await.
-        let from = fight[0].seq;
-        let mut briefs = Vec::new();
-        for handle in &who {
-            let seen = self
-                .new_events(&handle.0, &format!("bark:{}", handle.0))
-                .await?;
-            let seen: Vec<Event> = self
-                .tellable(&seen)
-                .into_iter()
-                .filter(|e| e.seq >= from)
-                .collect();
-            let mut brief = Vec::new();
-            if !seen.is_empty() {
-                brief.push("What just happened:".to_string());
-                brief.extend(seen.iter().map(event_line));
-            }
-            brief.push(BARK_ASK.into());
-            briefs.push(brief.join("\n"));
-        }
+        let briefs = self.bark_briefs(&who, fight[0].seq).await?;
         let record = Arc::new(Mutex::new(FightReaction {
             trigger: trigger.kind,
             round: trigger.round,
@@ -519,6 +510,41 @@ impl TableLoop {
             .replacen('_', " ", 1);
         let names: Vec<&str> = who.iter().map(|h| h.0.as_str()).collect();
         self.system(&format!("reactions to {kind}: {}", names.join(", ")));
+        self.wake_barks(who, briefs, &record);
+        Ok(())
+    }
+
+    /// What each of `who` is told before a `bark`: what they saw of the fight since event `from`.
+    async fn bark_briefs(&self, who: &[Handle], from: u64) -> Result<Vec<String>, WakeError> {
+        let mut briefs = Vec::new();
+        for handle in who {
+            let seen = self
+                .new_events(&handle.0, &format!("bark:{}", handle.0))
+                .await?;
+            let seen: Vec<Event> = self
+                .tellable(&seen)
+                .into_iter()
+                .filter(|e| e.seq >= from)
+                .collect();
+            let mut brief = Vec::new();
+            if !seen.is_empty() {
+                brief.push("What just happened:".to_string());
+                brief.extend(seen.iter().map(event_line));
+            }
+            brief.push(BARK_ASK.into());
+            briefs.push(brief.join("\n"));
+        }
+        Ok(briefs)
+    }
+
+    /// Wakes every reacting player at once. The first line heard takes the floor, and the others
+    /// are cut; `record` keeps who spoke, passed or was cut.
+    fn wake_barks(
+        self: &Arc<Self>,
+        who: Vec<Handle>,
+        briefs: Vec<String>,
+        record: &Arc<Mutex<FightReaction>>,
+    ) {
         let started = Instant::now();
         // The floor holds the cuts weakly: each cut holds its bark's tools and the tools hold the
         // floor, so a strong map would keep the floor, the tools and the game alive for good.
@@ -579,7 +605,6 @@ impl TableLoop {
             }
             floor.close();
         });
-        Ok(())
     }
 
     fn barks(&self) -> std::sync::MutexGuard<'_, HashMap<Handle, Bark>> {

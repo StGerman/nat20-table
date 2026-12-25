@@ -313,7 +313,21 @@ pub(super) fn handle_prop() -> Prop {
 /// The model's tools, one per seat tool of spec §3.2 (TS `defineTools`). No input has a viewer,
 /// actor or prompt id: the bound tools fill them in.
 fn defs(living_world: bool) -> Vec<ToolDef> {
-    let mut list = vec![
+    let mut list = seat_tools();
+    if living_world {
+        list.extend(road_tools());
+    }
+    list.push(tool(
+        "note",
+        "Keep a private note; nobody else reads it. Fiction only, never numbers.",
+        Shape::new(vec![("kind", one_of(&NOTE_KINDS)), ("text", string())]),
+    ));
+    list
+}
+
+/// What a player does in a scene and a fight.
+fn seat_tools() -> Vec<ToolDef> {
+    vec![
         tool(
             "my_sheet",
             "Your character sheet: abilities, Hit Points, spells and slots, equipment.",
@@ -399,69 +413,65 @@ fn defs(living_world: bool) -> Vec<ToolDef> {
                 ),
             ]),
         ),
-    ];
-    if living_world {
-        list.extend([
-            tool(
-                "travel",
-                "On the road with the caravan, out of a fight: move it on one stretch, to a known place or along a road (ids from look). Leave `to` out to go on along the road, or along the merchant's route when the merchant drives. A faster pace covers more ground and is easier to ambush. Only whoever may drive the caravan can.",
-                Shape::new(vec![
-                    ("pace", one_of(&["slow", "normal", "fast"])),
-                    (
-                        "to",
-                        string()
-                            .optional()
-                            .describe("A known place id or a road id, from look."),
-                    ),
-                ]),
-            ),
-            tool(
-                "rest_night",
-                "End the day: a night at the inn (each pays the room) or in camp (the caravan's food). Out of a fight; only whoever may drive the caravan can.",
-                Shape::new(vec![("where", one_of(&["inn", "camp"]))]),
-            ),
-            tool(
-                "scout",
-                "Walk ahead of the caravan as the scout, out of a fight: for every stretch of road until another Blade takes it. When a road card comes, you look first, and what you see may give the party another way. Hired Blades only.",
-                Shape::empty(),
-            ),
-            tool(
-                "choose_card",
-                "Give your word on the road card waiting (look shows it): advice to the merchant on a caravan card, or your vote on a card the Blades decide. Use a choice id.",
-                Shape::new(vec![(
-                    "choice",
-                    string().describe("A choice id from the card."),
-                )]),
-            ),
-            tool(
-                "own_move",
-                "When your character would rather try something of their own than any of the road card's written choices: say in one sentence what they do. The DM may make it a choice on the card, with a check; then everyone gives their word on it. Not when the card already has one.",
-                Shape::new(vec![(
-                    "words",
-                    string().describe("One sentence: what your character does, in their own words."),
-                )]),
-            ),
-            tool(
-                "level_up",
-                "When your sheet says you can level up, out of a fight: start the new level. The answer is the first choice to make, if any, with a recommended pick.",
-                Shape::empty(),
-            ),
-            tool(
-                "answer_level_up",
-                "Answer the open level-up choice with the option ids you pick, as many as it asks. The answer is the next choice, or that the level is done.",
-                Shape::new(vec![(
-                    "picks",
-                    array(string()).describe("Option ids from the choice."),
-                )]),
-            ),
-        ]);
-    }
-    list.push(tool(
-        "note",
-        "Keep a private note; nobody else reads it. Fiction only, never numbers.",
-        Shape::new(vec![("kind", one_of(&NOTE_KINDS)), ("text", string())]),
-    ));
-    list
+    ]
+}
+
+/// What a player does on the road, and between levels.
+fn road_tools() -> Vec<ToolDef> {
+    vec![
+        tool(
+            "travel",
+            "On the road with the caravan, out of a fight: move it on one stretch, to a known place or along a road (ids from look). Leave `to` out to go on along the road, or along the merchant's route when the merchant drives. A faster pace covers more ground and is easier to ambush. Only whoever may drive the caravan can.",
+            Shape::new(vec![
+                ("pace", one_of(&["slow", "normal", "fast"])),
+                (
+                    "to",
+                    string()
+                        .optional()
+                        .describe("A known place id or a road id, from look."),
+                ),
+            ]),
+        ),
+        tool(
+            "rest_night",
+            "End the day: a night at the inn (each pays the room) or in camp (the caravan's food). Out of a fight; only whoever may drive the caravan can.",
+            Shape::new(vec![("where", one_of(&["inn", "camp"]))]),
+        ),
+        tool(
+            "scout",
+            "Walk ahead of the caravan as the scout, out of a fight: for every stretch of road until another Blade takes it. When a road card comes, you look first, and what you see may give the party another way. Hired Blades only.",
+            Shape::empty(),
+        ),
+        tool(
+            "choose_card",
+            "Give your word on the road card waiting (look shows it): advice to the merchant on a caravan card, or your vote on a card the Blades decide. Use a choice id.",
+            Shape::new(vec![(
+                "choice",
+                string().describe("A choice id from the card."),
+            )]),
+        ),
+        tool(
+            "own_move",
+            "When your character would rather try something of their own than any of the road card's written choices: say in one sentence what they do. The DM may make it a choice on the card, with a check; then everyone gives their word on it. Not when the card already has one.",
+            Shape::new(vec![(
+                "words",
+                string().describe("One sentence: what your character does, in their own words."),
+            )]),
+        ),
+        tool(
+            "level_up",
+            "When your sheet says you can level up, out of a fight: start the new level. The answer is the first choice to make, if any, with a recommended pick.",
+            Shape::empty(),
+        ),
+        tool(
+            "answer_level_up",
+            "Answer the open level-up choice with the option ids you pick, as many as it asks. The answer is the next choice, or that the level is done.",
+            Shape::new(vec![(
+                "picks",
+                array(string()).describe("Option ids from the choice."),
+            )]),
+        ),
+    ]
 }
 
 pub(super) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

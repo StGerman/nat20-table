@@ -19,7 +19,8 @@ use nat20_api_contract::state::CombatOverReason;
 use nat20_api_contract::{
     Ability, ArrivalPurse, AttunementEnd, CardTarget, ConcentrationEndReason, Condition,
     DamageType, DiceRolled, Event, EventKind, Handle, LedgerGoods, LedgerReason, LifeState,
-    Lodging, RestKind, RollKind, RollOutcome, RollView, Side, Skill, Watch, WorldPosition,
+    Lodging, NightView, RestKind, RollKind, RollOutcome, RollView, Side, Skill, Watch,
+    WorldPosition,
 };
 use nat20_seat_contract::Language;
 use serde::Deserialize;
@@ -826,11 +827,40 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     {
         return Some(mine);
     }
+    match &event.kind {
+        // The Narrator's opening says where (design §4), and the loop's card panel shows the card's
+        // words (AGT-114); `/log` keeps both lines.
+        EventKind::SceneLoaded { .. } | EventKind::CardDrawn { .. } => {
+            (ctx.site == SeatSite::Log).then(|| event_line(event))
+        }
+        EventKind::ItemPlaced { .. }
+        | EventKind::ItemDropped { .. }
+        | EventKind::ItemEquipped { .. }
+        | EventKind::ItemUnequipped { .. }
+        | EventKind::ItemUsed { .. }
+        | EventKind::ItemDestroyed { .. }
+        | EventKind::ItemPickedUp { .. } => thing_en(event, ctx),
+        EventKind::Attuned { .. } | EventKind::AttunementEnded { .. } => serves_en(event, ctx),
+        EventKind::Roll { roll } => Some(roll_en(event, &Roll::of(roll), ctx)),
+        _ => Some(road_en(event, ctx)),
+    }
+}
+
+/// The engine's own line. `/log` keeps the roll id first, as it read before AGT-98; the seat writes
+/// it last.
+fn engine_line(event: &Event, ctx: &SeatContext) -> String {
+    if ctx.site == SeatSite::Seat {
+        ctx.names.named(&event.text)
+    } else {
+        event_line(event)
+    }
+}
+
+/// What happened to a thing. `None`: the Narrator tells it.
+fn thing_en(event: &Event, ctx: &SeatContext) -> Option<String> {
     let n = ctx.names;
     let seat = ctx.site == SeatSite::Seat;
-    match &event.kind {
-        // The Narrator's opening says where (design §4); `/log` keeps the line.
-        EventKind::SceneLoaded { .. } => return (!seat).then(|| event_line(event)),
+    let line = match &event.kind {
         // An item laid for the scene, dropped, put on or put away is the Narrator's to tell; `/log`
         // keeps the line, and the sheet shows what is worn.
         EventKind::ItemPlaced { .. }
@@ -841,24 +871,18 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         {
             return None;
         }
-        EventKind::ItemPlaced { .. } | EventKind::ItemDropped { .. } => {
-            return Some(event_line(event));
-        }
-        EventKind::ItemEquipped { actor, item } => {
-            return Some(format!(
-                "{} {} the {}.",
-                n.person(&actor.0),
-                if in_hand(item) { "takes up" } else { "puts on" },
-                n.thing(item, &titled(item)).to_lowercase()
-            ));
-        }
-        EventKind::ItemUnequipped { actor, item } => {
-            return Some(format!(
-                "{} puts the {} away.",
-                n.person(&actor.0),
-                n.thing(item, &titled(item)).to_lowercase()
-            ));
-        }
+        EventKind::ItemPlaced { .. } | EventKind::ItemDropped { .. } => event_line(event),
+        EventKind::ItemEquipped { actor, item } => format!(
+            "{} {} the {}.",
+            n.person(&actor.0),
+            if in_hand(item) { "takes up" } else { "puts on" },
+            n.thing(item, &titled(item)).to_lowercase()
+        ),
+        EventKind::ItemUnequipped { actor, item } => format!(
+            "{} puts the {} away.",
+            n.person(&actor.0),
+            n.thing(item, &titled(item)).to_lowercase()
+        ),
         // The engine's own line knows a potion and a torch; this one knows every thing's use.
         EventKind::ItemUsed {
             actor,
@@ -868,7 +892,7 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             let (by, thing) = used_thing(item, n);
             let who = n.person(&actor.0);
             let to_another = (target != actor).then(|| n.person(&target.0));
-            return Some(match (by, to_another) {
+            match (by, to_another) {
                 ("light", _) => format!("{who} lights the {thing}."),
                 ("read", _) => format!("{who} reads the {thing}."),
                 ("throw", _) => format!("{who} throws the {thing}."),
@@ -877,17 +901,33 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
                 ("drink", None) => format!("{who} drinks the {thing}."),
                 ("eat", None) => format!("{who} eats the {thing}."),
                 _ => format!("{who} uses the {thing}."),
-            });
+            }
         }
-        // A thing that needs attunement (API-94): "it serves you" is the word the screens use, not
-        // the rule's name. Only its owner's own screen and the Narrator's log see these two.
+        // The last charge's own line says that the thing crumbled, and a thing its owner breaks is
+        // the Narrator's to tell (Vera on API-94: a second line only repeats it).
+        EventKind::ItemDestroyed { .. } if seat => return None,
+        EventKind::ItemPickedUp { actor, item, .. } if seat => format!(
+            "{} takes the {}.",
+            n.person(&actor.0),
+            n.thing(item, &titled(item)).to_lowercase()
+        ),
+        _ => engine_line(event, ctx),
+    };
+    Some(line)
+}
+
+/// A thing that needs attunement (API-94): "it serves you" is the word the screens use, not the
+/// rule's name. Only its owner's own screen and the Narrator's log see these two.
+fn serves_en(event: &Event, ctx: &SeatContext) -> Option<String> {
+    let n = ctx.names;
+    let line = match &event.kind {
         EventKind::Attuned { actor, item } => {
             let thing = n.thing(item, &titled(item)).to_lowercase();
-            return Some(format!(
+            format!(
                 "The {thing} now {} {}, at full power.",
                 serve_en(&thing),
                 you_or_name(ctx, actor)
-            ));
+            )
         }
         EventKind::AttunementEnded {
             actor,
@@ -896,7 +936,7 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         } => {
             let thing = n.thing(item, &titled(item)).to_lowercase();
             let who = you_or_name(ctx, actor);
-            return Some(if *reason == AttunementEnd::Choice {
+            if *reason == AttunementEnd::Choice {
                 format!(
                     "The {thing} no longer {} {who}, but {who} still {} it.",
                     serve_en(&thing),
@@ -904,52 +944,81 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
                 )
             } else {
                 format!("The {thing} no longer {} {who}.", serve_en(&thing))
-            });
+            }
         }
-        // The last charge's own line says that the thing crumbled, and a thing its owner breaks is
-        // the Narrator's to tell (Vera on API-94: a second line only repeats it).
-        EventKind::ItemDestroyed { .. } if seat => return None,
-        EventKind::ItemPickedUp { actor, item, .. } if seat => {
-            return Some(format!(
-                "{} takes the {}.",
-                n.person(&actor.0),
-                n.thing(item, &titled(item)).to_lowercase()
-            ));
+        _ => return None,
+    };
+    Some(line)
+}
+
+/// A roll: a check and a last charge in the seat's own words, the rest in the engine's.
+fn roll_en(event: &Event, roll: &Roll, ctx: &SeatContext) -> String {
+    if ctx.site != SeatSite::Seat {
+        return engine_line(event, ctx);
+    }
+    match roll.kind {
+        RollKind::SkillCheck | RollKind::AbilityCheck => check_en(roll, ctx.names),
+        RollKind::LastCharge => {
+            let thing = last_charge_of(roll, ctx.names).to_lowercase();
+            if roll.outcome == RollOutcome::Success {
+                format!(
+                    "The last charge is spent, but the {thing} doesn't crumble. The die shows {}.",
+                    roll.total
+                )
+            } else {
+                format!(
+                    "The last charge is spent, and the {thing} crumbles to dust. The die shows {}.",
+                    roll.total
+                )
+            }
         }
+        _ => engine_line(event, ctx),
+    }
+}
+
+/// The road's pay, rest and cards, in the seat's words; anything else in the engine's.
+fn road_en(event: &Event, ctx: &SeatContext) -> String {
+    let n = ctx.names;
+    match (&event.kind, ctx.card) {
         // The payer is left unsaid: a dead merchant's purse pays too (ENG-49, rule M4).
-        EventKind::Ledger {
-            to,
-            what: LedgerGoods::Coins { copper },
-            reason: LedgerReason::Wage,
-            ..
-        } => {
-            return Some(format!(
-                "{} is paid {} in wages.",
-                n.person(to),
-                coin_phrase(*copper)
-            ));
-        }
+        (
+            EventKind::Ledger {
+                to,
+                what: LedgerGoods::Coins { copper },
+                reason: LedgerReason::Wage,
+                ..
+            },
+            _,
+        ) => format!(
+            "{} is paid {} in wages.",
+            n.person(to),
+            coin_phrase(*copper)
+        ),
         // Every card payment reaches the wire as a toll: the seat does not name it (AGT-114).
-        EventKind::Ledger {
-            from,
-            what,
-            reason: LedgerReason::Toll,
-            ..
-        } => {
-            return Some(match what {
-                LedgerGoods::Coins { copper } => {
-                    format!("{} pays {}.", n.person(from), coin_phrase(*copper))
-                }
-                LedgerGoods::Item { .. } => match event.text.strip_suffix(" in toll.") {
-                    Some(head) => format!("{head}."),
-                    None => event.text.clone(),
-                },
-            });
-        }
-        EventKind::Rest {
-            participants,
-            rest: RestKind::Long,
-        } => {
+        (
+            EventKind::Ledger {
+                from,
+                what,
+                reason: LedgerReason::Toll,
+                ..
+            },
+            _,
+        ) => match what {
+            LedgerGoods::Coins { copper } => {
+                format!("{} pays {}.", n.person(from), coin_phrase(*copper))
+            }
+            LedgerGoods::Item { .. } => match event.text.strip_suffix(" in toll.") {
+                Some(head) => format!("{head}."),
+                None => event.text.clone(),
+            },
+        },
+        (
+            EventKind::Rest {
+                participants,
+                rest: RestKind::Long,
+            },
+            _,
+        ) => {
             let all = everyone(participants, ctx);
             let who = if all {
                 "The party".to_string()
@@ -965,88 +1034,110 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             } else {
                 "s"
             };
-            return Some(format!("{who} rest{s} through the night until morning."));
+            format!("{who} rest{s} through the night until morning.")
         }
-        // The loop's card panel shows the card's words; `/log` keeps this line (AGT-114).
-        EventKind::CardDrawn { .. } => return (!seat).then(|| event_line(event)),
-        EventKind::CardAdvice { actor, choice } => {
-            if let Some(card) = ctx.card {
-                let verb = if card.target == CardTarget::Blades {
-                    "votes"
-                } else {
-                    "advises"
-                };
-                return Some(format!(
-                    "{} {verb}: {}.",
-                    n.person(&actor.0),
-                    choice_words(choice, Some(card), false)
-                ));
-            }
+        (EventKind::CardAdvice { actor, choice }, Some(card)) => {
+            let verb = if card.target == CardTarget::Blades {
+                "votes"
+            } else {
+                "advises"
+            };
+            format!(
+                "{} {verb}: {}.",
+                n.person(&actor.0),
+                choice_words(choice, Some(card), false)
+            )
         }
-        EventKind::CardResolved { choice, .. } => {
-            if let Some(card) = ctx.card {
-                return Some(format!(
-                    "The card is decided: {}.",
-                    choice_words(choice, Some(card), false)
-                ));
-            }
+        (EventKind::CardResolved { choice, .. }, Some(card)) => format!(
+            "The card is decided: {}.",
+            choice_words(choice, Some(card), false)
+        ),
+        (EventKind::TimeLost { minutes }, _) => {
+            format!("The party loses {}.", duration_en(*minutes))
         }
-        EventKind::TimeLost { minutes } => {
-            return Some(format!("The party loses {}.", duration_en(*minutes)));
-        }
-        EventKind::Roll { roll } => {
-            let roll = Roll::of(roll);
-            if seat && matches!(roll.kind, RollKind::SkillCheck | RollKind::AbilityCheck) {
-                return Some(check_en(&roll, n));
-            }
-            if seat && roll.kind == RollKind::LastCharge {
-                let thing = last_charge_of(&roll, n).to_lowercase();
-                return Some(if roll.outcome == RollOutcome::Success {
-                    format!(
-                        "The last charge is spent, but the {thing} doesn't crumble. The die shows {}.",
-                        roll.total
-                    )
-                } else {
-                    format!(
-                        "The last charge is spent, and the {thing} crumbles to dust. The die shows {}.",
-                        roll.total
-                    )
-                });
-            }
-        }
-        _ => {}
+        _ => engine_line(event, ctx),
     }
-    // `/log` keeps the roll id first, as it read before AGT-98; the seat writes it last.
-    Some(if seat {
-        n.named(&event.text)
-    } else {
-        event_line(event)
-    })
 }
 
+/// An event's line in Russian; `None` when the seat is told nothing, or the Narrator tells it.
 fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
+    use EventKind as K;
+    match &event.kind {
+        K::SessionStarted { .. } => None,
+        // The Narrator's opening says where (design §4); `/log` keeps that a scene began.
+        K::SceneLoaded { .. } => (ctx.site == SeatSite::Log).then(|| "Новая сцена.".into()),
+        // The Narrator's own lines never reach a seat; a view that sends one shows nothing.
+        K::CheckResolved { .. }
+        | K::FlagSet { .. }
+        | K::HazardTriggered { .. }
+        | K::Spawned { .. }
+        | K::CreaturePlaced { .. }
+        | K::CardsOffered { .. }
+        | K::CardPicked { .. }
+        | K::CardShown { .. }
+        | K::DeedRemembered { .. }
+        | K::SceneEnded { .. }
+        | K::OwnMoveSet { .. }
+        | K::NpcNamed { .. } => None,
+        K::CombatStarted { .. }
+        | K::Surrendered { .. }
+        | K::TurnedHostile { .. }
+        | K::Fled { .. }
+        | K::CombatOver { .. }
+        | K::Round { .. }
+        | K::TurnStart { .. }
+        | K::TurnEnd { .. }
+        | K::Action { .. }
+        | K::ActionDropped { .. }
+        | K::Moved { .. } => fight_ru(event, ctx),
+        K::Roll { roll } => Some(roll_ru(&Roll::of(roll), ctx.names, ctx.human)),
+        K::DamageTaken { .. }
+        | K::Healed { .. }
+        | K::HitPoints { .. }
+        | K::ConditionAdded { .. }
+        | K::ConditionRemoved { .. }
+        | K::ConcentrationStarted { .. }
+        | K::ConcentrationEnded { .. }
+        | K::EffectStarted { .. }
+        | K::EffectEnded { .. }
+        | K::LifeState { .. }
+        | K::XpAwarded { .. }
+        | K::LeveledUp { .. } => body_ru(event, ctx),
+        K::ItemUsed { .. }
+        | K::ItemDropped { .. }
+        | K::ItemPlaced { .. }
+        | K::ItemEquipped { .. }
+        | K::ItemUnequipped { .. }
+        | K::ItemDestroyed { .. }
+        | K::ItemPickedUp { .. }
+        | K::Ledger { .. }
+        | K::TheftNoticed { .. } => thing_ru(event, ctx),
+        K::Attuned { .. } | K::AttunementEnded { .. } => serves_ru(event, ctx),
+        K::CardDrawn { .. }
+        | K::CardAdvice { .. }
+        | K::CardResolved { .. }
+        | K::CardOwnMove { .. }
+        | K::OwnMoveRan { .. } => card_ru(event, ctx),
+        K::Rest { .. }
+        | K::Traveled { .. }
+        | K::PlaceDiscovered { .. }
+        | K::Night { .. }
+        | K::CargoChanged { .. }
+        | K::TimeLost { .. }
+        | K::TimePassed { .. }
+        | K::TripToStart { .. }
+        | K::ScoutAhead { .. }
+        | K::ScoutLooked { .. }
+        | K::EscortSettled { .. } => road_ru(event, ctx),
+    }
+}
+
+/// A fight's own events, and who moved where.
+fn fight_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
     let n = ctx.names;
-    let who = |h: &Handle| n.person(&h.0);
+    let who = |h: &Handle| ctx.names.person(&h.0);
     let you = |h: &Handle| ctx.human == Some(h.0.as_str());
     let line = match &event.kind {
-        EventKind::SessionStarted { .. } => return None,
-        // The Narrator's opening says where (design §4); `/log` keeps that a scene began.
-        EventKind::SceneLoaded { .. } => {
-            return (ctx.site == SeatSite::Log).then(|| "Новая сцена.".into());
-        }
-        // The Narrator's own lines never reach a seat; a view that sends one shows nothing.
-        EventKind::CheckResolved { .. }
-        | EventKind::FlagSet { .. }
-        | EventKind::HazardTriggered { .. }
-        | EventKind::Spawned { .. }
-        | EventKind::CreaturePlaced { .. }
-        | EventKind::CardsOffered { .. }
-        | EventKind::CardPicked { .. }
-        | EventKind::CardShown { .. }
-        | EventKind::DeedRemembered { .. }
-        | EventKind::SceneEnded { .. }
-        | EventKind::OwnMoveSet { .. }
-        | EventKind::NpcNamed { .. } => return None,
         EventKind::CombatStarted { participants } => {
             format!("Бой! Порядок ходов: {}.", n.list(participants))
         }
@@ -1108,7 +1199,44 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
                 lower(&n.option(&option_id.0, name))
             )
         }
-        EventKind::Roll { roll } => roll_ru(&Roll::of(roll), n, ctx.human),
+        EventKind::Moved { actor, anchor, .. } => match anchor.as_deref().filter(|a| !a.is_empty())
+        {
+            Some(anchor) => format!(
+                "{} теперь здесь: {}.",
+                who(actor),
+                n.anchor(anchor, &anchor.replace('_', " "))
+            ),
+            None => format!("{} перемещается.", who(actor)),
+        },
+        _ => return None,
+    };
+    Some(line)
+}
+
+/// The Temporary Hit Points over a character's own.
+fn over_ru(temp_hp: u32) -> String {
+    if temp_hp > 0 {
+        format!(", и ещё {temp_hp} сверху")
+    } else {
+        String::new()
+    }
+}
+
+fn life_ru(who: &str, state: LifeState) -> String {
+    match state {
+        LifeState::Conscious => format!("{who} приходит в себя."),
+        LifeState::Unconscious => format!("{who} падает без сознания."),
+        LifeState::Stable => format!("{who}: кровь остановлена, смерть отступила."),
+        LifeState::Dead => format!("{who} гибнет."),
+    }
+}
+
+/// What happened to a character: hurt, healed, under an effect, down, or grown a level.
+fn body_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
+    let n = ctx.names;
+    let who = |h: &Handle| ctx.names.person(&h.0);
+    let you = |h: &Handle| ctx.human == Some(h.0.as_str());
+    let line = match &event.kind {
         EventKind::DamageTaken {
             target,
             amount,
@@ -1133,12 +1261,7 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             } else {
                 format!("{}, здоровье", who(target))
             };
-            let temp = if *temp_hp > 0 {
-                format!(", и ещё {temp_hp} сверху")
-            } else {
-                String::new()
-            };
-            format!("{whose}: {hp} из {hp_max}{temp}.")
+            format!("{whose}: {hp} из {hp_max}{}.", over_ru(*temp_hp))
         }
         EventKind::ConditionAdded {
             target, condition, ..
@@ -1186,6 +1309,36 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
                 lower(&n.thing(effect, name))
             )
         }
+        EventKind::LifeState { target, state } => life_ru(&who(target), *state),
+        EventKind::XpAwarded {
+            actor,
+            xp,
+            total,
+            can_level_up,
+            ..
+        } if you(actor) => {
+            let enough = if *can_level_up {
+                ": хватает на следующий уровень"
+            } else {
+                ""
+            };
+            format!("Ты получаешь {xp} опыта, всего {total}{enough}.")
+        }
+        EventKind::XpAwarded { actor, xp, .. } => format!("{} получает {xp} опыта.", who(actor)),
+        EventKind::LeveledUp { actor, level } => {
+            format!("{} достигает {level}-го уровня.", who(actor))
+        }
+        _ => return None,
+    };
+    Some(line)
+}
+
+/// What happened to a thing or to coin.
+fn thing_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
+    let n = ctx.names;
+    let who = |h: &Handle| ctx.names.person(&h.0);
+    let you = |h: &Handle| ctx.human == Some(h.0.as_str());
+    let line = match &event.kind {
         EventKind::ItemUsed {
             actor,
             item,
@@ -1238,6 +1391,38 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             return (ctx.site == SeatSite::Log)
                 .then(|| format!("{} убирает: {}.", who(actor), n.thing(item, &titled(item))));
         }
+        EventKind::ItemDestroyed { item, .. } => {
+            return (ctx.site == SeatSite::Log)
+                .then(|| format!("{}: этой вещи больше нет.", n.thing(item, &titled(item))));
+        }
+        // Taken off the ground or off a post alike: the line names who has it now.
+        EventKind::ItemPickedUp { actor, item, .. } if you(actor) => {
+            format!("В мешке новое: {}.", n.thing(item, &titled(item)))
+        }
+        EventKind::ItemPickedUp { actor, item, .. } => {
+            format!("{} забирает: {}.", who(actor), n.thing(item, &titled(item)))
+        }
+        EventKind::Ledger {
+            from,
+            to,
+            what,
+            reason,
+            ..
+        } => ledger_ru(from, to, what, *reason, n, ctx.human),
+        EventKind::TheftNoticed { thief, target } => {
+            format!("{} замечает кражу: это {}.", who(target), n.who(&thief.0))
+        }
+        _ => return None,
+    };
+    Some(line)
+}
+
+/// A thing that needs attunement begins or stops to serve its owner (API-94).
+fn serves_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
+    let n = ctx.names;
+    let who = |h: &Handle| ctx.names.person(&h.0);
+    let you = |h: &Handle| ctx.human == Some(h.0.as_str());
+    let line = match &event.kind {
         EventKind::Attuned { actor, item } => {
             let thing = n.thing(item, &titled(item));
             let serves = if many_ru(&thing) {
@@ -1270,93 +1455,15 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
                 (false, _) => format!("{}: больше не {serves} {}.", who(actor), lower(&thing)),
             }
         }
-        EventKind::ItemDestroyed { item, .. } => {
-            return (ctx.site == SeatSite::Log)
-                .then(|| format!("{}: этой вещи больше нет.", n.thing(item, &titled(item))));
-        }
-        // Taken off the ground or off a post alike: the line names who has it now.
-        EventKind::ItemPickedUp { actor, item, .. } if you(actor) => {
-            format!("В мешке новое: {}.", n.thing(item, &titled(item)))
-        }
-        EventKind::ItemPickedUp { actor, item, .. } => {
-            format!("{} забирает: {}.", who(actor), n.thing(item, &titled(item)))
-        }
-        EventKind::Ledger {
-            from,
-            to,
-            what,
-            reason,
-            ..
-        } => ledger_ru(from, to, what, *reason, n, ctx.human),
-        EventKind::TheftNoticed { thief, target } => {
-            format!("{} замечает кражу: это {}.", who(target), n.who(&thief.0))
-        }
-        EventKind::LifeState { target, state } => match state {
-            LifeState::Conscious => format!("{} приходит в себя.", who(target)),
-            LifeState::Unconscious => format!("{} падает без сознания.", who(target)),
-            LifeState::Stable => format!("{}: кровь остановлена, смерть отступила.", who(target)),
-            LifeState::Dead => format!("{} гибнет.", who(target)),
-        },
-        EventKind::Moved { actor, anchor, .. } => match anchor.as_deref().filter(|a| !a.is_empty())
-        {
-            Some(anchor) => format!(
-                "{} теперь здесь: {}.",
-                who(actor),
-                n.anchor(anchor, &anchor.replace('_', " "))
-            ),
-            None => format!("{} перемещается.", who(actor)),
-        },
-        EventKind::Rest { participants, rest } => {
-            let all = if everyone(participants, ctx) {
-                "Отряд".to_string()
-            } else {
-                n.list(participants)
-            };
-            match rest {
-                RestKind::Long => format!("{all}: отдых всю ночь, до утра."),
-                RestKind::Short => format!("{all}: короткий привал."),
-            }
-        }
-        EventKind::Traveled { leg } => {
-            if leg.arrived {
-                let at = match &leg.at {
-                    WorldPosition::At { place } => format!(": {}", n.place(place, None)),
-                    _ => String::new(),
-                };
-                format!("Обоз проходит {} и прибывает{at}.", miles_ru(leg.miles))
-            } else {
-                format!(
-                    "Обоз проходит {}; на сегодня дорога кончена, ночь застанет в пути.",
-                    miles_ru(leg.miles)
-                )
-            }
-        }
-        EventKind::PlaceDiscovered { place, .. } => {
-            format!("Отряд находит новое место: {}.", n.place(place, None))
-        }
-        EventKind::Night { night } => {
-            let rested = if night.rested.is_empty() {
-                " Никто не отдохнул.".to_string()
-            } else {
-                format!(" Отдохнули: {}.", n.list(&night.rested))
-            };
-            let not_rested = if !night.not_rested.is_empty() && !night.rested.is_empty() {
-                format!(" Не отдохнули: {}.", n.list(&night.not_rested))
-            } else {
-                String::new()
-            };
-            let hungry = if night.hungry.is_empty() {
-                String::new()
-            } else {
-                format!(" Голодны: {}.", n.list(&night.hungry))
-            };
-            let lodging = if night.lodging == Lodging::Inn {
-                "на постоялом дворе"
-            } else {
-                "в лагере"
-            };
-            format!("Ночь {lodging}.{rested}{not_rested}{hungry}")
-        }
+        _ => return None,
+    };
+    Some(line)
+}
+
+/// The road's cards and what was said on them.
+fn card_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
+    let who = |h: &Handle| ctx.names.person(&h.0);
+    let line = match &event.kind {
         // The loop's card panel shows the card's words; `/log` keeps this line (AGT-114).
         EventKind::CardDrawn { card_text, .. } => {
             if ctx.site == SeatSite::Seat {
@@ -1403,33 +1510,51 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
                 format!("Предложивший без сознания, и без броска выходит: {words}.")
             }
         }
+        _ => return None,
+    };
+    Some(line)
+}
+
+/// The road: rests, travel, nights, cargo, time and the escort's pay.
+fn road_ru(event: &Event, ctx: &SeatContext) -> Option<String> {
+    let n = ctx.names;
+    let who = |h: &Handle| ctx.names.person(&h.0);
+    let line = match &event.kind {
+        EventKind::Rest { participants, rest } => {
+            let all = if everyone(participants, ctx) {
+                "Отряд".to_string()
+            } else {
+                n.list(participants)
+            };
+            match rest {
+                RestKind::Long => format!("{all}: отдых всю ночь, до утра."),
+                RestKind::Short => format!("{all}: короткий привал."),
+            }
+        }
+        EventKind::Traveled { leg } => {
+            if leg.arrived {
+                let at = match &leg.at {
+                    WorldPosition::At { place } => format!(": {}", n.place(place, None)),
+                    _ => String::new(),
+                };
+                format!("Обоз проходит {} и прибывает{at}.", miles_ru(leg.miles))
+            } else {
+                format!(
+                    "Обоз проходит {}; на сегодня дорога кончена, ночь застанет в пути.",
+                    miles_ru(leg.miles)
+                )
+            }
+        }
+        EventKind::PlaceDiscovered { place, .. } => {
+            format!("Отряд находит новое место: {}.", n.place(place, None))
+        }
+        EventKind::Night { night } => night_ru(night, n),
         EventKind::CargoChanged { good, change } => {
             if *change >= 0 {
                 format!("Обоз получает: {}, {change}.", n.good(good))
             } else {
                 format!("Обоз теряет: {}, {}.", n.good(good), -i64::from(*change))
             }
-        }
-        EventKind::XpAwarded {
-            actor,
-            xp,
-            total,
-            can_level_up,
-            ..
-        } => {
-            if you(actor) {
-                let enough = if *can_level_up {
-                    ": хватает на следующий уровень"
-                } else {
-                    ""
-                };
-                format!("Ты получаешь {xp} опыта, всего {total}{enough}.")
-            } else {
-                format!("{} получает {xp} опыта.", who(actor))
-            }
-        }
-        EventKind::LeveledUp { actor, level } => {
-            format!("{} достигает {level}-го уровня.", who(actor))
         }
         EventKind::TimeLost { minutes } => format!("Отряд теряет {}.", duration_ru(*minutes, true)),
         EventKind::TimePassed { minutes, clock } => format!(
@@ -1462,27 +1587,55 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
                 format!("{} смотрит вперёд, но ничего не замечает.", who(actor))
             }
         }
-        // A dead merchant pays nobody (ENG-49, rule M4).
         EventKind::EscortSettled { destination, purse } => {
-            let place = n.place(destination, None);
-            match purse {
-                ArrivalPurse::Carried => {
-                    format!(
-                        "Обоз прибыл: {place}. Наёмникам отсчитали плату из кошеля, который отряд довёз."
-                    )
-                }
-                ArrivalPurse::Shared => {
-                    format!(
-                        "Обоз прибыл: {place}. Кошель торговца отряд уже поделил; платить больше нечем."
-                    )
-                }
-                ArrivalPurse::Owner => {
-                    format!("Обоз прибыл: {place}. Наёмникам заплачено, что положено.")
-                }
-            }
+            escort_ru(&n.place(destination, None), *purse)
         }
+        _ => return None,
     };
     Some(line)
+}
+
+fn night_ru(night: &NightView, n: &SeatNames) -> String {
+    let rested = if night.rested.is_empty() {
+        " Никто не отдохнул.".to_string()
+    } else {
+        format!(" Отдохнули: {}.", n.list(&night.rested))
+    };
+    let not_rested = if !night.not_rested.is_empty() && !night.rested.is_empty() {
+        format!(" Не отдохнули: {}.", n.list(&night.not_rested))
+    } else {
+        String::new()
+    };
+    let hungry = if night.hungry.is_empty() {
+        String::new()
+    } else {
+        format!(" Голодны: {}.", n.list(&night.hungry))
+    };
+    let lodging = if night.lodging == Lodging::Inn {
+        "на постоялом дворе"
+    } else {
+        "в лагере"
+    };
+    format!("Ночь {lodging}.{rested}{not_rested}{hungry}")
+}
+
+/// The escort's pay at `place`. A dead merchant pays nobody (ENG-49, rule M4).
+fn escort_ru(place: &str, purse: ArrivalPurse) -> String {
+    match purse {
+        ArrivalPurse::Carried => {
+            format!(
+                "Обоз прибыл: {place}. Наёмникам отсчитали плату из кошеля, который отряд довёз."
+            )
+        }
+        ArrivalPurse::Shared => {
+            format!(
+                "Обоз прибыл: {place}. Кошель торговца отряд уже поделил; платить больше нечем."
+            )
+        }
+        ArrivalPurse::Owner => {
+            format!("Обоз прибыл: {place}. Наёмникам заплачено, что положено.")
+        }
+    }
 }
 
 fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {

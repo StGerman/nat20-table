@@ -283,52 +283,9 @@ fn line_block(d: &Line, full: bool, before: Option<&Line>, carried: &[String]) -
         d.text.clone(),
         String::new(),
     ];
-    let mode = if d.mode.as_deref() == Some("combat") {
-        format!("combat round {}", d.round.map_or("?".to_owned(), num))
-    } else {
-        d.mode.clone().unwrap_or_else(|| "explore".to_owned())
-    };
-    let mut place = vec![
-        format!("scene {}", d.scene.as_deref().unwrap_or("none")),
-        mode,
-    ];
-    if let Some(turn) = d.turn.as_deref().filter(|t| !t.is_empty()) {
-        place.push(format!("waiting on {turn}"));
-    }
-    if d.combat_over {
-        place.push("a fight just ended".to_owned());
-    }
-    let place: Vec<_> = place.into_iter().filter(|p| !p.is_empty()).collect();
-    out.push(format!("State: {}.", place.join(", ")));
+    out.push(state_text(d));
     out.push("Creatures:".to_owned());
-    for c in &d.creatures {
-        let mut marks = Vec::new();
-        if c.surrendered {
-            marks.push("surrendered".to_owned());
-        }
-        if c.offered_surrender {
-            marks.push("offered to surrender".to_owned());
-        }
-        marks.extend(c.conditions.iter().filter(|c| !c.is_empty()).cloned());
-        let temp = match c.temp_hp {
-            Some(t) if t != 0.0 => format!(" +{} temp", num(t)),
-            _ => String::new(),
-        };
-        let marks = if marks.is_empty() {
-            String::new()
-        } else {
-            format!(", {}", marks.join(", "))
-        };
-        out.push(format!(
-            "- {} ({}, {}): {}/{} HP{temp}, {}{marks}",
-            c.handle,
-            c.name,
-            c.side,
-            num(c.hp),
-            num(c.hp_max),
-            c.life_state
-        ));
-    }
+    out.extend(d.creatures.iter().map(creature_text));
     if !d.fled.is_empty() {
         out.push(format!("Fled the scene: {}.", d.fled.join(", ")));
     }
@@ -342,22 +299,7 @@ fn line_block(d: &Line, full: bool, before: Option<&Line>, carried: &[String]) -
         } else {
             "The world's people (the list changed):".to_owned()
         });
-        for p in &d.people {
-            let names: Vec<&str> = std::iter::once(p.name.as_str())
-                .chain(p.names.iter().map(String::as_str).filter(|n| *n != p.name))
-                .collect();
-            let alive = if p.alive { "alive" } else { "dead" };
-            let place = p
-                .place
-                .as_deref()
-                .filter(|p| !p.is_empty())
-                .map_or(String::new(), |p| format!(", lives at {p}"));
-            out.push(format!(
-                "- {}: called {}; {alive}{place}",
-                p.id,
-                names.join(", ")
-            ));
-        }
+        out.extend(d.people.iter().map(person_text));
     }
     let next = if d.adjacent.is_empty() {
         "nobody".to_owned()
@@ -389,6 +331,75 @@ fn line_block(d: &Line, full: bool, before: Option<&Line>, carried: &[String]) -
         "Engine lines since the line before:".to_owned()
     });
     out.extend(d.engine_lines.iter().map(|l| format!("  {l}")));
+    out.extend(equipment(d, full, before));
+    out.join("\n")
+}
+
+/// Where the line was said: the scene, the fight's round and who the engine waited on.
+fn state_text(d: &Line) -> String {
+    let mode = if d.mode.as_deref() == Some("combat") {
+        format!("combat round {}", d.round.map_or("?".to_owned(), num))
+    } else {
+        d.mode.clone().unwrap_or_else(|| "explore".to_owned())
+    };
+    let mut place = vec![
+        format!("scene {}", d.scene.as_deref().unwrap_or("none")),
+        mode,
+    ];
+    if let Some(turn) = d.turn.as_deref().filter(|t| !t.is_empty()) {
+        place.push(format!("waiting on {turn}"));
+    }
+    if d.combat_over {
+        place.push("a fight just ended".to_owned());
+    }
+    let place: Vec<_> = place.into_iter().filter(|p| !p.is_empty()).collect();
+    format!("State: {}.", place.join(", "))
+}
+
+fn creature_text(c: &Creature) -> String {
+    let mut marks = Vec::new();
+    if c.surrendered {
+        marks.push("surrendered".to_owned());
+    }
+    if c.offered_surrender {
+        marks.push("offered to surrender".to_owned());
+    }
+    marks.extend(c.conditions.iter().filter(|c| !c.is_empty()).cloned());
+    let temp = match c.temp_hp {
+        Some(t) if t != 0.0 => format!(" +{} temp", num(t)),
+        _ => String::new(),
+    };
+    let marks = if marks.is_empty() {
+        String::new()
+    } else {
+        format!(", {}", marks.join(", "))
+    };
+    format!(
+        "- {} ({}, {}): {}/{} HP{temp}, {}{marks}",
+        c.handle,
+        c.name,
+        c.side,
+        num(c.hp),
+        num(c.hp_max),
+        c.life_state
+    )
+}
+
+fn person_text(p: &Person) -> String {
+    let names: Vec<&str> = std::iter::once(p.name.as_str())
+        .chain(p.names.iter().map(String::as_str).filter(|n| *n != p.name))
+        .collect();
+    let alive = if p.alive { "alive" } else { "dead" };
+    let place = p
+        .place
+        .as_deref()
+        .filter(|p| !p.is_empty())
+        .map_or(String::new(), |p| format!(", lives at {p}"));
+    format!("- {}: called {}; {alive}{place}", p.id, names.join(", "))
+}
+
+/// The party's equipment: in full when `full`, else what changed since `before`.
+fn equipment(d: &Line, full: bool, before: Option<&Line>) -> Vec<String> {
     let shown: Vec<_> = d
         .inventory
         .iter()
@@ -399,36 +410,24 @@ fn line_block(d: &Line, full: bool, before: Option<&Line>, carried: &[String]) -
                 != Some(items)
         })
         .collect();
-    if shown.is_empty() {
+    let head = match (shown.is_empty(), full) {
         // A batch's first line is the baseline: nothing shown there is nothing to rely on.
-        out.push(
-            if full {
-                "Equipment: none listed."
-            } else {
-                "Equipment: unchanged."
-            }
-            .to_owned(),
-        );
-    } else {
-        out.push(
-            if full {
-                "Equipment:"
-            } else {
-                "Equipment that changed:"
-            }
-            .to_owned(),
-        );
-        for (member, items) in shown {
-            let items: Vec<_> = items.iter().map(item_text).collect();
-            let items = if items.is_empty() {
-                "nothing".to_owned()
-            } else {
-                items.join(", ")
-            };
-            out.push(format!("- {member}: {items}"));
-        }
+        (true, true) => "Equipment: none listed.",
+        (true, false) => "Equipment: unchanged.",
+        (false, true) => "Equipment:",
+        (false, false) => "Equipment that changed:",
+    };
+    let mut out = vec![head.to_owned()];
+    for (member, items) in shown {
+        let items: Vec<_> = items.iter().map(item_text).collect();
+        let items = if items.is_empty() {
+            "nothing".to_owned()
+        } else {
+            items.join(", ")
+        };
+        out.push(format!("- {member}: {items}"));
     }
-    out.join("\n")
+    out
 }
 
 /// The batches Dina reads: each opens with the party and the full equipment, so a fresh session
@@ -592,7 +591,39 @@ pub fn read_answers(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, 
         .map_err(|_| format!("no {ANSWERS} in {}: run /dina check first", run.display()))?;
     let answers: Value =
         serde_json::from_str(&text).map_err(|e| format!("{ANSWERS} is not JSON: {e}"))?;
-    let space = story_space(run).is_some();
+    let found = found_in(&digest, &answers, story_space(run).is_some())?;
+    let mut file = String::new();
+    for line in &found {
+        file += &serde_json::to_string(line).map_err(|e| e.to_string())?;
+        file.push('\n');
+    }
+    let fresh = run.join(format!("{CHECK}.new"));
+    fs::write(&fresh, file).map_err(|e| format!("cannot write {}: {e}", fresh.display()))?;
+    fs::rename(&fresh, &current).map_err(|e| format!("cannot write {}: {e}", current.display()))?;
+    let previous = run.join(CHECK_PREVIOUS);
+    if previous.exists() {
+        drop_stale_rulings(run, &read_text(&previous)?, &found)?;
+        fs::remove_file(&previous)
+            .map_err(|e| format!("cannot remove {}: {e}", previous.display()))?;
+    }
+    let flags: Vec<_> = found.iter().filter_map(flag_text).collect();
+    let props: Vec<_> = found.iter().filter_map(prop_text).collect();
+    let mut lines = vec![format!(
+        "Narration check: {} narration lines, {} flags for Stas, {} untracked props.",
+        digest.lines.len(),
+        flags.len(),
+        props.len()
+    )];
+    lines.extend(flags);
+    lines.extend(props);
+    Ok(Outcome {
+        lines,
+        passed: true,
+    })
+}
+
+/// What each batch of Dina's answers may hold, numbered in the order she gave it.
+fn found_in(digest: &Run, answers: &Value, space: bool) -> Result<Vec<CheckLine>, String> {
     let mut found = Vec::new();
     let mut counts = std::collections::HashMap::<String, usize>::new();
     let mut id = |prefix: &str, line: u64| {
@@ -601,7 +632,7 @@ pub fn read_answers(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, 
         *n += 1;
         format!("{key}-{n}")
     };
-    for (i, batch) in batches(&digest).iter().enumerate() {
+    for (i, batch) in batches(digest).iter().enumerate() {
         let key = format!("b{}", i + 1);
         let report: Report = serde_json::from_value(answers["batches"][&key].clone())
             .map_err(|e| format!("{ANSWERS} has no valid {key}: {e}"))?;
@@ -641,62 +672,35 @@ pub fn read_answers(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, 
             });
         }
     }
-    let mut file = String::new();
-    for line in &found {
-        file += &serde_json::to_string(line).map_err(|e| e.to_string())?;
-        file.push('\n');
+    Ok(found)
+}
+
+fn flag_text(line: &CheckLine) -> Option<String> {
+    let CheckLine::Flag { id, flag, text } = line else {
+        return None;
+    };
+    let evidence = if flag.evidence_seq.is_empty() {
+        "the state".to_owned()
+    } else {
+        flag.evidence_seq
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    Some(format!(
+        "- {id} (line {}, {}): {}; evidence {evidence}. \"{text}\"",
+        flag.line, flag.kind, flag.claim
+    ))
+}
+
+fn prop_text(line: &CheckLine) -> Option<String> {
+    match line {
+        CheckLine::Prop { id, line, item, .. } => {
+            Some(format!("- {id} (line {line}): untracked: {item}"))
+        }
+        CheckLine::Flag { .. } => None,
     }
-    let fresh = run.join(format!("{CHECK}.new"));
-    fs::write(&fresh, file).map_err(|e| format!("cannot write {}: {e}", fresh.display()))?;
-    fs::rename(&fresh, &current).map_err(|e| format!("cannot write {}: {e}", current.display()))?;
-    let previous = run.join(CHECK_PREVIOUS);
-    if previous.exists() {
-        drop_stale_rulings(run, &read_text(&previous)?, &found)?;
-        fs::remove_file(&previous)
-            .map_err(|e| format!("cannot remove {}: {e}", previous.display()))?;
-    }
-    let flags: Vec<_> = found
-        .iter()
-        .filter_map(|f| match f {
-            CheckLine::Flag { id, flag, text } => Some(format!(
-                "- {id} (line {}, {}): {}; evidence {}. \"{text}\"",
-                flag.line,
-                flag.kind,
-                flag.claim,
-                if flag.evidence_seq.is_empty() {
-                    "the state".to_owned()
-                } else {
-                    flag.evidence_seq
-                        .iter()
-                        .map(u64::to_string)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                }
-            )),
-            CheckLine::Prop { .. } => None,
-        })
-        .collect();
-    let props: Vec<_> = found
-        .iter()
-        .filter_map(|f| match f {
-            CheckLine::Prop { id, line, item, .. } => {
-                Some(format!("- {id} (line {line}): untracked: {item}"))
-            }
-            CheckLine::Flag { .. } => None,
-        })
-        .collect();
-    let mut lines = vec![format!(
-        "Narration check: {} narration lines, {} flags for Stas, {} untracked props.",
-        digest.lines.len(),
-        flags.len(),
-        props.len()
-    )];
-    lines.extend(flags);
-    lines.extend(props);
-    Ok(Outcome {
-        lines,
-        passed: true,
-    })
 }
 
 #[cfg(test)]

@@ -303,64 +303,11 @@ impl Replay {
         record: &TranscriptRecord,
         line: usize,
     ) -> Digest {
-        let events = self.ask(json!({"cmd": "events", "since": self.read_to}));
-        let mut engine_lines = Vec::new();
-        // A fight that ended since the last line: an `end_combat` (a surrender) leaves no
-        // `combat_over` prompt, so the event says it (AGT-106).
-        let mut ended = false;
-        for event in events["result"]["events"].as_array().into_iter().flatten() {
-            match event["kind"].as_str() {
-                Some("combat_over") => ended = true,
-                Some("surrendered") => self.surrendered.extend(handles(&event["handles"])),
-                Some("fled") => self.fled.extend(handles(&event["handles"])),
-                _ => {}
-            }
-            self.fight.follow(event);
-            engine_lines.push(format!(
-                "{}: {}",
-                event["seq"],
-                event["text"].as_str().unwrap_or_default()
-            ));
-        }
-        if let Some(next) = events["result"]["next"].as_u64() {
-            self.read_to = next;
-        }
+        let (engine_lines, ended) = self.engine_lines();
         let state = self.ask(json!({"cmd": "get_state"}));
         let state = &state["result"]["state"];
-        let offered: BTreeSet<String> = state["encounters"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .flat_map(|e| handles(&e["surrendering"]))
-            .collect();
-        let mut creatures: Vec<Value> = state["creatures"].as_array().cloned().unwrap_or_default();
-        for c in &mut creatures {
-            let handle = c["handle"].as_str().unwrap_or_default().to_owned();
-            if let Some(c) = c.as_object_mut() {
-                // What the judge needs, not the full stat line.
-                for key in ["ac", "speed_ft", "effects", "health"] {
-                    c.remove(key);
-                }
-                if self.surrendered.contains(&handle) {
-                    c.insert("surrendered".into(), json!(true));
-                } else if offered.contains(&handle) {
-                    c.insert("offered_surrender".into(), json!(true));
-                }
-            }
-        }
-        let mut adjacent = Vec::new();
-        for (i, a) in creatures.iter().enumerate() {
-            for b in &creatures[i + 1..] {
-                if let (Some(pa), Some(pb)) = (position(a), position(b))
-                    && next_to(pa, pb)
-                {
-                    let mut pair =
-                        [a, b].map(|c| c["handle"].as_str().unwrap_or_default().to_owned());
-                    pair.sort();
-                    adjacent.push(pair);
-                }
-            }
-        }
+        let creatures = self.creatures(state);
+        let adjacent = adjacent(&creatures);
         let foes: Vec<(f64, f64, f64)> = creatures
             .iter()
             .filter(|c| {
@@ -372,7 +319,6 @@ impl Replay {
             })
             .filter_map(position)
             .collect();
-        let feet = |d: f64| (d * 10.0).round() / 10.0;
         let mut nearest_foe_ft = Vec::new();
         let mut foes_ft = BTreeMap::new();
         let mut inventory = Vec::new();
@@ -384,29 +330,13 @@ impl Replay {
                 if let Some(d) = foes.iter().map(|f| distance(at, *f)).reduce(f64::min) {
                     nearest_foe_ft.push((member.handle.clone(), feet(d)));
                 }
-                let each: BTreeMap<String, f64> = creatures
-                    .iter()
-                    .filter(|c| c["side"] == "hostile")
-                    .filter_map(|c| {
-                        Some((
-                            c["handle"].as_str()?.to_owned(),
-                            feet(distance(at, position(c)?)),
-                        ))
-                    })
-                    .collect();
+                let each = hostile_ft(at, &creatures);
                 if !each.is_empty() {
                     foes_ft.insert(member.handle.clone(), each);
                 }
             }
             if me.is_some() {
-                let sheet = self.ask(json!({"cmd": "get_sheet", "actor": member.handle}));
-                let items = sheet["result"]["sheet"]["equipment"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|i| json!({"name": i["name"], "quantity": i["quantity"], "equipped": i["equipped"]}))
-                    .collect();
-                inventory.push((member.handle.clone(), items));
+                inventory.push((member.handle.clone(), self.items(&member.handle)));
             }
         }
         let turn = match awaiting["kind"].as_str() {
@@ -430,18 +360,7 @@ impl Replay {
             } else {
                 Vec::new()
             },
-            people: state["world"]["npcs"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|n| {
-                    let mut person = json!({"id": n["id"], "name": n["name"], "names": n.get("names").cloned().unwrap_or(json!([])), "alive": n["alive"]});
-                    if let Some(place) = n["place"].as_str() {
-                        person["place"] = json!(place);
-                    }
-                    person
-                })
-                .collect(),
+            people: people(state),
             adjacent,
             nearest_foe_ft,
             foes_ft,
@@ -449,6 +368,120 @@ impl Replay {
             inventory,
         }
     }
+
+    /// The engine's lines since the last digest, and whether a fight ended among them: an
+    /// `end_combat` (a surrender) leaves no `combat_over` prompt, so the event says it (AGT-106).
+    fn engine_lines(&mut self) -> (Vec<String>, bool) {
+        let events = self.ask(json!({"cmd": "events", "since": self.read_to}));
+        let mut engine_lines = Vec::new();
+        let mut ended = false;
+        for event in events["result"]["events"].as_array().into_iter().flatten() {
+            match event["kind"].as_str() {
+                Some("combat_over") => ended = true,
+                Some("surrendered") => self.surrendered.extend(handles(&event["handles"])),
+                Some("fled") => self.fled.extend(handles(&event["handles"])),
+                _ => {}
+            }
+            self.fight.follow(event);
+            engine_lines.push(format!(
+                "{}: {}",
+                event["seq"],
+                event["text"].as_str().unwrap_or_default()
+            ));
+        }
+        if let Some(next) = events["result"]["next"].as_u64() {
+            self.read_to = next;
+        }
+        (engine_lines, ended)
+    }
+
+    /// The scene's creatures with what the judge needs, not the full stat line, and who gave up.
+    fn creatures(&self, state: &Value) -> Vec<Value> {
+        let offered: BTreeSet<String> = state["encounters"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|e| handles(&e["surrendering"]))
+            .collect();
+        let mut creatures: Vec<Value> = state["creatures"].as_array().cloned().unwrap_or_default();
+        for c in &mut creatures {
+            let handle = c["handle"].as_str().unwrap_or_default().to_owned();
+            if let Some(c) = c.as_object_mut() {
+                for key in ["ac", "speed_ft", "effects", "health"] {
+                    c.remove(key);
+                }
+                if self.surrendered.contains(&handle) {
+                    c.insert("surrendered".into(), json!(true));
+                } else if offered.contains(&handle) {
+                    c.insert("offered_surrender".into(), json!(true));
+                }
+            }
+        }
+        creatures
+    }
+
+    /// What the character carries, from its sheet.
+    fn items(&mut self, handle: &str) -> Vec<Value> {
+        let sheet = self.ask(json!({"cmd": "get_sheet", "actor": handle}));
+        sheet["result"]["sheet"]["equipment"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|i| json!({"name": i["name"], "quantity": i["quantity"], "equipped": i["equipped"]}))
+            .collect()
+    }
+}
+
+/// Feet to one decimal.
+fn feet(d: f64) -> f64 {
+    (d * 10.0).round() / 10.0
+}
+
+/// Pairs of creatures next to each other, each pair in handle order.
+fn adjacent(creatures: &[Value]) -> Vec<[String; 2]> {
+    let mut adjacent = Vec::new();
+    for (i, a) in creatures.iter().enumerate() {
+        for b in &creatures[i + 1..] {
+            if let (Some(pa), Some(pb)) = (position(a), position(b))
+                && next_to(pa, pb)
+            {
+                let mut pair = [a, b].map(|c| c["handle"].as_str().unwrap_or_default().to_owned());
+                pair.sort();
+                adjacent.push(pair);
+            }
+        }
+    }
+    adjacent
+}
+
+/// The distance from `at` to every hostile creature in the scene.
+fn hostile_ft(at: (f64, f64, f64), creatures: &[Value]) -> BTreeMap<String, f64> {
+    creatures
+        .iter()
+        .filter(|c| c["side"] == "hostile")
+        .filter_map(|c| {
+            Some((
+                c["handle"].as_str()?.to_owned(),
+                feet(distance(at, position(c)?)),
+            ))
+        })
+        .collect()
+}
+
+/// The world's people as the engine has them (AGT-109).
+fn people(state: &Value) -> Vec<Value> {
+    state["world"]["npcs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|n| {
+            let mut person = json!({"id": n["id"], "name": n["name"], "names": n.get("names").cloned().unwrap_or(json!([])), "alive": n["alive"]});
+            if let Some(place) = n["place"].as_str() {
+                person["place"] = json!(place);
+            }
+            person
+        })
+        .collect()
 }
 
 /// The request to replay. A `new_session` sent without a seed got one picked at random, so its

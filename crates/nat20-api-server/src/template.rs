@@ -12,9 +12,12 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use nat20_api_contract::{
-    Ability, PregenAbilityScores, PregenChoice, PregenFile, PregenItem, PregenSkillChoice, Skill,
+    Ability, PregenAbilityScores, PregenChoice, PregenFile, PregenItem, PregenRecommendation,
+    PregenSkillChoice, Skill,
 };
 use serde::{Deserialize, Serialize};
+
+use crate::adapter::choices::SKILLS_PROMPT;
 
 /// The four trades a made hero can follow, in the arrivals book's order.
 pub const TRADES: [&str; 4] = ["fighter", "barbarian", "cleric", "wizard"];
@@ -39,6 +42,11 @@ pub struct HeroTemplate {
     pub arms: Vec<ArmsSet>,
     /// What the clerk may pick at level 1 (AGT-183); [`fit`] checks his picks against it.
     pub open: OpenPicks,
+    /// The skill picks a level 2 feature asks for, by the registry id that asks (the Wizard's
+    /// Scholar, `nat20_core::effect.wizard.scholar`): the skills in the order the trade prefers
+    /// them. [`at_level_two`] takes the first one the hero is trained in.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub level_two_skills: BTreeMap<String, Vec<Skill>>,
 }
 
 /// What a trade leaves open at level 1 for the clerk: each list is SRD 5.2.1 and in core.
@@ -221,9 +229,50 @@ pub fn fit(
     };
     let mut hero = compose(template, species, arms, id, name)?;
 
-    // The clerk's order and bonus are each checked on their own, then the two limits on the
-    // scores the hero ends with (bonus included): his order with his bonus, else with the
-    // template's bonus, else the template's order with his bonus, else the template's.
+    fit_scores(&mut hero, open, picks, &mut refused);
+
+    if let Some(skills) = &picks.skills {
+        // A skill a species or feat already gives is not picked again.
+        let taken: Vec<Skill> = hero
+            .skill_choices
+            .iter()
+            .flat_map(|c| c.skills.iter().copied())
+            .collect();
+        match legal(skills, &open.skills, &taken) {
+            Ok(()) => hero.skills = skills.clone(),
+            Err(why) => refused.push(format!("skills {skills:?}: {why}")),
+        }
+    }
+
+    for (prompt, chosen) in &picks.choices {
+        let Some(list) = open.choices.get(prompt) else {
+            refused.push(format!("{prompt}: not a choice the clerk makes"));
+            continue;
+        };
+        // A spell the template's other answers (Magic Initiate) already give is not picked again.
+        let taken: Vec<String> = hero
+            .choices
+            .iter()
+            .filter(|c| &c.prompt_id != prompt)
+            .flat_map(|c| c.picks.iter().cloned())
+            .collect();
+        match legal(chosen, list, &taken) {
+            Ok(()) => {
+                if let Some(c) = hero.choices.iter_mut().find(|c| &c.prompt_id == prompt) {
+                    c.picks = chosen.clone();
+                }
+            }
+            Err(why) => refused.push(format!("{prompt} {chosen:?}: {why}")),
+        }
+    }
+
+    Ok(Fitted { hero, refused })
+}
+
+/// The clerk's order of the scores and his background bonus. Each is checked on its own, then the
+/// two limits on the scores the hero ends with (bonus included): his order with his bonus, else
+/// with the template's bonus, else the template's order with his bonus, else the template's.
+fn fit_scores(hero: &mut PregenFile, open: &OpenPicks, picks: &Picks, refused: &mut Vec<String>) {
     let order = picks.order.as_ref().and_then(|order| {
         let distinct = order.len() == 6 && ABILITIES.iter().all(|a| order.contains(a));
         if distinct {
@@ -291,43 +340,6 @@ pub fn fit(
             limits(&hero.ability_scores, open.ability).unwrap_or_default()
         )),
     }
-
-    if let Some(skills) = &picks.skills {
-        // A skill a species or feat already gives is not picked again.
-        let taken: Vec<Skill> = hero
-            .skill_choices
-            .iter()
-            .flat_map(|c| c.skills.iter().copied())
-            .collect();
-        match legal(skills, &open.skills, &taken) {
-            Ok(()) => hero.skills = skills.clone(),
-            Err(why) => refused.push(format!("skills {skills:?}: {why}")),
-        }
-    }
-
-    for (prompt, chosen) in &picks.choices {
-        let Some(list) = open.choices.get(prompt) else {
-            refused.push(format!("{prompt}: not a choice the clerk makes"));
-            continue;
-        };
-        // A spell the template's other answers (Magic Initiate) already give is not picked again.
-        let taken: Vec<String> = hero
-            .choices
-            .iter()
-            .filter(|c| &c.prompt_id != prompt)
-            .flat_map(|c| c.picks.iter().cloned())
-            .collect();
-        match legal(chosen, list, &taken) {
-            Ok(()) => {
-                if let Some(c) = hero.choices.iter_mut().find(|c| &c.prompt_id == prompt) {
-                    c.picks = chosen.clone();
-                }
-            }
-            Err(why) => refused.push(format!("{prompt} {chosen:?}: {why}")),
-        }
-    }
-
-    Ok(Fitted { hero, refused })
 }
 
 /// One set of arms and armour.
@@ -695,7 +707,8 @@ pub fn compose(
 /// A level 1 hero of `template` taken to level 2 as the table levels it (design §4.9: levels 2
 /// and 3 are not the clerk's): each level 2 pick is the template's recommended one, or, when the
 /// clerk's level 1 picks already hold it, the first one on the template's open list that nothing
-/// holds yet. The level 3 picks stay recommended.
+/// holds yet. A level 2 skill pick ([`HeroTemplate::level_two_skills`]) is the first preferred skill
+/// the hero is trained in. The level 3 picks stay recommended.
 pub fn at_level_two(template: &HeroTemplate, hero: &PregenFile) -> PregenFile {
     let mut out = hero.clone();
     if out.level >= 2 {
@@ -710,7 +723,9 @@ pub fn at_level_two(template: &HeroTemplate, hero: &PregenFile) -> PregenFile {
             .cloned()
             .unwrap_or_else(|| pick.to_owned())
     };
-    for r in template.hero.recommended.iter().filter(|r| r.level == 2) {
+    // A skill pick is answered below, by what asks for it, not by its prompt's id.
+    let level_two = |r: &&PregenRecommendation| r.level == 2 && r.prompt_id != SKILLS_PROMPT;
+    for r in template.hero.recommended.iter().filter(level_two) {
         let list = template.open.choices.get(&r.prompt_id);
         let held: Vec<String> = out.choices.iter().flat_map(|c| c.picks.clone()).collect();
         let picks: Vec<String> = r
@@ -731,6 +746,20 @@ pub fn at_level_two(template: &HeroTemplate, hero: &PregenFile) -> PregenFile {
             prompt_id: r.prompt_id.clone(),
             picks,
         });
+    }
+    for (source, preferred) in &template.level_two_skills {
+        let trained = |skill: &&Skill| {
+            hero.skills.contains(skill)
+                || template.open.background_skills.contains(skill)
+                || hero.skill_choices.iter().any(|c| c.skills.contains(skill))
+        };
+        if let Some(skill) = preferred.iter().find(trained) {
+            out.skill_choices.push(PregenSkillChoice {
+                comment: None,
+                source: source.clone(),
+                skills: vec![*skill],
+            });
+        }
     }
     out.recommended.retain(|r| r.level > 2);
     out
@@ -790,6 +819,26 @@ mod tests {
             ]
         );
         assert_eq!(on.hero.money, "21 GP");
+    }
+
+    #[test]
+    fn a_wizard_made_at_level_two_is_a_scholar_of_a_skill_they_have() {
+        let (t, all) = wizard_with_gear();
+        let scholar = |t: &HeroTemplate| {
+            let two = at_level_two(t, &t.hero);
+            // The live level-up's recommended pick is no answer in the build.
+            assert!(two.choices.iter().all(|c| c.prompt_id != SKILLS_PROMPT));
+            two.skill_choices
+                .into_iter()
+                .find(|c| c.source == "nat20_core::effect.wizard.scholar")
+                .expect("an answer to Scholar")
+                .skills
+        };
+        // The Sage gives Arcana; without the Sage, the first preferred class skill.
+        assert_eq!(scholar(&t), [Skill::Arcana]);
+        let mut on = with_background(&t, &all, "criminal").unwrap();
+        on.hero.skills = vec![Skill::Medicine, Skill::Investigation];
+        assert_eq!(scholar(&on), [Skill::Investigation]);
     }
 
     #[test]

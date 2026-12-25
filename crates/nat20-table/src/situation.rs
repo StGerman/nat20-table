@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use nat20_api_contract::{
-    ActionOption, CreatureObserved, Handle, HealthBand, Mode, Side, State, WorldPlayer,
+    ActionOption, CreatureObserved, Handle, HealthBand, Mode, NpcKnown, Side, State, WorldPlayer,
 };
 use nat20_seat_contract::{
     Language, Person, PersonState, Situation, SituationCreature, SituationMe, SituationMode,
@@ -58,26 +58,7 @@ pub fn situation_of(
         .flatten()
         .flat_map(|o| o.targets.iter().filter(|t| t.in_range).map(|t| &t.handle))
         .collect();
-    let mut creatures: Vec<SituationCreature> = others
-        .iter()
-        .filter(|c| !fallen(c))
-        .map(|c| SituationCreature {
-            handle: c.handle.clone(),
-            name: c.name.clone(),
-            side: c.side,
-            health: c.health,
-            conditions: c.conditions.clone(),
-            distance_ft: feet(c.distance_ft) as f64,
-            kind: None,
-            in_reach: reach.contains(&c.handle),
-        })
-        .collect();
-    creatures.sort_by(|a, b| {
-        side_order(a.side)
-            .cmp(&side_order(b.side))
-            .then(a.distance_ft.total_cmp(&b.distance_ft))
-            .then_with(|| str::cmp(&a.handle.0, &b.handle.0))
-    });
+    let creatures = creatures_by_side(others, &reach);
     let down: Vec<Handle> = others
         .iter()
         .filter(|c| fallen(c))
@@ -146,6 +127,34 @@ pub fn situation_of(
     Some(situation)
 }
 
+/// The creatures still in it: foes, then the party, then the rest, the nearest first.
+fn creatures_by_side(
+    others: &[CreatureObserved],
+    reach: &HashSet<&Handle>,
+) -> Vec<SituationCreature> {
+    let mut creatures: Vec<SituationCreature> = others
+        .iter()
+        .filter(|c| !fallen(c))
+        .map(|c| SituationCreature {
+            handle: c.handle.clone(),
+            name: c.name.clone(),
+            side: c.side,
+            health: c.health,
+            conditions: c.conditions.clone(),
+            distance_ft: feet(c.distance_ft) as f64,
+            kind: None,
+            in_reach: reach.contains(&c.handle),
+        })
+        .collect();
+    creatures.sort_by(|a, b| {
+        side_order(a.side)
+            .cmp(&side_order(b.side))
+            .then(a.distance_ft.total_cmp(&b.distance_ft))
+            .then_with(|| str::cmp(&a.handle.0, &b.handle.0))
+    });
+    creatures
+}
+
 /// The bar's road: the day, where the caravan is, and who walks ahead as the scout (AGT-90), in
 /// English like every panel line: "Day 1, morning · Vale Town · Maren walks ahead".
 fn road_of(world: &WorldPlayer, me: &Handle, creatures: &[SituationCreature]) -> SituationRoad {
@@ -183,80 +192,125 @@ pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Per
     else {
         return Vec::new();
     };
-    let ru = names.language == Language::Ru;
-    // The run-language line by person and line (0067): two people can share an English line.
-    let line = |id: &str, en: &str| {
-        if ru {
-            book.lines
-                .get(&line_key(id, en))
-                .cloned()
-                .unwrap_or_else(|| en.to_owned())
-        } else {
-            en.to_owned()
-        }
+    let known = Known {
+        names,
+        book,
+        in_scene: others
+            .iter()
+            .map(|c| (c.handle.0.as_str(), c.health))
+            .collect(),
     };
-    // The seat's name for a person: its first form in English, else `known`, else the seat's.
-    let name = |id: &str, forms: &[String], known: Option<&str>| {
-        if ru {
-            names.who(id)
-        } else {
-            forms
-                .first()
-                .cloned()
-                .unwrap_or_else(|| known.map_or_else(|| names.person(id), str::to_owned))
-        }
-    };
-    let in_scene: HashMap<&str, HealthBand> = others
-        .iter()
-        .map(|c| (c.handle.0.as_str(), c.health))
-        .collect();
-    let mut out: Vec<Person> = Vec::new();
-    for p in &book.party {
-        if p.handle == me.handle.0 {
-            continue;
-        }
-        let look = if ru {
-            p.look_ru.clone().or_else(|| p.look.clone())
-        } else {
-            p.look.clone()
-        };
-        let health = in_scene.get(p.handle.as_str()).copied();
-        out.push(Person {
-            id: p.handle.clone(),
-            name: name(&p.handle, &p.names, None),
-            forms: p.names.clone(),
-            state: PersonState::Companion,
-            look: look.filter(|l| !l.is_empty()),
-            heard: None,
-            remembers: Vec::new(),
-            health,
-            last_seen: None,
-            in_scene: health.map(|_| true),
-        });
+    let mut out = known.companions(&me.handle);
+    if let Some(world) = world {
+        out.extend(known.met(world));
     }
-    // The pack's forms of a person the world also knows (the reeve's «староста»), beside the world's.
-    let pack_forms: HashMap<&str, &Vec<String>> = book
-        .npcs
-        .iter()
-        .map(|n| (n.id.as_str(), &n.names))
-        .collect();
-    let empty = Vec::new();
-    for n in world.as_ref().map_or(&empty, |w| &w.npcs) {
-        let health = in_scene.get(n.id.as_str()).copied();
-        let state = if !n.alive {
-            PersonState::Dead
-        } else if health == Some(HealthBand::Down) {
-            PersonState::Unconscious
-        } else if health.is_some() {
-            PersonState::Here
-        } else {
-            PersonState::Elsewhere
+    let listed: HashSet<String> = out.iter().map(|p| p.id.clone()).collect();
+    out.extend(known.placed(&listed));
+    if let Some(world) = world {
+        out.extend(world.heard.iter().map(|n| {
+            Person {
+                name: known.name(&n.id, &n.names, Some(&n.name)),
+                forms: n.names.clone(),
+                heard: n
+                    .heard
+                    .as_deref()
+                    .filter(|h| !h.is_empty())
+                    .map(|h| known.line(&n.id, h)),
+                ..nobody(&n.id, PersonState::Heard)
+            }
+        }));
+    }
+    out
+}
+
+/// A person of whom nothing but the id is told yet.
+fn nobody(id: &str, state: PersonState) -> Person {
+    Person {
+        id: id.to_owned(),
+        name: String::new(),
+        forms: Vec::new(),
+        state,
+        look: None,
+        heard: None,
+        remembers: Vec::new(),
+        health: None,
+        last_seen: None,
+        in_scene: None,
+    }
+}
+
+/// What the people's names and lines are read from.
+struct Known<'a> {
+    names: &'a SeatNames,
+    book: &'a PeopleBook,
+    in_scene: HashMap<&'a str, HealthBand>,
+}
+
+impl Known<'_> {
+    fn ru(&self) -> bool {
+        self.names.language == Language::Ru
+    }
+
+    /// The run-language line by person and line (0067): two people can share an English line.
+    fn line(&self, id: &str, en: &str) -> String {
+        let ru = self
+            .ru()
+            .then(|| self.book.lines.get(&line_key(id, en)).cloned());
+        ru.flatten().unwrap_or_else(|| en.to_owned())
+    }
+
+    /// The seat's name for a person: its first form in English, else `known`, else the seat's.
+    fn name(&self, id: &str, forms: &[String], known: Option<&str>) -> String {
+        if self.ru() {
+            return self.names.who(id);
+        }
+        forms
+            .first()
+            .cloned()
+            .unwrap_or_else(|| known.map_or_else(|| self.names.person(id), str::to_owned))
+    }
+
+    /// The party but the viewer.
+    fn companions(&self, me: &Handle) -> Vec<Person> {
+        let others = self.book.party.iter().filter(|p| p.handle != me.0);
+        others
+            .map(|p| {
+                let look_ru = p.look_ru.as_ref().filter(|_| self.ru());
+                let look = look_ru.or(p.look.as_ref()).cloned();
+                let health = self.in_scene.get(p.handle.as_str()).copied();
+                Person {
+                    name: self.name(&p.handle, &p.names, None),
+                    forms: p.names.clone(),
+                    look: look.filter(|l| !l.is_empty()),
+                    health,
+                    in_scene: health.map(|_| true),
+                    ..nobody(&p.handle, PersonState::Companion)
+                }
+            })
+            .collect()
+    }
+
+    /// The people of the world the party has met.
+    fn met(&self, world: &WorldPlayer) -> Vec<Person> {
+        world.npcs.iter().map(|n| self.met_one(world, n)).collect()
+    }
+
+    fn met_one(&self, world: &WorldPlayer, n: &NpcKnown) -> Person {
+        let health = self.in_scene.get(n.id.as_str()).copied();
+        let state = match health {
+            _ if !n.alive => PersonState::Dead,
+            Some(HealthBand::Down) => PersonState::Unconscious,
+            Some(_) => PersonState::Here,
+            None => PersonState::Elsewhere,
         };
+        // The pack's forms of a person the world also knows (the reeve's «староста»), beside the
+        // world's. The last of an id, as a map built from the list keeps it.
+        let pack = self.book.npcs.iter().rfind(|p| p.id == n.id);
         let mut forms: Vec<String> = Vec::new();
         for f in n
             .names
             .iter()
-            .chain(pack_forms.get(n.id.as_str()).copied().into_iter().flatten())
+            .chain(pack.into_iter().flat_map(|p| &p.names))
         {
             if !forms.contains(f) {
                 forms.push(f.clone());
@@ -268,79 +322,49 @@ pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Per
             .filter(|s| !s.is_empty())
             .filter(|_| !matches!(state, PersonState::Here | PersonState::Unconscious))
             .map(|seen| {
-                let known = world
-                    .as_ref()
-                    .and_then(|w| w.places.iter().find(|p| p.id == seen))
-                    .map(|p| p.name.as_str());
-                names.place(seen, known)
+                let place = world.places.iter().find(|p| p.id == seen);
+                self.names.place(seen, place.map(|p| p.name.as_str()))
             });
-        out.push(Person {
-            id: n.id.clone(),
-            name: name(&n.id, &n.names, Some(&n.name)),
+        Person {
+            name: self.name(&n.id, &n.names, Some(&n.name)),
             forms,
-            state,
             look: n
                 .look
                 .as_deref()
                 .filter(|l| !l.is_empty())
-                .map(|l| line(&n.id, l)),
-            heard: None,
+                .map(|l| self.line(&n.id, l)),
             // None on a dead person's card (rule N6).
             remembers: if n.alive {
-                n.remembers.iter().map(|r| line(&n.id, r)).collect()
+                n.remembers.iter().map(|r| self.line(&n.id, r)).collect()
             } else {
                 Vec::new()
             },
             health: health.filter(|_| n.alive),
             last_seen,
             in_scene: health.map(|_| true),
-        });
-    }
-    // The pack's own NPCs a scene places (the Silent Mill's reeve and miller): here while they
-    // stand in the scene, as the engine has them; the world's NPCs above are already listed.
-    let listed: HashSet<String> = out.iter().map(|p| p.id.clone()).collect();
-    for n in &book.npcs {
-        let Some(health) = in_scene.get(n.id.as_str()).copied() else {
-            continue;
-        };
-        if listed.contains(&n.id) {
-            continue;
+            ..nobody(&n.id, state)
         }
-        out.push(Person {
-            id: n.id.clone(),
-            name: name(&n.id, &n.names, None),
-            forms: n.names.clone(),
-            state: if health == HealthBand::Down {
+    }
+
+    /// The pack's own NPCs a scene places (the Silent Mill's reeve and miller): here while they
+    /// stand in the scene, as the engine has them; the world's own are `listed` already.
+    fn placed(&self, listed: &HashSet<String>) -> Vec<Person> {
+        let own = self.book.npcs.iter().filter(|n| !listed.contains(&n.id));
+        own.filter_map(|n| {
+            let health = self.in_scene.get(n.id.as_str()).copied()?;
+            let state = if health == HealthBand::Down {
                 PersonState::Unconscious
             } else {
                 PersonState::Here
-            },
-            look: None,
-            heard: None,
-            remembers: Vec::new(),
-            health: Some(health),
-            last_seen: None,
-            in_scene: Some(true),
-        });
+            };
+            Some(Person {
+                name: self.name(&n.id, &n.names, None),
+                forms: n.names.clone(),
+                health: Some(health),
+                in_scene: Some(true),
+                ..nobody(&n.id, state)
+            })
+        })
+        .collect()
     }
-    let heard = world.as_ref().map_or(&[][..], |w| w.heard.as_slice());
-    for n in heard {
-        out.push(Person {
-            id: n.id.clone(),
-            name: name(&n.id, &n.names, Some(&n.name)),
-            forms: n.names.clone(),
-            state: PersonState::Heard,
-            look: None,
-            heard: n
-                .heard
-                .as_deref()
-                .filter(|h| !h.is_empty())
-                .map(|h| line(&n.id, h)),
-            remembers: Vec::new(),
-            health: None,
-            last_seen: None,
-            in_scene: None,
-        });
-    }
-    out
 }

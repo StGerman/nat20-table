@@ -79,10 +79,13 @@ pub(crate) fn check_carries(carries: &nat20_api_contract::Carries) -> Result<(),
     goods::check_carries(carries)
 }
 pub(super) mod bonds;
+mod draining;
 mod ground;
 mod level_up;
+mod loading;
 mod night;
 mod npcs;
+mod options;
 mod roster;
 #[cfg(test)]
 mod things_file;
@@ -424,315 +427,6 @@ struct Listed {
 }
 
 impl Game {
-    /// Loads `scene` in explore mode. The first scene gets a new engine; every later scene
-    /// reuses the previous one, so the creatures in `party` keep everything the engine tracks
-    /// (Hit Points, resources, spell slots, life state). They are placed at the scene's
-    /// `party_start` anchors in party order, the last anchor taking any extra creatures. Every
-    /// other creature of the previous scene is removed, and a running fight is abandoned.
-    ///
-    /// The scene has been read and checked by [`crate::scene::read`], and the session has
-    /// checked that every party handle is a creature of `previous`. If loading fails, `previous`
-    /// comes back unchanged in the error, so a refused load changes nothing.
-    pub fn load(
-        previous: Option<Game>,
-        scene: &SceneFile,
-        party: &[Handle],
-        roster: &[RosterCharacter],
-    ) -> Result<Self, (Option<Game>, ApiError)> {
-        let fail = |previous, e| Err((previous, e));
-        // An open level-up belongs to a creature of this game: a scene that leaves it behind
-        // would leave its prompt unanswerable (API-44).
-        if let Some(open) = previous.as_ref().and_then(|g| g.level_up.as_ref())
-            && !party.iter().any(|h| h.0 == open.handle())
-        {
-            let message = format!(
-                "{}'s level-up is open; carry {} into the next scene or answer it first.",
-                open.handle(),
-                open.handle()
-            );
-            return fail(previous, rejected(RejectReason::LevelUpOpen, message));
-        }
-        if scene.creatures.is_empty() && party.is_empty() {
-            return fail(
-                previous,
-                if scene.party_start.is_empty() {
-                    error(ErrorCode::BadScene, "A scene needs at least one creature.")
-                } else {
-                    error(
-                        ErrorCode::BadRequest,
-                        format!(
-                            "Scene {} places no creature of its own; carry its party in with load_scene{{party}}.",
-                            scene.id
-                        ),
-                    )
-                },
-            );
-        }
-        if !party.is_empty() && scene.party_start.is_empty() {
-            return fail(
-                previous,
-                error(
-                    ErrorCode::BadRequest,
-                    format!("Scene {} takes no party (it has no party_start).", scene.id),
-                ),
-            );
-        }
-        // Carried creatures share the scene's handle space, spawn creatures included.
-        let scene_defs = || {
-            scene
-                .creatures
-                .iter()
-                .chain(scene.spawns.iter().flat_map(|s| &s.creatures))
-        };
-        if let Some(clash) = party.iter().find(|h| scene_defs().any(|c| c.handle == **h)) {
-            return fail(
-                previous,
-                error(
-                    ErrorCode::BadScene,
-                    format!(
-                        "{} is carried in and also defined by scene {}.",
-                        clash.0, scene.id
-                    ),
-                ),
-            );
-        }
-        // Pregen files are read and stat block ids checked before anything is spawned, the
-        // spawns' with the scene's own.
-        let mut pregens = HashMap::new();
-        for def in scene_defs() {
-            if let Some(id) = &def.pregen
-                && !pregens.contains_key(id)
-            {
-                match pregen::read(id) {
-                    Ok(file) => pregens.insert(id.clone(), file),
-                    Err(m) => return fail(previous, error(ErrorCode::BadScene, m)),
-                };
-            }
-            if let Some(monster) = &def.monster
-                && let Err(m) = monster::check(monster)
-            {
-                return fail(previous, error(ErrorCode::BadScene, m));
-            }
-        }
-
-        let had_previous = previous.is_some();
-        let (mut game, carried) = match previous {
-            Some(mut game) => {
-                let carried: Vec<SceneCreature> = party
-                    .iter()
-                    .map(|h| {
-                        let c = game
-                            .scene
-                            .creatures
-                            .iter()
-                            .find(|c| c.handle == h.0)
-                            .expect("the session checks party handles");
-                        SceneCreature {
-                            handle: c.handle.clone(),
-                            entity: c.entity,
-                            side: c.side,
-                            control: c.control,
-                            pregen: c.pregen.clone(),
-                            monster: c.monster.clone(),
-                        }
-                    })
-                    .collect();
-                game.keys = RollKeys::default();
-                (game, carried)
-            }
-            None => {
-                let mut game = Self::empty(scene.id.clone(), scene.map.as_deref());
-                if let Err(why) = bonds::restore_charges(&mut game.engine, roster) {
-                    return fail(
-                        None,
-                        error(ErrorCode::BadRoster, format!("The roster's {why}.")),
-                    );
-                }
-                (game, Vec::new())
-            }
-        };
-        game.roster = roster.to_vec();
-
-        // Spawn the scene's own creatures. On any failure they are removed again.
-        let mut spawned: Vec<SceneCreature> = Vec::new();
-        let rollback = |game: &mut Game, spawned: &[SceneCreature]| {
-            for c in spawned {
-                let _ = game.engine.despawn(c.entity);
-            }
-            game.global_seen = game.engine.event_log.events.len();
-        };
-        for def in &scene.creatures {
-            match spawn_creature(&mut game.engine, def, &pregens, &game.roster) {
-                Ok(entity) => spawned.push(SceneCreature {
-                    handle: def.handle.0.clone(),
-                    entity,
-                    side: def.side,
-                    control: def.control,
-                    pregen: def.pregen.clone(),
-                    monster: def.monster.clone(),
-                }),
-                Err(e) => {
-                    rollback(&mut game, &spawned);
-                    return fail(had_previous.then_some(game), e);
-                }
-            }
-        }
-
-        // Spawn creatures are placed later. Spawning each one now, and removing it again, runs
-        // every check placing it will, so a scene that loads can always place its spawns.
-        let mut trial: Vec<SceneCreature> = Vec::new();
-        let mut failed = None;
-        for def in scene.spawns.iter().flat_map(|s| &s.creatures) {
-            match spawn_creature(&mut game.engine, def, &pregens, &game.roster) {
-                Ok(entity) => trial.push(SceneCreature {
-                    handle: def.handle.0.clone(),
-                    entity,
-                    side: def.side,
-                    control: def.control,
-                    pregen: def.pregen.clone(),
-                    monster: def.monster.clone(),
-                }),
-                Err(e) => {
-                    failed = Some(e);
-                    break;
-                }
-            }
-        }
-
-        let creatures: Vec<SceneCreature> = carried.into_iter().chain(spawned).collect();
-        if failed.is_none() {
-            let all: Vec<SceneCreature> = creatures.iter().chain(&trial).cloned().collect();
-            failed = check_sides(&game.engine, &all).err();
-        }
-        rollback(&mut game, &trial);
-        if let Some(e) = failed {
-            let new: Vec<SceneCreature> = creatures
-                .into_iter()
-                .filter(|c| !party.iter().any(|h| h.0 == c.handle))
-                .collect();
-            rollback(&mut game, &new);
-            return fail(had_previous.then_some(game), e);
-        }
-
-        // Commit: nothing below can fail.
-        if let Some(id) = game.encounter.take()
-            && game.engine.encounter(&id).is_some()
-        {
-            systems::combat::end_encounter(&mut game.engine, &id);
-        }
-        game.stand_up();
-        // Ten minutes pass between scenes (decision D9): a round of turns for every 6 seconds,
-        // counted on the turns of the scene being left, helpers the new scene leaves behind
-        // included. Whatever lasts until someone's next turn (a Help's Advantage) ends, and so
-        // does every spell of ten minutes or less (Bless, Guidance, Shield of Faith) with the
-        // Concentration holding it. Time passes for the creatures left behind too, so a spell
-        // they shared with a carried creature ends on both sides.
-        let turns: Vec<Entity> = game.scene.creatures.iter().map(|c| c.entity).collect();
-        for _ in 0..ROUNDS_BETWEEN_SCENES {
-            for &turn in &turns {
-                for boundary in [TurnBoundary::Start, TurnBoundary::End] {
-                    for &entity in &turns {
-                        systems::effects::effects_mut(&mut game.engine.world, entity).advance_time(
-                            TimeStep::TurnBoundary {
-                                entity: turn,
-                                boundary,
-                            },
-                        );
-                    }
-                }
-            }
-        }
-        // The creatures' own clocks move on by the same ten minutes, effects aside (the rounds
-        // above did those), so the 16 hours core counts before the next Long Rest keep step
-        // with the world's clock across scene changes.
-        for &entity in &turns {
-            if let Ok(mut clock) = game.engine.world.get::<&mut EntityClock>(entity) {
-                let mode = clock.mode();
-                clock.set_mode(TimeMode::RealTime);
-                clock.update(TimeStep::RealTime {
-                    delta_seconds: (ROUNDS_BETWEEN_SCENES * 6) as f32,
-                });
-                clock.set_mode(mode);
-            }
-        }
-        // The update sweeps what expired, and what ran out is logged while the old scene's
-        // casters still have their handles, before anyone leaves.
-        game.engine.update(0.0);
-        game.log_unseen_changes();
-        for old in &game.scene.creatures {
-            if !creatures.iter().any(|c| c.entity == old.entity) {
-                let _ = game.engine.despawn(old.entity);
-                game.hp.remove(&old.entity);
-            }
-        }
-        // Items on the ground stay where they lay, with the scene they lay in.
-        for item in &game.scene.ground {
-            let _ = game.engine.despawn(item.entity);
-        }
-        if game.map != scene.map {
-            game.engine.geometry = load_geometry(scene.map.as_deref());
-            game.map = scene.map.clone();
-        }
-        for (i, c) in creatures.iter().enumerate() {
-            let at = if i < party.len() {
-                Placement::Anchor {
-                    anchor: scene.party_start[i.min(scene.party_start.len() - 1)].clone(),
-                }
-            } else {
-                scene
-                    .creatures
-                    .iter()
-                    .find(|d| d.handle.0 == c.handle)
-                    .expect("every new creature comes from the scene")
-                    .at
-                    .clone()
-            };
-            systems::geometry::teleport_to_ground(
-                &mut game.engine.world,
-                &game.engine.geometry,
-                c.entity,
-                &to_core_point(scene::position(scene, &at)),
-            );
-            game.hp
-                .entry(c.entity)
-                .or_insert_with(|| hit_points(&game.engine, c.entity));
-        }
-        // The scene's light over the whole place (API-80): absent is Bright Light.
-        game.engine.ambient_light = match scene.light {
-            None | Some(Light::Bright) => LightLevel::Bright,
-            Some(Light::Dim) => LightLevel::Dim,
-            Some(Light::Darkness) => LightLevel::Darkness,
-        };
-        game.scene = Scene {
-            id: scene.id.clone(),
-            handles: creatures
-                .iter()
-                .map(|c| (c.entity, c.handle.clone()))
-                .collect(),
-            creatures,
-            anchors: scene.anchors.clone(),
-            checks: scene.checks.clone(),
-            hazards: scene.hazards.clone(),
-            encounters: scene.encounters.clone(),
-            attempted: HashSet::new(),
-            fought: HashSet::new(),
-            own_fights: HashSet::new(),
-            spawns: scene.spawns.clone(),
-            placed: BTreeSet::new(),
-            pregens,
-            allies: HashSet::new(),
-            ground: Vec::new(),
-        };
-        game.scene_encounter = None;
-        game.winner = None;
-        game.scripted_turn = None;
-        game.scripted_block = None;
-        game.spawn_round = 0;
-        // Spawning, despawning and ending a fight write nothing the log shows; skip them.
-        game.global_seen = game.engine.event_log.events.len();
-        Ok(game)
-    }
-
     /// A game with a new engine and no creatures, before its first scene is placed.
     fn empty(scene_id: String, map: Option<&str>) -> Self {
         Self {
@@ -1308,35 +1002,12 @@ impl Game {
         let entity = self.entity(actor)?;
         let (test, dc, dc_source, scenario, tool) = match check {
             CheckSpec::Scenario { check_id, tool } => {
-                let Some(found) = self.scene.checks.iter().find(|c| c.id == *check_id) else {
-                    let mut e = error(
-                        ErrorCode::UnknownCheck,
-                        format!("Scene {} has no check {check_id}.", self.scene.id),
-                    );
-                    let known_ids: Vec<String> =
-                        self.scene.checks.iter().map(|c| c.id.clone()).collect();
-                    if !known_ids.is_empty() {
-                        e.hint = Some(ErrorHint {
-                            legal_option_ids: Vec::new(),
-                            awaiting: None,
-                            known_ids,
-                        });
-                    }
-                    return Err(e);
-                };
-                if self.scene.attempted.contains(check_id) {
-                    return Err(rejected(
-                        RejectReason::AlreadyAttempted,
-                        format!(
-                            "{check_id} was already rolled in this scene; each scenario check is rolled once per scene."
-                        ),
-                    ));
-                }
+                let found = self.scenario_check(check_id)?;
                 (
                     found.test.clone(),
                     found.dc,
                     DcSource::Scenario,
-                    Some(found.clone()),
+                    Some(found),
                     tool,
                 )
             }
@@ -1345,37 +1016,13 @@ impl Game {
                 skill,
                 dc,
                 tool,
-            } => {
-                if !DC_LADDER.contains(dc) {
-                    return Err(error(
-                        ErrorCode::BadRequest,
-                        format!("A ladder DC is one of 5, 10, 15, 20, 25 or 30, not {dc}."),
-                    ));
-                }
-                let Some(skill) = skill else {
-                    return Err(error(
-                        ErrorCode::NotImplemented,
-                        "A ladder check without a skill is not served yet; name the skill.",
-                    ));
-                };
-                if sheet::core_ability(*ability) != sheet::core_skill(*skill).ability() {
-                    return Err(error(
-                        ErrorCode::NotImplemented,
-                        format!(
-                            "{} checks with another ability than {:?} are not served yet.",
-                            sheet::skill_word(*skill),
-                            sheet::core_skill(*skill).ability(),
-                        ),
-                    ));
-                }
-                (
-                    CheckTest::Skill { skill: *skill },
-                    *dc,
-                    DcSource::Ladder,
-                    None,
-                    tool,
-                )
-            }
+            } => (
+                ladder_test(*ability, *skill, *dc)?,
+                *dc,
+                DcSource::Ladder,
+                None,
+                tool,
+            ),
         };
         if !systems::health::is_alive(&self.engine.world, entity)
             || life_state_name(&self.engine, entity) != "normal"
@@ -1421,6 +1068,34 @@ impl Game {
             total,
             success,
         })
+    }
+
+    /// The scene's check `check_id`, unless it was already rolled.
+    fn scenario_check(&self, check_id: &str) -> Result<ScenarioCheck, ApiError> {
+        let Some(found) = self.scene.checks.iter().find(|c| c.id == check_id) else {
+            let mut e = error(
+                ErrorCode::UnknownCheck,
+                format!("Scene {} has no check {check_id}.", self.scene.id),
+            );
+            let known_ids: Vec<String> = self.scene.checks.iter().map(|c| c.id.clone()).collect();
+            if !known_ids.is_empty() {
+                e.hint = Some(ErrorHint {
+                    legal_option_ids: Vec::new(),
+                    awaiting: None,
+                    known_ids,
+                });
+            }
+            return Err(e);
+        };
+        if self.scene.attempted.contains(check_id) {
+            return Err(rejected(
+                RejectReason::AlreadyAttempted,
+                format!(
+                    "{check_id} was already rolled in this scene; each scenario check is rolled once per scene."
+                ),
+            ));
+        }
+        Ok(found.clone())
     }
 
     /// The tool `actor` wants to make `test` with: a tool, for an ability check, that it carries.
@@ -1702,6 +1377,32 @@ impl Game {
                 "A short rest needs at least one participant.",
             ));
         }
+        let entities = self.resters(participants)?;
+        let spends = self.dice_spends(participants, &entities, hit_dice)?;
+
+        // Whatever happened before the rest is already in the log.
+        self.drain();
+        // An explore command that acts closes a finished fight's `combat_over`.
+        self.close_finished_fight();
+        systems::time::start_rest(&mut self.engine, entities.clone(), &RestKind::Short)
+            .expect("explore mode: nobody is in combat");
+        let mut healed = Vec::new();
+        for (handle, entity) in participants.iter().zip(&entities) {
+            let count = spends.get(entity).copied().unwrap_or(0);
+            healed.push(HitPointsRegained {
+                handle: handle.clone(),
+                amount: self.spend_hit_dice(*entity, count),
+            });
+        }
+        systems::time::finish_rest(&mut self.engine, entities.clone())
+            .expect("every participant started this short rest");
+        self.drain();
+        self.grant_wishes(&entities);
+        Ok(healed)
+    }
+
+    /// The entities of a rest's `participants`, each listed once and fit to start one.
+    fn resters(&self, participants: &[Handle]) -> Result<Vec<Entity>, ApiError> {
         let mut entities = Vec::new();
         for handle in participants {
             let entity = self.entity(&handle.0)?;
@@ -1727,6 +1428,16 @@ impl Game {
                 ));
             }
         }
+        Ok(entities)
+    }
+
+    /// How many Hit Point Dice each of `entities` spends, checked against what it has left.
+    fn dice_spends(
+        &self,
+        participants: &[Handle],
+        entities: &[Entity],
+        hit_dice: &[HitDiceSpend],
+    ) -> Result<HashMap<Entity, u32>, ApiError> {
         let mut spends: HashMap<Entity, u32> = HashMap::new();
         for spend in hit_dice {
             let Some(entity) = participants
@@ -1759,48 +1470,36 @@ impl Game {
                 ));
             }
         }
+        Ok(spends)
+    }
 
-        // Whatever happened before the rest is already in the log.
-        self.drain();
-        // An explore command that acts closes a finished fight's `combat_over`.
-        self.close_finished_fight();
-        systems::time::start_rest(&mut self.engine, entities.clone(), &RestKind::Short)
-            .expect("explore mode: nobody is in combat");
-        let mut healed = Vec::new();
-        for (handle, entity) in participants.iter().zip(&entities) {
-            let mut regained_total = 0;
-            for _ in 0..spends.get(entity).copied().unwrap_or(0) {
-                let die = self
-                    .engine
-                    .world
-                    .get::<&HitPointDice>(*entity)
-                    .ok()
-                    .and_then(|dice| {
-                        dice.pools()
-                            .filter(|(_, remaining, _)| *remaining > 0)
-                            .map(|(die, _, _)| die)
-                            .max()
-                    })
-                    .expect("checked above: enough dice left");
-                let before = hit_points(&self.engine, *entity).0;
-                let result = systems::health::spend_hit_point_die(&mut self.engine, *entity, die)
-                    .expect("checked above: resting, out of combat, a die left");
-                let regained = hit_points(&self.engine, *entity).0.saturating_sub(before);
-                regained_total += regained;
-                let mut writer = self.writer();
-                let entries = writer.hit_point_die(*entity, die as u8, &result, regained);
-                self.pending.extend(entries);
-            }
-            healed.push(HitPointsRegained {
-                handle: handle.clone(),
-                amount: regained_total,
-            });
+    /// Spends `count` of a resting creature's Hit Point Dice, largest die first, and returns the
+    /// Hit Points it regained.
+    fn spend_hit_dice(&mut self, entity: Entity, count: u32) -> u32 {
+        let mut regained_total = 0;
+        for _ in 0..count {
+            let die = self
+                .engine
+                .world
+                .get::<&HitPointDice>(entity)
+                .ok()
+                .and_then(|dice| {
+                    dice.pools()
+                        .filter(|(_, remaining, _)| *remaining > 0)
+                        .map(|(die, _, _)| die)
+                        .max()
+                })
+                .expect("checked above: enough dice left");
+            let before = hit_points(&self.engine, entity).0;
+            let result = systems::health::spend_hit_point_die(&mut self.engine, entity, die)
+                .expect("checked above: resting, out of combat, a die left");
+            let regained = hit_points(&self.engine, entity).0.saturating_sub(before);
+            regained_total += regained;
+            let mut writer = self.writer();
+            let entries = writer.hit_point_die(entity, die as u8, &result, regained);
+            self.pending.extend(entries);
         }
-        systems::time::finish_rest(&mut self.engine, entities.clone())
-            .expect("every participant started this short rest");
-        self.drain();
-        self.grant_wishes(&entities);
-        Ok(healed)
+        regained_total
     }
 
     /// A log writer for entries made outside the engine's own event log.
@@ -1850,28 +1549,8 @@ impl Game {
         let (goal, anchor, goal_in_reach) = self.goal(entity, to, combat, partial)?;
         let from = systems::geometry::get_foot_position(&self.engine.world, entity)
             .expect("scene creatures have a position");
-        let route = systems::movement::path(&self.engine, entity, &goal, partial, combat).map_err(
-            |e| match e {
-                MovementError::NoPathFound => rejected(
-                    RejectReason::NoPath,
-                    format!("There is no route for {actor} to get there."),
-                ),
-                MovementError::InsufficientSpeed => rejected(
-                    RejectReason::InsufficientResource,
-                    format!(
-                        "{actor} has {} ft of movement left this turn, not enough to get there.",
-                        round_ft(
-                            systems::movement::speed(&self.engine, entity)
-                                .remaining_movement()
-                                .get::<uom::si::length::meter>()
-                        )
-                    ),
-                ),
-                // Frightened (core #135): the route comes closer to the source of its fear.
-                MovementError::ConditionPrevents => too_frightened(actor),
-                other => refusal(&other),
-            },
-        )?;
+        let route = systems::movement::path(&self.engine, entity, &goal, partial, combat)
+            .map_err(|e| self.no_route(entity, actor, e))?;
         let full_end = *route.full_path.points.last().unwrap_or(&from);
         // A walk ends on the last free spot along the route it takes: a creature can't end its
         // move in another's space (SRD 5.2.1, Moving Around Other Creatures). That cuts short a
@@ -1895,19 +1574,7 @@ impl Game {
         // creature back to a free spot, and that spot is the goal then (`goal`).
         let reached = !taken && (end - full_end).norm() < 0.05 && goal_in_reach;
         if (end - from).norm() < 0.05 && !reached {
-            return Err(if taken {
-                rejected(
-                    RejectReason::NoPath,
-                    format!(
-                        "Someone already stands there, and {actor} has no free spot on the way to stop at."
-                    ),
-                )
-            } else {
-                rejected(
-                    RejectReason::InsufficientResource,
-                    format!("{actor} has no movement left this turn to get any closer."),
-                )
-            });
+            return Err(no_step(actor, taken));
         }
         let anchor = anchor.filter(|_| reached);
         // Frightened holds out of a fight too: the walk the creature takes, up to where it stops,
@@ -1925,12 +1592,7 @@ impl Game {
         let round = self.round();
         let before = remaining_movement_m(&self.engine, entity);
         let moved_m = if combat {
-            self.engine
-                .submit_activity(Activity::Move { entity, goal: end })
-                .map_err(|e| refusal(&e))?;
-            self.provokers = Some((entity, Vec::new()));
-            self.settle();
-            self.note_provoker();
+            self.walk_in_combat(entity, end)?;
             before - remaining_movement_m(&self.engine, entity)
         } else {
             // Nobody is fighting, so the creature is simply placed where its walk ends.
@@ -1943,12 +1605,7 @@ impl Game {
             .expect("scene creatures have a position");
         // A creature that provoked is still walking: once the reaction is settled it walks on
         // to its goal (ENG-22), and that walk is logged as `moved` when it stops (API-32).
-        let walking_on = self
-            .engine
-            .world
-            .get::<&ActivityState>(entity)
-            .is_ok_and(|s| !s.is_idle());
-        if walking_on {
+        if self.is_busy(entity) {
             self.walks.push(Walk {
                 entity,
                 from: landed,
@@ -1990,6 +1647,42 @@ impl Game {
             moved_m
         };
         Ok((round_ft(moved_m), provoked, reached, taken))
+    }
+
+    /// Has the engine walk `entity` toward `end` in a fight, until it stops or a reaction holds
+    /// it.
+    fn walk_in_combat(&mut self, entity: Entity, end: Point3<f32>) -> Result<(), ApiError> {
+        self.engine
+            .submit_activity(Activity::Move { entity, goal: end })
+            .map_err(|e| refusal(&e))?;
+        self.provokers = Some((entity, Vec::new()));
+        self.settle();
+        self.note_provoker();
+        Ok(())
+    }
+
+    /// Why the engine found `actor` no route.
+    fn no_route(&self, entity: Entity, actor: &str, why: MovementError) -> ApiError {
+        match why {
+            MovementError::NoPathFound => rejected(
+                RejectReason::NoPath,
+                format!("There is no route for {actor} to get there."),
+            ),
+            MovementError::InsufficientSpeed => rejected(
+                RejectReason::InsufficientResource,
+                format!(
+                    "{actor} has {} ft of movement left this turn, not enough to get there.",
+                    round_ft(
+                        systems::movement::speed(&self.engine, entity)
+                            .remaining_movement()
+                            .get::<uom::si::length::meter>()
+                    )
+                ),
+            ),
+            // Frightened (core #135): the route comes closer to the source of its fear.
+            MovementError::ConditionPrevents => too_frightened(actor),
+            other => refusal(&other),
+        }
     }
 
     /// While a `move` runs, records the creature a pending opportunity attack window on the
@@ -2853,9 +2546,59 @@ impl Game {
                 "There is no combat in this scene to end.",
             ));
         };
-        let id = found.id.clone();
-        let mut fleeing: Vec<Entity> = Vec::new();
-        let (surrendering, winner, reason) = match reason {
+        let (surrendering, winner, reason) = self.early_end(found, reason)?;
+        let participants = self.fighters(&core_id);
+        let fleeing = if reason == CombatOverReason::Fled {
+            self.standing_foes(&participants)
+        } else {
+            Vec::new()
+        };
+
+        let round = self.round();
+        self.drain();
+        // XP is counted before the surrendered change sides and the fled leave.
+        let xp = self.award_xp(&participants, winner);
+        if reason == CombatOverReason::Surrender {
+            self.lay_down_arms(&surrendering, winner, round);
+        }
+        if reason == CombatOverReason::Truce {
+            self.make_peace(&participants);
+        }
+        if reason == CombatOverReason::Fled {
+            let handles = fleeing.iter().map(|e| Handle(self.handle_of(*e))).collect();
+            self.pending
+                .push(Pending::public(round, EventKind::Fled { handles }));
+        }
+        systems::combat::end_encounter(&mut self.engine, &core_id);
+        self.drain();
+        // The creatures that ran have left the scene (Milestone 5 spec D11).
+        for entity in &fleeing {
+            let _ = self.engine.despawn(*entity);
+            self.hp.remove(entity);
+        }
+        self.scene
+            .creatures
+            .retain(|c| !fleeing.contains(&c.entity));
+        self.stand_up();
+        self.fight_end = self.end_deeds(winner, &surrendering);
+        self.pending.push(combat_over(round, winner, reason));
+        self.pending.extend(xp);
+        self.encounter = None;
+        self.scene_encounter = None;
+        self.scripted_turn = None;
+        self.scripted_block = None;
+        Ok(())
+    }
+
+    /// Whether the fight `found` may end for `reason` now: who gives up, who wins and what the log
+    /// calls it.
+    fn early_end(
+        &self,
+        found: &Encounter,
+        reason: EndCombatReason,
+    ) -> Result<(Vec<Entity>, Option<Side>, CombatOverReason), ApiError> {
+        let id = &found.id;
+        Ok(match reason {
             EndCombatReason::Fled => {
                 if !found.end_reasons.contains(&EndCombatReason::Fled) {
                     return Err(rejected(
@@ -2863,27 +2606,6 @@ impl Game {
                         format!("{id} does not list fled among the ways it can end."),
                     ));
                 }
-                // Every participant not on the party's side runs, except those at 0 Hit Points,
-                // who stay where they fell. Scene order keeps the event deterministic.
-                let participants: Vec<Entity> = self
-                    .engine
-                    .encounter(&core_id)
-                    .map(|running| {
-                        running
-                            .initiative_order()
-                            .iter()
-                            .map(|(entity, _)| *entity)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                fleeing = self
-                    .scene
-                    .creatures
-                    .iter()
-                    .filter(|c| participants.contains(&c.entity) && c.side != Side::Party)
-                    .filter(|c| life_state_name(&self.engine, c.entity) == "normal")
-                    .map(|c| c.entity)
-                    .collect();
                 (Vec::new(), Some(Side::Party), CombatOverReason::Fled)
             }
             EndCombatReason::Scenario => {
@@ -2935,14 +2657,13 @@ impl Game {
                     CombatOverReason::Surrender,
                 )
             }
-        };
+        })
+    }
 
-        let round = self.round();
-        self.drain();
-        // XP is counted before the surrendered change sides and the fled leave.
-        let participants: Vec<Entity> = self
-            .engine
-            .encounter(&core_id)
+    /// Everyone in the fight `id`, in initiative order.
+    fn fighters(&self, id: &EncounterId) -> Vec<Entity> {
+        self.engine
+            .encounter(id)
             .map(|running| {
                 running
                     .initiative_order()
@@ -2950,82 +2671,67 @@ impl Game {
                     .map(|(entity, _)| *entity)
                     .collect()
             })
-            .unwrap_or_default();
-        let xp = self.award_xp(&participants, winner);
-        if reason == CombatOverReason::Surrender {
-            // The creatures that gave up and the winners stop being enemies, in core too, so
-            // they can share a later scene (an interrogation) without a fight. Core takes the
-            // more hostile of the two directions, so both change: the surrendered creatures
-            // toward the winners' factions, and each winner toward the surrendered creatures
-            // only, so the rest of their faction stays as it was.
-            let winner_entities: Vec<Entity> = self
-                .scene
-                .creatures
-                .iter()
-                .filter(|c| Some(c.side) == winner)
-                .map(|c| c.entity)
-                .collect();
-            let winner_factions: HashSet<FactionId> = winner_entities
-                .iter()
-                .filter_map(|e| self.engine.world.get::<&FactionSet>(*e).ok())
-                .flat_map(|factions| factions.iter().cloned().collect::<Vec<_>>())
-                .collect();
-            for entity in &surrendering {
-                self.attitude_overrides(*entity, |overrides| {
-                    for faction in &winner_factions {
-                        overrides
-                            .factions
-                            .insert(faction.clone(), Attitude::Neutral);
-                    }
-                });
-            }
-            for entity in &winner_entities {
-                self.attitude_overrides(*entity, |overrides| {
-                    for surrendered in &surrendering {
-                        overrides.entities.insert(*surrendered, Attitude::Neutral);
-                    }
-                });
-            }
-            self.yielded.extend(surrendering.iter().copied());
-            for creature in &mut self.scene.creatures {
-                if surrendering.contains(&creature.entity) {
-                    creature.side = Side::Neutral;
-                }
-            }
-            let handles = surrendering
-                .iter()
-                .map(|e| Handle(self.handle_of(*e)))
-                .collect();
-            self.pending
-                .push(Pending::public(round, EventKind::Surrendered { handles }));
-        }
-        if reason == CombatOverReason::Truce {
-            self.make_peace(&participants);
-        }
-        if reason == CombatOverReason::Fled {
-            let handles = fleeing.iter().map(|e| Handle(self.handle_of(*e))).collect();
-            self.pending
-                .push(Pending::public(round, EventKind::Fled { handles }));
-        }
-        systems::combat::end_encounter(&mut self.engine, &core_id);
-        self.drain();
-        // The creatures that ran have left the scene (Milestone 5 spec D11).
-        for entity in &fleeing {
-            let _ = self.engine.despawn(*entity);
-            self.hp.remove(entity);
-        }
+            .unwrap_or_default()
+    }
+
+    /// Who runs when a fight ends in flight: every participant not on the party's side, except
+    /// those at 0 Hit Points, who stay where they fell. Scene order keeps the event deterministic.
+    fn standing_foes(&self, participants: &[Entity]) -> Vec<Entity> {
         self.scene
             .creatures
-            .retain(|c| !fleeing.contains(&c.entity));
-        self.stand_up();
-        self.fight_end = self.end_deeds(winner, &surrendering);
-        self.pending.push(combat_over(round, winner, reason));
-        self.pending.extend(xp);
-        self.encounter = None;
-        self.scene_encounter = None;
-        self.scripted_turn = None;
-        self.scripted_block = None;
-        Ok(())
+            .iter()
+            .filter(|c| participants.contains(&c.entity) && c.side != Side::Party)
+            .filter(|c| life_state_name(&self.engine, c.entity) == "normal")
+            .map(|c| c.entity)
+            .collect()
+    }
+
+    /// The creatures that gave up and the winners stop being enemies, in core too, so
+    /// they can share a later scene (an interrogation) without a fight. Core takes the
+    /// more hostile of the two directions, so both change: the surrendered creatures
+    /// toward the winners' factions, and each winner toward the surrendered creatures
+    /// only, so the rest of their faction stays as it was.
+    fn lay_down_arms(&mut self, surrendering: &[Entity], winner: Option<Side>, round: Option<u32>) {
+        let winner_entities: Vec<Entity> = self
+            .scene
+            .creatures
+            .iter()
+            .filter(|c| Some(c.side) == winner)
+            .map(|c| c.entity)
+            .collect();
+        let winner_factions: HashSet<FactionId> = winner_entities
+            .iter()
+            .filter_map(|e| self.engine.world.get::<&FactionSet>(*e).ok())
+            .flat_map(|factions| factions.iter().cloned().collect::<Vec<_>>())
+            .collect();
+        for entity in surrendering {
+            self.attitude_overrides(*entity, |overrides| {
+                for faction in &winner_factions {
+                    overrides
+                        .factions
+                        .insert(faction.clone(), Attitude::Neutral);
+                }
+            });
+        }
+        for entity in &winner_entities {
+            self.attitude_overrides(*entity, |overrides| {
+                for surrendered in surrendering {
+                    overrides.entities.insert(*surrendered, Attitude::Neutral);
+                }
+            });
+        }
+        self.yielded.extend(surrendering.iter().copied());
+        for creature in &mut self.scene.creatures {
+            if surrendering.contains(&creature.entity) {
+                creature.side = Side::Neutral;
+            }
+        }
+        let handles = surrendering
+            .iter()
+            .map(|e| Handle(self.handle_of(*e)))
+            .collect();
+        self.pending
+            .push(Pending::public(round, EventKind::Surrendered { handles }));
     }
 
     /// The scene's encounters as the DM sees them.
@@ -3468,42 +3174,7 @@ impl Game {
                 )
             })?;
 
-        let variant = match (variant, option.variants.is_empty()) {
-            (None, true) => None,
-            (Some(_), true) => {
-                return Err(error(
-                    ErrorCode::BadRequest,
-                    format!("{option_id} has no variants; send it without one."),
-                ));
-            }
-            (None, false) => {
-                return Err(rejected(
-                    RejectReason::NeedsVariant,
-                    format!("{option_id} needs one of its variants; see legal_actions."),
-                ));
-            }
-            (Some(wanted), false) => Some(
-                option
-                    .variants
-                    .iter()
-                    .find(|v| names::variant_stem(v) == wanted)
-                    .ok_or_else(|| {
-                        // The valid ids, so a caller that sent a bare `heal` for
-                        // `divine_spark/heal` can fix it on its retry. The server drops
-                        // them for a viewer who may not list the actor's options.
-                        let valid: Vec<String> =
-                            option.variants.iter().map(names::variant_stem).collect();
-                        error(
-                            ErrorCode::UnknownOption,
-                            format!(
-                                "{wanted} is not one of {option_id}'s variants right now{VALID_VARIANTS}{}.",
-                                valid.join(", ")
-                            ),
-                        )
-                    })?
-                    .clone(),
-            ),
-        };
+        let variant = pick_variant(&option, option_id, variant)?;
         if option.option.targeting != Targeting::Area {
             if aim.is_some() {
                 return Err(error(
@@ -3535,18 +3206,30 @@ impl Game {
             ));
         };
         let target = self.aim_target(aim)?;
-        let catches = {
-            let engine = &mut self.engine;
-            let mut builder = ActionBuilder::available(engine, entity);
-            builder.action(engine, &option.action_id);
-            if let Some(variant) = &variant {
-                builder.variant(&engine.world, variant);
-            }
-            if pick_context(&mut builder, &engine.world, option.context) {
-                area_catches(engine, &mut builder, target.clone())
-            } else {
-                Some(Vec::new())
-            }
+        let catches = self.caught_by(entity, &option, variant.as_ref(), &target)?;
+        Ok((option, variant, catches, Some(target)))
+    }
+
+    /// The creatures an area option catches aimed at `target`: at least one, or the aim is
+    /// refused.
+    fn caught_by(
+        &mut self,
+        entity: Entity,
+        option: &OptionEntry,
+        variant: Option<&ActionVariantId>,
+        target: &TargetInstance,
+    ) -> Result<Vec<Entity>, ApiError> {
+        let option_id = &option.option.option_id.0;
+        let engine = &mut self.engine;
+        let mut builder = ActionBuilder::available(engine, entity);
+        builder.action(engine, &option.action_id);
+        if let Some(variant) = variant {
+            builder.variant(&engine.world, variant);
+        }
+        let catches = if pick_context(&mut builder, &engine.world, option.context) {
+            area_catches(engine, &mut builder, target.clone())
+        } else {
+            Some(Vec::new())
         };
         let Some(catches) = catches else {
             return Err(rejected(
@@ -3565,7 +3248,7 @@ impl Game {
                 ),
             ));
         }
-        Ok((option, variant, catches, Some(target)))
+        Ok(catches)
     }
 
     /// The creature an Escape breaks free of, checked before any turn starts (protocol §4.8).
@@ -3731,260 +3414,6 @@ impl Game {
                 }
             }
         }
-    }
-
-    /// Every option `entity` can take now, with the engine action and context behind each id.
-    fn options(&mut self, entity: Entity) -> Vec<OptionEntry> {
-        let scene_entities: Vec<(String, Entity, Side)> = self
-            .scene
-            .creatures
-            .iter()
-            .map(|c| (c.handle.clone(), c.entity, c.side))
-            .collect();
-        let ground: Vec<ground::GroundEntry> = self.scene.ground.clone();
-        // What an area can be aimed at: each other living creature, then each anchor.
-        let aims: Vec<(Aim, TargetInstance)> = scene_entities
-            .iter()
-            .filter(|(_, other, _)| {
-                *other != entity && life_state_name(&self.engine, *other) != "dead"
-            })
-            .map(|(handle, other, _)| {
-                (
-                    Aim::Creature {
-                        handle: Handle(handle.clone()),
-                    },
-                    TargetInstance::entity(EntityIdentifier::from_world(
-                        &self.engine.world,
-                        *other,
-                    )),
-                )
-            })
-            .chain(self.scene.anchors.iter().map(|a| {
-                (
-                    Aim::Anchor {
-                        anchor: a.id.clone(),
-                    },
-                    TargetInstance::Point(to_core_point(a.position_ft)),
-                )
-            }))
-            .collect();
-        let engine = &mut self.engine;
-        let actions = match ActionBuilder::available(engine, entity).state() {
-            Ok(ActionBuilderState::Action { actions }) => actions.clone(),
-            _ => return Vec::new(),
-        };
-
-        let mut out: Vec<OptionEntry> = Vec::new();
-        for (action_id, contexts) in &actions {
-            // An action with variants (Help with a check: which skill) is one option; its
-            // variants are the ones the actor can use on at least one target.
-            let mut builder = ActionBuilder::available(engine, entity);
-            builder.action(engine, action_id);
-            let variant_ids: Vec<Option<ActionVariantId>> = match builder.state() {
-                Ok(ActionBuilderState::Variant { variants, .. }) => {
-                    variants.iter().cloned().map(Some).collect()
-                }
-                _ => vec![None],
-            };
-            for (index, (context, cost)) in contexts.iter().enumerate() {
-                let start = |engine: &mut EngineState, variant: Option<&ActionVariantId>| {
-                    let mut builder = ActionBuilder::available(engine, entity);
-                    builder.action(engine, action_id);
-                    if let Some(variant) = variant {
-                        builder.variant(&engine.world, variant);
-                    }
-                    pick_context(&mut builder, &engine.world, index).then_some(builder)
-                };
-                let mut usable: Vec<ActionVariantId> = Vec::new();
-                let mut targets: Vec<TargetCandidate> = Vec::new();
-                let mut items: Vec<nat20_api_contract::ItemCandidate> = Vec::new();
-                let mut shape = None;
-                let mut area = None;
-                for variant in &variant_ids {
-                    let Some(builder) = start(engine, variant.as_ref()) else {
-                        continue;
-                    };
-                    let Ok(ActionBuilderState::Targets { action, .. }) = builder.state() else {
-                        continue;
-                    };
-                    let targeting_context =
-                        systems::actions::targeting_context_data(&engine.world, action);
-                    let range_m: f32 = targeting_context
-                        .range
-                        .max()
-                        .get::<uom::si::length::meter>();
-                    let (targeting, max_targets) = match targeting_context.kind {
-                        // Core fills in the actor and checks no allowed target until the
-                        // action is validated: Extinguish (core #150) is only for a burning actor.
-                        TargetingKind::SelfTarget if engine.validate_action(action).is_err() => {
-                            continue;
-                        }
-                        TargetingKind::SelfTarget => (Targeting::OnSelf, 0),
-                        TargetingKind::Single => (Targeting::Single, 1),
-                        TargetingKind::Multiple { max_targets, .. } => {
-                            (Targeting::Multiple, max_targets as u32)
-                        }
-                        TargetingKind::Area {
-                            shape: area_shape,
-                            fixed_on_actor,
-                            ..
-                        } => {
-                            let Some((wire_shape, size_m)) = wire_area_shape(&area_shape) else {
-                                continue;
-                            };
-                            if area.is_none() {
-                                let mut previews = Vec::new();
-                                for (aim, target) in &aims {
-                                    let Some(mut probe) = start(engine, variant.as_ref()) else {
-                                        continue;
-                                    };
-                                    let caught = area_catches(engine, &mut probe, target.clone())
-                                        .unwrap_or_default();
-                                    let catches: Vec<Handle> = scene_entities
-                                        .iter()
-                                        .filter(|(_, e, _)| caught.contains(e))
-                                        .map(|(h, _, _)| Handle(h.clone()))
-                                        .collect();
-                                    if !catches.is_empty() {
-                                        previews.push(AreaAim {
-                                            aim: aim.clone(),
-                                            catches,
-                                        });
-                                    }
-                                }
-                                area = Some(OptionArea {
-                                    shape: wire_shape,
-                                    size_ft: round_ft(size_m),
-                                    from_self: fixed_on_actor,
-                                    aims: previews,
-                                });
-                            }
-                            (Targeting::Area, 0)
-                        }
-                    };
-                    let mut found = Vec::new();
-                    if !matches!(targeting, Targeting::OnSelf | Targeting::Area) {
-                        for (handle, other, side) in &scene_entities {
-                            // A creature at 0 Hit Points stays a target: Help can stabilize it.
-                            // The actor itself is a target only for an item it can drink, or
-                            // for an action that tends what holds or hurts it (a web, a wound).
-                            if (*other == entity
-                                && context.carried_item().is_none()
-                                && !ON_SELF_TOO.contains(&action_id.to_string().as_str()))
-                                || life_state_name(engine, *other) == "dead"
-                            {
-                                continue;
-                            }
-                            let Some(mut probe) = start(engine, variant.as_ref()) else {
-                                continue;
-                            };
-                            probe.target_entity(engine, *other);
-                            let in_range = match probe.state() {
-                                Ok(ActionBuilderState::Targets {
-                                    path_to_target: Some(TargetPathFindingResult::AlreadyInRange(_)),
-                                    ..
-                                }) => true,
-                                Ok(ActionBuilderState::Targets {
-                                    path_to_target: Some(TargetPathFindingResult::PathFound(path)),
-                                    ..
-                                }) if path.path_result.reaches_goal() => false,
-                                _ => continue,
-                            };
-                            found.push(TargetCandidate {
-                                handle: Handle(handle.clone()),
-                                side: *side,
-                                distance_ft: distance_m(engine, entity, *other)
-                                    .map(round_ft)
-                                    .unwrap_or(0.0),
-                                in_range,
-                            });
-                        }
-                        // An item on the ground is a target only for an option that may take
-                        // one (`pick_up`, §4.19); core's allowed targets say which.
-                        for g in &ground {
-                            let Some(mut probe) = start(engine, variant.as_ref()) else {
-                                continue;
-                            };
-                            probe.target_entity(engine, g.entity);
-                            let in_range = match probe.state() {
-                                Ok(ActionBuilderState::Targets {
-                                    path_to_target: Some(TargetPathFindingResult::AlreadyInRange(_)),
-                                    ..
-                                }) => true,
-                                Ok(ActionBuilderState::Targets {
-                                    path_to_target: Some(TargetPathFindingResult::PathFound(path)),
-                                    ..
-                                }) if path.path_result.reaches_goal() => false,
-                                _ => continue,
-                            };
-                            let distance_ft = ground::item_distance_ft(engine, entity, g.entity);
-                            if !items.iter().any(|i| i.handle.0 == g.handle) {
-                                items.push(nat20_api_contract::ItemCandidate {
-                                    handle: Handle(g.handle.clone()),
-                                    item: goods::short_item_id(&g.item),
-                                    name: ground::item_display_name(&g.item),
-                                    distance_ft,
-                                    in_range,
-                                });
-                            }
-                        }
-                        if found.is_empty() && items.is_empty() {
-                            continue;
-                        }
-                    }
-                    if let Some(variant) = variant {
-                        usable.push(variant.clone());
-                    }
-                    for candidate in found {
-                        match targets.iter_mut().find(|t| t.handle == candidate.handle) {
-                            Some(known) => known.in_range |= candidate.in_range,
-                            None => targets.push(candidate),
-                        }
-                    }
-                    shape.get_or_insert((targeting, max_targets, range_m));
-                }
-                let Some((targeting, max_targets, range_m)) = shape else {
-                    continue;
-                };
-                usable.sort_by_key(names::variant_stem);
-                let (mut option_id, name) = names::option_for(engine, entity, action_id, context);
-                if out.iter().any(|o| o.option.option_id.0 == option_id) {
-                    option_id = format!("{option_id}/{index}");
-                }
-                out.push(OptionEntry {
-                    option: ActionOption {
-                        option_id: OptionId(option_id),
-                        action: action_id.to_string(),
-                        name,
-                        summary: names::option_summary(action_id, context),
-                        cost: action_cost(cost),
-                        targeting,
-                        max_targets,
-                        range_ft: match &area {
-                            Some(area) => (!area.from_self).then(|| round_ft(range_m)),
-                            None => (targeting != Targeting::OnSelf).then(|| round_ft(range_m)),
-                        },
-                        targets,
-                        variants: usable
-                            .iter()
-                            .map(|v| OptionVariant {
-                                variant: names::variant_stem(v),
-                                name: names::variant_name(v),
-                            })
-                            .collect(),
-                        spell: names::option_spell(context),
-                        item: names::option_item(engine, entity, context),
-                        area,
-                        items: std::mem::take(&mut items),
-                    },
-                    action_id: action_id.clone(),
-                    context: index,
-                    variants: usable,
-                });
-            }
-        }
-        out.sort_by(|a, b| a.option.option_id.0.cmp(&b.option.option_id.0));
-        out
     }
 
     // ---- engine driving -------------------------------------------------
@@ -5076,240 +4505,6 @@ impl Game {
         }
     }
 
-    /// Copies new engine events into the pending log.
-    fn drain(&mut self) {
-        // A reaction prompt holds every walker where it is until it is answered.
-        let held = matches!(self.awaiting(), Awaiting::Reaction { .. });
-        let engine = &self.engine;
-        let encounter = self.encounter.and_then(|id| engine.encounter(&id));
-        let initiative = encounter
-            .map(|e| {
-                e.initiative_order()
-                    .iter()
-                    .map(|(entity, _)| {
-                        self.scene
-                            .handles
-                            .get(entity)
-                            .cloned()
-                            .unwrap_or_else(|| format!("{entity:?}"))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        // Items on the ground answer to their handles too: a `pick_up`'s `action` names the item
-        // it takes (§4.19).
-        let mut named = self.scene.handles.clone();
-        named.extend(
-            self.scene
-                .ground
-                .iter()
-                .map(|g| (g.entity, g.handle.clone())),
-        );
-        let mut writer = LogWriter {
-            engine,
-            handles: &named,
-            round: encounter.map(|e| e.round() as u32),
-            hp: &mut self.hp,
-            keys: &mut self.keys,
-            initiative,
-            concentration: Default::default(),
-            area_targets: &self.area_caught,
-            rule_dc: false,
-        };
-
-        // One engine log holds the encounter's events and the rest, in the order they happened.
-        let events = &engine.event_log.events;
-        let new_events = &events[self.global_seen.min(events.len())..];
-        self.global_seen = events.len();
-        let mut entries = Vec::new();
-        for event in new_events {
-            entries.extend(writer.entries(event));
-        }
-        // An item taken off the ground (`pick_up`, in a fight or out of one) leaves the scene's
-        // ground; core has despawned its world item by now (§4.19).
-        use nat20_api_contract::EventKind as Kind;
-        for event in new_events {
-            let EngineKind::ItemPickedUp { entity, .. } = &event.kind else {
-                continue;
-            };
-            let Some(index) = self
-                .scene
-                .ground
-                .iter()
-                .position(|g| !engine.world.contains(g.entity))
-            else {
-                continue;
-            };
-            let taken = self.scene.ground.remove(index);
-            entries.push(Pending::public(
-                encounter.map(|e| e.round() as u32),
-                Kind::ItemPickedUp {
-                    actor: Handle(
-                        self.scene
-                            .handles
-                            .get(&entity.id())
-                            .cloned()
-                            .unwrap_or_else(|| format!("{:?}", entity.id())),
-                    ),
-                    item: goods::short_item_id(&taken.item),
-                    handle: Handle(taken.handle),
-                },
-            ));
-        }
-
-        // A walk core made for an option is logged as a `move` is, once the walker has stopped:
-        // right before its `action` when it got to act, else first, or last for a walk on after
-        // a reaction (API-32, ENG-22). The `action` ends the walk even while a reaction keeps the
-        // walker busy. A walker a reaction holds mid-walk has its walk so far logged now, so the
-        // reaction can name it (protocol §3), and walks on from there; any other walk still under
-        // way waits for the next batch.
-        for walk in std::mem::take(&mut self.walks) {
-            let actor = Handle(
-                self.scene
-                    .handles
-                    .get(&walk.entity)
-                    .cloned()
-                    .unwrap_or_else(|| format!("{:?}", walk.entity)),
-            );
-            let acted = entries
-                .iter()
-                .position(|e| matches!(&e.kind, Kind::Action { actor: a, .. } if *a == actor));
-            let walking = engine
-                .world
-                .get::<&ActivityState>(walk.entity)
-                .is_ok_and(|s| !s.is_idle());
-            let Some(landed) = systems::geometry::get_foot_position(&engine.world, walk.entity)
-            else {
-                continue;
-            };
-            let walked = (landed - walk.from).norm() >= 0.05;
-            if walking && acted.is_none() {
-                if held && walked {
-                    self.walks.push(Walk {
-                        entity: walk.entity,
-                        from: landed,
-                        after_reaction: true,
-                        anchor: walk.anchor.clone(),
-                    });
-                } else {
-                    self.walks.push(walk);
-                    continue;
-                }
-            } else if !walked {
-                continue;
-            }
-            let last = entries.len();
-            let at = acted.unwrap_or(if walk.after_reaction { last } else { 0 });
-            entries.insert(
-                at,
-                Pending::public(
-                    encounter.map(|e| e.round() as u32),
-                    Kind::Moved {
-                        actor,
-                        from: from_core_point(walk.from),
-                        to: from_core_point(landed),
-                        anchor: walk
-                            .anchor
-                            .filter(|(_, end)| (landed - end).norm() < 0.05)
-                            .map(|(anchor, _)| anchor),
-                    },
-                ),
-            );
-        }
-
-        // A walk that stopped without the option it walked for: the opportunity attack it
-        // provoked dropped the walker (protocol §4.1), or the option couldn't be taken where the
-        // walk ended, and core drops the option it carried (API-31).
-        if let Some(walk) = self.walk_then_act.take() {
-            let acted = entries
-                .iter()
-                .any(|e| matches!(&e.kind, Kind::Action { actor, .. } if *actor == walk.actor));
-            let walking = engine
-                .world
-                .get::<&ActivityState>(walk.entity)
-                .is_ok_and(|s| !s.is_idle());
-            if !acted && walking {
-                self.walk_then_act = Some(walk);
-            } else if !acted {
-                entries.push(Pending::public(
-                    encounter.map(|e| e.round() as u32),
-                    Kind::ActionDropped {
-                        actor: walk.actor,
-                        option_id: walk.option_id,
-                        name: walk.name,
-                        targets: walk.targets,
-                    },
-                ));
-            }
-        }
-
-        // Within one batch put "combat begins" first, and each round header right before the
-        // first turn that starts after it: the writer stamps the whole batch with the round the
-        // engine is in now, so what comes before the header belongs to the round before.
-        entries.sort_by_key(|e| !matches!(e.kind, Kind::CombatStarted { .. }));
-        let headers: Vec<Pending> = entries
-            .iter()
-            .filter(|e| matches!(e.kind, Kind::Round { .. }))
-            .cloned()
-            .collect();
-        entries.retain(|e| !matches!(e.kind, Kind::Round { .. }));
-        for mut header in headers {
-            let Kind::Round { number } = header.kind else {
-                continue;
-            };
-            header.round = Some(number);
-            let at = entries
-                .iter()
-                .position(|e| {
-                    matches!(e.kind, Kind::TurnStart { .. }) && e.round.is_none_or(|r| r >= number)
-                })
-                .unwrap_or(entries.len());
-            for entry in &mut entries[..at] {
-                if entry.round.is_some_and(|r| r >= number) {
-                    entry.round = Some(number.saturating_sub(1).max(1));
-                }
-            }
-            entries.insert(at, header);
-        }
-
-        // The HP tracker must agree with the engine once the batch is written. A creature the
-        // engine keeps up where the damage alone put it down (Undead Fortitude's 1 Hit Point)
-        // gets a closing `hit_points` with the engine's numbers, so the log never leaves a living
-        // creature at 0. Other drift (a level's new maximum) is fixed silently, as before.
-        let round = encounter.map(|e| e.round() as u32);
-        for c in &self.scene.creatures {
-            let actual = hit_points(engine, c.entity);
-            let Some(&tracked) = self.hp.get(&c.entity) else {
-                self.hp.insert(c.entity, actual);
-                continue;
-            };
-            if tracked != actual {
-                crate::log::log_line!(
-                    "nat20-api-server: HP tracker for {} drifted to {tracked:?}, engine has {actual:?}",
-                    c.handle
-                );
-                self.hp.insert(c.entity, actual);
-                if tracked.0 > 0 || actual.0 == 0 {
-                    continue;
-                }
-                let (hp, hp_max, temp_hp) = actual;
-                entries.push(Pending {
-                    round,
-                    visibility: Visibility::Owner {
-                        handle: Handle(c.handle.clone()),
-                    },
-                    kind: EventKind::HitPoints {
-                        target: Handle(c.handle.clone()),
-                        hp,
-                        hp_max,
-                        temp_hp,
-                    },
-                });
-            }
-        }
-        self.pending.extend(entries);
-    }
-
     fn log_initiative(&mut self) {
         let engine = &self.engine;
         let Some(encounter) = self.encounter.and_then(|id| engine.encounter(&id)) else {
@@ -5659,6 +4854,92 @@ fn retreat_goals(
 /// Whether `point` is beyond the policy's reach of every one of `hostiles`.
 fn out_of_reach(point: Point3<f32>, hostiles: &[Point3<f32>]) -> bool {
     hostiles.iter().all(|h| (point - h).norm() > REACH_M + 1e-3)
+}
+
+/// The skill check behind a ladder check, for a DC on the SRD's ladder.
+fn ladder_test(
+    ability: nat20_api_contract::Ability,
+    skill: Option<nat20_api_contract::Skill>,
+    dc: u8,
+) -> Result<CheckTest, ApiError> {
+    if !DC_LADDER.contains(&dc) {
+        return Err(error(
+            ErrorCode::BadRequest,
+            format!("A ladder DC is one of 5, 10, 15, 20, 25 or 30, not {dc}."),
+        ));
+    }
+    let Some(skill) = skill else {
+        return Err(error(
+            ErrorCode::NotImplemented,
+            "A ladder check without a skill is not served yet; name the skill.",
+        ));
+    };
+    if sheet::core_ability(ability) != sheet::core_skill(skill).ability() {
+        return Err(error(
+            ErrorCode::NotImplemented,
+            format!(
+                "{} checks with another ability than {:?} are not served yet.",
+                sheet::skill_word(skill),
+                sheet::core_skill(skill).ability(),
+            ),
+        ));
+    }
+    Ok(CheckTest::Skill { skill })
+}
+
+/// Why a walk that would end where it began is refused; `taken` when somebody stands at its goal.
+fn no_step(actor: &str, taken: bool) -> ApiError {
+    if taken {
+        rejected(
+            RejectReason::NoPath,
+            format!(
+                "Someone already stands there, and {actor} has no free spot on the way to stop at."
+            ),
+        )
+    } else {
+        rejected(
+            RejectReason::InsufficientResource,
+            format!("{actor} has no movement left this turn to get any closer."),
+        )
+    }
+}
+
+/// The variant `wanted` of `option`: one when the option has variants, none when it hasn't.
+fn pick_variant(
+    option: &OptionEntry,
+    option_id: &str,
+    wanted: Option<&str>,
+) -> Result<Option<ActionVariantId>, ApiError> {
+    match (wanted, option.variants.is_empty()) {
+        (None, true) => Ok(None),
+        (Some(_), true) => Err(error(
+            ErrorCode::BadRequest,
+            format!("{option_id} has no variants; send it without one."),
+        )),
+        (None, false) => Err(rejected(
+            RejectReason::NeedsVariant,
+            format!("{option_id} needs one of its variants; see legal_actions."),
+        )),
+        (Some(wanted), false) => {
+            let found = option
+                .variants
+                .iter()
+                .find(|v| names::variant_stem(v) == wanted);
+            found.cloned().map(Some).ok_or_else(|| {
+                // The valid ids, so a caller that sent a bare `heal` for `divine_spark/heal` can
+                // fix it on its retry. The server drops them for a viewer who may not list the
+                // actor's options.
+                let valid: Vec<String> = option.variants.iter().map(names::variant_stem).collect();
+                error(
+                    ErrorCode::UnknownOption,
+                    format!(
+                        "{wanted} is not one of {option_id}'s variants right now{VALID_VARIANTS}{}.",
+                        valid.join(", ")
+                    ),
+                )
+            })
+        }
+    }
 }
 
 /// Selects option `index` of the chosen action. The builder skips the choice
@@ -6070,12 +5351,8 @@ mod tests {
         assert!(kept_up > 0, "some seed keeps the zombie up on its save");
     }
 
-    /// Core #149's infernal wound and #150's Burning (API-78). With nothing to tend, Bren is
-    /// offered neither Stanch nor Extinguish, nor told he can't take them. Wounded, he may stanch
-    /// himself; burning, he may roll out the fire. The wound's Hit Point loss at his turn's start
-    /// (`HitPointsLost`, no damage) keeps the log's last word on him at the engine's numbers.
-    #[test]
-    fn an_infernal_wound_and_a_fire_are_tended_and_the_loss_is_logged() {
+    /// The zombie yard's fight at Bren's first turn, and the log so far.
+    fn bren_in_the_zombie_yard() -> (Game, Vec<Pending>) {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "zombie_yard").unwrap();
         crate::adapter::seed_dice(1);
@@ -6083,69 +5360,69 @@ mod tests {
             panic!("zombie_yard loads");
         };
         game.start_combat("yard").unwrap();
-        let bren = game.entity("bren").unwrap();
         let mut entries = game.take_entries();
-        let to_brens_turn = |game: &mut Game, entries: &mut Vec<Pending>| {
-            for _ in 0..10 {
-                let Awaiting::Action { actor } = game.awaiting() else {
-                    panic!("the fight goes on");
-                };
-                let who = game.handle_of(actor);
-                if who == "bren" {
-                    return;
-                }
-                game.end_turn(&who).unwrap();
-                entries.extend(game.take_entries());
-            }
-            panic!("Bren's turn comes");
-        };
         to_brens_turn(&mut game, &mut entries);
-        let ids = |game: &mut Game| {
-            let (options, unavailable) = game.legal_actions("bren").unwrap();
-            (
-                options
-                    .into_iter()
-                    .map(|o| o.option_id.0)
-                    .collect::<Vec<_>>(),
-                unavailable
-                    .into_iter()
-                    .map(|o| o.option_id.0)
-                    .collect::<Vec<_>>(),
-            )
+        (game, entries)
+    }
+
+    fn to_brens_turn(game: &mut Game, entries: &mut Vec<Pending>) {
+        for _ in 0..10 {
+            let Awaiting::Action { actor } = game.awaiting() else {
+                panic!("the fight goes on");
+            };
+            let who = game.handle_of(actor);
+            if who == "bren" {
+                return;
+            }
+            game.end_turn(&who).unwrap();
+            entries.extend(game.take_entries());
+        }
+        panic!("Bren's turn comes");
+    }
+
+    /// Lays core's effect `effect` on Bren, from the zombie.
+    fn lay_on_bren(game: &mut Game, effect: &str) {
+        let template = EffectInstanceTemplate {
+            effect_id: EffectId::new("nat20_core", effect),
+            lifetime: EffectLifetimeTemplate::Permanent,
+            end_condition: None,
+            grapple: None,
         };
-        let (offered, unavailable) = ids(&mut game);
+        let (zombie, bren) = (game.entity("zombie").unwrap(), game.entity("bren").unwrap());
+        systems::effects::add_effect_template(
+            &mut game.engine,
+            zombie,
+            bren,
+            ModifierSource::Custom("Test".into()),
+            &template,
+            None,
+            ActionConditionResolution::Unconditional,
+        );
+    }
+
+    /// Core #149's infernal wound and #150's Burning (API-78). With nothing to tend, Bren is
+    /// offered neither Stanch nor Extinguish, nor told he can't take them. Wounded, he may stanch
+    /// himself; burning, he may roll out the fire.
+    #[test]
+    fn a_wound_and_a_fire_are_tended_only_while_they_last() {
+        let (mut game, _) = bren_in_the_zombie_yard();
+        let ids = |options: &[ActionOption]| -> Vec<String> {
+            options.iter().map(|o| o.option_id.0.clone()).collect()
+        };
+        let (options, unavailable) = game.legal_actions("bren").unwrap();
         for word in ["stanch_infernal_wound", "extinguish_burning", "attack_web"] {
             assert!(
-                !offered
+                !options
                     .iter()
-                    .chain(&unavailable)
+                    .map(|o| &o.option_id.0)
+                    .chain(unavailable.iter().map(|o| &o.option_id.0))
                     .any(|id| id.starts_with(word)),
-                "nothing to tend, so no {word}: {offered:?} {unavailable:?}"
+                "nothing to tend, so no {word}: {options:?} {unavailable:?}"
             );
         }
-        let lay = |game: &mut Game, effect: &str| {
-            let template = EffectInstanceTemplate {
-                effect_id: EffectId::new("nat20_core", effect),
-                lifetime: EffectLifetimeTemplate::Permanent,
-                end_condition: None,
-                grapple: None,
-            };
-            let zombie = game.entity("zombie").unwrap();
-            systems::effects::add_effect_template(
-                &mut game.engine,
-                zombie,
-                bren,
-                ModifierSource::Custom("Test".into()),
-                &template,
-                None,
-                ActionConditionResolution::Unconditional,
-            );
-        };
-        lay(&mut game, "effect.monster.infernal_wound");
-        let (offered, _) = ids(&mut game);
-        assert!(offered.contains(&"stanch_infernal_wound".to_owned()));
-        assert!(!offered.contains(&"extinguish_burning".to_owned()));
+        lay_on_bren(&mut game, "effect.monster.infernal_wound");
         let (options, _) = game.legal_actions("bren").unwrap();
+        assert!(!ids(&options).contains(&"extinguish_burning".to_owned()));
         let stanch = options
             .iter()
             .find(|o| o.option_id.0 == "stanch_infernal_wound")
@@ -6154,9 +5431,19 @@ mod tests {
             stanch.targets.iter().any(|t| t.handle.0 == "bren"),
             "Bren may stanch his own wound"
         );
-        lay(&mut game, "effect.burning");
-        let (offered, _) = ids(&mut game);
-        assert!(offered.contains(&"extinguish_burning".to_owned()));
+        lay_on_bren(&mut game, "effect.burning");
+        let (options, _) = game.legal_actions("bren").unwrap();
+        assert!(ids(&options).contains(&"extinguish_burning".to_owned()));
+    }
+
+    /// The infernal wound's Hit Point loss at Bren's turn's start (`HitPointsLost`, no damage),
+    /// while he burns too, keeps the log's last word on him at the engine's numbers.
+    #[test]
+    fn an_infernal_wounds_loss_is_logged_with_its_roll() {
+        let (mut game, mut entries) = bren_in_the_zombie_yard();
+        let bren = game.entity("bren").unwrap();
+        lay_on_bren(&mut game, "effect.monster.infernal_wound");
+        lay_on_bren(&mut game, "effect.burning");
 
         let before = hit_points(&game.engine, bren);
         game.end_turn("bren").unwrap();

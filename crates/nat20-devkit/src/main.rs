@@ -170,13 +170,7 @@ enum RunsCmd {
 }
 
 fn main() -> ExitCode {
-    // The checkout a run's pack is looked up in: `$NAT20_REPO`, else the build's, as the table does.
-    let repo = std::env::var("NAT20_REPO")
-        .ok()
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
-    let repo = std::fs::canonicalize(&repo).unwrap_or(repo);
+    let repo = checkout();
     let outcome: Result<Outcome, String> = match Cli::parse().command {
         Cmd::Runs {
             command: RunsCmd::Upload { runs, repo: to },
@@ -207,25 +201,13 @@ fn main() -> ExitCode {
             upload,
             no_upload,
         } => {
-            let upload = if no_upload {
-                UploadTo::Declined
-            } else {
-                upload
-                    .or_else(|| std::env::var(RUNS_REPO_ENV).ok().filter(|r| !r.is_empty()))
-                    .map_or(UploadTo::NotSet, UploadTo::Repo)
-            };
-            let options = PlayOptions {
+            let upload = upload_to(upload, no_upload);
+            return play(PlayOptions {
                 adventure,
                 seat,
                 party: roster.map(|roster| TableParty {
                     roster,
-                    start: if new_party {
-                        Some(PartyStart::New)
-                    } else if replay_journey {
-                        Some(PartyStart::Again)
-                    } else {
-                        None
-                    },
+                    start: party_start(new_party, replay_journey),
                 }),
                 table,
                 language: lang,
@@ -237,8 +219,7 @@ fn main() -> ExitCode {
                     .map(PathBuf::from),
                 upload,
                 stay_open: STAY_OPEN,
-            };
-            return play(options);
+            });
         }
         Cmd::Audit { run, pack } => {
             let pack = pack_of(&run, pack.as_deref());
@@ -258,6 +239,41 @@ fn main() -> ExitCode {
             }
         }
     };
+    report(outcome)
+}
+
+/// The checkout a run's pack is looked up in: `$NAT20_REPO`, else the build's, as the table does.
+fn checkout() -> PathBuf {
+    let repo = std::env::var("NAT20_REPO")
+        .ok()
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+    std::fs::canonicalize(&repo).unwrap_or(repo)
+}
+
+/// Where `play` sends its run folder: `--no-upload`, then `--upload`, then `$NAT20_RUNS_REPO`.
+fn upload_to(upload: Option<String>, no_upload: bool) -> UploadTo {
+    if no_upload {
+        return UploadTo::Declined;
+    }
+    upload
+        .or_else(|| std::env::var(RUNS_REPO_ENV).ok().filter(|r| !r.is_empty()))
+        .map_or(UploadTo::NotSet, UploadTo::Repo)
+}
+
+fn party_start(new_party: bool, replay_journey: bool) -> Option<PartyStart> {
+    if new_party {
+        Some(PartyStart::New)
+    } else if replay_journey {
+        Some(PartyStart::Again)
+    } else {
+        None
+    }
+}
+
+/// Prints a check's outcome: exit 0 when it passed, 1 when it failed, 2 when it could not run.
+fn report(outcome: Result<Outcome, String>) -> ExitCode {
     match outcome {
         Ok(outcome) => {
             for line in &outcome.lines {

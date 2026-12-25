@@ -853,7 +853,33 @@ impl Deck {
     /// choices offered together have the same effects. Goods and stat blocks are the server's to check; that
     /// every deed read is written is [`Deck::check_deeds_written`]'s.
     pub fn validate(&self, map: &WorldMap) -> Result<(), DeckError> {
-        let bad = |s: String| Err(DeckError(s));
+        self.check_cards(map)?;
+        self.check_fights_last()?;
+        let added = self.check_effects()?;
+        for card in &self.cards {
+            check_scouted_reads(card)?;
+            // The second card test (MAP-11): every choice changes something later.
+            if let Some(idle) = card.choices.iter().find(|c| c.effects.is_empty()) {
+                return refused(format!(
+                    "card {}'s choice {} changes nothing: give it an effect or a deed",
+                    card.id, idle.id
+                ));
+            }
+            check_forewarned(card)?;
+            check_cases(card)?;
+        }
+        if let Some(lost) = self
+            .cards
+            .iter()
+            .find(|c| c.chained && !added.contains(c.id.as_str()))
+        {
+            return refused(format!("chained card {} is never added", lost.id));
+        }
+        Ok(())
+    }
+
+    /// Every card's id, zone and choices, and the size of each zone's pile.
+    fn check_cards(&self, map: &WorldMap) -> Result<(), DeckError> {
         let road_zones: BTreeSet<&str> = map.roads.iter().map(|r| r.zone.as_str()).collect();
         let zones: BTreeSet<&str> = road_zones
             .iter()
@@ -864,76 +890,24 @@ impl Deck {
         let mut piles: BTreeMap<(&str, When), usize> = BTreeMap::new();
         for card in &self.cards {
             if !ids.insert(card.id.as_str()) {
-                return bad(format!("two cards with id {}", card.id));
+                return refused(format!("two cards with id {}", card.id));
             }
             if !zones.contains(card.zone.as_str()) {
-                return bad(format!("card {} is in unknown zone {}", card.id, card.zone));
+                return refused(format!("card {} is in unknown zone {}", card.id, card.zone));
             }
-            // Only a road's zone is drawn from after a leg; a place zone holds night cards.
-            if card.when == When::Road && !road_zones.contains(card.zone.as_str()) {
-                return bad(format!(
-                    "road card {} is in {}, which is no road's zone",
-                    card.id, card.zone
-                ));
-            }
-            if card.when == When::Arrival && map.place(&card.zone).is_none() {
-                return bad(format!(
-                    "arrival card {} is in {}, which is no place",
-                    card.id, card.zone
-                ));
-            }
-            if let Some(place) = &card.requires
-                && map.place(place).is_none()
-            {
-                return bad(format!("card {} requires unknown place {place}", card.id));
-            }
-            // A card may hold more choices than it offers, when deeds pick between them; the
-            // cases are checked below. A card without conditions offers all of them.
-            let conditional = card
-                .choices
-                .iter()
-                .any(|c| c.if_deeds.is_some() || c.unless.is_some());
-            if card.choices.len() < 2 || (!conditional && card.choices.len() > 3) {
-                return bad(format!("card {} needs 2 or 3 choices", card.id));
-            }
-            let mut choices = BTreeSet::new();
-            for choice in &card.choices {
-                if choice.id == OWN_MOVE {
-                    return bad(format!(
-                        "card {} has a choice {OWN_MOVE}, which is reserved for a seat's own move",
-                        card.id
-                    ));
-                }
-                if !choices.insert(choice.id.as_str()) {
-                    return bad(format!("card {} has two choices {}", card.id, choice.id));
-                }
-            }
-            let picks = card.owner_pick.iter().flat_map(OwnerPick::ids);
-            if let Some(pick) = picks.clone().find(|p| !choices.contains(p.as_str())) {
-                return bad(format!(
-                    "card {}'s owner_pick {pick} is not a choice",
-                    card.id
-                ));
-            }
-            let named: BTreeSet<&String> = picks.clone().collect();
-            if card.owner_pick.is_some() && (named.is_empty() || named.len() < picks.count()) {
-                return bad(format!(
-                    "card {}'s owner_pick names no choice, or one twice",
-                    card.id
-                ));
-            }
-            let insists = card.choices.iter().filter(|c| c.owner_insists).count();
-            if insists > 1 || (insists == 1 && card.target != Target::Caravan) {
-                return bad(format!(
-                    "card {}: owner_insists goes on one choice of a caravan card",
-                    card.id
-                ));
-            }
+            check_place(card, map, &road_zones)?;
+            check_choices(card)?;
+            check_owner(card)?;
             *piles.entry((card.zone.as_str(), card.when)).or_default() += 1;
         }
         if let Some(((zone, _), n)) = piles.iter().find(|(_, n)| **n > MAX_PILE) {
-            return bad(format!("zone {zone} holds {n} cards, more than {MAX_PILE}"));
+            return refused(format!("zone {zone} holds {n} cards, more than {MAX_PILE}"));
         }
+        Ok(())
+    }
+
+    /// A fight is only the last effect of its list.
+    fn check_fights_last(&self) -> Result<(), DeckError> {
         fn fight_last(effects: &[Effect]) -> bool {
             effects.iter().enumerate().all(|(i, e)| match e {
                 Effect::Fight { .. } => i + 1 == effects.len(),
@@ -948,8 +922,13 @@ impl Deck {
             .iter()
             .find(|c| !c.choices.iter().all(|ch| fight_last(&ch.effects)))
         {
-            return bad(format!("card {}: a fight comes last in its list", card.id));
+            return refused(format!("card {}: a fight comes last in its list", card.id));
         }
+        Ok(())
+    }
+
+    /// Every card's effects: chained cards, DCs and fights. Returns the ids some choice adds.
+    fn check_effects(&self) -> Result<BTreeSet<&str>, DeckError> {
         let mut added = BTreeSet::new();
         for card in &self.cards {
             for effect in Deck::effects(card) {
@@ -958,112 +937,31 @@ impl Deck {
                         match self.card(next) {
                             Some(c) if c.chained => {}
                             Some(_) => {
-                                return bad(format!(
+                                return refused(format!(
                                     "card {} adds {next}, which is not chained",
                                     card.id
                                 ));
                             }
                             None => {
-                                return bad(format!("card {} adds unknown card {next}", card.id));
+                                return refused(format!(
+                                    "card {} adds unknown card {next}",
+                                    card.id
+                                ));
                             }
                         }
                         added.insert(next.as_str());
                     }
                     Effect::Check { dc, .. } if !DC_LADDER.contains(dc) => {
-                        return bad(format!("card {} has a DC {dc} off the ladder", card.id));
+                        return refused(format!("card {} has a DC {dc} off the ladder", card.id));
                     }
                     Effect::Fight { monsters, .. } if monsters.is_empty() => {
-                        return bad(format!("card {} starts a fight with nobody", card.id));
+                        return refused(format!("card {} starts a fight with nobody", card.id));
                     }
                     _ => {}
                 }
             }
         }
-        for card in &self.cards {
-            // `scouted` holds for one draw only: a choice reads it, a card never does, and
-            // nothing remembers it (API-54).
-            if card
-                .if_deeds
-                .iter()
-                .chain(&card.unless)
-                .flat_map(Deeds::ids)
-                .any(|d| d == SCOUTED)
-            {
-                return bad(format!(
-                    "card {} reads {SCOUTED}, which only a choice may read",
-                    card.id
-                ));
-            }
-            if Deck::effects(card)
-                .iter()
-                .any(|e| matches!(e, Effect::Remember { deed } if deed == SCOUTED))
-            {
-                return bad(format!(
-                    "card {} remembers {SCOUTED}, which is not a deed",
-                    card.id
-                ));
-            }
-            if card.scout.is_some() && card.when != When::Road {
-                return bad(format!(
-                    "card {} has a scout skill, but only a road card is scouted",
-                    card.id
-                ));
-            }
-            // The second card test (MAP-11): every choice changes something later.
-            if let Some(idle) = card.choices.iter().find(|c| c.effects.is_empty()) {
-                return bad(format!(
-                    "card {}'s choice {} changes nothing: give it an effect or a deed",
-                    card.id, idle.id
-                ));
-            }
-            // A card with something to find has one forewarned choice, and only such a card
-            // (MAP-11, API-54).
-            let forewarned = card
-                .choices
-                .iter()
-                .filter(|c| c.if_deeds.iter().flat_map(Deeds::ids).any(|d| d == SCOUTED))
-                .count();
-            match (card.scout.is_some(), forewarned) {
-                (true, 1) | (false, 0) => {}
-                (true, 0) => {
-                    return bad(format!(
-                        "card {} has a scout skill but no choice under if: {SCOUTED}",
-                        card.id
-                    ));
-                }
-                (false, _) => {
-                    return bad(format!(
-                        "card {} has a choice under if: {SCOUTED} but no scout skill",
-                        card.id
-                    ));
-                }
-                (true, n) => {
-                    return bad(format!(
-                        "card {} has {n} choices under if: {SCOUTED}; it needs one",
-                        card.id
-                    ));
-                }
-            }
-            // The forewarned choice reads `scouted` alone, so a scout always finds it.
-            if let Some(mixed) = card.choices.iter().find(|c| {
-                let ids = c.if_deeds.iter().flat_map(Deeds::ids).collect::<Vec<_>>();
-                ids.len() > 1 && ids.iter().any(|d| *d == SCOUTED)
-            }) {
-                return bad(format!(
-                    "card {}'s choice {} reads {SCOUTED} with other deeds; a forewarned choice reads {SCOUTED} alone",
-                    card.id, mixed.id
-                ));
-            }
-            check_cases(card)?;
-        }
-        if let Some(lost) = self
-            .cards
-            .iter()
-            .find(|c| c.chained && !added.contains(c.id.as_str()))
-        {
-            return bad(format!("chained card {} is never added", lost.id));
-        }
-        Ok(())
+        Ok(added)
     }
 
     /// The cards whose choices can come to a fight (MAP-11): a `fight` effect anywhere in a
@@ -1698,6 +1596,160 @@ fn offered_ids(card: &Card, deeds: &DeedBook) -> Vec<String> {
 
 /// The most deeds the choices of one card may read, so the validator's cases stay few.
 const MAX_CASE_DEEDS: usize = 10;
+
+fn refused<T>(why: String) -> Result<T, DeckError> {
+    Err(DeckError(why))
+}
+
+/// The card's zone and the place it requires, against the map.
+fn check_place(card: &Card, map: &WorldMap, road_zones: &BTreeSet<&str>) -> Result<(), DeckError> {
+    // Only a road's zone is drawn from after a leg; a place zone holds night cards.
+    if card.when == When::Road && !road_zones.contains(card.zone.as_str()) {
+        return refused(format!(
+            "road card {} is in {}, which is no road's zone",
+            card.id, card.zone
+        ));
+    }
+    if card.when == When::Arrival && map.place(&card.zone).is_none() {
+        return refused(format!(
+            "arrival card {} is in {}, which is no place",
+            card.id, card.zone
+        ));
+    }
+    if let Some(place) = &card.requires
+        && map.place(place).is_none()
+    {
+        return refused(format!("card {} requires unknown place {place}", card.id));
+    }
+    Ok(())
+}
+
+/// How many choices the card has, and that their ids are unique and not reserved.
+fn check_choices(card: &Card) -> Result<(), DeckError> {
+    // A card may hold more choices than it offers, when deeds pick between them; the
+    // cases are checked below. A card without conditions offers all of them.
+    let conditional = card
+        .choices
+        .iter()
+        .any(|c| c.if_deeds.is_some() || c.unless.is_some());
+    if card.choices.len() < 2 || (!conditional && card.choices.len() > 3) {
+        return refused(format!("card {} needs 2 or 3 choices", card.id));
+    }
+    let mut choices = BTreeSet::new();
+    for choice in &card.choices {
+        if choice.id == OWN_MOVE {
+            return refused(format!(
+                "card {} has a choice {OWN_MOVE}, which is reserved for a seat's own move",
+                card.id
+            ));
+        }
+        if !choices.insert(choice.id.as_str()) {
+            return refused(format!("card {} has two choices {}", card.id, choice.id));
+        }
+    }
+    Ok(())
+}
+
+/// The card's `owner_pick` and `owner_insists` against its choices.
+fn check_owner(card: &Card) -> Result<(), DeckError> {
+    let choices: BTreeSet<&str> = card.choices.iter().map(|c| c.id.as_str()).collect();
+    let picks = card.owner_pick.iter().flat_map(OwnerPick::ids);
+    if let Some(pick) = picks.clone().find(|p| !choices.contains(p.as_str())) {
+        return refused(format!(
+            "card {}'s owner_pick {pick} is not a choice",
+            card.id
+        ));
+    }
+    let named: BTreeSet<&String> = picks.clone().collect();
+    if card.owner_pick.is_some() && (named.is_empty() || named.len() < picks.count()) {
+        return refused(format!(
+            "card {}'s owner_pick names no choice, or one twice",
+            card.id
+        ));
+    }
+    let insists = card.choices.iter().filter(|c| c.owner_insists).count();
+    if insists > 1 || (insists == 1 && card.target != Target::Caravan) {
+        return refused(format!(
+            "card {}: owner_insists goes on one choice of a caravan card",
+            card.id
+        ));
+    }
+    Ok(())
+}
+
+/// `scouted` holds for one draw only: a choice reads it, a card never does, and nothing remembers
+/// it; only a road card is scouted (API-54).
+fn check_scouted_reads(card: &Card) -> Result<(), DeckError> {
+    if card
+        .if_deeds
+        .iter()
+        .chain(&card.unless)
+        .flat_map(Deeds::ids)
+        .any(|d| d == SCOUTED)
+    {
+        return refused(format!(
+            "card {} reads {SCOUTED}, which only a choice may read",
+            card.id
+        ));
+    }
+    if Deck::effects(card)
+        .iter()
+        .any(|e| matches!(e, Effect::Remember { deed } if deed == SCOUTED))
+    {
+        return refused(format!(
+            "card {} remembers {SCOUTED}, which is not a deed",
+            card.id
+        ));
+    }
+    if card.scout.is_some() && card.when != When::Road {
+        return refused(format!(
+            "card {} has a scout skill, but only a road card is scouted",
+            card.id
+        ));
+    }
+    Ok(())
+}
+
+/// A card with something to find has one forewarned choice, and only such a card (MAP-11, API-54).
+fn check_forewarned(card: &Card) -> Result<(), DeckError> {
+    let forewarned = card
+        .choices
+        .iter()
+        .filter(|c| c.if_deeds.iter().flat_map(Deeds::ids).any(|d| d == SCOUTED))
+        .count();
+    match (card.scout.is_some(), forewarned) {
+        (true, 1) | (false, 0) => {}
+        (true, 0) => {
+            return refused(format!(
+                "card {} has a scout skill but no choice under if: {SCOUTED}",
+                card.id
+            ));
+        }
+        (false, _) => {
+            return refused(format!(
+                "card {} has a choice under if: {SCOUTED} but no scout skill",
+                card.id
+            ));
+        }
+        (true, n) => {
+            return refused(format!(
+                "card {} has {n} choices under if: {SCOUTED}; it needs one",
+                card.id
+            ));
+        }
+    }
+    // The forewarned choice reads `scouted` alone, so a scout always finds it.
+    if let Some(mixed) = card.choices.iter().find(|c| {
+        let ids = c.if_deeds.iter().flat_map(Deeds::ids).collect::<Vec<_>>();
+        ids.len() > 1 && ids.iter().any(|d| *d == SCOUTED)
+    }) {
+        return refused(format!(
+            "card {}'s choice {} reads {SCOUTED} with other deeds; a forewarned choice reads {SCOUTED} alone",
+            card.id, mixed.id
+        ));
+    }
+    Ok(())
+}
 
 /// Checks that a card offers 2 or 3 choices in every case its own conditions allow: every
 /// way the deeds its choices read can be remembered or not, with the card's `if` deeds

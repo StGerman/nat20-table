@@ -298,9 +298,14 @@ fn js_float(f: f64) -> String {
 }
 
 /// The key a call is found by in a recording: the sha256 of its body as JSON with object keys
-/// sorted, as TS's `requestKey` writes it.
+/// sorted, as TS's `requestKey` writes it, but for the session's id, which every game makes anew
+/// (AGT-198; TS sent none).
 pub fn request_key(body: &Value) -> String {
-    let digest = Sha256::digest(request_key_text(body).as_bytes());
+    let mut body = body.clone();
+    if let Some(fields) = body.as_object_mut() {
+        fields.remove("prompt_cache_key");
+    }
+    let digest = Sha256::digest(request_key_text(&body).as_bytes());
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 

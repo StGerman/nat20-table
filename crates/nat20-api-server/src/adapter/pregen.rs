@@ -301,88 +301,14 @@ impl<'a> Answers<'a> {
         level: u8,
     ) -> Result<LevelUpDecision, String> {
         match prompt {
-            LevelUpPrompt::Choice(spec) => {
-                let picks: Vec<String> = match spec.id.as_str() {
-                    "choice.species" => vec![self.species.clone()],
-                    "choice.subspecies" => vec![self.subspecies.clone().ok_or_else(|| {
-                        format!("core asks for a subspecies at level {level}; set `subspecies`")
-                    })?],
-                    "choice.background" => vec![self.background.clone()],
-                    "choice.class" => vec![self.class.clone()],
-                    _ if is_equipment(spec) => {
-                        return gold_option(spec);
-                    }
-                    id if is_tool(spec)
-                        && !self
-                            .file
-                            .choices
-                            .iter()
-                            .enumerate()
-                            .any(|(i, c)| !used.choices[i] && c.prompt_id == id) =>
-                    {
-                        return first_tool(spec);
-                    }
-                    id => {
-                        let i = self
-                            .file
-                            .choices
-                            .iter()
-                            .enumerate()
-                            .position(|(i, c)| !used.choices[i] && c.prompt_id == id)
-                            .ok_or_else(|| {
-                                format!(
-                                    "core asks {id} ({}) at level {level} and the file has no answer",
-                                    spec.label
-                                )
-                            })?;
-                        used.choices[i] = true;
-                        self.file.choices[i]
-                            .picks
-                            .iter()
-                            .map(|p| normalize(p))
-                            .collect()
-                    }
-                };
-                let selected = picks
-                    .iter()
-                    .map(|pick| {
-                        spec.options
-                            .iter()
-                            .find(|o| option_id(o).as_deref() == Some(pick.as_str()))
-                            .cloned()
-                            .ok_or_else(|| {
-                                format!("{pick} is not one of the options of {}", spec.id)
-                            })
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(LevelUpDecision::from_choice(spec.id.clone(), selected))
-            }
+            LevelUpPrompt::Choice(spec) => self.choose(spec, used, level),
             LevelUpPrompt::AbilityScores(_, _) => {
                 Ok(LevelUpDecision::AbilityScores(self.abilities.clone()))
             }
             LevelUpPrompt::SkillProficiency { source, .. } => {
                 let skills = match source {
                     ModifierSource::Class(_) => &self.file.skills,
-                    _ => {
-                        let asker = source_id(source);
-                        let i = self
-                            .file
-                            .skill_choices
-                            .iter()
-                            .enumerate()
-                            .position(|(i, c)| {
-                                !used.skill_choices[i] && Some(normalize(&c.source)) == asker
-                            })
-                            .ok_or_else(|| {
-                                format!(
-                                    "core asks for skills from {} at level {level} and \
-                                     `skill_choices` has no answer",
-                                    asker.unwrap_or_else(|| source.to_string())
-                                )
-                            })?;
-                        used.skill_choices[i] = true;
-                        &self.file.skill_choices[i].skills
-                    }
+                    _ => self.skills_from(source, used, level)?,
                 };
                 Ok(LevelUpDecision::SkillProficiency(
                     skills
@@ -402,6 +328,84 @@ impl<'a> Answers<'a> {
                 ))
             }
         }
+    }
+
+    /// The file's pick for one of core's choices. A tool the file leaves open is the first one
+    /// offered, and starting equipment is always the gold.
+    fn choose(
+        &self,
+        spec: &ChoiceSpec,
+        used: &mut Used,
+        level: u8,
+    ) -> Result<LevelUpDecision, String> {
+        let picks: Vec<String> = match spec.id.as_str() {
+            "choice.species" => vec![self.species.clone()],
+            "choice.subspecies" => vec![self.subspecies.clone().ok_or_else(|| {
+                format!("core asks for a subspecies at level {level}; set `subspecies`")
+            })?],
+            "choice.background" => vec![self.background.clone()],
+            "choice.class" => vec![self.class.clone()],
+            _ if is_equipment(spec) => return gold_option(spec),
+            id => match self.unused_choice(id, used) {
+                Some(i) => {
+                    used.choices[i] = true;
+                    let picks = &self.file.choices[i].picks;
+                    picks.iter().map(|p| normalize(p)).collect()
+                }
+                None if is_tool(spec) => return first_tool(spec),
+                None => {
+                    return Err(format!(
+                        "core asks {id} ({}) at level {level} and the file has no answer",
+                        spec.label
+                    ));
+                }
+            },
+        };
+        let selected = picks
+            .iter()
+            .map(|pick| {
+                spec.options
+                    .iter()
+                    .find(|o| option_id(o).as_deref() == Some(pick.as_str()))
+                    .cloned()
+                    .ok_or_else(|| format!("{pick} is not one of the options of {}", spec.id))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(LevelUpDecision::from_choice(spec.id.clone(), selected))
+    }
+
+    /// The first of the file's answers to core's choice `id` that no earlier prompt took.
+    fn unused_choice(&self, id: &str, used: &Used) -> Option<usize> {
+        self.file
+            .choices
+            .iter()
+            .enumerate()
+            .position(|(i, c)| !used.choices[i] && c.prompt_id == id)
+    }
+
+    /// The skills the file picks where `source` (a feat, a species) asks for some.
+    fn skills_from(
+        &self,
+        source: &ModifierSource,
+        used: &mut Used,
+        level: u8,
+    ) -> Result<&[nat20_api_contract::Skill], String> {
+        let asker = source_id(source);
+        let i = self
+            .file
+            .skill_choices
+            .iter()
+            .enumerate()
+            .position(|(i, c)| !used.skill_choices[i] && Some(normalize(&c.source)) == asker)
+            .ok_or_else(|| {
+                format!(
+                    "core asks for skills from {} at level {level} and \
+                     `skill_choices` has no answer",
+                    asker.unwrap_or_else(|| source.to_string())
+                )
+            })?;
+        used.skill_choices[i] = true;
+        Ok(&self.file.skill_choices[i].skills)
     }
 }
 
@@ -461,6 +465,7 @@ fn source_id(source: &ModifierSource) -> Option<String> {
         ModifierSource::Subspecies(id) => id.to_string(),
         ModifierSource::Background(id) => id.to_string(),
         ModifierSource::Feat(id) | ModifierSource::FeatRepeatable(id, _) => id.to_string(),
+        ModifierSource::Effect(id) => id.to_string(),
         _ => return None,
     })
 }
@@ -731,8 +736,11 @@ mod tests {
             "nat20_core::feat.fighting_style.dueling is not one of the options",
         );
         let mut file = bren();
-        file.class = "nat20_core::class.monk".into();
-        refused(file, "class.monk is not one of the options of choice.class");
+        file.class = "nat20_core::class.toll_collector".into();
+        refused(
+            file,
+            "class.toll_collector is not one of the options of choice.class",
+        );
     }
 
     #[test]
