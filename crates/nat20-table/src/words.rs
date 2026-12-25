@@ -996,6 +996,10 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
             "They haven't fallen: not like that.",
             "Он не упал: так нельзя.",
         ),
+        R::CannotEquip => (
+            "You can't wear that, or wield it.",
+            "Это не наденешь и в бой не возьмёшь.",
+        ),
         R::NothingCarried => ("They carry nothing.", "У него ничего нет."),
         R::NoRoom => ("There isn't room.", "Места не хватит."),
         R::PersonDead => (

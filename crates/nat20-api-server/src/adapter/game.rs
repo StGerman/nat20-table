@@ -83,6 +83,7 @@ mod level_up;
 mod night;
 mod npcs;
 mod roster;
+mod wear;
 pub use goods::purse;
 pub use night::DAYS_FOOD_QUARTER_LB;
 pub use npcs::NpcNow;

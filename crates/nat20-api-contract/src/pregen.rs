@@ -162,4 +162,20 @@ pub enum EquipSlot {
     RangedMainHand,
     /// A ranged weapon in the off hand.
     RangedOffHand,
+    /// A hat, a helm, a circlet or eyewear.
+    Headwear,
+    /// A cloak or a cape.
+    Cloak,
+    /// Gloves or bracers.
+    Gloves,
+    /// Boots.
+    Boots,
+    /// An amulet, a brooch or another thing worn at the neck.
+    Amulet,
+    /// A ring.
+    #[serde(rename = "ring_1")]
+    Ring1,
+    /// A second ring, on the other hand.
+    #[serde(rename = "ring_2")]
+    Ring2,
 }

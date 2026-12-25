@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.92: wear and wield what you find (API-90, 2026-12-25)
+- Additive (protocol §4.20): commands `equip{actor, item}` and `unequip{actor, item}`, the DM's; public events `item_equipped` and `item_unequipped`; reason `cannot_equip`. Out of a fight both are free. In a fight, on the actor's own turn, a weapon or a worn thing takes the turn's one object interaction, a Shield the Action, and armor is `wrong_mode`; a change renews the prompt.
+- Additive: `EquipSlot` (pregen files and the roster) gains `headwear`, `cloak`, `gloves`, `boots`, `amulet`, `ring_1` and `ring_2`. A saved roster now names the slot of a worn cloak or ring, where it was saved as carried; an older roster reads as before.
+- New fixture `equip.jsonl` (scene `ground_yard`); `errors.jsonl` line 3 lists the two new commands in its message. The seat wire carries the engine's events, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged.
+
 ## Engine contract unchanged, the core pin with the narrated A5E items, the Ranger and the Sorcerer (2026-12-25)
 - No wire type changes. The core pin moves to fork `master` 1d61b13, which brings Things' core #227 and #234 (75 A5E magic items the Narrator tells) and New trades' core #228 (the Ranger), #229 and #231 (the Sorcerer), #232 (an Expertise prompt at level up) and #233 (Druidic Warrior and Blessed Warrior). Values change: a Cleric's level 2 spell choice also offers Detect Poison and Disease, which came with the Ranger's list.
 - Fixtures re-recorded for that option only: `level_up` (lines 10, 12, 14 and 15) and `roster` (line 5).

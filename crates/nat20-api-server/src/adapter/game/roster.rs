@@ -10,12 +10,19 @@ use nat20_core::components::{
 use super::*;
 
 /// The slots a roster (like a pregen file) equips, and their names on the wire.
-const ROSTER_SLOTS: [(EquipmentSlot, EquipSlot); 5] = [
+const ROSTER_SLOTS: [(EquipmentSlot, EquipSlot); 12] = [
     (EquipmentSlot::Armor, EquipSlot::Armor),
     (EquipmentSlot::MeleeMainHand, EquipSlot::MeleeMainHand),
     (EquipmentSlot::MeleeOffHand, EquipSlot::MeleeOffHand),
     (EquipmentSlot::RangedMainHand, EquipSlot::RangedMainHand),
     (EquipmentSlot::RangedOffHand, EquipSlot::RangedOffHand),
+    (EquipmentSlot::Headwear, EquipSlot::Headwear),
+    (EquipmentSlot::Cloak, EquipSlot::Cloak),
+    (EquipmentSlot::Gloves, EquipSlot::Gloves),
+    (EquipmentSlot::Boots, EquipSlot::Boots),
+    (EquipmentSlot::Amulet, EquipSlot::Amulet),
+    (EquipmentSlot::Ring1, EquipSlot::Ring1),
+    (EquipmentSlot::Ring2, EquipSlot::Ring2),
 ];
 
 impl Game {
@@ -105,20 +112,6 @@ fn gear(engine: &EngineState, entity: Entity) -> Vec<PregenItem> {
                 quantity: 1,
                 equip: Some(wire),
             });
-        }
-    }
-    // An item in a slot a pregen file cannot name (a ring, a cloak) is saved as carried.
-    for slot in [
-        EquipmentSlot::Headwear,
-        EquipmentSlot::Cloak,
-        EquipmentSlot::Gloves,
-        EquipmentSlot::Boots,
-        EquipmentSlot::Amulet,
-        EquipmentSlot::Ring1,
-        EquipmentSlot::Ring2,
-    ] {
-        if let Some(id) = loadout.item_in_slot(&slot) {
-            carried.push(id.to_string());
         }
     }
     drop(loadout);

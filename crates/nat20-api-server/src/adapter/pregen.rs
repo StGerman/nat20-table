@@ -545,6 +545,13 @@ fn core_slot(slot: EquipSlot) -> EquipmentSlot {
         EquipSlot::MeleeOffHand => EquipmentSlot::MeleeOffHand,
         EquipSlot::RangedMainHand => EquipmentSlot::RangedMainHand,
         EquipSlot::RangedOffHand => EquipmentSlot::RangedOffHand,
+        EquipSlot::Headwear => EquipmentSlot::Headwear,
+        EquipSlot::Cloak => EquipmentSlot::Cloak,
+        EquipSlot::Gloves => EquipmentSlot::Gloves,
+        EquipSlot::Boots => EquipmentSlot::Boots,
+        EquipSlot::Amulet => EquipmentSlot::Amulet,
+        EquipSlot::Ring1 => EquipmentSlot::Ring1,
+        EquipSlot::Ring2 => EquipmentSlot::Ring2,
     }
 }
 
