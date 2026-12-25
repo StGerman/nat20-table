@@ -1,0 +1,24 @@
+{
+    "id": "tool_yard",
+    "description": "Checks with a tool (protocol §4.3, API-93): Kit, whose background trains them with Calligrapher's Supplies, beside a locked chest; Bren beside them; a scenario check that is a saving throw.",
+    "creatures": [
+        { "handle": "kit", "pregen": "paladin_l2", "side": "party", "control": "client", "at": { "kind": "point", "point": { "x_ft": 0.0, "y_ft": 0.0, "z_ft": 0.0 } } },
+        { "handle": "bren", "pregen": "fighter_l2", "side": "party", "control": "client", "at": { "kind": "point", "point": { "x_ft": 5.0, "y_ft": 0.0, "z_ft": 0.0 } } }
+    ],
+    "anchors": [
+        { "id": "chest", "name": "the chest", "position_ft": { "x_ft": 0.0, "y_ft": 5.0, "z_ft": 0.0 } }
+    ],
+    "checks": [
+        {
+            "id": "chest_lock",
+            "test": { "kind": "skill", "skill": "sleight_of_hand" },
+            "dc": 15,
+            "on_success": [ { "kind": "flag", "flag": "chest_open" } ]
+        },
+        {
+            "id": "needle_trap",
+            "test": { "kind": "save", "ability": "constitution" },
+            "dc": 10
+        }
+    ]
+}

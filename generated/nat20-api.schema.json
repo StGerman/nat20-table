@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.92"
+    "version": "1.0.0-dev.93"
   },
   "$defs": {
     "Ability": {
@@ -1112,6 +1112,13 @@
             "kind": {
               "type": "string",
               "const": "scenario"
+            },
+            "tool": {
+              "description": "The tool the creature makes the check with, by its item id (`thieves_tools`). The roll\nthen uses the tool's own ability and adds what the creature's training with the tool\ngives (protocol §4.3). The creature must carry it (`rejected` / `not_carried`\notherwise). An item that is not a tool, or a tool on a check that is a saving throw,\nis a `bad_request`.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -1147,6 +1154,13 @@
                 {
                   "type": "null"
                 }
+              ]
+            },
+            "tool": {
+              "description": "The tool the creature makes the check with, as on a scenario check. `ability` stays the\nskill's own; the roll uses the tool's.",
+              "type": [
+                "string",
+                "null"
               ]
             }
           },
@@ -9037,6 +9051,13 @@
           "format": "uint32",
           "minimum": 0
         },
+        "tools": {
+          "description": "The tools it is proficient with, carried or not, in id order. Left out when there are none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolLine"
+          }
+        },
         "xp": {
           "description": "Experience Points and whether the next level is due. Absent for monsters.",
           "anyOf": [
@@ -9917,6 +9938,24 @@
           "type": "string",
           "const": "watch"
         }
+      ]
+    },
+    "ToolLine": {
+      "description": "A tool a creature is proficient with (SRD 5.2.1, Equipment, Tools).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Item id from the registry, e.g. `thieves_tools`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
       ]
     },
     "TripLegView": {

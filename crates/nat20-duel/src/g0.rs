@@ -145,6 +145,7 @@ pub fn run_fight(setup: Setup, seed: u32) -> FightResult {
             actor: Handle("maren".into()),
             check: CheckSpec::Scenario {
                 check_id: "back_way".into(),
+                tool: None,
             },
         });
         assert!(

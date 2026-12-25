@@ -15,7 +15,7 @@ use nat20_api_contract::{
     Ability as WireAbility, AbilityLine, DeathSaves, Experience, FeatureLine, Handle, HitDicePool,
     ItemLine, ProficiencyLevel as WireProficiency, Recharge, ResourcePool, Sheet,
     SheetConcentration, Side, Skill as WireSkill, SkillLine, SpellLine, SpellSlots,
-    SpellcastingLine,
+    SpellcastingLine, ToolLine,
 };
 use nat20_core::hecs::Entity;
 use nat20_core::uom;
@@ -225,6 +225,7 @@ pub fn sheet(
         death_saves,
         equipment: equipment(engine, entity),
         features,
+        tools: tools(engine, entity),
         purse: super::game::purse(engine, entity),
         xp,
     }
@@ -465,6 +466,19 @@ fn item_line(id: &ItemId, equipped: bool) -> ItemLine {
         quantity: 1,
         equipped,
     }
+}
+
+/// The tools `entity` is proficient with, in id order.
+fn tools(engine: &EngineState, entity: Entity) -> Vec<ToolLine> {
+    let mut tools: Vec<ToolLine> = systems::tools::tool_proficiencies(&engine.world, entity)
+        .iter()
+        .map(|id| ToolLine {
+            id: names::item_word(id),
+            name: names::item_name(id),
+        })
+        .collect();
+    tools.sort_by(|a, b| a.id.cmp(&b.id));
+    tools
 }
 
 /// Feats, then the actions class levels and species grant (Second Wind, Tactical Mind), then
