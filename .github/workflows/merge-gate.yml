@@ -1,7 +1,8 @@
 # What auto-merge waits for besides ci-ok (Codex approval pilot; supersedes part of decision 0137 when accepted):
 #
-# stas-gate: holds a PR that touches a design path, or that has had five 🟠 verdicts (five
-# failed review cycles), until Stas has read it. Any other PR passes at once. A held PR
+# stas-gate: Stas-authored PRs need clean Codex on the exact head and green CI unless Stas
+# explicitly overrides; the previous design policy remains for other authors. Five 🟠 verdicts (five
+# failed review cycles) and changes to the review policy still need Stas to read them. A held PR
 # passes once the repository's owner has commented `/lgtm` on it in GitHub, not through the
 # Claude app (every call the app makes carries `performed_via_github_app`). Any one of his
 # unedited `/lgtm` comments holds for the PR's life, even after later pushes; to take it back
@@ -32,7 +33,7 @@ permissions:
 
 env:
   # Paths that need Stas: designs, decisions, scope, the rules, the agents, CI and this gate.
-  DESIGN_PATHS: '^(docs/(design|decisions|scope)/|CLAUDE\.md$|\.claude/|\.github/)'
+  DESIGN_PATHS: '^(docs/(design|decisions|scope)/|AGENTS\.md$|CLAUDE\.md$|\.claude/|\.github/)'
   # After this many 🟠 verdicts on a PR, a person decides (Stas, 2026-12-11).
   MAX_ORANGE: 5
   # Shell helpers both jobs load with eval.
