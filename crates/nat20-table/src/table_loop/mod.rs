@@ -1533,7 +1533,10 @@ impl TableLoop {
                 Ok(None)
             }
         };
-        self.table(|s| s.dm_wake = None);
+        self.table(|s| {
+            s.dm_wake = None;
+            s.unwritten();
+        });
         result
     }
 
@@ -1962,7 +1965,7 @@ mod stall_tests {
 
     /// The Mill of 2026-12-25: «Кит тебе решать» twice, and nobody asked Kit. A companion the
     /// human leaves a surrender to decides it either way; one only asked for a view, or not named
-    /// at all, decides nothing (decision 0161).
+    /// at all, decides nothing (decision 0162).
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_surrender_left_to_a_companion_is_theirs() {
         let (said, open) = surrender_answered("Torva, you decide", "SPARE").await;

@@ -160,7 +160,7 @@ impl TableLoop {
     }
 
     /// The companions the Narrator's last line asks by name in its closing question answer before
-    /// the human is asked for a line, so nobody has to speak for them (decision 0161). What they
+    /// the human is asked for a line, so nobody has to speak for them (decision 0162). What they
     /// set out to do still waits for the human's move and the Narrator, as every declaration
     /// does. A question that names the human's character too is the human's to answer first.
     async fn answer_the_close(&self, human: &Handle) -> Result<(), WakeError> {
@@ -800,7 +800,7 @@ mod tests {
 
     /// The Mill of 2026-12-25: the Narrator closed on «Кит, сколько … ты передаёшь?» and the table
     /// asked the human. Kit answers first and once, then the human has a line, then the hands go
-    /// up (decision 0161).
+    /// up (decision 0162).
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_companion_the_narrator_asks_answers_before_the_human() {
         let mut order = round_after(

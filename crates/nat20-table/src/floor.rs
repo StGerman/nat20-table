@@ -98,7 +98,7 @@ pub fn hand_answer(text: &str) -> Hand {
     }
 }
 
-/// What a companion answers when a surrender is left to it (decision 0161): `SPARE` accepts it,
+/// What a companion answers when a surrender is left to it (decision 0162): `SPARE` accepts it,
 /// `FIGHT` fights on, and anything else leaves it where it was.
 pub fn surrender_answer(text: &str) -> Option<bool> {
     answer(text, &["SPARE", "FIGHT"]).map(|(word, _)| word == "SPARE")

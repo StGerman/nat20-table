@@ -330,7 +330,7 @@ impl TableLoop {
 
     /// The human's `words` answering the surrender of `named` name companions who are up («Кит,
     /// тебе решать»): each says whether it was left to them, until one decides, and that answer is
-    /// the table's (decision 0161). None when they were only spoken of or asked for a view.
+    /// the table's (decision 0162). None when they were only spoken of or asked for a view.
     async fn companion_decides(
         &self,
         words: &str,

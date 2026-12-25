@@ -652,8 +652,12 @@ impl SeatLog {
         self.events
     }
 
-    /// Numbers the event and keeps it; gives its `seq`.
+    /// Numbers the event and keeps it; gives its `seq`. A narration ends the line that was being
+    /// written, as it does on the page.
     pub fn event(&mut self, event: TableEvent) -> u64 {
+        if matches!(event, TableEvent::Narration { .. }) {
+            self.preview = None;
+        }
         self.events += 1;
         self.entries.push(Entry::Event {
             seq: self.events,
@@ -976,5 +980,18 @@ mod tests {
         assert_eq!(log.resume(3).len(), 1, "only the busy line stands");
         log.message(&Waits::default().message());
         assert!(log.resume(3).is_empty(), "a cleared wait is not sent");
+    }
+
+    /// The line being written stands for a window that comes back, until the line itself is told.
+    #[test]
+    fn a_resume_sends_no_line_that_is_told_already() {
+        let mut log = SeatLog::default();
+        let writes = HostMessage::Preview {
+            text: Some("The wheel turns.".into()),
+        };
+        log.message(&writes);
+        assert_eq!(log.resume(0), [writes]);
+        log.event(line("The wheel turns. A wolf howls."));
+        assert!(log.resume(1).is_empty(), "the line took its place");
     }
 }

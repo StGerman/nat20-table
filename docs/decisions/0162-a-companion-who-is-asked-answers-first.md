@@ -1,4 +1,4 @@
-# 0161. A companion who is asked answers for themselves
+# 0162. A companion who is asked answers for themselves
 
 - **Status:** Proposed
 - **Date:** 2026-12-26
