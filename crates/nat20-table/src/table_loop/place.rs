@@ -346,10 +346,8 @@ mod tests {
         }
     }
 
-    /// TS `loop.test.ts` "the window is told a scene's place once it opens, with the picture
-    /// the table picked, and the Narrator what it shows (CON-26, AGT-159)".
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn the_window_is_told_a_scenes_place_and_the_narrator_what_it_shows() {
+    /// The mill's yard: a night picture, one for a flag never set, a day picture, and its plans.
+    fn yard_with_pictures() -> ScenePictures {
         let focus = Focus { x: 0.4, y: 0.6 };
         let frame = Frame {
             west_ft: -50.0,
@@ -397,6 +395,14 @@ mod tests {
             plan("plans/wend/yard-day-dark.jpg", Time::Day, Theme::Dark),
             plan("plans/wend/yard-day.jpg", Time::Day, Theme::Light),
         ];
+        yard
+    }
+
+    /// TS `loop.test.ts` "the window is told a scene's place once it opens, with the picture
+    /// the table picked, and the Narrator what it shows (CON-26, AGT-159)".
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_window_is_told_a_scenes_place_and_the_narrator_what_it_shows() {
+        let yard = yard_with_pictures();
         let pictures = IndexMap::from([
             (
                 "m3_s1_green".to_string(),

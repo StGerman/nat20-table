@@ -1030,75 +1030,107 @@ impl TableLoop {
             if events.is_empty() {
                 break;
             }
-            // A scene another one replaced before the table saw it is never opened (API-45).
-            let last_scene = events
-                .iter()
-                .rposition(|e| matches!(e.kind, EventKind::SceneLoaded { .. }));
-            // The escort settles in the batch that loads the destination's scene (AGT-86): the
-            // opening leaves the pay to the pay's own wake.
-            let settles = last_scene.is_some_and(|at| {
-                events[at + 1..]
-                    .iter()
-                    .any(|e| matches!(e.kind, EventKind::EscortSettled { .. }))
-            });
-            for (i, event) in events.iter().enumerate() {
-                if self.ended() {
-                    return Ok(());
-                }
-                if matches!(event.kind, EventKind::CombatOver { .. }) {
-                    self.combat_over(event).await?;
-                }
-                if self.fight_still(&event.kind) {
-                    return Ok(());
-                }
-                // A new scene meets whoever went their own way, and a fight finds them where they
-                // stand (AGT-195).
-                match &event.kind {
-                    EventKind::SceneLoaded { .. } => {
-                        self.bring_back(&self.handles(), event.seq);
-                    }
-                    EventKind::CombatStarted { participants } => {
-                        self.bring_back(participants, event.seq);
-                    }
-                    _ => {}
-                }
-                let met = self.met_by(&event.kind);
-                if !met.is_empty() {
-                    self.meet(&met).await?;
-                }
-                if let EventKind::SceneLoaded { scene_id, .. } = &event.kind {
-                    if Some(i) < last_scene {
-                        self.system(&format!("scene {scene_id} left before it opened"));
-                    } else {
-                        // A road card settled later in this batch was still being played when
-                        // the scene loaded (AGT-100).
-                        let card_in_batch = events[i + 1..]
-                            .iter()
-                            .any(|e| matches!(e.kind, EventKind::CardResolved { .. }));
-                        let pay_next =
-                            settles || (self.campaign.is_some() && self.pay_waits().await?);
-                        self.scene_loaded(scene_id, pay_next, card_in_batch).await?;
-                    }
-                }
-                if self.campaign.is_some() {
-                    self.road_event(event).await?;
-                }
+            if !self.follow_events(&events).await? {
+                return Ok(());
             }
         }
-        if self.ended() {
+        if self.ended() || self.road_step().await? {
             return Ok(());
         }
+        self.show_situation(None, None).await?;
+        let awaiting = self.awaiting();
+        // A fight drops the requests the talk before it carried or left pending (party talk §4.4).
+        if self.in_combat() {
+            self.st(|st| st.carried.clear());
+            self.table(|s| s.take_addresses());
+        }
+        self.answer_engine(awaiting).await
+    }
+
+    /// Plays out what one batch of events changed at the table. Returns whether the step goes on.
+    async fn follow_events(self: &Arc<Self>, events: &[Event]) -> Result<bool, WakeError> {
+        // A scene another one replaced before the table saw it is never opened (API-45).
+        let last_scene = events
+            .iter()
+            .rposition(|e| matches!(e.kind, EventKind::SceneLoaded { .. }));
+        // The escort settles in the batch that loads the destination's scene (AGT-86): the
+        // opening leaves the pay to the pay's own wake.
+        let settles = last_scene.is_some_and(|at| {
+            events[at + 1..]
+                .iter()
+                .any(|e| matches!(e.kind, EventKind::EscortSettled { .. }))
+        });
+        for (i, event) in events.iter().enumerate() {
+            if self.ended() {
+                return Ok(false);
+            }
+            if matches!(event.kind, EventKind::CombatOver { .. }) {
+                self.combat_over(event).await?;
+            }
+            if self.fight_still(&event.kind) {
+                return Ok(false);
+            }
+            // A new scene meets whoever went their own way, and a fight finds them where they
+            // stand (AGT-195).
+            match &event.kind {
+                EventKind::SceneLoaded { .. } => {
+                    self.bring_back(&self.handles(), event.seq);
+                }
+                EventKind::CombatStarted { participants } => {
+                    self.bring_back(participants, event.seq);
+                }
+                _ => {}
+            }
+            let met = self.met_by(&event.kind);
+            if !met.is_empty() {
+                self.meet(&met).await?;
+            }
+            if let EventKind::SceneLoaded { scene_id, .. } = &event.kind {
+                if Some(i) < last_scene {
+                    self.system(&format!("scene {scene_id} left before it opened"));
+                } else {
+                    self.follow_scene(scene_id, settles, &events[i + 1..])
+                        .await?;
+                }
+            }
+            if self.campaign.is_some() {
+                self.road_event(event).await?;
+            }
+        }
+        Ok(true)
+    }
+
+    /// The scene the table stays in has loaded; `rest` is what followed it in the same batch.
+    async fn follow_scene(
+        self: &Arc<Self>,
+        scene_id: &str,
+        settles: bool,
+        rest: &[Event],
+    ) -> Result<(), WakeError> {
+        // A road card settled later in this batch was still being played when the scene loaded
+        // (AGT-100).
+        let card_in_batch = rest
+            .iter()
+            .any(|e| matches!(e.kind, EventKind::CardResolved { .. }));
+        let pay_next = settles || (self.campaign.is_some() && self.pay_waits().await?);
+        self.scene_loaded(scene_id, pay_next, card_in_batch).await
+    }
+
+    /// What the road owes the table before the engine is asked for its next decision: a card, a
+    /// held scene, the pay or the journey's end. Returns whether one took this step.
+    async fn road_step(self: &Arc<Self>) -> Result<bool, WakeError> {
         // A held scene (AGT-100): its road card is played first; once none waits for the party's
         // word, the scene opens, before the place's own arrival card (ENG-35).
         if self.st(|st| st.open_later.is_some()) && !self.in_combat() {
             if road_card_ahead(self.dm_world().await?.as_ref()) && self.card_round().await? {
-                return Ok(());
+                return Ok(true);
             }
-            return self.open_held().await;
+            self.open_held().await?;
+            return Ok(true);
         }
         // A road card waits for the party's word out of a fight (AGT-80): it is asked first.
         if self.campaign.is_some() && !self.in_combat() && self.card_round().await? {
-            return Ok(());
+            return Ok(true);
         }
         // The destination's arrival card is settled and its fight is over: the pay comes now
         // (ENG-35). An arrival draw still offered holds the pay too.
@@ -1109,7 +1141,7 @@ impl TableLoop {
             if let Some(settled) = self.st(|st| st.settled_later.take()) {
                 self.road_event(&settled).await?;
             }
-            return Ok(());
+            return Ok(true);
         }
         // The human's last turn at the journey's end is over, and no fight or level-up holds the
         // table (B7): a level-up picked on the last turn is answered first, then the journey closes.
@@ -1123,15 +1155,14 @@ impl TableLoop {
                 .and_then(|w| w.escort)
                 .map(|e| e.contract.destination)
                 .unwrap_or_default();
-            return self.close_journey(&destination).await;
+            self.close_journey(&destination).await?;
+            return Ok(true);
         }
-        self.show_situation(None, None).await?;
-        let awaiting = self.awaiting();
-        // A fight drops the requests the talk before it carried or left pending (party talk §4.4).
-        if self.in_combat() {
-            self.st(|st| st.carried.clear());
-            self.table(|s| s.take_addresses());
-        }
+        Ok(false)
+    }
+
+    /// Hands the engine's open decision to whoever makes it.
+    async fn answer_engine(self: &Arc<Self>, awaiting: Awaiting) -> Result<(), WakeError> {
         let human = self.table(|s| s.human.clone());
         let is_human = |actor: &Handle| Some(actor) == human.as_ref();
         let has_seat = |actor: &Handle| self.agent(actor).is_some();
@@ -1481,6 +1512,41 @@ impl TableLoop {
         } else {
             Vec::new()
         };
+        let briefing = self.dm_briefing(wake, heard, &told, lines, facts);
+        let on = words::Ui(self.language()).dm_thinking().to_string();
+        self.wait_for(Wait {
+            who: "dm".into(),
+            lands: dm_wake_lands(wake),
+            on,
+        })
+        .await;
+        let said = self.dm.wake(wake, &briefing, &self.dm_tools).await;
+        self.waited("dm").await;
+        let result = match said {
+            Ok(said) => {
+                self.dm_answered(wake);
+                Ok(said)
+            }
+            Err(error) if stops_the_run(&error) => Err(error),
+            Err(error) => {
+                self.dm_wake_broke(wake, &error);
+                Ok(None)
+            }
+        };
+        self.table(|s| s.dm_wake = None);
+        result
+    }
+
+    /// What a DM wake is told: the table's words, the events it hasn't heard, the ask in `lines`
+    /// and the engine's facts.
+    fn dm_briefing(
+        &self,
+        wake: DmWake,
+        heard: Vec<String>,
+        told: &[Event],
+        lines: &[String],
+        facts: Vec<String>,
+    ) -> String {
         let mut briefing: Vec<String> = Vec::new();
         if !heard.is_empty() {
             briefing.push("What the table said:".into());
@@ -1497,87 +1563,77 @@ impl TableLoop {
             briefing.push(HELD_OPENING.into());
         }
         briefing.extend(facts);
-        let briefing = briefing.join("\n");
-        let on = words::Ui(self.language()).dm_thinking().to_string();
-        self.wait_for(Wait {
-            who: "dm".into(),
-            lands: dm_wake_lands(wake),
-            on,
-        })
-        .await;
-        let said = self.dm.wake(wake, &briefing, &self.dm_tools).await;
-        self.waited("dm").await;
-        let result = match said {
-            Ok(said) => {
-                self.online();
-                self.answered("dm");
-                if self.table(|s| s.exhausted("dm")) {
-                    self.table(|s| {
-                        s.fallbacks += 1;
-                        let about = About {
-                            cause: Some(FallbackCause::Retries),
-                            wake: Some(wake),
-                            narrated: Some(s.wake_narrated),
-                            ..About::default()
-                        };
-                        let text = format!(
-                            "the DM's retries ran out ({}); the engine lines stand alone",
-                            crate::agents::dm_wake_name(wake)
-                        );
-                        s.log(RecordKind::Fallback, &text, "dm", about);
-                    });
-                }
-                Ok(said)
-            }
-            Err(error) if stops_the_run(&error) => Err(error),
-            Err(error) => {
-                self.offline(&error);
-                self.failed("dm", &error);
-                let name = crate::agents::dm_wake_name(wake);
-                let timeout = matches!(error, WakeError::Timeout(_));
-                let narrated = self.table(|s| s.wake_narrated);
-                let why = failed_why(&error);
-                let about = |cause| About {
-                    cause,
-                    wake: Some(wake),
-                    narrated: Some(narrated),
-                    ..About::default()
-                };
-                self.log(
-                    RecordKind::Error,
-                    &format!("dm ({name}) {why}"),
-                    "dm",
-                    about(None),
-                );
-                self.st(|st| st.dm_wake_failed = true);
-                // A wake cut after its narration was shown was not skipped (AGT-97).
-                let cut = timeout && narrated;
-                let exhausted = self.table(|s| {
-                    if !cut {
-                        s.fallbacks += 1;
-                    }
-                    s.exhausted("dm")
-                });
-                let cause = if cut {
-                    FallbackCause::CutAfterNarration
-                } else if exhausted {
-                    FallbackCause::Retries
-                } else {
-                    wake_cause(&error)
-                };
-                let what = if cut {
-                    format!("the DM's {name} ran out of time after its narration")
-                } else if wake == DmWake::Pick && self.dm_tools.picked() {
-                    "the DM picked a road card but ran out of time before opening it; the card shows alone".into()
-                } else {
-                    format!("the DM's {name} is skipped; the engine lines stand alone")
-                };
-                self.log(RecordKind::Fallback, &what, "dm", about(Some(cause)));
-                Ok(None)
-            }
+        briefing.join("\n")
+    }
+
+    /// The DM answered its wake: a wake that used up its retries leaves the engine lines alone.
+    fn dm_answered(&self, wake: DmWake) {
+        self.online();
+        self.answered("dm");
+        if !self.table(|s| s.exhausted("dm")) {
+            return;
+        }
+        self.table(|s| {
+            s.fallbacks += 1;
+            let about = About {
+                cause: Some(FallbackCause::Retries),
+                wake: Some(wake),
+                narrated: Some(s.wake_narrated),
+                ..About::default()
+            };
+            let text = format!(
+                "the DM's retries ran out ({}); the engine lines stand alone",
+                crate::agents::dm_wake_name(wake)
+            );
+            s.log(RecordKind::Fallback, &text, "dm", about);
+        });
+    }
+
+    /// The DM's wake failed: the transcript says why, and the engine lines stand alone.
+    fn dm_wake_broke(&self, wake: DmWake, error: &WakeError) {
+        self.offline(error);
+        self.failed("dm", error);
+        let name = crate::agents::dm_wake_name(wake);
+        let timeout = matches!(error, WakeError::Timeout(_));
+        let narrated = self.table(|s| s.wake_narrated);
+        let why = failed_why(error);
+        let about = |cause| About {
+            cause,
+            wake: Some(wake),
+            narrated: Some(narrated),
+            ..About::default()
         };
-        self.table(|s| s.dm_wake = None);
-        result
+        self.log(
+            RecordKind::Error,
+            &format!("dm ({name}) {why}"),
+            "dm",
+            about(None),
+        );
+        self.st(|st| st.dm_wake_failed = true);
+        // A wake cut after its narration was shown was not skipped (AGT-97).
+        let cut = timeout && narrated;
+        let exhausted = self.table(|s| {
+            if !cut {
+                s.fallbacks += 1;
+            }
+            s.exhausted("dm")
+        });
+        let cause = if cut {
+            FallbackCause::CutAfterNarration
+        } else if exhausted {
+            FallbackCause::Retries
+        } else {
+            wake_cause(error)
+        };
+        let what = if cut {
+            format!("the DM's {name} ran out of time after its narration")
+        } else if wake == DmWake::Pick && self.dm_tools.picked() {
+            "the DM picked a road card but ran out of time before opening it; the card shows alone"
+                .into()
+        } else {
+            format!("the DM's {name} is skipped; the engine lines stand alone")
+        };
+        self.log(RecordKind::Fallback, &what, "dm", about(Some(cause)));
     }
 
     /// The adjacency line from the DM's state now; none when the state can't be read.

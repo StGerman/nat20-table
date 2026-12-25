@@ -178,99 +178,17 @@ impl TableLoop {
                 s.reset_retries(&h.0);
             }
         });
-        let mut lines = vec![NamingLine {
-            text: human_line.into(),
-            address_only: false,
-        }];
-        lines.extend(narrations.into_iter().map(|text| NamingLine {
-            text,
-            address_only: true,
-        }));
-        let by_name = named_in(&lines, &handles, &self.names);
-        let addresses = self.table(|s| s.take_addresses());
-        let carried_before: Vec<Handle> =
-            self.st(|st| st.carried.iter().map(|(h, _)| h.clone()).collect());
-        let carried_before = carried_before.into_iter().filter(|h| handles.contains(h));
-        let carried_before: Vec<Handle> = carried_before.collect();
-        let mut named: Vec<Handle> = Vec::new();
-        let first = hand_off(&addresses, &[], &handles, true).carried;
-        for h in by_name.iter().chain(&carried_before).chain(&first) {
-            if !named.contains(h) {
-                named.push(h.clone());
-            }
-        }
+        let (named, by_name) = self.named_first(human_line, narrations, &handles);
         self.st(|st| st.carried.clear());
         let raising: Vec<Handle> = handles
             .iter()
             .filter(|h| !named.contains(h))
             .cloned()
             .collect();
-        let mut floor_wakes = 0;
         let mut had_floor: Vec<Handle> = Vec::new();
-        // Every hand wake's brief is built before any wake runs.
-        let mut asks = Vec::new();
-        for handle in &raising {
-            asks.push(
-                self.player_briefing(handle, &["Do you raise your hand? Answer SPEAK, BOTH, ACT: and what you do without a word, or PASS. Call no tool."])
-                    .await?,
-            );
-        }
-        let named_first = async {
-            let mut addresses: Vec<Address> = Vec::new();
-            let mut wakes = 0;
-            for (i, handle) in named.iter().enumerate() {
-                if self.ended() {
-                    break;
-                }
-                wakes += 1;
-                let why = if by_name.contains(handle) {
-                    "you were named"
-                } else {
-                    "a companion spoke to you, and you haven't answered yet"
-                };
-                let ask = format!(
-                    "You have the floor first: {why}. Answer: say your line with say if you have one, and answer with what you set out to do in one sentence, or PASS."
-                );
-                self.take_floor(handle, &ask).await?;
-                let taken = self.table(|s| s.take_addresses());
-                addresses.extend(taken.into_iter().filter(|a| heard_by_now(&named, i, &a.to)));
-            }
-            Ok::<_, WakeError>((addresses, wakes))
-        };
-        let hands_up =
-            futures_util::future::join_all(raising.iter().zip(&asks).map(|(handle, ask)| {
-                let agent = self.agent(handle).expect("a seat");
-                let tools = self.hand_tools.get(handle).cloned();
-                self.wake_player(agent, PlayerWake::Hand, ask, tools)
-            }));
-        let (first, answers) = futures_util::future::join(named_first, hands_up).await;
-        let (named_addresses, named_wakes) = first?;
-        floor_wakes += named_wakes;
-        had_floor.extend(named.iter().take(named_wakes as usize).cloned());
-        let mut hands: Vec<(Handle, Hand)> = Vec::new();
-        for (handle, answer) in raising.iter().zip(answers) {
-            let hand = match answer? {
-                Woke::Said(Some(text)) => hand_answer(&text),
-                Woke::Said(None) => Hand::Unread {
-                    text: String::new(),
-                },
-                Woke::Failed => Hand::Unread {
-                    text: "(the wake failed)".into(),
-                },
-            };
-            let said = match &hand {
-                Hand::Unread { text } => text.clone(),
-                Hand::Act { intent, why } => [intent.as_str(), why.as_str()]
-                    .into_iter()
-                    .filter(|s| !s.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" / "),
-                Hand::Speak { why } | Hand::Both { why } | Hand::Pass { why } => why.clone(),
-            };
-            let word = hand_kind(&hand).to_uppercase();
-            self.table(|s| s.log_hand(&handle.0, &word, &said));
-            hands.push((handle.clone(), hand));
-        }
+        let (named_addresses, mut floor_wakes, hands) =
+            self.open_talk(&named, &by_name, &raising).await?;
+        had_floor.extend(named.iter().take(floor_wakes as usize).cloned());
         for (handle, hand) in &hands {
             if let Hand::Act { intent, .. } = hand
                 && !self.ended()
@@ -290,28 +208,13 @@ impl TableLoop {
         talk.heard(first_addresses, &mut queue, &handles);
         while !queue.is_empty() && !self.ended() {
             let handle = queue.remove(0);
-            let handed = talk.pending.take_if(|p| p.to == handle);
             floor_wakes += 1;
             had_floor.push(handle.clone());
+            let handed = talk.pending.take_if(|p| p.to == handle);
             if handed.is_some() {
                 handed_wake = Some(handle.clone());
             }
-            let why = match &handed {
-                None => "you raised your hand".to_string(),
-                Some(h) => format!(
-                    "{} spoke to you{}",
-                    h.from.0,
-                    if h.raised {
-                        ", and you raised your hand"
-                    } else {
-                        ""
-                    }
-                ),
-            };
-            let ask = format!(
-                "You have the floor: {why}. Say your line with say if it still needs saying, and answer with what you set out to do in one sentence, or PASS."
-            );
-            self.take_floor(&handle, &ask).await?;
+            self.take_raised_floor(&handle, handed).await?;
             let taken = self.table(|s| s.take_addresses());
             talk.heard(taken, &mut queue, &handles);
         }
@@ -324,14 +227,7 @@ impl TableLoop {
             .filter(|h| !had_floor.contains(h))
             .cloned()
             .collect();
-        for handle in &lapsed {
-            self.log(
-                RecordKind::Hand,
-                "lapsed: the table ended before its floor",
-                &handle.0,
-                About::default(),
-            );
-        }
+        self.log_lapsed(&lapsed);
         let so_far = self.table(|s| s.talk_so_far());
         let silent = handles
             .iter()
@@ -358,6 +254,166 @@ impl TableLoop {
             })
         });
         Ok(())
+    }
+
+    /// The first part of a talk round: the named speak one at a time while every other one answers
+    /// a hand wake. Returns the lines spoken to a companion, how many of the named were woken, and
+    /// the hands.
+    async fn open_talk(
+        self: &Arc<Self>,
+        named: &[Handle],
+        by_name: &[Handle],
+        raising: &[Handle],
+    ) -> Result<(Vec<Address>, u32, Vec<(Handle, Hand)>), WakeError> {
+        // Every hand wake's brief is built before any wake runs.
+        let mut asks = Vec::new();
+        for handle in raising {
+            asks.push(
+                self.player_briefing(handle, &["Do you raise your hand? Answer SPEAK, BOTH, ACT: and what you do without a word, or PASS. Call no tool."])
+                    .await?,
+            );
+        }
+        let hands_up =
+            futures_util::future::join_all(raising.iter().zip(&asks).map(|(handle, ask)| {
+                let agent = self.agent(handle).expect("a seat");
+                let tools = self.hand_tools.get(handle).cloned();
+                self.wake_player(agent, PlayerWake::Hand, ask, tools)
+            }));
+        let named_first = self.hear_named(named, by_name);
+        let (first, answers) = futures_util::future::join(named_first, hands_up).await;
+        let (addresses, named_wakes) = first?;
+        Ok((addresses, named_wakes, self.read_hands(raising, answers)?))
+    }
+
+    /// The table ended before `lapsed` had the floor.
+    fn log_lapsed(&self, lapsed: &[Handle]) {
+        for handle in lapsed {
+            self.log(
+                RecordKind::Hand,
+                "lapsed: the table ended before its floor",
+                &handle.0,
+                About::default(),
+            );
+        }
+    }
+
+    /// Who has the floor before any hand is raised: the players the lines name, whoever a
+    /// companion's line still waits on, and whoever was just spoken to. The second list is those
+    /// the lines name.
+    fn named_first(
+        &self,
+        human_line: &str,
+        narrations: Vec<String>,
+        handles: &[Handle],
+    ) -> (Vec<Handle>, Vec<Handle>) {
+        let mut lines = vec![NamingLine {
+            text: human_line.into(),
+            address_only: false,
+        }];
+        lines.extend(narrations.into_iter().map(|text| NamingLine {
+            text,
+            address_only: true,
+        }));
+        let by_name = named_in(&lines, handles, &self.names);
+        let addresses = self.table(|s| s.take_addresses());
+        let carried_before: Vec<Handle> =
+            self.st(|st| st.carried.iter().map(|(h, _)| h.clone()).collect());
+        let carried_before = carried_before.into_iter().filter(|h| handles.contains(h));
+        let carried_before: Vec<Handle> = carried_before.collect();
+        let mut named: Vec<Handle> = Vec::new();
+        let first = hand_off(&addresses, &[], handles, true).carried;
+        for h in by_name.iter().chain(&carried_before).chain(&first) {
+            if !named.contains(h) {
+                named.push(h.clone());
+            }
+        }
+        (named, by_name)
+    }
+
+    /// The named players' turns on the floor, one at a time. Returns the lines spoken to a
+    /// companion who has had no floor since, and how many players were woken.
+    async fn hear_named(
+        self: &Arc<Self>,
+        named: &[Handle],
+        by_name: &[Handle],
+    ) -> Result<(Vec<Address>, u32), WakeError> {
+        let mut addresses: Vec<Address> = Vec::new();
+        let mut wakes = 0;
+        for (i, handle) in named.iter().enumerate() {
+            if self.ended() {
+                break;
+            }
+            wakes += 1;
+            let why = if by_name.contains(handle) {
+                "you were named"
+            } else {
+                "a companion spoke to you, and you haven't answered yet"
+            };
+            let ask = format!(
+                "You have the floor first: {why}. Answer: say your line with say if you have one, and answer with what you set out to do in one sentence, or PASS."
+            );
+            self.take_floor(handle, &ask).await?;
+            let taken = self.table(|s| s.take_addresses());
+            addresses.extend(taken.into_iter().filter(|a| heard_by_now(named, i, &a.to)));
+        }
+        Ok((addresses, wakes))
+    }
+
+    /// The raised hands as the players answered, each kept in the transcript.
+    fn read_hands(
+        &self,
+        raising: &[Handle],
+        answers: Vec<Result<Woke, WakeError>>,
+    ) -> Result<Vec<(Handle, Hand)>, WakeError> {
+        let mut hands: Vec<(Handle, Hand)> = Vec::new();
+        for (handle, answer) in raising.iter().zip(answers) {
+            let hand = match answer? {
+                Woke::Said(Some(text)) => hand_answer(&text),
+                Woke::Said(None) => Hand::Unread {
+                    text: String::new(),
+                },
+                Woke::Failed => Hand::Unread {
+                    text: "(the wake failed)".into(),
+                },
+            };
+            let said = match &hand {
+                Hand::Unread { text } => text.clone(),
+                Hand::Act { intent, why } => [intent.as_str(), why.as_str()]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" / "),
+                Hand::Speak { why } | Hand::Both { why } | Hand::Pass { why } => why.clone(),
+            };
+            let word = hand_kind(&hand).to_uppercase();
+            self.table(|s| s.log_hand(&handle.0, &word, &said));
+            hands.push((handle.clone(), hand));
+        }
+        Ok(hands)
+    }
+
+    /// The floor for a raised hand, or for the companion a line was `handed` to.
+    async fn take_raised_floor(
+        self: &Arc<Self>,
+        handle: &Handle,
+        handed: Option<HandedOff>,
+    ) -> Result<(), WakeError> {
+        let why = match &handed {
+            None => "you raised your hand".to_string(),
+            Some(h) => format!(
+                "{} spoke to you{}",
+                h.from.0,
+                if h.raised {
+                    ", and you raised your hand"
+                } else {
+                    ""
+                }
+            ),
+        };
+        let ask = format!(
+            "You have the floor: {why}. Say your line with say if it still needs saying, and answer with what you set out to do in one sentence, or PASS."
+        );
+        self.take_floor(handle, &ask).await
     }
 
     /// An AI player has the floor: one declare wake, its line heard at once, its intent declared.
