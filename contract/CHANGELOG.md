@@ -3,6 +3,10 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the core pin with the narrated A5E items, the Ranger and the Sorcerer (2026-12-25)
+- No wire type changes. The core pin moves to fork `master` 1d61b13, which brings Things' core #227 and #234 (75 A5E magic items the Narrator tells) and New trades' core #228 (the Ranger), #229 and #231 (the Sorcerer), #232 (an Expertise prompt at level up) and #233 (Druidic Warrior and Blessed Warrior). Values change: a Cleric's level 2 spell choice also offers Detect Poison and Disease, which came with the Ranger's list.
+- Fixtures re-recorded for that option only: `level_up` (lines 10, 12, 14 and 15) and `roster` (line 5).
+
 ## 1.0.0-dev.91: a truce ends a fight (AGT-193, 2026-12-24)
 - Additive (protocol §4.4): `EndCombatReason` gains `truce` and `CombatOverReason` gains `truce`. `end_combat{truce}` is accepted in any fight once a whole round has passed with no attack, saving throw or damage roll and no damage taken; nobody wins, the other side becomes `neutral`, and nobody moves. `EncounterView` gains `truce_available`, left out while false (DM view only, protocol §5). A scene file or `start_fight` that lists `truce` in `end_reasons` is refused, as `surrender` is.
 - New fixture `truce.jsonl` (scene `truce_yard`). The seat wire carries the engine's state, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged. Decision 0158.
