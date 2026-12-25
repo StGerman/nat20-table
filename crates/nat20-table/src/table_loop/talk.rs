@@ -497,7 +497,127 @@ fn heard_by_now(named: &[Handle], i: usize, to: &Handle) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
+    use nat20_seat_contract::{HumanPrompt, PlayerIntent, TableEvent};
+    use serde_json::json;
+    use tokio::sync::Barrier;
+
     use super::*;
+    use crate::agents::{BoxFuture, PlayerAgent, Seat, WakeResult};
+    use crate::engine::GameEngine;
+    use crate::scripted::TrailDm;
+    use crate::seat::Waits;
+    use crate::state::{GameState, TableOptions};
+    use crate::table_loop::LoopOptions;
+    use crate::tools::PlayerTools;
+
+    /// An AI player whose every wake ends only once all three of the party's are in flight.
+    struct Together(Handle, Arc<Barrier>);
+
+    impl PlayerAgent for Together {
+        fn handle(&self) -> &Handle {
+            &self.0
+        }
+
+        fn wake<'a>(
+            &'a self,
+            _wake: PlayerWake,
+            _briefing: &'a str,
+            _tools: &'a Arc<PlayerTools>,
+        ) -> BoxFuture<'a, WakeResult> {
+            Box::pin(async {
+                self.1.wait().await;
+                Ok(Some("PASS".into()))
+            })
+        }
+    }
+
+    /// The human's seat, keeping who it was told the table waits on.
+    #[derive(Default)]
+    struct Told(Mutex<Vec<Waits>>);
+
+    impl Seat for Told {
+        fn show(&self, _event: TableEvent) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+
+        fn ask(&self, prompt: HumanPrompt) -> BoxFuture<'_, PlayerIntent> {
+            panic!("nobody asks the human here: {prompt:?}")
+        }
+
+        fn busy(&self, waits: Waits) -> BoxFuture<'_, ()> {
+            self.0.lock().unwrap().push(waits);
+            Box::pin(async {})
+        }
+    }
+
+    /// What the seat was told since the last call: the fullest wait first, then the last.
+    fn told(seat: &Told) -> (Waits, Vec<Waits>) {
+        let mut all = std::mem::take(&mut *seat.0.lock().unwrap());
+        assert_eq!(
+            all.pop(),
+            Some(Waits::default()),
+            "a wait was left standing"
+        );
+        let mut fullest = all.iter().max_by_key(|w| w.who.len()).unwrap().clone();
+        fullest.who.sort();
+        (fullest, all)
+    }
+
+    /// While Torva, named by the human, has the floor, Kit and Ilsa decide whether to raise a
+    /// hand: the seat hears that all three think, and that the line to come is Torva's. At the
+    /// scene's end all three write their notes, and no line is to come (CON-119).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_seat_hears_who_thinks_and_whose_line_lands() {
+        let dir = crate::pack::studio().join("scenarios/the_silent_mill");
+        let engine = GameEngine::start("table", &dir, Some(1))
+            .await
+            .expect("the engine");
+        let ais = ["torva", "kit", "ilsa"].map(|h| Handle(h.into()));
+        let mut options =
+            TableOptions::new(Arc::new(engine), Some(Handle("bren".into())), ais.to_vec());
+        options.seated = true;
+        let (game, _emits) = GameState::new(options);
+        let together = Arc::new(Barrier::new(ais.len()));
+        let players = ais
+            .iter()
+            .map(|h| Arc::new(Together(h.clone(), together.clone())) as Arc<dyn PlayerAgent>)
+            .collect();
+        let seat = Arc::new(Told::default());
+        let table = TableLoop::new(LoopOptions::new(
+            game,
+            Arc::new(TrailDm::default()),
+            players,
+            Some(seat.clone() as Arc<dyn Seat>),
+        ));
+        let load = json!({"cmd": "load_scene", "scene_id": "s1_village_green"});
+        let answer = table.observed("dm", load).await.expect("the green");
+        assert!(answer.ok, "{answer:?}");
+
+        table
+            .talk_round("Torva, what do you make of him?")
+            .await
+            .expect("the round");
+        let (fullest, all) = told(&seat);
+        let everyone: Vec<String> = ["ilsa", "kit", "torva"].map(String::from).to_vec();
+        assert_eq!(fullest.who, everyone);
+        for waits in all {
+            let floor = waits.who.iter().any(|h| h == "torva");
+            assert_eq!(
+                waits.lands.as_deref(),
+                floor.then_some("torva"),
+                "{waits:?}"
+            );
+            assert_eq!(waits.on.as_deref() == Some("Torva is thinking"), floor);
+        }
+
+        table.close_scene().await.expect("the notes");
+        let (fullest, all) = told(&seat);
+        assert_eq!(fullest.who, everyone);
+        assert!(all.iter().any(|w| w.who == ["dm"]), "the Narrator's notes");
+        assert!(all.iter().all(|w| w.lands.is_none()), "{all:?}");
+    }
 
     /// Copilot on table #686: Torva has the named floor and turns to Ilsa, who passed on her
     /// hand. The address is heard, not dropped; one to Maren, named after Torva, waits for her.

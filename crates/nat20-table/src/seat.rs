@@ -100,7 +100,7 @@ enum SeatMsg {
         prompt: HumanPrompt,
         reply: oneshot::Sender<PlayerIntent>,
     },
-    Busy(Option<String>),
+    Busy(Waits),
     Preview(Option<String>),
     Unnarrated,
     Answering(bool),
@@ -111,6 +111,32 @@ enum SeatMsg {
     Status(oneshot::Sender<SeatStatus>),
     WhenSeated(oneshot::Sender<()>),
     StopAsking(Option<String>),
+}
+
+/// Who the table waits on, as [`HostMessage::Busy`] says it; the default is nobody.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Waits {
+    /// The line to show.
+    pub on: Option<String>,
+    /// Everyone thinking now: companions' handles, `dm` for the Narrator.
+    pub who: Vec<String>,
+    /// The one whose words or deed the story is waiting for.
+    pub lands: Option<String>,
+}
+
+impl Waits {
+    /// Only a line, with nobody named.
+    pub fn line(on: Option<String>) -> Self {
+        Waits {
+            on,
+            ..Waits::default()
+        }
+    }
+
+    fn message(self) -> HostMessage {
+        let Waits { on, who, lands } = self;
+        HostMessage::Busy { on, who, lands }
+    }
 }
 
 /// The handle to a table's seat actor: the `Seat` a game shows to and asks, and the door the
@@ -205,8 +231,8 @@ impl SeatHandle {
     }
 
     /// Who the table waits on, or nothing named.
-    pub async fn busy(&self, on: Option<String>) {
-        self.send(SeatMsg::Busy(on)).await;
+    pub async fn busy(&self, waits: Waits) {
+        self.send(SeatMsg::Busy(waits)).await;
     }
 
     /// The narration as it is written, or cleared.
@@ -398,7 +424,7 @@ impl Seat {
                 });
                 self.emit(HostMessage::Ask { id, prompt });
             }
-            SeatMsg::Busy(on) => self.emit(HostMessage::Busy { on }),
+            SeatMsg::Busy(waits) => self.emit(waits.message()),
             SeatMsg::StopAsking(why) => {
                 self.quitting = true;
                 self.ended.cancel();
@@ -407,7 +433,7 @@ impl Seat {
                     let _ = open.reply.send(quit());
                 }
                 if why.is_some() {
-                    self.emit(HostMessage::Busy { on: why });
+                    self.emit(Waits::line(why).message());
                 }
             }
             SeatMsg::Preview(text) => self.emit(HostMessage::Preview { text }),
@@ -599,7 +625,7 @@ pub struct SeatLog {
     entries: Vec<Entry>,
     events: u64,
     open: Option<HostMessage>,
-    busy: Option<String>,
+    busy: Option<HostMessage>,
     preview: Option<String>,
     answering: bool,
     suggest: Option<HostMessage>,
@@ -630,7 +656,7 @@ impl SeatLog {
                 self.place(message);
             }
             HostMessage::Unnarrated {} => self.place(message),
-            HostMessage::Busy { on } => self.busy.clone_from(on),
+            HostMessage::Busy { on, .. } => self.busy = on.is_some().then(|| message.clone()),
             HostMessage::Preview { text } => self.preview.clone_from(text),
             HostMessage::Answering { on } => self.answering = *on,
             HostMessage::Suggest { .. } => self.suggest = Some(message.clone()),
@@ -671,10 +697,8 @@ impl SeatLog {
             out.push(open.clone());
         }
         // A busy or preview line that stands is sent again; a cleared one is not sent.
-        if let Some(on) = &self.busy {
-            out.push(HostMessage::Busy {
-                on: Some(on.clone()),
-            });
+        if let Some(busy) = &self.busy {
+            out.push(busy.clone());
         }
         if let Some(text) = &self.preview {
             out.push(HostMessage::Preview {
@@ -864,9 +888,13 @@ mod tests {
     fn a_resume_sends_what_came_after_and_what_stands() {
         let mut log = SeatLog::default();
         log.event(line("one"));
-        log.message(&HostMessage::Busy {
-            on: Some("the DM".into()),
-        });
+        let thinking = Waits {
+            on: Some("Torva is thinking".into()),
+            who: vec!["torva".into(), "maren".into()],
+            lands: Some("torva".into()),
+        }
+        .message();
+        log.message(&thinking);
         log.event(line("two"));
         log.message(&ask("a1"));
         let again = log.resume(1);
@@ -878,9 +906,7 @@ mod tests {
                     event: line("two")
                 },
                 ask("a1"),
-                HostMessage::Busy {
-                    on: Some("the DM".into())
-                },
+                thinking,
             ]
         );
         // The open ask comes again for a window that has every event.
@@ -892,5 +918,7 @@ mod tests {
             "an ask after event 2 is in place"
         );
         assert_eq!(log.resume(3).len(), 1, "only the busy line stands");
+        log.message(&Waits::default().message());
+        assert!(log.resume(3).is_empty(), "a cleared wait is not sent");
     }
 }

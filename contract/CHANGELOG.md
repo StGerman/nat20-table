@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, who is thinking and whose line lands (CON-119, 2026-12-25; engine contract unchanged)
+- Additive (protocol §10): the seat wire's `busy` gains `who`, everyone the table waits on now (companions' handles, `dm` for the Narrator), and `lands`, the one whose words or deed the story is waiting for. Both are left out when empty, so an older tape reads as before.
+- Behaviour: `on` names the one in `lands` when there is one, not simply the newest wait: a companion with the floor keeps the line while the others decide whether to raise a hand. In English the Narrator's line is "The Narrator is thinking", as the rest of the app names them.
+- New fixture `contract/seat/thinking.jsonl` with its tape.
+
 ## 1.0.0-dev.94: attunement, charges and what is destroyed (API-94, 2026-12-25)
 - Additive (protocol §4.21): command `attune{actor, item, end?}`, the DM's, held until the creature's next Short Rest; reasons `attunement_full` and `cannot_attune`; events `attuned` and `attunement_ended` for the owner and the DM.
 - Additive: the sheet's `equipment` lines gain `attunement` (`needed`, `pending`, `attuned`) and `charges{left, max}`, for the owner and the DM, left out for an item with neither.
