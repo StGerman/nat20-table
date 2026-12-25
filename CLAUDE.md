@@ -34,7 +34,7 @@ This file holds the rules and points to everything else. When it disagrees with 
 
 Vera Sokolova, 54, is a literary translator with a MacBook Air (Apple Silicon) and her own Claude Pro and ChatGPT Plus subscriptions. She has never used Terminal, never played D&D, and reads novels in Russian and English for pleasure. She tolerates long prose and short explanations she asked for; she quits at install steps that mention Terminal or developer tools, at unexplained jargon and numbers, at being told she typed it wrong, and at losing progress. For any decision that touches install, onboarding, the table's words or the play experience, ask "would Vera get through this alone?" and say the answer. It is a litmus test, not a verdict: Stas decides.
 
-Run the Vera test in the `vera` subagent (`.claude/agents/vera.md`; `/vera <file or text>`) with only the text a player would see: never a design doc, rationale or thread history. Required for new or changed card choices, a DM narration sample at each milestone exit, and changed TUI lines; recommended for onboarding and install steps, error and recovery text, the journal, and AI player lines. Quote her answer verbatim in the PR or thread; her fourth section says where it got dull and what made her smile, her fifth where she stopped believing. Cloud threads don't load repo `.claude/agents/` or `.claude/skills/`: there, run a general-purpose subagent whose prompt is the body of `vera.md` plus the text, and say the verdict came from the fallback, which may still see CLAUDE.md.
+Run the Vera test in the `vera` subagent (`.claude/agents/vera.md`; `/vera <file or text>`) with only the text a player would see: never a design doc, rationale or thread history. Required for new or changed card choices, a DM narration sample at each milestone exit, and changed TUI lines; recommended for onboarding and install steps, error and recovery text, the journal, and AI player lines. Quote her answer verbatim in the PR or thread; her fourth section says where it got dull and what made her smile, her fifth where she stopped believing. Cloud threads load repo `.claude/agents/` and `.claude/skills/` (since 2026-10-01). In a session that lists no `vera` agent, run a general-purpose subagent whose prompt is the body of `vera.md` plus the text, and say the verdict came from the fallback, which may still see CLAUDE.md.
 
 ## Dramaturg: Zoya Katz
 
@@ -51,6 +51,16 @@ Dina reads a finished run's narration against the engine's record and highlights
 ## Game designer: Lev Neiman
 
 Lev designs how the world carries what the party did, and reads cards and runs for whether it came back (`.claude/agents/lev.md`; `/lev design <milestone or topic> | play <pack> | trace <run>`). He writes only Proposed drafts in `docs/design/` and `docs/decisions/`, advises on refining a decision and challenges one when the record shows it works against the player (Stas decides), and sets the goals for a contract change and proposes it without editing the crate. Run `design` for a milestone's system design, then ask Zoya for the board with the draft among her files and take its player-facing lines to Vera, and quote both in it before it goes to Stas (decision 0069). Recommended: `play` on a new or changed pack or deck, `trace` on a milestone's exit runs. He never grades his own design: Vera, the narration judge and Stas's verdict stay independent of him. He runs on Fable only: never pass another model when calling him. Cloud threads: use the fallback described for Vera, with the body of `lev.md` and `model: fable`.
+
+## References: Nina Perelman
+
+Nina finds what a design choice stands on: Apple's guidelines, studies, articles, and how other apps and games do it, each link opened and marked as a rule, a study, advice or an example (`.claude/agents/nina.md`; `/nina <one design question>`). Run her, one question a run:
+
+- before mockups or options for a new or changed screen, layout, control, motion or reading flow go to Stas;
+- when Stas asks for references, or why a design is the way it is;
+- when a choice rests on a claim nobody has sourced ("as in messengers", "players expect").
+
+Give her the question and the options, never which one you prefer. Quote her finding and links beside the options, open the links you lean on, and make the recommendation yourself: Stas decides. A copy change, a bug fix, or a pattern our design docs already settle needs no run. She runs on Opus at low effort. In a session that lists no `nina` agent, use the fallback described for Vera, with the body of `nina.md`, `model: opus` and `effort: low`.
 
 ## Milestones
 
