@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use indexmap::IndexMap;
@@ -46,6 +46,7 @@ use crate::state::{About, GameState, StopKind, TableOptions, write_out};
 use crate::table_loop::{CampaignLoop, LoopOptions, OnNight, RunReport, SceneTime, TableLoop};
 use crate::tools::TextSceneTerms;
 use crate::transcript::RecordKind;
+use crate::usage::UsageLog;
 
 /// The model every seat plays on but the Narrator of a human's table ([`HUMAN_DM_MODEL`]).
 pub const MODEL: &str = "gpt-6.1-terra";
@@ -727,8 +728,7 @@ pub async fn play(
         Some(run_dir.join("inputs.jsonl")),
         seat.clone(),
     ));
-    let open: OpenSession =
-        Arc::new(move |config, tools| SessionHandle::open(config, transport.clone(), tools));
+    let open = session_opener(run_dir, transport)?;
     let players = player_agents(&cast, &options, &open)?;
     let dm = narrator(&cast, &options, open, asking.as_ref())?;
     let mut lo = loop_options(
@@ -819,6 +819,17 @@ fn create_tapes(run_dir: &Path) -> Result<(), String> {
             .map_err(|e| format!("could not write {tape}: {e}"))?;
     }
     Ok(())
+}
+
+/// Opens the agents' sessions over `transport`, each turn's tokens and times written to the run's
+/// `usage.jsonl`.
+fn session_opener(run_dir: &Path, transport: SharedTransport) -> Result<OpenSession, String> {
+    let usage = UsageLog::new(Some(&run_dir.join("usage.jsonl")))?;
+    let usage = Arc::new(Mutex::new(usage));
+    Ok(Arc::new(move |mut config, tools| {
+        config.usage = Some(usage.clone());
+        SessionHandle::open(config, transport.clone(), tools)
+    }))
 }
 
 /// The table's state as the run starts it: who sits, what they are called and the guards on what

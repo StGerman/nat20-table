@@ -2,19 +2,39 @@
 //! all-AI game on a model that only answers in words stops on its step limit, the roll audit and
 //! the leak scan pass it, and its engine log replays in Dina's digest without diverging.
 
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use nat20_devkit::{audit, digest};
 use nat20_table::{
     live::{LiveOptions, cast, play},
     relay::CallItem,
     responses::{FakeTransport, ScriptedAnswer},
+    usage::{Outcome, UsageRecord},
 };
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
 fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The run's `usage.jsonl` holds the agents' turns, the cached tokens apart from the rest.
+fn usage_is_written(dir: &Path) {
+    let written = std::fs::read_to_string(dir.join("usage.jsonl")).expect("usage.jsonl");
+    let turns: Vec<UsageRecord> = written
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a usage record"))
+        .collect();
+    assert!(turns.iter().any(|t| t.agent == "dm"), "{written}");
+    for turn in turns.iter().filter(|t| t.outcome == Outcome::Ok) {
+        assert_eq!(turn.cache_read_tokens, 8 * turn.api_calls);
+        assert_eq!(turn.input_tokens, 2 * turn.api_calls);
+        assert_eq!(turn.output_tokens, 2 * turn.api_calls);
+    }
 }
 
 /// Plays `adventure` all AI for three steps on a quiet model, then audits and digests its folder.
@@ -24,8 +44,13 @@ async fn played_and_checked(adventure: &str) {
     let item = json!({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "All is quiet."}]});
     let fake = Arc::new(FakeTransport::new(move |_, _| ScriptedAnswer {
         events: vec![CallItem::Data(
-            json!({"type": "response.completed", "response": {"output": [item.clone()]}})
-                .to_string(),
+            json!({"type": "response.completed", "response": {
+                "model": "gpt-6.1-terra",
+                "output": [item.clone()],
+                "usage": {"input_tokens": 10, "input_tokens_details": {"cached_tokens": 8},
+                    "output_tokens": 2, "total_tokens": 12},
+            }})
+            .to_string(),
         )],
         end: None,
     }));
@@ -43,6 +68,7 @@ async fn played_and_checked(adventure: &str) {
     .await
     .expect("the run ends")
     .expect("the run");
+    usage_is_written(&dir);
     let pack = nat20_table::pack::studio_of(&repo())
         .join("scenarios")
         .join(adventure);
