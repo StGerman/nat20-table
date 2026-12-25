@@ -3,8 +3,8 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
-## Engine contract unchanged, the core pin with Metamagic's first five options (2026-12-25)
-- No wire type changes. The core pin moves to fork `master` 5f9247a, which brings New trades' core #237: a Sorcerer of level 2 chooses two Metamagic options, and each option she knows is one more action in her offers, with no cost; while one is chosen, a spell it can change costs its Sorcery Points more (Quickened Spell: a Bonus Action instead of the Action).
+## Engine contract unchanged, the core pin with Metamagic (2026-12-25)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` 9749c80, which brings New trades' core #237 and #238. A level 2 Sorcerer chooses two of the ten Metamagic options. Each option she knows is one more action in her offers, with no cost. Careful and Heightened Spell's actions target creatures. While an option is chosen, a spell it can change costs its Sorcery Points more; with Quickened Spell, a Bonus Action instead of the Action.
 
 ## 1.0.0-dev.93: a check with a tool (API-93, 2026-12-25)
 - Additive (protocol §4.3): both kinds of `request_check` take an optional `tool`, an item id. The roll uses the tool's own ability, adds the Proficiency Bonus once when the creature is proficient with the tool, and has Advantage when it is also proficient in the check's skill; its `label` names the tool. A tool the creature doesn't carry is `rejected`, `not_carried`; an item that is not a tool, or a tool on a saving throw, is a `bad_request`.
