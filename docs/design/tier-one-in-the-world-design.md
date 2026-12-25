@@ -1,6 +1,6 @@
 # Tier 1 in the world («Первый ярус в мире»): system design
 
-Status: Proposed. Lev Neiman, 2026-12-24, branch `table/tier-one-in-the-world-scope` (table #906) at 40ca7366; nat20-studio at `content.lock` bd76b5a; contract 1.0.0-dev.90. Scope: `docs/scope/tier-one-in-the-world-scope.md` (same PR); Stas's three rounds of answers there are settled and not reopened here. Vehicle and counting: decision 0155. The compulsion rule: decision 0157 (Proposed, this PR). Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §10 are not made yet (§17).
+Status: Accepted, 2026-12-25, Stas's `/lgtm` on table #906. Lev Neiman, 2026-12-24, branch `table/tier-one-in-the-world-scope` (table #906) at 40ca7366; nat20-studio at `content.lock` bd76b5a; contract 1.0.0-dev.90. Scope: `docs/scope/tier-one-in-the-world-scope.md` (same PR); Stas's three rounds of answers there are settled and not reopened here. Vehicle and counting: decision 0155. The compulsion rule: decision 0157. Author's read: this page carries no verdict on itself. Zoya's board check and Vera's read of §10 are not made yet (§17).
 
 ## 1. Summary
 

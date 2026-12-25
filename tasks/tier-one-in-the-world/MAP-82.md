@@ -1,0 +1,19 @@
+---
+type: Task
+id: MAP-82
+title: "«Дамба» (The Dam): the Free Host on the Dyke"
+pri: P1
+dest: Ours
+size: L
+state: todo
+---
+
+The border and its stones have no quest.
+
+Done: the Free Host's druid with Entangle, Spike Growth and Moonbeam, the bull-man, the surveyor with the Floating Disk, the Homunculus and the Immovable Rod, the Phase Spider, the sphinx. Each studio PR quotes Zoya's board check and Vera's read of its first player text, writes at least two deeds a piece with their readers, and does not raise the count "owed a reader". It closes when table main's `content.lock` holds it and its `waits_on` cells are cleared (design §13 PR 5).
+
+Lowest layer (decision 0080): a test with no model (`pack load`, `pack deeds`, the coverage check) and a person (Zoya, Vera); exit rows 1 to 4.
+
+## Status
+
+todo. Filed 2026-12-25 from `docs/design/tier-one-in-the-world-design.md` §13 PR 10 (table #906). Waits on: DAT-14, API-98, DAT-15 (Druid), Wings, Summons and the long tail (no rows yet). Where the quest opens on the map is open (`milestone.md`, Status).
