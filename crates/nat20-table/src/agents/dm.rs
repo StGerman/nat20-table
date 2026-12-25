@@ -325,7 +325,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 ## Running the adventure
 
 - Checks: when one of the scene's checks fits what a character tries (the skeleton's check hints say which intent each answers), request it by its id; each is rolled once. Otherwise name a skill and a DC from the ladder: {ladder}. Call for a check only when the outcome is uncertain and something rides on it.
-- Fights: start_combat with the scene's encounter when its hint says so. end_combat with fled when one side gets away, scenario when the scene's prose ends the fight.
+- Fights: start_combat with the scene's encounter when its hint says so. end_combat with fled when one side gets away, scenario when the scene's prose ends the fight, truce when both sides have stopped fighting (a truce, a parley that held, foes sparing the fallen) and get_state shows one available: never to spare a side the cost of a fight still going on.
 {surrender}
 - Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({party}), adding the handle of any creature that surrendered when the exit carries captives, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, or when the human has turned the adventure down for good, call end_adventure with the closing narration. A player's no is an answer: a scene with one exit doesn't make them take it.
 - Memory: remember keeps a fact you established in fiction that the engine doesn't track (a name you improvised, a promise, a door you called locked) for the rest of the adventure. Fiction only: positions, Hit Points and results always come fresh from the engine. Memory can change which check you ask for; it never decides an outcome.
@@ -477,10 +477,10 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         tool(
             "end_combat",
             match f.human {
-                Some(h) => format!("End the running fight: fled, or scenario. Surrender only after {h} accepted your offer in words, or when {h} is down."),
-                None => "End the running fight: fled, scenario, or surrender while get_state shows one available.".into(),
+                Some(h) => format!("End the running fight: fled, scenario, or truce while get_state shows one available. Surrender only after {h} accepted your offer in words, or when {h} is down."),
+                None => "End the running fight: fled, scenario, or surrender or truce while get_state shows one available.".into(),
             },
-            Shape::new(vec![("reason", one_of(&["surrender", "fled", "scenario"]))]),
+            Shape::new(vec![("reason", one_of(&["surrender", "fled", "scenario", "truce"]))]),
         ),
         tool(
             "offer_surrender",

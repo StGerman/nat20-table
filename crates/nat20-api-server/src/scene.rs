@@ -299,6 +299,11 @@ pub(crate) fn encounter_terms_problem(encounter: &Encounter, own: bool) -> Optio
                 "Encounter {id} lists surrender in end_reasons; declare a surrender condition instead."
             ));
         }
+        if *reason == EndCombatReason::Truce {
+            return Some(format!(
+                "Encounter {id} lists truce in end_reasons; every fight may end in a truce."
+            ));
+        }
         if !reasons.insert(format!("{reason:?}")) {
             return Some(format!("Encounter {id} lists an end reason twice."));
         }
@@ -677,6 +682,11 @@ mod tests {
                 "surrender as end reason",
                 |s| s["encounters"][0]["end_reasons"] = serde_json::json!(["surrender"]),
                 "declare a surrender condition",
+            ),
+            (
+                "truce as end reason",
+                |s| s["encounters"][0]["end_reasons"] = serde_json::json!(["truce"]),
+                "every fight may end in a truce",
             ),
             (
                 "party_start anchor",
