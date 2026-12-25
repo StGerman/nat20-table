@@ -5,7 +5,7 @@ title: "Narrated magic items, with Sending Stones and Oil of Slipperiness's anoi
 pri: P1
 dest: Fork
 size: M
-state: todo
+state: done
 area: "2. Items"
 ---
 
@@ -13,4 +13,4 @@ Done (design PR 12, rule N1): the 16 narrated items through the narrated shell (
 
 ## Status
 
-todo, after ENG-91. Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).
+done 2026-12-25: core #214, with an account for each item. Fifteen items are narrated: the engine records the use and spends the item or its charge, and the Narrator tells the rest. Core plays these parts for real: the Decanter's Geyser, Dust of Dryness on an Elemental, the Goggles' Darkvision and the Wand of Magic Detection's Detect Magic. Sending Stones send as their own narrated action, with one charge for the pair until dawn. The Oil of Slipperiness's anointing is an 8-hour item effect; its pouring waits on zones. The table pins it in this PR.
