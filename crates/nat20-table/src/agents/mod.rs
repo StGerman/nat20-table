@@ -17,7 +17,7 @@ use nat20_api_contract::Handle;
 use nat20_seat_contract::{HumanPrompt, PlayerIntent, TableEvent};
 use serde::{Deserialize, Serialize};
 
-use crate::seat::SeatHandle;
+use crate::seat::{SeatHandle, Waits};
 use crate::tools::{DmTools, PlayerTools};
 use crate::transcript::DmWake;
 
@@ -108,6 +108,28 @@ impl PlayerWake {
             PlayerWake::Road => "road",
         }
     }
+
+    /// Whether the story is waiting for what it says or does: it has the floor, the turn, a
+    /// granted action or the road's word. In the other wakes it thinks to itself, and most end
+    /// with nothing told.
+    pub fn lands(self) -> bool {
+        match self {
+            PlayerWake::CombatTurn
+            | PlayerWake::Declare
+            | PlayerWake::Granted
+            | PlayerWake::Card
+            | PlayerWake::Road => true,
+            PlayerWake::Reaction | PlayerWake::Hand | PlayerWake::Bark | PlayerWake::Summary => {
+                false
+            }
+        }
+    }
+}
+
+/// Whether the Narrator is about to tell the table something in this wake: all but its own notes
+/// at a scene's end and the road cards it suggests at a journey's.
+pub fn dm_wake_lands(wake: DmWake) -> bool {
+    !matches!(wake, DmWake::Summary | DmWake::Suggest)
 }
 
 /// A DM wake's name as TS writes it.
@@ -184,8 +206,8 @@ pub trait Seat: Send + Sync {
     fn show(&self, event: TableEvent) -> BoxFuture<'_, ()>;
     /// Asks the human, and waits for the answer.
     fn ask(&self, prompt: HumanPrompt) -> BoxFuture<'_, PlayerIntent>;
-    /// What the table waits on while it isn't asking the human; `None` once nothing is.
-    fn busy(&self, _on: Option<String>) -> BoxFuture<'_, ()> {
+    /// Who the table waits on while it isn't asking the human; the default once nobody is.
+    fn busy(&self, _waits: Waits) -> BoxFuture<'_, ()> {
         Box::pin(async {})
     }
     /// The DM's narration as it is being written; `None` to clear.
@@ -211,8 +233,8 @@ impl Seat for SeatHandle {
         Box::pin(SeatHandle::ask(self, prompt))
     }
 
-    fn busy(&self, on: Option<String>) -> BoxFuture<'_, ()> {
-        Box::pin(SeatHandle::busy(self, on))
+    fn busy(&self, waits: Waits) -> BoxFuture<'_, ()> {
+        Box::pin(SeatHandle::busy(self, waits))
     }
 
     fn preview(&self, text: Option<String>) -> BoxFuture<'_, ()> {

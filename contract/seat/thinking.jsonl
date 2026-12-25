@@ -1,0 +1,16 @@
+{"admin":{"method":"POST","path":"/admin/tables","body":{"source":{"kind":"replay","tape":"$TAPE","pace_ms":0}}},"answer":{"status":201,"body":{"table":{"id":"t1","title":"thinking-tape","kind":"replay","state":"waiting","seated":false},"link":"fineprint://table?host=127.0.0.1&port=$PORT&token=$TOKEN&table=t1"}}}
+{"connect":{"table":"t1"}}
+{"host":{"type":"hello","wire":1,"hash":"$SEAT_HASH","seq":0,"run":"thinking-tape","language":"en","handle":"bren","title":""}}
+{"host":{"type":"busy","on":"Kit is thinking","who":["kit"]}}
+{"host":{"type":"busy","on":"Torva is thinking","who":["kit","torva"],"lands":"torva"}}
+{"host":{"type":"busy","on":"Torva is thinking","who":["torva"],"lands":"torva"}}
+{"host":{"type":"event","seq":1,"event":{"kind":"speech","speaker":"torva","text":"I'll take the door.","to":"bren"}}}
+{"host":{"type":"busy"}}
+{"host":{"type":"busy","on":"The Narrator is thinking","who":["dm"],"lands":"dm"}}
+{"host":{"type":"event","seq":2,"event":{"kind":"narration","speaker":"dm","text":"The door gives, and the mill breathes out flour."}}}
+{"host":{"type":"busy"}}
+{"host":{"type":"ask","id":"a1","prompt":{"kind":"explore"}}}
+{"host":{"type":"busy","on":"Kit is thinking","who":["ilsa","kit"]}}
+{"page":{"type":"resume","seq":2}}
+{"host":{"type":"ask","id":"a1","prompt":{"kind":"explore"}}}
+{"host":{"type":"busy","on":"Kit is thinking","who":["ilsa","kit"]}}

@@ -30,9 +30,10 @@ use nat20_seat_contract::{Choice, Language, SeatUnavailable, SeatUse, TableEvent
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::agents::{DmAgent, PlayerAgent, PlayerWake, Seat, WakeError};
+use crate::agents::{DmAgent, PlayerAgent, PlayerWake, Seat, WakeError, dm_wake_lands};
 use crate::floor::Hand;
 use crate::reactions::TriggerKind;
+use crate::seat::Waits;
 use crate::seat_lines::event_line;
 use crate::state::{About, GameState, StopKind};
 use crate::tools::{DmTools, PlayerTools, ScenePasses, TextSceneTerms};
@@ -390,7 +391,7 @@ struct LoopState {
     dm_wake_failed: bool,
     scene_times: Vec<SceneTime>,
     fight_names_seen: Vec<String>,
-    waiting_on: Vec<String>,
+    waiting_on: Vec<Wait>,
     card_list: Option<TableEvent>,
     journey_end: Option<JourneyEnd>,
     settled_later: Option<Event>,
@@ -414,6 +415,33 @@ struct LoopState {
 struct ListData {
     unavailable: Option<Vec<SeatUnavailable>>,
     uses: Option<Vec<SeatUse>>,
+}
+
+/// One model wake in flight, as the seat is told of it.
+struct Wait {
+    /// The companion's handle, or `dm` for the Narrator.
+    who: String,
+    /// Whether the story is waiting for what comes of it.
+    lands: bool,
+    /// The line that says so.
+    on: String,
+}
+
+/// Everyone in `waiting`, and the newest whose words or deed the story is waiting for: its line is
+/// the one shown, or the newest wait's when nobody's lands.
+fn waits_of(waiting: &[Wait]) -> Waits {
+    let lands = waiting.iter().rfind(|w| w.lands);
+    let mut who: Vec<String> = Vec::new();
+    for wait in waiting {
+        if !who.contains(&wait.who) {
+            who.push(wait.who.clone());
+        }
+    }
+    Waits {
+        on: lands.or(waiting.last()).map(|w| w.on.clone()),
+        who,
+        lands: lands.map(|w| w.who.clone()),
+    }
 }
 
 /// One AI player's reaction in flight.
@@ -1346,11 +1374,16 @@ impl TableLoop {
         self.quiet(&handle).await;
         self.table(|s| s.record_input(&handle.0, briefing, false));
         let on = words::Ui(self.language()).thinking(&self.table(|s| s.names.person(&handle.0)));
-        self.wait_for(&on).await;
+        self.wait_for(Wait {
+            who: handle.0.clone(),
+            lands: wake.lands(),
+            on,
+        })
+        .await;
         self.st(|st| st.failed_wake.remove(&handle.0));
         let tools = tools.unwrap_or_else(|| self.tools[&handle].clone());
         let answer = agent.wake(wake, briefing, &tools).await;
-        self.waited(&on).await;
+        self.waited(&handle.0).await;
         self.st(|st| st.busy.remove(&handle));
         match answer {
             Ok(said) => {
@@ -1444,9 +1477,14 @@ impl TableLoop {
         briefing.extend(facts);
         let briefing = briefing.join("\n");
         let on = words::Ui(self.language()).dm_thinking().to_string();
-        self.wait_for(&on).await;
+        self.wait_for(Wait {
+            who: "dm".into(),
+            lands: dm_wake_lands(wake),
+            on,
+        })
+        .await;
         let said = self.dm.wake(wake, &briefing, &self.dm_tools).await;
-        self.waited(&on).await;
+        self.waited("dm").await;
         let result = match said {
             Ok(said) => {
                 self.online();
@@ -1607,23 +1645,26 @@ impl TableLoop {
     }
 
     /// Tells the seat a model wake started.
-    async fn wait_for(&self, on: &str) {
-        self.st(|st| st.waiting_on.push(on.into()));
+    async fn wait_for(&self, wait: Wait) {
+        let waits = self.st(|st| {
+            st.waiting_on.push(wait);
+            waits_of(&st.waiting_on)
+        });
         if let Some(seat) = &self.seat {
-            seat.busy(Some(on.into())).await;
+            seat.busy(waits).await;
         }
     }
 
-    /// Tells the seat a model wake ended: the newest one still in flight is shown.
-    async fn waited(&self, on: &str) {
-        let newest = self.st(|st| {
-            if let Some(at) = st.waiting_on.iter().rposition(|w| w == on) {
+    /// Tells the seat a model wake of `who`'s ended: those still in flight are shown.
+    async fn waited(&self, who: &str) {
+        let waits = self.st(|st| {
+            if let Some(at) = st.waiting_on.iter().rposition(|w| w.who == who) {
                 st.waiting_on.remove(at);
             }
-            st.waiting_on.last().cloned()
+            waits_of(&st.waiting_on)
         });
         if let Some(seat) = &self.seat {
-            seat.busy(newest).await;
+            seat.busy(waits).await;
         }
     }
 
