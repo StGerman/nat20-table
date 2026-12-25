@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use nat20_api_contract::{Awaiting, Command, CommandResult, EventKind, Handle, Response, Sheet};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
+use tokio_util::sync::CancellationToken;
 
 use crate::choices::takes_move;
 use crate::pack::adventure::StatBlock;
@@ -2768,6 +2769,28 @@ impl DmTools {
             return Ok(ToolOutcome { text, ..said });
         }
         Ok(said)
+    }
+
+    /// The DM's line to the table while it is being written (CON-125): what of it may be shown goes
+    /// to the seat while `turn` runs, unless [`DmTools::narrate`] would refuse the line whatever it
+    /// says.
+    pub async fn writes(&self, text: &str, turn: &CancellationToken) -> Result<(), String> {
+        // Asked at every word: the engine is asked only once a sentence is whole.
+        if self.game.with(|s| s.new_sentences(text).is_none()) {
+            return Ok(());
+        }
+        self.game
+            .one_at_a_time("dm", || async move {
+                let pick = self.game.with(|s| s.dm_wake == Some(DmWake::Pick));
+                if self.with(|d| d.loaded_this_wake || (pick && !d.picked)) {
+                    return Ok(());
+                }
+                if !self.unstood().await?.is_empty() {
+                    return Ok(());
+                }
+                self.game.writes(text, turn).await
+            })
+            .await
     }
 
     /// DM text to the table or one seat, in the DM's turn after every change it started.
