@@ -172,6 +172,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0160](0160-a-limit-on-a-functions-size.md) | CI fails a Rust function over 100 lines or a cognitive complexity of 25, with no exceptions: the 84 that were over it are split (D); not the reviewer alone (A), not the app's 40 lines (B), not today's marked with `#[expect]` (C) | Accepted | 2026-12-25 | Stas (thread, 2026-12-25) |
 | [0161](0161-the-narrators-line-streams-from-his-own-call.md) | The Narrator's line reaches the page while he writes it, from his own call and a whole sentence at a time, each past the narration guard (C); not a side agent (A), not word by word (B). Replaces F31 as a side agent in 0123 | Accepted | 2026-12-26 | Stas (project chat, 2026-12-26) |
 | [0162](0162-a-companion-who-is-asked-answers-first.md) | A companion the Narrator asks, or the human leaves a surrender to, answers for themselves: at the end of a narration they speak before the human is asked for a line, and the human still moves before the Narrator resolves it (B); not a prompt rule alone (A) or the Narrator resolving the answer at once (C) | Proposed | 2026-12-26 | Stas |
+| [0162](0162-winter-is-a-turn-the-player-starts.md) | The world has a season that turns only on the human's yes, after a list of what will not wait, and spring text reads autumn's deeds (A); not a winter table the engine resolves (B), a clock run day by day (C), a winter told from a prompt (D) or a season on the pack (E) | Proposed | 2026-12-26 | Stas decides on the PR |
 
 ## Open questions to watch
 
