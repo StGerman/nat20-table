@@ -575,6 +575,13 @@ pub enum CheckSpec {
     Scenario {
         /// Check id from the scene.
         check_id: String,
+        /// The tool the creature makes the check with, by its item id (`thieves_tools`). The roll
+        /// then uses the tool's own ability and adds what the creature's training with the tool
+        /// gives (protocol §4.3). The creature must carry it (`rejected` / `not_carried`
+        /// otherwise). An item that is not a tool, or a tool on a check that is a saving throw,
+        /// is a `bad_request`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool: Option<String>,
     },
     /// A check the DM picks from the SRD DC ladder (5 very easy to 30 nearly impossible) when no
     /// scenario check fits. Not limited per scene.
@@ -586,6 +593,10 @@ pub enum CheckSpec {
         skill: Option<Skill>,
         /// The DC: one of 5, 10, 15, 20, 25, 30; anything else is a `bad_request`.
         dc: u8,
+        /// The tool the creature makes the check with, as on a scenario check. `ability` stays the
+        /// skill's own; the roll uses the tool's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool: Option<String>,
     },
 }
 

@@ -353,6 +353,9 @@ pub struct Sheet {
     /// Feats, then features granted by class, subclass, species and background (as actions,
     /// e.g. Second Wind, or as lasting effects), each once.
     pub features: Vec<FeatureLine>,
+    /// The tools it is proficient with, carried or not, in id order. Left out when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<ToolLine>,
     /// The coins it carries.
     pub purse: Purse,
     /// Experience Points and whether the next level is due. Absent for monsters.
@@ -578,6 +581,15 @@ pub struct ItemLine {
     pub quantity: u32,
     /// Whether it is equipped or wielded.
     pub equipped: bool,
+}
+
+/// A tool a creature is proficient with (SRD 5.2.1, Equipment, Tools).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ToolLine {
+    /// Item id from the registry, e.g. `thieves_tools`.
+    pub id: String,
+    /// Display name.
+    pub name: String,
 }
 
 /// A feature on a sheet.

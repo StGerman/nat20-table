@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.93: a check with a tool (API-93, 2026-12-25)
+- Additive (protocol §4.3): both kinds of `request_check` take an optional `tool`, an item id. The roll uses the tool's own ability, adds the Proficiency Bonus once when the creature is proficient with the tool, and has Advantage when it is also proficient in the check's skill; its `label` names the tool. A tool the creature doesn't carry is `rejected`, `not_carried`; an item that is not a tool, or a tool on a saving throw, is a `bad_request`.
+- Additive (protocol §4.2, §5): the sheet's `tools` lists the tools a creature is proficient with (`ToolLine{id, name}`), for its owner and the DM, left out when there are none.
+- New fixture `tool_checks.jsonl` (scene `tool_yard`). Fixtures whose sheets now list `tools` gain that field and nothing else: `cast`, `cleric_combat`, `equip`, `escort`, `explore_actions`, `goods`, `grapple`, `ground_items`, `help_combat`, `level_up`, `m4_party`, `paladin`, `potion`, `pregens`, `rest`, `roster`, `sheet`. The seat wire carries the sheet, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged.
+
 ## 1.0.0-dev.92: wear and wield what you find (API-90, 2026-12-25)
 - Additive (protocol §4.20): commands `equip{actor, item}` and `unequip{actor, item}`, the DM's; public events `item_equipped` and `item_unequipped`; reason `cannot_equip`. Out of a fight both are free. In a fight, on the actor's own turn, a weapon or a worn thing takes the turn's one object interaction, a Shield the Action, and armor is `wrong_mode`; a change renews the prompt.
 - Additive: `EquipSlot` (pregen files and the roster) gains `headwear`, `cloak`, `gloves`, `boots`, `amulet`, `ring_1` and `ring_2`. A saved roster now names the slot of a worn cloak or ring, where it was saved as carried; an older roster reads as before.

@@ -654,6 +654,7 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
                 ("check_id", string().optional().describe("A scene check's id.")),
                 ("skill", one_of(&skills).optional()),
                 ("dc", int().optional().describe(&format!("For a ladder check: {ladder}."))),
+                ("tool", string().optional().describe("The item id of the tool they use, as on the sheet, such as thieves_tools for a lock; they must carry it. The engine adds what their training with it gives. Leave it out for a check with bare hands, and for a saving throw.")),
             ]),
         ),
         tool(
@@ -921,14 +922,15 @@ impl DmSeat {
             }
             "pick_up" => t.pick_up(str_of("actor"), str_of("item")).await?,
             "request_check" => {
+                let tool = given(a, "tool");
                 if let Some(check) = given(a, "check_id") {
                     t.request_check(
                         str_of("actor"),
-                        &json!({"kind": "scenario", "check_id": check}),
+                        &json!({"kind": "scenario", "check_id": check, "tool": tool}),
                     )
                     .await?
                 } else if let (Some(skill), Some(dc)) = (given(a, "skill"), a.get("dc")) {
-                    let check = json!({"kind": "ladder", "ability": ability_of(skill), "skill": skill, "dc": dc});
+                    let check = json!({"kind": "ladder", "ability": ability_of(skill), "skill": skill, "dc": dc, "tool": tool});
                     t.request_check(str_of("actor"), &check).await?
                 } else {
                     refused("give a check_id, or a skill and a dc")

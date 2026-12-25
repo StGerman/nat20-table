@@ -74,6 +74,7 @@ impl Game {
             },
             passive as u8,
             DcSource::Passive,
+            None,
         );
         let only_thief = Visibility::Owner {
             handle: Handle(actor.to_owned()),
