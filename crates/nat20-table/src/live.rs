@@ -52,6 +52,10 @@ pub const MODEL: &str = "gpt-6.1-terra";
 /// than [`MODEL`] and costs the plan more, so an all-AI table stays on [`MODEL`].
 pub const HUMAN_DM_MODEL: &str = "gpt-6.2-sol";
 
+/// The AI players who play on their own model and effort when a human is at the table: Kit, the
+/// party's clever one (Stas, 2026-12-25; the same trial).
+const HUMAN_TABLE_PLAYERS: [(&str, &str, &str); 1] = [("kit", "gpt-6.2-sol", "medium")];
+
 /// How a live game is played: the TS table's `full.ts` defaults.
 #[derive(Debug, Clone)]
 pub struct LiveOptions {
@@ -59,6 +63,8 @@ pub struct LiveOptions {
     pub dm: (String, String),
     /// The AI players' model and effort.
     pub players: (String, String),
+    /// The AI players with a model and effort of their own, by handle.
+    pub own_models: BTreeMap<String, (String, String)>,
     /// The run stops once it has played this long; none when zero. An all-AI run plays from its
     /// start to its end. A human's table plays only while it isn't waiting on them
     /// ([`SeatHandle::idle`], AGT-196).
@@ -81,6 +87,7 @@ impl Default for LiveOptions {
         LiveOptions {
             dm: (MODEL.into(), "medium".into()),
             players: (MODEL.into(), "low".into()),
+            own_models: BTreeMap::new(),
             time_limit: Duration::from_secs(120 * 60),
             stall_rounds: 12,
             max_steps: 50_000,
@@ -93,16 +100,22 @@ impl Default for LiveOptions {
 
 impl LiveOptions {
     /// The efforts of TS's run profile for this seat: a phone at the table plays on `phone.json`
-    /// (Narrator medium, players low, the defaults) with the Narrator on [`HUMAN_DM_MODEL`]
-    /// (AGT-198); an all-AI table plays on the default models and
-    /// `unattended.json` (Narrator low, decision 0046; players medium, decision 0047). TS's
-    /// all-AI runs played on `unattended` or `cheap` (players high); the live table has no
-    /// profile flag, so an all-AI table takes `unattended`'s.
+    /// (Narrator medium, players low, the defaults) with the Narrator on [`HUMAN_DM_MODEL`] and
+    /// the players of `HUMAN_TABLE_PLAYERS` on their own (AGT-198); an all-AI table plays on the
+    /// default models and `unattended.json` (Narrator low, decision 0046; players medium, decision
+    /// 0047). TS's all-AI runs played on `unattended` or `cheap` (players high); the live table has
+    /// no profile flag, so an all-AI table takes `unattended`'s.
     pub fn for_seat(phone: bool) -> Self {
         let options = LiveOptions::default();
         if phone {
             return LiveOptions {
                 dm: (HUMAN_DM_MODEL.into(), options.dm.1.clone()),
+                own_models: HUMAN_TABLE_PLAYERS
+                    .iter()
+                    .map(|(who, model, effort)| {
+                        ((*who).into(), ((*model).into(), (*effort).into()))
+                    })
+                    .collect(),
                 ..options
             };
         }
@@ -111,6 +124,11 @@ impl LiveOptions {
             players: (options.players.0.clone(), "medium".into()),
             ..options
         }
+    }
+
+    /// The model and effort `player` plays on.
+    fn player(&self, player: &str) -> &(String, String) {
+        self.own_models.get(player).unwrap_or(&self.players)
     }
 }
 
@@ -741,13 +759,8 @@ pub async fn play(
     let player_names = cast.player_names(language)?;
     let mut players: Vec<Arc<dyn PlayerAgent>> = Vec::new();
     for (handle, card, class) in &cast.ai {
-        let mut config = ModelPlayerConfig::new(
-            &handle.0,
-            card,
-            class,
-            &options.players.0,
-            &options.players.1,
-        );
+        let (model, effort) = options.player(&handle.0);
+        let mut config = ModelPlayerConfig::new(&handle.0, card, class, model, effort);
         config.human = human_name.clone().map_or(Human::None, Human::Named);
         config.open = Some(open.clone());
         // On a campaign the AI players get the road tools (AGT-80).
@@ -1075,6 +1088,12 @@ fn settings(cast: &Cast, options: &LiveOptions) -> Value {
         "player-model": {"value": options.players.0, "from": "default"},
         "effort": {"value": options.players.1, "from": "default"},
     });
+    for (who, (model, effort)) in &options.own_models {
+        if cast.ai.iter().any(|(handle, ..)| handle.0 == *who) {
+            settings[format!("{who}-model")] = json!({"value": model, "from": "default"});
+            settings[format!("{who}-effort")] = json!({"value": effort, "from": "default"});
+        }
+    }
     if options.language != Language::En {
         settings["lang"] = json!({"value": options.language, "from": "flag"});
     }
@@ -1111,9 +1130,9 @@ mod tests {
     }
 
     /// An all-AI table plays on TS's unattended efforts, a phone's table on the defaults with the
-    /// Narrator alone on Sol.
+    /// Narrator and Kit alone on Sol; its run record says so.
     #[test]
-    fn only_a_humans_table_has_its_narrator_on_sol() {
+    fn only_a_humans_table_has_its_narrator_and_kit_on_sol() {
         let ai = LiveOptions::for_seat(false);
         assert_eq!((ai.dm.1.as_str(), ai.players.1.as_str()), ("low", "medium"));
         assert_eq!((ai.dm.0.as_str(), ai.players.0.as_str()), (MODEL, MODEL));
@@ -1126,6 +1145,16 @@ mod tests {
             (phone.dm.0.as_str(), phone.players.0.as_str()),
             ("gpt-6.2-sol", MODEL)
         );
+        let on = |options: &LiveOptions, who: &str| {
+            let (model, effort) = options.player(who).clone();
+            format!("{model} {effort}")
+        };
+        assert_eq!(on(&phone, "kit"), "gpt-6.2-sol medium");
+        assert_eq!(on(&phone, "torva"), "gpt-6.1-terra low");
+        assert_eq!(on(&ai, "kit"), "gpt-6.1-terra medium");
+        let mill = cast(&repo(), "the_silent_mill", true).expect("the cast");
+        assert_eq!(settings(&mill, &phone)["kit-model"]["value"], "gpt-6.2-sol");
+        assert_eq!(settings(&mill, &ai)["kit-model"], Value::Null);
         assert_eq!(ai.time_limit, phone.time_limit);
     }
 
