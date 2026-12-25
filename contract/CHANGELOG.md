@@ -3,6 +3,17 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.96, the core pin with the old four's gaps (CHR-23, 2026-12-25)
+- Doc only: `PregenSkillChoice.source` may name a class feature's effect, such as `nat20_core::effect.wizard.scholar`. A pregen file answers the Wizard's level 2 Scholar there; no field changes and no fixture changes.
+- The core pin moves to fork `master` 1c8638b, which brings New trades' core #243.
+  - A Cleric may take Thaumaturge for her Divine Order: one more cantrip, and Wisdom on Intelligence checks with Arcana or Religion.
+  - Turn Undead is one more Magic action for a Channel Divinity use.
+  - A Wizard regains spell slots at a Short Rest with Arcane Recovery, and gains Expertise at level 2 with Scholar.
+  - Out of a fight, the Wizard is offered a Ritual in her book as a Ritual, whether or not she prepared it.
+- `content.lock` moves to studio #24: Ilsa answers Scholar with Arcana, and the Wizard's template names the skills it prefers for a hero made at level 2 (`level_two_skills`).
+- Behaviour: `level_up` labels a skill prompt that gives Expertise "Expertise"; it was "Skill Proficiency", as the prompt that trains a new skill still is.
+- Fixtures re-recorded at their seeds, and no roll moved: Turn Undead joins a Cleric's options, unavailable lists and features; Ilsa's sheet gains Arcane Recovery, Scholar and Expertise in Arcana; and in `m4_party.jsonl` (line 51) her Short Rest brings back one spell slot.
+
 ## 1.0.0-dev.95: a weapon drawn or stowed with an attack (API-97, 2026-12-25)
 - Behaviour (protocol §4.20): in a fight, `equip` and `unequip` of one weapon alone may go with an attack of the Attack action, one weapon per attack, when the turn's object interaction is spent. A hero who picks a sword up can take it in hand and strike with it in the same turn. Drawn before the attack, it holds the Action: `legal_actions` offers nothing else that costs it until the attack is made. No type, field or reason is added.
 - New fixture `weapon_with_attack.jsonl` (scene `ground_yard`). `equip.jsonl` line 27 now tries to take off a cloak, which still needs the spent interaction, where it drew a sword that an attack now pays for.

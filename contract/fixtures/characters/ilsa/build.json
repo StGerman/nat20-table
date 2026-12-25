@@ -45,6 +45,13 @@
     }
   ],
   "skills": ["arcana", "investigation"],
+  "skill_choices": [
+    {
+      "_comment": "Level 2, Scholar: Expertise in Arcana.",
+      "source": "nat20_core::effect.wizard.scholar",
+      "skills": ["arcana"]
+    }
+  ],
   "recommended": [
     {
       "_comment": "Level 3: Scorching Ray, an evocation for an Evoker.",

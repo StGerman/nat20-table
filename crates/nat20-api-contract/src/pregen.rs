@@ -125,8 +125,9 @@ pub struct PregenSkillChoice {
     /// Notes for humans reading the file. The engine ignores it.
     #[serde(default, rename = "_comment", skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
-    /// Registry id of the species, subspecies, background or feat that asks, e.g.
-    /// `nat20_core::species.human` or `nat20_core::feat.skilled`.
+    /// Registry id of the species, subspecies, background, feat or class feature's effect that
+    /// asks, e.g. `nat20_core::species.human`, `nat20_core::feat.skilled` or
+    /// `nat20_core::effect.wizard.scholar`.
     pub source: String,
     /// The skills picked, as many as the prompt asks for.
     pub skills: Vec<Skill>,
