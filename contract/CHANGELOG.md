@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the core pin with Metamagic's first five options (2026-12-25)
+- No wire type changes. The core pin moves to fork `master` 5f9247a, which brings New trades' core #237: a Sorcerer of level 2 chooses two Metamagic options, and each option she knows is one more action in her offers, with no cost; while one is chosen, a spell it can change costs its Sorcery Points more (Quickened Spell: a Bonus Action instead of the Action).
+
 ## Engine contract unchanged, the core pin with Horde Breaker and the Hunter's Prey changed at a rest (2026-12-25)
 - No wire type changes and no fixture changes. The core pin moves to fork `master` 0f31d9d, which brings New trades' core #235 (Horde Breaker) and #236 (the Hunter's Prey changed at a rest).
 
