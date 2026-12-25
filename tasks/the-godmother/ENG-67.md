@@ -85,3 +85,5 @@ Reading, against the two signals of design §14:
 Seen on the way, not fixed here: a process that plays fights one after another keeps about 13 MB a finished fight (the sweep was killed at 16 GB after a thousand; it now plays in child processes); `legal_actions` is the slow answer (most of a fight's second); a dead creature still gets a turn start and a turn end in the log.
 
 Still open on this row: the Fanatic and her spells one Concentration at a time (ENG-64 to ENG-66), the climb (ENG-69), `held` and the warning (API-75), then the 200 seeds again and Stas's reading.
+
+2026-12-25 (decision 0157, table #906): Command's turn is a compelled turn, driven by whoever holds the DM's side, not played by the engine. The re-run's harness picks within the word's options, so with Command in the fight it also waits on CON-124 (`tasks/tier-one-in-the-world/`).

@@ -22,7 +22,7 @@ Done from the iteration of 2026-12-12 07:45Z (Stas: «1. Да 2. Оба пара
 
 1. Own hero and prologue, priority 1 (Stas, 2026-12-14 21:01Z: «Запускай "Свой герой" и пролог до 3-го уровня, вместе с сумкой и листом героя (CON-58/59) - но пожалуйста жди ревью от Copilot минимум 1 прогон»). Gate: `docs/scope/your-own-hero-scope.md` §4 (on main), design §7.1's eleven rows, row 8 the exit pair. Rows: 11 done, 5 partial, 10 todo. Every PR waits for one Copilot round before auto-merge. Stas's half of the pair only after the all-AI half on the same build passes.
 2. Things («Вещи») and New trades («Новые ремёсла»), in parallel (Stas, 2026-12-24), each scope and system design first. Their decisions, 0154 (Things) and 0153 (New trades), are being drafted in their threads; neither is on main. New trades has ENG-74 and ENG-75 done and ENG-76 todo, Kit's paladin slice (decision 0151), ahead of its scope. Things has no rows; all 79 tier 1 magic items count.
-3. Tier 1 in the world (`tasks/tier-one-in-the-world/`): scope drafting, its own PR (Stas, 2026-12-24 07:25Z, above). It can start now on the 122 monsters and 18 spells that are in the engine and have no home in a pack.
+3. Tier 1 in the world (`tasks/tier-one-in-the-world/`): scope, design and decisions 0155 and 0157 accepted 2026-12-25 (Stas's `/lgtm` on table #906); 29 rows filed the same day, 1 partial (the bible, nat20-studio #25, waits for Stas's merge), 28 todo. Startable: DAT-14 (the coverage check), API-98 (scene variants), MON-28 (the four lycanthropes). Its long chain starts at ENG-64 and ENG-65 in The Godmother, which nobody has taken.
 
 **Open, not ordered since 2026-12-12:**
 
@@ -51,7 +51,7 @@ Record 0129 (what v1.0 is and its order) merged with table #719 on 2026-12-12; i
 | — | Own hero and prologue (`tasks/own-hero/`) | scope §4: design §7.1's eleven rows, ending with the pair, Stas's half after the AI half passed | open, priority 1: 11 rows done, 5 partial, 10 todo. Plan: 21 PRs, Stas 6 to 6.5 h, 6 to 10 days to the pair |
 | — | Things (`tasks/things/`) | no spec yet: scope and design first, decision 0154 drafting in its thread | open, no rows; all 79 tier 1 magic items count (2026-12-24); in parallel with New trades |
 | — | New trades (`tasks/new-trades/`) | design §14's nine exit rows, ending with three all-AI live scenes (Druid in a form, Bard's die out of a fight, Hunter's mark) | open: scope, design and 0153 accepted 2026-12-24 (table #905); 41 rows (ENG-74, ENG-75 done; 39 todo), filed 2026-12-24; in parallel with Things |
-| — | Tier 1 in the world (`tasks/tier-one-in-the-world/`) | no spec yet: scope drafting, its own PR | every tier 1 entry placed in a pack at least once (Stas, 2026-12-24 07:25Z) |
+| — | Tier 1 in the world (`tasks/tier-one-in-the-world/`) | `nat20-dev coverage --exit` green: every tier 1 entry placed or on Stas's hold list; one live fight with a compelled hero; no exit pair | open: 29 rows filed 2026-12-25, 1 partial, 28 todo; not priced beyond scope §8 |
 | — | The table in Rust (`tasks/rust-table/`) | its exit rows 1 to 6: parity with no model, an all-AI full Mill and Stas on the iPhone on one Rust build, no TS left | open: 10 rows done (CON-55 and CON-56 among them; rows 4 and 5 on `b10949b2`); CON-48, 53, 54 partial |
 | — | Cards become scenes (`tasks/cards-become-scenes/`) | its rows 9 to 11: the timed small run, Stas at Wendford and the bridge, then 0043's pair | open: 3 rows done, 10 todo; rewritten for decision 0124 (table #692) |
 | — | Sign in with ChatGPT (`tasks/sign-in-with-chatgpt/`) | scope §4, the pair on terra through SIWC | open: 6 rows partial, 2 todo |
@@ -112,7 +112,7 @@ The Rust port's freeze (row "The table in Rust") holds `game/src/` only. Core wo
 | Summons (new) | summons with a table side, its own design: Find Familiar, Find Steed, Spiritual Weapon, Flaming Sphere, Wild Companion, items | none | 13 (7 spells, 4 items, 1 feature, 1 monster) | none named |
 | Water (`tasks/water/`; after Rooms you can enter, `tasks/rooms-you-enter/`) | water in place layouts, swimming | none | 15 (11 monsters, 4 items) | Rooms you can enter |
 | Long tail (`tasks/long-tail/`, one task per rule later) | size change, create item, split, item damage, illusion, incorporeal, ethereal, engulf, possession, metamagic; and climb and jump (unplaced, question below) | none | 24 (9 monsters, 5 spells, 8 items, 2 features); 8 of them only need climb and jump | — |
-| Tier 1 in the world (new, 2026-12-24; `tasks/tier-one-in-the-world/`) | none of its own | placement of every tier 1 entry in a pack (NPCs, events, small things) | — | each box above, as its rules land; can start now on the 122 in-engine monsters and 18 spells with no home |
+| Tier 1 in the world (new, 2026-12-24; `tasks/tier-one-in-the-world/`) | Compelled, the one rule for possession, the curse, Suggestion and Command (decision 0157), on ENG-65's core | placement of every tier 1 entry in Wend (scenes, people, stocks, nine quests); the four lycanthropes (MON-28), and what the Godmother's rows left out (DAT-15) | — | each box above, as its rules land; Wave 0 on DAT-14, API-98, ENG-64 for its casters and Cards become scenes for its drawn scenes |
 
 Totals: data 272 = 8 + 49 + 127 + 88 (the Godmother's two are among the bestiary's 88); rule-bound 196 = the fourth column without Things, whose 30 are inside the other rows.
 

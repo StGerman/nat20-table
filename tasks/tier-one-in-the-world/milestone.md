@@ -7,16 +7,53 @@ state: open
 
 # Goal
 
-Every SRD 5.2.1 tier 1 entry is somewhere in the world: a monster a scene stands, a spell someone casts, a magic item someone holds or sells. The other tier 1 boxes make each entry work in the engine; this one gives it a place to be met. Count of 2026-12-24: of 217 monsters, 141 spells and 79 magic items, the writers' content places 9 monsters, 27 spells and no magic item. 122 monsters and 18 spells are in the engine with no home and can be placed now; the rest are placed as their box lands (Things, New trades, Wings, Summons, Water, the long tail). The per-item list is `srd-coverage/tier1-in-the-world/tier1-in-the-world-2026-12-24.csv` in the project's shared files, not in this repo.
+A party in Wend can meet every SRD 5.2.1 tier 1 monster, spell and magic item at least once: a scene stands it, someone casts it, holds it or sells it. The other tier 1 boxes make each entry work in the engine; this one gives it a place to be met, as a mix of drawn scenes, people, stocks and nine quests (decision 0155). It also carries one engine rule: a compelled hero is driven by the Narrator, resists every turn and is free when the fight ends (decision 0157).
+
+Count of 2026-12-24: of 217 monsters, 141 spells and 79 magic items, the writers' content places 9 monsters, 27 spells and no magic item. In core at the table's pin 70731ca (2026-12-25): 131, 52 and 51. Scope `docs/scope/tier-one-in-the-world-scope.md` (Stas's answer rounds win over its body), design `docs/design/tier-one-in-the-world-design.md` (its §16 answers win over its body). The recount, Zoya's four board pages and the five people are in the project's shared files, `srd-coverage/tier1-in-the-world/`, not in this repo.
 
 # Exit criterion
 
-Not written yet. It comes with the scope, each row naming its lowest layer (decision 0080).
+Rows 1 to 7 are the scope's §4, rows 1a and 8 to 13 the design's §15. Each names its lowest layer (decision 0080).
+
+1. `nat20-dev coverage --exit` is green on `content.lock`: every tier 1 entry is placed or on the hold list Stas accepted, and no row waits (DAT-14): test, no model, in table CI.
+   - 1a. Rules K1 to K3 hold on a fixture tree (DAT-14): test, no model.
+2. Every pack loads, in nat20-studio's CI on each studio PR and in table CI on the moved lock: test, no model.
+3. No studio PR raises the count of deeds "owed a reader" (`nat20-dev pack deeds`): test, no model, for the count; a person (Zoya) reads it.
+4. Each new piece has Zoya's board check quoted in its studio PR and Vera's read of its first player text: a person.
+5. Each of the six waves (Things, New trades, Wings, Water, Summons, the long tail; MAP-73 to MAP-78) has one drawn scene where its mechanic is met, played all AI: a live run smaller than an exit run.
+6. The coast quest is played once all AI, start to end (MAP-79), with Zoya's three pack tests read off its run: a live run smaller than an exit pair, no Stas half.
+7. No full exit pair (Stas, 2026-12-24: «Нет проверяем коробки»).
+8. Rules V1 and V2 on a seeded world (API-98): test, no model.
+9. Rules C1 to C9, clause by clause (ENG-65, ENG-93, CON-124): core test; a table test with scripted seats.
+10. Resist and a driven turn call no AI seat's model, and a silent Narrator leaves the body standing (CON-124, AGT-199): table test, no model.
+11. One fight with the human seat's hero compelled: Resist on every turn, C11's counts, an antic told, no flag of Dina's new check (AGT-200): a live run smaller than an exit run.
+12. Vera reads design §10's lines and one driven turn's narration, alone (AGT-199): a person.
+13. The count of placed entries no run met, reported at v1.0, not a gate: a person, reading full runs already played.
 
 # Tasks
 
-None yet; they come after the scope is accepted (regulate first). The scene text itself is nat20-studio work, one studio PR per piece.
+One row per piece of design §13. Its PR 5, the lock bumps, has no row: a content row closes only when table main's `content.lock` holds it and its `waits_on` cells are cleared (scope §11 item 1).
+
+- Check and scenes (table): DAT-14 the coverage check (PR 2), API-98 scene variants (PR 3).
+- Compulsion, in order: ENG-64 and ENG-65 (`tasks/the-godmother/`), ENG-93 core (PR 6), API-99 the pin, CON-124 contract and server (PR 7), AGT-199 the driven turn (PR 8), AGT-200 Dina's check and the live fight (PR 11).
+- Blocks: MON-28 the four lycanthropes (core), DAT-15 what the Godmother's rows left out (core), MON-27 the casters' overlay blocks (PR 9).
+- Bible (studio): MAP-68 (PR 1).
+- Wave 0 (studio): MAP-69 the zone sets, MAP-70 the people pass (PR 4); MAP-71 «Жёлтый флаг» and MAP-72 «Полный пансион» (PR 10, open in Wave 0).
+- A wave per box (studio, PR 9): MAP-73 Things, MAP-74 New trades, MAP-75 Wings, MAP-76 Water, MAP-77 Summons, MAP-78 the long tail.
+- The other quests (studio, PR 10): MAP-79 «Малая вода», MAP-80 «Пещеры дракона», MAP-81 «Ягнятопад», MAP-82 «Дамба», MAP-83 «Плясуны», MAP-84 «От заката», MAP-85 «Костры».
+- The persons wave (studio, PR 12): MAP-86.
+- In another box: CHR-32, the playable fish-folk (`tasks/own-hero/`, after Water). Command follows decision 0157 in `tasks/the-godmother/` (ENG-65, CON-83).
+
+29 rows here: 1 partial, 28 todo. Sizes are Yan's; the design gives none.
 
 # Status
 
-open, no number. Opened 2026-12-24 at Stas's ask (07:25Z, in the Things thread): «запланировать просто контент пак в котором мы добавим NPC, евенты и просто небольшие вещи которые принесут Полет, Длинных хвост и прочии механики в наш v1 так что-бы мы покрыли весь первый ярус и он присутстовал в мири минимум 1 раз где-то». Place in the order: `docs/roadmap.md`, section "SRD tier 1".
+open, no number. 2026-12-25: scope, design and decisions 0155 and 0157 accepted on Stas's `/lgtm` (table #906, merged 22:30Z); rows filed the same day. Can start now: DAT-14, API-98, MON-28, and ENG-64 in The Godmother, which the casters, the Green Hag and the whole of compulsion wait on. MAP-68 waits for Stas's merge.
+
+Open, found while filing:
+
+- Where the nine quests open on the map. The map has one free slot (`wendmouth_spare`, at the salt flats) and refuses two places with one slot; the scope's §3 allows no new places unless Stas picks Zoya's question 10 B, and his answer of 15:55Z made one quest nine. Every quest row waits on this.
+- Exit row 6 was written for one coast quest that held the beast ship. Now the ship is «Жёлтый флаг» and «Малая вода» is a quest of its own, so the ship's half-blind choice cannot be read off MAP-79's run, and the other eight quests have no run of their own.
+- A find as data: design §4.2 asks Things for it, and no Things row carries it. A stock can stand on a record's `carries.items`, which exists.
+
+Opened 2026-12-24 at Stas's ask (07:25Z, in the Things thread): «запланировать просто контент пак в котором мы добавим NPC, евенты и просто небольшие вещи которые принесут Полет, Длинных хвост и прочии механики в наш v1 так что-бы мы покрыли весь первый ярус и он присутстовал в мири минимум 1 раз где-то». Place in the order: `docs/roadmap.md`, section "SRD tier 1".

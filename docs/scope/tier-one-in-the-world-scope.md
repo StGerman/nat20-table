@@ -1,6 +1,6 @@
 # Tier 1 in the world («Первый ярус в мире»): scope
 
-Status: Proposed. Drafted 2026-12-24 on main 1e5026a at Stas's ask (2026-12-24 07:25Z, in the Things thread); accepted when Stas writes `/lgtm` and this PR merges. No number (decision 0085). The vehicle and the counting rule are decision 0155 (Proposed, this PR).
+Status: Accepted, 2026-12-25, Stas's `/lgtm` on table #906. Drafted 2026-12-24 on main 1e5026a at Stas's ask (2026-12-24 07:25Z, in the Things thread). No number (decision 0085). The vehicle and the counting rule are decision 0155.
 
 Stas's ask, verbatim: «По поводу того, чего у нас нет в сюжетном наполнении, но что мы хотим иметь в контенте как первый Ярус я думаю что нам надо будет запланировать просто контент пак в котором мы добавим NPC, евенты и просто небольшие вещи которые принесут Полет, Длинных хвост и прочии механики в наш v1 так что-бы мы покрыли весь первый ярус и он присутстовал в мири минимум 1 раз где-то».
 

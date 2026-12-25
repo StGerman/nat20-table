@@ -1,6 +1,6 @@
 # 0157. A compelled hero is driven by the Narrator, resists every turn, and is free when the fight ends
 
-- **Status:** Proposed
+- **Status:** Accepted, 2026-12-25, Stas's `/lgtm` on table #906
 - **Date:** 2026-12-24
 - **Decided by:** Stas, in the tier 1 in the world thread (2026-12-24, 16:19Z and 16:31Z; scope `docs/scope/tier-one-in-the-world-scope.md`, round 2); drafted by Lev Neiman with the design `docs/design/tier-one-in-the-world-design.md`
 
