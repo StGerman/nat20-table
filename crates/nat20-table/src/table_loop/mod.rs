@@ -1533,7 +1533,10 @@ impl TableLoop {
                 Ok(None)
             }
         };
-        self.table(|s| s.dm_wake = None);
+        self.table(|s| {
+            s.dm_wake = None;
+            s.unwritten();
+        });
         result
     }
 
@@ -1881,6 +1884,106 @@ mod stall_tests {
             .expect("the fight");
         assert!(answer.ok, "{answer:?}");
         (table, refused)
+    }
+
+    /// An AI player who answers every wake with the same words.
+    struct Answers(Handle, &'static str);
+
+    impl PlayerAgent for Answers {
+        fn handle(&self) -> &Handle {
+            &self.0
+        }
+
+        fn wake<'a>(
+            &'a self,
+            _wake: PlayerWake,
+            _briefing: &'a str,
+            _tools: &'a Arc<PlayerTools>,
+        ) -> BoxFuture<'a, WakeResult> {
+            Box::pin(async { Ok(Some(self.1.into())) })
+        }
+    }
+
+    /// Bren, the human's, answers a goblin's surrender with `words` while Torva would answer
+    /// `torva` and Kit `SPARE`: the run's own lines, and whether the offer still stands.
+    async fn surrender_answered(words: &str, torva: &'static str) -> (Vec<String>, bool) {
+        let dir = crate::pack::studio().join("scenarios/the_silent_mill");
+        let engine = GameEngine::start("table", &dir, Some(1))
+            .await
+            .expect("the engine");
+        let [human, companion, kit, goblin] =
+            ["bren", "torva", "kit", "goblin_1"].map(|h| Handle(h.into()));
+        let mut options = TableOptions::new(
+            Arc::new(engine),
+            Some(human.clone()),
+            vec![companion.clone(), kit.clone()],
+        );
+        options.seated = true;
+        let (game, emits) = GameState::new(options);
+        // An ask waits until what was shown has been written.
+        let _writer = tokio::spawn(crate::state::write_out(emits, None, None, None));
+        // The words, then a closed window: the second ask is reached only while the offer stands.
+        let answers = [
+            json!({"kind": "text", "text": words}),
+            json!({"kind": "command", "name": "quit"}),
+        ]
+        .map(|v| serde_json::from_value(v).expect("an intent"));
+        let seat = ScriptedSeat::new("bren", answers.to_vec(), SeatPolicy::Pass, &[]);
+        let players = [Answers(companion, torva), Answers(kit, "SPARE")]
+            .map(|a| Arc::new(a) as Arc<dyn PlayerAgent>);
+        let table = TableLoop::new(LoopOptions::new(
+            game,
+            Arc::new(TrailDm::default()),
+            players.to_vec(),
+            Some(Arc::new(seat) as Arc<dyn Seat>),
+        ));
+        for command in [
+            json!({"cmd": "load_scene", "scene_id": "s1_village_green"}),
+            json!({"cmd": "load_scene", "scene_id": "s3_mill_yard", "party": ["bren", "torva", "kit"]}),
+            json!({"cmd": "start_combat", "encounter_id": "yard_fight"}),
+        ] {
+            let answer = table.observed("dm", command).await.expect("the yard");
+            assert!(answer.ok, "{answer:?}");
+        }
+        table.table(|s| {
+            s.surrender = Some(crate::state::Surrender {
+                handles: vec![goblin],
+                words: false,
+            });
+        });
+        table.answer_surrender().await.expect("the answer");
+        table.table(|s| {
+            let system = s
+                .transcript
+                .records
+                .iter()
+                .filter(|e| e.kind == RecordKind::System);
+            let system = system.map(|e| e.text.clone()).collect();
+            (system, s.surrender.is_some())
+        })
+    }
+
+    /// The Mill of 2026-12-25: «Кит тебе решать» twice, and nobody asked Kit. A companion the
+    /// human leaves a surrender to decides it either way; one only asked for a view, or not named
+    /// at all, decides nothing (decision 0162).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_surrender_left_to_a_companion_is_theirs() {
+        let (said, open) = surrender_answered("Torva, you decide", "SPARE").await;
+        let accepts = "torva accepts the surrender of goblin_1".to_string();
+        assert!(said.contains(&accepts) && !open, "{said:?}");
+        let (said, open) = surrender_answered("Torva, you decide", "FIGHT").await;
+        assert!(
+            said.contains(&"torva fights on".into()) && !open,
+            "{said:?}"
+        );
+        // Torva is only spoken of, so Kit is asked too.
+        let (said, open) = surrender_answered("Torva is tired; Kit, you decide", "PASS").await;
+        let accepts = "kit accepts the surrender of goblin_1".to_string();
+        assert!(said.contains(&accepts) && !open, "{said:?}");
+        for (words, torva) in [("Torva, what do you say?", "PASS"), ("Speak up!", "SPARE")] {
+            let (said, _) = surrender_answered(words, torva).await;
+            assert!(!said.iter().any(|l| l.starts_with("torva")), "{said:?}");
+        }
     }
 
     /// Two rounds of turns that only start and end, then a third round.

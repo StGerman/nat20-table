@@ -788,7 +788,7 @@ impl TableLoop {
     }
 
     /// Whether `handle` is in the scene and conscious, as the engine's `table()` checks it.
-    async fn is_up(&self, handle: &Handle) -> Result<bool, WakeError> {
+    pub(super) async fn is_up(&self, handle: &Handle) -> Result<bool, WakeError> {
         Ok(match self.dm_state().await? {
             Some(State::Dm { creatures, .. }) => creatures.iter().any(|c| {
                 &c.handle == handle && c.life_state == nat20_api_contract::LifeState::Conscious
