@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Engine contract unchanged, the core pin with weapon changes (2026-12-25)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` 04f43f6, which brings core #242: core counts the one weapon a hero may draw or stow with each attack of the Attack action. The table does not ask for it yet (API-97).
+
 ## Engine contract unchanged, the core pin with the Warlock (2026-12-25)
 - No wire type changes and no fixture changes. The core pin moves to fork `master` baad5af, which brings New trades' core #239, #240 and #241. A Warlock regains Pact slots with Magical Cunning out of a fight. A Fiend Warlock gains temporary Hit Points when a foe near her drops, and has her patron's spells. She chooses Eldritch Invocations: one at level 1 and three by level 2, from nine, Pact of the Blade and Pact of the Tome among them. Pact of the Blade is one more Bonus Action in her offers, with a variant for each weapon; the Tome's cantrips and Rituals come through the level-up session's choices.
 
