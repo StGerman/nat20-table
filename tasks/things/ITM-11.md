@@ -5,7 +5,7 @@ title: "Magic items that work while worn or carried"
 pri: P1
 dest: Fork
 size: M
-state: todo
+state: done
 area: "2. Items"
 ---
 
@@ -13,4 +13,4 @@ Done (design PR 10): the data items of the recount (`srd-coverage/things-magic-i
 
 ## Status
 
-todo, after ENG-89. Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).
+done 2026-12-25: core #199, #200, #202 to #208, pinned by this PR. Every ITM-11 row of the magic-item seed is in core with its account file. New rules on the way: an ability score floor (Gauntlets of Ogre Power, Headband of Intellect), immunity to one spell (Brooch of Shielding), proficiency with named weapons and damage on them (Bracers of Archery), a lowest d20 face on a save and doubled Hit Point Dice healing (Periapt of Wound Closure), actions of worn items (Periapt of Health), damage reduced by dice (Ring of Warmth), an initiative aura (Weapon of Warning) and a reaction that takes damage off a roll (Gloves of Missile Snaring). What each leaves out is under `dropped` in its account file.
