@@ -118,8 +118,8 @@ Left out on purpose, each with a PROGRESS.md note: Loading (level 5); a Net cut 
 
 **Table (table tests).**
 
-- T1. `equip{actor, item}` puts a carried item into its slot; what it displaces goes to the pack. `unequip` puts a worn or wielded item into the pack. Both are refused in a fight.
-- T2. `short_rest` with `attune` attunes or ends as At2 to At5 say; a refused attunement refuses the whole rest, and nothing is rolled.
+- T1. `equip{actor, item}` puts a carried item into its slot; what it displaces goes to the pack. `unequip` puts a worn or wielded item into the pack. In a fight only on the actor's own turn, at the cost the SRD gives it; armour never (protocol §4.20).
+- T2. `attune` is refused at once when At2 to At5 say no. A wish it holds is granted at the end of the creature's next Short Rest; one that can no longer hold by then lapses, and the rest goes on.
 - T3. Attunement, charges and tool proficiencies are on the owner's and the DM's sheet and in no other player's view, event, `text` or `message` (the visibility scan).
 - T4. Every item of the pinned core that can lie on the ground has a Russian and an English name and a kind in `things/lines.json`. Every item with an action, an effect, charges or attunement has a line of its own in both. Every entry names an item core has.
 - T5. Whatever line the seat shows for a thing, the Narrator's view of that hero's things carries the same line.
@@ -161,11 +161,11 @@ Goals: (1) a found thing can be worn, wielded, bonded with and used through comm
 
 | Change | Type | View (Rule 3) |
 |---|---|---|
-| `equip{actor, item}`, `unequip{actor, item}`: out of combat, the DM's; `cannot_equip` for a thing with no slot | two new commands, one new reason | sent by `dm` only |
+| `equip{actor, item}`, `unequip{actor, item}`: out of combat, or in a fight on the actor's own turn (Stas's answer 6 at the top), the DM's; `cannot_equip` for a thing with no slot | two new commands, one new reason | sent by `dm` only |
 | `item_equipped{actor, item}`, `item_unequipped{actor, item}` | new events | public: putting a cloak on is seen |
-| `short_rest.attune: [{handle, item, end?}]` | new optional field | sent by `dm` |
+| `attune{actor, item, end?}`: held on the creature, applied at the end of its next Short Rest (API-94; first written as a field of `short_rest`, which cannot be held before the rest) | new command | sent by `dm` only |
 | `attuned{actor, item}`, `attunement_ended{actor, item, reason}`; reasons `attunement_full`, `cannot_attune` | new events, new reasons | owner and DM: a bond is not seen |
-| `ItemLine.attunement: "needed" \| "attuned"`, absent for an item that needs none | new optional field | the sheet: owner and DM |
+| `ItemLine.attunement: "needed" \| "pending" \| "attuned"`, absent for an item that needs none | new optional field | the sheet: owner and DM |
 | `ItemLine.charges: {left, max}`, absent for an item without charges | new optional field | the sheet: owner and DM |
 | A roll kind for the dawn's regain | new enum value | DM only, as `recharge` is; the owner reads the sheet |
 | A roll kind for the last charge, and `item_destroyed{actor, item}` | new enum value, new event | public: the wand crumbles in front of everyone |
@@ -199,7 +199,7 @@ Every button sends a sentence and changes nothing by itself (inventory design R1
 | «Вскрываю замок отмычками.» | `request_check` with `tool` | the roll, with the tool's bonus or without |
 | «Бросаю в волков флягу масла.» | in a fight it is the hero's own option, shown as the potion's move is | `action`, the save, the flask gone |
 
-In a fight a thing's action is an option like any other and the fight dock is not changed (inventory design R7). The DM's tools gain `equip`, `unequip`, `attune` on `short_rest` and `tool` on the check; his prompt gains the bag's new sentences beside the old ones. An AI player asks the same way, through the Narrator.
+In a fight a thing's action is an option like any other and the fight dock is not changed (inventory design R7). The DM's tools gain `equip`, `unequip`, `attune` and `tool` on the check; his prompt gains the bag's new sentences beside the old ones. An AI player asks the same way, through the Narrator.
 
 ## 9. An unknown thing (only if Stas takes it)
 
@@ -364,7 +364,7 @@ Buttons on other rows: «Снять» / Take off, «Взять в руку» / T
 | 17 | `studio: Arrows for the archers`, then its lock bump here | Arrows in the fighter template's bow set (nat20-studio), then `content.lock` | 15 | the `hero_templates` test |
 | 18 | `table/things-<id>-pin-rules` | The pin after PRs 2 to 8; T7's replay of the Mill's and the road's fights | 2 to 8, 17 | table test |
 | 19 | `table/things-<id>-tool-checks` | `check.tool`, `Sheet.tools`, the fixture | 18 | fixture replay |
-| 20 | `table/things-<id>-item-state` | Attunement on `short_rest`, `ItemLine.attunement` and `charges`, the two rolls, `item_destroyed`, `ammunition_recovered`, the roster (T2, T3, T7, T8) | 18 | fixture replay, the visibility scan |
+| 20 | `table/things-<id>-item-state` | The `attune` command, `ItemLine.attunement` and `charges`, the two rolls, `item_destroyed`, `ammunition_recovered`, the roster (T2, T3, T7, T8) | 18 | fixture replay, the visibility scan |
 | 21 | `table/things-<id>-seat-and-narrator` | The seat wire's `state` and `moves`, the quiet line, the DM's tools and prompt for §8, T6 | 19, 20 | table test, seat fixtures |
 | 22 | `app: The bag's state lines and moves` (nat20-app) | Rows show `state` and a button per move, on top of CON-59 | 21, CON-59 | snapshot test, light and dark, against the canvas page Carry |
 | 23 | `table/things-<id>-pin-close` | The closing pin; T4 failing on a thing without an entry; every remaining name and line; Vera's read quoted | 9 to 13, 21 | table test; a person (Vera) |
