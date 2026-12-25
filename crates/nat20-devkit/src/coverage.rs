@@ -365,10 +365,14 @@ fn read_world(root: &Path, world: &Path, out: &mut Placed) -> Result<(), String>
 }
 
 /// Reads one scene the skeleton lists: a text scene's `here` and `later`, or the creatures and
-/// spawns of a scene file written by hand. Returns the names a text scene stands.
-fn read_scene(pack: &Path, id: &str, out: &mut Placed) -> Result<Vec<String>, String> {
-    let text = pack.join(text_scene::file_of(id));
-    if text.exists() {
+/// spawns of a scene file written by hand. Returns the names a text scene stands. The skeleton
+/// says which it is, as it does for the game: a text scene's entry is its id alone, and a text
+/// beside a longer entry is not played.
+fn read_scene(pack: &Path, entry: &Value, out: &mut Placed) -> Result<Vec<String>, String> {
+    let id = entry["id"].as_str().unwrap_or_default();
+    let fields = entry.as_object().into_iter().flat_map(|e| e.keys());
+    if fields.filter(|k| *k != "_comment").count() == 1 {
+        let text = pack.join(text_scene::file_of(id));
         let text =
             std::fs::read_to_string(&text).map_err(|e| format!("{}: {e}", text.display()))?;
         let header = text_scene::parse(id, &text)
@@ -394,8 +398,7 @@ fn read_pack(root: &Path, pack: &Path, out: &mut Placed) -> Result<(), String> {
     let skeleton = json(&read::skeleton_file(pack))?;
     let mut met = deck(pack, out)?;
     for scene in list(&skeleton["scenes"]) {
-        let id = scene["id"].as_str().unwrap_or_default();
-        met.extend(read_scene(pack, id, out)?);
+        met.extend(read_scene(pack, scene, out)?);
     }
     for wagon in list(&skeleton["world"]["caravan"]["wagons"]) {
         for animal in list(&wagon["team"]) {

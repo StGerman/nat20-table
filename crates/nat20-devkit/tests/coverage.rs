@@ -132,6 +132,11 @@ fn valley() -> Tree {
                 "spawns": [{"id": "s", "creatures": [{"handle": "r", "monster": "giant_rat"}]}],
             }),
         )
+        // Beside the scene that is played, and not played: the Mill's yard has one.
+        .text(
+            "scenarios/tale/scenes/cellar.md",
+            "---\nplace: cellar\ntitle: The cellar\nlater: [unused]\n---\n\nAn ogre.\n",
+        )
         .json("scenarios/tale/scenes/old.json", &json!({"creatures": [{"monster": "lich"}]}));
     tree
 }
