@@ -217,6 +217,8 @@ pub fn text(kind: &EventKind) -> String {
         } => {
             if actor == target && lights(item) {
                 format!("{} lights a {}.", actor.0, item_name(item))
+            } else if !drunk(item) {
+                format!("{} uses a {}.", actor.0, item_name(item))
             } else if actor == target {
                 format!("{} drinks a {}.", actor.0, item_name(item))
             } else {
@@ -607,11 +609,17 @@ fn goods_words(what: &LedgerGoods) -> String {
     }
 }
 
+/// Whether an item is drunk, by its id: a thrown flask, a scroll or a poison for a blade is not.
+fn drunk(item: &str) -> bool {
+    let bare = item.rsplit(['.', ':']).next().unwrap_or(item);
+    bare.starts_with("potion_") || matches!(bare, "philter_of_love" | "antitoxin")
+}
+
 /// Whether an item is a light one lights rather than drinks (a Torch, a Lamp, a Lantern).
 fn lights(item: &str) -> bool {
     let bare = item.rsplit(['.', ':']).next().unwrap_or(item);
     matches!(
         bare,
-        "torch" | "lamp" | "hooded_lantern" | "bullseye_lantern"
+        "torch" | "candle" | "lamp" | "lantern" | "hooded_lantern" | "bullseye_lantern"
     )
 }

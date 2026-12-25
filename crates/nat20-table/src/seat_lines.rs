@@ -859,6 +859,26 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
                 n.thing(item, &titled(item)).to_lowercase()
             ));
         }
+        // The engine's own line knows a potion and a torch; this one knows every thing's use.
+        EventKind::ItemUsed {
+            actor,
+            item,
+            target,
+        } if seat => {
+            let (by, thing) = used_thing(item, n);
+            let who = n.person(&actor.0);
+            let to_another = (target != actor).then(|| n.person(&target.0));
+            return Some(match (by, to_another) {
+                ("light", _) => format!("{who} lights the {thing}."),
+                ("read", _) => format!("{who} reads the {thing}."),
+                ("throw", _) => format!("{who} throws the {thing}."),
+                ("coat", _) => format!("{who} coats a blade with the {thing}."),
+                ("drink" | "eat", Some(to)) => format!("{who} gives {to} the {thing}."),
+                ("drink", None) => format!("{who} drinks the {thing}."),
+                ("eat", None) => format!("{who} eats the {thing}."),
+                _ => format!("{who} uses the {thing}."),
+            });
+        }
         // A thing that needs attunement (API-94): "it serves you" is the word the screens use, not
         // the rule's name. Only its owner's own screen and the Narrator's log see these two.
         EventKind::Attuned { actor, item } => {
@@ -1171,15 +1191,21 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             item,
             target,
         } => {
-            let thing = n.thing(item, &titled(item));
-            if target == actor
-                && crate::things::kind_of(item) == nat20_seat_contract::SeatThingKind::Light
-            {
-                format!("{} зажигает: {thing}.", who(actor))
-            } else if target == actor {
-                format!("{} выпивает: {thing}.", who(actor))
-            } else {
-                format!("{} даёт {thing}; берёт {}.", who(actor), n.who(&target.0))
+            let (by, thing) = used_thing(item, n);
+            let to_another = target != actor;
+            match by {
+                "light" => format!("{} зажигает {thing}.", who(actor)),
+                "eat" if !to_another => format!("{} съедает {thing}.", who(actor)),
+                "read" => format!("{} читает {thing}.", who(actor)),
+                "throw" => format!("{} бросает {thing}.", who(actor)),
+                "coat" => format!("{} берёт {thing} и смазывает оружие.", who(actor)),
+                "drink" if !to_another => format!("{} выпивает {thing}.", who(actor)),
+                "drink" | "eat" => {
+                    let takes = if by == "eat" { "ест" } else { "пьёт" };
+                    let to = n.who(&target.0);
+                    format!("{} протягивает {thing}, и {to} {takes}.", who(actor))
+                }
+                _ => format!("{} пускает в ход {thing}.", who(actor)),
             }
         }
         // A drop and an item laid for the scene are the Narrator's to tell, as the throw in a
@@ -1815,6 +1841,15 @@ fn concentration_ru(reason: ConcentrationEndReason) -> &'static str {
     }
 }
 
+/// How a used-up thing was used, and what it is called inside the line. A thing the lines file
+/// has no use for is only put to use.
+fn used_thing(item: &str, n: &SeatNames) -> (&'static str, String) {
+    match crate::things::used(item, n.language) {
+        Some(u) => (u.by, u.said),
+        None => ("use", n.thing(item, &titled(item)).to_lowercase()),
+    }
+}
+
 /// Whether a thing is held rather than worn.
 fn in_hand(item: &str) -> bool {
     use nat20_seat_contract::SeatThingKind as Kind;
@@ -1824,6 +1859,61 @@ fn in_hand(item: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A thing used up is told by what it is for: a flask is thrown, a scroll read, a potion drunk
+    /// or held out to someone (CON-117). Before, all but a light were drunk.
+    #[test]
+    fn a_used_thing_is_told_by_its_use() {
+        let line = |language, item: &str, target: &str| {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "seq": 1, "scene": "yard", "text": "", "visibility": {"scope": "public"},
+                "kind": "item_used", "actor": "bren", "item": item, "target": target,
+            }))
+            .expect("an event");
+            let ctx = SeatContext {
+                names: &names,
+                human: None,
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).unwrap_or_default()
+        };
+        for (item, target, ru, en) in [
+            ("torch", "bren", "зажигает факел.", "lights the torch."),
+            ("acid", "goblin", "бросает ", "throws the "),
+            (
+                "spell_scroll_bless",
+                "bren",
+                "читает свиток «Благословение».",
+                "reads the scroll of bless.",
+            ),
+            (
+                "curare",
+                "bren",
+                "берёт кураре и смазывает оружие.",
+                "coats a blade with the curare.",
+            ),
+            (
+                "potion_of_healing",
+                "bren",
+                "выпивает зелье лечения.",
+                "drinks the potion of healing.",
+            ),
+            (
+                "potion_of_healing",
+                "kit",
+                "протягивает зелье лечения, и ",
+                " the potion of healing.",
+            ),
+        ] {
+            let said = line(Language::Ru, item, target);
+            assert!(said.contains(ru), "{said}");
+            let said = line(Language::En, item, target);
+            assert!(said.contains(en), "{said}");
+        }
+    }
 
     /// A second option of one id carries a number at its end; it is called the same.
     #[test]

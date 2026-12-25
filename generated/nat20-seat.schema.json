@@ -7048,6 +7048,13 @@
             "null"
           ]
         },
+        "give": {
+          "description": "The hero's words that hand the thing to someone, `{who}` standing for the one it goes to:\n«{who}, держи зелье лечения.» A reader asks whom, puts the name in and sends the words as\nfree text. Absent for a thing worn or in hand, which does not change hands (CON-117).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "group": {
           "description": "Which group it is in: on the character, or in the pack.",
           "$ref": "#/$defs/SeatThingGroup"
@@ -7067,6 +7074,13 @@
             "null"
           ]
         },
+        "moves": {
+          "description": "The buttons its row offers out of a fight, in order; left out when none. A reader draws\neach as it comes and needs no list of its own (CON-117).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeatThingMove"
+          }
+        },
         "name": {
           "description": "How the seat names it.",
           "type": "string"
@@ -7076,6 +7090,13 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "state": {
+          "description": "What the thing has in it now, in a line: whether it serves its owner, how many more times\nit will work, whether the owner has learned the tool. Absent when there is nothing to say\n(CON-117).",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -7134,6 +7155,24 @@
           "type": "string",
           "const": "other"
         }
+      ]
+    },
+    "SeatThingMove": {
+      "description": "One button on a thing's row (CON-117). It changes nothing by itself: the Narrator answers the\nwords it sends.",
+      "type": "object",
+      "properties": {
+        "line": {
+          "description": "The button as the row shows it: «Надеть» / \"Put on\".",
+          "type": "string"
+        },
+        "says": {
+          "description": "The human's own words a tap sends, as free text: «Надеваю плащ.» / \"I put on the cloak.\"",
+          "type": "string"
+        }
+      },
+      "required": [
+        "line",
+        "says"
       ]
     },
     "SeatUnavailable": {
