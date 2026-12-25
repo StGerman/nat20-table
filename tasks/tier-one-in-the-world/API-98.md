@@ -27,6 +27,6 @@ stands:
 and in its prose one part per variant, headed `**Who is here: wolves_at_home**`, which ends at the next line that is all bold or a heading. A list may be empty: nobody is home.
 
 - The pick crosses the engine wire (contract 1.0.0-dev.97, protocol §2.1): the generated scene file carries the variants' ids, the engine rolls a d6 on load and logs `scene_stands`, DM only.
-- The Narrator's prompt says only that the scene can be met in more than one way. The part the die picked comes with the scene's opening, and no other part ever does.
+- The Narrator's prompt says only that the scene can be met in more than one way. The part the die picked comes with the scene's opening, again after an opening that broke, and with a new session's first lines; no other part ever does.
 - `pack load` also refuses a part with no variant, a creature entry a part names and its variant does not list, and an entry named outside the parts, which every visit would have. Persons are in the header's `here` and `later` and do not count.
 - A drawn scene plays its variant only after ENG-52 and AGT-164. nat20-studio's `scenarios/README.md` gets the format in the first content PR that uses it.
