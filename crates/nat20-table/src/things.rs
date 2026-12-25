@@ -378,7 +378,13 @@ fn state_of(item: &ItemLine, found: &Known, sheet: &Sheet, language: Language) -
 /// The buttons the thing's row offers out of a fight, each with the hero's words it sends. A
 /// button promises nothing: the Narrator answers the words. A thing that is thrown has none, since
 /// its throw is one of the hero's own options in a fight.
-fn moves_of(item: &ItemLine, found: &Known, language: Language) -> Vec<SeatThingMove> {
+/// Healing is drunk only while the hero is hurt (nat20-app `docs/inventory-design.md` §4.3).
+fn moves_of(
+    item: &ItemLine,
+    found: &Known,
+    sheet: &Sheet,
+    language: Language,
+) -> Vec<SeatThingMove> {
     let gear = match (found.on, item.equipped) {
         (Some("wield"), true) => Some("put_away"),
         (Some(_), true) => Some("take_off"),
@@ -392,7 +398,8 @@ fn moves_of(item: &ItemLine, found: &Known, language: Language) -> Vec<SeatThing
     // A thing with a slot works only while it is on.
     let ready =
         serves && item.charges.is_none_or(|c| c.left > 0) && (found.on.is_none() || item.equipped);
-    let using = found.using.filter(|by| ready && *by != "throw");
+    let wasted = heals(&item.id) && sheet.hp >= sheet.hp_max;
+    let using = found.using.filter(|by| ready && !wasted && *by != "throw");
     let bond = item.attunement.and_then(|a| match a {
         Attunement::Needed => Some("attune"),
         Attunement::Pending => None,
@@ -416,6 +423,20 @@ fn moves_of(item: &ItemLine, found: &Known, language: Language) -> Vec<SeatThing
             }
         })
         .collect()
+}
+
+/// Whether a potion heals: there is no use drinking one unhurt.
+fn heals(id: &str) -> bool {
+    bare(id).starts_with("potion_of_") && id.ends_with("healing")
+}
+
+/// The hero's words that hand a thing over; the reader puts the name in at `{who}`. The name stands
+/// apart, so no language has to bend it.
+fn handed_over(said: &str, language: Language) -> String {
+    match language {
+        Language::Ru => format!("{{who}}, держи {said}."),
+        Language::En => format!("{{who}}, take the {said}."),
+    }
 }
 
 /// The hero's things, each in its group with its kind, its line, its state and its buttons. `taken` names, by item id, whom
@@ -458,8 +479,12 @@ pub fn things_of(
                     .and_then(|f| state_of(item, f, sheet, names.language)),
                 moves: found
                     .as_ref()
-                    .map(|f| moves_of(item, f, names.language))
+                    .map(|f| moves_of(item, f, sheet, names.language))
                     .unwrap_or_default(),
+                give: found
+                    .as_ref()
+                    .filter(|_| !item.equipped)
+                    .map(|f| handed_over(&f.said, names.language)),
             }
         })
         .collect()
@@ -743,6 +768,37 @@ mod tests {
         );
         let scroll = row(Language::Ru, "spell_scroll_bless", false, None, None);
         assert_eq!(says(&scroll), ["Читаю свиток «Благословение»."]);
+    }
+
+    /// Healing is offered to the hero only while they are hurt, and to anyone at any time; what is
+    /// worn or in hand is not handed over.
+    #[test]
+    fn a_potion_is_handed_over_whole_or_hurt() {
+        let mut sheet = fighter();
+        let potion = |sheet: &Sheet, language| {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            things_of(sheet, &names, &BTreeMap::new()).remove(0)
+        };
+        sheet.equipment = vec![ItemLine {
+            id: "potion_of_healing".into(),
+            name: "Potion of Healing".into(),
+            quantity: 1,
+            equipped: false,
+            attunement: None,
+            charges: None,
+        }];
+        sheet.hp = sheet.hp_max;
+        let whole = potion(&sheet, Language::Ru);
+        assert!(whole.moves.is_empty());
+        assert_eq!(whole.give.as_deref(), Some("{who}, держи зелье лечения."));
+        sheet.hp = 1;
+        let hurt = potion(&sheet, Language::En);
+        assert_eq!(says(&hurt), ["I drink the potion of healing."]);
+        assert_eq!(
+            hurt.give.as_deref(),
+            Some("{who}, take the potion of healing.")
+        );
+        assert_eq!(row(Language::En, "longsword", true, None, None).give, None);
     }
 
     #[test]

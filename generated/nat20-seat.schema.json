@@ -7048,6 +7048,13 @@
             "null"
           ]
         },
+        "give": {
+          "description": "The hero's words that hand the thing to someone, `{who}` standing for the one it goes to:\n«{who}, держи зелье лечения.» A reader asks whom, puts the name in and sends the words as\nfree text. Absent for a thing worn or in hand, which does not change hands (CON-117).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "group": {
           "description": "Which group it is in: on the character, or in the pack.",
           "$ref": "#/$defs/SeatThingGroup"

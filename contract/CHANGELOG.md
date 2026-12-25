@@ -4,7 +4,7 @@ Every change to `crates/nat20-api-contract` gets a line here with the new `CONTR
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
 ## Seat contract 1, what a thing has in it and its buttons (CON-117, 2026-12-25; engine contract unchanged)
-- Additive (protocol §10): a sheet's `things` gain `state`, one line of what the thing has in it now (whether it serves its owner, how many more times it will work, whether the owner has learned the tool), and `moves: [{line, says}]`, the buttons its row offers out of a fight, each with the hero's words it sends as `text`. Both are left out when empty, so an older tape reads as before.
+- Additive (protocol §10): a sheet's `things` gain `state`, one line of what the thing has in it now (whether it serves its owner, how many more times it will work, whether the owner has learned the tool), and `moves: [{line, says}]`, the buttons its row offers out of a fight, each with the hero's words it sends as `text`. A thing neither worn nor in hand also carries `give`, the words that hand it to `{who}`. All three are left out when empty, so an older tape reads as before.
 - Behaviour: the words of `item_used` follow what the thing is: a flask is thrown, a scroll read, a poison put on a blade, where every thing but a light was drunk. The engine's own `text` says "uses" for a thing that is not drunk or lit; no field changes and no fixture's text does.
 - New fixture `contract/seat/things.jsonl` with its tape.
 

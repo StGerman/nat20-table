@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "c7d54744e0bfa2b65c000f46873622e1a2a953373f7027b581a79eab9edca43d"
+    public static let hash = "45e751d4873de69f1aa736f04d35de6740dd1940df84ce930ab70a79d97c57a4"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -5726,6 +5726,10 @@ public enum Wire {
     public struct SeatThing: Equatable, Sendable, Codable {
         /// For a thing taken from someone: whom it was taken from, in a line.
         public let from: String?
+        /// The hero's words that hand the thing to someone, `{who}` standing for the one it goes to:
+        /// «{who}, держи зелье лечения.» A reader asks whom, puts the name in and sends the words as
+        /// free text. Absent for a thing worn or in hand, which does not change hands (CON-117).
+        public let give: String?
         /// Which group it is in: on the character, or in the pack.
         public let group: SeatThingGroup
         /// The engine's item id.
@@ -5747,8 +5751,9 @@ public enum Wire {
         /// (CON-117).
         public let state: String?
 
-        public init(from: String? = nil, group: SeatThingGroup, id: String, kind: SeatThingKind, line: String? = nil, moves: [SeatThingMove]? = nil, name: String, quantity: Int, state: String? = nil) {
+        public init(from: String? = nil, give: String? = nil, group: SeatThingGroup, id: String, kind: SeatThingKind, line: String? = nil, moves: [SeatThingMove]? = nil, name: String, quantity: Int, state: String? = nil) {
             self.from = from
+            self.give = give
             self.group = group
             self.id = id
             self.kind = kind

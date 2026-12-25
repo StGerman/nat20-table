@@ -545,6 +545,11 @@ pub struct SeatThing {
     /// each as it comes and needs no list of its own (CON-117).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub moves: Vec<SeatThingMove>,
+    /// The hero's words that hand the thing to someone, `{who}` standing for the one it goes to:
+    /// «{who}, держи зелье лечения.» A reader asks whom, puts the name in and sends the words as
+    /// free text. Absent for a thing worn or in hand, which does not change hands (CON-117).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub give: Option<String>,
 }
 
 /// One button on a thing's row (CON-117). It changes nothing by itself: the Narrator answers the
