@@ -503,6 +503,7 @@ impl Session {
 
     /// Starts the living world from the pack's `campaign.json` (API-41). The DM's command, once,
     /// with the party in the current scene.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub fn start_campaign(
         &mut self,
         party: &[Handle],

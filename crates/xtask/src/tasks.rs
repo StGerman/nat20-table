@@ -114,6 +114,7 @@ fn valid_id(id: &str) -> bool {
 }
 
 /// Every task and milestone under `tasks/`, and what is wrong with them.
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn load(root: &Path) -> (Vec<Task>, BTreeMap<String, FrontMatter>, Vec<String>) {
     let mut tasks = Vec::new();
     let mut milestones = BTreeMap::new();

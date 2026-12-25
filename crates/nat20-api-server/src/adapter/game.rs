@@ -433,6 +433,7 @@ impl Game {
     /// The scene has been read and checked by [`crate::scene::read`], and the session has
     /// checked that every party handle is a creature of `previous`. If loading fails, `previous`
     /// comes back unchanged in the error, so a refused load changes nothing.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub fn load(
         previous: Option<Game>,
         scene: &SceneFile,
@@ -1294,6 +1295,7 @@ impl Game {
     /// Rolls an ability check or saving throw for `actor` in explore mode and applies a scenario
     /// check's consequences in order. The roll entry comes first, then `check_resolved`, then
     /// what the consequences log.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub fn request_check(
         &mut self,
         actor: &str,
@@ -1685,6 +1687,7 @@ impl Game {
     /// `hit_dice` gives it (largest die first), then the engine finishes the rest and recharges
     /// short-rest resources. Everything is checked before anything changes. Returns the Hit
     /// Points each participant regained, in `participants` order.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub fn short_rest(
         &mut self,
         participants: &[Handle],
@@ -1827,6 +1830,7 @@ impl Game {
     /// movement left, or with `partial` it is walked as far as the movement goes (API-35); an
     /// opportunity attack holds the creature where it was provoked until the reaction is
     /// resolved.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub fn move_to(
         &mut self,
         actor: &str,
@@ -2841,6 +2845,7 @@ impl Game {
 
     /// Ends the running fight early, for a reason its scene encounter allows. The caller has
     /// checked that a fight is running.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub fn end_combat(&mut self, reason: EndCombatReason) -> Result<(), ApiError> {
         let (Some(core_id), Some(found)) = (
             self.running_encounter(),
@@ -3430,6 +3435,7 @@ impl Game {
 
     /// The option `option_id` among `entity`'s options now, the variant asked for, and the
     /// targets' entities. For an area option, the creatures its aim catches and the aim itself.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     fn pick_option(
         &mut self,
         entity: Entity,
@@ -3734,6 +3740,11 @@ impl Game {
     }
 
     /// Every option `entity` can take now, with the engine action and context behind each id.
+    #[expect(
+        clippy::cognitive_complexity,
+        clippy::too_many_lines,
+        reason = "older than the limit, decision 0160"
+    )]
     fn options(&mut self, entity: Entity) -> Vec<OptionEntry> {
         let scene_entities: Vec<(String, Entity, Side)> = self
             .scene
@@ -5077,6 +5088,7 @@ impl Game {
     }
 
     /// Copies new engine events into the pending log.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     fn drain(&mut self) {
         // A reaction prompt holds every walker where it is until it is answered.
         let held = matches!(self.awaiting(), Awaiting::Reaction { .. });
@@ -6075,6 +6087,7 @@ mod tests {
     /// himself; burning, he may roll out the fire. The wound's Hit Point loss at his turn's start
     /// (`HitPointsLost`, no damage) keeps the log's last word on him at the engine's numbers.
     #[test]
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     fn an_infernal_wound_and_a_fire_are_tended_and_the_loss_is_logged() {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let scene = scene::read(&data, "zombie_yard").unwrap();

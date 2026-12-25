@@ -161,6 +161,7 @@ impl Server {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     fn run(&mut self, command: &Command, viewer: &Viewer) -> Result<CommandResult, ApiError> {
         match command {
             Command::Hello => {

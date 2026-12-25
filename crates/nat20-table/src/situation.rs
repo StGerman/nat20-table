@@ -34,6 +34,7 @@ fn fallen(c: &CreatureObserved) -> bool {
 /// The panel's data from the human's player-view state, or `None` for a DM view. `turn` is whose
 /// action prompt is open (the loop's `awaiting`); `options`, the human's own listing on their
 /// turn, marks who is in reach (TS `situationOf`).
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn situation_of(
     state: &State,
     turn: Option<&Handle>,
@@ -176,6 +177,7 @@ fn road_of(world: &WorldPlayer, me: &Handle, creatures: &[SituationCreature]) ->
 /// Everyone the viewer knows, in the order the `/кто` lists show them: companions, then the
 /// people met and heard of in the world file's order (TS `peopleOf`; `book` is the one `names`
 /// carries).
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn people_of(state: &State, names: &SeatNames, book: &PeopleBook) -> Vec<Person> {
     let State::Player {
         me, others, world, ..

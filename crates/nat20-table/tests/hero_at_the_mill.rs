@@ -14,6 +14,7 @@ use nat20_table::made_hero::{self, Header};
 use serde_json::{Value, json};
 
 #[test]
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn a_saved_hero_takes_the_companions_seat_at_the_mill() {
     let dir = std::env::temp_dir().join(format!("hero-at-the-mill-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

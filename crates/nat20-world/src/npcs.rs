@@ -243,6 +243,7 @@ pub struct NpcLeft {
 impl NpcFile {
     /// Checks the file against the map: ids unique and plain, and every NPC in a place the map
     /// has. The scene anchors are the server's to check: the world knows no scenes.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub fn validate(&self, map: &WorldMap) -> Result<(), MapError> {
         let plain_id = |id: &str| {
             !id.is_empty()

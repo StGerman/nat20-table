@@ -167,6 +167,7 @@ Why the project is shaped the way it is: one record per decision that had real a
 | [0156](0156-ai-players-are-blind-to-the-human.md) | The AI players are not told which player is human; the Narrator still knows (B); not told by rule (A), not a blind Narrator too (C) | Accepted | 2026-12-24 | Stas (project thread, 2026-12-24) |
 | [0158](0158-a-truce-ends-a-fight-nobody-fights.md) | A truce ends any fight once a whole round passes with no blow: nobody wins, the foes turn neutral, the Narrator is asked (A); not the party yielding to foes that win (B), not a truce only where the scene lists it (C) | Accepted | 2026-12-25 | Stas (decision card, thread "Hide the human from AI players") |
 | [0159](0159-a-companion-may-go-their-own-way.md) | The human may turn the adventure down, and a companion may go their own way: the table keeps where they are and gives them no turn until they are back (C); not companions who follow after one objection (A) or a second scene played beside the human's (B) | Accepted | 2026-12-25 | Stas (thread, 2026-12-25) |
+| [0160](0160-a-limit-on-a-functions-size.md) | CI fails a new Rust function over 100 lines or a cognitive complexity of 25, today's marked with `#[expect]` (C); not the reviewer alone (A) or the app's 40 lines (B) | Proposed | 2026-12-25 | Open: Claude proposes, Stas decides |
 
 ## Open questions to watch
 

@@ -169,6 +169,7 @@ enum RunsCmd {
     },
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn main() -> ExitCode {
     // The checkout a run's pack is looked up in: `$NAT20_REPO`, else the build's, as the table does.
     let repo = std::env::var("NAT20_REPO")

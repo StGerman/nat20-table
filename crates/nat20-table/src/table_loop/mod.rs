@@ -1022,6 +1022,11 @@ impl TableLoop {
     }
 
     /// One decision: whatever the engine waits on next.
+    #[expect(
+        clippy::cognitive_complexity,
+        clippy::too_many_lines,
+        reason = "older than the limit, decision 0160"
+    )]
     async fn step(self: &Arc<Self>) -> Result<(), WakeError> {
         // A fight that ended or a scene that loaded changes the phase, whoever caused it. Handling
         // one can cause the next, so read until it's quiet.
@@ -1450,6 +1455,7 @@ impl TableLoop {
     }
 
     /// Wakes the DM with what it heard, the events it hasn't been told (or `events`), and the ask.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     async fn wake_dm_once(
         &self,
         wake: DmWake,

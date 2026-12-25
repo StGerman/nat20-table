@@ -202,6 +202,7 @@ fn legal<T: PartialEq + std::fmt::Debug>(
 /// background bonus included) against the two limits ([`limits`]); a pick that fails takes the
 /// template's and is listed in [`Fitted::refused`]. The engine builds the result; nobody
 /// rolls.
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn fit(
     template: &HeroTemplate,
     species: &SpeciesDefaults,

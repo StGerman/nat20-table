@@ -622,6 +622,11 @@ impl Faults {
 
 /// The rules the TS schema adds to the fields' shape: plain ids, strings that may not be empty,
 /// numbers in range, and the NPC rules.
+#[expect(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    reason = "older than the limit, decision 0160"
+)]
 pub fn problems(a: &Adventure) -> Vec<String> {
     let mut f = Faults::default();
     f.id("id", &a.id);

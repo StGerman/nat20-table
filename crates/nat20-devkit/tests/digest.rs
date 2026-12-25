@@ -82,6 +82,7 @@ fn digest(engine_log: &str) -> RunDigest {
 }
 
 #[test]
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn the_planted_fixture_replays_and_its_digest_shows_both_contradictions() {
     let log = fixture("engine-log.jsonl");
     let run = digest(&log);

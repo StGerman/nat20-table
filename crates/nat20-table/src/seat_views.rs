@@ -60,6 +60,7 @@ fn feet_ru(n: i64) -> String {
 // DEPRECATED(CON-87): drop: Russian views (F08 dropped by Stas, 2026-12-11).
 /// The human's own sheet for `/sheet`, in Russian, from the fields `format_sheet` reads (TS
 /// `sheetRu`).
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn sheet_ru(sheet: &Sheet, names: &SeatNames) -> String {
     let class = sheet
         .class
@@ -428,6 +429,7 @@ fn nights_ru(nights: u32) -> String {
 // DEPRECATED(CON-87): drop: Russian views (F08 dropped by Stas, 2026-12-11).
 /// `/map` in Russian: the way ahead in travel order, as [`crate::view::map_lines`] gives it in
 /// English (TS `mapLinesRu`).
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn map_lines_ru(world: &WorldPlayer, names: &SeatNames, form: MapForm) -> Vec<String> {
     let wide = form == MapForm::Wide;
     let width = if wide { 26 } else { 20 };

@@ -1322,6 +1322,7 @@ impl<'b> Visit<'b> {
         lines
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     fn apply(&mut self, m: Move) -> Result<(), Refused> {
         let refuse = |m: &Move| Err(Refused(format!("{m:?} is not on offer now")));
         match (&self.stage.clone(), m) {
@@ -1847,6 +1848,11 @@ impl Clerk for ByTheBook {
 /// Runs one visit at the seat: his lines as `narration` from `clerk`, the page after every move,
 /// the offers as `options`, and a `book` ask until the book closes; then his build. Returns what
 /// the book made, or `None` when the player quit.
+#[expect(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    reason = "older than the limit, decision 0160"
+)]
 pub async fn run<C: Clerk>(
     seat: &SeatHandle,
     book: &Book,
@@ -2055,6 +2061,7 @@ fn default_offer(offers: &[Offer]) -> Option<&Offer> {
 /// (his, and `> ` before the player's) and what the book made (with his build), or an error when
 /// the book is still open after 200 steps (a script that loops). An answer not on offer is
 /// skipped and said so (exit row 7's live run reads it).
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub async fn script<C: Clerk>(
     book: &Book,
     lang: Lang,

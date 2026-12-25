@@ -349,6 +349,7 @@ mod tests {
     /// TS `loop.test.ts` "the window is told a scene's place once it opens, with the picture
     /// the table picked, and the Narrator what it shows (CON-26, AGT-159)".
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     async fn the_window_is_told_a_scenes_place_and_the_narrator_what_it_shows() {
         let focus = Focus { x: 0.4, y: 0.6 };
         let frame = Frame {

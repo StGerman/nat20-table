@@ -294,6 +294,7 @@ impl<'a> Answers<'a> {
     }
 
     /// The decision answering `prompt`, or why the file has none.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     fn decide(
         &self,
         prompt: &LevelUpPrompt,

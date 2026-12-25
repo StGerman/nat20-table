@@ -363,6 +363,7 @@ fn paths(effects: &Value) -> Vec<BTreeSet<String>> {
 /// on its world, and the company lines over one note wait on deeds one card's choices, one
 /// encounter's end or one check writes one at a time, so at most one of them can stand.
 #[test]
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn every_margin_line_waits_on_a_deed_one_choice_writes() {
     // The shipped worlds: the test world `test_notes` borrows the test pack's yard for its fixture.
     for world in dirs(&studio().join("worlds")) {

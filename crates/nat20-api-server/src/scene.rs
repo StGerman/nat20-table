@@ -53,6 +53,7 @@ pub fn read(data_dir: &Path, scene_id: &str) -> Result<SceneFile, ApiError> {
 }
 
 /// Checks the cross-references and values a scene's schema can't express.
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn check(scene: &SceneFile) -> Result<(), ApiError> {
     let bad = |message: String| Err(error(ErrorCode::BadScene, message));
     let ids = |what: &str, ids: Vec<&str>| -> Result<HashSet<String>, ApiError> {
@@ -611,6 +612,7 @@ mod tests {
 
     /// Each broken scene is refused with a sentence naming what is wrong.
     #[test]
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     fn broken_references_are_refused() {
         type Case = (&'static str, fn(&mut serde_json::Value), &'static str);
         let cases: Vec<Case> = vec![

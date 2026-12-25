@@ -68,6 +68,7 @@ impl Campaign {
 
     /// Reads `campaign.json` from the pack and its world from `<pack>/worlds/<id>/`, else from
     /// the shared worlds directory, and checks that every scene a journey can load exists.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub fn read(
         data_dir: &Path,
         party: Vec<Handle>,
@@ -884,6 +885,7 @@ impl Campaign {
     }
 
     /// The world as the DM sees it; `up` tells which party members can speak on a card.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub fn dm_view(&self, up: impl Fn(&str) -> bool) -> WorldDm {
         let table = self.table(up);
         let w = &self.world;

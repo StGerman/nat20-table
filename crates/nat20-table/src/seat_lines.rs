@@ -818,6 +818,7 @@ fn you_or_name(ctx: &SeatContext, actor: &Handle) -> String {
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     if let Some(mine) = ctx
         .human
@@ -1024,6 +1025,11 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     })
 }
 
+#[expect(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    reason = "older than the limit, decision 0160"
+)]
 fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     let n = ctx.names;
     let who = |h: &Handle| n.person(&h.0);

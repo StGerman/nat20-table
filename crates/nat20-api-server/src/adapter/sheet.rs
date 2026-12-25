@@ -55,6 +55,7 @@ use nat20_core::{
 const METERS_PER_FOOT: f32 = 0.3048;
 
 /// The sheet of `entity`, known on the wire as `handle`.
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn sheet(
     engine: &EngineState,
     entity: Entity,

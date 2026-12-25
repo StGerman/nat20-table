@@ -322,6 +322,7 @@ fn s(n: impl Into<u64>) -> &'static str {
 /// is, the places and roads the party knows, the caravan, a road card waiting for its decision,
 /// the escort contract, and the townsfolk met. Only what the player view carries (TS
 /// `worldLines`).
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn world_lines(world: &WorldPlayer) -> Vec<String> {
     let named = namer(
         world
@@ -576,6 +577,11 @@ struct Off {
 /// `reach`; API-49); then the places off the route, nearest first, a road whose end is unknown as
 /// "? unknown road". Without a route, the roads out of here, nearest first. Times are words and
 /// watches only, never a clock. Only the player's own world view goes in (TS `mapLines`).
+#[expect(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    reason = "older than the limit, decision 0160"
+)]
 pub fn map_lines(world: &WorldPlayer, form: MapForm) -> Vec<String> {
     let wide = form == MapForm::Wide;
     let width = if wide { 26 } else { 20 };
@@ -824,6 +830,7 @@ fn recharge(r: &nat20_api_contract::Recharge) -> String {
 /// §6.6). It says "Armor Class" and "save difficulty" in words: the leak scan reads "AC 15" and
 /// "DC 12" in the human's stream as a leaked target number, whoever's it is. AI players read the
 /// sheet as JSON through `my_sheet` (TS `formatSheet`).
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn format_sheet(sheet: &Sheet) -> String {
     let who = match sheet.level.filter(|l| *l > 0) {
         Some(level) => str::trim(&format!(
@@ -1081,6 +1088,7 @@ pub fn format_sheet(sheet: &Sheet) -> String {
 
 /// The DM's view: every creature with its numbers, the scene's checks, encounters, spawns,
 /// flags; a player view is formatted as [`format_state`] does (TS `formatDmState`).
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn format_dm_state(state: &State) -> String {
     let State::Dm {
         mode,
@@ -1207,6 +1215,7 @@ pub fn format_dm_state(state: &State) -> String {
 
 /// The world as the DM reads it (AGT-80): the player's lines plus the card's id and zone, the
 /// route, the merchant's purse and every place NPC with their notes (TS `dmWorldLines`).
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn dm_world_lines(world: &WorldDm) -> Vec<String> {
     let named = namer(
         world

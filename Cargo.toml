@@ -9,6 +9,12 @@ repository = "https://github.com/StGerman/nat20-table"
 # Never published to crates.io; also lets cargo-deny accept our path dependencies.
 publish = false
 
+# Size limits on a function (decision 0160): 100 lines and a cognitive complexity of 25, clippy's own
+# defaults. A function older than the limits carries `#[expect]`, which fails once it fits: delete it then.
+[workspace.lints.clippy]
+too_many_lines = "warn"
+cognitive_complexity = "warn"
+
 [workspace.dependencies]
 nat20-api-contract = { path = "crates/nat20-api-contract" }
 nat20-api-server = { path = "crates/nat20-api-server" }

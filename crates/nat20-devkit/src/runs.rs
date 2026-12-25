@@ -523,6 +523,7 @@ mod tests {
     /// folder with no run.json is skipped, a folder holding a token is refused, and a clone of
     /// another repo is refused.
     #[test]
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     fn a_run_goes_to_the_runs_repo_once() {
         let root = std::env::temp_dir().join(format!("nat20-devkit-runs-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);

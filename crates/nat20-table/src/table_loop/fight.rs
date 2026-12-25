@@ -394,6 +394,7 @@ impl TableLoop {
     /// On the most salient event since the last look, every AI player who may react gets a
     /// `bark` wake at once, at most once a round. Nothing waits for them: the first line is
     /// heard the moment it is ready, and the other wakes are cancelled then.
+    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub(super) async fn start_reactions(self: &Arc<Self>) -> Result<(), WakeError> {
         let events = self.new_events("dm", "reactions").await?;
         let doer = self.st(|st| {

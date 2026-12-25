@@ -210,6 +210,7 @@ fn tagged(item: Item, about: &ChoiceAbout) -> Item {
 /// is spent, and while some is left a fast line joins the normal one when the next stop is out of
 /// reach today at a normal pace but within it at a fast one, on a road that allows it (TS
 /// `roadChoices`).
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn road_choices(
     world: &WorldPlayer,
     first: u32,
@@ -606,6 +607,7 @@ fn target_items(
         .collect()
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn option_items(option: &ActionOption, talk: SeatTalk<'_>, rested: bool) -> Vec<Item> {
     let name = talk.names.option(&option.option_id.0, &option.name);
     let variant_name = |variant: &str, english: &str| talk.names.variant(variant, english);

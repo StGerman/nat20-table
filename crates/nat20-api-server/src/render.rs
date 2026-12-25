@@ -8,6 +8,11 @@ use nat20_api_contract::{
 };
 
 /// The sentence for one event.
+#[expect(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    reason = "older than the limit, decision 0160"
+)]
 pub fn text(kind: &EventKind) -> String {
     match kind {
         EventKind::SessionStarted {

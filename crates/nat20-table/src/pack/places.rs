@@ -342,6 +342,7 @@ fn clearance(at: Feet, prop: &PlaceAnchor) -> f64 {
 /// names a place; each place record is valid against the map, the people and its files; a scene
 /// uses only its place's anchors and spots of its own, never within 5 ft of a prop; and each
 /// scene file's `anchors` are the ones its place gives.
+#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn pack_place_problems(
     dir: &Path,
     world: Option<&Path>,

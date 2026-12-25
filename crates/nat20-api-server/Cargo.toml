@@ -22,3 +22,6 @@ path = "src/lib.rs"
 [[bin]]
 name = "nat20-api-server"
 path = "src/main.rs"
+
+[lints]
+workspace = true
