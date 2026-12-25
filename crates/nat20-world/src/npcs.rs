@@ -244,45 +244,7 @@ impl NpcFile {
     /// Checks the file against the map: ids unique and plain, and every NPC in a place the map
     /// has. The scene anchors are the server's to check: the world knows no scenes.
     pub fn validate(&self, map: &WorldMap) -> Result<(), MapError> {
-        let plain_id = |id: &str| {
-            !id.is_empty()
-                && id
-                    .chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-        };
-        let one_line = |text: &str| {
-            !text.trim().is_empty()
-                && !text
-                    .chars()
-                    .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-        };
-        let mut peoples = BTreeSet::new();
-        for people in &self.peoples {
-            if !plain_id(&people.id) {
-                return Err(MapError(format!(
-                    "the people id {:?} is not a plain snake_case name",
-                    people.id
-                )));
-            }
-            if !peoples.insert(people.id.as_str()) {
-                return Err(MapError(format!("the people {} is named twice", people.id)));
-            }
-            let texts = [
-                ("name", Some(&people.name)),
-                ("name_ru", people.name_ru.as_ref()),
-                ("line", Some(&people.line)),
-                ("line_ru", people.line_ru.as_ref()),
-            ];
-            if let Some((field, _)) = texts
-                .into_iter()
-                .find(|(_, t)| t.is_some_and(|t| !one_line(t)))
-            {
-                return Err(MapError(format!(
-                    "the people {} has a {field} that is empty or more than one line",
-                    people.id
-                )));
-            }
-        }
+        let peoples = self.check_peoples()?;
         let mut ids = BTreeSet::new();
         for npc in &self.npcs {
             let plain = plain_id(&npc.id);
@@ -296,45 +258,8 @@ impl NpcFile {
             if !ids.insert(npc.id.as_str()) {
                 return Err(MapError(format!("the NPC {} is named twice", npc.id)));
             }
-            match (&npc.place, &npc.anchor) {
-                (Some(place), Some(_)) if map.place(place).is_none() => {
-                    return Err(MapError(format!(
-                        "the NPC {} lives in unknown place {place}",
-                        npc.id
-                    )));
-                }
-                (Some(_), Some(_)) | (None, None) => {}
-                (Some(_), None) => {
-                    return Err(MapError(format!(
-                        "the NPC {} lives in a place but stands at no anchor",
-                        npc.id
-                    )));
-                }
-                (None, Some(_)) => {
-                    return Err(MapError(format!(
-                        "the NPC {} has an anchor but lives in no place",
-                        npc.id
-                    )));
-                }
-            }
-            if npc.names.iter().any(|n| n.trim().is_empty()) {
-                return Err(MapError(format!(
-                    "the NPC {} lists an empty name form",
-                    npc.id
-                )));
-            }
-            if npc.name.trim().is_empty()
-                || npc.name.chars().count() > 40
-                || npc
-                    .name
-                    .chars()
-                    .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-            {
-                return Err(MapError(format!(
-                    "the NPC {}'s name is one line of 1 to 40 characters",
-                    npc.id
-                )));
-            }
+            npc.check_home(map)?;
+            npc.check_names()?;
             if let Some(people) = npc.people.as_deref().filter(|p| !peoples.contains(p)) {
                 return Err(MapError(format!(
                     "the NPC {} belongs to the people {people}, which the file does not record",
@@ -364,6 +289,103 @@ impl NpcFile {
         }
         Ok(())
     }
+
+    /// Every people's id and its one-line texts. Returns the ids.
+    fn check_peoples(&self) -> Result<BTreeSet<&str>, MapError> {
+        let mut peoples = BTreeSet::new();
+        for people in &self.peoples {
+            if !plain_id(&people.id) {
+                return Err(MapError(format!(
+                    "the people id {:?} is not a plain snake_case name",
+                    people.id
+                )));
+            }
+            if !peoples.insert(people.id.as_str()) {
+                return Err(MapError(format!("the people {} is named twice", people.id)));
+            }
+            let texts = [
+                ("name", Some(&people.name)),
+                ("name_ru", people.name_ru.as_ref()),
+                ("line", Some(&people.line)),
+                ("line_ru", people.line_ru.as_ref()),
+            ];
+            if let Some((field, _)) = texts
+                .into_iter()
+                .find(|(_, t)| t.is_some_and(|t| !one_line(t)))
+            {
+                return Err(MapError(format!(
+                    "the people {} has a {field} that is empty or more than one line",
+                    people.id
+                )));
+            }
+        }
+        Ok(peoples)
+    }
+}
+
+impl NpcDef {
+    /// A place the map has and an anchor in it, or neither.
+    fn check_home(&self, map: &WorldMap) -> Result<(), MapError> {
+        match (&self.place, &self.anchor) {
+            (Some(place), Some(_)) if map.place(place).is_none() => {
+                return Err(MapError(format!(
+                    "the NPC {} lives in unknown place {place}",
+                    self.id
+                )));
+            }
+            (Some(_), Some(_)) | (None, None) => {}
+            (Some(_), None) => {
+                return Err(MapError(format!(
+                    "the NPC {} lives in a place but stands at no anchor",
+                    self.id
+                )));
+            }
+            (None, Some(_)) => {
+                return Err(MapError(format!(
+                    "the NPC {} has an anchor but lives in no place",
+                    self.id
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// The name on one line, and no empty name form.
+    fn check_names(&self) -> Result<(), MapError> {
+        if self.names.iter().any(|n| n.trim().is_empty()) {
+            return Err(MapError(format!(
+                "the NPC {} lists an empty name form",
+                self.id
+            )));
+        }
+        if self.name.trim().is_empty()
+            || self.name.chars().count() > 40
+            || self
+                .name
+                .chars()
+                .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+        {
+            return Err(MapError(format!(
+                "the NPC {}'s name is one line of 1 to 40 characters",
+                self.id
+            )));
+        }
+        Ok(())
+    }
+}
+
+fn plain_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+fn one_line(text: &str) -> bool {
+    !text.trim().is_empty()
+        && !text
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
 }
 
 /// Fills in the state of every NPC the file names that `state` doesn't know yet (a new world

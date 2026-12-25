@@ -83,169 +83,13 @@ impl Campaign {
             )));
         }
         let dir = world_dir(data_dir, &setup.map);
-        let mut map: world::WorldMap = read_json(&dir.join("map.json"), "world map")?;
-        // A shared map names no scenes: the pack says which of its scenes each place loads (MAP-7).
-        setup
-            .place_scenes(&mut map)
-            .map_err(|e| bad(format!("The campaign's scenes: {e}.")))?;
-        let goods: world::Goods = read_json(&dir.join("goods.json"), "goods file")?;
-        if setup.day == 0 || setup.hour > 23 {
-            return Err(bad(format!(
-                "The campaign starts on day {} at hour {}; days count from 1 and hours run 0 to 23.",
-                setup.day, setup.hour
-            )));
-        }
-        if let Some(error) = setup
-            .caravan
-            .overloaded(&goods)
-            .map_err(|e| bad(format!("The campaign's caravan: {e}.")))?
-        {
-            return Err(bad(format!("The campaign's caravan: {error}.")));
-        }
-        let built = world::World::new(
-            map,
-            goods,
-            setup.route,
-            setup.caravan,
-            &setup.start,
-            world::Clock::at(setup.day, setup.hour, 0),
-        )
-        .map_err(|e| bad(format!("The campaign's world {}: {e}.", setup.map)))?;
-        // A pack's own cards join the world's deck while its contract runs (ENG-38, Q7).
-        let deck = read_deck(&dir)?.join(read_deck(data_dir)?);
-        check_effects(&deck, &built.goods)?;
-        // The customs a choice keeps or breaks are the world's (ENG-39).
-        let customs_file = dir.join("customs.json");
-        let customs: world::CustomsFile = if customs_file.exists() {
-            read_json(&customs_file, "customs file")?
-        } else {
-            world::CustomsFile::default()
+        let mut built = read_world(data_dir, &dir, &setup)?;
+        built.state.pack = file.id;
+        let (carried, resumed) = match saved.filter(|w| w.map == setup.map) {
+            Some(saved) => take_up(&mut built, saved, &party, setup.hour)?,
+            None => (None, false),
         };
-        customs
-            .validate()
-            .map_err(|e| bad(format!("The world {}'s customs: {e}.", setup.map)))?;
-        deck.check_customs(&customs)
-            .map_err(|e| bad(format!("The world {}'s deck: {e}.", setup.map)))?;
-        // Fights are a recommendation (MAP-11, Q6): what the deck lacks is written to stderr
-        // as `deck: ` lines, for the run folder, and never refuses the campaign.
-        for warning in deck
-            .route_warnings(&built.map, &built.route)
-            .into_iter()
-            .chain(deck.untagged_fight_warnings(|m| monster::is_person(m.stat())))
-        {
-            crate::log::log_line!("deck: {warning}");
-        }
-        let built = built
-            .with_deck(deck)
-            .map_err(|e| bad(format!("The world {}'s deck: {e}.", setup.map)))?;
-        let mut built = built;
-        built.state.pack = file.id.clone();
-        // A roster from a campaign on this map takes up the world where it was left (API-45).
-        // When its contract is done, the world's memory carries over and this campaign's
-        // contract starts from it (ENG-37): the clock goes on, the deeds and the deck are kept,
-        // and the party travels to the start if it stands elsewhere.
-        let mut carried = None;
-        let mut resumed = false;
-        if let Some(saved) = saved.filter(|w| w.map == setup.map) {
-            // Roster format 2 saves the memory and the contract apart (API-51).
-            let state: world::SavedWorld =
-                serde_json::from_value(saved.state.clone()).map_err(|e| {
-                    error(
-                        ErrorCode::BadRoster,
-                        format!("The roster's world does not read: {e}."),
-                    )
-                })?;
-            match state.resume() {
-                // A site session saved a memory and no contract (ENG-44): it is taken up like a
-                // finished contract's, the party setting out from the place it was left at.
-                Err(memory) => {
-                    let Some(place) = memory.left_at.clone() else {
-                        return Err(error(
-                            ErrorCode::BadRoster,
-                            "The roster's world has no contract and no place the party was left at.",
-                        ));
-                    };
-                    let from = world::Position::At { place };
-                    carried = Some(built.carry(&from, *memory, setup.hour));
-                }
-                Ok(state) if !state.escort.as_ref().is_some_and(|e| e.done) => {
-                    // A contract under way is its own pack's: another pack on this map can't open
-                    // it (ENG-38). A roster saved before packs were remembered names none.
-                    if let (Some(saved_pack), Some(this)) = (&state.pack, &file.id)
-                        && saved_pack != this
-                    {
-                        return Err(error(
-                            ErrorCode::BadRoster,
-                            format!(
-                                "The party is still on the road in {saved_pack}; finish that journey first."
-                            ),
-                        ));
-                    }
-                    // A contract under way is the saved party's: another party can't take it up.
-                    let mut state = state;
-                    // An own move on the card was checked when it arrived; a roster is read again.
-                    if let Some(mv) = state
-                        .deck
-                        .pending
-                        .as_ref()
-                        .and_then(|p| p.own_move.as_ref())
-                        && !parse_check(&mv.ability, &mv.skill)
-                            .is_some_and(|(a, s)| crate::adapter::sheet::skill_fits(a, s))
-                    {
-                        return Err(error(
-                            ErrorCode::BadRoster,
-                            format!(
-                                "The roster's own move is not a check: {} / {}.",
-                                mv.ability, mv.skill
-                            ),
-                        ));
-                    }
-                    if state.pack.is_none() {
-                        state.pack = file.id.clone();
-                    }
-                    if let Some(escort) = &state.escort
-                        && escort.blades != party.iter().map(|h| h.0.clone()).collect::<Vec<_>>()
-                    {
-                        return Err(error(
-                            ErrorCode::BadRoster,
-                            format!(
-                                "The roster's escort contract is under way with {}; start the campaign with that party.",
-                                escort.blades.join(", ")
-                            ),
-                        ));
-                    }
-                    built.state = state;
-                    resumed = true;
-                }
-                Ok(state) => carried = Some(built.carry_memory(state, setup.hour)),
-            }
-        }
-        // The place NPCs (API-48), after the state: a roster's NPCs keep what happened to them.
-        let npcs_file = dir.join("npcs.json");
-        let npcs: world::NpcFile = if npcs_file.exists() {
-            read_json(&npcs_file, "NPC file")?
-        } else {
-            world::NpcFile::default()
-        };
-        // A kind is not a name (MAP-24, rule N2): the roster holds people, never an animal.
-        if let Some(beast) = npcs.npcs.iter().find(|n| !monster::is_person(&n.monster)) {
-            return Err(bad(format!(
-                "The world {}'s roster lists {} with the stat block {}, a beast: an animal rides in company.json, never in the roster.",
-                setup.map, beast.id, beast.monster
-            )));
-        }
-        // Who may ride with the wagon (ENG-48), checked against the roster.
-        let company_file = dir.join("company.json");
-        let company: world::CompanyFile = if company_file.exists() {
-            read_json(&company_file, "company file")?
-        } else {
-            world::CompanyFile::default()
-        };
-        let mut built = built
-            .with_npcs(npcs)
-            .map_err(|e| bad(format!("The world {}'s NPCs: {e}.", setup.map)))?
-            .with_company(company)
-            .map_err(|e| bad(format!("The world {}'s company: {e}.", setup.map)))?;
+        let mut built = with_people(built, &dir, &setup.map)?;
         built.seen_from_met(&party.iter().map(|h| h.0.clone()).collect::<Vec<_>>());
         // A player merchant drives the caravan, so they must travel with it.
         if let world::Owner::Player(owner) = &built.state.caravan.owner
@@ -282,18 +126,25 @@ impl Campaign {
             carried,
             resumed,
         };
-        let mut scenes: Vec<&str> = campaign
+        campaign.check_company(data_dir)?;
+        campaign.check_npcs(data_dir)?;
+        Ok(campaign)
+    }
+
+    /// A company animal is placed under its id, so no scene creature and no party member may hold
+    /// it (ENG-48). Reads every scene a journey can load, so each of them exists.
+    fn check_company(&self, data_dir: &Path) -> Result<(), nat20_api_contract::ApiError> {
+        let mut scenes: Vec<&str> = self
             .world
             .map
             .places
             .iter()
             .filter_map(|p| p.scene.as_deref())
             .collect();
-        scenes.push(&campaign.road_scene);
+        scenes.push(&self.road_scene);
         for id in scenes {
             let file = read_scene(data_dir, id)?;
-            // A company animal is placed under its id, so no scene creature may hold it (ENG-48).
-            if let Some(entry) = campaign.world.company.iter().find(|e| {
+            if let Some(entry) = self.world.company.iter().find(|e| {
                 e.monster.is_some()
                     && file
                         .creatures
@@ -307,19 +158,18 @@ impl Campaign {
                 )));
             }
         }
-        if let Some(entry) = campaign
+        if let Some(entry) = self
             .world
             .company
             .iter()
-            .find(|e| e.monster.is_some() && campaign.party.iter().any(|h| h.0 == e.id))
+            .find(|e| e.monster.is_some() && self.party.iter().any(|h| h.0 == e.id))
         {
             return Err(bad(format!(
                 "The company entry {} is already a party member's handle.",
                 entry.id
             )));
         }
-        campaign.check_npcs(data_dir)?;
-        Ok(campaign)
+        Ok(())
     }
 
     /// Checks each place NPC against the scene their place loads: their anchor is in it, no
@@ -896,63 +746,9 @@ impl Campaign {
                 normal: w.miles_left_today(world::Pace::Normal),
                 slow: w.miles_left_today(world::Pace::Slow),
             },
-            places: w
-                .map
-                .places
-                .iter()
-                .map(|p| PlaceDm {
-                    id: p.id.clone(),
-                    name: p.name.clone(),
-                    kind: p.kind.clone(),
-                    market: p.market,
-                    inn_cp: p.inn_cp,
-                    discovered: state.discovered.contains(&p.id),
-                    scene: p.scene.clone().unwrap_or_else(|| self.road_scene.clone()),
-                })
-                .collect(),
-            roads: w
-                .map
-                .roads
-                .iter()
-                .map(|r| RoadDm {
-                    id: r.id.clone(),
-                    from: r.from.clone(),
-                    to: r.to.clone(),
-                    miles: r.miles,
-                    terrain: terrain(r.terrain),
-                    good_road: r.good_road,
-                    max_pace: to_pace(r.max_pace()),
-                    zone: r.zone.clone(),
-                })
-                .collect(),
-            caravan: CaravanView {
-                owner: state.caravan.owner.to_string(),
-                wagons: state
-                    .caravan
-                    .wagons
-                    .iter()
-                    .map(|wagon| WagonView {
-                        n: wagon.n,
-                        vehicle: wagon.vehicle.clone(),
-                        limit_lb: wagon.limit_lb(),
-                        load_lb: wagon.load_lb(&w.goods).unwrap_or(0),
-                        cargo: wagon
-                            .cargo
-                            .iter()
-                            .map(|(good, quantity)| {
-                                let known = w.goods.get(good);
-                                CargoView {
-                                    good: good.clone(),
-                                    name: known.map_or_else(|| good.clone(), |g| g.name.clone()),
-                                    quantity: *quantity,
-                                    weight_lb: known
-                                        .map_or(0, |g| g.weight_lb.saturating_mul(*quantity)),
-                                }
-                            })
-                            .collect(),
-                    })
-                    .collect(),
-            },
+            places: w.map.places.iter().map(|p| self.place_dm(p)).collect(),
+            roads: w.map.roads.iter().map(road_dm).collect(),
+            caravan: caravan_view(w),
             route: match state.caravan.owner {
                 world::Owner::Npc(_) => w.route.clone(),
                 world::Owner::Player(_) => Vec::new(),
@@ -983,47 +779,7 @@ impl Campaign {
             npcs: w
                 .npcs
                 .iter()
-                .filter_map(|d| {
-                    let s = state.npcs.get(&d.id)?;
-                    Some(NpcDm {
-                        id: d.id.clone(),
-                        name: d.name.clone(),
-                        names: d.names.clone(),
-                        look: d.look.clone(),
-                        heard: d.heard.clone(),
-                        people: d.people.clone(),
-                        remembers: d
-                            .remembers
-                            .iter()
-                            .map(|r| NpcRemembers {
-                                deed: r.deed.clone(),
-                                you: r.you.clone(),
-                                company: r.company.clone(),
-                            })
-                            .collect(),
-                        place: d.place.clone(),
-                        anchor: d.anchor.clone(),
-                        monster: d.monster.clone(),
-                        attitude: match s.attitude {
-                            world::Attitude::Friendly => NpcAttitude::Friendly,
-                            world::Attitude::Indifferent => NpcAttitude::Indifferent,
-                            world::Attitude::Hostile => NpcAttitude::Hostile,
-                        },
-                        alive: s.alive,
-                        met: s.met,
-                        hp: s.hp,
-                        notes: d.notes.clone(),
-                        seen: s
-                            .seen
-                            .iter()
-                            .map(|(by, place)| NpcSeen {
-                                by: Handle(by.clone()),
-                                place: place.clone(),
-                            })
-                            .collect(),
-                        heard_by: s.heard.iter().cloned().map(Handle).collect(),
-                    })
-                })
+                .filter_map(|d| Some(npc_dm(d, state.npcs.get(&d.id)?)))
                 .collect(),
             peoples: w
                 .peoples
@@ -1034,6 +790,18 @@ impl Campaign {
                     line: p.line.clone(),
                 })
                 .collect(),
+        }
+    }
+
+    fn place_dm(&self, p: &world::Place) -> PlaceDm {
+        PlaceDm {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            kind: p.kind.clone(),
+            market: p.market,
+            inn_cp: p.inn_cp,
+            discovered: self.world.state.discovered.contains(&p.id),
+            scene: p.scene.clone().unwrap_or_else(|| self.road_scene.clone()),
         }
     }
 
@@ -1061,6 +829,280 @@ impl Campaign {
                 }
             }
         }
+    }
+}
+
+/// The campaign's world from its folder `dir`, with its deck: the shared map with the pack's
+/// scenes, the goods and the caravan at the start of the contract.
+fn read_world(
+    data_dir: &Path,
+    dir: &Path,
+    setup: &world::CampaignWorld,
+) -> Result<world::World, nat20_api_contract::ApiError> {
+    let mut map: world::WorldMap = read_json(&dir.join("map.json"), "world map")?;
+    // A shared map names no scenes: the pack says which of its scenes each place loads (MAP-7).
+    setup
+        .place_scenes(&mut map)
+        .map_err(|e| bad(format!("The campaign's scenes: {e}.")))?;
+    let goods: world::Goods = read_json(&dir.join("goods.json"), "goods file")?;
+    if setup.day == 0 || setup.hour > 23 {
+        return Err(bad(format!(
+            "The campaign starts on day {} at hour {}; days count from 1 and hours run 0 to 23.",
+            setup.day, setup.hour
+        )));
+    }
+    if let Some(error) = setup
+        .caravan
+        .overloaded(&goods)
+        .map_err(|e| bad(format!("The campaign's caravan: {e}.")))?
+    {
+        return Err(bad(format!("The campaign's caravan: {error}.")));
+    }
+    let built = world::World::new(
+        map,
+        goods,
+        setup.route.clone(),
+        setup.caravan.clone(),
+        &setup.start,
+        world::Clock::at(setup.day, setup.hour, 0),
+    )
+    .map_err(|e| bad(format!("The campaign's world {}: {e}.", setup.map)))?;
+    // A pack's own cards join the world's deck while its contract runs (ENG-38, Q7).
+    let deck = read_deck(dir)?.join(read_deck(data_dir)?);
+    check_effects(&deck, &built.goods)?;
+    // The customs a choice keeps or breaks are the world's (ENG-39).
+    let customs_file = dir.join("customs.json");
+    let customs: world::CustomsFile = if customs_file.exists() {
+        read_json(&customs_file, "customs file")?
+    } else {
+        world::CustomsFile::default()
+    };
+    customs
+        .validate()
+        .map_err(|e| bad(format!("The world {}'s customs: {e}.", setup.map)))?;
+    deck.check_customs(&customs)
+        .map_err(|e| bad(format!("The world {}'s deck: {e}.", setup.map)))?;
+    // Fights are a recommendation (MAP-11, Q6): what the deck lacks is written to stderr
+    // as `deck: ` lines, for the run folder, and never refuses the campaign.
+    for warning in deck
+        .route_warnings(&built.map, &built.route)
+        .into_iter()
+        .chain(deck.untagged_fight_warnings(|m| monster::is_person(m.stat())))
+    {
+        crate::log::log_line!("deck: {warning}");
+    }
+    built
+        .with_deck(deck)
+        .map_err(|e| bad(format!("The world {}'s deck: {e}.", setup.map)))
+}
+
+/// A roster from a campaign on this map takes up the world where it was left (API-45). When its
+/// contract is done, the world's memory carries over and this campaign's contract starts from it
+/// (ENG-37): the clock goes on, the deeds and the deck are kept, and the party travels to the
+/// start if it stands elsewhere. Returns that trip, and whether a contract under way goes on.
+fn take_up(
+    built: &mut world::World,
+    saved: &RosterWorld,
+    party: &[Handle],
+    start_hour: u32,
+) -> Result<(Option<world::Carried>, bool), nat20_api_contract::ApiError> {
+    // Roster format 2 saves the memory and the contract apart (API-51).
+    let state: world::SavedWorld = serde_json::from_value(saved.state.clone()).map_err(|e| {
+        error(
+            ErrorCode::BadRoster,
+            format!("The roster's world does not read: {e}."),
+        )
+    })?;
+    match state.resume() {
+        // A site session saved a memory and no contract (ENG-44): it is taken up like a finished
+        // contract's, the party setting out from the place it was left at.
+        Err(memory) => {
+            let Some(place) = memory.left_at.clone() else {
+                return Err(error(
+                    ErrorCode::BadRoster,
+                    "The roster's world has no contract and no place the party was left at.",
+                ));
+            };
+            let from = world::Position::At { place };
+            Ok((Some(built.carry(&from, *memory, start_hour)), false))
+        }
+        Ok(state) if state.escort.as_ref().is_some_and(|e| e.done) => {
+            Ok((Some(built.carry_memory(state, start_hour)), false))
+        }
+        Ok(mut state) => {
+            check_under_way(&state, built.state.pack.as_ref(), party)?;
+            if state.pack.is_none() {
+                state.pack = built.state.pack.clone();
+            }
+            built.state = state;
+            Ok((None, true))
+        }
+    }
+}
+
+/// Whether this pack and this party may go on with a contract under way.
+fn check_under_way(
+    state: &world::WorldState,
+    pack: Option<&String>,
+    party: &[Handle],
+) -> Result<(), nat20_api_contract::ApiError> {
+    // A contract under way is its own pack's: another pack on this map can't open
+    // it (ENG-38). A roster saved before packs were remembered names none.
+    if let (Some(saved_pack), Some(this)) = (&state.pack, pack)
+        && saved_pack != this
+    {
+        return Err(error(
+            ErrorCode::BadRoster,
+            format!("The party is still on the road in {saved_pack}; finish that journey first."),
+        ));
+    }
+    // An own move on the card was checked when it arrived; a roster is read again.
+    if let Some(mv) = state
+        .deck
+        .pending
+        .as_ref()
+        .and_then(|p| p.own_move.as_ref())
+        && !parse_check(&mv.ability, &mv.skill)
+            .is_some_and(|(a, s)| crate::adapter::sheet::skill_fits(a, s))
+    {
+        return Err(error(
+            ErrorCode::BadRoster,
+            format!(
+                "The roster's own move is not a check: {} / {}.",
+                mv.ability, mv.skill
+            ),
+        ));
+    }
+    // A contract under way is the saved party's: another party can't take it up.
+    if let Some(escort) = &state.escort
+        && escort.blades != party.iter().map(|h| h.0.clone()).collect::<Vec<_>>()
+    {
+        return Err(error(
+            ErrorCode::BadRoster,
+            format!(
+                "The roster's escort contract is under way with {}; start the campaign with that party.",
+                escort.blades.join(", ")
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// The world with its place NPCs (API-48) and who may ride with the wagon (ENG-48). They come
+/// after the state: a roster's NPCs keep what happened to them.
+fn with_people(
+    built: world::World,
+    dir: &Path,
+    map: &str,
+) -> Result<world::World, nat20_api_contract::ApiError> {
+    let npcs_file = dir.join("npcs.json");
+    let npcs: world::NpcFile = if npcs_file.exists() {
+        read_json(&npcs_file, "NPC file")?
+    } else {
+        world::NpcFile::default()
+    };
+    // A kind is not a name (MAP-24, rule N2): the roster holds people, never an animal.
+    if let Some(beast) = npcs.npcs.iter().find(|n| !monster::is_person(&n.monster)) {
+        return Err(bad(format!(
+            "The world {}'s roster lists {} with the stat block {}, a beast: an animal rides in company.json, never in the roster.",
+            map, beast.id, beast.monster
+        )));
+    }
+    // Who may ride with the wagon (ENG-48), checked against the roster.
+    let company_file = dir.join("company.json");
+    let company: world::CompanyFile = if company_file.exists() {
+        read_json(&company_file, "company file")?
+    } else {
+        world::CompanyFile::default()
+    };
+    built
+        .with_npcs(npcs)
+        .map_err(|e| bad(format!("The world {}'s NPCs: {e}.", map)))?
+        .with_company(company)
+        .map_err(|e| bad(format!("The world {}'s company: {e}.", map)))
+}
+
+fn road_dm(r: &world::Road) -> RoadDm {
+    RoadDm {
+        id: r.id.clone(),
+        from: r.from.clone(),
+        to: r.to.clone(),
+        miles: r.miles,
+        terrain: terrain(r.terrain),
+        good_road: r.good_road,
+        max_pace: to_pace(r.max_pace()),
+        zone: r.zone.clone(),
+    }
+}
+
+fn caravan_view(w: &world::World) -> CaravanView {
+    let caravan = &w.state.caravan;
+    CaravanView {
+        owner: caravan.owner.to_string(),
+        wagons: caravan
+            .wagons
+            .iter()
+            .map(|wagon| WagonView {
+                n: wagon.n,
+                vehicle: wagon.vehicle.clone(),
+                limit_lb: wagon.limit_lb(),
+                load_lb: wagon.load_lb(&w.goods).unwrap_or(0),
+                cargo: wagon
+                    .cargo
+                    .iter()
+                    .map(|(good, quantity)| {
+                        let known = w.goods.get(good);
+                        CargoView {
+                            good: good.clone(),
+                            name: known.map_or_else(|| good.clone(), |g| g.name.clone()),
+                            quantity: *quantity,
+                            weight_lb: known.map_or(0, |g| g.weight_lb.saturating_mul(*quantity)),
+                        }
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
+fn npc_dm(d: &world::NpcDef, s: &world::NpcState) -> NpcDm {
+    NpcDm {
+        id: d.id.clone(),
+        name: d.name.clone(),
+        names: d.names.clone(),
+        look: d.look.clone(),
+        heard: d.heard.clone(),
+        people: d.people.clone(),
+        remembers: d
+            .remembers
+            .iter()
+            .map(|r| NpcRemembers {
+                deed: r.deed.clone(),
+                you: r.you.clone(),
+                company: r.company.clone(),
+            })
+            .collect(),
+        place: d.place.clone(),
+        anchor: d.anchor.clone(),
+        monster: d.monster.clone(),
+        attitude: match s.attitude {
+            world::Attitude::Friendly => NpcAttitude::Friendly,
+            world::Attitude::Indifferent => NpcAttitude::Indifferent,
+            world::Attitude::Hostile => NpcAttitude::Hostile,
+        },
+        alive: s.alive,
+        met: s.met,
+        hp: s.hp,
+        notes: d.notes.clone(),
+        seen: s
+            .seen
+            .iter()
+            .map(|(by, place)| NpcSeen {
+                by: Handle(by.clone()),
+                place: place.clone(),
+            })
+            .collect(),
+        heard_by: s.heard.iter().cloned().map(Handle).collect(),
     }
 }
 

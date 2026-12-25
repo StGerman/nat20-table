@@ -7,15 +7,17 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use indexmap::IndexMap;
 use nat20_api_contract::Handle;
-use nat20_seat_contract::Language;
 use nat20_seat_contract::admin::TableSeats;
+use nat20_seat_contract::{Language, NarratorVoice};
 use serde_json::{Value, json};
 use tokio::sync::watch;
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -34,14 +36,14 @@ use crate::pack::read_json;
 use crate::pack::text_scene;
 use crate::prompts::Prompts;
 use crate::responses::{SessionHandle, SharedTransport};
-use crate::roster::Party;
+use crate::roster::{Party, RosterRecord};
 use crate::run_record::{
     self, CampaignRecord, EngineLogFile, RUN_FORMAT, RunRecord, SceneRecord, Seats,
 };
 use crate::seat::SeatHandle;
 use crate::seat_lines::{PackPerson, PartyPerson, PeopleBook, SeatNames};
 use crate::state::{About, GameState, StopKind, TableOptions, write_out};
-use crate::table_loop::{CampaignLoop, LoopOptions, RunReport, SceneTime, TableLoop};
+use crate::table_loop::{CampaignLoop, LoopOptions, OnNight, RunReport, SceneTime, TableLoop};
 use crate::tools::TextSceneTerms;
 use crate::transcript::RecordKind;
 
@@ -350,57 +352,11 @@ fn cast_with(
     table: Option<&TableSeats>,
     hero: Option<(&str, &str)>,
 ) -> Result<Cast, String> {
-    if adventure.is_empty()
-        || !adventure
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
-    {
-        return Err(format!(
-            "{adventure:?} is not an adventure's name: lowercase letters, digits, `_` and `-`."
-        ));
-    }
-    // The message is on the /admin wire (contract/seat/adventure.jsonl): no path of this machine.
-    let studio = crate::pack::studio();
-    if !studio.is_dir() {
-        return Err(
-            "The server has no writers' content: run `cargo run -p xtask -- studio` \
-             in its checkout, or set $NAT20_STUDIO."
-                .to_string(),
-        );
-    }
-    let dir = studio.join("scenarios").join(adventure);
-    if !dir.is_dir() {
-        return Err(format!(
-            "No adventure {adventure} in the server's checkout (`scenarios/`)."
-        ));
-    }
-    let mut table = table.map(named_table).transpose()?;
-    if let Some(table) = &table {
-        stands_the_table(&dir, table)?;
-    }
-    if let Some((seat, id)) = hero {
-        let mut world = characters::world_table(&dir)?.ok_or_else(|| {
-            format!("{adventure} has no world table, so a made hero has no seat in it yet.")
-        })?;
-        if !world.party.iter().any(|p| p == seat) {
-            return Err(format!(
-                "{adventure}'s table has no {seat}, the seat a hero of this trade takes."
-            ));
-        }
-        world.human = Some(seat.to_owned());
-        world.stands_in.insert(seat.to_owned(), id.to_owned());
-        table = Some(world);
-    }
+    let dir = adventure_dir(adventure)?;
+    let table = table_of(&dir, adventure, table, hero)?;
     let pack = read_pack_seated(&dir, table.as_ref())?;
     let campaign = read_campaign(&dir)?;
     let adv = &pack.adventure;
-    let card_of = |card: &Option<String>| -> Result<String, String> {
-        card.as_ref().map_or(Ok(String::new()), |c| {
-            std::fs::read_to_string(dir.join(c))
-                .map(|text| crate::pack::characters::card_of(&text))
-                .map_err(|e| format!("{c}: {e}"))
-        })
-    };
     let human = if seated {
         let h = adv
             .party
@@ -411,34 +367,7 @@ fn cast_with(
     } else {
         None
     };
-    let classes = classes(&dir, adv)?;
-    let mut ai = Vec::new();
-    let mut names = HashMap::new();
-    for p in &adv.party {
-        let card = card_of(&p.card)?;
-        let mut all = vec![p.handle.clone()];
-        for n in
-            std::iter::once(card_name(&p.handle, &card)).chain(p.names.clone().unwrap_or_default())
-        {
-            if !all.contains(&n) {
-                all.push(n);
-            }
-        }
-        names.insert(Handle(p.handle.clone()), all);
-        if human.as_ref().is_some_and(|h| h.0 == p.handle) {
-            continue;
-        }
-        if p.card.is_none() {
-            return Err(format!(
-                "{adventure}: party {} has an AI seat and no card",
-                p.handle
-            ));
-        }
-        let class = classes.get(&p.handle).cloned().ok_or_else(|| {
-            format!("{adventure}: party {} has an AI seat and no pregen in the first scene, so no class", p.handle)
-        })?;
-        ai.push((Handle(p.handle.clone()), card, class));
-    }
+    let (names, ai) = party_of(&dir, adventure, adv, human.as_ref())?;
     let prompts = Prompts::from_files(&repo.join("prompts"))?;
     let art = if seated {
         CastArt {
@@ -463,8 +392,114 @@ fn cast_with(
     })
 }
 
-/// Each party member's class from its pregen in the pack's first scene (`nat20_core::class.fighter`
-/// is `fighter`).
+/// The adventure's folder in the writers' checkout.
+fn adventure_dir(adventure: &str) -> Result<PathBuf, String> {
+    if adventure.is_empty()
+        || !adventure
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+    {
+        return Err(format!(
+            "{adventure:?} is not an adventure's name: lowercase letters, digits, `_` and `-`."
+        ));
+    }
+    // The message is on the /admin wire (contract/seat/adventure.jsonl): no path of this machine.
+    let studio = crate::pack::studio();
+    if !studio.is_dir() {
+        return Err(
+            "The server has no writers' content: run `cargo run -p xtask -- studio` \
+             in its checkout, or set $NAT20_STUDIO."
+                .to_string(),
+        );
+    }
+    let dir = studio.join("scenarios").join(adventure);
+    if !dir.is_dir() {
+        return Err(format!(
+            "No adventure {adventure} in the server's checkout (`scenarios/`)."
+        ));
+    }
+    Ok(dir)
+}
+
+/// The table's seats when they are not the pack's own: the ones `table` names, or the world's with
+/// `hero` in the seat they take.
+fn table_of(
+    dir: &Path,
+    adventure: &str,
+    table: Option<&TableSeats>,
+    hero: Option<(&str, &str)>,
+) -> Result<Option<characters::Table>, String> {
+    let table = table.map(named_table).transpose()?;
+    if let Some(table) = &table {
+        stands_the_table(dir, table)?;
+    }
+    let Some((seat, id)) = hero else {
+        return Ok(table);
+    };
+    let mut world = characters::world_table(dir)?.ok_or_else(|| {
+        format!("{adventure} has no world table, so a made hero has no seat in it yet.")
+    })?;
+    if !world.party.iter().any(|p| p == seat) {
+        return Err(format!(
+            "{adventure}'s table has no {seat}, the seat a hero of this trade takes."
+        ));
+    }
+    world.human = Some(seat.to_owned());
+    world.stands_in.insert(seat.to_owned(), id.to_owned());
+    Ok(Some(world))
+}
+
+/// What the table calls each party member, by handle.
+type PartyNames = HashMap<Handle, Vec<String>>;
+
+/// The AI players, each with its card and class.
+type AiPlayers = Vec<(Handle, String, String)>;
+
+/// What the table calls each of the party, and the AI players among them with card and class.
+fn party_of(
+    dir: &Path,
+    adventure: &str,
+    adv: &Adventure,
+    human: Option<&Handle>,
+) -> Result<(PartyNames, AiPlayers), String> {
+    let card_of = |card: &Option<String>| -> Result<String, String> {
+        card.as_ref().map_or(Ok(String::new()), |c| {
+            std::fs::read_to_string(dir.join(c))
+                .map(|text| crate::pack::characters::card_of(&text))
+                .map_err(|e| format!("{c}: {e}"))
+        })
+    };
+    let classes = classes(dir, adv)?;
+    let mut ai = Vec::new();
+    let mut names = HashMap::new();
+    for p in &adv.party {
+        let card = card_of(&p.card)?;
+        let mut all = vec![p.handle.clone()];
+        for n in
+            std::iter::once(card_name(&p.handle, &card)).chain(p.names.clone().unwrap_or_default())
+        {
+            if !all.contains(&n) {
+                all.push(n);
+            }
+        }
+        names.insert(Handle(p.handle.clone()), all);
+        if human.is_some_and(|h| h.0 == p.handle) {
+            continue;
+        }
+        if p.card.is_none() {
+            return Err(format!(
+                "{adventure}: party {} has an AI seat and no card",
+                p.handle
+            ));
+        }
+        let class = classes.get(&p.handle).cloned().ok_or_else(|| {
+            format!("{adventure}: party {} has an AI seat and no pregen in the first scene, so no class", p.handle)
+        })?;
+        ai.push((Handle(p.handle.clone()), card, class));
+    }
+    Ok((names, ai))
+}
+
 /// The play command's table, checked before any file of it is read: each id a character's
 /// folder name, each once, the human one of them.
 fn named_table(seats: &TableSeats) -> Result<characters::Table, String> {
@@ -543,6 +578,8 @@ fn stands_the_table(dir: &Path, table: &characters::Table) -> Result<(), String>
     Ok(())
 }
 
+/// Each party member's class from its pregen in the pack's first scene (`nat20_core::class.fighter`
+/// is `fighter`).
 fn classes(dir: &Path, adv: &Adventure) -> Result<HashMap<String, String>, String> {
     let Some(first) = adv.scenes.first() else {
         return Err("the adventure has no scene".into());
@@ -660,8 +697,120 @@ pub async fn play(
     let site = site_of(adventure)?;
     let started_at = crate::transcript::now_iso();
     let engine_log = EngineLogFile::create(run_dir)?;
-    // Both tapes exist from the start, empty until their first line: a folder without one is
-    // incomplete, and the audit refuses it rather than read nothing as nothing said.
+    create_tapes(run_dir)?;
+    let party = options.party.as_ref();
+    let roster = party.and_then(|p| p.loaded.as_ref()).map(|l| &l.roster);
+    let (dir, log) = (&cast.dir, Some(engine_log.log()));
+    let engine =
+        GameEngine::start_with_roster("table", dir, options.seed, site, roster, log).await?;
+    let engine = Arc::new(engine);
+    let mut record = run_record(&cast, &options, run_dir, engine.seed, started_at);
+    record.roster = party.map(Party::record);
+    let (game, emits) = GameState::new(table_options(&cast, &engine, seat.is_some(), language)?);
+    let night_save = NightSave::default();
+    if let Some(party) = party {
+        game.with(|s| s.log(RecordKind::System, &party.line(), "table", About::default()));
+    }
+    let asking = seat.clone();
+    let voice_log = seat
+        .as_ref()
+        .map(|seat| log_voice(seat.voice(), game.clone()));
+    // An early return or a panic ends the observer too: left running it holds the game and the
+    // transcript's senders, and the writer would wait on it for good.
+    let _voice_guard = voice_log
+        .as_ref()
+        .map(|observer| AbortOnDrop(observer.abort_handle()));
+    let seat: Option<Arc<dyn Seat>> = seat.map(|s| Arc::new(s) as Arc<dyn Seat>);
+    let writer = tokio::spawn(write_out(
+        emits,
+        Some(run_dir.join("transcript.jsonl")),
+        Some(run_dir.join("inputs.jsonl")),
+        seat.clone(),
+    ));
+    let open: OpenSession =
+        Arc::new(move |config, tools| SessionHandle::open(config, transport.clone(), tools));
+    let players = player_agents(&cast, &options, &open)?;
+    let dm = narrator(&cast, &options, open, asking.as_ref())?;
+    let mut lo = loop_options(
+        &cast,
+        &options,
+        LoopOptions::new(game.clone(), dm, players, seat),
+    )?;
+    lo.run_dir = Some(run_dir.to_path_buf());
+    if let Some(campaign) = &mut lo.campaign {
+        // The party is saved after every night too, so a crash loses at most one day (API-45).
+        campaign.on_night = party
+            .cloned()
+            .map(|party| save_each_night(party, &engine, &game, &record.run_id, &night_save));
+    }
+    let table = TableLoop::new(lo);
+    // The writer ends once the last handle on the game's state goes, when the table is dropped.
+    drop(game);
+    // A campaign starts at its start place, with the party fresh in it.
+    let first = match (&cast.campaign, adventure.scenes.first()) {
+        (Some(campaign), _) => &campaign.start_scene,
+        (None, Some(scene)) => &scene.id,
+        (None, None) => return Err("the adventure has no scene".into()),
+    };
+    // Written once the table is set: an error before it leaves no record of a run that never began.
+    record.write(run_dir)?;
+    let watcher = Watcher::start(&table, &options, asking, stop);
+    let report = table.run(first, None).await;
+    watcher.end(run_dir).await;
+    // The party is saved on every exit (API-45): the end, the time limit, a stop, a crash the
+    // engine lived through. One that took the engine down leaves the saved roster as it was, and
+    // so does a run that never began (its first scene or its campaign refused): the engine would
+    // save the party without the journey it was loaded with.
+    if let (Some(party), Some(roster)) = (party, &mut record.roster) {
+        if table.started() {
+            save_party(party, &engine, &record.run_id, roster, &night_save).await;
+        } else {
+            roster.not_saved =
+                Some("the run ended before it began, so the saved party stays as it was".into());
+        }
+    }
+    drop(table);
+    // The voice's observer holds the game, and with it the transcript's senders: it ends here, or
+    // the writer below would wait on it for a table that is over.
+    if let Some(observer) = voice_log {
+        observer.abort();
+        let _ = observer.await;
+    }
+    let written = tokio::time::timeout(Duration::from_secs(10), writer)
+        .await
+        .map_err(|_| "the writer did not end after the run".to_string())
+        .and_then(|joined| joined.map_err(|e| e.to_string()))
+        .and_then(|written| written);
+    record.ended_at = Some(crate::transcript::now_iso());
+    record_end(&mut record, &report, adventure);
+    // The report first, then run.json whatever came of it: a write that fails loses nothing the
+    // run played, and run.json always says how it ended.
+    let reported = write_report(run_dir, &report);
+    // A broken engine log, a transcript writer that failed, or a report that could not be
+    // written crashes the run once it ends: Dina's digest can't replay it, TS stops at the first
+    // failed log write, and a reader of run.json must not count it as played through.
+    let failed = engine_log.failed();
+    for broke in failed
+        .iter()
+        .chain(written.as_ref().err())
+        .chain(reported.as_ref().err())
+    {
+        record_broken(&mut record, broke);
+    }
+    let recorded = record.write(run_dir);
+    let report = report?;
+    written?;
+    if let Some(failed) = failed {
+        return Err(failed);
+    }
+    reported?;
+    recorded?;
+    Ok(report)
+}
+
+/// Both tapes exist from the start, empty until their first line: a folder without one is
+/// incomplete, and the audit refuses it rather than read nothing as nothing said.
+fn create_tapes(run_dir: &Path) -> Result<(), String> {
     for tape in ["transcript.jsonl", "inputs.jsonl"] {
         std::fs::OpenOptions::new()
             .create(true)
@@ -669,31 +818,25 @@ pub async fn play(
             .open(run_dir.join(tape))
             .map_err(|e| format!("could not write {tape}: {e}"))?;
     }
-    let engine = Arc::new(
-        GameEngine::start_with_roster(
-            "table",
-            &cast.dir,
-            options.seed,
-            site,
-            options
-                .party
-                .as_ref()
-                .and_then(|p| p.loaded.as_ref())
-                .map(|l| &l.roster),
-            Some(engine_log.log()),
-        )
-        .await?,
-    );
-    let mut record = run_record(&cast, &options, run_dir, engine.seed, started_at);
-    record.roster = options.party.as_ref().map(Party::record);
+    Ok(())
+}
+
+/// The table's state as the run starts it: who sits, what they are called and the guards on what
+/// is said.
+fn table_options(
+    cast: &Cast,
+    engine: &Arc<GameEngine>,
+    seated: bool,
+    language: Language,
+) -> Result<TableOptions, String> {
     let ai: Vec<Handle> = cast.ai.iter().map(|(h, _, _)| h.clone()).collect();
     let mut table = TableOptions::new(engine.clone(), cast.human.clone(), ai.clone());
-    table.seated = seat.is_some();
+    table.seated = seated;
     table.record_inputs = true;
     table.names = Some(SeatNames::new(
         language,
         cast.seat_ru_names(language)?,
-        people_book(adventure),
+        people_book(&cast.pack.adventure),
     ));
     let ids = guards::pack_ids(&cast.dir)?;
     let rolls = engine.clone();
@@ -708,46 +851,36 @@ pub async fn play(
             .unwrap_or_else(PoisonError::into_inner)
             .contains(id)
     }));
-    let (game, emits) = GameState::new(table);
-    // The last night's save: what the roster file holds if the save on exit fails.
-    let night_save: Arc<std::sync::Mutex<Option<String>>> = Arc::default();
-    if let Some(party) = &options.party {
-        game.with(|s| s.log(RecordKind::System, &party.line(), "table", About::default()));
-    }
-    let asking = seat.clone();
-    let voice = seat.as_ref().map(SeatHandle::voice);
-    // The run says which voice the window chose, and each change, so a reader can tell whether the
-    // phone's choice reached the table (AGT-184).
-    let voice_log = voice.clone().map(|mut chosen| {
-        let game = game.clone();
-        tokio::spawn(async move {
-            while chosen.changed().await.is_ok() {
-                let Some(now) = *chosen.borrow_and_update() else {
-                    continue;
-                };
-                let line = format!(
-                    "The Narrator's voice: {}.",
-                    crate::agents::dm::voice_name(now)
-                );
-                game.with(|s| s.log(RecordKind::System, &line, "table", About::default()));
-            }
-        })
-    });
-    // An early return or a panic ends the observer too: left running it holds the game and the
-    // transcript's senders, and the writer would wait on it for good.
-    let _voice_guard = voice_log
-        .as_ref()
-        .map(|observer| AbortOnDrop(observer.abort_handle()));
-    let seat_ended = seat.as_ref().map(SeatHandle::ended);
-    let seat: Option<Arc<dyn Seat>> = seat.map(|s| Arc::new(s) as Arc<dyn Seat>);
-    let writer = tokio::spawn(write_out(
-        emits,
-        Some(run_dir.join("transcript.jsonl")),
-        Some(run_dir.join("inputs.jsonl")),
-        seat.clone(),
-    ));
-    let open: OpenSession =
-        Arc::new(move |config, tools| SessionHandle::open(config, transport.clone(), tools));
+    Ok(table)
+}
+
+/// The run says which voice the window chose, and each change, so a reader can tell whether the
+/// phone's choice reached the table (AGT-184).
+fn log_voice(
+    mut chosen: watch::Receiver<Option<NarratorVoice>>,
+    game: Arc<GameState>,
+) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        while chosen.changed().await.is_ok() {
+            let Some(now) = *chosen.borrow_and_update() else {
+                continue;
+            };
+            let line = format!(
+                "The Narrator's voice: {}.",
+                crate::agents::dm::voice_name(now)
+            );
+            game.with(|s| s.log(RecordKind::System, &line, "table", About::default()));
+        }
+    })
+}
+
+/// The AI players, in the cast's order.
+fn player_agents(
+    cast: &Cast,
+    options: &LiveOptions,
+    open: &OpenSession,
+) -> Result<Vec<Arc<dyn PlayerAgent>>, String> {
+    let language = options.language;
     // The others' prompts name the human's character as the table calls it (CON-92: a made hero
     // in a companion's seat by the hero's name).
     let names = cast.seat_names();
@@ -755,7 +888,6 @@ pub async fn play(
         .human
         .as_ref()
         .map(|h| names.get(&h.0).cloned().unwrap_or_else(|| h.0.clone()));
-    let living_world = cast.campaign.is_some();
     let player_names = cast.player_names(language)?;
     let mut players: Vec<Arc<dyn PlayerAgent>> = Vec::new();
     for (handle, card, class) in &cast.ai {
@@ -764,14 +896,24 @@ pub async fn play(
         config.human = human_name.clone().map_or(Human::None, Human::Named);
         config.open = Some(open.clone());
         // On a campaign the AI players get the road tools (AGT-80).
-        config.living_world = living_world;
+        config.living_world = cast.campaign.is_some();
         config.speech = Speech {
             language,
             names: player_names.clone(),
         };
         players.push(Arc::new(ModelPlayer::new(config, &cast.prompts)?));
     }
-    let ai_names: Vec<String> = ai.iter().map(|h| h.0.clone()).collect();
+    Ok(players)
+}
+
+/// The Narrator, who hears the voice chosen at `seat`.
+fn narrator(
+    cast: &Cast,
+    options: &LiveOptions,
+    open: OpenSession,
+    seat: Option<&SeatHandle>,
+) -> Result<Arc<dyn DmAgent>, String> {
+    let ai_names: Vec<String> = cast.ai.iter().map(|(h, _, _)| h.0.clone()).collect();
     let mut config = ModelDmConfig::new(
         cast.human.as_ref().map(|h| h.0.as_str()),
         &ai_names,
@@ -779,12 +921,20 @@ pub async fn play(
         &options.dm.1,
     );
     config.open = Some(open);
-    config.living_world = living_world;
-    config.language = language;
-    config.voice = voice;
-    config.seat_ended = seat_ended;
-    let dm: Arc<dyn DmAgent> = Arc::new(ModelDm::new(config, &cast.pack, &cast.prompts)?);
-    let mut lo = LoopOptions::new(game.clone(), dm, players, seat);
+    config.living_world = cast.campaign.is_some();
+    config.language = options.language;
+    config.voice = seat.map(SeatHandle::voice);
+    config.seat_ended = seat.map(SeatHandle::ended);
+    Ok(Arc::new(ModelDm::new(config, &cast.pack, &cast.prompts)?))
+}
+
+/// The loop's options from the pack and the run's own settings, on top of the table's agents.
+fn loop_options(
+    cast: &Cast,
+    options: &LiveOptions,
+    mut lo: LoopOptions,
+) -> Result<LoopOptions, String> {
+    let adventure = &cast.pack.adventure;
     let scenes = &adventure.scenes;
     // A campaign goes wherever the road takes it, and ends on its own terms (AGT-80); a pack of
     // scenes ends once its last scene has loaded.
@@ -818,79 +968,92 @@ pub async fn play(
     lo.cast = cast.seats.clone();
     lo.max_steps = options.max_steps;
     lo.stall_rounds = options.stall_rounds;
-    lo.run_dir = Some(run_dir.to_path_buf());
     lo.campaign = cast.campaign.as_ref().map(|c| CampaignLoop {
         // The whole party joins the caravan: the human first, then the AI players (TS `everyone`).
         party: cast
             .human
             .iter()
             .cloned()
-            .chain(ai.iter().cloned())
+            .chain(cast.ai.iter().map(|(h, _, _)| h.clone()))
             .collect(),
         day_limit: c.day_limit,
-        // The party is saved after every night too, so a crash loses at most one day (API-45).
-        on_night: options.party.clone().map(|party| {
-            let (engine, game, run_id) = (engine.clone(), game.clone(), record.run_id.clone());
-            let night_save = night_save.clone();
-            let on_night: crate::table_loop::OnNight = Arc::new(move || {
-                let (party, engine, game, run_id, night_save) = (
-                    party.clone(),
-                    engine.clone(),
-                    game.clone(),
-                    run_id.clone(),
-                    night_save.clone(),
-                );
-                Box::pin(async move {
-                    let (kind, line) = match party.save(&engine, &run_id).await {
-                        Ok(sha) => {
-                            let line = format!(
-                                "the party saved as {} after the night: {}",
-                                party.name,
-                                &sha[..12]
-                            );
-                            *night_save.lock().unwrap_or_else(PoisonError::into_inner) = Some(sha);
-                            (RecordKind::System, line)
-                        }
-                        Err(why) => (
-                            RecordKind::Error,
-                            format!("the party was not saved after the night: {why}"),
-                        ),
-                    };
-                    game.with(|s| s.log(kind, &line, "table", About::default()));
-                })
-            });
-            on_night
-        }),
+        on_night: None,
         keeps_party: options.party.is_some(),
         start_day: Some(c.start_day),
     });
-    lo.pictures = cast.pictures_in(language)?;
+    lo.pictures = cast.pictures_in(options.language)?;
     lo.map = cast.art.map.clone();
     lo.chapter = cast.art.chapter.clone();
-    let table = TableLoop::new(lo);
-    // The writer ends once the last handle on the game's state goes, when the table is dropped.
-    drop(game);
-    // A campaign starts at its start place, with the party fresh in it.
-    let first = match &cast.campaign {
-        Some(c) => c.start_scene.clone(),
-        None => scenes
-            .first()
-            .map(|s| s.id.clone())
-            .ok_or("the adventure has no scene")?,
-    };
-    // Written once the table is set: an error before it leaves no record of a run that never began.
-    record.write(run_dir)?;
-    // The time limit and an operator stop end the run at its next decision; a wake in flight
-    // finishes or times out first.
-    // Set once the watcher ends the run: it then finishes, so the time limit's word reaches the
-    // phone's open ask.
-    let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let mut watcher = tokio::spawn({
+    Ok(lo)
+}
+
+/// The last night's save: what the roster file holds if the save on exit fails.
+type NightSave = Arc<std::sync::Mutex<Option<String>>>;
+
+/// Saves the party after a night, and says so at the table.
+fn save_each_night(
+    party: Party,
+    engine: &Arc<GameEngine>,
+    game: &Arc<GameState>,
+    run_id: &str,
+    night_save: &NightSave,
+) -> OnNight {
+    let (engine, game, run_id) = (engine.clone(), game.clone(), run_id.to_owned());
+    let night_save = night_save.clone();
+    Arc::new(move || {
+        let (party, engine, game, run_id, night_save) = (
+            party.clone(),
+            engine.clone(),
+            game.clone(),
+            run_id.clone(),
+            night_save.clone(),
+        );
+        Box::pin(async move {
+            let (kind, line) = match party.save(&engine, &run_id).await {
+                Ok(sha) => {
+                    let line = format!(
+                        "the party saved as {} after the night: {}",
+                        party.name,
+                        &sha[..12]
+                    );
+                    *night_save.lock().unwrap_or_else(PoisonError::into_inner) = Some(sha);
+                    (RecordKind::System, line)
+                }
+                Err(why) => (
+                    RecordKind::Error,
+                    format!("the party was not saved after the night: {why}"),
+                ),
+            };
+            game.with(|s| s.log(kind, &line, "table", About::default()));
+        })
+    })
+}
+
+/// Ends the run on its time limit or an operator stop, at its next decision; a wake in flight
+/// finishes or times out first.
+struct Watcher {
+    task: JoinHandle<()>,
+    /// Set once the watcher ends the run: it then finishes, so the time limit's word reaches the
+    /// phone's open ask.
+    fired: Arc<AtomicBool>,
+    /// A run that panics stops the watcher too, and with it the watcher's copy of the table, which
+    /// holds the night save's party and so its lock.
+    _abort: AbortOnDrop,
+}
+
+impl Watcher {
+    fn start(
+        table: &Arc<TableLoop>,
+        options: &LiveOptions,
+        asking: Option<SeatHandle>,
+        stop: CancellationToken,
+    ) -> Self {
         let table = table.clone();
-        let limit = options.time_limit;
+        let (limit, language) = (options.time_limit, options.language);
         let idle = asking.as_ref().map(SeatHandle::idle);
-        let fired = fired.clone();
-        async move {
+        let fired = Arc::new(AtomicBool::new(false));
+        let ended_it = fired.clone();
+        let task = tokio::spawn(async move {
             let time_up = async {
                 if limit.is_zero() {
                     std::future::pending::<()>().await;
@@ -899,11 +1062,11 @@ pub async fn play(
             };
             tokio::select! {
                 () = stop.cancelled() => {
-                    fired.store(true, std::sync::atomic::Ordering::SeqCst);
+                    ended_it.store(true, Ordering::SeqCst);
                     table.end("the table was stopped", Some(StopKind::Operator));
                 }
                 () = time_up => {
-                    fired.store(true, std::sync::atomic::Ordering::SeqCst);
+                    ended_it.store(true, Ordering::SeqCst);
                     let minutes = limit.as_secs() / 60;
                     table.end(&format!("the {minutes}-minute time limit"), Some(StopKind::TimeLimit));
                     // An open ask ends now, as TS's `stopAsking` ends it: nobody need answer it
@@ -914,65 +1077,59 @@ pub async fn play(
                     }
                 }
             }
+        });
+        Watcher {
+            _abort: AbortOnDrop(task.abort_handle()),
+            task,
+            fired,
         }
-    });
-    // A run that panics stops the watcher too, and with it the watcher's copy of the table, which
-    // holds the night save's party and so its lock.
-    let _abort = AbortOnDrop(watcher.abort_handle());
-    let report = table.run(&first, None).await;
-    // The watcher goes before the run ends, and its copy of the table with it: one that ended the
-    // run first tells an open ask why (for a few seconds at most), one that didn't is stopped.
-    if !fired.load(std::sync::atomic::Ordering::SeqCst) {
-        watcher.abort();
     }
-    let joined = match tokio::time::timeout(Duration::from_secs(10), &mut watcher).await {
-        Ok(joined) => joined,
-        Err(_) => {
-            watcher.abort();
-            watcher.await
+
+    /// The watcher goes before the run ends, and its copy of the table with it: one that ended the
+    /// run first tells an open ask why (for a few seconds at most), one that didn't is stopped.
+    async fn end(mut self, run_dir: &Path) {
+        if !self.fired.load(Ordering::SeqCst) {
+            self.task.abort();
         }
-    };
-    if let Err(e) = joined
-        && e.is_panic()
-    {
-        eprintln!("{}: the stop watcher panicked: {e}", run_dir.display());
-    }
-    // The party is saved on every exit (API-45): the end, the time limit, a stop, a crash the
-    // engine lived through. One that took the engine down leaves the saved roster as it was, and
-    // so does a run that never began (its first scene or its campaign refused): the engine would
-    // save the party without the journey it was loaded with.
-    if let (Some(party), Some(roster)) = (&options.party, &mut record.roster) {
-        if !table.started() {
-            roster.not_saved =
-                Some("the run ended before it began, so the saved party stays as it was".into());
-        } else {
-            match party.save(&engine, &record.run_id).await {
-                Ok(sha) => roster.saved_sha256 = Some(sha),
-                Err(why) => {
-                    roster.not_saved = Some(why);
-                    // A night's save still stands in the file: the record names it apart.
-                    roster.night_sha256 = night_save
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .clone();
-                }
+        let joined = match tokio::time::timeout(Duration::from_secs(10), &mut self.task).await {
+            Ok(joined) => joined,
+            Err(_) => {
+                self.task.abort();
+                (&mut self.task).await
             }
+        };
+        if let Err(e) = joined
+            && e.is_panic()
+        {
+            eprintln!("{}: the stop watcher panicked: {e}", run_dir.display());
         }
     }
-    drop(table);
-    // The voice's observer holds the game, and with it the transcript's senders: it ends here, or
-    // the writer below would wait on it for a table that is over.
-    if let Some(observer) = voice_log {
-        observer.abort();
-        let _ = observer.await;
+}
+
+/// Saves the party as the run ends, and records it.
+async fn save_party(
+    party: &Party,
+    engine: &GameEngine,
+    run_id: &str,
+    roster: &mut RosterRecord,
+    night_save: &NightSave,
+) {
+    match party.save(engine, run_id).await {
+        Ok(sha) => roster.saved_sha256 = Some(sha),
+        Err(why) => {
+            roster.not_saved = Some(why);
+            // A night's save still stands in the file: the record names it apart.
+            roster.night_sha256 = night_save
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+        }
     }
-    let written = tokio::time::timeout(Duration::from_secs(10), writer)
-        .await
-        .map_err(|_| "the writer did not end after the run".to_string())
-        .and_then(|joined| joined.map_err(|e| e.to_string()))
-        .and_then(|written| written);
-    record.ended_at = Some(crate::transcript::now_iso());
-    match &report {
+}
+
+/// How the run ended, in its record.
+fn record_end(record: &mut RunRecord, report: &Result<RunReport, String>, adventure: &Adventure) {
+    match report {
         Ok(report) => {
             record.ended = Some(report.ended.clone());
             record.stop = report.stop;
@@ -988,39 +1145,23 @@ pub async fn play(
             record.stop = Some(StopKind::Crash);
         }
     }
-    // The report first, then run.json whatever came of it: a write that fails loses nothing the
-    // run played, and run.json always says how it ended.
-    let reported = match &report {
-        Ok(report) => serde_json::to_string_pretty(report)
-            .map_err(|e| e.to_string())
-            .and_then(|text| {
-                std::fs::write(run_dir.join("report.json"), text)
-                    .map_err(|e| format!("could not write the report: {e}"))
-            }),
-        Err(_) => Ok(()),
+}
+
+/// A run whose own files broke counts as crashed, however it was played.
+fn record_broken(record: &mut RunRecord, broke: &str) {
+    let ended = record.ended.take().unwrap_or_default();
+    record.ended = Some(format!("{ended}; {broke}"));
+    record.stop = Some(StopKind::Crash);
+}
+
+/// The run's report, when it has one.
+fn write_report(run_dir: &Path, report: &Result<RunReport, String>) -> Result<(), String> {
+    let Ok(report) = report else {
+        return Ok(());
     };
-    // A broken engine log, a transcript writer that failed, or a report that could not be
-    // written crashes the run once it ends: Dina's digest can't replay it, TS stops at the first
-    // failed log write, and a reader of run.json must not count it as played through.
-    let failed = engine_log.failed();
-    for broke in failed
-        .iter()
-        .chain(written.as_ref().err())
-        .chain(reported.as_ref().err())
-    {
-        let ended = record.ended.take().unwrap_or_default();
-        record.ended = Some(format!("{ended}; {broke}"));
-        record.stop = Some(StopKind::Crash);
-    }
-    let recorded = record.write(run_dir);
-    let report = report?;
-    written?;
-    if let Some(failed) = failed {
-        return Err(failed);
-    }
-    reported?;
-    recorded?;
-    Ok(report)
+    let text = serde_json::to_string_pretty(report).map_err(|e| e.to_string())?;
+    std::fs::write(run_dir.join("report.json"), text)
+        .map_err(|e| format!("could not write the report: {e}"))
 }
 
 /// The run's record as it starts: what ran, who sits where, the plan and the limits.

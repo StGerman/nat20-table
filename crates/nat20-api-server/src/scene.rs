@@ -54,121 +54,36 @@ pub fn read(data_dir: &Path, scene_id: &str) -> Result<SceneFile, ApiError> {
 
 /// Checks the cross-references and values a scene's schema can't express.
 pub fn check(scene: &SceneFile) -> Result<(), ApiError> {
-    let bad = |message: String| Err(error(ErrorCode::BadScene, message));
-    let ids = |what: &str, ids: Vec<&str>| -> Result<HashSet<String>, ApiError> {
-        let mut seen = HashSet::new();
-        for id in ids {
-            if !is_plain_name(id) {
-                return Err(error(
-                    ErrorCode::BadScene,
-                    format!(
-                        "The {what} id {id:?} must be a plain name of letters, digits, - and _."
-                    ),
-                ));
-            }
-            if !seen.insert(id.to_owned()) {
-                return Err(error(
-                    ErrorCode::BadScene,
-                    format!("The {what} id {id} is used twice."),
-                ));
-            }
-        }
-        Ok(seen)
-    };
+    check_deeds_and_endings(scene)?;
+    check_map(scene)?;
 
-    // What the scene's loading writes: each deed once, named as any scene deed is.
-    let mut loaded = HashSet::new();
-    for deed in &scene.on_load {
-        check_deed(deed)?;
-        if !loaded.insert(deed.as_str()) {
-            return bad(format!("The scene's on_load names the deed {deed} twice."));
-        }
-    }
-
-    // The written endings (API-79): plain ids, once each; story XP 1 to 1000; a deed as any.
-    let mut endings = HashSet::new();
-    for ending in &scene.endings {
-        if !is_plain_name(&ending.id) || !endings.insert(ending.id.as_str()) {
-            return bad(format!(
-                "The ending id {:?} must be a plain name, used once.",
-                ending.id
-            ));
-        }
-        if !(1..=1000).contains(&ending.xp) {
-            return bad(format!(
-                "The ending {} gives {} XP; story XP is 1 to 1000.",
-                ending.id, ending.xp
-            ));
-        }
-        if let Some(deed) = &ending.remember {
-            check_deed(deed)?;
-        }
-    }
-
-    if let Some(map) = &scene.map
-        && !is_plain_name(map)
-    {
-        return bad(format!("The map {map:?} must be a plain name."));
-    }
-    if !map_path(scene.map.as_deref()).is_file() {
-        return bad(format!(
-            "There is no map {}.",
-            scene.map.as_deref().unwrap_or(DEFAULT_MAP)
-        ));
-    }
-
-    let anchors = ids(
+    let anchors = unique_ids(
         "anchor",
         scene.anchors.iter().map(|a| a.id.as_str()).collect(),
     )?;
-    let hazards = ids(
+    let hazards = unique_ids(
         "hazard",
         scene.hazards.iter().map(|h| h.id.as_str()).collect(),
     )?;
-    ids(
+    unique_ids(
         "check",
         scene.checks.iter().map(|c| c.id.as_str()).collect(),
     )?;
-    ids(
+    unique_ids(
         "encounter",
         scene.encounters.iter().map(|e| e.id.as_str()).collect(),
     )?;
-    ids(
+    unique_ids(
         "spawn",
         scene.spawns.iter().map(|s| s.id.as_str()).collect(),
     )?;
     for anchor in &scene.party_start {
         if !anchors.contains(anchor) {
-            return bad(format!("party_start names the unknown anchor {anchor}."));
+            return refused(format!("party_start names the unknown anchor {anchor}."));
         }
     }
 
-    // Creatures placed on load and by spawns share one handle space.
-    let all_creatures = scene
-        .creatures
-        .iter()
-        .chain(scene.spawns.iter().flat_map(|s| s.creatures.iter()));
-    let mut handles = HashSet::new();
-    for creature in all_creatures {
-        check_creature(creature, &anchors)?;
-        if !handles.insert(creature.handle.0.clone()) {
-            return bad(format!("The handle {} is used twice.", creature.handle.0));
-        }
-    }
-    for spawn in &scene.spawns {
-        if spawn.creatures.is_empty() {
-            return bad(format!("Spawn {} places no creature.", spawn.id));
-        }
-        if let nat20_api_contract::SpawnWhen::Flag { flag } = &spawn.when {
-            check_flag(flag)?;
-        }
-        if let nat20_api_contract::SpawnWhen::Round { round: 0, .. } = &spawn.when {
-            return bad(format!(
-                "Spawn {} names round 0; rounds start at 1.",
-                spawn.id
-            ));
-        }
-    }
+    let handles = check_creatures(scene, &anchors)?;
 
     for check in &scene.checks {
         check_dc(&check.id, check.dc)?;
@@ -183,21 +98,127 @@ pub fn check(scene: &SceneFile) -> Result<(), ApiError> {
         }
     }
 
-    // A participant the scene doesn't define has to arrive with the party.
-    let known = |handle: &str| handles.contains(handle);
+    check_encounters(scene, &handles)
+}
+
+fn refused<T>(message: String) -> Result<T, ApiError> {
+    Err(error(ErrorCode::BadScene, message))
+}
+
+/// The ids of one kind: plain names, each used once.
+fn unique_ids(what: &str, ids: Vec<&str>) -> Result<HashSet<String>, ApiError> {
+    let mut seen = HashSet::new();
+    for id in ids {
+        if !is_plain_name(id) {
+            return refused(format!(
+                "The {what} id {id:?} must be a plain name of letters, digits, - and _."
+            ));
+        }
+        if !seen.insert(id.to_owned()) {
+            return refused(format!("The {what} id {id} is used twice."));
+        }
+    }
+    Ok(seen)
+}
+
+/// The deeds the scene's loading writes and its written endings (API-79).
+fn check_deeds_and_endings(scene: &SceneFile) -> Result<(), ApiError> {
+    // What the scene's loading writes: each deed once, named as any scene deed is.
+    let mut loaded = HashSet::new();
+    for deed in &scene.on_load {
+        check_deed(deed)?;
+        if !loaded.insert(deed.as_str()) {
+            return refused(format!("The scene's on_load names the deed {deed} twice."));
+        }
+    }
+
+    // The written endings (API-79): plain ids, once each; story XP 1 to 1000; a deed as any.
+    let mut endings = HashSet::new();
+    for ending in &scene.endings {
+        if !is_plain_name(&ending.id) || !endings.insert(ending.id.as_str()) {
+            return refused(format!(
+                "The ending id {:?} must be a plain name, used once.",
+                ending.id
+            ));
+        }
+        if !(1..=1000).contains(&ending.xp) {
+            return refused(format!(
+                "The ending {} gives {} XP; story XP is 1 to 1000.",
+                ending.id, ending.xp
+            ));
+        }
+        if let Some(deed) = &ending.remember {
+            check_deed(deed)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_map(scene: &SceneFile) -> Result<(), ApiError> {
+    if let Some(map) = &scene.map
+        && !is_plain_name(map)
+    {
+        return refused(format!("The map {map:?} must be a plain name."));
+    }
+    if !map_path(scene.map.as_deref()).is_file() {
+        return refused(format!(
+            "There is no map {}.",
+            scene.map.as_deref().unwrap_or(DEFAULT_MAP)
+        ));
+    }
+    Ok(())
+}
+
+/// The creatures placed on load and by spawns, and when each spawn comes. Returns every handle.
+fn check_creatures(
+    scene: &SceneFile,
+    anchors: &HashSet<String>,
+) -> Result<HashSet<String>, ApiError> {
+    // Creatures placed on load and by spawns share one handle space.
+    let all_creatures = scene
+        .creatures
+        .iter()
+        .chain(scene.spawns.iter().flat_map(|s| s.creatures.iter()));
+    let mut handles = HashSet::new();
+    for creature in all_creatures {
+        check_creature(creature, anchors)?;
+        if !handles.insert(creature.handle.0.clone()) {
+            return refused(format!("The handle {} is used twice.", creature.handle.0));
+        }
+    }
+    for spawn in &scene.spawns {
+        if spawn.creatures.is_empty() {
+            return refused(format!("Spawn {} places no creature.", spawn.id));
+        }
+        if let nat20_api_contract::SpawnWhen::Flag { flag } = &spawn.when {
+            check_flag(flag)?;
+        }
+        if let nat20_api_contract::SpawnWhen::Round { round: 0, .. } = &spawn.when {
+            return refused(format!(
+                "Spawn {} names round 0; rounds start at 1.",
+                spawn.id
+            ));
+        }
+    }
+    Ok(handles)
+}
+
+/// Every encounter's participants, surprise and terms. A participant the scene doesn't define has
+/// to arrive with the party.
+fn check_encounters(scene: &SceneFile, handles: &HashSet<String>) -> Result<(), ApiError> {
     for encounter in &scene.encounters {
         let id = &encounter.id;
         if encounter.participants.is_empty() {
-            return bad(format!("Encounter {id} has no participants."));
+            return refused(format!("Encounter {id} has no participants."));
         }
         let mut seen = HashSet::new();
         for handle in &encounter.participants {
             check_handle(&handle.0)?;
             if !seen.insert(&handle.0) {
-                return bad(format!("Encounter {id} lists {} twice.", handle.0));
+                return refused(format!("Encounter {id} lists {} twice.", handle.0));
             }
-            if !known(&handle.0) && scene.party_start.is_empty() {
-                return bad(format!(
+            if !handles.contains(&handle.0) && scene.party_start.is_empty() {
+                return refused(format!(
                     "Encounter {id} names {}, which the scene doesn't define and no party is carried into (no party_start).",
                     handle.0
                 ));
@@ -207,7 +228,7 @@ pub fn check(scene: &SceneFile) -> Result<(), ApiError> {
             check_flag(&surprise.when_flag)?;
         }
         if let Some(problem) = encounter_terms_problem(encounter, false) {
-            return bad(problem);
+            return refused(problem);
         }
     }
     Ok(())
@@ -609,11 +630,21 @@ mod tests {
         assert_eq!(encounter_terms_problem(&encounter, true), None);
     }
 
+    type Case = (&'static str, fn(&mut serde_json::Value), &'static str);
+
     /// Each broken scene is refused with a sentence naming what is wrong.
+    fn assert_refused(cases: &[Case]) {
+        for (name, edit, expected) in cases {
+            let mut scene = base();
+            edit(&mut scene);
+            let message = check_value(scene).expect_err(name);
+            assert!(message.contains(expected), "{name}: {message}");
+        }
+    }
+
     #[test]
-    fn broken_references_are_refused() {
-        type Case = (&'static str, fn(&mut serde_json::Value), &'static str);
-        let cases: Vec<Case> = vec![
+    fn a_broken_reference_or_number_is_refused() {
+        assert_refused(&[
             (
                 "unknown anchor",
                 |s| s["creatures"][0]["at"]["anchor"] = "moon".into(),
@@ -653,6 +684,39 @@ mod tests {
                 "a DC is 1 to 30",
             ),
             (
+                "party_start anchor",
+                |s| s["party_start"] = serde_json::json!(["moon"]),
+                "unknown anchor moon",
+            ),
+            (
+                "duplicate check",
+                |s| {
+                    let check = s["checks"][0].clone();
+                    s["checks"].as_array_mut().unwrap().push(check);
+                },
+                "check id look is used twice",
+            ),
+            (
+                "round 0",
+                |s| s["spawns"][0]["when"] = serde_json::json!({"kind": "round", "round": 0}),
+                "round 0",
+            ),
+            ("unknown map", |s| s["map"] = "moon".into(), "no map moon"),
+            (
+                "flag name",
+                |s| {
+                    s["checks"][0]["on_success"] =
+                        serde_json::json!([{"kind": "flag", "flag": "a b"}])
+                },
+                "flag \"a b\"",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn a_broken_encounter_is_refused() {
+        assert_refused(&[
+            (
                 "unknown participant",
                 |s| s["encounters"][0]["participants"][1] = "lia".into(),
                 "names lia",
@@ -687,65 +751,6 @@ mod tests {
                 "truce as end reason",
                 |s| s["encounters"][0]["end_reasons"] = serde_json::json!(["truce"]),
                 "every fight may end in a truce",
-            ),
-            (
-                "party_start anchor",
-                |s| s["party_start"] = serde_json::json!(["moon"]),
-                "unknown anchor moon",
-            ),
-            (
-                "duplicate check",
-                |s| {
-                    let check = s["checks"][0].clone();
-                    s["checks"].as_array_mut().unwrap().push(check);
-                },
-                "check id look is used twice",
-            ),
-            (
-                "both sources",
-                |s| s["creatures"][0]["monster"] = "goblin_warrior".into(),
-                "exactly one of pregen or monster",
-            ),
-            (
-                "unknown pregen",
-                |s| s["creatures"][0]["pregen"] = "wizard_l9".into(),
-                "no pregen wizard_l9",
-            ),
-            (
-                "unknown monster",
-                |s| s["creatures"][1]["monster"] = "dragon".into(),
-                "Stat block dragon",
-            ),
-            (
-                "round 0",
-                |s| s["spawns"][0]["when"] = serde_json::json!({"kind": "round", "round": 0}),
-                "round 0",
-            ),
-            ("unknown map", |s| s["map"] = "moon".into(), "no map moon"),
-            // Scene deeds (API-57, design §4.2 rule 4).
-            (
-                "deed grammar",
-                |s| {
-                    s["checks"][0]["on_success"] =
-                        serde_json::json!([{"kind": "remember", "deed": "Saw-It"}])
-                },
-                "deed \"Saw-It\" must be in snake_case",
-            ),
-            (
-                "scouted is no deed",
-                |s| {
-                    s["checks"][0]["on_success"] =
-                        serde_json::json!([{"kind": "remember", "deed": "scouted"}])
-                },
-                "and not scouted",
-            ),
-            (
-                "remember on a hazard",
-                |s| {
-                    s["hazards"][0]["on_success"] =
-                        serde_json::json!([{"kind": "remember", "deed": "dodged"}])
-                },
-                "A hazard cannot write a deed",
             ),
             (
                 "on_end deed twice",
@@ -796,6 +801,27 @@ mod tests {
                 },
                 "names no creature",
             ),
+        ]);
+    }
+
+    #[test]
+    fn a_broken_creature_is_refused() {
+        assert_refused(&[
+            (
+                "both sources",
+                |s| s["creatures"][0]["monster"] = "goblin_warrior".into(),
+                "exactly one of pregen or monster",
+            ),
+            (
+                "unknown pregen",
+                |s| s["creatures"][0]["pregen"] = "wizard_l9".into(),
+                "no pregen wizard_l9",
+            ),
+            (
+                "unknown monster",
+                |s| s["creatures"][1]["monster"] = "dragon".into(),
+                "Stat block dragon",
+            ),
             (
                 "npc grammar",
                 |s| s["creatures"][1]["npc"] = "Grak".into(),
@@ -806,21 +832,38 @@ mod tests {
                 |s| s["creatures"][0]["npc"] = "bren".into(),
                 "cannot be an npc",
             ),
+        ]);
+    }
+
+    /// Scene deeds (API-57, design §4.2 rule 4).
+    #[test]
+    fn a_broken_deed_is_refused() {
+        assert_refused(&[
             (
-                "flag name",
+                "deed grammar",
                 |s| {
                     s["checks"][0]["on_success"] =
-                        serde_json::json!([{"kind": "flag", "flag": "a b"}])
+                        serde_json::json!([{"kind": "remember", "deed": "Saw-It"}])
                 },
-                "flag \"a b\"",
+                "deed \"Saw-It\" must be in snake_case",
             ),
-        ];
-        for (name, edit, expected) in cases {
-            let mut scene = base();
-            edit(&mut scene);
-            let message = check_value(scene).expect_err(name);
-            assert!(message.contains(expected), "{name}: {message}");
-        }
+            (
+                "scouted is no deed",
+                |s| {
+                    s["checks"][0]["on_success"] =
+                        serde_json::json!([{"kind": "remember", "deed": "scouted"}])
+                },
+                "and not scouted",
+            ),
+            (
+                "remember on a hazard",
+                |s| {
+                    s["hazards"][0]["on_success"] =
+                        serde_json::json!([{"kind": "remember", "deed": "dodged"}])
+                },
+                "A hazard cannot write a deed",
+            ),
+        ]);
     }
 
     /// A participant the scene doesn't define is fine once a party can be carried in.

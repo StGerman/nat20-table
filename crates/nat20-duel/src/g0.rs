@@ -26,9 +26,9 @@
 //! Fighter and the Barbarian go for the Godmother; then all four do.
 
 use nat20_api_contract::{
-    ActionOption, Aim, Awaiting, CheckSpec, Command, CommandResult, CreatureFull, Handle,
-    HitDiceSpend, LifeState, MoveTarget, OptionId, PointFt, PromptId, Response, Side, State,
-    Targeting, TurnBudget,
+    ActionOption, Aim, AnchorView, Awaiting, CheckSpec, Command, CommandResult, CreatureFull,
+    Handle, HitDiceSpend, LifeState, MoveTarget, OptionId, PointFt, PromptId, Response, Side,
+    State, Targeting, TurnBudget,
 };
 use nat20_api_server::Server;
 use serde::{Deserialize, Serialize};
@@ -536,228 +536,266 @@ impl Table {
     /// One party member's turn, by the policy in the module comment. Returns the response that
     /// ends it.
     fn turn(&mut self, actor: &str, first_prompt: &PromptId) -> Response {
-        let mut used: Vec<String> = Vec::new();
-        let mut walks = 0;
+        let mut turn = Turn {
+            actor,
+            used: Vec::new(),
+            walks: 0,
+            cutting: None,
+            anchors: match self.state() {
+                State::Dm { anchors, .. } => anchors,
+                State::Player { .. } => unreachable!("the DM's view"),
+            },
+        };
         let mut pending = first_prompt.clone();
-        // This turn's action goes to a cocoon: nothing else that costs an action is taken.
-        let mut cutting: Option<usize> = None;
-        let anchors = match self.state() {
-            State::Dm { anchors, .. } => anchors,
-            State::Player { .. } => unreachable!("the DM's view"),
-        };
-        let cocoon_at = |i: usize| {
-            anchors
-                .iter()
-                .find(|a| a.id == format!("cocoon_{}", i + 1))
-                .map(|a| a.position_ft)
-                .expect("the scene has an anchor for each cocoon")
-        };
         for _ in 0..COMMANDS_PER_TURN {
-            let creatures = self.creatures();
-            let me = creatures
-                .iter()
-                .find(|c| c.handle.0 == actor)
-                .expect("the actor is in the scene")
-                .clone();
-            let (options, budget, prompt) = self.options(actor);
-            let Some(budget) = budget else { break };
-            pending = prompt;
-            let prompt_id = &pending;
-            let tried = |id: &OptionId, used: &[String]| used.contains(&id.0);
-
-            // In a web: cut myself out before anything else.
-            if let Some(web) = options
-                .iter()
-                .find(|o| o.action.ends_with("attack_web") && !tried(&o.option_id, &used))
-            {
-                let targets = web
-                    .targets
-                    .iter()
-                    .filter(|t| t.in_range)
-                    .take(web.max_targets.max(1) as usize)
-                    .map(|t| t.handle.clone())
-                    .collect();
-                if self.attempt(&mut used, actor, prompt_id, web, targets) {
-                    self.web_turns += 1;
-                    continue;
-                }
-            }
-            // A downed ally first: a healing spell or a potion, if one reaches them.
-            let downed: Vec<&CreatureFull> = creatures
-                .iter()
-                .filter(|c| c.side == Side::Party && c.hp == 0 && c.life_state != LifeState::Dead)
-                .collect();
-            if cutting.is_none()
-                && let Some((option, target)) = downed.iter().find_map(|d| {
-                    heal_option(&options, &d.handle)
-                        .filter(|id| !tried(id, &used))
-                        .map(|id| (id, d.handle.clone()))
-                })
-            {
-                let option = options.iter().find(|o| o.option_id == option).unwrap();
-                if self.attempt(&mut used, actor, prompt_id, option, vec![target]) {
-                    continue;
-                }
-            }
-            // A third of my Hit Points or less: a potion.
-            if cutting.is_none()
-                && me.hp * 3 <= me.hp_max
-                && let Some(option) = options.iter().find(|o| {
-                    o.item.as_ref().is_some_and(|i| i.id.contains("potion"))
-                        && o.targets.iter().any(|t| t.handle == me.handle)
-                        && !tried(&o.option_id, &used)
-                })
-                && self.attempt(&mut used, actor, prompt_id, option, vec![me.handle.clone()])
-            {
-                continue;
-            }
-            let foes: Vec<&CreatureFull> = creatures
-                .iter()
-                .filter(|c| c.side == Side::Hostile && c.life_state == LifeState::Conscious)
-                .collect();
-            let Some(godmother) = foes.iter().find(|c| c.handle.0 == GODMOTHER) else {
-                break;
-            };
-            // Cut first: a cutter with the action still in hand walks to the first cocoon nobody
-            // else is at and gives the action to it.
-            if self.setup.policy == Policy::CutFirst
-                && CUTTERS.contains(&actor)
-                && cutting.is_none()
-                && budget.action > 0
-            {
-                let standing = self.standing();
-                let mine = CUTTERS.iter().position(|h| *h == actor).unwrap_or(0);
-                // The first cutter takes the first cocoon in the count, the second the next; one
-                // cocoon left is everybody's.
-                if let Some(&cocoon) = standing.get(mine).or(standing.first()) {
-                    let place = cocoon_at(cocoon);
-                    if distance(&me.position_ft, &place) > 5.0 && walks < 2 {
-                        walks += 1;
-                        let moved = self.dm(Command::Move {
-                            actor: Handle(actor.into()),
-                            to: MoveTarget::Anchor {
-                                anchor: format!("cocoon_{}", cocoon + 1),
-                            },
-                            prompt_id: Some(prompt_id.clone()),
-                            partial: true,
-                        });
-                        if moved.ok && self.settle(moved).ok {
-                            continue;
-                        }
-                    }
-                    if distance(&me.position_ft, &place) <= 5.0 {
-                        self.cut[cocoon] += 1;
-                        cutting = Some(cocoon);
-                        continue;
-                    }
-                    // Out of reach of the cocoon this turn: the action is not thrown away.
-                }
-            }
-            // Rage, Second Wind at half Hit Points or less.
-            let feature = |id: &str, used: &[String]| {
-                options
-                    .iter()
-                    .find(|o| o.option_id.0.ends_with(id) && !tried(&o.option_id, used))
-            };
-            if let Some(rage) = feature("/rage", &used)
-                && self.attempt(&mut used, actor, prompt_id, rage, Vec::new())
-            {
-                continue;
-            }
-            if me.hp * 2 <= me.hp_max
-                && let Some(wind) = feature("/second_wind", &used)
-                && self.attempt(&mut used, actor, prompt_id, wind, Vec::new())
-            {
-                continue;
-            }
-            if cutting.is_some() {
-                // The action is spent on the cocoon; what is left of the turn is free things only.
+            let Some(look) = self.look(actor) else { break };
+            pending = look.prompt.clone();
+            if !self.step(&mut turn, &look) {
                 break;
             }
-            // Bless three allies before the first blow, once.
-            if me.concentration.is_none()
-                && let Some(bless) = options.iter().find(|o| {
-                    o.spell.as_ref().is_some_and(|sp| sp.id == "bless")
-                        && !tried(&o.option_id, &used)
-                })
-            {
-                let mut allies: Vec<Handle> = bless
-                    .targets
-                    .iter()
-                    .filter(|t| t.side == Side::Party && t.in_range && t.handle != me.handle)
-                    .map(|t| t.handle.clone())
-                    .collect();
-                allies.push(me.handle.clone());
-                allies.truncate(bless.max_targets.max(1) as usize);
-                if allies.len() >= 3 && self.attempt(&mut used, actor, prompt_id, bless, allies) {
-                    continue;
-                }
-            }
-            // An area spell where it catches two foes or more and no ally.
-            let side_of = |h: &Handle| creatures.iter().find(|c| &c.handle == h).map(|c| c.side);
-            let area = options
-                .iter()
-                .filter(|o| o.targeting == Targeting::Area && !tried(&o.option_id, &used))
-                .filter(|o| {
-                    o.spell
-                        .as_ref()
-                        .is_some_and(|sp| AREA_SPELLS.contains(&sp.id.as_str()))
-                })
-                .flat_map(|o| {
-                    o.area
-                        .iter()
-                        .flat_map(move |a| a.aims.iter().map(move |aim| (o, aim)))
-                })
-                .filter(|(_, aim)| {
-                    aim.catches
-                        .iter()
-                        .all(|h| side_of(h) == Some(Side::Hostile))
-                        && aim.catches.len() >= 2
-                })
-                .max_by_key(|(_, aim)| aim.catches.len());
-            if let Some((option, aim)) = area {
-                used.push(option.option_id.0.clone());
-                if self.submit(
-                    actor,
-                    Some(prompt_id),
-                    &option.option_id,
-                    Vec::new(),
-                    Some(aim.aim.clone()),
-                ) {
-                    continue;
-                }
-            }
-            // The Godmother when an attack reaches her.
-            let on_her = |h: &Handle| (h.0 == GODMOTHER).then_some(godmother.hp);
-            if let Some((option, target)) = best_attack(&options, on_her)
-                && self.attempt(&mut used, actor, prompt_id, option, vec![target])
-            {
-                continue;
-            }
-            // Out of actions: Action Surge gives another.
-            if budget.action == 0
-                && let Some(surge) = feature("/action_surge", &used)
-                && self.attempt(&mut used, actor, prompt_id, surge, Vec::new())
-            {
-                continue;
-            }
-            // Walk toward her as far as movement allows.
-            if budget.movement_ft >= 5 && budget.action > 0 && walks < 2 {
-                walks += 1;
-                if self.walk_toward(actor, prompt_id, godmother) {
-                    continue;
-                }
-            }
-            // She is out of reach this turn: the weakest foe in reach takes the blow.
-            let hp_of = |h: &Handle| foes.iter().find(|f| &f.handle == h).map(|f| f.hp);
-            if let Some((option, target)) = best_attack(&options, hp_of)
-                && self.attempt(&mut used, actor, prompt_id, option, vec![target])
-            {
-                continue;
-            }
-            break;
         }
         self.end_turn(actor, pending)
+    }
+
+    /// What the actor sees before each command, or `None` when the turn is over.
+    fn look(&mut self, actor: &str) -> Option<Look> {
+        let creatures = self.creatures();
+        let me = creatures
+            .iter()
+            .find(|c| c.handle.0 == actor)
+            .expect("the actor is in the scene")
+            .clone();
+        let (options, budget, prompt) = self.options(actor);
+        Some(Look {
+            me,
+            creatures,
+            options,
+            budget: budget?,
+            prompt,
+        })
+    }
+
+    /// The first thing of the policy that can be done now. False when nothing is left to do.
+    fn step(&mut self, turn: &mut Turn, look: &Look) -> bool {
+        // In a web: cut myself out before anything else. A downed ally first, then my own wounds.
+        if self.cut_web(turn, look) || self.raise_ally(turn, look) || self.drink(turn, look) {
+            return true;
+        }
+        let Some(godmother) = look.foes().find(|c| c.handle.0 == GODMOTHER) else {
+            return false;
+        };
+        if self.cut_cocoon(turn, look) || self.steel_myself(turn, look) {
+            return true;
+        }
+        if turn.cutting.is_some() {
+            // The action is spent on the cocoon; what is left of the turn is free things only.
+            return false;
+        }
+        self.bless(turn, look)
+            || self.cast_area(turn, look)
+            // The Godmother when an attack reaches her.
+            || self.strike(turn, look, |h| (h.0 == GODMOTHER).then_some(godmother.hp))
+            // Out of actions: Action Surge gives another.
+            || (look.budget.action == 0 && self.use_feature(turn, look, "/action_surge"))
+            || self.walk_to_her(turn, look, godmother)
+            // She is out of reach this turn: the weakest foe in reach takes the blow.
+            || self.strike(turn, look, |h| {
+                look.foes().find(|f| &f.handle == h).map(|f| f.hp)
+            })
+    }
+
+    fn cut_web(&mut self, turn: &mut Turn, look: &Look) -> bool {
+        let Some(web) = look
+            .options
+            .iter()
+            .find(|o| o.action.ends_with("attack_web") && !turn.tried(&o.option_id))
+        else {
+            return false;
+        };
+        let targets = web
+            .targets
+            .iter()
+            .filter(|t| t.in_range)
+            .take(web.max_targets.max(1) as usize)
+            .map(|t| t.handle.clone())
+            .collect();
+        let cut = self.attempt(turn, look, web, targets);
+        self.web_turns += u32::from(cut);
+        cut
+    }
+
+    /// A healing spell or a potion for a downed ally, if one reaches them.
+    fn raise_ally(&mut self, turn: &mut Turn, look: &Look) -> bool {
+        if turn.cutting.is_some() {
+            return false;
+        }
+        let healed = look
+            .creatures
+            .iter()
+            .filter(|c| c.side == Side::Party && c.hp == 0 && c.life_state != LifeState::Dead)
+            .find_map(|d| {
+                heal_option(&look.options, &d.handle)
+                    .filter(|id| !turn.tried(id))
+                    .map(|id| (id, d.handle.clone()))
+            });
+        let Some((option, target)) = healed else {
+            return false;
+        };
+        let option = look.options.iter().find(|o| o.option_id == option).unwrap();
+        self.attempt(turn, look, option, vec![target])
+    }
+
+    /// A third of my Hit Points or less: a potion.
+    fn drink(&mut self, turn: &mut Turn, look: &Look) -> bool {
+        let me = &look.me;
+        if turn.cutting.is_some() || me.hp * 3 > me.hp_max {
+            return false;
+        }
+        look.options
+            .iter()
+            .find(|o| {
+                o.item.as_ref().is_some_and(|i| i.id.contains("potion"))
+                    && o.targets.iter().any(|t| t.handle == me.handle)
+                    && !turn.tried(&o.option_id)
+            })
+            .is_some_and(|potion| self.attempt(turn, look, potion, vec![me.handle.clone()]))
+    }
+
+    /// Cut first: a cutter with the action still in hand walks to the first cocoon nobody else is
+    /// at and gives the action to it.
+    fn cut_cocoon(&mut self, turn: &mut Turn, look: &Look) -> bool {
+        if self.setup.policy != Policy::CutFirst
+            || !CUTTERS.contains(&turn.actor)
+            || turn.cutting.is_some()
+            || look.budget.action == 0
+        {
+            return false;
+        }
+        let standing = self.standing();
+        let mine = CUTTERS.iter().position(|h| *h == turn.actor).unwrap_or(0);
+        // The first cutter takes the first cocoon in the count, the second the next; one cocoon
+        // left is everybody's.
+        let Some(&cocoon) = standing.get(mine).or(standing.first()) else {
+            return false;
+        };
+        let away = distance(&look.me.position_ft, &turn.cocoon_at(cocoon));
+        if away > 5.0 && turn.walks < 2 {
+            turn.walks += 1;
+            let moved = self.dm(Command::Move {
+                actor: Handle(turn.actor.into()),
+                to: MoveTarget::Anchor {
+                    anchor: format!("cocoon_{}", cocoon + 1),
+                },
+                prompt_id: Some(look.prompt.clone()),
+                partial: true,
+            });
+            if moved.ok && self.settle(moved).ok {
+                return true;
+            }
+        }
+        // Out of reach of the cocoon this turn: the action is not thrown away.
+        if away > 5.0 {
+            return false;
+        }
+        self.cut[cocoon] += 1;
+        turn.cutting = Some(cocoon);
+        true
+    }
+
+    /// Rage, then Second Wind at half Hit Points or less.
+    fn steel_myself(&mut self, turn: &mut Turn, look: &Look) -> bool {
+        self.use_feature(turn, look, "/rage")
+            || (look.me.hp * 2 <= look.me.hp_max && self.use_feature(turn, look, "/second_wind"))
+    }
+
+    fn use_feature(&mut self, turn: &mut Turn, look: &Look, id: &str) -> bool {
+        look.options
+            .iter()
+            .find(|o| o.option_id.0.ends_with(id) && !turn.tried(&o.option_id))
+            .is_some_and(|option| self.attempt(turn, look, option, Vec::new()))
+    }
+
+    /// Bless three allies before the first blow, once.
+    fn bless(&mut self, turn: &mut Turn, look: &Look) -> bool {
+        if look.me.concentration.is_some() {
+            return false;
+        }
+        let Some(bless) = look.options.iter().find(|o| {
+            o.spell.as_ref().is_some_and(|sp| sp.id == "bless") && !turn.tried(&o.option_id)
+        }) else {
+            return false;
+        };
+        let mut allies: Vec<Handle> = bless
+            .targets
+            .iter()
+            .filter(|t| t.side == Side::Party && t.in_range && t.handle != look.me.handle)
+            .map(|t| t.handle.clone())
+            .collect();
+        allies.push(look.me.handle.clone());
+        allies.truncate(bless.max_targets.max(1) as usize);
+        allies.len() >= 3 && self.attempt(turn, look, bless, allies)
+    }
+
+    /// An area spell where it catches two foes or more and no ally.
+    fn cast_area(&mut self, turn: &mut Turn, look: &Look) -> bool {
+        let side_of = |h: &Handle| {
+            look.creatures
+                .iter()
+                .find(|c| &c.handle == h)
+                .map(|c| c.side)
+        };
+        let area = look
+            .options
+            .iter()
+            .filter(|o| o.targeting == Targeting::Area && !turn.tried(&o.option_id))
+            .filter(|o| {
+                o.spell
+                    .as_ref()
+                    .is_some_and(|sp| AREA_SPELLS.contains(&sp.id.as_str()))
+            })
+            .flat_map(|o| {
+                o.area
+                    .iter()
+                    .flat_map(move |a| a.aims.iter().map(move |aim| (o, aim)))
+            })
+            .filter(|(_, aim)| {
+                aim.catches
+                    .iter()
+                    .all(|h| side_of(h) == Some(Side::Hostile))
+                    && aim.catches.len() >= 2
+            })
+            .max_by_key(|(_, aim)| aim.catches.len());
+        let Some((option, aim)) = area else {
+            return false;
+        };
+        turn.used.push(option.option_id.0.clone());
+        self.submit(
+            turn.actor,
+            Some(&look.prompt),
+            &option.option_id,
+            Vec::new(),
+            Some(aim.aim.clone()),
+        )
+    }
+
+    /// The best attack on the foe `hp_of` ranks first.
+    fn strike(
+        &mut self,
+        turn: &mut Turn,
+        look: &Look,
+        hp_of: impl Fn(&Handle) -> Option<u32>,
+    ) -> bool {
+        best_attack(&look.options, hp_of)
+            .is_some_and(|(option, target)| self.attempt(turn, look, option, vec![target]))
+    }
+
+    /// Walk toward her as far as movement allows.
+    fn walk_to_her(&mut self, turn: &mut Turn, look: &Look, godmother: &CreatureFull) -> bool {
+        if look.budget.movement_ft < 5 || look.budget.action == 0 || turn.walks >= 2 {
+            return false;
+        }
+        turn.walks += 1;
+        self.walk_toward(turn.actor, &look.prompt, godmother)
     }
 
     /// Ends the actor's turn on the prompt the policy last saw; `legal_actions` is the engine's
@@ -781,14 +819,19 @@ impl Table {
     /// tried again this turn.
     fn attempt(
         &mut self,
-        used: &mut Vec<String>,
-        actor: &str,
-        prompt_id: &PromptId,
+        turn: &mut Turn,
+        look: &Look,
         option: &ActionOption,
         targets: Vec<Handle>,
     ) -> bool {
-        used.push(option.option_id.0.clone());
-        self.submit(actor, Some(prompt_id), &option.option_id, targets, None)
+        turn.used.push(option.option_id.0.clone());
+        self.submit(
+            turn.actor,
+            Some(&look.prompt),
+            &option.option_id,
+            targets,
+            None,
+        )
     }
 
     /// Walks toward `foe`, next to it if the movement left reaches, else as far as it goes
@@ -805,6 +848,48 @@ impl Table {
         let walked =
             matches!(moved.result, Some(CommandResult::Move { moved_ft, .. }) if moved_ft > 0.0);
         moved.ok && self.settle(moved).ok && walked
+    }
+}
+
+/// One party member's turn so far.
+struct Turn<'a> {
+    actor: &'a str,
+    /// The options already tried this turn.
+    used: Vec<String>,
+    walks: u32,
+    /// This turn's action goes to a cocoon: nothing else that costs an action is taken.
+    cutting: Option<usize>,
+    anchors: Vec<AnchorView>,
+}
+
+impl Turn<'_> {
+    fn tried(&self, id: &OptionId) -> bool {
+        self.used.contains(&id.0)
+    }
+
+    fn cocoon_at(&self, i: usize) -> PointFt {
+        self.anchors
+            .iter()
+            .find(|a| a.id == format!("cocoon_{}", i + 1))
+            .map(|a| a.position_ft)
+            .expect("the scene has an anchor for each cocoon")
+    }
+}
+
+/// The scene as the actor finds it before a command.
+struct Look {
+    me: CreatureFull,
+    creatures: Vec<CreatureFull>,
+    options: Vec<ActionOption>,
+    budget: TurnBudget,
+    prompt: PromptId,
+}
+
+impl Look {
+    fn foes(&self) -> impl Iterator<Item = &CreatureFull> {
+        self.creatures
+            .iter()
+            .filter(|c| c.side == Side::Hostile && c.life_state == LifeState::Conscious)
     }
 }
 

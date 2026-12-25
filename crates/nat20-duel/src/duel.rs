@@ -85,53 +85,8 @@ fn play(client: &mut Client, seed: Option<u32>) -> (String, Vec<Event>) {
             }
             Awaiting::Action { prompt_id, actor } => {
                 assert_eq!(actor.0, FIGHTER, "scripted creatures act inside the engine");
-                let state = client.send("dm", Command::GetState);
-                let Some(CommandResult::GetState {
-                    state:
-                        State::Dm {
-                            creatures, round, ..
-                        },
-                }) = state.result
-                else {
-                    panic!("get_state failed: {:?}", state.error);
-                };
-                let me = creatures
-                    .iter()
-                    .find(|c| c.handle.0 == FIGHTER)
-                    .expect("the DM sees Bren");
-
-                let legal = client.send(
-                    "dm",
-                    Command::LegalActions {
-                        actor: Handle(FIGHTER.into()),
-                    },
-                );
-                let Some(CommandResult::LegalActions { options, .. }) = legal.result else {
-                    panic!("legal_actions failed: {:?}", legal.error);
-                };
-                let ids: Vec<&str> = options.iter().map(|o| o.option_id.0.as_str()).collect();
-                transcript.push_str(&format!("  options for {FIGHTER}: {}\n", ids.join(", ")));
-                let has = |id: &str| ids.contains(&id);
-
-                let submit = |option_id: &str, targets: Vec<Handle>| Command::Submit {
-                    actor: Handle(FIGHTER.into()),
-                    prompt_id: Some(prompt_id.clone()),
-                    option_id: OptionId(option_id.into()),
-                    targets,
-                    point: None,
-                    aim: None,
-                    variant: None,
-                };
-                let command = if me.hp * 2 <= me.hp_max && has("fighter/second_wind") {
-                    submit("fighter/second_wind", Vec::new())
-                } else if has("melee_attack/longsword") {
-                    submit("melee_attack/longsword", vec![Handle(GOBLIN.into())])
-                } else if has("fighter/action_surge") && surged_round != round {
-                    surged_round = round;
-                    submit("fighter/action_surge", Vec::new())
-                } else {
-                    end_turn(prompt_id.clone())
-                };
+                let command =
+                    fighters_command(client, &mut transcript, &prompt_id, &mut surged_round);
                 response = call(client, &mut transcript, command);
                 if !response.ok {
                     response = call(client, &mut transcript, end_turn(prompt_id));
@@ -144,6 +99,70 @@ fn play(client: &mut Client, seed: Option<u32>) -> (String, Vec<Event>) {
         }
     }
 
+    final_state(client, &mut transcript);
+    let log = client.send("dm", Command::Events { since: 0 });
+    let Some(CommandResult::Events { events, .. }) = log.result else {
+        panic!("events failed: {:?}", log.error);
+    };
+    (transcript, events)
+}
+
+/// What the Fighter does at an action prompt, by the policy of [`play`].
+fn fighters_command(
+    client: &mut Client,
+    transcript: &mut String,
+    prompt_id: &PromptId,
+    surged_round: &mut Option<u32>,
+) -> Command {
+    let state = client.send("dm", Command::GetState);
+    let Some(CommandResult::GetState {
+        state: State::Dm {
+            creatures, round, ..
+        },
+    }) = state.result
+    else {
+        panic!("get_state failed: {:?}", state.error);
+    };
+    let me = creatures
+        .iter()
+        .find(|c| c.handle.0 == FIGHTER)
+        .expect("the DM sees Bren");
+
+    let legal = client.send(
+        "dm",
+        Command::LegalActions {
+            actor: Handle(FIGHTER.into()),
+        },
+    );
+    let Some(CommandResult::LegalActions { options, .. }) = legal.result else {
+        panic!("legal_actions failed: {:?}", legal.error);
+    };
+    let ids: Vec<&str> = options.iter().map(|o| o.option_id.0.as_str()).collect();
+    transcript.push_str(&format!("  options for {FIGHTER}: {}\n", ids.join(", ")));
+    let has = |id: &str| ids.contains(&id);
+
+    let submit = |option_id: &str, targets: Vec<Handle>| Command::Submit {
+        actor: Handle(FIGHTER.into()),
+        prompt_id: Some(prompt_id.clone()),
+        option_id: OptionId(option_id.into()),
+        targets,
+        point: None,
+        aim: None,
+        variant: None,
+    };
+    if me.hp * 2 <= me.hp_max && has("fighter/second_wind") {
+        submit("fighter/second_wind", Vec::new())
+    } else if has("melee_attack/longsword") {
+        submit("melee_attack/longsword", vec![Handle(GOBLIN.into())])
+    } else if has("fighter/action_surge") && *surged_round != round {
+        *surged_round = round;
+        submit("fighter/action_surge", Vec::new())
+    } else {
+        end_turn(prompt_id.clone())
+    }
+}
+
+fn final_state(client: &mut Client, transcript: &mut String) {
     let state = client.send("dm", Command::GetState);
     if let Some(CommandResult::GetState {
         state: State::Dm { creatures, .. },
@@ -157,11 +176,6 @@ fn play(client: &mut Client, seed: Option<u32>) -> (String, Vec<Event>) {
             ));
         }
     }
-    let log = client.send("dm", Command::Events { since: 0 });
-    let Some(CommandResult::Events { events, .. }) = log.result else {
-        panic!("events failed: {:?}", log.error);
-    };
-    (transcript, events)
 }
 
 fn end_turn(prompt_id: PromptId) -> Command {

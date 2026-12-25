@@ -5,12 +5,14 @@
 //! creature in full and everyone else as observed, never sees an event outside its visibility,
 //! and gets every roll in the `player` view.
 
+use std::collections::{BTreeMap, HashSet};
+
 use nat20_api_contract::{
-    Anchor, AnchorObserved, AnchorView, CardChoiceView, CardPlayer, CheckView, Condition,
+    Anchor, AnchorObserved, AnchorView, CardChoiceView, CardDm, CardPlayer, CheckView, Condition,
     CreatureFull, CreatureObserved, DeedDm, EncounterView, Event, EventKind, GroundItem,
     GroundItemObserved, Handle, Light, MarginNote, MarginNoteDm, Mode, NpcDm, NpcHeard, NpcKnown,
-    OwnMovePlayer, PlaceKnown, PointFt, ReachView, RoadKnown, RoadUnexplored, RollView, Sheet,
-    SpawnView, State, TripView, Visibility, WorldDm, WorldPlayer,
+    OwnMovePlayer, PeopleView, PlaceKnown, PointFt, ReachView, RoadDm, RoadKnown, RoadUnexplored,
+    RollView, Sheet, SpawnView, State, TripView, Visibility, WorldDm, WorldPlayer, WorldPosition,
 };
 
 use crate::render;
@@ -68,7 +70,7 @@ pub struct WorldFull {
     /// The handles that may call `travel`.
     pub drivers: Vec<String>,
     /// How long each road out of the caravan's place takes, by road id (API-49).
-    pub reach: std::collections::BTreeMap<String, ReachView>,
+    pub reach: BTreeMap<String, ReachView>,
     /// The route to the escort's destination, cut before the first undiscovered place (API-49).
     pub trip: Option<TripView>,
 }
@@ -210,15 +212,53 @@ fn world_for(handle: &str, full: WorldFull) -> WorldPlayer {
         reach,
         trip,
     } = full;
-    let known: std::collections::HashSet<&str> = view
+    let known: HashSet<&str> = view
         .places
         .iter()
         .filter(|p| p.discovered)
         .map(|p| p.id.as_str())
         .collect();
+    let (roads, unexplored) = roads_for(&view.roads, &known, &reach);
+    let at = position_for(view.at, &view.roads, &known);
+    WorldPlayer {
+        clock: view.clock,
+        at,
+        today: view.today,
+        drives: drivers.iter().any(|d| d == handle),
+        places: view
+            .places
+            .iter()
+            .filter(|p| p.discovered)
+            .map(|p| PlaceKnown {
+                id: p.id.clone(),
+                name: p.name.clone(),
+                kind: p.kind.clone(),
+                market: p.market,
+                inn_cp: p.inn_cp,
+            })
+            .collect(),
+        roads,
+        unexplored,
+        caravan: view.caravan,
+        card: view.card.map(card_for),
+        escort: view.escort.map(|e| e.contract),
+        trip,
+        scout: view.scout,
+        npcs: npcs_known(handle, &view.npcs, &view.deeds),
+        heard: npcs_heard(handle, &view.npcs),
+        peoples: peoples_known(handle, &view.npcs, view.peoples),
+    }
+}
+
+/// The roads whose ends the party both knows, and those it knows one end of.
+fn roads_for(
+    all: &[RoadDm],
+    known: &HashSet<&str>,
+    reach: &BTreeMap<String, ReachView>,
+) -> (Vec<RoadKnown>, Vec<RoadUnexplored>) {
     let mut roads = Vec::new();
     let mut unexplored = Vec::new();
-    for road in &view.roads {
+    for road in all {
         match (
             known.contains(road.from.as_str()),
             known.contains(road.to.as_str()),
@@ -249,116 +289,106 @@ fn world_for(handle: &str, full: WorldFull) -> WorldPlayer {
             (false, false) => {}
         }
     }
-    // A party that turned back towards where it set out came from the road's undiscovered
-    // end: players see the position from the end they know instead, never the other's name.
-    let at = match view.at {
-        nat20_api_contract::WorldPosition::OnRoad {
+    (roads, unexplored)
+}
+
+/// Where the party is. A party that turned back towards where it set out came from the road's
+/// undiscovered end: players see the position from the end they know instead, never the other's
+/// name.
+fn position_for(at: WorldPosition, roads: &[RoadDm], known: &HashSet<&str>) -> WorldPosition {
+    match at {
+        WorldPosition::OnRoad {
             road,
             came_from,
             miles_left,
         } if !known.contains(came_from.as_str()) => {
-            let full_road = view.roads.iter().find(|r| r.id == road);
+            let full_road = roads.iter().find(|r| r.id == road);
             let other = full_road.map(|r| if r.from == came_from { &r.to } else { &r.from });
-            nat20_api_contract::WorldPosition::OnRoad {
+            WorldPosition::OnRoad {
                 came_from: other.cloned().unwrap_or_default(),
                 miles_left: full_road.map_or(0, |r| r.miles.saturating_sub(miles_left)),
                 road,
             }
         }
         at => at,
-    };
-    WorldPlayer {
-        clock: view.clock,
-        at,
-        today: view.today,
-        drives: drivers.iter().any(|d| d == handle),
-        places: view
-            .places
-            .iter()
-            .filter(|p| p.discovered)
-            .map(|p| PlaceKnown {
-                id: p.id.clone(),
-                name: p.name.clone(),
-                kind: p.kind.clone(),
-                market: p.market,
-                inn_cp: p.inn_cp,
+    }
+}
+
+/// A player reads the words only: the customs a choice touches are the DM's (API-55).
+fn card_for(card: CardDm) -> CardPlayer {
+    CardPlayer {
+        target: card.target,
+        text: card.text,
+        choices: card
+            .choices
+            .into_iter()
+            .map(|choice| CardChoiceView {
+                id: choice.id,
+                text: choice.text,
             })
             .collect(),
-        roads,
-        unexplored,
-        caravan: view.caravan,
-        card: view.card.map(|c| CardPlayer {
-            target: c.target,
-            text: c.text,
-            // A player reads the words only: the customs a choice touches are the DM's (API-55).
-            choices: c
-                .choices
-                .into_iter()
-                .map(|choice| CardChoiceView {
-                    id: choice.id,
-                    text: choice.text,
-                })
-                .collect(),
-            said: c.said,
-            waiting_for: c.waiting_for,
-            // Who said it and what it tries: never its DC, nor what it brings (API-56).
-            own_move: c.own_move.map(|mv| OwnMovePlayer {
-                actor: mv.actor,
-                ability: mv.ability,
-                skill: mv.skill,
-            }),
+        said: card.said,
+        waiting_for: card.waiting_for,
+        // Who said it and what it tries: never its DC, nor what it brings (API-56).
+        own_move: card.own_move.map(|mv| OwnMovePlayer {
+            actor: mv.actor,
+            ability: mv.ability,
+            skill: mv.skill,
         }),
-        escort: view.escort.map(|e| e.contract),
-        trip,
-        scout: view.scout,
-        // The people this character has seen, and only what the party can see (API-48,
-        // API-59): never Hit Points, attitude, notes, a deed id, `by`, day or contract.
-        npcs: view
-            .npcs
-            .iter()
-            .filter_map(|n| {
-                let seen = n.seen.iter().find(|s| s.by.0 == handle)?;
-                Some(NpcKnown {
-                    id: n.id.clone(),
-                    name: n.name.clone(),
-                    names: n.names.clone(),
-                    look: n.look.clone(),
-                    place: n.place.clone(),
-                    alive: n.alive,
-                    last_seen: seen.place.clone(),
-                    remembers: remembered(n, handle, &view.deeds),
-                })
-            })
-            .collect(),
-        // People this character has only heard of (rule N5): a name and a rumour.
-        heard: view
-            .npcs
-            .iter()
-            .filter(|n| {
-                n.heard_by.iter().any(|h| h.0 == handle) && !n.seen.iter().any(|s| s.by.0 == handle)
-            })
-            .map(|n| NpcHeard {
+    }
+}
+
+fn has_seen(npc: &NpcDm, handle: &str) -> bool {
+    npc.seen.iter().any(|s| s.by.0 == handle)
+}
+
+fn has_heard_of(npc: &NpcDm, handle: &str) -> bool {
+    npc.heard_by.iter().any(|h| h.0 == handle)
+}
+
+/// The people this character has seen, and only what the party can see (API-48, API-59): never
+/// Hit Points, attitude, notes, a deed id, `by`, day or contract.
+fn npcs_known(handle: &str, npcs: &[NpcDm], deeds: &[DeedDm]) -> Vec<NpcKnown> {
+    npcs.iter()
+        .filter_map(|n| {
+            let seen = n.seen.iter().find(|s| s.by.0 == handle)?;
+            Some(NpcKnown {
                 id: n.id.clone(),
                 name: n.name.clone(),
                 names: n.names.clone(),
-                heard: n.heard.clone(),
+                look: n.look.clone(),
+                place: n.place.clone(),
+                alive: n.alive,
+                last_seen: seen.place.clone(),
+                remembers: remembered(n, handle, deeds),
             })
-            .collect(),
-        // The peoples of the persons this character has seen or heard of (API-63): known
-        // through one of their own, never before.
-        peoples: view
-            .peoples
-            .iter()
-            .filter(|p| {
-                view.npcs.iter().any(|n| {
-                    n.people.as_deref() == Some(p.id.as_str())
-                        && (n.seen.iter().any(|s| s.by.0 == handle)
-                            || n.heard_by.iter().any(|h| h.0 == handle))
-                })
-            })
-            .cloned()
-            .collect(),
-    }
+        })
+        .collect()
+}
+
+/// People this character has only heard of (rule N5): a name and a rumour.
+fn npcs_heard(handle: &str, npcs: &[NpcDm]) -> Vec<NpcHeard> {
+    npcs.iter()
+        .filter(|n| has_heard_of(n, handle) && !has_seen(n, handle))
+        .map(|n| NpcHeard {
+            id: n.id.clone(),
+            name: n.name.clone(),
+            names: n.names.clone(),
+            heard: n.heard.clone(),
+        })
+        .collect()
+}
+
+/// The peoples of the persons this character has seen or heard of (API-63): known through one of
+/// their own, never before.
+fn peoples_known(handle: &str, npcs: &[NpcDm], peoples: Vec<PeopleView>) -> Vec<PeopleView> {
+    let met = |p: &PeopleView| {
+        npcs.iter().any(|n| {
+            n.people.as_deref() == Some(p.id.as_str())
+                && (has_seen(n, handle) || has_heard_of(n, handle))
+        })
+    };
+    peoples.into_iter().filter(met).collect()
 }
 
 /// What person `n` remembers of `handle`'s doings (rule N6): a line only for a deed the world

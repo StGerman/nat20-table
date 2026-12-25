@@ -6,8 +6,8 @@
 //! cellar fight with its spawns, ended by the DM.
 
 use nat20_api_contract::{
-    Awaiting, CONTRACT_VERSION, CheckSpec, Command, CommandResult, EndCombatReason, Event, Handle,
-    HitDiceSpend, LifeState, MoveTarget, OptionId, Side, State,
+    Awaiting, CONTRACT_VERSION, CheckSpec, Command, CommandResult, CreatureFull, EndCombatReason,
+    Event, Handle, HitDiceSpend, LifeState, MoveTarget, OptionId, PromptId, Side, State,
 };
 
 use crate::{client::Client, duel::call};
@@ -296,74 +296,8 @@ fn fight(
                     }
                 }
 
-                let me = creatures
-                    .iter()
-                    .find(|c| c.handle.0 == BREN)
-                    .expect("the DM sees Bren");
-                let legal = client.send(
-                    "dm",
-                    Command::LegalActions {
-                        actor: Handle(BREN.into()),
-                    },
-                );
-                let Some(CommandResult::LegalActions { options, .. }) = legal.result else {
-                    panic!("legal_actions failed: {:?}", legal.error);
-                };
-                let ids: Vec<&str> = options.iter().map(|o| o.option_id.0.as_str()).collect();
-                t.push_str(&format!("  options for {BREN}: {}\n", ids.join(", ")));
-                let has = |id: &str| ids.contains(&id);
-                let submit = |option_id: &str, targets: Vec<Handle>| Command::Submit {
-                    actor: Handle(BREN.into()),
-                    prompt_id: Some(prompt_id.clone()),
-                    option_id: OptionId(option_id.into()),
-                    targets,
-                    point: None,
-                    aim: None,
-                    variant: None,
-                };
-                let standing = |side: Side| {
-                    creatures
-                        .iter()
-                        .filter(move |c| c.side == side && c.life_state == LifeState::Conscious)
-                };
-                let nearest = standing(Side::Hostile).min_by(|a, b| {
-                    distance(&me.position_ft, &a.position_ft)
-                        .total_cmp(&distance(&me.position_ft, &b.position_ft))
-                });
-                let attack = options
-                    .iter()
-                    .find(|o| o.option_id.0 == "melee_attack/longsword");
-                let in_reach = |handle: &Handle| {
-                    attack.is_some_and(|o| {
-                        o.targets.iter().any(|c| &c.handle == handle && c.in_range)
-                    })
-                };
-
-                let command = if me.hp * 2 <= me.hp_max && has("fighter/second_wind") {
-                    submit("fighter/second_wind", Vec::new())
-                } else if let Some(target) = nearest {
-                    if in_reach(&target.handle) {
-                        submit("melee_attack/longsword", vec![target.handle.clone()])
-                    } else if attack.is_some() {
-                        // Walk up with a `move` of its own, as the trail was recorded before
-                        // a submit's walk was logged (API-25)
-                        Command::Move {
-                            actor: Handle(BREN.into()),
-                            to: MoveTarget::Creature {
-                                handle: target.handle.clone(),
-                            },
-                            prompt_id: Some(prompt_id.clone()),
-                            partial: false,
-                        }
-                    } else if has("fighter/action_surge") && surged_round != Some(round) {
-                        surged_round = Some(round);
-                        submit("fighter/action_surge", Vec::new())
-                    } else {
-                        end_turn(&prompt_id)
-                    }
-                } else {
-                    end_turn(&prompt_id)
-                };
+                let command =
+                    brens_command(client, t, &creatures, round, &prompt_id, &mut surged_round);
                 response = call(client, t, command);
                 if !response.ok {
                     response = call(client, t, end_turn(&prompt_id));
@@ -378,7 +312,84 @@ fn fight(
     panic!("{encounter_id} never ended");
 }
 
-fn end_turn(prompt_id: &nat20_api_contract::PromptId) -> Command {
+/// What Bren does at an action prompt, by the policy of [`fight`].
+fn brens_command(
+    client: &mut Client,
+    t: &mut String,
+    creatures: &[CreatureFull],
+    round: u32,
+    prompt_id: &PromptId,
+    surged_round: &mut Option<u32>,
+) -> Command {
+    let me = creatures
+        .iter()
+        .find(|c| c.handle.0 == BREN)
+        .expect("the DM sees Bren");
+    let legal = client.send(
+        "dm",
+        Command::LegalActions {
+            actor: Handle(BREN.into()),
+        },
+    );
+    let Some(CommandResult::LegalActions { options, .. }) = legal.result else {
+        panic!("legal_actions failed: {:?}", legal.error);
+    };
+    let ids: Vec<&str> = options.iter().map(|o| o.option_id.0.as_str()).collect();
+    t.push_str(&format!("  options for {BREN}: {}\n", ids.join(", ")));
+    let has = |id: &str| ids.contains(&id);
+    let submit = |option_id: &str, targets: Vec<Handle>| Command::Submit {
+        actor: Handle(BREN.into()),
+        prompt_id: Some(prompt_id.clone()),
+        option_id: OptionId(option_id.into()),
+        targets,
+        point: None,
+        aim: None,
+        variant: None,
+    };
+    let standing = |side: Side| {
+        creatures
+            .iter()
+            .filter(move |c| c.side == side && c.life_state == LifeState::Conscious)
+    };
+    let nearest = standing(Side::Hostile).min_by(|a, b| {
+        distance(&me.position_ft, &a.position_ft)
+            .total_cmp(&distance(&me.position_ft, &b.position_ft))
+    });
+    let attack = options
+        .iter()
+        .find(|o| o.option_id.0 == "melee_attack/longsword");
+    let in_reach = |handle: &Handle| {
+        attack.is_some_and(|o| o.targets.iter().any(|c| &c.handle == handle && c.in_range))
+    };
+
+    if me.hp * 2 <= me.hp_max && has("fighter/second_wind") {
+        submit("fighter/second_wind", Vec::new())
+    } else if let Some(target) = nearest {
+        if in_reach(&target.handle) {
+            submit("melee_attack/longsword", vec![target.handle.clone()])
+        } else if attack.is_some() {
+            // Walk up with a `move` of its own, as the trail was recorded before
+            // a submit's walk was logged (API-25)
+            Command::Move {
+                actor: Handle(BREN.into()),
+                to: MoveTarget::Creature {
+                    handle: target.handle.clone(),
+                },
+                prompt_id: Some(prompt_id.clone()),
+                partial: false,
+            }
+        } else if has("fighter/action_surge") && *surged_round != Some(round) {
+            *surged_round = Some(round);
+            submit("fighter/action_surge", Vec::new())
+        } else {
+            end_turn(prompt_id)
+        }
+    } else {
+        end_turn(prompt_id)
+    }
+}
+
+fn end_turn(prompt_id: &PromptId) -> Command {
     Command::EndTurn {
         actor: Handle(BREN.into()),
         prompt_id: prompt_id.clone(),
