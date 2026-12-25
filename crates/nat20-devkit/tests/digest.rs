@@ -9,7 +9,7 @@ use std::{
     sync::OnceLock,
 };
 
-use nat20_devkit::digest::{RunDigest, digest_run, pack_party};
+use nat20_devkit::digest::{Digest, RunDigest, digest_run, pack_party};
 use nat20_duel::game_audit::read_transcript;
 use nat20_table::pack::characters::{Table, party_records};
 
@@ -81,12 +81,31 @@ fn digest(engine_log: &str) -> RunDigest {
     digest_run(pack, party, engine_log, &transcript).unwrap()
 }
 
+/// The fixture's digest, made once for this binary's tests.
+fn planted() -> &'static RunDigest {
+    static RUN: OnceLock<RunDigest> = OnceLock::new();
+    RUN.get_or_init(|| digest(&fixture("engine-log.jsonl")))
+}
+
+/// Planted 1: the line that has Bren "toe to toe" with a goblin, and that goblin.
+fn toe_to_toe() -> (&'static Digest, &'static str) {
+    let line = planted()
+        .digests
+        .iter()
+        .find(|d| d.text.contains("toe to toe"))
+        .unwrap();
+    let goblin = line.text.split_whitespace().nth(6).unwrap();
+    (line, goblin.trim_end_matches(','))
+}
+
 #[test]
-fn the_planted_fixture_replays_and_its_digest_shows_both_contradictions() {
-    let log = fixture("engine-log.jsonl");
-    let run = digest(&log);
+fn the_planted_fixture_replays_whole() {
+    let run = planted();
     assert_eq!(run.diverged, None);
-    assert_eq!(run.requests_replayed, log.lines().count());
+    assert_eq!(
+        run.requests_replayed,
+        fixture("engine-log.jsonl").lines().count()
+    );
     assert_eq!(run.digests.len(), run.narrations);
 
     // The party as the world's table seats it, with coins from the builds and the headers'
@@ -101,19 +120,12 @@ fn the_planted_fixture_replays_and_its_digest_shows_both_contradictions() {
     let bren = run.party.iter().find(|m| m.handle == "bren").unwrap();
     assert_eq!(bren.coins.as_deref(), Some("54 GP"));
     assert_eq!(bren.pronouns, None);
+}
 
-    // Planted 1: Bren "toe to toe" with a goblin the engine has 20 ft or more away.
-    let adjacent = run
-        .digests
-        .iter()
-        .find(|d| d.text.contains("toe to toe"))
-        .unwrap();
-    let goblin = adjacent
-        .text
-        .split_whitespace()
-        .nth(6)
-        .unwrap()
-        .trim_end_matches(',');
+/// Planted 1: Bren "toe to toe" with a goblin the engine has 20 ft or more away.
+#[test]
+fn a_foe_said_to_be_close_is_far_in_the_digest() {
+    let (adjacent, goblin) = toe_to_toe();
     let feet = adjacent.foes_ft["bren"][goblin];
     assert!(feet >= 20.0, "{goblin} is {feet} ft from bren");
     assert!(
@@ -122,8 +134,12 @@ fn the_planted_fixture_replays_and_its_digest_shows_both_contradictions() {
             .iter()
             .any(|p| p.contains(&"bren".to_owned()) && p.contains(&goblin.to_owned()))
     );
+}
 
-    // Planted 2: a goblin "begs for mercy" with no surrender in the engine, and attacks afterwards.
+/// Planted 2: a goblin "begs for mercy" with no surrender in the engine, and attacks afterwards.
+#[test]
+fn a_surrender_the_engine_does_not_have_is_not_in_the_digest() {
+    let run = planted();
     let at = run
         .digests
         .iter()
@@ -152,9 +168,14 @@ fn the_planted_fixture_replays_and_its_digest_shows_both_contradictions() {
             .any(|d| d.engine_lines.iter().any(|l| l.contains(&attacks))),
         "{archer} attacks after the line"
     );
+}
 
-    // A line said in the fight lists its participants, the goblin and Bren among them; a line out
-    // of a fight lists none (AGT-106).
+/// A line said in the fight lists its participants, the goblin and Bren among them; a line out of
+/// a fight lists none (AGT-106).
+#[test]
+fn a_digest_lists_who_is_in_the_fight() {
+    let run = planted();
+    let (adjacent, goblin) = toe_to_toe();
     assert!(
         adjacent.fight.contains(&"bren".to_owned()),
         "{:?}",
@@ -187,9 +208,13 @@ fn the_planted_fixture_replays_and_its_digest_shows_both_contradictions() {
         "{:?}",
         after[0].engine_lines
     );
+}
 
-    // Every digest carries the party's sheets once the party is in the scene.
-    assert!(run.digests.iter().all(|d| d.inventory.len() == 4));
+/// Every digest carries the party's sheets once the party is in the scene.
+#[test]
+fn every_digest_carries_the_partys_inventory() {
+    let (adjacent, _) = toe_to_toe();
+    assert!(planted().digests.iter().all(|d| d.inventory.len() == 4));
     assert!(
         adjacent.inventory[0]
             .1

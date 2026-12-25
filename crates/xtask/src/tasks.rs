@@ -139,57 +139,81 @@ fn load(root: &Path) -> (Vec<Task>, BTreeMap<String, FrontMatter>, Vec<String>) 
                     continue;
                 }
             };
-            let get = |k: &str| fm.get(k).map_or("", String::as_str);
             if fname == "milestone.md" {
-                if get("type") != "Milestone" {
-                    errors.push(format!("{rel}: type must be Milestone"));
-                }
-                if !MILESTONE_STATES.contains(&get("state")) {
-                    errors.push(format!(
-                        "{rel}: state must be one of {}",
-                        MILESTONE_STATES.join(", ")
-                    ));
-                }
-                if get("title").is_empty() {
-                    errors.push(format!("{rel}: title is required"));
-                }
-                if get("description").is_empty() {
-                    errors.push(format!("{rel}: description is required"));
-                }
-                if let Some(n) = fm.get("number")
-                    && !(n.starts_with(|c: char| ('1'..='9').contains(&c))
-                        && n.bytes().all(|b| b.is_ascii_digit()))
-                {
-                    errors.push(format!("{rel}: number must be a whole number"));
-                }
+                check_milestone(&fm, &rel, &mut errors);
                 milestones.insert(name.clone(), fm);
                 continue;
             }
-            if get("type") != "Task" {
-                errors.push(format!("{rel}: type must be Task"));
-                continue;
+            if check_task(&fm, &rel, &fname, &mut errors) {
+                tasks.push(Task {
+                    fm,
+                    folder: name.clone(),
+                    rel,
+                });
             }
-            if !valid_id(get("id")) {
-                errors.push(format!("{rel}: id must be PREFIX-N with a known prefix"));
-            }
-            if format!("{}.md", get("id")) != fname {
-                errors.push(format!("{rel}: file name must be <id>.md"));
-            }
-            if get("title").is_empty() {
-                errors.push(format!("{rel}: title is required"));
-            }
-            for (key, values) in ENUMS {
-                if !values.contains(&get(key)) {
-                    errors.push(format!("{rel}: {key} must be one of {}", values.join(", ")));
-                }
-            }
-            tasks.push(Task {
-                fm,
-                folder: name.clone(),
-                rel,
-            });
         }
     }
+    check_folders(&tasks, &milestones, &mut errors);
+    (tasks, milestones, errors)
+}
+
+/// What is wrong with a `milestone.md`.
+fn check_milestone(fm: &FrontMatter, rel: &str, errors: &mut Vec<String>) {
+    let get = |k: &str| fm.get(k).map_or("", String::as_str);
+    if get("type") != "Milestone" {
+        errors.push(format!("{rel}: type must be Milestone"));
+    }
+    if !MILESTONE_STATES.contains(&get("state")) {
+        errors.push(format!(
+            "{rel}: state must be one of {}",
+            MILESTONE_STATES.join(", ")
+        ));
+    }
+    if get("title").is_empty() {
+        errors.push(format!("{rel}: title is required"));
+    }
+    if get("description").is_empty() {
+        errors.push(format!("{rel}: description is required"));
+    }
+    if let Some(n) = fm.get("number")
+        && !(n.starts_with(|c: char| ('1'..='9').contains(&c))
+            && n.bytes().all(|b| b.is_ascii_digit()))
+    {
+        errors.push(format!("{rel}: number must be a whole number"));
+    }
+}
+
+/// What is wrong with a task file. False when it is no task at all, so it is not listed.
+fn check_task(fm: &FrontMatter, rel: &str, fname: &str, errors: &mut Vec<String>) -> bool {
+    let get = |k: &str| fm.get(k).map_or("", String::as_str);
+    if get("type") != "Task" {
+        errors.push(format!("{rel}: type must be Task"));
+        return false;
+    }
+    if !valid_id(get("id")) {
+        errors.push(format!("{rel}: id must be PREFIX-N with a known prefix"));
+    }
+    if format!("{}.md", get("id")) != fname {
+        errors.push(format!("{rel}: file name must be <id>.md"));
+    }
+    if get("title").is_empty() {
+        errors.push(format!("{rel}: title is required"));
+    }
+    for (key, values) in ENUMS {
+        if !values.contains(&get(key)) {
+            errors.push(format!("{rel}: {key} must be one of {}", values.join(", ")));
+        }
+    }
+    true
+}
+
+/// What the files of a folder say of each other: a milestone file for each folder, a number for
+/// one milestone only, and no open task in a done one.
+fn check_folders(
+    tasks: &[Task],
+    milestones: &BTreeMap<String, FrontMatter>,
+    errors: &mut Vec<String>,
+) {
     let folders: BTreeSet<&str> = tasks.iter().map(|t| t.folder.as_str()).collect();
     for folder in folders {
         if folder != BACKLOG && !milestones.contains_key(folder) {
@@ -199,7 +223,7 @@ fn load(root: &Path) -> (Vec<Task>, BTreeMap<String, FrontMatter>, Vec<String>) 
         }
     }
     let mut numbers: BTreeMap<&str, &str> = BTreeMap::new();
-    for (folder, m) in &milestones {
+    for (folder, m) in milestones {
         let Some(number) = m.get("number") else {
             continue;
         };
@@ -217,7 +241,6 @@ fn load(root: &Path) -> (Vec<Task>, BTreeMap<String, FrontMatter>, Vec<String>) 
             ));
         }
     }
-    (tasks, milestones, errors)
 }
 
 /// Ids of the rows closed before decision 0085, frozen in `docs/tasks-done.md`.
