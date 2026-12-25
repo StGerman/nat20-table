@@ -798,9 +798,33 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     match &event.kind {
         // The Narrator's opening says where (design §4); `/log` keeps the line.
         EventKind::SceneLoaded { .. } => return (!seat).then(|| event_line(event)),
-        // An item laid for the scene, or dropped, is the Narrator's to tell; `/log` keeps the line.
+        // An item laid for the scene, dropped, put on or put away is the Narrator's to tell; `/log`
+        // keeps the line, and the sheet shows what is worn.
+        EventKind::ItemPlaced { .. }
+        | EventKind::ItemDropped { .. }
+        | EventKind::ItemEquipped { .. }
+        | EventKind::ItemUnequipped { .. }
+            if seat =>
+        {
+            return None;
+        }
         EventKind::ItemPlaced { .. } | EventKind::ItemDropped { .. } => {
-            return (!seat).then(|| event_line(event));
+            return Some(event_line(event));
+        }
+        EventKind::ItemEquipped { actor, item } => {
+            return Some(format!(
+                "{} {} the {}.",
+                n.person(&actor.0),
+                if in_hand(item) { "takes up" } else { "puts on" },
+                n.thing(item, &titled(item)).to_lowercase()
+            ));
+        }
+        EventKind::ItemUnequipped { actor, item } => {
+            return Some(format!(
+                "{} puts the {} away.",
+                n.person(&actor.0),
+                n.thing(item, &titled(item)).to_lowercase()
+            ));
         }
         EventKind::ItemPickedUp { actor, item, .. } if seat => {
             return Some(format!(
@@ -1093,6 +1117,24 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             });
         }
         EventKind::ItemPlaced { .. } => return None,
+        EventKind::ItemEquipped { actor, item } => {
+            return (ctx.site == SeatSite::Log).then(|| {
+                format!(
+                    "{} {}: {}.",
+                    who(actor),
+                    if in_hand(item) {
+                        "берёт в руки"
+                    } else {
+                        "надевает"
+                    },
+                    n.thing(item, &titled(item))
+                )
+            });
+        }
+        EventKind::ItemUnequipped { actor, item } => {
+            return (ctx.site == SeatSite::Log)
+                .then(|| format!("{} убирает: {}.", who(actor), n.thing(item, &titled(item))));
+        }
         // Taken off the ground or off a post alike: the line names who has it now.
         EventKind::ItemPickedUp { actor, item, .. } if you(actor) => {
             format!("В мешке новое: {}.", n.thing(item, &titled(item)))
@@ -1645,6 +1687,12 @@ fn concentration_ru(reason: ConcentrationEndReason) -> &'static str {
     }
 }
 
+/// Whether a thing is held rather than worn.
+fn in_hand(item: &str) -> bool {
+    use nat20_seat_contract::SeatThingKind as Kind;
+    matches!(crate::things::kind_of(item), Kind::Weapon | Kind::Shield)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1717,6 +1765,10 @@ mod tests {
             line(Language::En, "item_dropped", "goblin", "scimitar"),
             None
         );
+        for kind in ["item_equipped", "item_unequipped"] {
+            assert_eq!(line(Language::Ru, kind, "bren", "scimitar"), None);
+            assert_eq!(line(Language::En, kind, "bren", "scimitar"), None);
+        }
         assert_eq!(
             line(Language::Ru, "item_picked_up", "bren", "scimitar").as_deref(),
             Some("В мешке новое: сабля.")
@@ -1729,6 +1781,40 @@ mod tests {
             line(Language::En, "item_picked_up", "bren", "scimitar").as_deref(),
             Some("New in your pack: Scimitar.")
         );
+    }
+
+    /// The log's lines for gear (API-90): a blade is taken in hand, a cloak put on.
+    #[test]
+    fn the_log_says_what_is_held_and_what_is_worn() {
+        let line = |language: Language, kind: &str, item: &str| {
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "actor": "bren", "item": item, "kind": kind,
+                "scene": "s3", "seq": 1, "text": "", "visibility": {"scope": "public"}
+            }))
+            .expect("an item event");
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("maren"),
+                site: SeatSite::Log,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).expect("the log has a line")
+        };
+        let (on, off) = ("item_equipped", "item_unequipped");
+        assert_eq!(
+            line(Language::En, on, "longsword"),
+            "Bren takes up the longsword."
+        );
+        assert_eq!(line(Language::En, on, "cloak"), "Bren puts on the cloak.");
+        assert_eq!(
+            line(Language::En, off, "shield"),
+            "Bren puts the shield away."
+        );
+        assert!(line(Language::Ru, on, "scimitar").ends_with(" берёт в руки: сабля."));
+        assert!(line(Language::Ru, on, "cloak").contains(" надевает: "));
+        assert!(line(Language::Ru, off, "scimitar").ends_with(" убирает: сабля."));
     }
 
     /// The held, stuck and afraid lines (CON-72): a grapple ends as "breaks free" whoever

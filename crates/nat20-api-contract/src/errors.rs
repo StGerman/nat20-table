@@ -140,8 +140,11 @@ pub enum RejectReason {
     NoItemLeft,
     /// The area option's aim catches no creature, so nothing is cast and nothing is spent.
     AreaEmpty,
-    /// The creature does not carry that item, or carries it only worn or wielded.
+    /// The creature does not carry that item, or carries it only worn or wielded. For `unequip`: it
+    /// neither wears nor wields it.
     NotCarried,
+    /// `equip` of a thing nobody wears or wields (a rope, a potion).
+    CannotEquip,
     /// The purse holds less than the coins asked for, counted in copper with change.
     InsufficientFunds,
     /// `loot` of a creature that is neither down nor surrendered.

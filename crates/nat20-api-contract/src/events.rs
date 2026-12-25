@@ -278,6 +278,21 @@ pub enum EventKind {
         /// The handle it lay under, gone now.
         handle: Handle,
     },
+    /// A creature put on an item it carried, or took it in hand (protocol §4.20). Public.
+    ItemEquipped {
+        /// Who wears or wields it now.
+        actor: Handle,
+        /// The item's id, as on the sheet (`shield`).
+        item: String,
+    },
+    /// A creature took off an item it wore, or stowed one it wielded: it is in the pack now
+    /// (protocol §4.20). Public.
+    ItemUnequipped {
+        /// Whose it is.
+        actor: Handle,
+        /// The item's id, as on the sheet (`shield`).
+        item: String,
+    },
     /// Coin or items changed hands: one entry of the ledger (`nat20-ledger`). Public, except a
     /// theft, which only the thief and the DM see.
     Ledger {

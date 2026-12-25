@@ -104,7 +104,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.91"
+    "version": "1.0.0-dev.92"
   },
   "$defs": {
     "Ability": {
@@ -169,6 +169,41 @@
           "description": "A ranged weapon in the off hand.",
           "type": "string",
           "const": "ranged_off_hand"
+        },
+        {
+          "description": "A hat, a helm, a circlet or eyewear.",
+          "type": "string",
+          "const": "headwear"
+        },
+        {
+          "description": "A cloak or a cape.",
+          "type": "string",
+          "const": "cloak"
+        },
+        {
+          "description": "Gloves or bracers.",
+          "type": "string",
+          "const": "gloves"
+        },
+        {
+          "description": "Boots.",
+          "type": "string",
+          "const": "boots"
+        },
+        {
+          "description": "An amulet, a brooch or another thing worn at the neck.",
+          "type": "string",
+          "const": "amulet"
+        },
+        {
+          "description": "A ring.",
+          "type": "string",
+          "const": "ring_1"
+        },
+        {
+          "description": "A second ring, on the other hand.",
+          "type": "string",
+          "const": "ring_2"
         }
       ]
     },

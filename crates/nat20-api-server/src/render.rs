@@ -191,6 +191,12 @@ pub fn text(kind: &EventKind) -> String {
         EventKind::ItemPickedUp { actor, item, .. } => {
             format!("{} picks up a {}.", actor.0, item_name(item))
         }
+        EventKind::ItemEquipped { actor, item } => {
+            format!("{} equips a {}.", actor.0, item_name(item))
+        }
+        EventKind::ItemUnequipped { actor, item } => {
+            format!("{} puts away a {}.", actor.0, item_name(item))
+        }
         EventKind::ItemUsed {
             actor,
             item,

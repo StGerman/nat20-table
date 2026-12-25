@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.91"
+    "version": "1.0.0-dev.92"
   },
   "$defs": {
     "Ability": {
@@ -1770,6 +1770,32 @@
           ]
         },
         {
+          "description": "The item is worn or wielded; `item_equipped`, and `item_unequipped` for each thing it\ndisplaced, are in `events`.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "equip"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "description": "The item is in the pack; `item_unequipped` is in `events`.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "unequip"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
           "description": "The item lies at the anchor; `item_placed` is in `events`.",
           "type": "object",
           "properties": {
@@ -2809,6 +2835,41 @@
           "description": "A ranged weapon in the off hand.",
           "type": "string",
           "const": "ranged_off_hand"
+        },
+        {
+          "description": "A hat, a helm, a circlet or eyewear.",
+          "type": "string",
+          "const": "headwear"
+        },
+        {
+          "description": "A cloak or a cape.",
+          "type": "string",
+          "const": "cloak"
+        },
+        {
+          "description": "Gloves or bracers.",
+          "type": "string",
+          "const": "gloves"
+        },
+        {
+          "description": "Boots.",
+          "type": "string",
+          "const": "boots"
+        },
+        {
+          "description": "An amulet, a brooch or another thing worn at the neck.",
+          "type": "string",
+          "const": "amulet"
+        },
+        {
+          "description": "A ring.",
+          "type": "string",
+          "const": "ring_1"
+        },
+        {
+          "description": "A second ring, on the other hand.",
+          "type": "string",
+          "const": "ring_2"
         }
       ]
     },
@@ -3807,6 +3868,52 @@
             "actor",
             "item",
             "handle"
+          ]
+        },
+        {
+          "description": "A creature put on an item it carried, or took it in hand (protocol §4.20). Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who wears or wields it now.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`shield`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_equipped"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item"
+          ]
+        },
+        {
+          "description": "A creature took off an item it wore, or stowed one it wielded: it is in the pack now\n(protocol §4.20). Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose it is.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`shield`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_unequipped"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item"
           ]
         },
         {
@@ -6715,9 +6822,14 @@
           "const": "area_empty"
         },
         {
-          "description": "The creature does not carry that item, or carries it only worn or wielded.",
+          "description": "The creature does not carry that item, or carries it only worn or wielded. For `unequip`: it\nneither wears nor wields it.",
           "type": "string",
           "const": "not_carried"
+        },
+        {
+          "description": "`equip` of a thing nobody wears or wields (a rope, a potion).",
+          "type": "string",
+          "const": "cannot_equip"
         },
         {
           "description": "The purse holds less than the coins asked for, counted in copper with change.",
@@ -7406,6 +7518,52 @@
             },
             "item": {
               "description": "The item's id, as on the sheet (`scimitar`): a carried one, or else a wielded or worn\none.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmd",
+            "actor",
+            "item"
+          ]
+        },
+        {
+          "description": "Puts on or takes in hand one item a creature carries (protocol §4.20). The engine picks the\nslot; what the item displaces goes to the pack. Out of a fight it costs nothing. In a fight,\non the creature's own turn, a Shield put on or taken off costs its Action, anything else its\none free object interaction, and armor is refused (`wrong_mode`). The DM's command. Logs a\npublic `item_unequipped` for each thing displaced, then a public `item_equipped`.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who puts it on or takes it in hand.",
+              "$ref": "#/$defs/Handle"
+            },
+            "cmd": {
+              "type": "string",
+              "const": "equip"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`shield`): a carried one.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmd",
+            "actor",
+            "item"
+          ]
+        },
+        {
+          "description": "Takes off or stows one item a creature wears or wields: it goes to the pack (protocol\n§4.20), at the cost `equip` has. The DM's command. Logs a public `item_unequipped`.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who takes it off or stows it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "cmd": {
+              "type": "string",
+              "const": "unequip"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`shield`): a worn or wielded one.",
               "type": "string"
             }
           },

@@ -334,6 +334,15 @@ impl Server {
                     "drop, place_item and pick_up are the DM's to send; send them as dm.",
                 ))
             }
+            // What a creature wears and wields is the DM's to change (§4.20).
+            Command::Equip { .. } | Command::Unequip { .. } if *viewer != Viewer::Dm => {
+                Err(errors::error(
+                    ErrorCode::NotVisible,
+                    "equip and unequip are the DM's to send; send them as dm.",
+                ))
+            }
+            Command::Equip { actor, item } => session.equip(&actor.0, item),
+            Command::Unequip { actor, item } => session.unequip(&actor.0, item),
             Command::Drop { actor, item } => session.drop_item(&actor.0, item),
             Command::PlaceItem { item, handle, at } => session.place_item(item, &handle.0, at),
             Command::PickUp { actor, item } => session.pick_up(&actor.0, &item.0),
