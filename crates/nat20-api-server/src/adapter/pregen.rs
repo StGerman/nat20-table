@@ -30,7 +30,7 @@ use nat20_core::{
 
 use super::{
     choices,
-    game::goods,
+    game::{bonds, goods},
     sheet::{core_ability, core_skill},
 };
 
@@ -168,6 +168,8 @@ fn grow(
         levels.add_experience(saved.xp.saturating_sub(have));
     }
     systems::inventory::add_money(&mut engine.world, entity, goods::monetary(&saved.purse));
+    // Before the rest, so that what an attuned item gives counts in what the rest gives back.
+    bonds::restore_attunements(engine, entity, &saved.attuned)?;
     // The next session starts after a Long Rest (design S2 §4): full Hit Points, uses back,
     // and one Exhaustion level gone unless malnutrition holds it.
     let _ = systems::health::heal_full(&mut engine.world, entity);
@@ -185,6 +187,15 @@ fn grow(
     );
     systems::exhaustion::reduce_after_long_rest(engine, entity);
     Ok(())
+}
+
+/// A saved item id, if there is such an item.
+pub(super) fn known_item(item: &str) -> Result<ItemId, String> {
+    let id: ItemId = parse(renamed_item(item))?;
+    match ItemsRegistry::get(&id) {
+        Some(_) => Ok(id),
+        None => Err(format!("there is no item {item}")),
+    }
 }
 
 fn build(engine: &mut EngineState, entity: Entity, file: &PregenFile) -> Result<(), String> {
@@ -535,6 +546,8 @@ fn outfit(engine: &mut EngineState, entity: Entity, file: &PregenFile) -> Result
         .clone();
     let _ = systems::inventory::remove_money(&mut engine.world, entity, held);
     systems::inventory::add_money(&mut engine.world, entity, money);
+    // A slotless magic item works while carried.
+    systems::attunement::sync_carried(engine, entity);
     Ok(())
 }
 
@@ -545,6 +558,13 @@ fn core_slot(slot: EquipSlot) -> EquipmentSlot {
         EquipSlot::MeleeOffHand => EquipmentSlot::MeleeOffHand,
         EquipSlot::RangedMainHand => EquipmentSlot::RangedMainHand,
         EquipSlot::RangedOffHand => EquipmentSlot::RangedOffHand,
+        EquipSlot::Headwear => EquipmentSlot::Headwear,
+        EquipSlot::Cloak => EquipmentSlot::Cloak,
+        EquipSlot::Gloves => EquipmentSlot::Gloves,
+        EquipSlot::Boots => EquipmentSlot::Boots,
+        EquipSlot::Amulet => EquipmentSlot::Amulet,
+        EquipSlot::Ring1 => EquipmentSlot::Ring1,
+        EquipSlot::Ring2 => EquipmentSlot::Ring2,
     }
 }
 

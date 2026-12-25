@@ -3,6 +3,31 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.94: attunement, charges and what is destroyed (API-94, 2026-12-25)
+- Additive (protocol §4.21): command `attune{actor, item, end?}`, the DM's, held until the creature's next Short Rest; reasons `attunement_full` and `cannot_attune`; events `attuned` and `attunement_ended` for the owner and the DM.
+- Additive: the sheet's `equipment` lines gain `attunement` (`needed`, `pending`, `attuned`) and `charges{left, max}`, for the owner and the DM, left out for an item with neither.
+- Additive: the public event `item_destroyed{actor, item}`; roll kinds `last_charge` (public, the d20 for an item's last charge) and `item_recharge` (DM only, the dice an item rolls at dawn). Dawn comes at the end of `rest_night` and for the days before a roster's next contract or site.
+- Additive (protocol §4.15): a saved character carries `attuned` and `charges_spent`, left out when empty; the roster's `format` stays 2.
+- A fix, no wire type: casting from a wand no longer logs `item_used`, which said that the wand was given to its target. Only a thing used up logs it, as the protocol says. A slotless magic item (a Stone of Good Luck) now works for whoever carries it from the start, or was given it or looted it.
+- New fixtures `attunement.jsonl` (scene `ground_yard`) and `item_charges.jsonl` (scenes `ground_yard` and `vale_town`). `equip.jsonl` gains `attunement` on its magic items and nothing else; `errors.jsonl` line 3 lists the new command. The seat wire carries the engine's events and the sheet, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged.
+
+## 1.0.0-dev.93: a check with a tool (API-93, 2026-12-25)
+- Additive (protocol §4.3): both kinds of `request_check` take an optional `tool`, an item id. The roll uses the tool's own ability, adds the Proficiency Bonus once when the creature is proficient with the tool, and has Advantage when it is also proficient in the check's skill; its `label` names the tool. A tool the creature doesn't carry is `rejected`, `not_carried`; an item that is not a tool, or a tool on a saving throw, is a `bad_request`.
+- Additive (protocol §4.2, §5): the sheet's `tools` lists the tools a creature is proficient with (`ToolLine{id, name}`), for its owner and the DM, left out when there are none.
+- New fixture `tool_checks.jsonl` (scene `tool_yard`). Fixtures whose sheets now list `tools` gain that field and nothing else: `cast`, `cleric_combat`, `equip`, `escort`, `explore_actions`, `goods`, `grapple`, `ground_items`, `help_combat`, `level_up`, `m4_party`, `paladin`, `potion`, `pregens`, `rest`, `roster`, `sheet`. The seat wire carries the sheet, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged.
+
+## Engine contract unchanged, the core pin with Horde Breaker and the Hunter's Prey changed at a rest (2026-12-25)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` 0f31d9d, which brings New trades' core #235 (Horde Breaker) and #236 (the Hunter's Prey changed at a rest).
+
+## 1.0.0-dev.92: wear and wield what you find (API-90, 2026-12-25)
+- Additive (protocol §4.20): commands `equip{actor, item}` and `unequip{actor, item}`, the DM's; public events `item_equipped` and `item_unequipped`; reason `cannot_equip`. Out of a fight both are free. In a fight, on the actor's own turn, a weapon or a worn thing takes the turn's one object interaction, a Shield the Action, and armor is `wrong_mode`; a change renews the prompt.
+- Additive: `EquipSlot` (pregen files and the roster) gains `headwear`, `cloak`, `gloves`, `boots`, `amulet`, `ring_1` and `ring_2`. A saved roster now names the slot of a worn cloak or ring, where it was saved as carried; an older roster reads as before.
+- New fixture `equip.jsonl` (scene `ground_yard`); `errors.jsonl` line 3 lists the two new commands in its message. The seat wire carries the engine's events, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged.
+
+## Engine contract unchanged, the core pin with the narrated A5E items, the Ranger and the Sorcerer (2026-12-25)
+- No wire type changes. The core pin moves to fork `master` 1d61b13, which brings Things' core #227 and #234 (75 A5E magic items the Narrator tells) and New trades' core #228 (the Ranger), #229 and #231 (the Sorcerer), #232 (an Expertise prompt at level up) and #233 (Druidic Warrior and Blessed Warrior). Values change: a Cleric's level 2 spell choice also offers Detect Poison and Disease, which came with the Ranger's list.
+- Fixtures re-recorded for that option only: `level_up` (lines 10, 12, 14 and 15) and `roster` (line 5).
+
 ## 1.0.0-dev.91: a truce ends a fight (AGT-193, 2026-12-24)
 - Additive (protocol §4.4): `EndCombatReason` gains `truce` and `CombatOverReason` gains `truce`. `end_combat{truce}` is accepted in any fight once a whole round has passed with no attack, saving throw or damage roll and no damage taken; nobody wins, the other side becomes `neutral`, and nobody moves. `EncounterView` gains `truce_available`, left out while false (DM view only, protocol §5). A scene file or `start_fight` that lists `truce` in `end_reasons` is refused, as `surrender` is.
 - New fixture `truce.jsonl` (scene `truce_yard`). The seat wire carries the engine's state, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged. Decision 0158.

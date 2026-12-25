@@ -508,6 +508,46 @@
         }
       ]
     },
+    "Attunement": {
+      "description": "Where a creature stands with an item that requires attunement (SRD 5.2.1, Attunement;\nprotocol §4.21).",
+      "oneOf": [
+        {
+          "description": "Not attuned: the item's magic does not work for it.",
+          "type": "string",
+          "const": "needed"
+        },
+        {
+          "description": "Not attuned yet: it will be at the end of its next Short Rest (`attune`).",
+          "type": "string",
+          "const": "pending"
+        },
+        {
+          "description": "Attuned: the item's magic works for it.",
+          "type": "string",
+          "const": "attuned"
+        }
+      ]
+    },
+    "AttunementEnd": {
+      "description": "Why an attunement ended.",
+      "oneOf": [
+        {
+          "description": "The creature chose to end it, at a Short Rest.",
+          "type": "string",
+          "const": "choice"
+        },
+        {
+          "description": "A rest ended and the creature no longer had the item.",
+          "type": "string",
+          "const": "not_carried"
+        },
+        {
+          "description": "The creature died.",
+          "type": "string",
+          "const": "death"
+        }
+      ]
+    },
     "BookField": {
       "description": "One field of the arrivals book's form.",
       "type": "object",
@@ -2620,6 +2660,126 @@
           ]
         },
         {
+          "description": "A creature put on an item it carried, or took it in hand (protocol §4.20). Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who wears or wields it now.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`shield`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_equipped"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item"
+          ]
+        },
+        {
+          "description": "A creature took off an item it wore, or stowed one it wielded: it is in the pack now\n(protocol §4.20). Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose it is.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`shield`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_unequipped"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item"
+          ]
+        },
+        {
+          "description": "A creature attuned to an item at the end of a Short Rest: its magic works for it now\n(protocol §4.21). Its owner and the DM only: a bond is not seen.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who is attuned.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`cloak_of_protection`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "attuned"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item"
+          ]
+        },
+        {
+          "description": "A creature's attunement to an item ended (protocol §4.21). Its owner and the DM only.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose attunement.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "attunement_ended"
+            },
+            "reason": {
+              "description": "Why it ended.",
+              "$ref": "#/$defs/AttunementEnd"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item",
+            "reason"
+          ]
+        },
+        {
+          "description": "A magic item is gone for good: its last charge destroyed it, or its own use does (protocol\n§4.21). It has left whoever held it. Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who held it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`wand_of_magic_missiles`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_destroyed"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item"
+          ]
+        },
+        {
           "description": "Coin or items changed hands: one entry of the ledger (`nat20-ledger`). Public, except a\ntheft, which only the thief and the DM see.",
           "type": "object",
           "properties": {
@@ -4185,10 +4345,54 @@
         }
       ]
     },
+    "ItemCharges": {
+      "description": "An item's charges (SRD 5.2.1, Charges). The engine keeps one count per item id: two copies of\none item share it (decision 0154).",
+      "type": "object",
+      "properties": {
+        "left": {
+          "description": "Charges left.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "max": {
+          "description": "Charges it holds when full.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "left",
+        "max"
+      ]
+    },
     "ItemLine": {
       "description": "An item on a sheet.",
       "type": "object",
       "properties": {
+        "attunement": {
+          "description": "Whether the creature is attuned to it. Left out for an item that needs no attunement.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attunement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "charges": {
+          "description": "Its charges. Left out for an item without any.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemCharges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "equipped": {
           "description": "Whether it is equipped or wielded.",
           "type": "boolean"
@@ -5554,6 +5758,16 @@
           "description": "A roll on a world table, such as a road card draw. Its roller is `world`.",
           "type": "string",
           "const": "table"
+        },
+        {
+          "description": "The dice an item rolls at dawn for the charges it regains (SRD 5.2.1, Charges). Its roller\nis `world`. DM only; the owner reads the charges on the sheet.",
+          "type": "string",
+          "const": "item_recharge"
+        },
+        {
+          "description": "The d20 rolled when an item's last charge is spent, where the item says it may be destroyed\n(SRD 5.2.1, Charges): a `failure` destroys it. Public.",
+          "type": "string",
+          "const": "last_charge"
         },
         {
           "description": "The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD\n5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.",
@@ -7200,6 +7414,13 @@
           "format": "uint32",
           "minimum": 0
         },
+        "tools": {
+          "description": "The tools it is proficient with, carried or not, in id order. Left out when there are none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolLine"
+          }
+        },
         "xp": {
           "description": "Experience Points and whether the next level is due. Absent for monsters.",
           "anyOf": [
@@ -8820,6 +9041,24 @@
           "type": "string",
           "const": "urban"
         }
+      ]
+    },
+    "ToolLine": {
+      "description": "A tool a creature is proficient with (SRD 5.2.1, Equipment, Tools).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Item id from the registry, e.g. `thieves_tools`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
       ]
     },
     "TripLegView": {

@@ -241,16 +241,7 @@ impl Game {
 /// stat-block weapon with a price is its monster's own (`monster_weapon`).
 fn ground_item_id(item: &str) -> Result<ItemId, ApiError> {
     let id = core_item_id(item)?;
-    let stat_block_only = match ItemsRegistry::get(&id) {
-        Some(ItemInstance::Weapon(weapon)) => {
-            let item = weapon.item();
-            (item.weight.get::<uom::si::mass::kilogram>() == 0.0
-                && item.value.values.values().all(|coins| *coins == 0))
-                || monster_weapon(&id)
-        }
-        _ => false,
-    };
-    if stat_block_only {
+    if stat_block_only(&id) {
         return Err(error(
             ErrorCode::BadRequest,
             format!(
@@ -259,6 +250,20 @@ fn ground_item_id(item: &str) -> Result<ItemId, ApiError> {
         ));
     }
     Ok(id)
+}
+
+/// Whether `id` is part of a stat block rather than a thing: a natural weapon, or a monster's own
+/// (`ground_item_id`).
+pub(super) fn stat_block_only(id: &ItemId) -> bool {
+    match ItemsRegistry::get(id) {
+        Some(ItemInstance::Weapon(weapon)) => {
+            let item = weapon.item();
+            (item.weight.get::<uom::si::mass::kilogram>() == 0.0
+                && item.value.values.values().all(|coins| *coins == 0))
+                || monster_weapon(id)
+        }
+        _ => false,
+    }
 }
 
 /// Whether `id` is a weapon only one monster's stat block equips, priced like the weapon it

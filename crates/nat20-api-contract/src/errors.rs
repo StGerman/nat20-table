@@ -140,8 +140,16 @@ pub enum RejectReason {
     NoItemLeft,
     /// The area option's aim catches no creature, so nothing is cast and nothing is spent.
     AreaEmpty,
-    /// The creature does not carry that item, or carries it only worn or wielded.
+    /// The creature does not carry that item, or carries it only worn or wielded. For `unequip`: it
+    /// neither wears nor wields it.
     NotCarried,
+    /// `equip` of a thing nobody wears or wields (a rope, a potion).
+    CannotEquip,
+    /// `attune` by a creature attuned to three items already (SRD 5.2.1, Attunement).
+    AttunementFull,
+    /// `attune` to an item that needs no attunement, that asks for a spellcaster or a class the
+    /// creature is not, or to which it is attuned already; with `end`, to one it is not attuned to.
+    CannotAttune,
     /// The purse holds less than the coins asked for, counted in copper with change.
     InsufficientFunds,
     /// `loot` of a creature that is neither down nor surrendered.

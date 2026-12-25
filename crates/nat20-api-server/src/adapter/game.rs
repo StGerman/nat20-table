@@ -78,11 +78,13 @@ pub(super) mod goods;
 pub(crate) fn check_carries(carries: &nat20_api_contract::Carries) -> Result<(), String> {
     goods::check_carries(carries)
 }
+pub(super) mod bonds;
 mod ground;
 mod level_up;
 mod night;
 mod npcs;
 mod roster;
+mod wear;
 pub use goods::purse;
 pub use night::DAYS_FOOD_QUARTER_LB;
 pub use npcs::NpcNow;
@@ -536,10 +538,16 @@ impl Game {
                 game.keys = RollKeys::default();
                 (game, carried)
             }
-            None => (
-                Self::empty(scene.id.clone(), scene.map.as_deref()),
-                Vec::new(),
-            ),
+            None => {
+                let mut game = Self::empty(scene.id.clone(), scene.map.as_deref());
+                if let Err(why) = bonds::restore_charges(&mut game.engine, roster) {
+                    return fail(
+                        None,
+                        error(ErrorCode::BadRoster, format!("The roster's {why}.")),
+                    );
+                }
+                (game, Vec::new())
+            }
         };
         game.roster = roster.to_vec();
 
@@ -1296,8 +1304,8 @@ impl Game {
             ));
         }
         let entity = self.entity(actor)?;
-        let (test, dc, dc_source, scenario) = match check {
-            CheckSpec::Scenario { check_id } => {
+        let (test, dc, dc_source, scenario, tool) = match check {
+            CheckSpec::Scenario { check_id, tool } => {
                 let Some(found) = self.scene.checks.iter().find(|c| c.id == *check_id) else {
                     let mut e = error(
                         ErrorCode::UnknownCheck,
@@ -1327,9 +1335,15 @@ impl Game {
                     found.dc,
                     DcSource::Scenario,
                     Some(found.clone()),
+                    tool,
                 )
             }
-            CheckSpec::Ladder { ability, skill, dc } => {
+            CheckSpec::Ladder {
+                ability,
+                skill,
+                dc,
+                tool,
+            } => {
                 if !DC_LADDER.contains(dc) {
                     return Err(error(
                         ErrorCode::BadRequest,
@@ -1357,6 +1371,7 @@ impl Game {
                     *dc,
                     DcSource::Ladder,
                     None,
+                    tool,
                 )
             }
         };
@@ -1368,13 +1383,17 @@ impl Game {
                 format!("{actor} is down and cannot make a check."),
             ));
         }
+        let tool = tool
+            .as_deref()
+            .map(|tool| self.check_tool(entity, actor, tool, &test))
+            .transpose()?;
 
         // An explore command that acts closes a finished fight's `combat_over`, as `move` does.
         self.close_finished_fight();
         if let Some(scenario) = &scenario {
             self.scene.attempted.insert(scenario.id.clone());
         }
-        let (key, total, success) = self.roll_check(entity, &test, dc, dc_source);
+        let (key, total, success) = self.roll_check(entity, &test, dc, dc_source, tool.as_ref());
         self.pending.push(Pending {
             round: None,
             visibility: Visibility::Dm,
@@ -1402,14 +1421,47 @@ impl Game {
         })
     }
 
-    /// Rolls `test` against `dc` for `entity` and logs the roll. Returns the roll's local key,
-    /// its total and whether it succeeded.
+    /// The tool `actor` wants to make `test` with: a tool, for an ability check, that it carries.
+    fn check_tool(
+        &mut self,
+        entity: Entity,
+        actor: &str,
+        tool: &str,
+        test: &CheckTest,
+    ) -> Result<ItemId, ApiError> {
+        let id = goods::core_item_id(tool)?;
+        if systems::tools::tool(&id).is_none() {
+            return Err(error(
+                ErrorCode::BadRequest,
+                format!("{tool} is not a tool a check is made with; leave `tool` out."),
+            ));
+        }
+        if matches!(test, CheckTest::Save { .. }) {
+            return Err(error(
+                ErrorCode::BadRequest,
+                "This check is a saving throw, and no tool helps with one; leave `tool` out.",
+            ));
+        }
+        goods::ensure_inventory(&mut self.engine, entity);
+        if systems::inventory::item_count(&self.engine.world, entity, &id) == 0 {
+            return Err(rejected(
+                RejectReason::NotCarried,
+                format!("{actor} does not carry {tool}."),
+            ));
+        }
+        Ok(id)
+    }
+
+    /// Rolls `test` against `dc` for `entity`, with `tool` if there is one (`check_tool` has
+    /// passed it), and logs the roll. Returns the roll's local key, its total and whether it
+    /// succeeded.
     fn roll_check(
         &mut self,
         entity: Entity,
         test: &CheckTest,
         dc: u8,
         dc_source: DcSource,
+        tool: Option<&ItemId>,
     ) -> (String, i32, bool) {
         let dc_value = ModifierMap::from(ModifierSource::Base, dc as i32).evaluate();
         let (dc, label) = match test {
@@ -1418,11 +1470,19 @@ impl Game {
                     skill: sheet::core_skill(*skill),
                     dc: dc_value,
                 },
-                format!(
-                    "a {:?} ({}) check",
-                    sheet::core_skill(*skill).ability(),
-                    sheet::skill_word(*skill)
-                ),
+                match tool.and_then(systems::tools::tool) {
+                    Some(tool) => format!(
+                        "a {:?} ({}) check with {}",
+                        tool.ability,
+                        sheet::skill_word(*skill),
+                        tool.item.name
+                    ),
+                    None => format!(
+                        "a {:?} ({}) check",
+                        sheet::core_skill(*skill).ability(),
+                        sheet::skill_word(*skill)
+                    ),
+                },
             ),
             CheckTest::Save { ability } => (
                 D20CheckDC::SavingThrow {
@@ -1435,7 +1495,11 @@ impl Game {
         // The check goes through the engine's event handling, so whatever waits on it acts: the
         // Advantage of a Help is spent by the check it was for.
         self.drain();
-        let event = systems::d20::check(&mut self.engine, entity, &dc);
+        let event = match tool {
+            Some(tool) => systems::tools::check(&mut self.engine, entity, tool, &dc, None)
+                .expect("check_tool passed the tool"),
+            None => systems::d20::check(&mut self.engine, entity, &dc),
+        };
         let EngineKind::D20CheckPerformed { result, .. } = &event.kind else {
             unreachable!("a check makes a D20CheckPerformed event");
         };
@@ -1510,6 +1574,7 @@ impl Game {
                         },
                         hazard.save.dc,
                         DcSource::Scenario,
+                        None,
                     );
                     // scene::read refuses a hazard that sets off another hazard, so this ends.
                     let next = if saved {
@@ -1729,9 +1794,10 @@ impl Game {
                 amount: regained_total,
             });
         }
-        systems::time::finish_rest(&mut self.engine, entities)
+        systems::time::finish_rest(&mut self.engine, entities.clone())
             .expect("every participant started this short rest");
         self.drain();
+        self.grant_wishes(&entities);
         Ok(healed)
     }
 
@@ -5859,6 +5925,7 @@ mod tests {
         };
         let fall = CheckSpec::Scenario {
             check_id: "loft_fall".to_owned(),
+            tool: None,
         };
         game.request_check("bren", &fall).unwrap();
         let bren = game.entity("bren").unwrap();

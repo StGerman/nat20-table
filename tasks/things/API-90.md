@@ -5,7 +5,7 @@ title: "`equip` and `unequip`: wear and wield a found thing, weapons and shields
 pri: P1
 dest: Ours
 size: M
-state: todo
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -15,4 +15,6 @@ Done (design PR 14, rule T1, Rule 1 in order): `equip` and `unequip` and their e
 
 ## Status
 
-todo. Needs no new core. Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).
+done 2026-12-25: contract 1.0.0-dev.92, protocol §4.20, fixture `equip.jsonl`, the DM's `equip` and `unequip`. A Shield costs the Action in a fight, not the free interaction this row and the design's answer 6 name: Stas asked for "in a fight too, by the SRD", and SRD 5.2.1's armor table gives a Shield the Utilize action to don or doff. A worn cloak or ring also keeps its slot in the roster. Drawing a weapon as part of an attack is API-97.
+
+Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).

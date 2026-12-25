@@ -14,7 +14,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use nat20_api_contract::{Awaiting, Command, CommandResult, Handle, Response};
+use nat20_api_contract::{Awaiting, Command, CommandResult, EventKind, Handle, Response};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -39,7 +39,7 @@ pub const AI_FALLS_MAX: u32 = 2;
 pub const OWN_MOVE_RULE: &str = "Answer with own_move_or_answer. First, when the words simply are one of the card's choices, say so in the scene and let the card wait for that choice, with no move: you never decide a card for a player. Otherwise, if one of the card's choices is what the words bring when they work, make them a move: the check they call for, that choice as success, and your narration. Name a failure only when another choice is plainly what happens when the attempt fails, never one that breaks a custom and never a deliberate act the words did not ask for; with no failure named, a failed roll runs no choice and the move is spent. If no choice is what the words would bring, give only the narration, one or two sentences, and the card waits. A success brings a fight only when the words asked for one. Your narration answers the attempt only, never how it turns out: nobody in the scene agrees to it, refuses it or gives way, and nothing is won or lost by it; the engine's roll and the card's choices decide that. The scene still answers: a person on the card, if there is one, says what the plan would cost them or asks something back, and a companion may speak. When you answer a player's words with own_move_or_answer, never call remember for how the attempt turned out.";
 
 /// Commands that change the session. The rest only read it.
-const CHANGES: [&str; 27] = [
+const CHANGES: [&str; 30] = [
     "submit",
     "move",
     "end_turn",
@@ -57,6 +57,9 @@ const CHANGES: [&str; 27] = [
     "steal",
     "loot",
     "drop",
+    "equip",
+    "unequip",
+    "attune",
     "place_item",
     "pick_up",
     "travel",
@@ -204,8 +207,14 @@ pub async fn send(
     if let Some(human) = waiting
         && !(viewer == "dm" && cmd == "end_combat")
     {
+        // An AI player isn't told whose answer it is (decision 0156).
+        let whose = if viewer == "dm" {
+            format!("{human}'s answer")
+        } else {
+            "its answer".into()
+        };
         return Ok(not_now(&format!(
-            "the surrender offer waits on {human}'s answer; nothing happens before it"
+            "the surrender offer waits on {whose}; nothing happens before it"
         )));
     }
     game.one_at_a_time(viewer, || async move {
@@ -2057,6 +2066,61 @@ impl DmTools {
         .await
     }
 
+    /// Puts on a carried item or takes it in hand (protocol §4.20), in a fight on the creature's own
+    /// turn. What it displaced is named, so the Narrator tells the whole change.
+    pub async fn equip(&self, actor: &str, item: &str) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "equip", "actor": actor, "item": item});
+        self.send(cmd, |r| {
+            let away: Vec<&str> = r
+                .events
+                .iter()
+                .filter_map(|e| match &e.kind {
+                    EventKind::ItemUnequipped { item, .. } => Some(item.as_str()),
+                    _ => None,
+                })
+                .collect();
+            if away.is_empty() {
+                format!("{actor} has {item} on or in hand now")
+            } else {
+                format!(
+                    "{actor} has {item} on or in hand now; {} went to the pack",
+                    away.join(" and ")
+                )
+            }
+        })
+        .await
+    }
+
+    /// Takes off or stows a worn or wielded item (protocol §4.20).
+    pub async fn unequip(&self, actor: &str, item: &str) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "unequip", "actor": actor, "item": item});
+        self.send(cmd, |_| format!("{item} is in {actor}'s pack now"))
+            .await
+    }
+
+    /// Records that a creature means to attune to an item, or to end its attunement, at the end of
+    /// its next Short Rest (protocol §4.21).
+    pub async fn attune(&self, actor: &str, item: &str, end: bool) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "attune", "actor": actor, "item": item, "end": end});
+        self.send(cmd, |_| {
+            if end {
+                format!("{actor} lets {item} go at the end of their next Short Rest; it stays with them until then and after")
+            } else {
+                format!("{item} will serve {actor} from the end of their next Short Rest")
+            }
+        })
+        .await
+    }
+
     /// Lays one item at one of the scene's anchors, as the scene has it there (protocol §4.19).
     pub async fn place_item(&self, item: &str, handle: &str, at: &str) -> Outcome {
         let cmd = json!({"cmd": "place_item", "item": item, "handle": handle, "at": at});
@@ -2299,7 +2363,7 @@ impl DmTools {
 
     /// A check from the scene or the SRD ladder; the engine rolls and decides (Rule 4).
     pub async fn request_check(&self, actor: &str, check: &Value) -> Outcome {
-        let spec = if check["kind"] == "scenario" {
+        let mut spec = if check["kind"] == "scenario" {
             json!({"kind": "scenario", "check_id": check["check_id"]})
         } else {
             let mut spec =
@@ -2310,6 +2374,9 @@ impl DmTools {
             }
             spec
         };
+        if let Some(tool) = check["tool"].as_str().filter(|t| !t.is_empty()) {
+            spec["tool"] = json!(tool);
+        }
         if let Some(missing) = self.in_scene(actor).await? {
             return Ok(missing);
         }
@@ -2359,10 +2426,19 @@ impl DmTools {
             if res["cmd"] != "short_rest" {
                 return "rested".into();
             }
-            items(&res["healed"])
+            let mut told: Vec<String> = items(&res["healed"])
                 .map(|h| format!("{} +{}", str_of(&h["handle"]), number(&h["amount"])))
-                .collect::<Vec<_>>()
-                .join(", ")
+                .collect();
+            told.extend(r.events.iter().filter_map(|e| match &e.kind {
+                EventKind::Attuned { actor, item } => {
+                    Some(format!("{item} serves {} now", actor.0))
+                }
+                EventKind::AttunementEnded { actor, item, .. } => {
+                    Some(format!("{item} no longer serves {}", actor.0))
+                }
+                _ => None,
+            }));
+            told.join(", ")
         })
         .await
     }
@@ -3048,5 +3124,86 @@ mod tests {
         assert!(!far.ok, "{}", far.text);
         let nobody = dm.drop_item("rufus", "torch").await.expect("answered");
         assert!(!nobody.ok, "{}", nobody.text);
+        // The found blade goes into a hand and back (API-90): Bren wields a Longsword and a Shield,
+        // so it takes the Longsword's place, and the answer says so.
+        let drawn = dm.equip("bren", "scimitar").await.expect("answered");
+        assert!(drawn.ok, "{}", drawn.text);
+        assert!(
+            drawn.text.contains("longsword went to the pack"),
+            "{}",
+            drawn.text
+        );
+        let stowed = dm.unequip("bren", "scimitar").await.expect("answered");
+        assert!(stowed.ok, "{}", stowed.text);
+        let worn = dm.equip("bren", "torch").await.expect("answered");
+        assert!(!worn.ok, "{}", worn.text);
+    }
+
+    /// The Narrator promises a found cloak at the next Short Rest, and the rest's answer says it
+    /// serves its owner now (API-94).
+    #[tokio::test]
+    async fn a_found_cloak_serves_after_a_rest() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("bonds", &pack, Some(1))
+            .await
+            .expect("the engine");
+        let options = TableOptions::new(Arc::new(engine), None, Vec::new());
+        let (game, _emits) = GameState::new(options);
+        let dm = DmTools::new(game, None);
+        dm.start_wake();
+        assert!(dm.load_scene("tool_yard", None).await.expect("loaded").ok);
+        let cloak = "cloak_of_protection";
+        let laid = dm
+            .place_item(cloak, "cloak", "chest")
+            .await
+            .expect("answered");
+        assert!(laid.ok, "{}", laid.text);
+        let taken = dm.pick_up("kit", "cloak").await.expect("answered");
+        assert!(taken.ok, "{}", taken.text);
+        let early = dm.attune("kit", cloak, true).await.expect("answered");
+        assert!(!early.ok, "{}", early.text);
+        let meant = dm.attune("kit", cloak, false).await.expect("answered");
+        assert!(meant.ok, "{}", meant.text);
+        let rested = dm
+            .short_rest(&["kit".into()], None)
+            .await
+            .expect("answered");
+        assert!(rested.ok, "{}", rested.text);
+        assert!(
+            rested.text.contains("cloak_of_protection serves kit now"),
+            "{}",
+            rested.text
+        );
+    }
+
+    /// The Narrator's check with a tool: refused while nobody carries it, rolled once Kit picks it
+    /// up, and without `tool` as before (API-93).
+    #[tokio::test]
+    async fn the_narrator_asks_for_a_check_with_a_tool() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("tools", &pack, Some(1))
+            .await
+            .expect("the engine");
+        let options = TableOptions::new(Arc::new(engine), None, Vec::new());
+        let (game, _emits) = GameState::new(options);
+        let dm = DmTools::new(game, None);
+        dm.start_wake();
+        assert!(dm.load_scene("tool_yard", None).await.expect("loaded").ok);
+        let lock = json!({"kind": "scenario", "check_id": "chest_lock", "tool": "thieves_tools"});
+        let bare = dm.request_check("kit", &lock).await.expect("answered");
+        assert!(!bare.ok, "{}", bare.text);
+        assert!(bare.text.contains("does not carry"), "{}", bare.text);
+        let laid = dm
+            .place_item("thieves_tools", "tools", "chest")
+            .await
+            .expect("answered");
+        assert!(laid.ok, "{}", laid.text);
+        let taken = dm.pick_up("kit", "tools").await.expect("answered");
+        assert!(taken.ok, "{}", taken.text);
+        let picked = dm.request_check("kit", &lock).await.expect("answered");
+        assert!(picked.ok, "{}", picked.text);
+        let plain = json!({"kind": "ladder", "ability": "dexterity", "skill": "sleight_of_hand", "dc": 10, "tool": null});
+        let by_hand = dm.request_check("kit", &plain).await.expect("answered");
+        assert!(by_hand.ok, "{}", by_hand.text);
     }
 }

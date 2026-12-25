@@ -525,7 +525,12 @@ fn stillness(kind: &EventKind) -> Stillness {
     let rolled = |roll: &RollView| match roll {
         RollView::Full { kind, .. } | RollView::Player { kind, .. } => !matches!(
             kind,
-            RollKind::DeathSave | RollKind::Initiative | RollKind::Table | RollKind::Recharge
+            RollKind::DeathSave
+                | RollKind::Initiative
+                | RollKind::Table
+                | RollKind::Recharge
+                | RollKind::ItemRecharge
+                | RollKind::LastCharge
         ),
     };
     match kind {

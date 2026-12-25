@@ -74,6 +74,7 @@ impl Game {
             },
             passive as u8,
             DcSource::Passive,
+            None,
         );
         let only_thief = Visibility::Owner {
             handle: Handle(actor.to_owned()),
@@ -183,6 +184,10 @@ impl Game {
                 Visibility::Public,
             );
         }
+        // Core moves items between packs without touching what they do for their holders.
+        for holder in [fallen, looter] {
+            systems::attunement::sync_carried(&mut self.engine, holder);
+        }
         Ok(())
     }
 
@@ -267,6 +272,9 @@ impl Game {
                             names::item_name(&id)
                         ),
                     ));
+                }
+                for holder in [from, to] {
+                    systems::attunement::sync_carried(&mut self.engine, holder);
                 }
                 Ok(LedgerGoods::Item {
                     item: item.clone(),
@@ -360,6 +368,7 @@ pub fn add_carries(
             systems::inventory::add_item(&mut engine.world, entity, id.clone());
         }
     }
+    systems::attunement::sync_carried(engine, entity);
     systems::helpers::get_component_mut::<Inventory>(&mut engine.world, entity)
         .checked_add_money(&monetary(&carries.coins))
         .map_err(|_| "carries more coins than a purse holds".to_string())

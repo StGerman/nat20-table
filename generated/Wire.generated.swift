@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "36014caae8e09c265d6545da581025a7ac0f0becd9a8faac1b8824ef74361877"
+    public static let hash = "678e1661158b14a7572e3b71599c6ca353cee77553e47840849a54b021696862"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -316,6 +316,89 @@ public enum Wire {
             case "owner": self = .owner
             case "carried": self = .carried
             case "shared": self = .shared
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
+    /// Where a creature stands with an item that requires attunement (SRD 5.2.1, Attunement;
+    /// protocol §4.21).
+    public enum Attunement: Hashable, Sendable, Codable {
+        /// Not attuned: the item's magic does not work for it.
+        case needed
+        /// Not attuned yet: it will be at the end of its next Short Rest (`attune`).
+        case pending
+        /// Attuned: the item's magic works for it.
+        case attuned
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .needed: "needed"
+            case .pending: "pending"
+            case .attuned: "attuned"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "needed": self = .needed
+            case "pending": self = .pending
+            case "attuned": self = .attuned
+            default: self = .unknown(rawValue)
+            }
+        }
+
+        public init(from decoder: Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
+    /// Why an attunement ended.
+    public enum AttunementEnd: Hashable, Sendable, Codable {
+        /// The creature chose to end it, at a Short Rest.
+        case choice
+        /// A rest ended and the creature no longer had the item.
+        case notCarried
+        /// The creature died.
+        case death
+        /// A value this build does not know: kept as sent, never made here.
+        case unknown(String)
+
+        /// The value as the wire spells it.
+        public var rawValue: String {
+            switch self {
+            case .choice: "choice"
+            case .notCarried: "not_carried"
+            case .death: "death"
+            case .unknown(let raw): raw
+            }
+        }
+
+        /// The value from its wire spelling.
+        public init(rawValue: String) {
+            switch rawValue {
+            case "choice": self = .choice
+            case "not_carried": self = .notCarried
+            case "death": self = .death
             default: self = .unknown(rawValue)
             }
         }
@@ -1520,6 +1603,19 @@ public enum Wire {
         case itemPlaced(ItemPlacedBody)
         /// A creature picked up an item lying on the ground (protocol §4.19). Public.
         case itemPickedUp(ItemPickedUpBody)
+        /// A creature put on an item it carried, or took it in hand (protocol §4.20). Public.
+        case itemEquipped(ItemEquippedBody)
+        /// A creature took off an item it wore, or stowed one it wielded: it is in the pack now
+        /// (protocol §4.20). Public.
+        case itemUnequipped(ItemUnequippedBody)
+        /// A creature attuned to an item at the end of a Short Rest: its magic works for it now
+        /// (protocol §4.21). Its owner and the DM only: a bond is not seen.
+        case attuned(AttunedBody)
+        /// A creature's attunement to an item ended (protocol §4.21). Its owner and the DM only.
+        case attunementEnded(AttunementEndedBody)
+        /// A magic item is gone for good: its last charge destroyed it, or its own use does (protocol
+        /// §4.21). It has left whoever held it. Public.
+        case itemDestroyed(ItemDestroyedBody)
         /// Coin or items changed hands: one entry of the ledger (`nat20-ledger`). Public, except a
         /// theft, which only the thief and the DM see.
         case ledger(LedgerBody)
@@ -2059,6 +2155,77 @@ public enum Wire {
             public init(actor: Handle, handle: Handle, item: String) {
                 self.actor = actor
                 self.handle = handle
+                self.item = item
+            }
+        }
+
+        /// A creature put on an item it carried, or took it in hand (protocol §4.20). Public.
+        public struct ItemEquippedBody: Equatable, Sendable, Codable {
+            /// Who wears or wields it now.
+            public let actor: Handle
+            /// The item's id, as on the sheet (`shield`).
+            public let item: String
+
+            public init(actor: Handle, item: String) {
+                self.actor = actor
+                self.item = item
+            }
+        }
+
+        /// A creature took off an item it wore, or stowed one it wielded: it is in the pack now
+        /// (protocol §4.20). Public.
+        public struct ItemUnequippedBody: Equatable, Sendable, Codable {
+            /// Whose it is.
+            public let actor: Handle
+            /// The item's id, as on the sheet (`shield`).
+            public let item: String
+
+            public init(actor: Handle, item: String) {
+                self.actor = actor
+                self.item = item
+            }
+        }
+
+        /// A creature attuned to an item at the end of a Short Rest: its magic works for it now
+        /// (protocol §4.21). Its owner and the DM only: a bond is not seen.
+        public struct AttunedBody: Equatable, Sendable, Codable {
+            /// Who is attuned.
+            public let actor: Handle
+            /// The item's id, as on the sheet (`cloak_of_protection`).
+            public let item: String
+
+            public init(actor: Handle, item: String) {
+                self.actor = actor
+                self.item = item
+            }
+        }
+
+        /// A creature's attunement to an item ended (protocol §4.21). Its owner and the DM only.
+        public struct AttunementEndedBody: Equatable, Sendable, Codable {
+            /// Whose attunement.
+            public let actor: Handle
+            /// The item's id, as on the sheet.
+            public let item: String
+            /// Why it ended.
+            public let reason: AttunementEnd
+
+            public init(actor: Handle, item: String, reason: AttunementEnd) {
+                self.actor = actor
+                self.item = item
+                self.reason = reason
+            }
+        }
+
+        /// A magic item is gone for good: its last charge destroyed it, or its own use does (protocol
+        /// §4.21). It has left whoever held it. Public.
+        public struct ItemDestroyedBody: Equatable, Sendable, Codable {
+            /// Who held it.
+            public let actor: Handle
+            /// The item's id, as on the sheet (`wand_of_magic_missiles`).
+            public let item: String
+
+            public init(actor: Handle, item: String) {
+                self.actor = actor
                 self.item = item
             }
         }
@@ -2683,6 +2850,11 @@ public enum Wire {
             case "item_dropped": self = .itemDropped(try ItemDroppedBody(from: decoder))
             case "item_placed": self = .itemPlaced(try ItemPlacedBody(from: decoder))
             case "item_picked_up": self = .itemPickedUp(try ItemPickedUpBody(from: decoder))
+            case "item_equipped": self = .itemEquipped(try ItemEquippedBody(from: decoder))
+            case "item_unequipped": self = .itemUnequipped(try ItemUnequippedBody(from: decoder))
+            case "attuned": self = .attuned(try AttunedBody(from: decoder))
+            case "attunement_ended": self = .attunementEnded(try AttunementEndedBody(from: decoder))
+            case "item_destroyed": self = .itemDestroyed(try ItemDestroyedBody(from: decoder))
             case "ledger": self = .ledger(try LedgerBody(from: decoder))
             case "theft_noticed": self = .theftNoticed(try TheftNoticedBody(from: decoder))
             case "life_state": self = .lifeState(try LifeStateBody(from: decoder))
@@ -2801,6 +2973,21 @@ public enum Wire {
                 try body.encode(to: encoder)
             case .itemPickedUp(let body):
                 try container.encode("item_picked_up", forKey: .kind)
+                try body.encode(to: encoder)
+            case .itemEquipped(let body):
+                try container.encode("item_equipped", forKey: .kind)
+                try body.encode(to: encoder)
+            case .itemUnequipped(let body):
+                try container.encode("item_unequipped", forKey: .kind)
+                try body.encode(to: encoder)
+            case .attuned(let body):
+                try container.encode("attuned", forKey: .kind)
+                try body.encode(to: encoder)
+            case .attunementEnded(let body):
+                try container.encode("attunement_ended", forKey: .kind)
+                try body.encode(to: encoder)
+            case .itemDestroyed(let body):
+                try container.encode("item_destroyed", forKey: .kind)
                 try body.encode(to: encoder)
             case .ledger(let body):
                 try container.encode("ledger", forKey: .kind)
@@ -3368,8 +3555,26 @@ public enum Wire {
         }
     }
 
+    /// An item's charges (SRD 5.2.1, Charges). The engine keeps one count per item id: two copies of
+    /// one item share it (decision 0154).
+    public struct ItemCharges: Equatable, Sendable, Codable {
+        /// Charges left.
+        public let left: Int
+        /// Charges it holds when full.
+        public let max: Int
+
+        public init(left: Int, max: Int) {
+            self.left = left
+            self.max = max
+        }
+    }
+
     /// An item on a sheet.
     public struct ItemLine: Equatable, Sendable, Codable {
+        /// Whether the creature is attuned to it. Left out for an item that needs no attunement.
+        public let attunement: Attunement?
+        /// Its charges. Left out for an item without any.
+        public let charges: ItemCharges?
         /// Whether it is equipped or wielded.
         public let equipped: Bool
         /// Item id from the registry, e.g. `longsword`.
@@ -3379,7 +3584,9 @@ public enum Wire {
         /// How many.
         public let quantity: Int
 
-        public init(equipped: Bool, id: String, name: String, quantity: Int) {
+        public init(attunement: Attunement? = nil, charges: ItemCharges? = nil, equipped: Bool, id: String, name: String, quantity: Int) {
+            self.attunement = attunement
+            self.charges = charges
             self.equipped = equipped
             self.id = id
             self.name = name
@@ -4588,6 +4795,12 @@ public enum Wire {
         case deathSave
         /// A roll on a world table, such as a road card draw. Its roller is `world`.
         case table
+        /// The dice an item rolls at dawn for the charges it regains (SRD 5.2.1, Charges). Its roller
+        /// is `world`. DM only; the owner reads the charges on the sheet.
+        case itemRecharge
+        /// The d20 rolled when an item's last charge is spent, where the item says it may be destroyed
+        /// (SRD 5.2.1, Charges): a `failure` destroys it. Public.
+        case lastCharge
         /// The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD
         /// 5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.
         case recharge
@@ -4606,6 +4819,8 @@ public enum Wire {
             case .healing: "healing"
             case .deathSave: "death_save"
             case .table: "table"
+            case .itemRecharge: "item_recharge"
+            case .lastCharge: "last_charge"
             case .recharge: "recharge"
             case .unknown(let raw): raw
             }
@@ -4623,6 +4838,8 @@ public enum Wire {
             case "healing": self = .healing
             case "death_save": self = .deathSave
             case "table": self = .table
+            case "item_recharge": self = .itemRecharge
+            case "last_charge": self = .lastCharge
             case "recharge": self = .recharge
             default: self = .unknown(rawValue)
             }
@@ -5723,10 +5940,12 @@ public enum Wire {
         public let subclass: String?
         /// Temporary Hit Points.
         public let tempHp: Int
+        /// The tools it is proficient with, carried or not, in id order. Left out when there are none.
+        public let tools: [ToolLine]?
         /// Experience Points and whether the next level is due. Absent for monsters.
         public let xp: Experience?
 
-        public init(abilities: [AbilityLine], ac: Int, `class`: String? = nil, concentration: SheetConcentration? = nil, conditionSources: [ConditionSource]? = nil, conditions: [Condition], deathSaves: DeathSaves, effects: [EffectLine], equipment: [ItemLine], exhaustion: Int, features: [FeatureLine], handle: Handle, hitDice: [HitDicePool], hp: Int, hpMax: Int, initiativeBonus: Int, level: Int? = nil, lifeState: LifeState, name: String, passivePerception: Int, proficiencyBonus: Int, purse: Purse, resources: [ResourcePool], side: Side, skills: [SkillLine], species: String, speedFt: Int, spellSlots: [SpellSlots], spellcasting: [SpellcastingLine], spells: [SpellLine], subclass: String? = nil, tempHp: Int, xp: Experience? = nil) {
+        public init(abilities: [AbilityLine], ac: Int, `class`: String? = nil, concentration: SheetConcentration? = nil, conditionSources: [ConditionSource]? = nil, conditions: [Condition], deathSaves: DeathSaves, effects: [EffectLine], equipment: [ItemLine], exhaustion: Int, features: [FeatureLine], handle: Handle, hitDice: [HitDicePool], hp: Int, hpMax: Int, initiativeBonus: Int, level: Int? = nil, lifeState: LifeState, name: String, passivePerception: Int, proficiencyBonus: Int, purse: Purse, resources: [ResourcePool], side: Side, skills: [SkillLine], species: String, speedFt: Int, spellSlots: [SpellSlots], spellcasting: [SpellcastingLine], spells: [SpellLine], subclass: String? = nil, tempHp: Int, tools: [ToolLine]? = nil, xp: Experience? = nil) {
             self.abilities = abilities
             self.ac = ac
             self.class = `class`
@@ -5759,6 +5978,7 @@ public enum Wire {
             self.spells = spells
             self.subclass = subclass
             self.tempHp = tempHp
+            self.tools = tools
             self.xp = xp
         }
 
@@ -5795,6 +6015,7 @@ public enum Wire {
             case spells
             case subclass
             case tempHp = "temp_hp"
+            case tools
             case xp
         }
     }
@@ -6711,6 +6932,19 @@ public enum Wire {
         public func encode(to encoder: Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(rawValue)
+        }
+    }
+
+    /// A tool a creature is proficient with (SRD 5.2.1, Equipment, Tools).
+    public struct ToolLine: Equatable, Sendable, Codable {
+        /// Item id from the registry, e.g. `thieves_tools`.
+        public let id: String
+        /// Display name.
+        public let name: String
+
+        public init(id: String, name: String) {
+            self.id = id
+            self.name = name
         }
     }
 

@@ -3,9 +3,9 @@
 use std::collections::HashMap;
 
 use nat20_api_contract::{
-    AdvantageState, Against, AgainstKind, CombatOverReason, ConcentrationEndReason, DcSource,
-    DiceRolled, EventKind, Handle, LifeState as WireLife, Modifier, OptionId, RestKind as WireRest,
-    RollId, RollKind, RollOutcome, RollView, Side, Visibility,
+    AdvantageState, Against, AgainstKind, AttunementEnd, CombatOverReason, ConcentrationEndReason,
+    DcSource, DiceRolled, EventKind, Handle, LifeState as WireLife, Modifier, OptionId,
+    RestKind as WireRest, RollId, RollKind, RollOutcome, RollView, Side, Visibility,
 };
 use nat20_core::hecs::Entity;
 use nat20_core::{
@@ -23,7 +23,8 @@ use nat20_core::{
         damage::{DamageMitigationResult, DamageRollResult},
         effects::web,
         health::life_state::LifeState,
-        id::EntityIdentifier,
+        id::{EntityIdentifier, ItemId},
+        items::{attunement::AttunementEnd as CoreAttunementEnd, charges::ChargeRegain},
         level::ChallengeRating,
         modifier::{FlatModifiable, ModifierKindResult, ModifierResult, ModifierSource},
         saving_throw::SavingThrowKind,
@@ -34,6 +35,7 @@ use nat20_core::{
         engine_state::EngineState,
         event::{EncounterEvent, Event, EventKind as EngineKind},
     },
+    registry::registry::ActionsRegistry,
     systems::{self, time::RestKind},
 };
 
@@ -337,6 +339,72 @@ impl LogWriter<'_> {
         })
     }
 
+    /// The dice an item rolls for its charges, with a session id (Rule 4). `against` is the DC, set
+    /// by the item's rule, and whether the roll met it.
+    fn item_roll(
+        &mut self,
+        kind: RollKind,
+        label: String,
+        roller: String,
+        visibility: Visibility,
+        (roll, bonus): (&nat20_core::components::dice::DiceSetResult, u32),
+        against: Option<(i32, bool)>,
+    ) -> Pending {
+        let key = self.keys.key();
+        let kept = i32::try_from(roll.total()).unwrap_or(i32::MAX);
+        let bonus = i32::try_from(bonus).unwrap_or(0);
+        let dice = vec![DiceRolled {
+            source: roll.dice().to_string(),
+            dice: roll.dice().to_string(),
+            kept,
+            results: roll.rolls().to_vec(),
+        }];
+        let modifiers = (bonus != 0)
+            .then(|| Modifier {
+                source: "the item".to_owned(),
+                value: bonus,
+            })
+            .into_iter()
+            .collect();
+        let mut view = plain_roll(kind, label, roller, dice, modifiers, kept + bonus);
+        if let (
+            Some((value, met)),
+            RollView::Full {
+                against,
+                outcome,
+                dc_source,
+                ..
+            },
+        ) = (against, &mut view)
+        {
+            *against = Some(Against {
+                kind: AgainstKind::Dc,
+                value,
+            });
+            *outcome = if met {
+                RollOutcome::Success
+            } else {
+                RollOutcome::Failure
+            };
+            *dc_source = Some(DcSource::Rule);
+        }
+        Pending {
+            round: self.round,
+            visibility,
+            kind: EventKind::Roll {
+                roll: keyed(view, &key),
+            },
+        }
+    }
+
+    /// The public entry for a magic item gone for good.
+    fn item_destroyed(&self, holder: &EntityIdentifier, item: &ItemId) -> Pending {
+        self.public(EventKind::ItemDestroyed {
+            actor: Handle(self.who(holder)),
+            item: names::item_word(item),
+        })
+    }
+
     /// The owner-only `hit_points` entry at the tracker's numbers.
     fn hit_points_now(&self, entity: Entity, handle: &str) -> Pending {
         let (hp, hp_max, temp_hp) = self.hp.get(&entity).copied().unwrap_or((0, 0, 0));
@@ -419,10 +487,13 @@ impl LogWriter<'_> {
                         .collect::<Vec<Handle>>()
                 };
                 let actor = Handle(self.who(&action.actor));
-                // An item option names one creature: whoever drinks it.
+                // An item option names one creature: whoever drinks it. Only a thing used up: a wand
+                // stays in the hand (API-94).
+                let used_up = systems::item_spells::used_up(&action.context).is_some();
                 let item_used = action
                     .context
                     .carried_item()
+                    .filter(|item| used_up || systems::inventory::is_consumable(item))
                     .map(|item| EventKind::ItemUsed {
                         actor: actor.clone(),
                         item: names::item_word(item),
@@ -440,6 +511,13 @@ impl LogWriter<'_> {
                     targets,
                 })];
                 entries.extend(item_used.map(|kind| self.public(kind)));
+                // An action that destroys its item (snapping a Bubble Wand), which core does as the
+                // action starts, with no event of its own.
+                if ActionsRegistry::get(&action.action_id).is_some_and(|a| a.destroys_item)
+                    && let Some(item) = action.context.carried_item().or(action.context.worn_item())
+                {
+                    entries.push(self.item_destroyed(&action.actor, item));
+                }
                 entries.extend(swapped);
                 entries
             }
@@ -814,6 +892,94 @@ impl LogWriter<'_> {
                         },
                     },
                 }]
+            }
+            // A bond is its holder's own business: the owner and the DM (protocol.md §5).
+            EngineKind::AttunementChanged {
+                entity,
+                item,
+                attuned,
+                ended,
+            } => {
+                let actor = Handle(self.who(entity));
+                let item = names::item_word(item);
+                vec![Pending {
+                    round: self.round,
+                    visibility: Visibility::Owner {
+                        handle: actor.clone(),
+                    },
+                    kind: if *attuned {
+                        EventKind::Attuned { actor, item }
+                    } else {
+                        EventKind::AttunementEnded {
+                            actor,
+                            item,
+                            reason: match ended {
+                                Some(CoreAttunementEnd::NotCarried) => AttunementEnd::NotCarried,
+                                Some(CoreAttunementEnd::Death) => AttunementEnd::Death,
+                                Some(CoreAttunementEnd::Choice) | None => AttunementEnd::Choice,
+                            },
+                        }
+                    },
+                }]
+            }
+            // The charges left are on the sheet. An item gone with its last charge, with no roll,
+            // is seen to go.
+            EngineKind::ChargesSpent {
+                entity, item, left, ..
+            } => {
+                if *left == 0
+                    && systems::charges::definition(item)
+                        .is_some_and(|d| d.destroyed_with_last_charge)
+                {
+                    vec![self.item_destroyed(entity, item)]
+                } else {
+                    Vec::new()
+                }
+            }
+            // The last charge's d20 (Rule 4): the table sees the wand crumble, or hold.
+            EngineKind::LastChargeRolled {
+                entity,
+                item,
+                roll,
+                destroyed_on,
+                destroyed,
+            } => {
+                let mut entries = vec![self.item_roll(
+                    RollKind::LastCharge,
+                    format!("the last charge of {}", names::item_name(item)),
+                    self.who(entity),
+                    Visibility::Public,
+                    (roll, 0),
+                    Some((
+                        i32::try_from(*destroyed_on).unwrap_or(i32::MAX - 1) + 1,
+                        !destroyed,
+                    )),
+                )];
+                if *destroyed {
+                    entries.push(self.item_destroyed(entity, item));
+                }
+                entries
+            }
+            // Dawn's dice for an item's charges: DM only; the owner's sheet has the new count. An
+            // item that regains a set number rolls nothing and logs nothing.
+            EngineKind::ChargesRegained {
+                item,
+                roll: Some(roll),
+                ..
+            } => {
+                let bonus = match systems::charges::definition(item).and_then(|d| d.regain_at_dawn)
+                {
+                    Some(ChargeRegain::Dice { bonus, .. }) => bonus,
+                    _ => 0,
+                };
+                vec![self.item_roll(
+                    RollKind::ItemRecharge,
+                    format!("charges regained by {}", names::item_name(item)),
+                    "world".to_owned(),
+                    Visibility::Dm,
+                    (roll, bonus),
+                    None,
+                )]
             }
             // Hit Points lost, not to damage (core #149's infernal wound at a turn's start, #154's Sea
             // Hag's drop to 0): no damage type and no Temporary Hit Points spent, so the wire has

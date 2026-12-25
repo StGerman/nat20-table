@@ -590,6 +590,31 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
             ]),
         ),
         tool(
+            "equip",
+            "A character puts on a thing they carry, or takes it in hand: a found cloak, sword or shield. The engine picks the slot and puts what was there in the pack. In a fight only on that character's own turn: a weapon or a small worn thing takes the turn's one free object interaction, a shield takes the whole action (tell the player so before you call it), and armor can't be changed. The human's character changes gear only when their player says so.",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("Who puts it on or takes it in hand.")),
+                ("item", string().describe("An item id as on the sheet, such as shield. It must be in their pack: pick it up or have it given first.")),
+            ]),
+        ),
+        tool(
+            "unequip",
+            "A character takes off a thing they wear or stows a weapon or shield they hold, and it goes into their pack; then they can also give it away. In a fight it costs what equip costs. The human's character changes gear only when their player says so.",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("Who takes it off or stows it.")),
+                ("item", string().describe("An item id as on the sheet, such as shield.")),
+            ]),
+        ),
+        tool(
+            "attune",
+            "A character means to make a magic thing their own: on the sheet it says \"needs attunement\", and its magic doesn't work for them yet. Call it out of a fight once they say so; it happens at the end of their next Short Rest, one thing per rest, three things at most, so they need a short_rest after it. With end, they let a thing go at that rest instead and keep it in the pack. At the table say that the thing will serve them or stops serving them, never the word attunement. The human's character does this only when their player says so.",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("Whose thing it is.")),
+                ("item", string().describe("An item id as on the sheet, such as cloak_of_protection. They must carry or wear it.")),
+                ("end", boolean().optional().describe("true to let the thing go instead.")),
+            ]),
+        ),
+        tool(
             "place_item",
             "Lay an item at one of the scene's anchors when the scene says it lies there (a rope coiled on a post), so the characters can pick it up. Only what the scene's text puts there.",
             Shape::new(vec![
@@ -638,6 +663,7 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
                 ("check_id", string().optional().describe("A scene check's id.")),
                 ("skill", one_of(&skills).optional()),
                 ("dc", int().optional().describe(&format!("For a ladder check: {ladder}."))),
+                ("tool", string().optional().describe("The item id of the tool they use, as on the sheet, such as thieves_tools for a lock; they must carry it. The engine adds what their training with it gives. Leave it out for a check with bare hands, and for a saving throw.")),
             ]),
         ),
         tool(
@@ -924,20 +950,27 @@ impl DmSeat {
             }
             "loot" => t.loot(str_of("actor"), str_of("from")).await?,
             "drop" => t.drop_item(str_of("actor"), str_of("item")).await?,
+            "equip" => t.equip(str_of("actor"), str_of("item")).await?,
+            "unequip" => t.unequip(str_of("actor"), str_of("item")).await?,
+            "attune" => {
+                t.attune(str_of("actor"), str_of("item"), a["end"] == true)
+                    .await?
+            }
             "place_item" => {
                 t.place_item(str_of("item"), str_of("handle"), str_of("at"))
                     .await?
             }
             "pick_up" => t.pick_up(str_of("actor"), str_of("item")).await?,
             "request_check" => {
+                let tool = given(a, "tool");
                 if let Some(check) = given(a, "check_id") {
                     t.request_check(
                         str_of("actor"),
-                        &json!({"kind": "scenario", "check_id": check}),
+                        &json!({"kind": "scenario", "check_id": check, "tool": tool}),
                     )
                     .await?
                 } else if let (Some(skill), Some(dc)) = (given(a, "skill"), a.get("dc")) {
-                    let check = json!({"kind": "ladder", "ability": ability_of(skill), "skill": skill, "dc": dc});
+                    let check = json!({"kind": "ladder", "ability": ability_of(skill), "skill": skill, "dc": dc, "tool": tool});
                     t.request_check(str_of("actor"), &check).await?
                 } else {
                     refused("give a check_id, or a skill and a dc")
