@@ -93,6 +93,71 @@ async fn next_text(socket: &mut Socket) -> Value {
     }
 }
 
+/// Asks an `/admin` call until its answer is the fixture's, for up to 2 s.
+async fn answered(vars: &mut Vars, call: &Value, answer: &Value, at: &str) {
+    let call = vars.fill(call);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let (status, body) = admin(vars.port, &call).await;
+        if let Some(link) = body.pointer("/link").and_then(Value::as_str)
+            && let Some(token) = link.split("token=").nth(1)
+        {
+            vars.token = token.split('&').next().unwrap().to_owned();
+        }
+        if let Some(link) = body.pointer("/link").and_then(Value::as_str)
+            && let Some(relay) = link.split("relay=").nth(1)
+        {
+            vars.relay = relay.split('&').next().unwrap().to_owned();
+        }
+        let expected = vars.fill(answer);
+        let actual = serde_json::json!({ "status": status, "body": body });
+        if actual == expected {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{at}: admin answer differs:\n  got  {actual}\n  want {expected}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// Opens the seat wire as a fixture line asks. With `status`, the upgrade must be refused so.
+async fn connected(
+    vars: &Vars,
+    connect: &Value,
+    status: Option<&Value>,
+    at: &str,
+) -> Option<Socket> {
+    let token = connect["token"].as_str().unwrap_or(&vars.token).to_owned();
+    let url = format!(
+        "ws://127.0.0.1:{}/table/{}/seat?token={token}",
+        vars.port,
+        connect["table"].as_str().unwrap()
+    );
+    let mut request = url.into_client_request().unwrap();
+    if let Some(origin) = connect["origin"].as_str() {
+        request
+            .headers_mut()
+            .insert("origin", HeaderValue::from_str(origin).unwrap());
+    }
+    match (tokio_tungstenite::connect_async(request).await, status) {
+        (Ok((ws, _)), None) => Some(ws),
+        (Err(tokio_tungstenite::tungstenite::Error::Http(response)), Some(status)) => {
+            assert_eq!(
+                response.status().as_u16() as u64,
+                status.as_u64().unwrap(),
+                "{at}"
+            );
+            None
+        }
+        (other, status) => panic!(
+            "{at}: connect gave {:?}, wanted {status:?}",
+            other.map(|_| ())
+        ),
+    }
+}
+
 async fn replay(path: &Path) {
     let name = path.file_stem().unwrap().to_string_lossy().to_string();
     let running = server::start(server::ServerConfig {
@@ -128,60 +193,10 @@ async fn replay(path: &Path) {
         let at = format!("{name}:{}", index + 1);
         let step: Value = serde_json::from_str(line).unwrap();
         if let Some(call) = step.get("admin") {
-            let call = vars.fill(call);
-            let deadline = Instant::now() + Duration::from_secs(2);
-            loop {
-                let (status, body) = admin(vars.port, &call).await;
-                if let Some(link) = body.pointer("/link").and_then(Value::as_str)
-                    && let Some(token) = link.split("token=").nth(1)
-                {
-                    vars.token = token.split('&').next().unwrap().to_owned();
-                }
-                if let Some(link) = body.pointer("/link").and_then(Value::as_str)
-                    && let Some(relay) = link.split("relay=").nth(1)
-                {
-                    vars.relay = relay.split('&').next().unwrap().to_owned();
-                }
-                let expected = vars.fill(&step["answer"]);
-                let actual = serde_json::json!({ "status": status, "body": body });
-                if actual == expected {
-                    break;
-                }
-                assert!(
-                    Instant::now() < deadline,
-                    "{at}: admin answer differs:\n  got  {actual}\n  want {expected}"
-                );
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
+            answered(&mut vars, call, &step["answer"], &at).await;
         } else if let Some(connect) = step.get("connect") {
-            let token = connect["token"].as_str().unwrap_or(&vars.token).to_owned();
-            let url = format!(
-                "ws://127.0.0.1:{}/table/{}/seat?token={token}",
-                vars.port,
-                connect["table"].as_str().unwrap()
-            );
-            let mut request = url.into_client_request().unwrap();
-            if let Some(origin) = connect["origin"].as_str() {
-                request
-                    .headers_mut()
-                    .insert("origin", HeaderValue::from_str(origin).unwrap());
-            }
-            match (
-                tokio_tungstenite::connect_async(request).await,
-                step.get("status"),
-            ) {
-                (Ok((ws, _)), None) => socket = Some(ws),
-                (Err(tokio_tungstenite::tungstenite::Error::Http(response)), Some(status)) => {
-                    assert_eq!(
-                        response.status().as_u16() as u64,
-                        status.as_u64().unwrap(),
-                        "{at}"
-                    );
-                }
-                (other, status) => panic!(
-                    "{at}: connect gave {:?}, wanted {status:?}",
-                    other.map(|_| ())
-                ),
+            if let Some(ws) = connected(&vars, connect, step.get("status"), &at).await {
+                socket = Some(ws);
             }
         } else if let Some(page) = step.get("page") {
             let ws = socket.as_mut().expect("connect first");

@@ -7,11 +7,20 @@
 
 use std::path::Path;
 
-use nat20_api_contract::Handle;
+use nat20_api_contract::{Handle, PregenFile};
 use nat20_api_server::{Server, template};
 use nat20_table::live;
 use nat20_table::made_hero::{self, Header};
 use serde_json::{Value, json};
+
+fn save(build: &PregenFile, name: &str, pronouns: &str, look: &str) {
+    let header = Header {
+        name: name.into(),
+        pronouns: pronouns.into(),
+        look: look.into(),
+    };
+    made_hero::save(build, &header).unwrap();
+}
 
 #[test]
 fn a_saved_hero_takes_the_companions_seat_at_the_mill() {
@@ -30,15 +39,12 @@ fn a_saved_hero_takes_the_companions_seat_at_the_mill() {
     let wizard = template::read("wizard").unwrap();
     let build = template::compose(&wizard, human, None, "ann", "Ann").unwrap();
     let build = template::at_level_two(&wizard, &build);
-    made_hero::save(
+    save(
         &build,
-        &Header {
-            name: "Ann".into(),
-            pronouns: "she/her".into(),
-            look: "Human. Tall, and thin as a mast. A burn on the left hand.".into(),
-        },
-    )
-    .unwrap();
+        "Ann",
+        "she/her",
+        "Human. Tall, and thin as a mast. A burn on the left hand.",
+    );
 
     let cast = live::cast_hero(&repo, "the_silent_mill", "ann").expect("the cast");
     let seat = made_hero::party_by_role("wizard").unwrap().left;
@@ -103,15 +109,12 @@ fn a_saved_hero_takes_the_companions_seat_at_the_mill() {
     // ...and a hero saved as `bren` all the same is read from the player's folder, not Bren's.
     let fighter = template::read("fighter").unwrap();
     let build = template::compose(&fighter, human, None, "bren", "Bram").unwrap();
-    made_hero::save(
+    save(
         &build,
-        &Header {
-            name: "Bram".into(),
-            pronouns: "he/him".into(),
-            look: "Human. A miller's son with flour in his beard.".into(),
-        },
-    )
-    .unwrap();
+        "Bram",
+        "he/him",
+        "Human. A miller's son with flour in his beard.",
+    );
     let cast = live::cast_hero(&repo, "the_silent_mill", "bren").expect("Bram's cast");
     let seat = made_hero::party_by_role("fighter").unwrap().left;
     assert_eq!(

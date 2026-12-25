@@ -3691,10 +3691,8 @@ fn a_mention_in_a_fight_places_nobody_who_would_stand_in_the_scene_outside_one()
     assert!(!handles.contains(&"old_tobin"), "{handles:?}");
 }
 
-#[test]
-fn a_card_shows_its_cast_and_tells_and_its_deed_is_remembered_by_whom_it_saw() {
-    // API-59: a card's cast is seen, its `tells` only heard of; the deed its choice writes is
-    // seen by its cast, and the person remembers it in the "you" form for those who did it.
+/// The test world with one card of its own on the road: Old Tobin sings of Ned the drover.
+fn seen_world() -> PathBuf {
     let dir = std::env::temp_dir().join(format!("nat20_table_seen_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data"), &dir);
@@ -3741,6 +3739,14 @@ fn a_card_shows_its_cast_and_tells_and_its_deed_is_remembered_by_whom_it_saw() {
         .to_string(),
     )
     .unwrap();
+    dir
+}
+
+#[test]
+fn a_card_shows_its_cast_and_tells_and_its_deed_is_remembered_by_whom_it_saw() {
+    // API-59: a card's cast is seen, its `tells` only heard of; the deed its choice writes is
+    // seen by its cast, and the person remembers it in the "you" form for those who did it.
+    let dir = seen_world();
     let mut api = Api::start(
         Server::with_data_dir(dir.clone()),
         json!({ "cmd": "new_session", "seed": 1 }),

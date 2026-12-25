@@ -359,6 +359,80 @@ fn paths(effects: &Value) -> Vec<BTreeSet<String>> {
     out
 }
 
+/// What writes deeds one at a time on a world: each writer is the ways through one card, one scene
+/// encounter's `on_end` (the first rule that holds writes, no other) or one scenario check (success
+/// or failure).
+fn writers(world: &PathBuf, packs_here: &[PathBuf]) -> Vec<Vec<BTreeSet<String>>> {
+    let mut writers: Vec<Vec<BTreeSet<String>>> = std::iter::once(world)
+        .chain(packs_here)
+        .flat_map(|dir| files(&dir.join("deck")))
+        .flat_map(|p| {
+            read::<Value>(&p)["cards"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .map(|card| {
+            card["choices"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|c| paths(&c["effects"]))
+                .collect()
+        })
+        .collect();
+    for path in packs_here.iter().flat_map(|p| files(&p.join("scenes"))) {
+        let scene: SceneFile = read(&path);
+        for encounter in &scene.encounters {
+            writers.push(
+                encounter
+                    .on_end
+                    .iter()
+                    .map(|r| BTreeSet::from([r.remember.clone()]))
+                    .collect(),
+            );
+        }
+        for check in &scene.checks {
+            let deeds = |list: &[Consequence]| -> BTreeSet<String> {
+                list.iter()
+                    .filter_map(|c| match c {
+                        Consequence::Remember { deed } => Some(deed.clone()),
+                        _ => None,
+                    })
+                    .collect()
+            };
+            writers.push(vec![deeds(&check.on_success), deeds(&check.on_failure)]);
+        }
+    }
+    writers
+}
+
+/// What the DM can check a note against: a place on the map, a card or a scene of the world's packs
+/// (0104's pack check).
+fn checkable(world: &PathBuf, packs_here: &[PathBuf]) -> BTreeSet<String> {
+    let mut checkable: BTreeSet<String> = read::<Value>(&world.join("map.json"))["places"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| p["id"].as_str().map(str::to_string))
+        .collect();
+    for dir in std::iter::once(world).chain(packs_here) {
+        for p in files(&dir.join("deck")) {
+            checkable.extend(
+                read::<Value>(&p)["cards"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|c| c["id"].as_str().map(str::to_string)),
+            );
+        }
+    }
+    for path in packs_here.iter().flat_map(|p| files(&p.join("scenes"))) {
+        checkable.insert(read::<SceneFile>(&path).id);
+    }
+    checkable
+}
+
 /// Decision 0104's `pack check` rules that need the packs: every company line's deed is written
 /// on its world, and the company lines over one note wait on deeds one card's choices, one
 /// encounter's end or one check writes one at a time, so at most one of them can stand.
@@ -394,75 +468,12 @@ fn every_margin_line_waits_on_a_deed_one_choice_writes() {
                 );
             }
         }
-        // Each writer is the ways through one card, one scene encounter's `on_end` (the first
-        // rule that holds writes, no other) or one scenario check (success or failure).
         let packs_here: Vec<PathBuf> = packs()
             .into_iter()
             .filter(|p| pack_map(p).as_deref() == world.file_name().unwrap().to_str())
             .collect();
-        let mut writers: Vec<Vec<BTreeSet<String>>> = std::iter::once(&world)
-            .chain(&packs_here)
-            .flat_map(|dir| files(&dir.join("deck")))
-            .flat_map(|p| {
-                read::<Value>(&p)["cards"]
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default()
-            })
-            .map(|card| {
-                card["choices"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .flat_map(|c| paths(&c["effects"]))
-                    .collect()
-            })
-            .collect();
-        for path in packs_here.iter().flat_map(|p| files(&p.join("scenes"))) {
-            let scene: SceneFile = read(&path);
-            for encounter in &scene.encounters {
-                writers.push(
-                    encounter
-                        .on_end
-                        .iter()
-                        .map(|r| BTreeSet::from([r.remember.clone()]))
-                        .collect(),
-                );
-            }
-            for check in &scene.checks {
-                let deeds = |list: &[Consequence]| -> BTreeSet<String> {
-                    list.iter()
-                        .filter_map(|c| match c {
-                            Consequence::Remember { deed } => Some(deed.clone()),
-                            _ => None,
-                        })
-                        .collect()
-                };
-                writers.push(vec![deeds(&check.on_success), deeds(&check.on_failure)]);
-            }
-        }
-        // A note's `check` names what the DM checks it against: a place on the map, a card or a
-        // scene of the world's packs (0104's pack check).
-        let mut checkable: BTreeSet<String> = read::<Value>(&world.join("map.json"))["places"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|p| p["id"].as_str().map(str::to_string))
-            .collect();
-        for dir in std::iter::once(&world).chain(&packs_here) {
-            for p in files(&dir.join("deck")) {
-                checkable.extend(
-                    read::<Value>(&p)["cards"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|c| c["id"].as_str().map(str::to_string)),
-                );
-            }
-        }
-        for path in packs_here.iter().flat_map(|p| files(&p.join("scenes"))) {
-            checkable.insert(read::<SceneFile>(&path).id);
-        }
+        let writers = writers(&world, &packs_here);
+        let checkable = checkable(&world, &packs_here);
         for note in &margin.notes {
             if let Some(check) = &note.check {
                 assert!(
