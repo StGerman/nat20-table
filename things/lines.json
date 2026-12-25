@@ -78,8 +78,8 @@
   },
   "states": {
     "attunement_needed": {
-      "ru": "Пока тебе не служит, хоть надень, хоть возьми в руки. Держи при себе весь привал, и начнёт служить.",
-      "en": "It doesn't serve you yet, on you or off. Keep it by you all through a rest, and it will."
+      "ru": "Пока это просто вещь. Держи её при себе весь привал, и она начнёт тебе служить.",
+      "en": "For now it is a thing like any other. Keep it by you all through a rest, and it will start to serve you."
     },
     "attunement_pending": {
       "ru": "Свыкнетесь на ближайшем привале.",
