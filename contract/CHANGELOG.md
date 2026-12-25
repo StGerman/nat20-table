@@ -8,6 +8,9 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 - Additive (protocol §4.2, §5): the sheet's `tools` lists the tools a creature is proficient with (`ToolLine{id, name}`), for its owner and the DM, left out when there are none.
 - New fixture `tool_checks.jsonl` (scene `tool_yard`). Fixtures whose sheets now list `tools` gain that field and nothing else: `cast`, `cleric_combat`, `equip`, `escort`, `explore_actions`, `goods`, `grapple`, `ground_items`, `help_combat`, `level_up`, `m4_party`, `paladin`, `potion`, `pregens`, `rest`, `roster`, `sheet`. The seat wire carries the sheet, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged.
 
+## Engine contract unchanged, the core pin with Horde Breaker and the Hunter's Prey changed at a rest (2026-12-25)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` 0f31d9d, which brings New trades' core #235 (Horde Breaker) and #236 (the Hunter's Prey changed at a rest).
+
 ## 1.0.0-dev.92: wear and wield what you find (API-90, 2026-12-25)
 - Additive (protocol §4.20): commands `equip{actor, item}` and `unequip{actor, item}`, the DM's; public events `item_equipped` and `item_unequipped`; reason `cannot_equip`. Out of a fight both are free. In a fight, on the actor's own turn, a weapon or a worn thing takes the turn's one object interaction, a Shield the Action, and armor is `wrong_mode`; a change renews the prompt.
 - Additive: `EquipSlot` (pregen files and the roster) gains `headwear`, `cloak`, `gloves`, `boots`, `amulet`, `ring_1` and `ring_2`. A saved roster now names the slot of a worn cloak or ring, where it was saved as carried; an older roster reads as before.

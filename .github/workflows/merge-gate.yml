@@ -1,7 +1,8 @@
-# What auto-merge waits for besides ci-ok (decision 0125; green-review dropped by 0137):
+# What auto-merge waits for besides ci-ok (Codex approval pilot; supersedes part of decision 0137 when accepted):
 #
-# stas-gate: holds a PR that touches a design path, or that has had five 🟠 verdicts (five
-# failed review cycles), until Stas has read it. Any other PR passes at once. A held PR
+# stas-gate: Stas-authored PRs need clean Codex on the exact head and green CI unless Stas
+# explicitly overrides; the previous design policy remains for other authors. Five 🟠 verdicts (five
+# failed review cycles) and changes to the review policy still need Stas to read them. A held PR
 # passes once the repository's owner has commented `/lgtm` on it in GitHub, not through the
 # Claude app (every call the app makes carries `performed_via_github_app`). Any one of his
 # unedited `/lgtm` comments holds for the PR's life, even after later pushes; to take it back
@@ -31,8 +32,8 @@ permissions:
   contents: read
 
 env:
-  # Paths that need Stas: designs, decisions, scope, the rules, the agents, CI and this gate.
-  DESIGN_PATHS: '^(docs/(design|decisions|scope)/|CLAUDE\.md$|\.claude/|\.github/)'
+  # Paths needing Stas under the previous gate or for non-owner PRs.
+  DESIGN_PATHS: '^(docs/(design|decisions|scope)/|AGENTS\.md$|CLAUDE\.md$|\.claude/|\.github/)'
   # After this many 🟠 verdicts on a PR, a person decides (Stas, 2026-12-11).
   MAX_ORANGE: 5
   # Shell helpers both jobs load with eval.
@@ -69,16 +70,18 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write # only to submit a commit-bound approval after CI and Codex pass
+      checks: read
       issues: read
     steps:
-      - name: Design paths and five 🟠 need Stas's /lgtm
+      - name: Require current Codex review or the owner's explicit exception
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           OWNER: ${{ github.repository_owner }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           eval "$HELPERS"
@@ -106,6 +109,44 @@ jobs:
           fi
           all_verdicts=$(verdicts)
           orange=$(awk '$4 == "🟠" { n++ } END { print n + 0 }' <<<"$all_verdicts")
+
+          # The managed Codex app's versioned summary is machine-readable. Do not trust
+          # user comments, a reaction, a prose receipt, or a result on a different head.
+          # This format is observed, not a documented public API: fail closed if it changes.
+          if [ "$AUTHOR" = "$OWNER" ] && [ -z "$lgtm_at" ] && [ "$orange" -lt "$MAX_ORANGE" ]; then
+            # Never let a PR approve changes to its own approval mechanism or review rules.
+            review_policy=$(printf '%s\n' "$files" | grep -E '(^\.github/(workflows/|actions/|instructions/|copilot-instructions\.md$)|(^|/)(AGENTS|CLAUDE)\.md$|^\.claude/)' || true)
+            [ -z "$review_policy" ] || wait_for_stas "it changes review instructions or workflow/action definitions that could replace a required check."
+            live=$(gh api "repos/$REPO/pulls/$PR")
+            head=$(jq -r '.head.sha' <<<"$live")
+            [ "$head" = "$EVENT_HEAD" ] || wait_for_stas "the head changed while this check was running."
+            jq -e '.state == "open" and .draft == false' <<<"$live" >/dev/null || wait_for_stas "the PR is not ready for review."
+            comments=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" --paginate --slurp)
+            if ! jq -e --arg head "$head" '
+              [.[][] | select(.user.id == 199175422 and .user.login == "chatgpt-codex-connector[bot]" and .user.type == "Bot")
+                | select((.body // "") | startswith("<!-- codex-pull-request-review-summary -->\n"))
+                | (.body | split("\n"))[1]]
+              | if length != 1 then false else
+                  .[0] | capture("^<!-- codex-review-state:v1 (?<state>\\{.*\\}) -->$").state | fromjson
+                  | .code_review
+                  | .commit_sha == $head and .status == "completed"
+                    and .has_any_findings == false and .has_unresolved_findings == false
+                end' <<<"$comments" >/dev/null; then
+              wait_for_stas "Codex has not completed a finding-free review of $head (or its summary format changed). Request @codex review or wait for the current review."
+            fi
+            # ci-ok is still independently required by the ruleset. Do not post APPROVE before CI passes.
+            checks=$(gh pr checks "$PR" --repo "$REPO" --json name,state,workflow || true)
+            jq -e '[.[] | select(.name == "ci-ok" and .workflow == "ci")] | length == 1 and .[0].state == "SUCCESS"' <<<"$checks" >/dev/null \
+              || wait_for_stas "ci-ok has not passed yet."
+            [ "$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')" = "$head" ] || wait_for_stas "head changed before approval."
+            reviews=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100" --paginate --slurp)
+            if ! jq -e --arg head "$head" 'any(.[][]; .user.login == "github-actions[bot]" and .state == "APPROVED" and .commit_id == $head)' <<<"$reviews" >/dev/null; then
+              gh api -X POST "repos/$REPO/pulls/$PR/reviews" -f event=APPROVE -f commit_id="$head" \
+                -f body="Codex Code Review completed with no findings on $head; ci-ok passed. Automated approval by the trusted merge-gate." >/dev/null
+            fi
+            echo "Codex and ci-ok passed for $head; approval submitted."
+            exit 0
+          fi
 
           if [ -z "$design" ] && [ "$orange" -lt "$MAX_ORANGE" ]; then
             echo "No design path changed and $orange 🟠 verdicts: nothing for Stas to read."
