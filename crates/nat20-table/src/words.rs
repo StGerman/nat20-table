@@ -1285,7 +1285,7 @@ impl Ui {
     }
     /// The Narrator is thinking.
     pub fn dm_thinking(self) -> &'static str {
-        self.pick("The DM is thinking", "Рассказчик думает")
+        self.pick("The Narrator is thinking", "Рассказчик думает")
     }
     /// A player is thinking.
     pub fn thinking(self, name: &str) -> String {

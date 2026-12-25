@@ -212,6 +212,13 @@ impl TableEngine for GameEngine {
         Box::pin(self.call(viewer, command))
     }
 
+    fn pass_over(&self, reader: &str, seq: u64) {
+        let mut cursors = self.cursors.lock().unwrap_or_else(PoisonError::into_inner);
+        let origin = self.origin.load(Ordering::SeqCst);
+        let cursor = cursors.entry(reader.into()).or_insert(origin);
+        *cursor = seq.max(*cursor);
+    }
+
     fn log_head(&self) -> u64 {
         self.head.load(Ordering::SeqCst)
     }

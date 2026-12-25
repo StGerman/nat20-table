@@ -30,9 +30,10 @@ use nat20_seat_contract::{Choice, Language, SeatUnavailable, SeatUse, TableEvent
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::agents::{DmAgent, PlayerAgent, PlayerWake, Seat, WakeError};
+use crate::agents::{DmAgent, PlayerAgent, PlayerWake, Seat, WakeError, dm_wake_lands};
 use crate::floor::Hand;
 use crate::reactions::TriggerKind;
+use crate::seat::Waits;
 use crate::seat_lines::event_line;
 use crate::state::{About, GameState, StopKind};
 use crate::tools::{DmTools, PlayerTools, ScenePasses, TextSceneTerms};
@@ -390,7 +391,7 @@ struct LoopState {
     dm_wake_failed: bool,
     scene_times: Vec<SceneTime>,
     fight_names_seen: Vec<String>,
-    waiting_on: Vec<String>,
+    waiting_on: Vec<Wait>,
     card_list: Option<TableEvent>,
     journey_end: Option<JourneyEnd>,
     settled_later: Option<Event>,
@@ -414,6 +415,33 @@ struct LoopState {
 struct ListData {
     unavailable: Option<Vec<SeatUnavailable>>,
     uses: Option<Vec<SeatUse>>,
+}
+
+/// One model wake in flight, as the seat is told of it.
+struct Wait {
+    /// The companion's handle, or `dm` for the Narrator.
+    who: String,
+    /// Whether the story is waiting for what comes of it.
+    lands: bool,
+    /// The line that says so.
+    on: String,
+}
+
+/// Everyone in `waiting`, and the newest whose words or deed the story is waiting for: its line is
+/// the one shown, or the newest wait's when nobody's lands.
+fn waits_of(waiting: &[Wait]) -> Waits {
+    let lands = waiting.iter().rfind(|w| w.lands);
+    let mut who: Vec<String> = Vec::new();
+    for wait in waiting {
+        if !who.contains(&wait.who) {
+            who.push(wait.who.clone());
+        }
+    }
+    Waits {
+        on: lands.or(waiting.last()).map(|w| w.on.clone()),
+        who,
+        lands: lands.map(|w| w.who.clone()),
+    }
 }
 
 /// One AI player's reaction in flight.
@@ -1023,6 +1051,17 @@ impl TableLoop {
                 if self.fight_still(&event.kind) {
                     return Ok(());
                 }
+                // A new scene meets whoever went their own way, and a fight finds them where they
+                // stand (AGT-195).
+                match &event.kind {
+                    EventKind::SceneLoaded { .. } => {
+                        self.bring_back(&self.handles(), event.seq);
+                    }
+                    EventKind::CombatStarted { participants } => {
+                        self.bring_back(participants, event.seq);
+                    }
+                    _ => {}
+                }
                 let met = self.met_by(&event.kind);
                 if !met.is_empty() {
                     self.meet(&met).await?;
@@ -1251,6 +1290,16 @@ impl TableLoop {
         self.settle().await
     }
 
+    /// Whoever of `handles` went their own way is with the company again at the event `seq`, which
+    /// is the first they see, and the DM hears so.
+    fn bring_back(&self, handles: &[Handle], seq: u64) {
+        for handle in handles {
+            if self.game.bring_back(handle, seq.saturating_sub(1)) {
+                self.table(|s| s.tell_dm(&format!("{} is back with the company", handle.0)));
+            }
+        }
+    }
+
     /// The scene being played is over: its end time and its fight rounds.
     fn end_scene(&self) {
         self.st(|st| {
@@ -1346,11 +1395,16 @@ impl TableLoop {
         self.quiet(&handle).await;
         self.table(|s| s.record_input(&handle.0, briefing, false));
         let on = words::Ui(self.language()).thinking(&self.table(|s| s.names.person(&handle.0)));
-        self.wait_for(&on).await;
+        self.wait_for(Wait {
+            who: handle.0.clone(),
+            lands: wake.lands(),
+            on,
+        })
+        .await;
         self.st(|st| st.failed_wake.remove(&handle.0));
         let tools = tools.unwrap_or_else(|| self.tools[&handle].clone());
         let answer = agent.wake(wake, briefing, &tools).await;
-        self.waited(&on).await;
+        self.waited(&handle.0).await;
         self.st(|st| st.busy.remove(&handle));
         match answer {
             Ok(said) => {
@@ -1436,6 +1490,7 @@ impl TableLoop {
             briefing.push("What happened:".into());
             briefing.extend(told.iter().map(event_line));
         }
+        briefing.extend(self.table(|s| s.away_line()));
         briefing.extend(lines.iter().cloned());
         // A scene held for a road card is not opened yet: the wakes before it say so (AGT-100).
         if wake != DmWake::SceneOpen && self.st(|st| st.open_later.is_some()) {
@@ -1444,9 +1499,14 @@ impl TableLoop {
         briefing.extend(facts);
         let briefing = briefing.join("\n");
         let on = words::Ui(self.language()).dm_thinking().to_string();
-        self.wait_for(&on).await;
+        self.wait_for(Wait {
+            who: "dm".into(),
+            lands: dm_wake_lands(wake),
+            on,
+        })
+        .await;
         let said = self.dm.wake(wake, &briefing, &self.dm_tools).await;
-        self.waited(&on).await;
+        self.waited("dm").await;
         let result = match said {
             Ok(said) => {
                 self.online();
@@ -1607,23 +1667,26 @@ impl TableLoop {
     }
 
     /// Tells the seat a model wake started.
-    async fn wait_for(&self, on: &str) {
-        self.st(|st| st.waiting_on.push(on.into()));
+    async fn wait_for(&self, wait: Wait) {
+        let waits = self.st(|st| {
+            st.waiting_on.push(wait);
+            waits_of(&st.waiting_on)
+        });
         if let Some(seat) = &self.seat {
-            seat.busy(Some(on.into())).await;
+            seat.busy(waits).await;
         }
     }
 
-    /// Tells the seat a model wake ended: the newest one still in flight is shown.
-    async fn waited(&self, on: &str) {
-        let newest = self.st(|st| {
-            if let Some(at) = st.waiting_on.iter().rposition(|w| w == on) {
+    /// Tells the seat a model wake of `who`'s ended: those still in flight are shown.
+    async fn waited(&self, who: &str) {
+        let waits = self.st(|st| {
+            if let Some(at) = st.waiting_on.iter().rposition(|w| w.who == who) {
                 st.waiting_on.remove(at);
             }
-            st.waiting_on.last().cloned()
+            waits_of(&st.waiting_on)
         });
         if let Some(seat) = &self.seat {
-            seat.busy(newest).await;
+            seat.busy(waits).await;
         }
     }
 
@@ -1697,6 +1760,10 @@ mod stall_tests {
     impl PlayerAgent for Refused {
         fn handle(&self) -> &Handle {
             &self.0
+        }
+
+        fn reacts(&self) -> bool {
+            true
         }
 
         fn wake<'a>(
@@ -1801,6 +1868,31 @@ mod stall_tests {
         let (table, _) = yard_fight(3, true).await;
         assert!(!still_rounds(&table));
         assert!(!table.ended());
+    }
+
+    /// The human doesn't see a companion who went their own way, and a fight they stand in brings
+    /// them back (AGT-195).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_away_companion_is_off_the_humans_screen_until_a_fight() {
+        let (table, _) = yard_fight(0, true).await;
+        let torva = Handle("torva".into());
+        let seen = async || match table.human_state().await.expect("the state") {
+            Some(State::Player { others, .. }) => others.iter().any(|c| c.handle == torva),
+            other => panic!("no player's state: {other:?}"),
+        };
+        assert!(seen().await);
+        assert!(table.reacting().contains(&torva));
+        assert!(table.table(|s| s.leave("torva", "the lane", "to walk")).ok);
+        assert!(!seen().await);
+        assert!(!table.reacting().contains(&torva));
+        // What the engine logged while they were gone is never theirs to read.
+        let missed = table.events_since(0).await.expect("the log");
+        let head = missed.last().expect("the fight's start").seq;
+        table.bring_back(std::slice::from_ref(&torva), head + 1);
+        assert!(seen().await);
+        let brief = table.player_briefing(&torva, &[]).await.expect("a brief");
+        assert!(brief.contains("You went your own way"), "{brief}");
+        assert!(!brief.contains("What happened:"), "{brief}");
     }
 
     /// The yard's own fight, played by the engine's foes while the party only ends its turns:

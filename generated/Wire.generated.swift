@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "678e1661158b14a7572e3b71599c6ca353cee77553e47840849a54b021696862"
+    public static let hash = "cc69680ea74352fa0c66e1af7b10ceb92ef018e75b32fcd4765331254656e4af"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -3295,7 +3295,7 @@ public enum Wire {
         case event(EventBody)
         /// The table waits on the human: one prompt, answered by an `intent` with this id.
         case ask(AskBody)
-        /// Who the table waits on, or nothing named.
+        /// Who the table waits on, or nothing named. Sent again whenever a wait starts or ends.
         case busy(BusyBody)
         /// The narration as it is written, or cleared.
         case preview(PreviewBody)
@@ -3369,13 +3369,25 @@ public enum Wire {
             }
         }
 
-        /// Who the table waits on, or nothing named.
+        /// Who the table waits on, or nothing named. Sent again whenever a wait starts or ends.
         public struct BusyBody: Equatable, Sendable, Codable {
-            /// The line to show; absent clears it.
+            /// The one in `who` whose words or deed the story is waiting for: the companion who has
+            /// the floor or the turn, or the Narrator about to tell. Absent while everyone in `who`
+            /// thinks to themselves (whether to speak up, whether to react, what to remember).
+            public let lands: String?
+            /// The line to show: that of the wait in `lands`, or of the newest one when none lands;
+            /// absent clears it.
             public let on: String?
+            /// Everyone the table waits on who is thinking now, each once, in the order they began: a
+            /// companion's handle, or `dm` for the Narrator, as a `narration` names its speaker. A
+            /// foe is never named: the Narrator plays it. Empty when nobody is, and from a table
+            /// older than this field.
+            public let who: [String]?
 
-            public init(on: String? = nil) {
+            public init(lands: String? = nil, on: String? = nil, who: [String]? = nil) {
+                self.lands = lands
                 self.on = on
+                self.who = who
             }
         }
 

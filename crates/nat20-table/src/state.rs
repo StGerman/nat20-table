@@ -19,6 +19,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
+use indexmap::IndexMap;
 use nat20_api_contract::{
     Awaiting, Command, Event, EventKind, Handle, LedgerGoods, LedgerReason, Response,
 };
@@ -75,6 +76,8 @@ pub trait TableEngine: Send + Sync {
     ) -> EngineFuture<'a, Result<Response, String>>;
     /// The session log's length after the last response.
     fn log_head(&self) -> u64;
+    /// Never gives `reader` an event up to `seq`; one already past it stays where it is.
+    fn pass_over(&self, reader: &str, seq: u64);
 }
 
 /// What a tool call answers (TS `ToolOutcome`).
@@ -265,6 +268,16 @@ pub async fn write_out(
     Ok(())
 }
 
+/// Where an AI player's character went when it left the company, out of sight and hearing
+/// (AGT-195). The engine keeps the creature where it last stood in the scene.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Away {
+    /// Where it said it goes, in the DM's words.
+    pub place: String,
+    /// What it means to do there.
+    pub doing: String,
+}
+
 /// What a table is made with (TS `TableOptions`).
 pub struct TableOptions {
     /// The engine.
@@ -353,6 +366,8 @@ pub struct TableState {
     awaiting_head: u64,
     /// AI players the DM granted one explore action, not yet used (spec §3.3 step 4).
     pub grants: HashSet<Handle>,
+    /// The AI players' characters away from the company, in the order they left (AGT-195).
+    pub away: IndexMap<Handle, Away>,
     inboxes: HashMap<Handle, Vec<String>>,
     dm_inbox: Vec<String>,
     human_lines: HashSet<String>,
@@ -477,6 +492,7 @@ impl GameState {
             awaiting: Awaiting::Idle,
             awaiting_head: 0,
             grants: HashSet::new(),
+            away: IndexMap::new(),
             dm_inbox: Vec::new(),
             human_lines: HashSet::new(),
             dm_memory: Vec::new(),
@@ -559,6 +575,18 @@ impl GameState {
     pub fn with<R>(&self, f: impl FnOnce(&mut TableState) -> R) -> R {
         let mut state = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         f(&mut state)
+    }
+
+    /// `handle` went their own way and is with the company again (AGT-195): their player hears so,
+    /// and never reads what the engine logged up to `seq`. False for one who never left.
+    pub fn bring_back(&self, handle: &Handle, seq: u64) -> bool {
+        let back = self.with(|s| s.back(handle));
+        if back {
+            for reader in [handle.0.clone(), format!("bark:{}", handle.0)] {
+                self.engine.pass_over(&reader, seq);
+            }
+        }
+        back
     }
 
     /// Runs `change` once every earlier change `seat` started has been answered, so each one sees
@@ -893,6 +921,86 @@ impl TableState {
     /// Every character at the table: the human's first, when there is one, then the AI players'.
     pub fn party(&self) -> Vec<Handle> {
         self.human.iter().chain(&self.players).cloned().collect()
+    }
+
+    /// Whether `handle` went its own way and is out of sight and hearing (AGT-195).
+    pub fn is_away(&self, handle: &Handle) -> bool {
+        self.away.contains_key(handle)
+    }
+
+    /// An AI player's character leaves the company: from here on its player hears nothing and
+    /// has no floor until it is back. Said again of one already away, it corrects where it is.
+    pub fn leave(&mut self, actor: &str, place: &str, doing: &str) -> ToolOutcome {
+        let handle = Handle(actor.into());
+        if !self.players.contains(&handle) {
+            self.retry("dm", &format!("dm: {actor} can't leave, not an AI player"));
+            let players: Vec<&str> = self.players.iter().map(|p| p.0.as_str()).collect();
+            return ToolOutcome::refused(
+                true,
+                &format!(
+                    "{actor} is not an AI player; AI players: {}",
+                    players.join(", ")
+                ),
+            );
+        }
+        if let Some(refused) = [place, doing]
+            .iter()
+            .find_map(|t| (self.narration_guard)(t))
+        {
+            return self.refuse("dm", "leaving", &refused, "Say it in the story's words.");
+        }
+        self.log(
+            RecordKind::System,
+            &format!("{actor} left the company: {place}; {doing}"),
+            "table",
+            About::default(),
+        );
+        self.grants.remove(&handle);
+        let away = Away {
+            place: place.into(),
+            doing: doing.into(),
+        };
+        self.away.insert(handle, away);
+        ToolOutcome::ok(&format!(
+            "{actor} is away, out of sight and hearing, until companion_returns"
+        ))
+    }
+
+    /// An away character is with the company again, and its player hears so; false for one who
+    /// never left. [`GameState::bring_back`] is the way in: it passes over what they missed too.
+    fn back(&mut self, handle: &Handle) -> bool {
+        let Some(away) = self.away.shift_remove(handle) else {
+            return false;
+        };
+        self.log(
+            RecordKind::System,
+            &format!("{} is back with the company", handle.0),
+            "table",
+            About::default(),
+        );
+        if let Some(inbox) = self.inboxes.get_mut(handle) {
+            inbox.push(format!(
+                "You went your own way ({}; {}), and now you are back with the company. You heard nothing of what they said or did meanwhile.",
+                away.place, away.doing
+            ));
+        }
+        true
+    }
+
+    /// Who is away and where, for the DM's brief; none when the company is whole.
+    pub fn away_line(&self) -> Option<String> {
+        if self.away.is_empty() {
+            return None;
+        }
+        let who: Vec<String> = self
+            .away
+            .iter()
+            .map(|(h, a)| format!("{} ({}; {})", h.0, a.place, a.doing))
+            .collect();
+        Some(format!(
+            "Away from the company, out of sight and hearing: {}.",
+            who.join(", ")
+        ))
     }
 
     /// Whether a fight is running: the engine waits on a combat decision.
@@ -1274,7 +1382,8 @@ impl TableState {
         }
         let heard = format!("DM{}: {text}", if to.is_some() { " (to you)" } else { "" });
         for player in &self.players {
-            if (to.is_none() || to == Some(player.0.as_str()))
+            if !self.away.contains_key(player)
+                && (to.is_none() || to == Some(player.0.as_str()))
                 && let Some(inbox) = self.inboxes.get_mut(player)
             {
                 inbox.push(heard.clone());
@@ -1326,7 +1435,7 @@ impl TableState {
             }
         }
         for player in &self.players {
-            if player.0 == from {
+            if player.0 == from || self.away.contains_key(player) {
                 continue;
             }
             let said = if Some(player.0.as_str()) == to {
@@ -1586,6 +1695,8 @@ mod tests {
         fn log_head(&self) -> u64 {
             0
         }
+
+        fn pass_over(&self, _reader: &str, _seq: u64) {}
     }
 
     #[test]
@@ -1689,6 +1800,38 @@ mod tests {
         assert!(first.is_some());
         game.with(|s| s.note_loot(&loot("dagger", "goblin_2")));
         assert_eq!(game.with(|s| s.taken.get("dagger").cloned()), None);
+    }
+
+    /// Whoever went their own way hears nothing of the company, and hears so on their return
+    /// (AGT-195).
+    #[tokio::test]
+    async fn an_away_companion_hears_nothing_until_they_are_back() {
+        let (game, _emits) = table();
+        let ilsa = Handle("ilsa".into());
+        assert!(!game.with(|s| s.leave("bren", "the alehouse", "supper")).ok);
+        assert!(
+            game.with(|s| s.leave("ilsa", "the ford", "to look at the water"))
+                .ok
+        );
+        assert_eq!(
+            game.with(|s| s.away_line()).as_deref(),
+            Some(
+                "Away from the company, out of sight and hearing: ilsa (the ford; to look at the water)."
+            )
+        );
+        game.narrate("The alehouse is warm.", None)
+            .await
+            .expect("narrated");
+        assert!(game.with(|s| s.drain_inbox("ilsa")).is_empty());
+        assert_eq!(game.with(|s| s.drain_inbox("torva")).len(), 1);
+        assert!(game.bring_back(&ilsa, 0));
+        assert!(!game.bring_back(&ilsa, 0));
+        assert!(!game.with(|s| s.is_away(&ilsa)));
+        let heard = game.with(|s| s.drain_inbox("ilsa"));
+        assert!(
+            heard.len() == 1 && heard[0].contains("the ford"),
+            "{heard:?}"
+        );
     }
 
     fn table() -> (Arc<GameState>, mpsc::UnboundedReceiver<Emit>) {

@@ -4072,11 +4072,18 @@
           ]
         },
         {
-          "description": "Who the table waits on, or nothing named.",
+          "description": "Who the table waits on, or nothing named. Sent again whenever a wait starts or ends.",
           "type": "object",
           "properties": {
+            "lands": {
+              "description": "The one in `who` whose words or deed the story is waiting for: the companion who has\nthe floor or the turn, or the Narrator about to tell. Absent while everyone in `who`\nthinks to themselves (whether to speak up, whether to react, what to remember).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "on": {
-              "description": "The line to show; absent clears it.",
+              "description": "The line to show: that of the wait in `lands`, or of the newest one when none lands;\nabsent clears it.",
               "type": [
                 "string",
                 "null"
@@ -4085,6 +4092,13 @@
             "type": {
               "type": "string",
               "const": "busy"
+            },
+            "who": {
+              "description": "Everyone the table waits on who is thinking now, each once, in the order they began: a\ncompanion's handle, or `dm` for the Narrator, as a `narration` names its speaker. A\nfoe is never named: the Narrator plays it. Empty when nobody is, and from a table\nolder than this field.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
