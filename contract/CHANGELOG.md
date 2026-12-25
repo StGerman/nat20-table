@@ -6,6 +6,7 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## 1.0.0-dev.95: a weapon drawn or stowed with an attack (API-97, 2026-12-25)
 - Behaviour (protocol §4.20): in a fight, `equip` and `unequip` of one weapon alone may go with an attack of the Attack action, one weapon per attack, when the turn's object interaction is spent. A hero who picks a sword up can take it in hand and strike with it in the same turn. Drawn before the attack, it holds the Action: `legal_actions` offers nothing else that costs it until the attack is made. No type, field or reason is added.
 - New fixture `weapon_with_attack.jsonl` (scene `ground_yard`). `equip.jsonl` line 27 now tries to take off a cloak, which still needs the spent interaction, where it drew a sword that an attack now pays for.
+
 ## Engine contract unchanged, the core pin with weapon changes (2026-12-25)
 - No wire type changes and no fixture changes. The core pin moves to fork `master` 04f43f6, which brings core #242: core counts the one weapon a hero may draw or stow with each attack of the Attack action. The table does not ask for it yet (API-97).
 
