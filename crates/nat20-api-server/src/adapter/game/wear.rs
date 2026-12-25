@@ -9,6 +9,7 @@ use nat20_core::components::{
     },
     resource::ResourceAmountMap,
 };
+use nat20_core::systems::weapon_change;
 
 use super::goods::{core_item_id, ensure_inventory, short_item_id};
 use super::*;
@@ -17,6 +18,20 @@ use super::*;
 const OBJECT_INTERACTION: &str = "resource.object_interaction";
 /// The turn's Action, which a Shield put on or taken off takes (SRD 5.2.1, Armor: Utilize).
 const ACTION: &str = "resource.action";
+
+/// What a change of gear costs.
+#[derive(Clone, Copy)]
+enum WearCost {
+    /// Out of a fight.
+    Nothing,
+    /// The turn's one free object interaction.
+    Interaction,
+    /// The Action.
+    Action,
+    /// The one weapon an attack of the Attack action lets its maker draw or stow (SRD 5.2.1,
+    /// Attack): core keeps the count (`systems::weapon_change`).
+    WithAttack,
+}
 
 impl Game {
     /// `equip`: a carried item goes on, or into the hand; what it displaces goes to the pack.
@@ -96,15 +111,17 @@ impl Game {
         Ok(())
     }
 
-    /// Whether `actor` may change `items` now, and the resource it costs: none out of a fight; in
-    /// one, on its own turn, the Action when a Shield is among them, else the object interaction.
-    /// Armor takes minutes, so never in a fight.
+    /// Whether `actor` may change `items` now, and what it costs: nothing out of a fight; in one,
+    /// on its own turn, the Action when a Shield is among them, else the object interaction. One
+    /// weapon alone may go with an attack of the Attack action instead: with one already made this
+    /// turn first, since that owes nothing, and with one still to come only when the interaction is
+    /// spent. Armor takes minutes, so never in a fight.
     fn wear_cost<'a>(
         &self,
         entity: Entity,
         actor: &str,
         items: impl IntoIterator<Item = &'a ItemId>,
-    ) -> Result<Option<&'static str>, ApiError> {
+    ) -> Result<WearCost, ApiError> {
         self.require_conscious(entity, actor, "change what they wear or wield")?;
         let incapacitated = EffectId::new("nat20_core", INCAPACITATED);
         if systems::effects::has_effect(&self.engine, entity, &incapacitated) {
@@ -114,10 +131,11 @@ impl Game {
             ));
         }
         if self.mode() != Mode::Combat {
-            return Ok(None);
+            return Ok(WearCost::Nothing);
         }
-        let mut cost = OBJECT_INTERACTION;
+        let (mut things, mut weapons, mut shield) = (0, 0, false);
         for id in items {
+            things += 1;
             match ItemsRegistry::get(id) {
                 Some(ItemInstance::Armor(_)) => {
                     return Err(error(
@@ -125,34 +143,65 @@ impl Game {
                         "Armor takes minutes to put on or take off: out of combat only.",
                     ));
                 }
-                Some(ItemInstance::Shield(_)) => cost = ACTION,
+                Some(ItemInstance::Shield(_)) => shield = true,
+                Some(ItemInstance::Weapon(_)) => weapons += 1,
                 _ => {}
             }
         }
         self.require_action_prompt(entity)?;
-        if systems::resources::can_afford(&self.engine.world, entity, &one(cost)).is_err() {
-            return Err(rejected(
-                RejectReason::InsufficientResource,
-                if cost == ACTION {
-                    format!("A Shield takes {actor}'s Action, and it is spent this turn.")
-                } else {
-                    format!("{actor} has already used the turn's one free object interaction.")
-                },
-            ));
+        let world = &self.engine.world;
+        let affords =
+            |resource| systems::resources::can_afford(world, entity, &one(resource)).is_ok();
+        let spent = |message| Err(rejected(RejectReason::InsufficientResource, message));
+        if shield {
+            return if weapon_change::is_owed(world, entity) {
+                spent(format!(
+                    "A Shield takes {actor}'s Action, and it is the attack's a weapon was drawn or stowed for."
+                ))
+            } else if affords(ACTION) {
+                Ok(WearCost::Action)
+            } else {
+                spent(format!(
+                    "A Shield takes {actor}'s Action, and it is spent this turn."
+                ))
+            };
         }
-        Ok(Some(cost))
+        let one_weapon = things == 1 && weapons == 1;
+        if one_weapon && weapon_change::is_earned(world, entity) {
+            Ok(WearCost::WithAttack)
+        } else if affords(OBJECT_INTERACTION) {
+            Ok(WearCost::Interaction)
+        } else if one_weapon && weapon_change::available(world, entity) {
+            Ok(WearCost::WithAttack)
+        } else if one_weapon {
+            spent(format!(
+                "{actor} has already used the turn's one free object interaction, and has no attack left this turn to draw or stow a weapon with."
+            ))
+        } else {
+            spent(format!(
+                "{actor} has already used the turn's one free object interaction."
+            ))
+        }
     }
 
-    fn pay_wear(&mut self, entity: Entity, cost: Option<&str>) -> Result<(), ApiError> {
-        let Some(cost) = cost else {
-            return Ok(());
+    fn pay_wear(&mut self, entity: Entity, cost: WearCost) -> Result<(), ApiError> {
+        let world = &mut self.engine.world;
+        let paid = match cost {
+            WearCost::Nothing => true,
+            WearCost::Interaction => {
+                systems::resources::spend(world, entity, &one(OBJECT_INTERACTION)).is_ok()
+            }
+            WearCost::Action => systems::resources::spend(world, entity, &one(ACTION)).is_ok(),
+            WearCost::WithAttack => weapon_change::take(world, entity),
         };
-        systems::resources::spend(&mut self.engine.world, entity, &one(cost)).map_err(|_| {
-            error(
+        if paid {
+            Ok(())
+        } else {
+            Err(error(
                 ErrorCode::Internal,
                 "a resource checked a moment ago is gone",
-            )
-        })
+            ))
+        }
     }
 
     fn log_wear(&mut self, kind: EventKind) {

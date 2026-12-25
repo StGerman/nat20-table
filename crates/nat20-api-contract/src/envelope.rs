@@ -262,8 +262,10 @@ pub enum Command {
     /// Puts on or takes in hand one item a creature carries (protocol §4.20). The engine picks the
     /// slot; what the item displaces goes to the pack. Out of a fight it costs nothing. In a fight,
     /// on the creature's own turn, a Shield put on or taken off costs its Action, anything else its
-    /// one free object interaction, and armor is refused (`wrong_mode`). The DM's command. Logs a
-    /// public `item_unequipped` for each thing displaced, then a public `item_equipped`.
+    /// one free object interaction, and armor is refused (`wrong_mode`). One weapon may go with an
+    /// attack of the Attack action instead: one already made this turn, or one still to come, which
+    /// then has the Action. The DM's command. Logs a public `item_unequipped` for each thing
+    /// displaced, then a public `item_equipped`.
     Equip {
         /// Who puts it on or takes it in hand.
         actor: Handle,

@@ -5,7 +5,7 @@ title: "Draw or stow one weapon as part of each attack"
 pri: P2
 dest: Ours
 size: S
-state: todo
+state: done
 area: "8. Agents, game loop, interface (all new)"
 ---
 
@@ -15,4 +15,4 @@ Done: a second weapon change is served on a turn whose attack pays for it, befor
 
 ## Status
 
-todo. Found 2026-12-25 while building API-90.
+done 2026-12-25: core `systems::weapon_change` (core #242), contract 1.0.0-dev.95, protocol §4.20, fixture `weapon_with_attack.jsonl`. A weapon drawn before the attack holds the Action for that attack; a swap of two weapons still takes the object interaction. A monster keeps the object interaction alone. Found 2026-12-25 while building API-90.
