@@ -1050,6 +1050,34 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
         ),
         R::NothingCarried => ("They carry nothing.", "У него ничего нет."),
         R::NoRoom => ("There isn't room.", "Места не хватит."),
+        R::PersonDead
+        | R::NotDriver
+        | R::NoRoad
+        | R::PaceTooFast
+        | R::DayOver
+        | R::Overloaded
+        | R::NoInn
+        | R::CardPending
+        | R::NoCard
+        | R::CardNotOffered
+        | R::NoSay
+        | R::AlreadySpoke
+        | R::WaitingForAdvice
+        | R::UnknownChoice
+        | R::NotEnoughXp
+        | R::LevelUpOpen
+        | R::NoLevelUp
+        | R::NightFalls
+        | R::BadPicks
+        | R::OwnMoveTaken
+        | R::BadOwnMove => refused_on_road(reason),
+    }
+}
+
+/// The lines of the road's reasons: the caravan, its cards and the new level.
+fn refused_on_road(reason: RejectReason) -> (&'static str, &'static str) {
+    use RejectReason as R;
+    match reason {
         R::PersonDead => (
             "That person is no longer alive.",
             "Этого человека уже нет в живых.",
@@ -1101,6 +1129,7 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
             "Your own move can't be offered like that.",
             "Так своё не предложить.",
         ),
+        _ => ("That can't be done now.", "Так нельзя."),
     }
 }
 

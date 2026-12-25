@@ -2,13 +2,16 @@
 //! `game/src/table/seat-views.ts`, CON-53): rendered from the same fields as their English forms
 //! in [`crate::view`].
 
+use std::collections::HashSet;
+
 use nat20_api_contract::{
-    ClockView, LifeState, ProficiencyLevel, Sheet, SkillLine, State, WorldPlayer, WorldPosition,
+    ClockView, LifeState, ProficiencyLevel, ReachView, Sheet, SkillLine, State, TripLegView,
+    WorldPlayer, WorldPosition,
 };
 use nat20_seat_contract::Language;
 
 use crate::seat_lines::{SeatNames, ability_ru, purse_ru, watch_ru};
-use crate::view::{MapForm, feet, pad_end, signed, wire};
+use crate::view::{MapForm, feet, row, signed, wire};
 use crate::words::{Seat, Ui, condition_ru, plural, skill_ru, titled};
 
 fn life_ru(life: LifeState) -> &'static str {
@@ -126,6 +129,18 @@ pub fn sheet_ru(sheet: &Sheet, names: &SeatNames) -> String {
             sheet.death_saves.failures
         ));
     }
+    let status = status_ru(sheet, names);
+    if !status.is_empty() {
+        lines.push(status.join(" · "));
+    }
+    lines.extend(skills_ru(sheet));
+    lines.extend(spells_ru(sheet, names));
+    lines.extend(kit_ru(sheet, names));
+    lines.join("\n")
+}
+
+/// What holds the character now: conditions, exhaustion, concentration and effects.
+fn status_ru(sheet: &Sheet, names: &SeatNames) -> Vec<String> {
     let mut status: Vec<String> = Vec::new();
     if !sheet.conditions.is_empty() {
         let list: Vec<&str> = sheet.conditions.iter().map(|c| condition_ru(*c)).collect();
@@ -154,9 +169,11 @@ pub fn sheet_ru(sheet: &Sheet, names: &SeatNames) -> String {
             .collect();
         status.push(format!("Действует: {}", list.join(", ")));
     }
-    if !status.is_empty() {
-        lines.push(status.join(" · "));
-    }
+    status
+}
+
+/// The abilities, then the skills, the trained ones apart.
+fn skills_ru(sheet: &Sheet) -> Vec<String> {
     let abilities: Vec<String> = sheet
         .abilities
         .iter()
@@ -175,7 +192,7 @@ pub fn sheet_ru(sheet: &Sheet, names: &SeatNames) -> String {
             )
         })
         .collect();
-    lines.push(format!("Качества: {}", abilities.join(" · ")));
+    let mut lines = vec![format!("Качества: {}", abilities.join(" · "))];
     let skill = |s: &SkillLine| {
         let master = if s.proficiency == ProficiencyLevel::Expertise {
             " (мастер)"
@@ -200,6 +217,12 @@ pub fn sheet_ru(sheet: &Sheet, names: &SeatNames) -> String {
         .map(skill)
         .collect();
     lines.push(format!("Остальные навыки: {}", other.join(", ")));
+    lines
+}
+
+/// Spellcasting: the numbers, the slots and the spells.
+fn spells_ru(sheet: &Sheet, names: &SeatNames) -> Vec<String> {
+    let mut lines = Vec::new();
     for line in &sheet.spellcasting {
         lines.push(format!(
             "Колдовство ({}): удар заклинанием {}, устоять против твоих чар {}",
@@ -241,6 +264,12 @@ pub fn sheet_ru(sheet: &Sheet, names: &SeatNames) -> String {
     if !levelled.is_empty() {
         lines.push(format!("Заклинания: {}", levelled.join(", ")));
     }
+    lines
+}
+
+/// Limited uses, Hit Point Dice, equipment and features.
+fn kit_ru(sheet: &Sheet, names: &SeatNames) -> Vec<String> {
+    let mut lines = Vec::new();
     if !sheet.resources.is_empty() {
         let uses: Vec<String> = sheet
             .resources
@@ -299,7 +328,7 @@ pub fn sheet_ru(sheet: &Sheet, names: &SeatNames) -> String {
             .collect();
         lines.push(format!("Умения: {}", list.join(", ")));
     }
-    lines.join("\n")
+    lines
 }
 
 // DEPRECATED(CON-87): drop: Russian views (F08 dropped by Stas, 2026-12-11).
@@ -425,84 +454,54 @@ fn nights_ru(nights: u32) -> String {
     }
 }
 
-// DEPRECATED(CON-87): drop: Russian views (F08 dropped by Stas, 2026-12-11).
-/// `/map` in Russian: the way ahead in travel order, as [`crate::view::map_lines`] gives it in
-/// English (TS `mapLinesRu`).
-pub fn map_lines_ru(world: &WorldPlayer, names: &SeatNames, form: MapForm) -> Vec<String> {
-    let wide = form == MapForm::Wide;
-    let width = if wide { 26 } else { 20 };
-    let name = |id: &str| {
-        let known = world
-            .places
-            .iter()
-            .find(|p| p.id == id)
-            .map(|p| p.name.as_str());
-        names.place(id, known)
-    };
-    let today = world.clock.day;
-    let row = |left: &str, right: &str, width: usize| {
-        if right.is_empty() {
-            left.to_owned()
-        } else {
-            format!("{} {right}", pad_end(left, width))
-        }
-    };
-    let escort = world.escort.as_ref().filter(|e| !e.done);
-    let mut head = vec![
-        format!("День {today}"),
-        watch_ru(world.clock.watch).to_owned(),
-    ];
-    if let Some(e) = escort {
-        head.push(format!("путь: {}", name(&e.destination)));
+/// What every part of the Russian map reads: the world, the words, and the way ahead.
+struct Sketch<'a> {
+    world: &'a WorldPlayer,
+    names: &'a SeatNames,
+    wide: bool,
+    /// Where the right half of a row starts.
+    width: usize,
+    /// The place the caravan is at; `None` on the road.
+    here: Option<&'a str>,
+    /// The legs of the route the party knows.
+    legs: &'a [TripLegView],
+    /// Whether they reach the destination.
+    complete: bool,
+}
+
+impl Sketch<'_> {
+    fn name(&self, id: &str) -> String {
+        let known = self.world.places.iter().find(|p| p.id == id);
+        self.names.place(id, known.map(|p| p.name.as_str()))
     }
-    let mut lines = vec![head.join(" · "), String::new()];
-    let here = match &world.at {
-        WorldPosition::At { place } => Some(place.as_str()),
-        WorldPosition::OnRoad { .. } => None,
-    };
-    let miles = |n: u32| plural(n.into(), "миля", "мили", "миль");
-    let leg_time = |minutes: u32, nights: u32| {
-        if nights == 0 {
-            travel_time_ru(minutes)
-        } else {
-            format!("{}, {} в пути", travel_time_ru(minutes), nights_ru(nights))
-        }
-    };
-    match (&world.at, here) {
-        (_, Some(here)) => lines.push(row(&format!("▶ {}", name(here)), "ты здесь", width)),
-        (WorldPosition::OnRoad { miles_left, .. }, None) => {
-            lines.push(format!("▶ в пути, до конца дороги {}", miles(*miles_left)));
-        }
-        _ => {}
-    }
-    let trip = world.trip.as_ref();
-    let complete = trip.is_some_and(|t| t.complete);
-    let mut on_route: std::collections::HashSet<&str> = here.into_iter().collect();
-    let legs = trip.map_or(&[][..], |t| t.legs.as_slice());
-    for (i, leg) in legs.iter().enumerate() {
-        let last = i == legs.len() - 1;
-        lines.push(row(
-            &format!("│ {}", miles(leg.miles)),
-            &leg_time(leg.minutes, leg.nights),
-            if wide { 38 } else { 20 },
-        ));
-        let mark = if last && complete { "◎" } else { "●" };
-        let ends = if last && complete {
+
+    /// One leg of the route: the road, then the stop it ends at.
+    fn leg_rows(&self, leg: &TripLegView, last: bool) -> [String; 2] {
+        let ends_here = last && self.complete;
+        let mark = if ends_here { "◎" } else { "●" };
+        let ends = if ends_here {
             " · подряд кончается"
         } else {
             ""
         };
-        lines.push(row(
-            &format!("{mark} {}", name(&leg.to)),
-            &format!("прибытие: {}{ends}", arrival_ru(&leg.arrives, today)),
-            width,
-        ));
-        on_route.insert(&leg.to);
+        let when = arrival_ru(&leg.arrives, self.world.clock.day);
+        [
+            row(
+                &format!("│ {}", miles_ru(leg.miles)),
+                &leg_time_ru(leg.minutes, leg.nights),
+                if self.wide { 38 } else { 20 },
+            ),
+            row(
+                &format!("{mark} {}", self.name(&leg.to)),
+                &format!("прибытие: {when}{ends}"),
+                self.width,
+            ),
+        ]
     }
-    if trip.is_some_and(|t| !t.complete) {
-        lines.push("│ … а дальше дорогами, которых ты ещё не знаешь".into());
-    }
-    if let Some(last_leg) = legs.last() {
+
+    /// The whole way left: its miles, its time on the road and when the caravan is there.
+    fn way_left(&self, last_leg: &TripLegView) -> [String; 3] {
+        let (legs, today) = (self.legs, self.world.clock.day);
         let total: u32 = legs.iter().map(|l| l.miles).sum();
         let nights: u32 = legs.iter().map(|l| l.nights).sum();
         let minutes: u32 = legs.iter().map(|l| l.minutes).sum();
@@ -515,64 +514,123 @@ pub fn map_lines_ru(world: &WorldPlayer, names: &SeatNames, form: MapForm) -> Ve
                 arrival_ru(&last_leg.arrives, today)
             )
         };
-        lines.push(String::new());
-        lines.push(format!(
-            "осталось {} · {} в дороге",
-            miles(total),
-            travel_time_ru(minutes)
-        ));
-        lines.push(if complete {
-            when
-        } else {
-            "дальше путь тебе незнаком".into()
-        });
+        [
+            String::new(),
+            format!(
+                "осталось {} · {} в дороге",
+                miles_ru(total),
+                travel_time_ru(minutes)
+            ),
+            if self.complete {
+                when
+            } else {
+                "дальше путь тебе незнаком".into()
+            },
+        ]
     }
-    let taken: std::collections::HashSet<&str> = legs.iter().map(|l| l.road.as_str()).collect();
-    let mut off: Vec<(String, u32, String)> = Vec::new();
-    let from = |place: &str| {
-        if Some(place) == here {
-            "отсюда".to_owned()
-        } else {
-            format!("от: {}", name(place))
-        }
-    };
-    let time_tail = |reach: Option<&nat20_api_contract::ReachView>| {
-        reach
-            .map(|x| leg_time(x.minutes, x.nights))
-            .map_or(String::new(), |t| format!("   {t}"))
-    };
-    for r in &world.roads {
-        if taken.contains(r.id.as_str()) {
-            continue;
-        }
-        for (a, b) in [(&r.from, &r.to), (&r.to, &r.from)] {
-            if !on_route.contains(a.as_str()) || (on_route.contains(b.as_str()) && a == &r.to) {
+
+    /// Off the route: every road from a place on it that the route doesn't take, each with its
+    /// miles and its words.
+    fn off_route(&self) -> Vec<(String, u32, String)> {
+        let taken: HashSet<&str> = self.legs.iter().map(|l| l.road.as_str()).collect();
+        let on_route: HashSet<&str> = self
+            .here
+            .into_iter()
+            .chain(self.legs.iter().map(|l| l.to.as_str()))
+            .collect();
+        let mut off = Vec::new();
+        for r in &self.world.roads {
+            if taken.contains(r.id.as_str()) {
                 continue;
             }
-            let right = format!(
-                "{} {}{}",
-                miles(r.miles),
-                from(a),
-                time_tail(r.reach.as_ref())
-            );
-            off.push((name(b), r.miles, right));
+            for (a, b) in [(&r.from, &r.to), (&r.to, &r.from)] {
+                if !on_route.contains(a.as_str()) || (on_route.contains(b.as_str()) && a == &r.to) {
+                    continue;
+                }
+                let right = self.road_words(r.miles, a, r.reach.as_ref());
+                off.push((self.name(b), r.miles, right));
+            }
         }
-    }
-    for r in &world.unexplored {
-        if !on_route.contains(r.from.as_str()) {
-            continue;
+        for r in &self.world.unexplored {
+            if on_route.contains(r.from.as_str()) {
+                let right = self.road_words(r.miles, &r.from, r.reach.as_ref());
+                off.push(("? незнакомая дорога".into(), r.miles, right));
+            }
         }
-        let right = format!(
-            "{} {}{}",
-            miles(r.miles),
-            from(&r.from),
-            time_tail(r.reach.as_ref())
-        );
-        off.push(("? незнакомая дорога".into(), r.miles, right));
+        off
     }
+
+    /// A road's miles, where it starts and the time it takes, when the engine worked it out.
+    fn road_words(&self, miles: u32, from: &str, reach: Option<&ReachView>) -> String {
+        let from = if Some(from) == self.here {
+            "отсюда".to_owned()
+        } else {
+            format!("от: {}", self.name(from))
+        };
+        let time = reach.map_or(String::new(), |x| {
+            format!("   {}", leg_time_ru(x.minutes, x.nights))
+        });
+        format!("{} {from}{time}", miles_ru(miles))
+    }
+}
+
+fn miles_ru(n: u32) -> String {
+    plural(n.into(), "миля", "мили", "миль")
+}
+
+fn leg_time_ru(minutes: u32, nights: u32) -> String {
+    if nights == 0 {
+        travel_time_ru(minutes)
+    } else {
+        format!("{}, {} в пути", travel_time_ru(minutes), nights_ru(nights))
+    }
+}
+
+// DEPRECATED(CON-87): drop: Russian views (F08 dropped by Stas, 2026-12-11).
+/// `/map` in Russian: the way ahead in travel order, as [`crate::view::map_lines`] gives it in
+/// English (TS `mapLinesRu`).
+pub fn map_lines_ru(world: &WorldPlayer, names: &SeatNames, form: MapForm) -> Vec<String> {
+    let wide = form == MapForm::Wide;
+    let width = if wide { 26 } else { 20 };
+    let map = Sketch {
+        world,
+        names,
+        wide,
+        width,
+        here: match &world.at {
+            WorldPosition::At { place } => Some(place.as_str()),
+            WorldPosition::OnRoad { .. } => None,
+        },
+        legs: world.trip.as_ref().map_or(&[][..], |t| &t.legs),
+        complete: world.trip.as_ref().is_some_and(|t| t.complete),
+    };
+    let mut head = vec![
+        format!("День {}", world.clock.day),
+        watch_ru(world.clock.watch).to_owned(),
+    ];
+    if let Some(e) = world.escort.as_ref().filter(|e| !e.done) {
+        head.push(format!("путь: {}", map.name(&e.destination)));
+    }
+    let mut lines = vec![head.join(" · "), String::new()];
+    lines.push(match &world.at {
+        WorldPosition::At { place } => row(&format!("▶ {}", map.name(place)), "ты здесь", width),
+        WorldPosition::OnRoad { miles_left, .. } => {
+            format!("▶ в пути, до конца дороги {}", miles_ru(*miles_left))
+        }
+    });
+    for (i, leg) in map.legs.iter().enumerate() {
+        lines.extend(map.leg_rows(leg, i == map.legs.len() - 1));
+    }
+    if world.trip.is_some() && !map.complete {
+        lines.push("│ … а дальше дорогами, которых ты ещё не знаешь".into());
+    }
+    if let Some(last_leg) = map.legs.last() {
+        lines.extend(map.way_left(last_leg));
+    }
+    let mut off = map.off_route();
     if !off.is_empty() {
         lines.push(String::new());
-        lines.push(if legs.is_empty() {
+        lines.push(if map.legs.is_empty() {
             "ДОРОГИ ОТСЮДА".into()
         } else {
             "В СТОРОНЕ ОТ ПУТИ".into()
