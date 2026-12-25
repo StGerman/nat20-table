@@ -63,6 +63,11 @@ fn by_option<'a, T>(map: &'a HashMap<String, T>, id: &str) -> Option<&'a T> {
     })
 }
 
+/// The spell an option casts: `bane` for `cast/bane/1`.
+fn spell_of(option_id: &str) -> Option<&str> {
+    option_id.strip_prefix("cast/")?.split('/').next()
+}
+
 /// A road card as the seat reads it: the card an event belongs to (the card named by the latest
 /// `card_shown` at or before the event), with its choices' words in the run's language and the
 /// own move's words, so advice names a choice, not its id.
@@ -418,10 +423,12 @@ impl SeatNames {
             .unwrap_or_else(|| name.into())
     }
 
-    /// An option by id; `name` is the engine's English name.
+    /// An option by id; `name` is the engine's English name. A spell with no entry of its own is
+    /// called what the level-up page calls it.
     pub fn option(&self, id: &str, name: &str) -> String {
         if self.ru() {
             by_option(&ru_dictionary().options, id)
+                .or_else(|| ru_dictionary().things.get(spell_of(id)?))
                 .cloned()
                 .unwrap_or_else(|| name.into())
         } else {
@@ -452,10 +459,12 @@ impl SeatNames {
         }
     }
 
-    /// An option's rule summary for the action card.
+    /// An option's rule summary for the action card; a spell with none of its own reads its
+    /// level-up line.
     pub fn summary(&self, id: &str, summary: Option<&str>) -> Option<String> {
         if self.ru() {
             by_option(&ru_dictionary().summaries, id)
+                .or_else(|| ru_dictionary().level_up.get(spell_of(id)?))
                 .cloned()
                 .or_else(|| summary.map(String::from))
         } else {
@@ -2076,6 +2085,39 @@ mod tests {
         assert_eq!(name("cast/healing_word/1"), Some("Целебное слово"));
         assert_eq!(name("cast/healing_word/1/1"), Some("Целебное слово"));
         assert_eq!(name("cast/healing_word/x"), None);
+    }
+
+    /// A spell picked at a level-up is called the same when it is cast.
+    #[test]
+    fn a_spell_with_no_option_entry_reads_as_on_the_level_up_page() {
+        let names = SeatNames::new(Language::Ru, Vec::new(), PeopleBook::default());
+        assert_eq!(names.option("cast/bane/1", "Bane"), "Порча");
+        assert_eq!(
+            names.summary("cast/bane/2", Some("English")),
+            names.level_up_line("bane", None)
+        );
+        // Its own entry wins, and an option that casts nothing keeps the engine's name
+        assert_eq!(names.option("cast/guidance", "Guidance"), "Напутствие");
+        assert_eq!(names.option("bane", "Bane"), "Bane");
+    }
+
+    /// Every choice the recorded level-ups offer has its Russian name and line, so a core pin that
+    /// adds spells brings their words (Codex on table #986).
+    #[test]
+    fn every_recorded_level_up_choice_reads_in_russian() {
+        let words = ru_dictionary();
+        let mut offered = 0;
+        for line in include_str!("../../../contract/fixtures/level_up.jsonl").lines() {
+            let line: serde_json::Value = serde_json::from_str(line).expect("a fixture line");
+            let options = line.pointer("/response/result/choice/options");
+            for option in options.and_then(|o| o.as_array()).into_iter().flatten() {
+                let id = option["id"].as_str().expect("an option id");
+                assert!(words.things.contains_key(id), "{id} has no Russian name");
+                assert!(words.level_up.contains_key(id), "{id} has no Russian line");
+                offered += 1;
+            }
+        }
+        assert!(offered > 0);
     }
 
     #[test]
