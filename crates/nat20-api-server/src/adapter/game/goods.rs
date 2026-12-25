@@ -161,6 +161,10 @@ impl Game {
                 Visibility::Public,
             );
         }
+        // Core moves items between packs without touching what they do for their holders.
+        for holder in [fallen, looter] {
+            systems::attunement::sync_carried(&mut self.engine, holder);
+        }
         let mut stacks: Vec<(ItemId, u32)> = Vec::new();
         for item in items {
             match stacks.iter_mut().find(|(id, _)| *id == item) {
@@ -269,6 +273,9 @@ impl Game {
                         ),
                     ));
                 }
+                for holder in [from, to] {
+                    systems::attunement::sync_carried(&mut self.engine, holder);
+                }
                 Ok(LedgerGoods::Item {
                     item: item.clone(),
                     quantity: 1,
@@ -361,6 +368,7 @@ pub fn add_carries(
             systems::inventory::add_item(&mut engine.world, entity, id.clone());
         }
     }
+    systems::attunement::sync_carried(engine, entity);
     systems::helpers::get_component_mut::<Inventory>(&mut engine.world, entity)
         .checked_add_money(&monetary(&carries.coins))
         .map_err(|_| "carries more coins than a purse holds".to_string())

@@ -78,6 +78,7 @@ pub(super) mod goods;
 pub(crate) fn check_carries(carries: &nat20_api_contract::Carries) -> Result<(), String> {
     goods::check_carries(carries)
 }
+pub(super) mod bonds;
 mod ground;
 mod level_up;
 mod night;
@@ -1787,9 +1788,10 @@ impl Game {
                 amount: regained_total,
             });
         }
-        systems::time::finish_rest(&mut self.engine, entities)
+        systems::time::finish_rest(&mut self.engine, entities.clone())
             .expect("every participant started this short rest");
         self.drain();
+        self.grant_wishes(&entities);
         Ok(healed)
     }
 

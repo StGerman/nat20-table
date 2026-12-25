@@ -30,7 +30,7 @@ use nat20_core::{
 
 use super::{
     choices,
-    game::goods,
+    game::{bonds, goods},
     sheet::{core_ability, core_skill},
 };
 
@@ -168,6 +168,25 @@ fn grow(
         levels.add_experience(saved.xp.saturating_sub(have));
     }
     systems::inventory::add_money(&mut engine.world, entity, goods::monetary(&saved.purse));
+    // Before the rest, so that what an attuned item gives counts in what the rest gives back.
+    let known = |item: &str| -> Result<ItemId, String> {
+        let id: ItemId = parse(renamed_item(item))?;
+        match ItemsRegistry::get(&id) {
+            Some(_) => Ok(id),
+            None => Err(format!("there is no item {item}")),
+        }
+    };
+    let attuned = saved
+        .attuned
+        .iter()
+        .map(|item| known(item))
+        .collect::<Result<Vec<_>, _>>()?;
+    let spent = saved
+        .charges_spent
+        .iter()
+        .map(|line| Ok((known(&line.item)?, line.spent)))
+        .collect::<Result<Vec<_>, String>>()?;
+    bonds::restore(engine, entity, &attuned, &spent)?;
     // The next session starts after a Long Rest (design S2 §4): full Hit Points, uses back,
     // and one Exhaustion level gone unless malnutrition holds it.
     let _ = systems::health::heal_full(&mut engine.world, entity);
@@ -535,6 +554,8 @@ fn outfit(engine: &mut EngineState, entity: Entity, file: &PregenFile) -> Result
         .clone();
     let _ = systems::inventory::remove_money(&mut engine.world, entity, held);
     systems::inventory::add_money(&mut engine.world, entity, money);
+    // A slotless magic item works while carried.
+    systems::attunement::sync_carried(engine, entity);
     Ok(())
 }
 
