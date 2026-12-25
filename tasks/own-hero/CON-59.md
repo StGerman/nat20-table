@@ -13,7 +13,7 @@ Done, nat20-app, as `docs/inventory-design.md` §4.3 and §9 PR 4, drawn on the 
 
 ## Status
 
-done 2026-12-25 with CON-118, nat20-app `app/the-bag` (Stas's play of the yard on the iPhone comes with his next game): «При тебе», «В мешке» and «Кошелёк» on «Лист», a thing opens in place, «Дать…» asks whom, the search line in the dock, the found line opens the sheet. The healing potion's button comes from the table, only for a hurt hero (table #955).
+done 2026-12-25 with CON-118, nat20-app #98 (Stas's play of the yard on the iPhone comes with his next game): «При тебе», «В мешке» and «Кошелёк» on «Лист», a thing opens in place, «Дать…» asks whom, the search line in the dock, the found line opens the sheet. The healing potion's button comes from the table, only for a hurt hero (table #955).
 
 todo, after CON-58 (its seat fixtures and the Swift types `xtask gen` makes from them). Written 2026-12-10.
 
