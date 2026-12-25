@@ -259,6 +259,25 @@ pub enum Command {
         /// one.
         item: String,
     },
+    /// Puts on or takes in hand one item a creature carries (protocol §4.20). The engine picks the
+    /// slot; what the item displaces goes to the pack. Out of a fight it costs nothing. In a fight,
+    /// on the creature's own turn, a Shield put on or taken off costs its Action, anything else its
+    /// one free object interaction, and armor is refused (`wrong_mode`). The DM's command. Logs a
+    /// public `item_unequipped` for each thing displaced, then a public `item_equipped`.
+    Equip {
+        /// Who puts it on or takes it in hand.
+        actor: Handle,
+        /// The item's id, as on the sheet (`shield`): a carried one.
+        item: String,
+    },
+    /// Takes off or stows one item a creature wears or wields: it goes to the pack (protocol
+    /// §4.20), at the cost `equip` has. The DM's command. Logs a public `item_unequipped`.
+    Unequip {
+        /// Who takes it off or stows it.
+        actor: Handle,
+        /// The item's id, as on the sheet (`shield`): a worn or wielded one.
+        item: String,
+    },
     /// Lays one item from the registry at one of the scene's anchors, for the scene the story
     /// sets (protocol §4.19): the rope coiled on a post. The DM's command. Logs a public
     /// `item_placed`.
@@ -778,6 +797,11 @@ pub enum CommandResult {
         /// The handle of the item on the ground.
         handle: Handle,
     },
+    /// The item is worn or wielded; `item_equipped`, and `item_unequipped` for each thing it
+    /// displaced, are in `events`.
+    Equip {},
+    /// The item is in the pack; `item_unequipped` is in `events`.
+    Unequip {},
     /// The item lies at the anchor; `item_placed` is in `events`.
     PlaceItem {},
     /// The item is in the actor's pack; `item_picked_up` is in `events`.

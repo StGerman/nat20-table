@@ -2620,6 +2620,52 @@
           ]
         },
         {
+          "description": "A creature put on an item it carried, or took it in hand (protocol §4.20). Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who wears or wields it now.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`shield`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_equipped"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item"
+          ]
+        },
+        {
+          "description": "A creature took off an item it wore, or stowed one it wielded: it is in the pack now\n(protocol §4.20). Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose it is.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`shield`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_unequipped"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item"
+          ]
+        },
+        {
           "description": "Coin or items changed hands: one entry of the ledger (`nat20-ledger`). Public, except a\ntheft, which only the thief and the DM see.",
           "type": "object",
           "properties": {

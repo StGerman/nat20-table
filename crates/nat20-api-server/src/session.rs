@@ -1396,6 +1396,20 @@ impl Session {
         })
     }
 
+    /// `equip` (protocol §4.20). In a fight the actor's prompt is renewed: its options changed.
+    pub fn equip(&mut self, actor: &str, item: &str) -> Result<CommandResult, ApiError> {
+        let result = self.game_mut()?.equip(actor, item);
+        self.after_decision(result)?;
+        Ok(CommandResult::Equip {})
+    }
+
+    /// `unequip` (protocol §4.20), as `equip`.
+    pub fn unequip(&mut self, actor: &str, item: &str) -> Result<CommandResult, ApiError> {
+        let result = self.game_mut()?.unequip(actor, item);
+        self.after_decision(result)?;
+        Ok(CommandResult::Unequip {})
+    }
+
     /// `place_item` (protocol §4.19).
     pub fn place_item(
         &mut self,

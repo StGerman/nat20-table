@@ -14,7 +14,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use nat20_api_contract::{Awaiting, Command, CommandResult, Handle, Response};
+use nat20_api_contract::{Awaiting, Command, CommandResult, EventKind, Handle, Response};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -39,7 +39,7 @@ pub const AI_FALLS_MAX: u32 = 2;
 pub const OWN_MOVE_RULE: &str = "Answer with own_move_or_answer. First, when the words simply are one of the card's choices, say so in the scene and let the card wait for that choice, with no move: you never decide a card for a player. Otherwise, if one of the card's choices is what the words bring when they work, make them a move: the check they call for, that choice as success, and your narration. Name a failure only when another choice is plainly what happens when the attempt fails, never one that breaks a custom and never a deliberate act the words did not ask for; with no failure named, a failed roll runs no choice and the move is spent. If no choice is what the words would bring, give only the narration, one or two sentences, and the card waits. A success brings a fight only when the words asked for one. Your narration answers the attempt only, never how it turns out: nobody in the scene agrees to it, refuses it or gives way, and nothing is won or lost by it; the engine's roll and the card's choices decide that. The scene still answers: a person on the card, if there is one, says what the plan would cost them or asks something back, and a companion may speak. When you answer a player's words with own_move_or_answer, never call remember for how the attempt turned out.";
 
 /// Commands that change the session. The rest only read it.
-const CHANGES: [&str; 27] = [
+const CHANGES: [&str; 29] = [
     "submit",
     "move",
     "end_turn",
@@ -57,6 +57,8 @@ const CHANGES: [&str; 27] = [
     "steal",
     "loot",
     "drop",
+    "equip",
+    "unequip",
     "place_item",
     "pick_up",
     "travel",
@@ -2053,6 +2055,44 @@ impl DmTools {
         .await
     }
 
+    /// Puts on a carried item or takes it in hand (protocol §4.20), in a fight on the creature's own
+    /// turn. What it displaced is named, so the Narrator tells the whole change.
+    pub async fn equip(&self, actor: &str, item: &str) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "equip", "actor": actor, "item": item});
+        self.send(cmd, |r| {
+            let away: Vec<&str> = r
+                .events
+                .iter()
+                .filter_map(|e| match &e.kind {
+                    EventKind::ItemUnequipped { item, .. } => Some(item.as_str()),
+                    _ => None,
+                })
+                .collect();
+            if away.is_empty() {
+                format!("{actor} has {item} on or in hand now")
+            } else {
+                format!(
+                    "{actor} has {item} on or in hand now; {} went to the pack",
+                    away.join(" and ")
+                )
+            }
+        })
+        .await
+    }
+
+    /// Takes off or stows a worn or wielded item (protocol §4.20).
+    pub async fn unequip(&self, actor: &str, item: &str) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "unequip", "actor": actor, "item": item});
+        self.send(cmd, |_| format!("{item} is in {actor}'s pack now"))
+            .await
+    }
+
     /// Lays one item at one of the scene's anchors, as the scene has it there (protocol §4.19).
     pub async fn place_item(&self, item: &str, handle: &str, at: &str) -> Outcome {
         let cmd = json!({"cmd": "place_item", "item": item, "handle": handle, "at": at});
@@ -2945,5 +2985,18 @@ mod tests {
         assert!(!far.ok, "{}", far.text);
         let nobody = dm.drop_item("rufus", "torch").await.expect("answered");
         assert!(!nobody.ok, "{}", nobody.text);
+        // The found blade goes into a hand and back (API-90): Bren wields a Longsword and a Shield,
+        // so it takes the Longsword's place, and the answer says so.
+        let drawn = dm.equip("bren", "scimitar").await.expect("answered");
+        assert!(drawn.ok, "{}", drawn.text);
+        assert!(
+            drawn.text.contains("longsword went to the pack"),
+            "{}",
+            drawn.text
+        );
+        let stowed = dm.unequip("bren", "scimitar").await.expect("answered");
+        assert!(stowed.ok, "{}", stowed.text);
+        let worn = dm.equip("bren", "torch").await.expect("answered");
+        assert!(!worn.ok, "{}", worn.text);
     }
 }
