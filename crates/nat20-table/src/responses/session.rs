@@ -32,6 +32,7 @@ use super::body::{FunctionTool, RETRY_DELAYS_MS, TurnError, error_of, retryable}
 use super::direct::now_ms;
 use super::transport::SharedTransport;
 use super::wire::{ModelWire, read_payloads};
+use super::writing::Written;
 use crate::pack::json::Json;
 use crate::tracing::{PromptLink, TracedCall, TracedTool, TracedTurn, Tracer};
 use crate::usage::{ApiCallTiming, Outcome, UsageLog, UsageRecord, api_equivalent_usd};
@@ -59,6 +60,16 @@ pub trait ToolSet: Send + Sync {
     fn tools(&self) -> Vec<FunctionTool>;
     /// Runs one call of a listed tool with arguments that parsed as JSON.
     fn run<'a>(&'a self, name: &'a str, args: Value) -> ToolsFuture<'a>;
+    /// A call is being written: what the model has said of it so far. It runs, or is refused, only
+    /// once it is whole, and it may never be: the reply can fail, start over or be cut. `turn` is
+    /// cancelled once the turn is: whoever asked for it has gone on, though this may still run.
+    fn writing<'a>(
+        &'a self,
+        _call: Written<'a>,
+        _turn: &'a CancellationToken,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(async {})
+    }
 }
 
 /// A session's config (TS `SessionConfig` and `ResponsesConfig`).
@@ -747,7 +758,7 @@ impl Worker {
             }
             let started = run.next_start();
             let call = self.transport.post(&body, token.clone());
-            let payloads = read_payloads(call, token)
+            let payloads = read_payloads(call, token, self.tools.as_ref())
                 .await
                 .ok_or_else(|| reason_of(reason, agent))?;
             let first_at = payloads.first_at;

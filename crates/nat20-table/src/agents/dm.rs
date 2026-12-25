@@ -12,6 +12,7 @@ use nat20_seat_contract::{Language, NarratorVoice};
 use regex::{NoExpand, Regex};
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 
 use super::player::{
     OpenSession, close_session, decision, engine_failed, given, handle_prop, lock, refused, reply,
@@ -26,7 +27,7 @@ use crate::pack::adventure::{GOODS_SINCE, PartyMember, StatBlock};
 use crate::pack::read::PackText;
 use crate::prompts::{PromptName, Prompts};
 use crate::responses::{
-    FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture,
+    FunctionTool, SessionConfig, SessionHandle, ToolResult, ToolSet, ToolsFuture, Written, so_far,
 };
 use crate::state::{RoadStep, ToolOutcome};
 use crate::tools::{DmTools, FightTerms, OWN_MOVE_RULE, OwnMoveSpec, SurrenderTerms};
@@ -273,9 +274,9 @@ fn how_the_table_works(human: Option<&str>) -> String {
         None => String::new(),
     };
     let hears = if human.is_some() {
-        "narrate (`to` \"table\" for everyone, or one character's handle) and ask_human"
+        "narrate (`audience` \"table\" for everyone, or one character's handle) and ask_human"
     } else {
-        "narrate (`to` \"table\" for everyone, or one character's handle)"
+        "narrate (`audience` \"table\" for everyone, or one character's handle)"
     };
     format!(
         r#"## How this table works
@@ -905,9 +906,11 @@ fn telling_tools(human: &str) -> Vec<ToolDef> {
     vec![
         tool(
             "narrate",
-            "Say this to the table, or to one character only. Give `to` first: \"table\" for everyone, or one character's handle. Fiction only: the guard refuses a number for Hit Points, Armor Class, a DC or a bonus, and ids.",
+            "Say this to the table, or to one character only. Give `audience` first: \"table\" for everyone, or one character's handle. Fiction only: the guard refuses a number for Hit Points, Armor Class, a DC or a bonus, and ids.",
+            // The body's keys go out sorted (N08) and a model writes its arguments in the schema's
+            // order: a line can be read while it is written only when its audience sorts first.
             Shape::new(vec![
-                ("to", string().describe("\"table\" for everyone, or one character's handle for that character only.")),
+                ("audience", string().describe("\"table\" for everyone, or one character's handle for that character only.")),
                 ("text", string()),
             ]),
         ),
@@ -1183,7 +1186,7 @@ impl DmSeat {
             "own_move_or_answer" => own_move_or_answer(t, a).await,
             "pass_time" => t.pass_time(&a["span"]).await,
             "narrate" => {
-                let to = str_of("to");
+                let to = str_of("audience");
                 t.narrate(str_of("text"), (to != "table").then_some(to))
                     .await
             }
@@ -1241,6 +1244,26 @@ impl ToolSet for DmSeat {
         Box::pin(run_tool(&self.defs, name, args, |parsed| {
             self.bound(name, parsed)
         }))
+    }
+
+    /// The table reads a narration while it is written (CON-125): one to everyone, that no call of
+    /// the same reply comes before but `remember`. Any other may still change what is true.
+    fn writing<'a>(&'a self, call: Written<'a>, turn: &'a CancellationToken) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let first = call.after.iter().all(|name| name == "remember");
+            let settling = lock(&self.session).as_ref().is_some_and(|s| s.settling());
+            if call.name != "narrate" || !first || settling {
+                return;
+            }
+            let tools = lock(&self.current).clone();
+            let (Some(tools), Some(args)) = (tools, so_far(call.args)) else {
+                return;
+            };
+            if text(&args, "audience") == "table" {
+                // An engine that is gone is the finished call's to report.
+                let _ = tools.writes(text(&args, "text"), turn).await;
+            }
+        })
     }
 }
 
@@ -1565,7 +1588,7 @@ mod tests {
     use crate::pack::read::read_pack;
     use crate::relay::CallItem;
     use crate::responses::{FakeTransport, ScriptedAnswer};
-    use crate::state::{GameState, TableOptions};
+    use crate::state::{Emit, GameState, TableOptions};
 
     fn repo() -> &'static Path {
         Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -1802,10 +1825,10 @@ mod tests {
         );
         tools.start_wake();
         let fake = Arc::new(FakeTransport::new(|_, n| match n {
-            1 => call("narrate", r#"{"to": 5}"#),
+            1 => call("narrate", r#"{"audience": 5}"#),
             2 => call(
                 "narrate",
-                r#"{"to": "table", "text": "The green is quiet."}"#,
+                r#"{"audience": "table", "text": "The green is quiet."}"#,
             ),
             _ => done(),
         }));
@@ -1834,13 +1857,97 @@ mod tests {
         assert_eq!(bodies[0]["instructions"], dm.system_prompt());
         let refused = bodies[1]["input"].to_string();
         assert!(
-            refused.contains("Invalid arguments for narrate: ✖ Invalid input: expected string, received number\\n  → at to\\n✖ Invalid input: expected string, received undefined\\n  → at text"),
+            refused.contains("Invalid arguments for narrate: ✖ Invalid input: expected string, received number\\n  → at audience\\n✖ Invalid input: expected string, received undefined\\n  → at text"),
             "{refused}"
         );
         assert_eq!(tools.last_line().as_deref(), Some("The green is quiet."));
         // Nobody chose a voice, so the Narrator hears of none.
         assert!(!bodies[0]["input"].to_string().contains("voice from now on"));
         dm.close().await;
+    }
+
+    /// A reply that writes `calls` a few characters at a time, then ends.
+    fn written(calls: &[(&str, &str)]) -> ScriptedAnswer {
+        let mut events = Vec::new();
+        let mut output = Vec::new();
+        for (at, (name, args)) in calls.iter().enumerate() {
+            let id = format!("fc_{at}");
+            let item = json!({"type": "function_call", "id": id, "call_id": format!("c_{at}"), "name": name, "arguments": args});
+            events.push(
+                json!({"type": "response.output_item.added", "output_index": at, "item": item}),
+            );
+            let chars: Vec<char> = args.chars().collect();
+            events.extend(chars.chunks(5).map(|part| {
+                json!({"type": "response.function_call_arguments.delta", "item_id": id, "output_index": at, "delta": part.iter().collect::<String>()})
+            }));
+            output.push(item);
+        }
+        events.push(json!({"type": "response.completed", "response": {"output": output}}));
+        ScriptedAnswer {
+            events: events
+                .iter()
+                .map(|e| CallItem::Data(e.to_string()))
+                .collect(),
+            end: None,
+        }
+    }
+
+    /// The Narrator's line reaches the page while he writes it (CON-125), unless it is one
+    /// character's alone or a call before it may still change what is true.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_narration_shows_while_it_is_written() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("agents", &data, Some(1))
+            .await
+            .expect("the engine");
+        let bren = Some(nat20_api_contract::Handle("bren".into()));
+        let mut options = TableOptions::new(Arc::new(engine), bren, Vec::new());
+        options.seated = true;
+        let (game, mut emits) = GameState::new(options);
+        let tools = Arc::new(DmTools::new(game.clone(), None));
+        tools.load_scene("m3_s1_green", None).await.expect("loaded");
+        let pack =
+            read_pack(&crate::pack::studio().join("scenarios/the_silent_mill")).expect("the pack");
+        let table = r#"{"audience": "table", "text": "The green is quiet. A cart creaks."}"#;
+        let told = Some("The green is quiet.".to_string());
+        for (calls, shown) in [
+            (vec![("narrate", table)], vec![told.clone()]),
+            (
+                vec![
+                    ("remember", r#"{"fact": "The cart is Osric's."}"#),
+                    ("narrate", table),
+                ],
+                vec![told],
+            ),
+            (vec![("get_state", "{}"), ("narrate", table)], vec![]),
+            (
+                vec![(
+                    "narrate",
+                    r#"{"audience": "bren", "text": "A purse is gone. Yours."}"#,
+                )],
+                vec![],
+            ),
+        ] {
+            let fake = Arc::new(FakeTransport::new(move |_, _| written(&calls)));
+            let mut config = ModelDmConfig::new(Some("bren"), &[], "m", "medium");
+            config.open = Some(Arc::new(move |c: SessionConfig, set| {
+                SessionHandle::open(c, fake.clone(), set)
+            }));
+            let dm = ModelDm::new(config, &pack, &prompts()).expect("the DM");
+            tools.start_wake();
+            game.with(|s| s.dm_wake = Some(DmWake::Narrate));
+            dm.wake(DmWake::Narrate, "Narrate it.", &tools)
+                .await
+                .expect("a wake");
+            dm.close().await;
+            let mut previews = Vec::new();
+            while let Ok(emit) = emits.try_recv() {
+                if let Emit::Preview(text) = emit {
+                    previews.push(text);
+                }
+            }
+            assert_eq!(previews, shown);
+        }
     }
 
     /// A mid-scene change is said once, and a session opened after it has the voice in its
