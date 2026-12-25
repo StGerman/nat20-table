@@ -1,0 +1,359 @@
+//! Loading a scene (protocol `load_scene`): what is checked before anything changes, the
+//! creatures it carries in and spawns, and the ten minutes that pass on the way.
+
+use super::*;
+
+/// The scene's own creatures, then those its spawns place later.
+fn scene_defs(scene: &SceneFile) -> impl Iterator<Item = &nat20_api_contract::SceneCreature> {
+    scene
+        .creatures
+        .iter()
+        .chain(scene.spawns.iter().flat_map(|s| &s.creatures))
+}
+
+/// Why `party` cannot enter `scene` from the game `previous`, before anything is read or changed.
+fn check_load(
+    previous: Option<&Game>,
+    scene: &SceneFile,
+    party: &[Handle],
+) -> Result<(), ApiError> {
+    // An open level-up belongs to a creature of this game: a scene that leaves it behind
+    // would leave its prompt unanswerable (API-44).
+    if let Some(open) = previous.and_then(|g| g.level_up.as_ref())
+        && !party.iter().any(|h| h.0 == open.handle())
+    {
+        return Err(rejected(
+            RejectReason::LevelUpOpen,
+            format!(
+                "{}'s level-up is open; carry {} into the next scene or answer it first.",
+                open.handle(),
+                open.handle()
+            ),
+        ));
+    }
+    if scene.creatures.is_empty() && party.is_empty() {
+        return Err(if scene.party_start.is_empty() {
+            error(ErrorCode::BadScene, "A scene needs at least one creature.")
+        } else {
+            error(
+                ErrorCode::BadRequest,
+                format!(
+                    "Scene {} places no creature of its own; carry its party in with load_scene{{party}}.",
+                    scene.id
+                ),
+            )
+        });
+    }
+    if !party.is_empty() && scene.party_start.is_empty() {
+        return Err(error(
+            ErrorCode::BadRequest,
+            format!("Scene {} takes no party (it has no party_start).", scene.id),
+        ));
+    }
+    // Carried creatures share the scene's handle space, spawn creatures included.
+    if let Some(clash) = party
+        .iter()
+        .find(|h| scene_defs(scene).any(|c| c.handle == **h))
+    {
+        return Err(error(
+            ErrorCode::BadScene,
+            format!(
+                "{} is carried in and also defined by scene {}.",
+                clash.0, scene.id
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// The pregen files `scene` names. Files are read and stat block ids checked before anything is
+/// spawned, the spawns' with the scene's own.
+fn read_pregens(scene: &SceneFile) -> Result<HashMap<String, PregenFile>, ApiError> {
+    let mut pregens = HashMap::new();
+    for def in scene_defs(scene) {
+        if let Some(id) = &def.pregen
+            && !pregens.contains_key(id)
+        {
+            let file = pregen::read(id).map_err(|m| error(ErrorCode::BadScene, m))?;
+            pregens.insert(id.clone(), file);
+        }
+        if let Some(monster) = &def.monster {
+            monster::check(monster).map_err(|m| error(ErrorCode::BadScene, m))?;
+        }
+    }
+    Ok(pregens)
+}
+
+impl Game {
+    /// Loads `scene` in explore mode. The first scene gets a new engine; every later scene
+    /// reuses the previous one, so the creatures in `party` keep everything the engine tracks
+    /// (Hit Points, resources, spell slots, life state). They are placed at the scene's
+    /// `party_start` anchors in party order, the last anchor taking any extra creatures. Every
+    /// other creature of the previous scene is removed, and a running fight is abandoned.
+    ///
+    /// The scene has been read and checked by [`crate::scene::read`], and the session has
+    /// checked that every party handle is a creature of `previous`. If loading fails, `previous`
+    /// comes back unchanged in the error, so a refused load changes nothing.
+    pub fn load(
+        previous: Option<Game>,
+        scene: &SceneFile,
+        party: &[Handle],
+        roster: &[RosterCharacter],
+    ) -> Result<Self, (Option<Game>, ApiError)> {
+        let read = check_load(previous.as_ref(), scene, party).and_then(|()| read_pregens(scene));
+        let pregens = match read {
+            Ok(pregens) => pregens,
+            Err(e) => return Err((previous, e)),
+        };
+
+        let had_previous = previous.is_some();
+        let (mut game, carried) = match previous {
+            Some(mut game) => {
+                let carried = game.carried(party);
+                game.keys = RollKeys::default();
+                (game, carried)
+            }
+            None => {
+                let mut game = Self::empty(scene.id.clone(), scene.map.as_deref());
+                if let Err(why) = bonds::restore_charges(&mut game.engine, roster) {
+                    let message = format!("The roster's {why}.");
+                    return Err((None, error(ErrorCode::BadRoster, message)));
+                }
+                (game, Vec::new())
+            }
+        };
+        game.roster = roster.to_vec();
+        let creatures = match game.spawn_scene(scene, carried, &pregens) {
+            Ok(creatures) => creatures,
+            Err(e) => return Err((had_previous.then_some(game), e)),
+        };
+
+        // Commit: nothing below can fail.
+        if let Some(id) = game.encounter.take()
+            && game.engine.encounter(&id).is_some()
+        {
+            systems::combat::end_encounter(&mut game.engine, &id);
+        }
+        game.stand_up();
+        game.pass_ten_minutes();
+        // The update sweeps what expired, and what ran out is logged while the old scene's
+        // casters still have their handles, before anyone leaves.
+        game.engine.update(0.0);
+        game.log_unseen_changes();
+        game.clear_old_scene(&creatures);
+        game.set_place(scene);
+        game.place_creatures(scene, party.len(), &creatures);
+        game.start_scene(scene, creatures, pregens);
+        Ok(game)
+    }
+
+    /// The creatures of the running scene that `party` names, in its order.
+    fn carried(&self, party: &[Handle]) -> Vec<SceneCreature> {
+        party
+            .iter()
+            .map(|h| {
+                self.scene
+                    .creatures
+                    .iter()
+                    .find(|c| c.handle == h.0)
+                    .expect("the session checks party handles")
+                    .clone()
+            })
+            .collect()
+    }
+
+    /// Spawns the scene's own creatures and returns them after those `carried` in. On any failure
+    /// they are removed again.
+    fn spawn_scene(
+        &mut self,
+        scene: &SceneFile,
+        carried: Vec<SceneCreature>,
+        pregens: &HashMap<String, PregenFile>,
+    ) -> Result<Vec<SceneCreature>, ApiError> {
+        let spawned = self.spawn_all(&scene.creatures, pregens)?;
+        let creatures: Vec<SceneCreature> =
+            carried.into_iter().chain(spawned.iter().cloned()).collect();
+        if let Err(e) = self.try_spawns(scene, &creatures, pregens) {
+            self.remove_spawned(&spawned);
+            return Err(e);
+        }
+        Ok(creatures)
+    }
+
+    /// Spawn creatures are placed later. Spawning each one now, and removing it again, runs
+    /// every check placing it will, so a scene that loads can always place its spawns.
+    fn try_spawns(
+        &mut self,
+        scene: &SceneFile,
+        creatures: &[SceneCreature],
+        pregens: &HashMap<String, PregenFile>,
+    ) -> Result<(), ApiError> {
+        let trial = self.spawn_all(scene.spawns.iter().flat_map(|s| &s.creatures), pregens)?;
+        let all: Vec<SceneCreature> = creatures.iter().chain(&trial).cloned().collect();
+        let sides = check_sides(&self.engine, &all);
+        self.remove_spawned(&trial);
+        sides
+    }
+
+    /// Spawns each of `defs`, or none: a failure removes those before it.
+    fn spawn_all<'a>(
+        &mut self,
+        defs: impl IntoIterator<Item = &'a nat20_api_contract::SceneCreature>,
+        pregens: &HashMap<String, PregenFile>,
+    ) -> Result<Vec<SceneCreature>, ApiError> {
+        let mut spawned: Vec<SceneCreature> = Vec::new();
+        for def in defs {
+            match spawn_creature(&mut self.engine, def, pregens, &self.roster) {
+                Ok(entity) => spawned.push(SceneCreature {
+                    handle: def.handle.0.clone(),
+                    entity,
+                    side: def.side,
+                    control: def.control,
+                    pregen: def.pregen.clone(),
+                    monster: def.monster.clone(),
+                }),
+                Err(e) => {
+                    self.remove_spawned(&spawned);
+                    return Err(e);
+                }
+            }
+        }
+        Ok(spawned)
+    }
+
+    fn remove_spawned(&mut self, spawned: &[SceneCreature]) {
+        for c in spawned {
+            let _ = self.engine.despawn(c.entity);
+        }
+        self.global_seen = self.engine.event_log.events.len();
+    }
+
+    /// Ten minutes pass between scenes (decision D9): a round of turns for every 6 seconds,
+    /// counted on the turns of the scene being left, helpers the new scene leaves behind
+    /// included. Whatever lasts until someone's next turn (a Help's Advantage) ends, and so
+    /// does every spell of ten minutes or less (Bless, Guidance, Shield of Faith) with the
+    /// Concentration holding it. Time passes for the creatures left behind too, so a spell
+    /// they shared with a carried creature ends on both sides.
+    fn pass_ten_minutes(&mut self) {
+        let turns: Vec<Entity> = self.scene.creatures.iter().map(|c| c.entity).collect();
+        for _ in 0..ROUNDS_BETWEEN_SCENES {
+            for &turn in &turns {
+                for boundary in [TurnBoundary::Start, TurnBoundary::End] {
+                    for &entity in &turns {
+                        systems::effects::effects_mut(&mut self.engine.world, entity).advance_time(
+                            TimeStep::TurnBoundary {
+                                entity: turn,
+                                boundary,
+                            },
+                        );
+                    }
+                }
+            }
+        }
+        // The creatures' own clocks move on by the same ten minutes, effects aside (the rounds
+        // above did those), so the 16 hours core counts before the next Long Rest keep step
+        // with the world's clock across scene changes.
+        for &entity in &turns {
+            if let Ok(mut clock) = self.engine.world.get::<&mut EntityClock>(entity) {
+                let mode = clock.mode();
+                clock.set_mode(TimeMode::RealTime);
+                clock.update(TimeStep::RealTime {
+                    delta_seconds: (ROUNDS_BETWEEN_SCENES * 6) as f32,
+                });
+                clock.set_mode(mode);
+            }
+        }
+    }
+
+    /// Removes the old scene's creatures that are not among `creatures`, and what lay on its
+    /// ground: items stay where they lay, with the scene they lay in.
+    fn clear_old_scene(&mut self, creatures: &[SceneCreature]) {
+        for old in &self.scene.creatures {
+            if !creatures.iter().any(|c| c.entity == old.entity) {
+                let _ = self.engine.despawn(old.entity);
+                self.hp.remove(&old.entity);
+            }
+        }
+        for item in &self.scene.ground {
+            let _ = self.engine.despawn(item.entity);
+        }
+    }
+
+    /// The scene's terrain, and its light over the whole place (API-80): absent is Bright Light.
+    fn set_place(&mut self, scene: &SceneFile) {
+        if self.map != scene.map {
+            self.engine.geometry = load_geometry(scene.map.as_deref());
+            self.map = scene.map.clone();
+        }
+        self.engine.ambient_light = match scene.light {
+            None | Some(Light::Bright) => LightLevel::Bright,
+            Some(Light::Dim) => LightLevel::Dim,
+            Some(Light::Darkness) => LightLevel::Darkness,
+        };
+    }
+
+    /// Stands the first `carried` creatures at the scene's `party_start` and each new one where
+    /// the scene puts it.
+    fn place_creatures(&mut self, scene: &SceneFile, carried: usize, creatures: &[SceneCreature]) {
+        for (i, c) in creatures.iter().enumerate() {
+            let at = if i < carried {
+                Placement::Anchor {
+                    anchor: scene.party_start[i.min(scene.party_start.len() - 1)].clone(),
+                }
+            } else {
+                scene
+                    .creatures
+                    .iter()
+                    .find(|d| d.handle.0 == c.handle)
+                    .expect("every new creature comes from the scene")
+                    .at
+                    .clone()
+            };
+            systems::geometry::teleport_to_ground(
+                &mut self.engine.world,
+                &self.engine.geometry,
+                c.entity,
+                &to_core_point(scene::position(scene, &at)),
+            );
+            self.hp
+                .entry(c.entity)
+                .or_insert_with(|| hit_points(&self.engine, c.entity));
+        }
+    }
+
+    /// Makes `scene` the running one, with nothing tried, fought or placed in it yet.
+    fn start_scene(
+        &mut self,
+        scene: &SceneFile,
+        creatures: Vec<SceneCreature>,
+        pregens: HashMap<String, PregenFile>,
+    ) {
+        self.scene = Scene {
+            id: scene.id.clone(),
+            handles: creatures
+                .iter()
+                .map(|c| (c.entity, c.handle.clone()))
+                .collect(),
+            creatures,
+            anchors: scene.anchors.clone(),
+            checks: scene.checks.clone(),
+            hazards: scene.hazards.clone(),
+            encounters: scene.encounters.clone(),
+            attempted: HashSet::new(),
+            fought: HashSet::new(),
+            own_fights: HashSet::new(),
+            spawns: scene.spawns.clone(),
+            placed: BTreeSet::new(),
+            pregens,
+            allies: HashSet::new(),
+            ground: Vec::new(),
+        };
+        self.scene_encounter = None;
+        self.winner = None;
+        self.scripted_turn = None;
+        self.scripted_block = None;
+        self.spawn_round = 0;
+        // Spawning, despawning and ending a fight write nothing the log shows; skip them.
+        self.global_seen = self.engine.event_log.events.len();
+    }
+}

@@ -13,7 +13,8 @@ use nat20_core::{
         ability::Ability,
         actions::{
             action::{
-                ActionResultComponent, DamageResult, EffectResult, EffectResultKind, HealingResult,
+                ActionResult, ActionResultComponent, DamageResult, EffectResult, EffectResultKind,
+                HealingResult,
             },
             targeting::{TargetInstance, TargetingKind},
         },
@@ -21,17 +22,19 @@ use nat20_core::{
             AdvantageAware, AdvantageType, D20CheckDC, D20CheckOutcome, D20CheckResult, RollMode,
         },
         damage::{DamageMitigationResult, DamageRollResult},
+        dice::DiceSetResult,
         effects::web,
         health::life_state::LifeState,
-        id::{EntityIdentifier, ItemId},
+        id::{ActionId, EntityIdentifier, ItemId},
         items::{attunement::AttunementEnd as CoreAttunementEnd, charges::ChargeRegain},
         level::ChallengeRating,
         modifier::{FlatModifiable, ModifierKindResult, ModifierResult, ModifierSource},
         saving_throw::SavingThrowKind,
-        spells::spellbook::Spellbook,
+        spells::{concentration::ConcentrationInstance, spellbook::Spellbook},
         time::TurnBoundary,
     },
     engine::{
+        action_prompt::ActionData,
         engine_state::EngineState,
         event::{EncounterEvent, Event, EventKind as EngineKind},
     },
@@ -245,6 +248,14 @@ pub struct ConcentrationBatch {
     /// `concentration_started` entries already made, one per caster and spell.
     started: Vec<(Entity, String)>,
 }
+/// What a check is (its kind and label), what it is against, at whom, and whose number that is.
+struct CheckSubject {
+    kind: RollKind,
+    label: String,
+    against: Against,
+    target: Option<String>,
+    dc_source: Option<DcSource>,
+}
 
 impl LogWriter<'_> {
     fn who(&self, id: &EntityIdentifier) -> String {
@@ -320,7 +331,7 @@ impl LogWriter<'_> {
         roller: String,
         target: Option<String>,
         source: &str,
-        roll: &nat20_core::components::dice::DiceSetResult,
+        roll: &DiceSetResult,
     ) -> Pending {
         let key = self.keys.key();
         let total = i32::try_from(roll.total()).unwrap_or(i32::MAX);
@@ -347,7 +358,7 @@ impl LogWriter<'_> {
         label: String,
         roller: String,
         visibility: Visibility,
-        (roll, bonus): (&nat20_core::components::dice::DiceSetResult, u32),
+        (roll, bonus): (&DiceSetResult, u32),
         against: Option<(i32, bool)>,
     ) -> Pending {
         let key = self.keys.key();
@@ -425,17 +436,7 @@ impl LogWriter<'_> {
     /// Zero or more entries for one engine event.
     pub fn entries(&mut self, event: &Event) -> Vec<Pending> {
         match &event.kind {
-            EngineKind::Encounter(EncounterEvent::EncounterStarted(_)) => {
-                vec![self.public(EventKind::CombatStarted {
-                    participants: self.initiative.iter().cloned().map(Handle).collect(),
-                })]
-            }
-            EngineKind::Encounter(EncounterEvent::NewRound(_, round)) => {
-                self.round = Some(*round as u32);
-                vec![self.public(EventKind::Round {
-                    number: *round as u32,
-                })]
-            }
+            EngineKind::Encounter(event) => self.encounter_event(event),
             EngineKind::TurnBoundary { entity, boundary } => {
                 let actor = Handle(self.who(entity));
                 vec![self.public(match boundary {
@@ -443,654 +444,70 @@ impl LogWriter<'_> {
                     TurnBoundary::End => EventKind::TurnEnd { actor },
                 })]
             }
-            EngineKind::ActionRequested { action } => {
-                self.rule_dc = action.action_id.to_string().contains(BREATH_WEAPON);
-                if names::option_spell(&action.context).is_some_and(|s| s.concentration) {
-                    self.concentration.casting.push(action.actor.id());
-                }
-                let (option_id, mut name) = names::option_for(
-                    self.engine,
-                    action.actor.id(),
-                    &action.action_id,
-                    &action.context,
-                );
-                // A spell cast as one of its variants names the variant ("Command: Flee"), so
-                // the Narrator can tell one word of Command from another.
-                if let (Some(_), Some(variant)) = (&action.context.spell, &action.variant) {
-                    name = names::spell_variant_name(&name, variant);
-                }
-                // An area names the creatures it catches, not where it was aimed.
-                let area = matches!(
-                    systems::actions::targeting_context_data(&self.engine.world, action).kind,
-                    TargetingKind::Area { .. }
-                );
-                let targets = if area {
-                    let caught = if self.area_targets.is_empty() {
-                        systems::actions::get_targeted_entities(self.engine, action, None)
-                    } else {
-                        self.area_targets.to_vec()
-                    };
-                    caught
-                        .into_iter()
-                        .map(|e| {
-                            Handle(self.who(&EntityIdentifier::from_world(&self.engine.world, e)))
-                        })
-                        .collect::<Vec<Handle>>()
-                } else {
-                    action
-                        .targets
-                        .iter()
-                        .filter_map(|t| match t {
-                            TargetInstance::Entity { entity, .. } => Some(Handle(self.who(entity))),
-                            _ => None,
-                        })
-                        .collect::<Vec<Handle>>()
-                };
-                let actor = Handle(self.who(&action.actor));
-                // An item option names one creature: whoever drinks it. Only a thing used up: a wand
-                // stays in the hand (API-94).
-                let used_up = systems::item_spells::used_up(&action.context).is_some();
-                let item_used = action
-                    .context
-                    .carried_item()
-                    .filter(|item| used_up || systems::inventory::is_consumable(item))
-                    .map(|item| EventKind::ItemUsed {
-                        actor: actor.clone(),
-                        item: names::item_word(item),
-                        target: targets.first().cloned().unwrap_or_else(|| actor.clone()),
-                    });
-                let swapped = if action.action_id.to_string().ends_with(REDIRECT_ATTACK) {
-                    self.swap_moves(action.actor.id(), &action.targets)
-                } else {
-                    Vec::new()
-                };
-                let mut entries = vec![self.public(EventKind::Action {
-                    actor,
-                    option_id: OptionId(option_id),
-                    name,
-                    targets,
-                })];
-                entries.extend(item_used.map(|kind| self.public(kind)));
-                // An action that destroys its item (snapping a Bubble Wand), which core does as the
-                // action starts, with no event of its own.
-                if ActionsRegistry::get(&action.action_id).is_some_and(|a| a.destroys_item)
-                    && let Some(item) = action.context.carried_item().or(action.context.worn_item())
-                {
-                    entries.push(self.item_destroyed(&action.actor, item));
-                }
-                entries.extend(swapped);
-                entries
-            }
+            EngineKind::ActionRequested { action } => self.action_requested(action),
             EngineKind::D20CheckResolved { actor, result, dc } => {
-                let (kind, label, against, target, dc_source) = match dc {
-                    D20CheckDC::AttackRoll {
-                        target,
-                        armor_class,
-                        ..
-                    } => (
-                        RollKind::Attack,
-                        format!("an attack roll vs {}", self.who(target)),
-                        Against {
-                            kind: AgainstKind::Ac,
-                            value: armor_class.total(),
-                        },
-                        Some(self.who(target)),
-                        None,
-                    ),
-                    // A death save's DC 10 is a rule, not a stat block.
-                    D20CheckDC::SavingThrow {
-                        saving_throw: SavingThrowKind::Death,
-                        dc,
-                    } => (
-                        RollKind::DeathSave,
-                        "a death saving throw".into(),
-                        Against {
-                            kind: AgainstKind::Dc,
-                            value: dc.total(),
-                        },
-                        None,
-                        Some(DcSource::Rule),
-                    ),
-                    D20CheckDC::SavingThrow { saving_throw, dc } => (
-                        RollKind::SavingThrow,
-                        match saving_throw {
-                            SavingThrowKind::Ability(ability) => {
-                                format!("a {ability:?} saving throw")
-                            }
-                            // Concentration is a Constitution save (SRD 5.2.1, Concentration).
-                            SavingThrowKind::Concentration => {
-                                "a Constitution saving throw to keep Concentration".into()
-                            }
-                            other => format!("a {} saving throw", words(&format!("{other:?}"))),
-                        },
-                        Against {
-                            kind: AgainstKind::Dc,
-                            value: dc.total(),
-                        },
-                        None,
-                        Some(if self.rule_dc {
-                            DcSource::Rule
-                        } else {
-                            save_dc_source(saving_throw, dc, self.monster_dc(event, result))
-                        }),
-                    ),
-                    // The engine rolls a skill check itself only for an action's own rule,
-                    // such as Help's DC 10 Medicine check to stabilize, or an Escape from a
-                    // grapple, whose DC is the grappler's stat block's; the table's checks are
-                    // logged by `explore_check`.
-                    D20CheckDC::Skill { skill, dc } => (
-                        RollKind::SkillCheck,
-                        format!(
-                            "a {:?} ({}) check",
-                            skill.ability(),
-                            super::sheet::core_skill_word(*skill)
-                        ),
-                        Against {
-                            kind: AgainstKind::Dc,
-                            value: dc.total(),
-                        },
-                        None,
-                        Some(skill_dc_source(dc)),
-                    ),
-                    // A plain ability check, which the engine rolls only for a rule:
-                    // a Spell Scroll's reading check, DC 10 plus the spell's level.
-                    D20CheckDC::Ability { ability, dc } => (
-                        RollKind::AbilityCheck,
-                        ability_check_label(*ability),
-                        Against {
-                            kind: AgainstKind::Dc,
-                            value: dc.total(),
-                        },
-                        None,
-                        Some(DcSource::Rule),
-                    ),
-                };
-                let success = result.is_success(dc);
-                if !success
-                    && matches!(
-                        dc,
-                        D20CheckDC::SavingThrow {
-                            saving_throw: SavingThrowKind::Concentration,
-                            ..
-                        }
-                    )
-                {
-                    self.concentration.failed_save.push(actor.id());
-                }
-                let outcome = match (kind, result.outcome, success) {
-                    (RollKind::Attack, Some(D20CheckOutcome::CriticalSuccess), _) => {
-                        RollOutcome::CriticalHit
-                    }
-                    (RollKind::Attack, _, true) => RollOutcome::Hit,
-                    (RollKind::Attack, _, false) => RollOutcome::Miss,
-                    (_, _, true) => RollOutcome::Success,
-                    (_, _, false) => RollOutcome::Failure,
-                };
-                let roll = d20_roll(D20Roll {
-                    kind,
-                    label,
-                    roller: self.who(actor),
-                    target,
-                    result,
-                    against: Some(against),
-                    outcome,
-                    dc_source,
-                });
-                vec![self.public(EventKind::Roll { roll })]
+                self.check_resolved(event, actor, result, dc)
             }
-            EngineKind::DamageRollResolved { actor, result } => {
-                let key = self.keys.key();
-                let roll = keyed(damage_roll(self.who(actor), result), &key);
-                self.keys.damage.push((result.clone(), key));
-                // Area damage shares one roll across targets; keep a short history only.
-                if self.keys.damage.len() > 32 {
-                    self.keys.damage.remove(0);
-                }
-                vec![self.public(EventKind::Roll { roll })]
-            }
+            EngineKind::DamageRollResolved { actor, result } => self.damage_rolled(actor, result),
             EngineKind::ActionResult {
                 result,
                 actor,
                 action,
-            } => {
-                // An attack on a web (core #153) damages the web that holds the target, not the
-                // target: its roll is logged, the target's Hit Points are not touched.
-                let on_web = action.as_ref().is_some_and(web::attacks_web);
-                let target_entity = result.target.id();
-                let target = self.who(&result.target);
-                // Whoever acted rolls the healing; only an actor-less effect falls back to the
-                // target.
-                let healer = actor
-                    .as_ref()
-                    .map_or_else(|| target.clone(), |a| self.who(a));
-                let mut entries = Vec::new();
-                if let Some(caster) = actor
-                    && self.concentration.casting.contains(&caster.id())
-                    && let Some(spell) = result.components.iter().find_map(|c| match c {
-                        ActionResultComponent::Effect(EffectResult {
-                            effects,
-                            result: EffectResultKind::Applied,
-                            ..
-                        }) => effects.first().map(names::effect_spell),
-                        _ => None,
-                    })
-                    && !self
-                        .concentration
-                        .started
-                        .contains(&(caster.id(), spell.clone()))
-                {
-                    self.concentration
-                        .started
-                        .push((caster.id(), spell.clone()));
-                    entries.push(self.public(EventKind::ConcentrationStarted {
-                        actor: Handle(self.who(caster)),
-                        spell,
-                    }));
-                }
-                for component in &result.components {
-                    let new_life_state = match component {
-                        ActionResultComponent::Damage(DamageResult { new_life_state, .. })
-                            if on_web =>
-                        {
-                            new_life_state
-                        }
-                        ActionResultComponent::Damage(DamageResult {
-                            damage_roll,
-                            damage_taken,
-                            new_life_state,
-                            ..
-                        }) => {
-                            // Damage with no roll (a fixed amount) cites nothing.
-                            let source = damage_roll
-                                .as_ref()
-                                .and_then(|r| self.keys.damage_key(r))
-                                .map(RollId);
-                            if let Some(taken) = damage_taken {
-                                let amount = taken.total.max(0) as u32;
-                                let damage_type = taken
-                                    .components
-                                    .first()
-                                    .map(|c| names::damage_type(&c.damage_type))
-                                    .unwrap_or(nat20_api_contract::DamageType::Slashing);
-                                entries.push(self.public(EventKind::DamageTaken {
-                                    target: Handle(target.clone()),
-                                    amount,
-                                    damage_type,
-                                    source_roll: source,
-                                }));
-                                entries.push(self.hit_points(target_entity, &target, -taken.total));
-                            }
-                            new_life_state
-                        }
-                        ActionResultComponent::Healing(HealingResult {
-                            healing,
-                            new_life_state,
-                            prevented,
-                        }) => {
-                            // Healing with no dice (Lay On Hands' pool) is no roll and cites
-                            // nothing, as fixed damage above.
-                            let roll = modifier_roll(
-                                RollKind::Healing,
-                                "healing".into(),
-                                healer.clone(),
-                                healing,
-                            );
-                            let rolled =
-                                matches!(&roll, RollView::Full { dice, .. } if !dice.is_empty());
-                            let source = rolled.then(|| {
-                                let key = self.keys.key();
-                                let roll = keyed(roll, &key);
-                                entries.push(self.public(EventKind::Roll { roll }));
-                                RollId(key)
-                            });
-                            // A target that can't regain Hit Points (core #157's `prevented`, a
-                            // Mummy's curse): the roll stands, nothing was regained.
-                            if *prevented {
-                                continue;
-                            }
-                            // The roll keeps the raw total; the event says what was regained.
-                            let missing = self
-                                .hp
-                                .get(&target_entity)
-                                .map(|(hp, hp_max, _)| hp_max.saturating_sub(*hp))
-                                .unwrap_or(u32::MAX);
-                            entries.push(self.public(EventKind::Healed {
-                                target: Handle(target.clone()),
-                                amount: (healing.total().max(0) as u32).min(missing),
-                                source_roll: source,
-                            }));
-                            entries.push(self.hit_points(target_entity, &target, healing.total()));
-                            new_life_state
-                        }
-                        _ => &None,
-                    };
-                    if let Some(state) = new_life_state {
-                        entries.push(self.public(EventKind::LifeState {
-                            target: Handle(target.clone()),
-                            state: wire_life_state(state),
-                        }));
-                    }
-                }
-                entries
-            }
+            } => self.action_result(result, actor.as_ref(), action.as_ref()),
             EngineKind::LifeStateChanged {
                 entity, new_state, ..
-            } => {
-                // Core nests a change an action result caused under that result, which
-                // already logged it from its damage or healing component.
-                if event
-                    .parent
-                    .as_ref()
-                    .and_then(|parent| self.engine.event_log.get(parent))
-                    .is_some_and(|parent| matches!(parent.kind, EngineKind::ActionResult { .. }))
-                {
-                    return Vec::new();
-                }
-                let handle = self.who(entity);
-                let mut entries = Vec::new();
-                // Back up from 0 HP with no healing logged before it: a natural 20 on a Death
-                // Saving Throw, which restores 1 Hit Point without a roll of its own.
-                if *new_state == LifeState::Normal
-                    && self.hp.get(&entity.id()).is_some_and(|(hp, _, _)| *hp == 0)
-                {
-                    entries.push(self.public(EventKind::Healed {
-                        target: Handle(handle.clone()),
-                        amount: 1,
-                        source_roll: None,
-                    }));
-                    entries.push(self.hit_points(entity.id(), &handle, 1));
-                }
-                // Dead with Hit Points left, with no damage: a drain that kills (the Shadow's
-                // Strength at 0, a Hit Point maximum at 0). Core sets its Hit Points to 0 and
-                // drops any Temporary Hit Points, even when the maximum's fall already put the
-                // current ones at 0.
-                if *new_state == LifeState::Dead
-                    && let Some(entry) = self.hp.get_mut(&entity.id())
-                    && (entry.0 > 0 || entry.2 > 0)
-                {
-                    entry.0 = 0;
-                    entry.2 = 0;
-                    entries.push(self.hit_points_now(entity.id(), &handle));
-                }
-                entries.push(self.public(EventKind::LifeState {
-                    target: Handle(handle),
-                    state: wire_life_state(new_state),
-                }));
-                entries
-            }
+            } => self.life_state_changed(event, entity, new_state),
             EngineKind::LostConcentration { entity, instances } => {
-                let Some(instance) = instances.first() else {
-                    return Vec::new();
-                };
-                let id = entity.id();
-                let spell = names::concentration_spell(instance);
-                let reason = if self.concentration.failed_save.contains(&id) {
-                    ConcentrationEndReason::FailedSave
-                } else if !systems::health::is_alive(&self.engine.world, id)
-                    || self.hp.get(&id).is_some_and(|(hp, _, _)| *hp == 0)
-                {
-                    ConcentrationEndReason::Incapacitated
-                } else if self.concentration.casting.contains(&id)
-                    || self.concentrating_on(id).is_some_and(|now| now != spell)
-                {
-                    // Core drops the old spell before it logs the new cast, so a caster now
-                    // holding another spell replaced this one.
-                    ConcentrationEndReason::Replaced
-                } else {
-                    ConcentrationEndReason::Ended
-                };
-                vec![self.public(EventKind::ConcentrationEnded {
-                    actor: Handle(self.who(entity)),
-                    spell,
-                    reason,
-                })]
+                self.concentration_lost(entity, instances)
             }
-            // A spent Recharge X–Y action's d6 at its owner's turn start (core #138): a `recharge`
-            // roll with a session id (Rule 4), DM only, since whether the ability is back is
-            // stat-block data (protocol.md §5).
             EngineKind::RechargeRolled {
                 entity,
                 action,
                 roll,
                 min,
                 recharged,
-            } => {
-                let id = action.id();
-                let word = id.rsplit('.').next().unwrap_or(id).replace('_', " ");
-                let results: Vec<u32> = roll.rolls().to_vec();
-                let total = i32::try_from(roll.total()).unwrap_or(i32::MAX);
-                vec![Pending {
-                    round: self.round,
-                    visibility: Visibility::Dm,
-                    kind: EventKind::Roll {
-                        roll: RollView::Full {
-                            id: RollId(String::new()),
-                            kind: RollKind::Recharge,
-                            label: format!("recharge of {word}"),
-                            roller: Handle(self.who(entity)),
-                            target: None,
-                            dice: vec![DiceRolled {
-                                source: word,
-                                dice: roll.dice().to_string(),
-                                kept: total,
-                                results,
-                            }],
-                            modifiers: Vec::new(),
-                            total,
-                            against: Some(Against {
-                                kind: AgainstKind::Dc,
-                                value: i32::from(*min),
-                            }),
-                            outcome: if *recharged {
-                                RollOutcome::Success
-                            } else {
-                                RollOutcome::Failure
-                            },
-                            advantage: AdvantageState::Normal,
-                            dc_source: Some(DcSource::StatBlock),
-                            advantage_sources: Vec::new(),
-                        },
-                    },
-                }]
-            }
-            // A bond is its holder's own business: the owner and the DM (protocol.md §5).
+            } => vec![self.recharge_rolled(entity, action, roll, *min, *recharged)],
             EngineKind::AttunementChanged {
                 entity,
                 item,
                 attuned,
                 ended,
-            } => {
-                let actor = Handle(self.who(entity));
-                let item = names::item_word(item);
-                vec![Pending {
-                    round: self.round,
-                    visibility: Visibility::Owner {
-                        handle: actor.clone(),
-                    },
-                    kind: if *attuned {
-                        EventKind::Attuned { actor, item }
-                    } else {
-                        EventKind::AttunementEnded {
-                            actor,
-                            item,
-                            reason: match ended {
-                                Some(CoreAttunementEnd::NotCarried) => AttunementEnd::NotCarried,
-                                Some(CoreAttunementEnd::Death) => AttunementEnd::Death,
-                                Some(CoreAttunementEnd::Choice) | None => AttunementEnd::Choice,
-                            },
-                        }
-                    },
-                }]
-            }
-            // The charges left are on the sheet. An item gone with its last charge, with no roll,
-            // is seen to go.
+            } => vec![self.attunement_changed(entity, item, *attuned, ended.as_ref())],
             EngineKind::ChargesSpent {
                 entity, item, left, ..
-            } => {
-                if *left == 0
-                    && systems::charges::definition(item)
-                        .is_some_and(|d| d.destroyed_with_last_charge)
-                {
-                    vec![self.item_destroyed(entity, item)]
-                } else {
-                    Vec::new()
-                }
-            }
-            // The last charge's d20 (Rule 4): the table sees the wand crumble, or hold.
+            } => self.charges_spent(entity, item, *left),
             EngineKind::LastChargeRolled {
                 entity,
                 item,
                 roll,
                 destroyed_on,
                 destroyed,
-            } => {
-                let mut entries = vec![self.item_roll(
-                    RollKind::LastCharge,
-                    format!("the last charge of {}", names::item_name(item)),
-                    self.who(entity),
-                    Visibility::Public,
-                    (roll, 0),
-                    Some((
-                        i32::try_from(*destroyed_on).unwrap_or(i32::MAX - 1) + 1,
-                        !destroyed,
-                    )),
-                )];
-                if *destroyed {
-                    entries.push(self.item_destroyed(entity, item));
-                }
-                entries
-            }
-            // Dawn's dice for an item's charges: DM only; the owner's sheet has the new count. An
-            // item that regains a set number rolls nothing and logs nothing.
+            } => self.last_charge_rolled(entity, item, roll, *destroyed_on, *destroyed),
             EngineKind::ChargesRegained {
                 item,
                 roll: Some(roll),
                 ..
-            } => {
-                let bonus = match systems::charges::definition(item).and_then(|d| d.regain_at_dawn)
-                {
-                    Some(ChargeRegain::Dice { bonus, .. }) => bonus,
-                    _ => 0,
-                };
-                vec![self.item_roll(
-                    RollKind::ItemRecharge,
-                    format!("charges regained by {}", names::item_name(item)),
-                    "world".to_owned(),
-                    Visibility::Dm,
-                    (roll, bonus),
-                    None,
-                )]
-            }
-            // Hit Points lost, not to damage (core #149's infernal wound at a turn's start, #154's Sea
-            // Hag's drop to 0): no damage type and no Temporary Hit Points spent, so the wire has
-            // no `damage_taken` for it, only the owner's `hit_points` at the engine's numbers.
-            // A loss a die set (the wound's 1d10) logs that roll first, with a session id
-            // (Rule 4). A fall it causes comes as its own `LifeStateChanged`.
+            } => vec![self.charges_regained(item, roll)],
             EngineKind::HitPointsLost {
                 entity,
                 current,
                 roll,
                 ..
-            } => {
-                let handle = self.who(entity);
-                let mut entries = Vec::new();
-                if let Some(roll) = roll {
-                    let key = self.keys.key();
-                    let total = i32::try_from(roll.total()).unwrap_or(i32::MAX);
-                    let dice = vec![DiceRolled {
-                        source: "hit point loss".into(),
-                        dice: roll.dice().to_string(),
-                        kept: total,
-                        results: roll.rolls().to_vec(),
-                    }];
-                    let view = plain_roll(
-                        RollKind::Damage,
-                        "hit points lost".into(),
-                        handle.clone(),
-                        dice,
-                        Vec::new(),
-                        total,
-                    );
-                    entries.push(self.public(EventKind::Roll {
-                        roll: keyed(view, &key),
-                    }));
-                }
-                let entry = self.hp.entry(entity.id()).or_insert((0, 0, 0));
-                // The tracker is seeded when the scene loads; its maximum stands.
-                entry.0 = *current;
-                entry.1 = entry.1.max(*current);
-                let (hp, hp_max, temp_hp) = *entry;
-                entries.push(Pending {
-                    round: self.round,
-                    visibility: Visibility::Owner {
-                        handle: Handle(handle.clone()),
-                    },
-                    kind: EventKind::HitPoints {
-                        target: Handle(handle),
-                        hp,
-                        hp_max,
-                        temp_hp,
-                    },
-                });
-                entries
-            }
-            // An attack rider's drain of an ability score (core #128, the Shadow's Strength Drain,
-            // finding 8): its die set is logged with a session id (Rule 4), public as any damage
-            // roll is, the drained creature as its target. The wire has no score event: the new
-            // score is on the owner's sheet, a monster's on the DM's (Rule 3). A drain to a
-            // score of 0 that kills comes as its own `LifeStateChanged`.
+            } => self.hit_points_lost(entity, *current, roll.as_ref()),
             EngineKind::AbilityScoreDecreased {
                 entity,
                 ability,
                 roll,
                 actor,
                 ..
-            } => {
-                let target = self.who(entity);
-                let roller = actor
-                    .as_ref()
-                    .map_or_else(|| target.clone(), |a| self.who(a));
-                let word = format!("{ability:?}").to_lowercase();
-                vec![self.plain_dice_roll(
-                    format!("{word} drained"),
-                    roller,
-                    Some(target),
-                    &format!("{word} drain"),
-                    roll,
-                )]
-            }
-            // A Hit Point maximum decreased (finding 9): the Death Dog's poison by its own 1d10,
-            // logged first with a session id (Rule 4); the Wight's and Specter's Life Drain by
-            // the damage it dealt, whose roll the `damage_taken` before it already cites. Then
-            // the owner's `hit_points` at both new numbers. A maximum at 0 kills, logged as its
-            // own `LifeStateChanged`.
+            } => vec![self.ability_score_decreased(entity, *ability, roll, actor.as_ref())],
             EngineKind::HitPointMaximumDecreased {
                 entity,
                 max,
                 actor,
                 roll,
                 ..
-            } => {
-                let handle = self.who(entity);
-                let mut entries = Vec::new();
-                if let Some(roll) = roll {
-                    let roller = actor
-                        .as_ref()
-                        .map_or_else(|| handle.clone(), |a| self.who(a));
-                    entries.push(self.plain_dice_roll(
-                        "hit point maximum decreased".into(),
-                        roller,
-                        Some(handle.clone()),
-                        "hit point maximum",
-                        roll,
-                    ));
-                }
-                let entry = self.hp.entry(entity.id()).or_insert((*max, *max, 0));
-                entry.1 = *max;
-                entry.0 = entry.0.min(*max);
-                entries.push(self.hit_points_now(entity.id(), &handle));
-                entries
-            }
+            } => self.hit_point_maximum_decreased(entity, *max, actor.as_ref(), roll.as_ref()),
             EngineKind::RestFinished { kind, participants } => {
                 vec![self.public(EventKind::Rest {
                     participants: participants.iter().map(|p| Handle(self.who(p))).collect(),
@@ -1104,6 +521,734 @@ impl LogWriter<'_> {
             // any reactions; logging both would show every die twice.
             _ => Vec::new(),
         }
+    }
+
+    /// A fight's start and each new round, whose number every later entry of the batch carries.
+    fn encounter_event(&mut self, event: &EncounterEvent) -> Vec<Pending> {
+        match event {
+            EncounterEvent::EncounterStarted(_) => {
+                vec![self.public(EventKind::CombatStarted {
+                    participants: self.initiative.iter().cloned().map(Handle).collect(),
+                })]
+            }
+            EncounterEvent::NewRound(_, round) => {
+                self.round = Some(*round as u32);
+                vec![self.public(EventKind::Round {
+                    number: *round as u32,
+                })]
+            }
+            EncounterEvent::EncounterEnded(_) => Vec::new(),
+        }
+    }
+
+    /// The `action` entry, with what the action used up, broke or swapped as it started.
+    fn action_requested(&mut self, action: &ActionData) -> Vec<Pending> {
+        self.rule_dc = action.action_id.to_string().contains(BREATH_WEAPON);
+        if names::option_spell(&action.context).is_some_and(|s| s.concentration) {
+            self.concentration.casting.push(action.actor.id());
+        }
+        let (option_id, mut name) = names::option_for(
+            self.engine,
+            action.actor.id(),
+            &action.action_id,
+            &action.context,
+        );
+        // A spell cast as one of its variants names the variant ("Command: Flee"), so
+        // the Narrator can tell one word of Command from another.
+        if let (Some(_), Some(variant)) = (&action.context.spell, &action.variant) {
+            name = names::spell_variant_name(&name, variant);
+        }
+        let targets = self.action_targets(action);
+        let actor = Handle(self.who(&action.actor));
+        // An item option names one creature: whoever drinks it. Only a thing used up: a wand
+        // stays in the hand (API-94).
+        let used_up = systems::item_spells::used_up(&action.context).is_some();
+        let item_used = action
+            .context
+            .carried_item()
+            .filter(|item| used_up || systems::inventory::is_consumable(item))
+            .map(|item| EventKind::ItemUsed {
+                actor: actor.clone(),
+                item: names::item_word(item),
+                target: targets.first().cloned().unwrap_or_else(|| actor.clone()),
+            });
+        let swapped = if action.action_id.to_string().ends_with(REDIRECT_ATTACK) {
+            self.swap_moves(action.actor.id(), &action.targets)
+        } else {
+            Vec::new()
+        };
+        let mut entries = vec![self.public(EventKind::Action {
+            actor,
+            option_id: OptionId(option_id),
+            name,
+            targets,
+        })];
+        entries.extend(item_used.map(|kind| self.public(kind)));
+        // An action that destroys its item (snapping a Bubble Wand), which core does as the
+        // action starts, with no event of its own.
+        if ActionsRegistry::get(&action.action_id).is_some_and(|a| a.destroys_item)
+            && let Some(item) = action.context.carried_item().or(action.context.worn_item())
+        {
+            entries.push(self.item_destroyed(&action.actor, item));
+        }
+        entries.extend(swapped);
+        entries
+    }
+
+    /// Who an action is at. An area names the creatures it catches, not where it was aimed.
+    fn action_targets(&self, action: &ActionData) -> Vec<Handle> {
+        let area = matches!(
+            systems::actions::targeting_context_data(&self.engine.world, action).kind,
+            TargetingKind::Area { .. }
+        );
+        if !area {
+            return action
+                .targets
+                .iter()
+                .filter_map(|t| match t {
+                    TargetInstance::Entity { entity, .. } => Some(Handle(self.who(entity))),
+                    _ => None,
+                })
+                .collect();
+        }
+        let caught = if self.area_targets.is_empty() {
+            systems::actions::get_targeted_entities(self.engine, action, None)
+        } else {
+            self.area_targets.to_vec()
+        };
+        caught
+            .into_iter()
+            .map(|e| Handle(self.who(&EntityIdentifier::from_world(&self.engine.world, e))))
+            .collect()
+    }
+
+    /// The `roll` entry of a d20 the engine rolled, at its final result.
+    fn check_resolved(
+        &mut self,
+        event: &Event,
+        actor: &EntityIdentifier,
+        result: &D20CheckResult,
+        dc: &D20CheckDC,
+    ) -> Vec<Pending> {
+        let CheckSubject {
+            kind,
+            label,
+            against,
+            target,
+            dc_source,
+        } = self.check_subject(event, result, dc);
+        let success = result.is_success(dc);
+        if !success
+            && matches!(
+                dc,
+                D20CheckDC::SavingThrow {
+                    saving_throw: SavingThrowKind::Concentration,
+                    ..
+                }
+            )
+        {
+            self.concentration.failed_save.push(actor.id());
+        }
+        let outcome = match (kind, result.outcome, success) {
+            (RollKind::Attack, Some(D20CheckOutcome::CriticalSuccess), _) => {
+                RollOutcome::CriticalHit
+            }
+            (RollKind::Attack, _, true) => RollOutcome::Hit,
+            (RollKind::Attack, _, false) => RollOutcome::Miss,
+            (_, _, true) => RollOutcome::Success,
+            (_, _, false) => RollOutcome::Failure,
+        };
+        let roll = d20_roll(D20Roll {
+            kind,
+            label,
+            roller: self.who(actor),
+            target,
+            result,
+            against: Some(against),
+            outcome,
+            dc_source,
+        });
+        vec![self.public(EventKind::Roll { roll })]
+    }
+
+    /// What a check is, what it is against and whose number that is.
+    fn check_subject(
+        &self,
+        event: &Event,
+        result: &D20CheckResult,
+        dc: &D20CheckDC,
+    ) -> CheckSubject {
+        match dc {
+            D20CheckDC::AttackRoll {
+                target,
+                armor_class,
+                ..
+            } => CheckSubject {
+                kind: RollKind::Attack,
+                label: format!("an attack roll vs {}", self.who(target)),
+                against: Against {
+                    kind: AgainstKind::Ac,
+                    value: armor_class.total(),
+                },
+                target: Some(self.who(target)),
+                dc_source: None,
+            },
+            // A death save's DC 10 is a rule, not a stat block.
+            D20CheckDC::SavingThrow {
+                saving_throw: SavingThrowKind::Death,
+                dc,
+            } => CheckSubject {
+                kind: RollKind::DeathSave,
+                label: "a death saving throw".into(),
+                against: Against {
+                    kind: AgainstKind::Dc,
+                    value: dc.total(),
+                },
+                target: None,
+                dc_source: Some(DcSource::Rule),
+            },
+            D20CheckDC::SavingThrow { saving_throw, dc } => CheckSubject {
+                kind: RollKind::SavingThrow,
+                label: match saving_throw {
+                    SavingThrowKind::Ability(ability) => {
+                        format!("a {ability:?} saving throw")
+                    }
+                    // Concentration is a Constitution save (SRD 5.2.1, Concentration).
+                    SavingThrowKind::Concentration => {
+                        "a Constitution saving throw to keep Concentration".into()
+                    }
+                    other => format!("a {} saving throw", words(&format!("{other:?}"))),
+                },
+                against: Against {
+                    kind: AgainstKind::Dc,
+                    value: dc.total(),
+                },
+                target: None,
+                dc_source: Some(if self.rule_dc {
+                    DcSource::Rule
+                } else {
+                    save_dc_source(saving_throw, dc, self.monster_dc(event, result))
+                }),
+            },
+            // The engine rolls a skill check itself only for an action's own rule,
+            // such as Help's DC 10 Medicine check to stabilize, or an Escape from a
+            // grapple, whose DC is the grappler's stat block's; the table's checks are
+            // logged by `explore_check`.
+            D20CheckDC::Skill { skill, dc } => CheckSubject {
+                kind: RollKind::SkillCheck,
+                label: format!(
+                    "a {:?} ({}) check",
+                    skill.ability(),
+                    super::sheet::core_skill_word(*skill)
+                ),
+                against: Against {
+                    kind: AgainstKind::Dc,
+                    value: dc.total(),
+                },
+                target: None,
+                dc_source: Some(skill_dc_source(dc)),
+            },
+            // A plain ability check, which the engine rolls only for a rule:
+            // a Spell Scroll's reading check, DC 10 plus the spell's level.
+            D20CheckDC::Ability { ability, dc } => CheckSubject {
+                kind: RollKind::AbilityCheck,
+                label: ability_check_label(*ability),
+                against: Against {
+                    kind: AgainstKind::Dc,
+                    value: dc.total(),
+                },
+                target: None,
+                dc_source: Some(DcSource::Rule),
+            },
+        }
+    }
+
+    /// A damage roll, with the key the damage it deals cites.
+    fn damage_rolled(
+        &mut self,
+        actor: &EntityIdentifier,
+        result: &DamageRollResult,
+    ) -> Vec<Pending> {
+        let key = self.keys.key();
+        let roll = keyed(damage_roll(self.who(actor), result), &key);
+        self.keys.damage.push((result.clone(), key));
+        // Area damage shares one roll across targets; keep a short history only.
+        if self.keys.damage.len() > 32 {
+            self.keys.damage.remove(0);
+        }
+        vec![self.public(EventKind::Roll { roll })]
+    }
+
+    /// What an action did to one target: the Concentration it started, the Hit Points taken or
+    /// given back, and the state it left the target in.
+    fn action_result(
+        &mut self,
+        result: &ActionResult,
+        actor: Option<&EntityIdentifier>,
+        action: Option<&ActionId>,
+    ) -> Vec<Pending> {
+        // An attack on a web (core #153) damages the web that holds the target, not the
+        // target: its roll is logged, the target's Hit Points are not touched.
+        let on_web = action.is_some_and(web::attacks_web);
+        let target = (result.target.id(), self.who(&result.target));
+        // Whoever acted rolls the healing; only an actor-less effect falls back to the target.
+        let healer = actor.map_or_else(|| target.1.clone(), |a| self.who(a));
+        let mut entries = Vec::new();
+        entries.extend(actor.and_then(|caster| self.concentration_started(caster, result)));
+        for component in &result.components {
+            let new_life_state = match component {
+                ActionResultComponent::Damage(damage) => {
+                    if !on_web {
+                        entries.extend(self.damage_taken(damage, &target));
+                    }
+                    &damage.new_life_state
+                }
+                ActionResultComponent::Healing(healing) => {
+                    entries.extend(self.healed(healing, &target, &healer));
+                    // Nothing was regained, so nothing changed.
+                    if healing.prevented {
+                        continue;
+                    }
+                    &healing.new_life_state
+                }
+                _ => &None,
+            };
+            if let Some(state) = new_life_state {
+                entries.push(self.public(EventKind::LifeState {
+                    target: Handle(target.1.clone()),
+                    state: wire_life_state(state),
+                }));
+            }
+        }
+        entries
+    }
+
+    /// The Concentration a caster's spell started in this batch, once per spell.
+    fn concentration_started(
+        &mut self,
+        caster: &EntityIdentifier,
+        result: &ActionResult,
+    ) -> Option<Pending> {
+        if !self.concentration.casting.contains(&caster.id()) {
+            return None;
+        }
+        let spell = result.components.iter().find_map(|c| match c {
+            ActionResultComponent::Effect(EffectResult {
+                effects,
+                result: EffectResultKind::Applied,
+                ..
+            }) => effects.first().map(names::effect_spell),
+            _ => None,
+        })?;
+        let start = (caster.id(), spell.clone());
+        if self.concentration.started.contains(&start) {
+            return None;
+        }
+        self.concentration.started.push(start);
+        Some(self.public(EventKind::ConcentrationStarted {
+            actor: Handle(self.who(caster)),
+            spell,
+        }))
+    }
+
+    /// The damage a target took and its owner's Hit Points after it. Damage with no roll (a fixed
+    /// amount) cites nothing.
+    fn damage_taken(&mut self, damage: &DamageResult, target: &(Entity, String)) -> Vec<Pending> {
+        let Some(taken) = &damage.damage_taken else {
+            return Vec::new();
+        };
+        let source_roll = damage
+            .damage_roll
+            .as_ref()
+            .and_then(|r| self.keys.damage_key(r))
+            .map(RollId);
+        let damage_type = taken
+            .components
+            .first()
+            .map(|c| names::damage_type(&c.damage_type))
+            .unwrap_or(nat20_api_contract::DamageType::Slashing);
+        let (entity, handle) = target;
+        vec![
+            self.public(EventKind::DamageTaken {
+                target: Handle(handle.clone()),
+                amount: taken.total.max(0) as u32,
+                damage_type,
+                source_roll,
+            }),
+            self.hit_points(*entity, handle, -taken.total),
+        ]
+    }
+
+    /// The healing roll, what the target regained by it and its owner's Hit Points after.
+    fn healed(
+        &mut self,
+        result: &HealingResult,
+        (entity, handle): &(Entity, String),
+        healer: &str,
+    ) -> Vec<Pending> {
+        let healing = &result.healing;
+        let mut entries = Vec::new();
+        // Healing with no dice (Lay On Hands' pool) is no roll and cites nothing, as fixed damage
+        // above.
+        let roll = modifier_roll(
+            RollKind::Healing,
+            "healing".into(),
+            healer.to_owned(),
+            healing,
+        );
+        let rolled = matches!(&roll, RollView::Full { dice, .. } if !dice.is_empty());
+        let source_roll = rolled.then(|| {
+            let key = self.keys.key();
+            let roll = keyed(roll, &key);
+            entries.push(self.public(EventKind::Roll { roll }));
+            RollId(key)
+        });
+        // A target that can't regain Hit Points (core #157's `prevented`, a Mummy's curse): the
+        // roll stands, nothing was regained.
+        if result.prevented {
+            return entries;
+        }
+        // The roll keeps the raw total; the event says what was regained.
+        let missing = self
+            .hp
+            .get(entity)
+            .map(|(hp, hp_max, _)| hp_max.saturating_sub(*hp))
+            .unwrap_or(u32::MAX);
+        entries.push(self.public(EventKind::Healed {
+            target: Handle(handle.clone()),
+            amount: (healing.total().max(0) as u32).min(missing),
+            source_roll,
+        }));
+        entries.push(self.hit_points(*entity, handle, healing.total()));
+        entries
+    }
+
+    /// A state that changed with no action result behind it.
+    fn life_state_changed(
+        &mut self,
+        event: &Event,
+        entity: &EntityIdentifier,
+        new_state: &LifeState,
+    ) -> Vec<Pending> {
+        // Core nests a change an action result caused under that result, which
+        // already logged it from its damage or healing component.
+        if event
+            .parent
+            .as_ref()
+            .and_then(|parent| self.engine.event_log.get(parent))
+            .is_some_and(|parent| matches!(parent.kind, EngineKind::ActionResult { .. }))
+        {
+            return Vec::new();
+        }
+        let handle = self.who(entity);
+        let mut entries = Vec::new();
+        // Back up from 0 HP with no healing logged before it: a natural 20 on a Death
+        // Saving Throw, which restores 1 Hit Point without a roll of its own.
+        if *new_state == LifeState::Normal
+            && self.hp.get(&entity.id()).is_some_and(|(hp, _, _)| *hp == 0)
+        {
+            entries.push(self.public(EventKind::Healed {
+                target: Handle(handle.clone()),
+                amount: 1,
+                source_roll: None,
+            }));
+            entries.push(self.hit_points(entity.id(), &handle, 1));
+        }
+        // Dead with Hit Points left, with no damage: a drain that kills (the Shadow's
+        // Strength at 0, a Hit Point maximum at 0). Core sets its Hit Points to 0 and
+        // drops any Temporary Hit Points, even when the maximum's fall already put the
+        // current ones at 0.
+        if *new_state == LifeState::Dead
+            && let Some(entry) = self.hp.get_mut(&entity.id())
+            && (entry.0 > 0 || entry.2 > 0)
+        {
+            entry.0 = 0;
+            entry.2 = 0;
+            entries.push(self.hit_points_now(entity.id(), &handle));
+        }
+        entries.push(self.public(EventKind::LifeState {
+            target: Handle(handle),
+            state: wire_life_state(new_state),
+        }));
+        entries
+    }
+
+    /// The end of a creature's Concentration, and why, from what the batch has seen.
+    fn concentration_lost(
+        &self,
+        entity: &EntityIdentifier,
+        instances: &[ConcentrationInstance],
+    ) -> Vec<Pending> {
+        let Some(instance) = instances.first() else {
+            return Vec::new();
+        };
+        let id = entity.id();
+        let spell = names::concentration_spell(instance);
+        let reason = if self.concentration.failed_save.contains(&id) {
+            ConcentrationEndReason::FailedSave
+        } else if !systems::health::is_alive(&self.engine.world, id)
+            || self.hp.get(&id).is_some_and(|(hp, _, _)| *hp == 0)
+        {
+            ConcentrationEndReason::Incapacitated
+        } else if self.concentration.casting.contains(&id)
+            || self.concentrating_on(id).is_some_and(|now| now != spell)
+        {
+            // Core drops the old spell before it logs the new cast, so a caster now
+            // holding another spell replaced this one.
+            ConcentrationEndReason::Replaced
+        } else {
+            ConcentrationEndReason::Ended
+        };
+        vec![self.public(EventKind::ConcentrationEnded {
+            actor: Handle(self.who(entity)),
+            spell,
+            reason,
+        })]
+    }
+
+    /// A spent Recharge X–Y action's d6 at its owner's turn start (core #138): a `recharge`
+    /// roll with a session id (Rule 4), DM only, since whether the ability is back is
+    /// stat-block data (protocol.md §5).
+    fn recharge_rolled(
+        &self,
+        entity: &EntityIdentifier,
+        action: &ActionId,
+        roll: &DiceSetResult,
+        min: u8,
+        recharged: bool,
+    ) -> Pending {
+        let id = action.id();
+        let word = id.rsplit('.').next().unwrap_or(id).replace('_', " ");
+        let results: Vec<u32> = roll.rolls().to_vec();
+        let total = i32::try_from(roll.total()).unwrap_or(i32::MAX);
+        Pending {
+            round: self.round,
+            visibility: Visibility::Dm,
+            kind: EventKind::Roll {
+                roll: RollView::Full {
+                    id: RollId(String::new()),
+                    kind: RollKind::Recharge,
+                    label: format!("recharge of {word}"),
+                    roller: Handle(self.who(entity)),
+                    target: None,
+                    dice: vec![DiceRolled {
+                        source: word,
+                        dice: roll.dice().to_string(),
+                        kept: total,
+                        results,
+                    }],
+                    modifiers: Vec::new(),
+                    total,
+                    against: Some(Against {
+                        kind: AgainstKind::Dc,
+                        value: i32::from(min),
+                    }),
+                    outcome: if recharged {
+                        RollOutcome::Success
+                    } else {
+                        RollOutcome::Failure
+                    },
+                    advantage: AdvantageState::Normal,
+                    dc_source: Some(DcSource::StatBlock),
+                    advantage_sources: Vec::new(),
+                },
+            },
+        }
+    }
+
+    /// A bond is its holder's own business: the owner and the DM (protocol.md §5).
+    fn attunement_changed(
+        &self,
+        entity: &EntityIdentifier,
+        item: &ItemId,
+        attuned: bool,
+        ended: Option<&CoreAttunementEnd>,
+    ) -> Pending {
+        let actor = Handle(self.who(entity));
+        let item = names::item_word(item);
+        Pending {
+            round: self.round,
+            visibility: Visibility::Owner {
+                handle: actor.clone(),
+            },
+            kind: if attuned {
+                EventKind::Attuned { actor, item }
+            } else {
+                EventKind::AttunementEnded {
+                    actor,
+                    item,
+                    reason: match ended {
+                        Some(CoreAttunementEnd::NotCarried) => AttunementEnd::NotCarried,
+                        Some(CoreAttunementEnd::Death) => AttunementEnd::Death,
+                        Some(CoreAttunementEnd::Choice) | None => AttunementEnd::Choice,
+                    },
+                }
+            },
+        }
+    }
+
+    /// The charges left are on the sheet. An item gone with its last charge, with no roll,
+    /// is seen to go.
+    fn charges_spent(&self, entity: &EntityIdentifier, item: &ItemId, left: u32) -> Vec<Pending> {
+        if left == 0
+            && systems::charges::definition(item).is_some_and(|d| d.destroyed_with_last_charge)
+        {
+            vec![self.item_destroyed(entity, item)]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The last charge's d20 (Rule 4): the table sees the wand crumble, or hold.
+    fn last_charge_rolled(
+        &mut self,
+        entity: &EntityIdentifier,
+        item: &ItemId,
+        roll: &DiceSetResult,
+        destroyed_on: u32,
+        destroyed: bool,
+    ) -> Vec<Pending> {
+        let mut entries = vec![self.item_roll(
+            RollKind::LastCharge,
+            format!("the last charge of {}", names::item_name(item)),
+            self.who(entity),
+            Visibility::Public,
+            (roll, 0),
+            Some((
+                i32::try_from(destroyed_on).unwrap_or(i32::MAX - 1) + 1,
+                !destroyed,
+            )),
+        )];
+        if destroyed {
+            entries.push(self.item_destroyed(entity, item));
+        }
+        entries
+    }
+
+    /// Dawn's dice for an item's charges: DM only; the owner's sheet has the new count. An
+    /// item that regains a set number rolls nothing and logs nothing.
+    fn charges_regained(&mut self, item: &ItemId, roll: &DiceSetResult) -> Pending {
+        let bonus = match systems::charges::definition(item).and_then(|d| d.regain_at_dawn) {
+            Some(ChargeRegain::Dice { bonus, .. }) => bonus,
+            _ => 0,
+        };
+        self.item_roll(
+            RollKind::ItemRecharge,
+            format!("charges regained by {}", names::item_name(item)),
+            "world".to_owned(),
+            Visibility::Dm,
+            (roll, bonus),
+            None,
+        )
+    }
+
+    /// Hit Points lost, not to damage (core #149's infernal wound at a turn's start, #154's Sea
+    /// Hag's drop to 0): no damage type and no Temporary Hit Points spent, so the wire has
+    /// no `damage_taken` for it, only the owner's `hit_points` at the engine's numbers.
+    /// A loss a die set (the wound's 1d10) logs that roll first, with a session id
+    /// (Rule 4). A fall it causes comes as its own `LifeStateChanged`.
+    fn hit_points_lost(
+        &mut self,
+        entity: &EntityIdentifier,
+        current: u32,
+        roll: Option<&DiceSetResult>,
+    ) -> Vec<Pending> {
+        let handle = self.who(entity);
+        let mut entries = Vec::new();
+        if let Some(roll) = roll {
+            let key = self.keys.key();
+            let total = i32::try_from(roll.total()).unwrap_or(i32::MAX);
+            let dice = vec![DiceRolled {
+                source: "hit point loss".into(),
+                dice: roll.dice().to_string(),
+                kept: total,
+                results: roll.rolls().to_vec(),
+            }];
+            let view = plain_roll(
+                RollKind::Damage,
+                "hit points lost".into(),
+                handle.clone(),
+                dice,
+                Vec::new(),
+                total,
+            );
+            entries.push(self.public(EventKind::Roll {
+                roll: keyed(view, &key),
+            }));
+        }
+        let entry = self.hp.entry(entity.id()).or_insert((0, 0, 0));
+        // The tracker is seeded when the scene loads; its maximum stands.
+        entry.0 = current;
+        entry.1 = entry.1.max(current);
+        let (hp, hp_max, temp_hp) = *entry;
+        entries.push(Pending {
+            round: self.round,
+            visibility: Visibility::Owner {
+                handle: Handle(handle.clone()),
+            },
+            kind: EventKind::HitPoints {
+                target: Handle(handle),
+                hp,
+                hp_max,
+                temp_hp,
+            },
+        });
+        entries
+    }
+
+    /// An attack rider's drain of an ability score (core #128, the Shadow's Strength Drain,
+    /// finding 8): its die set is logged with a session id (Rule 4), public as any damage
+    /// roll is, the drained creature as its target. The wire has no score event: the new
+    /// score is on the owner's sheet, a monster's on the DM's (Rule 3). A drain to a
+    /// score of 0 that kills comes as its own `LifeStateChanged`.
+    fn ability_score_decreased(
+        &mut self,
+        entity: &EntityIdentifier,
+        ability: Ability,
+        roll: &DiceSetResult,
+        actor: Option<&EntityIdentifier>,
+    ) -> Pending {
+        let target = self.who(entity);
+        let roller = actor.map_or_else(|| target.clone(), |a| self.who(a));
+        let word = format!("{ability:?}").to_lowercase();
+        self.plain_dice_roll(
+            format!("{word} drained"),
+            roller,
+            Some(target),
+            &format!("{word} drain"),
+            roll,
+        )
+    }
+
+    /// A Hit Point maximum decreased (finding 9): the Death Dog's poison by its own 1d10,
+    /// logged first with a session id (Rule 4); the Wight's and Specter's Life Drain by
+    /// the damage it dealt, whose roll the `damage_taken` before it already cites. Then
+    /// the owner's `hit_points` at both new numbers. A maximum at 0 kills, logged as its
+    /// own `LifeStateChanged`.
+    fn hit_point_maximum_decreased(
+        &mut self,
+        entity: &EntityIdentifier,
+        max: u32,
+        actor: Option<&EntityIdentifier>,
+        roll: Option<&DiceSetResult>,
+    ) -> Vec<Pending> {
+        let handle = self.who(entity);
+        let mut entries = Vec::new();
+        if let Some(roll) = roll {
+            let roller = actor.map_or_else(|| handle.clone(), |a| self.who(a));
+            entries.push(self.plain_dice_roll(
+                "hit point maximum decreased".into(),
+                roller,
+                Some(handle.clone()),
+                "hit point maximum",
+                roll,
+            ));
+        }
+        let entry = self.hp.entry(entity.id()).or_insert((max, max, 0));
+        entry.1 = max;
+        entry.0 = entry.0.min(max);
+        entries.push(self.hit_points_now(entity.id(), &handle));
+        entries
     }
 
     /// The owner-only `hit_points` entry after a change of `delta`.
