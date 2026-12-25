@@ -148,6 +148,13 @@ pub fn state(viewer: &Viewer, full: FullState) -> Option<State> {
                 .filter(|s| s.condition != Condition::Invisible)
                 .cloned()
                 .collect(),
+            // Everyone sees whose body is not their own, and whose doing that is (§5).
+            effects: c
+                .effects
+                .iter()
+                .filter(|e| e.compelled.is_some())
+                .cloned()
+                .collect(),
         })
         .collect();
     Some(State::Player {

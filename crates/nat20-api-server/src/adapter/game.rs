@@ -25,7 +25,7 @@ use nat20_core::parry3d::na::Point3;
 use nat20_core::{
     components::{
         actions::{
-            action::{ActionCooldownMap, ActionPayloadComponent},
+            action::{ActionCooldownMap, ActionKind, ActionPayloadComponent},
             action_builder::{ActionBuilder, ActionBuilderState, ReactionBuilder},
             targeting::{AreaShape, LineOfSight, TargetInstance, TargetingKind},
         },
@@ -33,6 +33,7 @@ use nat20_core::{
         d20::D20CheckDC,
         damage::DamageRoll,
         dice::DiceSet,
+        effects::compelled::CompulsionEnd,
         faction::{Attitude, AttitudeOverride, FactionSet},
         health::{hit_point_dice::HitPointDice, hit_points::HitPoints, life_state::LifeState},
         id::{
@@ -79,6 +80,8 @@ pub(crate) fn check_carries(carries: &nat20_api_contract::Carries) -> Result<(),
     goods::check_carries(carries)
 }
 pub(super) mod bonds;
+mod compelled;
+pub(super) use compelled::wire_kind;
 mod draining;
 mod ground;
 mod level_up;
@@ -164,6 +167,17 @@ pub struct FightEnd {
     pub deed: String,
     /// The party-side participants, in the encounter's order, downed ones included.
     pub by: Vec<String>,
+}
+
+/// What a `submit` says beside its option and targets.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct With<'a> {
+    /// Where an area option is aimed.
+    pub aim: Option<&'a Aim>,
+    /// One of the option's variants.
+    pub variant: Option<&'a str>,
+    /// The course a Suggestion tells its target to follow (CON-124).
+    pub words: Option<&'a str>,
 }
 
 /// The terms the DM names for a `start_fight` (API-65): what a scene file's encounter holds.
@@ -399,6 +413,12 @@ pub struct Game {
     /// How the last scene fight ended, for its `on_end` deeds (API-57), until the session takes
     /// it with the `combat_over` it came with.
     fight_end: Option<FightEnd>,
+    /// The words of a Suggestion under way, until it holds somebody (CON-124).
+    told: Option<compelled::Told>,
+    /// Why each hold on a creature ended, until the log shows the end (CON-124).
+    let_go: Vec<(Entity, EffectId, CompulsionEnd)>,
+    /// The last turn logged as `turn_driven` (CON-124).
+    driven_turn: Option<compelled::DrivenTurn>,
     /// How many times the engine did not settle this session; each is a bug, reported on stderr.
     stalls: usize,
     /// The option list the last `legal_actions` built, kept for the `submit` that follows it
@@ -469,6 +489,9 @@ impl Game {
             yielded: HashSet::new(),
             blow_round: 0,
             fight_end: None,
+            told: None,
+            let_go: Vec::new(),
+            driven_turn: None,
             stalls: 0,
             listed: None,
             next_turn: false,
@@ -631,13 +654,14 @@ impl Game {
     }
 
     /// Logs `condition_added` / `condition_removed` (public) and `effect_started` /
-    /// `effect_ended` (owner and DM) for each change since the log last caught up, found against
+    /// `effect_ended` (owner and DM; public when the effect compels) for each change since the log last caught up, found against
     /// a snapshot since core logs neither. Each goes right after the entry that explains it, when
     /// there is one: Unconscious after the creature's `life_state`; an effect that ran out at a
     /// turn boundary after that `turn_start` or `turn_end`; a spell's effect after its caster's
     /// `concentration_ended` for that spell. Anything else goes at the end of the entries so far,
     /// after the action that caused it.
     fn log_condition_changes(&mut self) {
+        self.give_words();
         let mut now = HashMap::new();
         let creatures: Vec<(Entity, String)> = self
             .scene
@@ -661,13 +685,15 @@ impl Game {
                     continue;
                 }
                 let anchor = self.effect_end_anchor(old);
+                let compelled = old.line.compelled.is_some();
                 self.insert_after(
                     anchor,
-                    owner.clone(),
+                    seen_by(compelled, &owner),
                     EventKind::EffectEnded {
                         target: target.clone(),
                         effect: old.line.id.clone(),
                         name: old.line.name.clone(),
+                        reason: compelled.then(|| self.why_ended(entity, &old.effect)),
                     },
                 );
             }
@@ -692,12 +718,13 @@ impl Game {
                 }
                 self.insert_after(
                     None,
-                    owner.clone(),
+                    seen_by(new.line.compelled.is_some(), &owner),
                     EventKind::EffectStarted {
                         target: target.clone(),
                         effect: new.line.id.clone(),
                         name: new.line.name.clone(),
                         source: new.line.source.clone(),
+                        compelled: new.line.compelled.clone(),
                     },
                 );
             }
@@ -724,6 +751,7 @@ impl Game {
             now.insert(entity, snap);
         }
         self.shown = now;
+        self.let_go.clear();
     }
 
     /// Where an effect's end goes: after the turn entry that ran it out, or after its caster's
@@ -1538,6 +1566,7 @@ impl Game {
         let partial = partial && combat;
         if combat {
             self.require_action_prompt(entity)?;
+            self.require_resisted(entity, actor)?;
         } else if !systems::health::is_alive(&self.engine.world, entity)
             || life_state_name(&self.engine, entity) != "normal"
         {
@@ -1589,6 +1618,8 @@ impl Game {
             }
         }
 
+        // A walk toward whoever compels it stops beside them, wherever it was sent.
+        let driven = systems::compelled::driven(&self.engine, entity).is_some();
         let round = self.round();
         let before = remaining_movement_m(&self.engine, entity);
         let moved_m = if combat {
@@ -1614,6 +1645,7 @@ impl Game {
             });
         }
         let arrived = (landed - end).norm() < 0.05;
+        let reached = reached && (arrived || !driven);
         self.pending.push(Pending::public(
             round,
             EventKind::Moved {
@@ -2571,6 +2603,7 @@ impl Game {
         }
         systems::combat::end_encounter(&mut self.engine, &core_id);
         self.drain();
+        self.log_let_go();
         // The creatures that ran have left the scene (Milestone 5 spec D11).
         for entity in &fleeing {
             let _ = self.engine.despawn(*entity);
@@ -2966,6 +2999,10 @@ impl Game {
 
         // Actions the creature has but cannot use right now, so a caller can explain why not.
         let engine = &mut self.engine;
+        // On a turn that is not its own that is everything else it has, for one reason.
+        if systems::compelled::holds(engine, entity) {
+            return (options, Vec::new());
+        }
         let available = match ActionBuilder::available(engine, entity).state() {
             Ok(ActionBuilderState::Action { actions }) => actions.clone(),
             _ => Default::default(),
@@ -2974,6 +3011,7 @@ impl Game {
         for (action_id, contexts) in systems::actions::all_actions(engine, entity) {
             if available.contains_key(&action_id)
                 || SITUATIONAL.contains(&action_id.to_string().as_str())
+                || compelled::OF_A_HOLD.contains(&action_id.to_string().as_str())
                 || systems::actions::get_action(&action_id).is_none_or(|a| a.is_reaction())
             {
                 continue;
@@ -3023,13 +3061,13 @@ impl Game {
         actor: &str,
         option_id: &str,
         targets: &[String],
-        aim: Option<&Aim>,
-        variant: Option<&str>,
+        with: With<'_>,
     ) -> Result<(), ApiError> {
         let entity = self.entity(actor)?;
         self.require_action_prompt(entity)?;
         let (option, variant, target_entities, area) =
-            self.pick_option(entity, actor, option_id, targets, aim, variant)?;
+            self.pick_option(entity, actor, option_id, targets, with)?;
+        self.keep_words(entity, &option.option, with.words)?;
         if area.is_some() {
             self.area_caught.clone_from(&target_entities);
         }
@@ -3062,8 +3100,7 @@ impl Game {
         actor: &str,
         option_id: &str,
         targets: &[String],
-        aim: Option<&Aim>,
-        variant: Option<&str>,
+        with: With<'_>,
     ) -> Result<(), ApiError> {
         let entity = self.entity(actor)?;
         if !systems::health::is_alive(&self.engine.world, entity)
@@ -3075,7 +3112,7 @@ impl Game {
             ));
         }
         let (option, variant, target_entities, area) = self.as_if_next_turn(entity, |game| {
-            game.pick_option(entity, actor, option_id, targets, aim, variant)
+            game.pick_option(entity, actor, option_id, targets, with)
         })?;
         // Acting on an enemy starts a fight, and a fight starts only with start_combat, so
         // Initiative and surprise come from the scene.
@@ -3107,6 +3144,7 @@ impl Game {
                 ),
             ));
         }
+        self.keep_words(entity, &option.option, with.words)?;
         self.next_explore_turn(entity);
         if area.is_some() {
             self.area_caught.clone_from(&target_entities);
@@ -3142,8 +3180,7 @@ impl Game {
         actor: &str,
         option_id: &str,
         targets: &[String],
-        aim: Option<&Aim>,
-        variant: Option<&str>,
+        With { aim, variant, .. }: With<'_>,
     ) -> Result<Picked, ApiError> {
         // A target is a creature, or an item on the ground for an option that takes one (§4.19).
         let target_entities = targets
@@ -3352,6 +3389,7 @@ impl Game {
     pub fn end_turn(&mut self, actor: &str) -> Result<(), ApiError> {
         let entity = self.entity(actor)?;
         self.require_action_prompt(entity)?;
+        self.require_resisted(entity, actor)?;
         if let Err(refused) = systems::combat::end_turn(&mut self.engine, entity) {
             let why = match refused {
                 systems::combat::EndTurnError::NotCurrentEntity { .. } => "it is not their turn",
@@ -3769,6 +3807,9 @@ impl Game {
                 return;
             }
             self.round_spawns();
+            if let Awaiting::Action { actor } = self.awaiting() {
+                self.log_driven_turn(actor);
+            }
             match self.awaiting() {
                 Awaiting::Action { actor } if self.control_of(actor) == Some(Control::Scripted) => {
                     self.scripted_action(actor);
@@ -3809,6 +3850,9 @@ impl Game {
     /// beside; a ranged attack avoids Prone targets. Ties go to the nearer target, then by
     /// handle, so a seed replays the same fight. End the turn when no attack is possible.
     fn scripted_action(&mut self, actor: Entity) {
+        if self.follow_order(actor) {
+            return;
+        }
         if self.scene.allies.contains(&actor) {
             self.hold_action(actor);
             return;
@@ -4378,7 +4422,9 @@ impl Game {
             })
         };
         let (party, hostile) = (standing(Side::Party), standing(Side::Hostile));
-        if party && hostile {
+        let round = Some(running.round() as u32);
+        let holds_a_hero = self.fight_holds_a_hero(&participants);
+        if party && (hostile || holds_a_hero) {
             return false;
         }
         let winner = if party {
@@ -4388,11 +4434,11 @@ impl Game {
         } else {
             None
         };
-        let round = Some(running.round() as u32);
         self.drain();
         let xp = self.award_xp(&participants, winner);
         systems::combat::end_encounter(&mut self.engine, &encounter);
         self.drain();
+        self.log_let_go();
         self.stand_up();
         self.fight_end = self.end_deeds(winner, &[]);
         self.pending
@@ -4596,6 +4642,14 @@ impl Game {
             .iter()
             .find(|c| c.entity == entity)
             .map(|c| c.control)
+    }
+
+    /// Whether `handle` is a creature of the party's side.
+    pub fn is_of_the_party(&self, handle: &str) -> bool {
+        self.scene
+            .creatures
+            .iter()
+            .any(|c| c.handle == handle && c.side == Side::Party)
     }
 
     fn side_of(&self, entity: Entity) -> Option<Side> {
@@ -5081,6 +5135,15 @@ pub fn health_band(hp: u32, hp_max: u32) -> HealthBand {
     }
 }
 
+/// Who sees an effect begin or end: everyone when it compels the creature (protocol §5).
+fn seen_by(compelled: bool, owner: &Visibility) -> Visibility {
+    if compelled {
+        Visibility::Public
+    } else {
+        owner.clone()
+    }
+}
+
 fn side_word(side: Side) -> &'static str {
     match side {
         Side::Party => "party",
@@ -5320,7 +5383,7 @@ mod tests {
                     });
                     if let Some(swing) = swing {
                         let id = swing.option_id.0.clone();
-                        game.submit("bren", &id, &["zombie".to_owned()], None, None)
+                        game.submit("bren", &id, &["zombie".to_owned()], With::default())
                             .unwrap();
                         let batch = game.take_entries();
                         let downs = batch
@@ -5604,7 +5667,7 @@ mod tests {
                 })
                 .unwrap_or_else(|| panic!("Bren may attack the web on him: {options:?}"));
             let id = option.option_id.0.clone();
-            game.submit("bren", &id, &["bren".to_owned()], None, None)
+            game.submit("bren", &id, &["bren".to_owned()], With::default())
                 .unwrap();
             let batch = game.take_entries();
             assert_eq!(hit_points(&game.engine, bren), before, "seed {seed}");
@@ -5679,7 +5742,7 @@ mod tests {
                 .find(|o| o.option_id.0.contains("death_glare"))
                 .unwrap_or_else(|| panic!("the hag may glare: {options:?}"));
             let id = glare.option_id.0.clone();
-            game.submit("hag", &id, &["bren".to_owned()], None, None)
+            game.submit("hag", &id, &["bren".to_owned()], With::default())
                 .unwrap();
             let batch = game.take_entries();
             if hit_points(&game.engine, bren).0 > 0 {
@@ -6260,7 +6323,7 @@ mod tests {
                 })
                 .unwrap_or_else(|| panic!("the shadow may swipe at Bren: {options:?}"));
             let id = swipe.option_id.0.clone();
-            game.submit("shadow", &id, &["bren".to_owned()], None, None)
+            game.submit("shadow", &id, &["bren".to_owned()], With::default())
                 .unwrap();
             let batch = game.take_entries();
             let Some((kind, roller, target, dice, key, visibility)) =
@@ -6323,7 +6386,7 @@ mod tests {
                         break;
                     };
                     let before = hit_points(&game.engine, bren);
-                    game.submit("dog", &bite, &["bren".to_owned()], None, None)
+                    game.submit("dog", &bite, &["bren".to_owned()], With::default())
                         .unwrap();
                     let batch = game.take_entries();
                     let after = hit_points(&game.engine, bren);
@@ -6375,7 +6438,7 @@ mod tests {
             let drain = option_on(&mut game, "wight", "life_drain", "bren")
                 .expect("the wight may drain Bren");
             let before = hit_points(&game.engine, bren);
-            game.submit("wight", &drain, &["bren".to_owned()], None, None)
+            game.submit("wight", &drain, &["bren".to_owned()], With::default())
                 .unwrap();
             let batch = game.take_entries();
             let after = hit_points(&game.engine, bren);
@@ -6463,8 +6526,10 @@ mod tests {
             "hound",
             "monster/hell_hound_fire_breath",
             &[],
-            Some(&aim),
-            None,
+            With {
+                aim: Some(&aim),
+                ..With::default()
+            },
         )
         .unwrap();
         let batch = game.take_entries();
@@ -6515,8 +6580,16 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["shadow"],
         );
-        game.submit("bren", "escape", &[], None, Some("escape/athletics"))
-            .unwrap();
+        game.submit(
+            "bren",
+            "escape",
+            &[],
+            With {
+                variant: Some("escape/athletics"),
+                ..With::default()
+            },
+        )
+        .unwrap();
         let batch = game.take_entries();
         assert_eq!(
             dc_source_of(&batch, RollKind::SkillCheck, "bren"),
@@ -6574,7 +6647,15 @@ mod tests {
         assert_eq!(targets, ["shadow_a", "shadow_b"], "{escape:?}");
 
         let refused = game
-            .submit("bren", "escape", &[], None, Some("escape/athletics"))
+            .submit(
+                "bren",
+                "escape",
+                &[],
+                With {
+                    variant: Some("escape/athletics"),
+                    ..With::default()
+                },
+            )
             .expect_err("held by two, an Escape without a target is refused");
         assert_eq!(refused.reason, Some(RejectReason::NeedsTarget));
 
@@ -6582,8 +6663,10 @@ mod tests {
             "bren",
             "escape",
             &["shadow_a".to_owned()],
-            None,
-            Some("escape/athletics"),
+            With {
+                variant: Some("escape/athletics"),
+                ..With::default()
+            },
         )
         .unwrap();
         let batch = game.take_entries();
@@ -6635,7 +6718,15 @@ mod tests {
         game.take_entries();
 
         let refused = game
-            .explore_submit("bren", "escape", &[], None, Some("escape/athletics"))
+            .explore_submit(
+                "bren",
+                "escape",
+                &[],
+                With {
+                    variant: Some("escape/athletics"),
+                    ..With::default()
+                },
+            )
             .expect_err("held by two, an Escape without a target is refused");
         assert_eq!(refused.reason, Some(RejectReason::NeedsTarget));
         let after_refusal = game.take_entries();
@@ -6645,7 +6736,15 @@ mod tests {
         );
         let both = ["shadow_a".to_owned(), "shadow_b".to_owned()];
         let refused = game
-            .explore_submit("bren", "escape", &both, None, Some("escape/athletics"))
+            .explore_submit(
+                "bren",
+                "escape",
+                &both,
+                With {
+                    variant: Some("escape/athletics"),
+                    ..With::default()
+                },
+            )
             .expect_err("an Escape names one hold");
         assert_eq!(refused.reason, Some(RejectReason::InvalidTarget));
         assert!(game.take_entries().is_empty(), "two named: no turn, no log");
@@ -6654,8 +6753,10 @@ mod tests {
             "bren",
             "escape",
             &["shadow_a".to_owned()],
-            None,
-            Some("escape/athletics"),
+            With {
+                variant: Some("escape/athletics"),
+                ..With::default()
+            },
         )
         .expect("an Escape at a hostile grappler is no attack");
         assert_eq!(
@@ -6669,8 +6770,10 @@ mod tests {
                 "bren",
                 "escape",
                 &["shadow_a".to_owned()],
-                None,
-                Some("escape/athletics"),
+                With {
+                    variant: Some("escape/athletics"),
+                    ..With::default()
+                },
             )
             .expect_err("Shadow A no longer holds Bren");
         assert_eq!(refused.reason, Some(RejectReason::InvalidTarget));
@@ -6803,7 +6906,7 @@ mod tests {
             let mut entries = game.take_entries();
             to_turn_of(&mut game, "dog", &mut entries);
             let bite = option_on(&mut game, "dog", "bite", "bren").expect("the dog may bite Bren");
-            game.submit("dog", &bite, &["bren".to_owned()], None, None)
+            game.submit("dog", &bite, &["bren".to_owned()], With::default())
                 .unwrap();
             entries.extend(game.take_entries());
             if game.winner.is_some() {
@@ -6831,7 +6934,7 @@ mod tests {
                 ActionConditionResolution::Unconditional,
             );
             game.take_entries();
-            game.submit("bren", "fighter/second_wind", &[], None, None)
+            game.submit("bren", "fighter/second_wind", &[], With::default())
                 .unwrap();
             let batch = game.take_entries();
             cursed += 1;

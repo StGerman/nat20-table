@@ -227,7 +227,7 @@ impl Game {
     }
 
     /// The first free `<item>_<n>` handle, counting from 1.
-    fn new_ground_handle(&self, item: &str) -> String {
+    pub(super) fn new_ground_handle(&self, item: &str) -> String {
         (1..)
             .map(|n| format!("{item}_{n}"))
             .find(|h| !self.handle_taken(h))

@@ -899,16 +899,18 @@ impl Session {
     /// Follows the blows of a fight for the death deeds (ENG-36, ENG-48): who rolled each roll,
     /// who dealt the last damage to each creature, and, when a card fight's named NPC dies, the
     /// deed `killed_<npc>` by the one who dealt the last blow; when an ally of a wagon fight
-    /// dies, its death deed by the fight's Blades (rule A7). Returned, for the caller to
+    /// dies, its death deed by the fight's Blades (rule A7). A blow of a driven body is its
+    /// driver's (decision 0157). Returned, for the caller to
     /// remember once the death itself is logged.
     pub(super) fn follow_blows(&mut self, kind: &EventKind) -> Vec<(String, Vec<String>)> {
         let mut deeds = Vec::new();
         match kind {
-            EventKind::Action { actor, .. } => self.last_actor = Some(actor.0.clone()),
+            EventKind::Action { actor, .. } => self.last_actor = Some(self.driven.doer(&actor.0)),
             EventKind::Roll {
                 roll: RollView::Full { id, roller, .. },
             } => {
-                self.rollers.insert(id.0.clone(), roller.0.clone());
+                self.rollers
+                    .insert(id.0.clone(), self.driven.doer(&roller.0));
             }
             EventKind::DamageTaken {
                 target,

@@ -7,9 +7,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ability, Aim, CheckTest, Condition, Handle, HealthBand, LifeState, Light, MarginNote,
-    MarginNoteDm, Mode, OptionId, PointFt, PromptId, RejectReason, Side, Skill, SpawnWhen, WorldDm,
-    WorldPlayer,
+    Ability, Aim, CheckTest, CompelledKind, Condition, Handle, HealthBand, LifeState, Light,
+    MarginNote, MarginNoteDm, Mode, OptionId, PointFt, PromptId, RejectReason, Side, Skill,
+    SpawnWhen, WorldDm, WorldPlayer,
 };
 
 /// The session state, projected for the request's `viewer`, tagged by `view`.
@@ -243,7 +243,8 @@ pub struct CreatureFull {
     /// The health band other players see.
     pub health: HealthBand,
     /// Lasting effects on it that run out or end, such as Bless or a Help's Advantage, in the
-    /// order they began. Owner and DM only: other players learn of them from the table.
+    /// order they began. Owner and DM only: other players learn of them from the table, and see
+    /// only those that compel it.
     pub effects: Vec<EffectLine>,
     /// The spell it is concentrating on, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -271,6 +272,10 @@ pub struct CreatureObserved {
     /// frightens or charms it), for the conditions listed here; left out when none (CON-71).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub condition_sources: Vec<ConditionSource>,
+    /// The effects that compel it, each with `compelled` (CON-124); left out when none. Its other
+    /// effects are its owner's and the DM's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<EffectLine>,
 }
 
 /// A creature's full sheet. Only its owner and the DM receive it.
@@ -673,6 +678,10 @@ pub struct ActionOption {
     /// distance; `submit.targets` names one by its handle. Left out when none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<ItemCandidate>,
+    /// Whether `submit.words` may carry the course its target is told to follow (Suggestion,
+    /// protocol §4.22). Left out while false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub takes_words: bool,
 }
 
 /// An item on the ground an option can target (§4.19).
@@ -740,6 +749,33 @@ pub struct EffectLine {
     pub name: String,
     /// The creature whose action put it there: the creature itself for its own Dash or Rage.
     pub source: Handle,
+    /// Present when the effect compels the creature: `source` is whoever compels it (CON-124).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compelled: Option<Compelled>,
+}
+
+/// The hold an effect has on a creature: on the creature's turns in a fight its body is not its
+/// own (decision 0157; protocol §4.22). Public.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Compelled {
+    /// What kind of hold it is.
+    pub kind: CompelledKind,
+    /// The course it was told to follow, as `submit.words` gave it (Suggestion).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+}
+
+/// A turn that is not the creature's own: who drives it (protocol §4.22).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Driven {
+    /// Whoever laid the effect that drives it.
+    pub by: Handle,
+    /// What kind of hold it is.
+    pub kind: CompelledKind,
+    /// Where the order has it walk now, a point `move` takes: toward `by` (Command's Approach) or
+    /// away from them (Flee). Left out when no walk is ordered or none is left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk_to: Option<PointFt>,
 }
 
 /// The spell a creature is concentrating on.

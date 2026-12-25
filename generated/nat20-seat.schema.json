@@ -1361,6 +1361,91 @@
         }
       ]
     },
+    "Compelled": {
+      "description": "The hold an effect has on a creature: on the creature's turns in a fight its body is not its\nown (decision 0157; protocol §4.22). Public.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "What kind of hold it is.",
+          "$ref": "#/$defs/CompelledKind"
+        },
+        "words": {
+          "description": "The course it was told to follow, as `submit.words` gave it (Suggestion).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "CompelledKind": {
+      "description": "What kind of hold compels a creature (decision 0157; protocol §4.22).",
+      "oneOf": [
+        {
+          "description": "Something else is in the body (a ghost's Possession).",
+          "type": "string",
+          "const": "possession"
+        },
+        {
+          "description": "A curse moves the body (a lycanthrope's bite, once it has stood its victim up).",
+          "type": "string",
+          "const": "curse"
+        },
+        {
+          "description": "A word it was told holds it (Command, Suggestion, Dominate Person).",
+          "type": "string",
+          "const": "word"
+        }
+      ]
+    },
+    "CompulsionEndReason": {
+      "description": "Why an effect that compelled a creature ended (decision 0157; protocol §4.22).",
+      "oneOf": [
+        {
+          "description": "The creature resisted: its save succeeded.",
+          "type": "string",
+          "const": "resisted"
+        },
+        {
+          "description": "The creature dropped to 0 Hit Points.",
+          "type": "string",
+          "const": "zero_hit_points"
+        },
+        {
+          "description": "The fight ended.",
+          "type": "string",
+          "const": "fight_over"
+        },
+        {
+          "description": "Whoever was in the body is dead or gone.",
+          "type": "string",
+          "const": "source_gone"
+        },
+        {
+          "description": "Whoever compelled it, or a friend of theirs, hurt it (Suggestion).",
+          "type": "string",
+          "const": "hurt_by_source"
+        },
+        {
+          "description": "It did what it was told to (`release`).",
+          "type": "string",
+          "const": "completed"
+        },
+        {
+          "description": "It was let go: whoever compelled it left (`release`), or nobody else of the party stands.",
+          "type": "string",
+          "const": "released"
+        },
+        {
+          "description": "Its time, or its caster's Concentration, ran out.",
+          "type": "string",
+          "const": "ran_out"
+        }
+      ]
+    },
     "ConcentrationEndReason": {
       "description": "Why concentration ended (SRD 5.2.1, Concentration).",
       "oneOf": [
@@ -1859,6 +1944,17 @@
       "description": "A lasting effect on a creature.",
       "type": "object",
       "properties": {
+        "compelled": {
+          "description": "Present when the effect compels the creature: `source` is whoever compels it (CON-124).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Compelled"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "id": {
           "description": "Effect id from the registry with `/` for dots, e.g. `spell/bless`, `help/attack_roll`.",
           "type": "string"
@@ -2487,9 +2583,20 @@
           ]
         },
         {
-          "description": "A lasting effect began on a creature (Bless, a Help's Advantage, Rage). Owner and DM\nonly: the table hears the spell or action, not its numbers.",
+          "description": "A lasting effect began on a creature (Bless, a Help's Advantage, Rage). Owner and DM\nonly: the table hears the spell or action, not its numbers. Public when it compels the\ncreature (`compelled`).",
           "type": "object",
           "properties": {
+            "compelled": {
+              "description": "Present when the effect compels the creature: `source` is whoever compels it\n(CON-124).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Compelled"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "effect": {
               "description": "The effect's id, as in `effects` on the sheet (`spell/bless`).",
               "type": "string"
@@ -2520,7 +2627,7 @@
           ]
         },
         {
-          "description": "A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.\nOwner and DM only.",
+          "description": "A lasting effect on a creature ended: it ran out, was used, or its Concentration ended.\nOwner and DM only; public when it compelled the creature (`reason`).",
           "type": "object",
           "properties": {
             "effect": {
@@ -2535,6 +2642,17 @@
               "description": "Its display name.",
               "type": "string"
             },
+            "reason": {
+              "description": "Why it let go, for an effect that compelled the creature (CON-124).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CompulsionEndReason"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "target": {
               "description": "On whom.",
               "$ref": "#/$defs/Handle"
@@ -2545,6 +2663,34 @@
             "target",
             "effect",
             "name"
+          ]
+        },
+        {
+          "description": "A creature's turn is not its own (protocol §4.22): it is compelled and has not shaken it\noff. What the body does follows as ordinary events. Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose turn.",
+              "$ref": "#/$defs/Handle"
+            },
+            "by": {
+              "description": "Whoever laid the effect that drives it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "hold": {
+              "description": "What kind of hold it is.",
+              "$ref": "#/$defs/CompelledKind"
+            },
+            "kind": {
+              "type": "string",
+              "const": "turn_driven"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "by",
+            "hold"
           ]
         },
         {

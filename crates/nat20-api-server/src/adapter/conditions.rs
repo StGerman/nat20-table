@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use nat20_api_contract::{Condition, ConditionSource, EffectLine, Handle};
+use nat20_api_contract::{Compelled, Condition, ConditionSource, EffectLine, Handle};
 use nat20_core::hecs::Entity;
 use nat20_core::{
     components::{
@@ -13,14 +13,14 @@ use nat20_core::{
             effect_manager::EffectManager,
         },
         health::life_state::LifeState,
-        id::EntityIdentifier,
+        id::{EffectId, EntityIdentifier},
         modifier::ModifierSource,
         time::TurnBoundary,
     },
     engine::engine_state::EngineState,
 };
 
-use super::names;
+use super::{game::wire_kind, names};
 
 /// What the log last showed of one creature's conditions and effects.
 #[derive(Debug, Clone, Default)]
@@ -37,6 +37,8 @@ pub struct EffectSnap {
     pub line: EffectLine,
     /// Core's instance id: a recast replaces the instance with one that shows the same line.
     pub instance: EffectInstanceId,
+    /// Core's id of the effect.
+    pub effect: EffectId,
     /// Whose turn boundary ends it, when it runs out at one.
     pub ends_at: Option<(Entity, TurnBoundary)>,
     /// The spell it belongs to, when it is a spell's effect (`bless`).
@@ -118,7 +120,7 @@ fn condition_of(instance: &EffectInstance) -> Option<Condition> {
 }
 
 /// The creature's lasting effects in the order they began: top-level effects that run out at a
-/// turn boundary or came from an action (a spell, Help, Dash), leaving out conditions.
+/// turn boundary, came from an action (a spell, Help, Dash) or compel it, leaving out conditions.
 pub fn effects_of(
     engine: &EngineState,
     entity: Entity,
@@ -134,12 +136,14 @@ pub fn effects_of(
         .filter(|i| {
             !matches!(i.lifetime, EffectLifetime::Permanent)
                 || matches!(i.source, ModifierSource::Action(_))
+                || i.effect().compelled.is_some()
         })
         .map(|i| {
             let id = effect_id(i);
             let applier = i.applier(world).unwrap_or(entity);
             EffectSnap {
                 instance: i.instance_id,
+                effect: i.effect_id.clone(),
                 line: EffectLine {
                     name: effect_name(&id),
                     id,
@@ -149,6 +153,10 @@ pub fn effects_of(
                             .as_str()
                             .to_string()
                     })),
+                    compelled: i.effect().compelled.as_ref().map(|c| Compelled {
+                        kind: wire_kind(c.kind),
+                        words: i.words.clone(),
+                    }),
                 },
                 ends_at: match i.lifetime {
                     EffectLifetime::TurnBoundary {
@@ -173,12 +181,14 @@ fn effect_id(instance: &EffectInstance) -> String {
 }
 
 /// A display name from the wire id: a spell's effect is named after the spell (`spell/guidance/
-/// survival` is "Guidance"), a Help's is "Help", anything else after its last word
+/// survival` is "Guidance"), a Help's is "Help", a monster's after the monster's word
+/// (`monster/lycanthropy/risen` is "Lycanthropy"), anything else after its last word
 /// (`barbarian/rage` is "Rage").
 fn effect_name(id: &str) -> String {
     let mut words = id.split('/');
     let word = match (words.next(), words.next()) {
         (Some("spell"), Some(spell)) => spell,
+        (Some("monster"), Some(own)) => own,
         (Some("help"), _) => "help",
         _ => id.rsplit('/').next().unwrap_or(id),
     };
