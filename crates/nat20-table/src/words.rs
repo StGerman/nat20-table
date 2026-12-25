@@ -804,7 +804,7 @@ impl Seat {
                 )
                 .into();
         };
-        let time = again.strftime("%H:%M");
+        let time = again.strftime("%-H:%M");
         let day = again.day();
         let when = match (self.ru(), again.date() == now.date()) {
             (true, true) => format!("в {time}"),
@@ -1664,11 +1664,11 @@ mod tests {
         let later = reason("2026-12-28T06:05:00.000Z");
         assert!(
             en.limit_reached(&later, &now)
-                .ends_with("You can play again on 28 December at 08:05.")
+                .ends_with("You can play again on 28 December at 8:05.")
         );
         assert!(
             ru.limit_reached(&later, &now)
-                .ends_with("можно будет 28 декабря в 08:05.")
+                .ends_with("можно будет 28 декабря в 8:05.")
         );
         for unknown in [
             "The ChatGPT plan's usage limit was reached.".to_string(),
