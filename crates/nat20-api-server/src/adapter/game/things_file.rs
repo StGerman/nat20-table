@@ -5,7 +5,10 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use nat20_core::components::items::inventory::{ItemContainer, ItemInstance};
+use nat20_core::components::items::{
+    equipment::slots::SlotProvider,
+    inventory::{ItemContainer, ItemInstance},
+};
 use nat20_core::registry::registry::ItemsRegistry;
 
 use super::super::use_registry_overlay;
@@ -99,6 +102,31 @@ fn every_entry_is_whole_and_names_a_thing_core_has() {
         if anything && text(entry, "/ru/line").is_none() {
             wrong.push(format!("{word}: does something and has no line of its own"));
         }
+        let on = match item {
+            ItemInstance::Weapon(_) | ItemInstance::Shield(_) => Some("wield"),
+            _ if !item.valid_slots().is_empty() => Some("wear"),
+            _ => None,
+        };
+        if text(entry, "/on") != on {
+            wrong.push(format!("{word}: on {}, core's is {on:?}", entry["on"]));
+        }
+        let last = item.item().charges.as_ref().and_then(|c| {
+            if c.destroyed_with_last_charge {
+                Some("ends")
+            } else if c.last_charge_destroyed_on.is_some() {
+                Some("crumbles")
+            } else if c.regain_at_dawn.is_none() {
+                Some("fades")
+            } else {
+                None
+            }
+        });
+        if text(entry, "/last") != last {
+            wrong.push(format!(
+                "{word}: last {}, core's is {last:?}",
+                entry["last"]
+            ));
+        }
         let using = text(entry, "/use");
         if using.is_some() != used || using.is_some_and(|m| !moves.contains_key(m)) {
             wrong.push(format!("{word}: use {using:?}, core has one: {used}"));
@@ -113,13 +141,35 @@ fn every_entry_is_whole_and_names_a_thing_core_has() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Every family, state line and move is written in both languages.
+/// Every family, state line and move is written in both languages, and a family's members are used
+/// as it says.
 #[test]
 fn every_family_state_and_move_is_whole() {
+    use_registry_overlay();
     let file = file();
     let mut wrong = Vec::new();
     for (id, family) in file["families"].as_object().expect("families") {
         wrong.extend(half_written(id, family));
+        let member = |word: &str| match (text(family, "/prefix"), text(family, "/suffix")) {
+            (Some(prefix), _) => word.starts_with(prefix),
+            (None, Some(suffix)) => word.ends_with(suffix),
+            (None, None) => false,
+        };
+        let mut members = 0;
+        for key in ItemsRegistry::keys() {
+            let word = key.id().strip_prefix("item.").unwrap_or(key.id());
+            if !member(word) || file["things"].get(word).is_some() {
+                continue;
+            }
+            members += 1;
+            let used = ItemsRegistry::get(key).is_some_and(|item| does(item).0);
+            if used != text(family, "/use").is_some() {
+                wrong.push(format!("{word}: the family {id} says otherwise of its use"));
+            }
+        }
+        if members == 0 {
+            wrong.push(format!("{id}: a family of none"));
+        }
     }
     for (id, state) in file["states"].as_object().expect("states") {
         if text(state, "/ru").is_none() || text(state, "/en").is_none() {

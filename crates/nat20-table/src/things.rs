@@ -5,8 +5,10 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-use nat20_api_contract::{ItemLine, Sheet};
-use nat20_seat_contract::{Language, SeatSearch, SeatThing, SeatThingGroup, SeatThingKind};
+use nat20_api_contract::{Attunement, ItemLine, Sheet};
+use nat20_seat_contract::{
+    Language, SeatSearch, SeatThing, SeatThingGroup, SeatThingKind, SeatThingMove,
+};
 
 use serde::Deserialize;
 
@@ -18,6 +20,10 @@ use crate::words::titled;
 struct Lines {
     kinds: BTreeMap<String, KindLine>,
     families: BTreeMap<String, Family>,
+    /// What a thing has in it now, by the state's id.
+    states: BTreeMap<String, Pair>,
+    /// The buttons, by the move's id.
+    moves: BTreeMap<String, MoveWords>,
     /// English spell names an id can't spell.
     spells: BTreeMap<String, String>,
     things: BTreeMap<String, Thing>,
@@ -30,6 +36,27 @@ struct KindLine {
     en: Option<String>,
 }
 
+/// A line in both languages.
+#[derive(Debug, Deserialize)]
+struct Pair {
+    ru: String,
+    en: String,
+}
+
+/// A button in both languages.
+#[derive(Debug, Deserialize)]
+struct MoveWords {
+    ru: MoveLine,
+    en: MoveLine,
+}
+
+/// The button's words, and the hero's own words it sends: `{acc}` or `{name}` is the thing.
+#[derive(Debug, Deserialize)]
+struct MoveLine {
+    line: String,
+    says: String,
+}
+
 /// Things named after another: a weapon and its enchantment, a scroll and its spell. `{base}`
 /// or `{spell}` in the name stands for what is left of the id.
 #[derive(Debug, Deserialize)]
@@ -38,6 +65,8 @@ struct Family {
     suffix: Option<String>,
     /// Absent for a family of magic weapons or armour: the base thing's.
     kind: Option<String>,
+    #[serde(rename = "use")]
+    using: Option<String>,
     ru: Words,
     en: Words,
 }
@@ -45,6 +74,14 @@ struct Family {
 #[derive(Debug, Deserialize)]
 struct Thing {
     kind: String,
+    /// `wear` or `wield`, for a thing with a slot.
+    on: Option<String>,
+    /// The move that spends it or sets it off.
+    #[serde(rename = "use")]
+    using: Option<String>,
+    /// What its last charge does: `crumbles` (it may), `ends` (it does), `fades` (the thing
+    /// stays, and its power never returns).
+    last: Option<String>,
     ru: Words,
     en: Words,
 }
@@ -52,7 +89,15 @@ struct Thing {
 #[derive(Debug, Clone, Deserialize)]
 struct Words {
     name: String,
+    /// The Russian name after «беру», where it differs.
+    acc: Option<String>,
     line: Option<String>,
+}
+
+impl Words {
+    fn acc(&self) -> &str {
+        self.acc.as_deref().unwrap_or(&self.name)
+    }
 }
 
 /// The lines, read once. The file is built in.
@@ -73,7 +118,12 @@ fn bare(id: &str) -> &str {
 struct Known {
     kind: &'static str,
     name: String,
+    /// The name inside a sentence: Russian after «беру», English in small letters.
+    said: String,
     line: Option<&'static str>,
+    on: Option<&'static str>,
+    using: Option<&'static str>,
+    last: Option<&'static str>,
 }
 
 /// What the lines file says of `id`: its own entry, or its family's.
@@ -83,12 +133,20 @@ fn known(id: &str, language: Language) -> Option<Known> {
         Language::Ru => ru,
         Language::En => en,
     };
+    let said = |acc: String| match language {
+        Language::Ru => acc,
+        Language::En => acc.to_lowercase(),
+    };
     if let Some(thing) = file.things.get(id) {
         let words = pick(&thing.ru, &thing.en);
         return Some(Known {
             kind: &thing.kind,
             name: words.name.clone(),
+            said: said(words.acc().to_owned()),
             line: words.line.as_deref(),
+            on: thing.on.as_deref(),
+            using: thing.using.as_deref(),
+            last: thing.last.as_deref(),
         });
     }
     file.families.values().find_map(|family| {
@@ -99,17 +157,27 @@ fn known(id: &str, language: Language) -> Option<Known> {
         };
         let words = pick(&family.ru, &family.en);
         if let Some(kind) = &family.kind {
+            let spell = spell_name(rest, language);
             return Some(Known {
                 kind,
-                name: words.name.replace("{spell}", &spell_name(rest, language)),
+                name: words.name.replace("{spell}", &spell),
+                said: said(words.acc().replace("{spell}", &spell)),
                 line: words.line.as_deref(),
+                on: None,
+                using: family.using.as_deref(),
+                last: None,
             });
         }
         let base = file.things.get(rest)?;
+        let of = pick(&base.ru, &base.en);
         Some(Known {
             kind: &base.kind,
-            name: words.name.replace("{base}", &pick(&base.ru, &base.en).name),
+            name: words.name.replace("{base}", &of.name),
+            said: said(words.acc().replace("{base}", of.acc())),
             line: words.line.as_deref(),
+            on: base.on.as_deref(),
+            using: None,
+            last: None,
         })
     })
 }
@@ -137,6 +205,23 @@ fn known_or_plain(id: &str, language: Language) -> Option<Known> {
 /// What the seat calls an item, or none for one the lines file doesn't know.
 pub fn name_of(id: &str, language: Language) -> Option<String> {
     known_or_plain(id, language).map(|k| k.name)
+}
+
+/// How a thing is used, as a line of the story needs it.
+pub struct Used {
+    /// The move that uses it: `drink`, `eat`, `read`, `light`, `throw`, `coat`, `play` or `use`.
+    pub by: &'static str,
+    /// Its name inside a sentence: Russian after «беру», English in small letters.
+    pub said: String,
+}
+
+/// How `id` is used, or none for a thing with no use of its own.
+pub fn used(id: &str, language: Language) -> Option<Used> {
+    let found = known_or_plain(id, language)?;
+    Some(Used {
+        by: found.using?,
+        said: found.said,
+    })
 }
 
 /// What kind of thing an item is, by its id. The seat knows five kinds; the file's others are
@@ -176,7 +261,164 @@ pub fn line_of(id: &str, taken: bool, language: Language) -> Option<String> {
         .map(Into::into)
 }
 
-/// The hero's things, each in its group with its kind and line. `taken` names, by item id, whom
+/// A state line's words.
+fn state(id: &str, language: Language) -> &'static str {
+    let pair = &lines().states[id];
+    match language {
+        Language::Ru => &pair.ru,
+        Language::En => &pair.en,
+    }
+}
+
+/// How many more times, in words: «три раза» / "three more times"; from forty on in digits.
+fn times(n: u32, language: Language) -> String {
+    const RU: [&str; 20] = [
+        "ноль",
+        "один",
+        "два",
+        "три",
+        "четыре",
+        "пять",
+        "шесть",
+        "семь",
+        "восемь",
+        "девять",
+        "десять",
+        "одиннадцать",
+        "двенадцать",
+        "тринадцать",
+        "четырнадцать",
+        "пятнадцать",
+        "шестнадцать",
+        "семнадцать",
+        "восемнадцать",
+        "девятнадцать",
+    ];
+    const EN: [&str; 20] = [
+        "zero",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
+        "nineteen",
+    ];
+    let (small, twenty, thirty, join) = match language {
+        Language::Ru => (RU, "двадцать", "тридцать", " "),
+        Language::En => (EN, "twenty", "thirty", "-"),
+    };
+    let word = match n {
+        0..20 => small[n as usize].to_owned(),
+        20 => twenty.to_owned(),
+        21..30 => format!("{twenty}{join}{}", small[n as usize - 20]),
+        30 => thirty.to_owned(),
+        31..40 => format!("{thirty}{join}{}", small[n as usize - 30]),
+        _ => n.to_string(),
+    };
+    match (language, n) {
+        (Language::Ru, _) => {
+            let few = matches!(n % 10, 2..=4) && !matches!(n % 100, 12..=14);
+            format!("{word} {}", if few { "раза" } else { "раз" })
+        }
+        (Language::En, 1) => "once more".into(),
+        (Language::En, 2) => "twice more".into(),
+        (Language::En, _) => format!("{word} more times"),
+    }
+}
+
+/// What the thing has in it now: whether it serves its owner, what its charges allow, and for a
+/// tool whether the owner has learned it. None for a thing there is nothing to say of.
+fn state_of(item: &ItemLine, found: &Known, sheet: &Sheet, language: Language) -> Option<String> {
+    let bond = item.attunement.map(|a| match a {
+        Attunement::Needed => "attunement_needed",
+        Attunement::Pending => "attunement_pending",
+        Attunement::Attuned => "attuned",
+    });
+    // What does not serve its owner yet can't be used, so its charges wait.
+    let serves = !matches!(
+        item.attunement,
+        Some(Attunement::Needed | Attunement::Pending)
+    );
+    let charges = item.charges.filter(|_| serves).map(|c| {
+        let id = match (c.left, found.last) {
+            (0, Some("fades" | "ends")) => "gone_for_good",
+            (0, _) => "no_charges",
+            (1, Some("crumbles")) => "last_charge",
+            (1, Some(_)) => "last_charge_ends",
+            _ => "charges",
+        };
+        state(id, language).replace("{times}", &times(c.left, language))
+    });
+    let tool = matches!(found.kind, "tool" | "instrument" | "game").then(|| {
+        let known = sheet.tools.iter().any(|t| bare(&t.id) == bare(&item.id));
+        state(if known { "tool_known" } else { "tool_unknown" }, language).to_owned()
+    });
+    let said: Vec<String> = bond
+        .map(|id| state(id, language).to_owned())
+        .into_iter()
+        .chain(charges)
+        .chain(tool)
+        .collect();
+    (!said.is_empty()).then(|| said.join(" "))
+}
+
+/// The buttons the thing's row offers out of a fight, each with the hero's words it sends. A
+/// button promises nothing: the Narrator answers the words. A thing that is thrown has none, since
+/// its throw is one of the hero's own options in a fight.
+fn moves_of(item: &ItemLine, found: &Known, language: Language) -> Vec<SeatThingMove> {
+    let gear = match (found.on, item.equipped) {
+        (Some("wield"), true) => Some("put_away"),
+        (Some(_), true) => Some("take_off"),
+        (on, false) => on,
+        (None, true) => None,
+    };
+    let serves = !matches!(
+        item.attunement,
+        Some(Attunement::Needed | Attunement::Pending)
+    );
+    // A thing with a slot works only while it is on.
+    let ready =
+        serves && item.charges.is_none_or(|c| c.left > 0) && (found.on.is_none() || item.equipped);
+    let using = found.using.filter(|by| ready && *by != "throw");
+    let bond = item.attunement.and_then(|a| match a {
+        Attunement::Needed => Some("attune"),
+        Attunement::Pending => None,
+        Attunement::Attuned => Some("let_go"),
+    });
+    [gear, using, bond]
+        .into_iter()
+        .flatten()
+        .filter_map(|id| lines().moves.get(id))
+        .map(|words| {
+            let words = match language {
+                Language::Ru => &words.ru,
+                Language::En => &words.en,
+            };
+            SeatThingMove {
+                line: words.line.clone(),
+                says: words
+                    .says
+                    .replace("{acc}", &found.said)
+                    .replace("{name}", &found.said),
+            }
+        })
+        .collect()
+}
+
+/// The hero's things, each in its group with its kind, its line, its state and its buttons. `taken` names, by item id, whom
 /// the hero took each thing from, as the seat names them.
 pub fn things_of(
     sheet: &Sheet,
@@ -198,6 +440,7 @@ pub fn things_of(
         .iter()
         .map(|item| {
             let from = from_line(item);
+            let found = known_or_plain(&item.id, names.language);
             SeatThing {
                 id: item.id.clone(),
                 name: names.thing(&item.id, &item.name),
@@ -210,6 +453,13 @@ pub fn things_of(
                 kind: kind_of(&item.id),
                 line: line_of(&item.id, from.is_some(), names.language),
                 from,
+                state: found
+                    .as_ref()
+                    .and_then(|f| state_of(item, f, sheet, names.language)),
+                moves: found
+                    .as_ref()
+                    .map(|f| moves_of(item, f, names.language))
+                    .unwrap_or_default(),
             }
         })
         .collect()
@@ -276,6 +526,8 @@ pub fn is_search(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use nat20_api_contract::ItemCharges;
+
     use super::*;
     use crate::seat_lines::PeopleBook;
 
@@ -381,6 +633,130 @@ mod tests {
         assert!(on_you.contains(&SeatThingKind::Weapon));
         assert!(on_you.contains(&SeatThingKind::Shield));
         assert!(purse_of(&sheet, Language::Ru).starts_with("Кошел"));
+    }
+
+    /// One thing on the fighter, with what the engine says of it.
+    fn row(
+        language: Language,
+        id: &str,
+        equipped: bool,
+        attunement: Option<Attunement>,
+        charges: Option<(u32, u32)>,
+    ) -> SeatThing {
+        let mut sheet = fighter();
+        sheet.equipment = vec![ItemLine {
+            id: id.into(),
+            name: id.into(),
+            quantity: 1,
+            equipped,
+            attunement,
+            charges: charges.map(|(left, max)| ItemCharges { left, max }),
+        }];
+        let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+        things_of(&sheet, &names, &BTreeMap::new()).remove(0)
+    }
+
+    fn says(thing: &SeatThing) -> Vec<&str> {
+        thing.moves.iter().map(|m| m.says.as_str()).collect()
+    }
+
+    /// The cloak's road from the pack to serving its owner (design §8).
+    #[test]
+    fn a_cloak_is_put_on_kept_through_a_rest_and_then_serves() {
+        let ru = |on, bond| row(Language::Ru, "cloak_of_protection", on, Some(bond), None);
+        let found = ru(false, Attunement::Needed);
+        assert!(
+            found
+                .state
+                .as_deref()
+                .unwrap()
+                .starts_with("Пока тебе не служит")
+        );
+        assert_eq!(
+            says(&found),
+            [
+                "Надеваю плащ-оберег.",
+                "Весь привал держу при себе плащ-оберег: пора нам свыкнуться.",
+            ]
+        );
+        let waits = ru(true, Attunement::Pending);
+        assert_eq!(says(&waits), ["Снимаю плащ-оберег."]);
+        let serves = ru(true, Attunement::Attuned);
+        assert_eq!(serves.state.as_deref(), Some("Служит тебе."));
+        assert_eq!(serves.moves.len(), 2);
+        assert_eq!(serves.moves[1].line, "Отпустить на привале");
+        let en = row(Language::En, "greataxe", false, None, None);
+        assert_eq!(says(&en), ["I take up the greataxe."]);
+        assert_eq!(en.state, None);
+    }
+
+    /// A wand counts down in words; its last charge warns, and an empty one offers no button. One
+    /// that does not serve its owner yet says only that.
+    #[test]
+    fn a_wand_says_what_is_left_in_it() {
+        let wand = |left| {
+            row(
+                Language::Ru,
+                "wand_of_magic_missiles",
+                false,
+                None,
+                Some((left, 7)),
+            )
+        };
+        let state = |left| wand(left).state.unwrap();
+        assert_eq!(state(3), "Хватит ещё на три раза.");
+        assert_eq!(state(7), "Хватит ещё на семь раз.");
+        assert!(state(1).contains("рассыплется"));
+        assert!(state(0).contains("К рассвету"));
+        assert_eq!(wand(1).moves.len(), 1);
+        assert!(wand(0).moves.is_empty());
+        let boots = |left| row(Language::En, "satyr_boots", true, None, Some((left, 1)));
+        assert_eq!(
+            boots(1).state.as_deref(),
+            Some("It will work once more, and that will be all.")
+        );
+        assert!(boots(0).state.unwrap().contains("for good"));
+        let bound = row(
+            Language::En,
+            "wand_of_erudition",
+            false,
+            Some(Attunement::Needed),
+            Some((5, 5)),
+        );
+        assert!(!bound.state.unwrap().contains("times"));
+        assert_eq!(bound.moves.len(), 1);
+    }
+
+    /// A tool says whether its owner has learned it; a thing worn is used only while it is on, and
+    /// a flask that is thrown has no button.
+    #[test]
+    fn a_button_is_offered_only_where_it_can_be_pressed() {
+        let lute = row(Language::En, "lute", false, None, None);
+        assert!(lute.state.unwrap().starts_with("You never learned"));
+        let boots = |on| row(Language::En, "satyr_boots", on, None, Some((1, 1)));
+        assert_eq!(says(&boots(false)), ["I put on the satyr boots."]);
+        assert_eq!(boots(true).moves.len(), 2);
+        assert!(
+            row(Language::En, "acid", false, None, None)
+                .moves
+                .is_empty()
+        );
+        let scroll = row(Language::Ru, "spell_scroll_bless", false, None, None);
+        assert_eq!(says(&scroll), ["Читаю свиток «Благословение»."]);
+    }
+
+    #[test]
+    fn counts_are_said_in_words() {
+        let ru = |n| times(n, Language::Ru);
+        assert_eq!(ru(2), "два раза");
+        assert_eq!(ru(12), "двенадцать раз");
+        assert_eq!(ru(25), "двадцать пять раз");
+        assert_eq!(ru(22), "двадцать два раза");
+        assert_eq!(ru(50), "50 раз");
+        let en = |n| times(n, Language::En);
+        assert_eq!(en(1), "once more");
+        assert_eq!(en(3), "three more times");
+        assert_eq!(en(25), "twenty-five more times");
     }
 
     #[test]

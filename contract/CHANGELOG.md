@@ -3,6 +3,11 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Seat contract 1, what a thing has in it and its buttons (CON-117, 2026-12-25; engine contract unchanged)
+- Additive (protocol §10): a sheet's `things` gain `state`, one line of what the thing has in it now (whether it serves its owner, how many more times it will work, whether the owner has learned the tool), and `moves: [{line, says}]`, the buttons its row offers out of a fight, each with the hero's words it sends as `text`. Both are left out when empty, so an older tape reads as before.
+- Behaviour: the words of `item_used` follow what the thing is: a flask is thrown, a scroll read, a poison put on a blade, where every thing but a light was drunk. The engine's own `text` says "uses" for a thing that is not drunk or lit; no field changes and no fixture's text does.
+- New fixture `contract/seat/things.jsonl` with its tape.
+
 ## Engine contract unchanged, the core pin with Metamagic (2026-12-25)
 - No wire type changes and no fixture changes. The core pin moves to fork `master` 9749c80, which brings New trades' core #237 and #238. A level 2 Sorcerer chooses two of the ten Metamagic options. Each option she knows is one more action in her offers, with no cost. Careful and Heightened Spell's actions target creatures. While an option is chosen, a spell it can change costs its Sorcery Points more; with Quickened Spell, a Bonus Action instead of the Action.
 

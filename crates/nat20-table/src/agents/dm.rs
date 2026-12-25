@@ -157,6 +157,20 @@ fn voice_line(voice: NarratorVoice, section: &str) -> String {
     )
 }
 
+/// How a character's words about a thing of theirs become the engine's deed (CON-117): the rows'
+/// buttons send such words, and nobody has to remember what is on the sheet.
+fn things_rule(human: Option<&str>) -> String {
+    let own = match human {
+        Some(h) => {
+            format!("for {h}, legal_actions and then submit; for an AI player, grant_action")
+        }
+        None => "grant_action, and they take it".into(),
+    };
+    format!(
+        "- Things: words about a thing of theirs are a deed, and the engine does it. Putting it on, taking it up, taking it off or putting it away: equip or unequip. Getting used to it at the next rest, or letting it go: attune; it waits for a rest the scene offers, so never call a short_rest for it. Using, reading, drinking, eating or lighting it, or coating a blade with it: that is one of the character's own options ({own}). Working with a tool: request_check with that tool. When the engine has no option for it, tell what comes of it in fiction and keep to the thing's line on the sheet. When their words leave out whom it is meant for or how much of it goes, ask before you use it. Never tell that a thing worked, was used up or came back to life unless an engine event or the sheet says so.\n"
+    )
+}
+
 /// What the party's characters have sworn, each in the words on their card in the run's language;
 /// empty when nobody has (AGT-188, decision 0151). The words alone: the name of a rules oath would
 /// bring its own meaning with it.
@@ -288,6 +302,7 @@ pub fn dm_prompt(
     } else {
         "- Coin and items: when a character hands something over, tries to steal, or takes from the fallen, call give, steal or loot with that character as actor; the engine moves the goods and rolls a theft. Name amounts only as the engine's events show them. A theft that goes unseen you tell to the thief alone (narrate to their handle): the victim and the others never learn of it. One that is noticed, the whole table sees.\n"
     };
+    let things = things_rule(human);
     let guidance = guidance.join("\n");
     let title = &adventure.title;
     let party = party.join(", ");
@@ -330,7 +345,7 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 - Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({party}), adding the handle of any creature that surrendered when the exit carries captives, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, or when the human has turned the adventure down for good, call end_adventure with the closing narration. A player's no is an answer: a scene with one exit doesn't make them take it.
 - Memory: remember keeps a fact you established in fiction that the engine doesn't track (a name you improvised, a promise, a door you called locked) for the rest of the adventure. Fiction only: positions, Hit Points and results always come fresh from the engine. Memory can change which check you ask for; it never decides an outcome.
 - Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, using a ladder check only if the result is uncertain and failure matters. Nothing changes hands and nobody is hurt unless the engine says so; {improvised}A consequence the engine doesn't track is fiction you remember.
-{goods_rule}{standing}
+{goods_rule}{things}{standing}
 Be quick: decide, call the tools, narrate once. Most wakes need one to three tool calls.
 
 {guidance}
@@ -616,7 +631,7 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         ),
         tool(
             "place_item",
-            "Lay an item at one of the scene's anchors when the scene says it lies there (a rope coiled on a post), so the characters can pick it up. Only what the scene's text puts there.",
+            "Lay an item at one of the scene's anchors when it lies there (a rope coiled on a post), so the characters can pick it up. What the scene's text puts there comes first. That is advice, not a limit: a plain thing that belongs in the place may lie there too, and a magic one of your own only seldom, when the story has earned it.",
             Shape::new(vec![
                 ("item", string().describe("An item id, such as rope.")),
                 ("handle", string().describe("A new plain name for it in this scene, such as rope.")),

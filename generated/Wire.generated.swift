@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "cc69680ea74352fa0c66e1af7b10ceb92ef018e75b32fcd4765331254656e4af"
+    public static let hash = "c7d54744e0bfa2b65c000f46873622e1a2a953373f7027b581a79eab9edca43d"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -5735,19 +5735,28 @@ public enum Wire {
         public let kind: SeatThingKind
         /// One line of what it is for, in our own words; absent when the seat has none for it.
         public let line: String?
+        /// The buttons its row offers out of a fight, in order; left out when none. A reader draws
+        /// each as it comes and needs no list of its own (CON-117).
+        public let moves: [SeatThingMove]?
         /// How the seat names it.
         public let name: String
         /// How many.
         public let quantity: Int
+        /// What the thing has in it now, in a line: whether it serves its owner, how many more times
+        /// it will work, whether the owner has learned the tool. Absent when there is nothing to say
+        /// (CON-117).
+        public let state: String?
 
-        public init(from: String? = nil, group: SeatThingGroup, id: String, kind: SeatThingKind, line: String? = nil, name: String, quantity: Int) {
+        public init(from: String? = nil, group: SeatThingGroup, id: String, kind: SeatThingKind, line: String? = nil, moves: [SeatThingMove]? = nil, name: String, quantity: Int, state: String? = nil) {
             self.from = from
             self.group = group
             self.id = id
             self.kind = kind
             self.line = line
+            self.moves = moves
             self.name = name
             self.quantity = quantity
+            self.state = state
         }
     }
 
@@ -5838,6 +5847,20 @@ public enum Wire {
         public func encode(to encoder: Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(rawValue)
+        }
+    }
+
+    /// One button on a thing's row (CON-117). It changes nothing by itself: the Narrator answers the
+    /// words it sends.
+    public struct SeatThingMove: Equatable, Sendable, Codable {
+        /// The button as the row shows it: «Надеть» / "Put on".
+        public let line: String
+        /// The human's own words a tap sends, as free text: «Надеваю плащ.» / "I put on the cloak."
+        public let says: String
+
+        public init(line: String, says: String) {
+            self.line = line
+            self.says = says
         }
     }
 
