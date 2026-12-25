@@ -710,30 +710,8 @@ impl Session {
                 success,
                 failure,
             } => {
-                let (ability, skill) = campaign::parse_check(ability, skill).ok_or_else(|| {
-                    error(
-                        ErrorCode::Internal,
-                        "a deck check names no ability or skill",
-                    )
-                })?;
-                let rollers = self.who(*who, true);
-                let spec = CheckSpec::Ladder {
-                    ability,
-                    skill: Some(skill),
-                    dc: u8::try_from(*dc).unwrap_or(u8::MAX),
-                    tool: None,
-                };
-                let mut passed = 0;
-                for roller in &rollers {
-                    let result = self.game_mut()?.request_check(roller, &spec);
-                    self.push_entries();
-                    if result?.success {
-                        passed += 1;
-                    }
-                }
-                // SRD 5.1, Group Checks: the group succeeds when at least half succeed.
-                let group = !rollers.is_empty() && passed * 2 >= rollers.len();
-                self.run_effects(if group { success } else { failure }, &rollers)
+                let outcomes = (success.as_slice(), failure.as_slice());
+                self.group_check(*who, (ability, skill), *dc, outcomes)
             }
             world::Effect::Fight {
                 monsters,
@@ -774,36 +752,7 @@ impl Session {
                 }
                 Ok(())
             }
-            world::Effect::Cargo { good, change } => {
-                let campaign = self.campaign.as_mut().expect("a card needs a campaign");
-                let world = &mut campaign.world;
-                let moved = if *change >= 0 {
-                    let gained = world
-                        .state
-                        .caravan
-                        .load_anywhere(good, change.unsigned_abs(), &world.goods)
-                        .map_err(|e| error(ErrorCode::Internal, e.to_string()))?;
-                    i32::try_from(gained).unwrap_or(i32::MAX)
-                } else {
-                    let lost = world.state.caravan.total(good).min(change.unsigned_abs());
-                    world
-                        .state
-                        .caravan
-                        .unload_anywhere(good, lost)
-                        .map_err(|e| error(ErrorCode::Internal, e.to_string()))?;
-                    -i32::try_from(lost).unwrap_or(i32::MAX)
-                };
-                if moved != 0 {
-                    self.push(Pending::public(
-                        None,
-                        EventKind::CargoChanged {
-                            good: good.clone(),
-                            change: moved,
-                        },
-                    ));
-                }
-                Ok(())
-            }
+            world::Effect::Cargo { good, change } => self.change_cargo(good, *change),
             world::Effect::Exhaustion { who, levels } => {
                 for tired in self.who(*who, false) {
                     self.game_mut()?.gain_exhaustion(&tired, *levels)?;
@@ -833,6 +782,72 @@ impl Session {
                 Ok(())
             }
         }
+    }
+
+    /// The check of a card: each of `who` rolls, and the group's result picks the effects.
+    fn group_check(
+        &mut self,
+        who: world::Who,
+        (ability, skill): (&str, &str),
+        dc: u32,
+        (success, failure): (&[world::Effect], &[world::Effect]),
+    ) -> Result<(), ApiError> {
+        let (ability, skill) = campaign::parse_check(ability, skill).ok_or_else(|| {
+            error(
+                ErrorCode::Internal,
+                "a deck check names no ability or skill",
+            )
+        })?;
+        let rollers = self.who(who, true);
+        let spec = CheckSpec::Ladder {
+            ability,
+            skill: Some(skill),
+            dc: u8::try_from(dc).unwrap_or(u8::MAX),
+            tool: None,
+        };
+        let mut passed = 0;
+        for roller in &rollers {
+            let result = self.game_mut()?.request_check(roller, &spec);
+            self.push_entries();
+            if result?.success {
+                passed += 1;
+            }
+        }
+        // SRD 5.1, Group Checks: the group succeeds when at least half succeed.
+        let group = !rollers.is_empty() && passed * 2 >= rollers.len();
+        self.run_effects(if group { success } else { failure }, &rollers)
+    }
+
+    /// Loads or unloads what the wagons can take or hold, and tells what moved.
+    fn change_cargo(&mut self, good: &str, change: i32) -> Result<(), ApiError> {
+        let campaign = self.campaign.as_mut().expect("a card needs a campaign");
+        let world = &mut campaign.world;
+        let moved = if change >= 0 {
+            let gained = world
+                .state
+                .caravan
+                .load_anywhere(good, change.unsigned_abs(), &world.goods)
+                .map_err(|e| error(ErrorCode::Internal, e.to_string()))?;
+            i32::try_from(gained).unwrap_or(i32::MAX)
+        } else {
+            let lost = world.state.caravan.total(good).min(change.unsigned_abs());
+            world
+                .state
+                .caravan
+                .unload_anywhere(good, lost)
+                .map_err(|e| error(ErrorCode::Internal, e.to_string()))?;
+            -i32::try_from(lost).unwrap_or(i32::MAX)
+        };
+        if moved != 0 {
+            self.push(Pending::public(
+                None,
+                EventKind::CargoChanged {
+                    good: good.to_owned(),
+                    change: moved,
+                },
+            ));
+        }
+        Ok(())
     }
 
     /// The world remembers a deed (ENG-33) and logs `deed_remembered`, DM only (API-52). A deed

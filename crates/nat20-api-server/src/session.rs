@@ -509,6 +509,45 @@ impl Session {
         human: Option<&Handle>,
         viewer: &Viewer,
     ) -> Result<CommandResult, ApiError> {
+        self.check_campaign_start(party, human, viewer)?;
+        self.campaign = Some(Campaign::read(
+            &self.data_dir,
+            party.to_vec(),
+            human.map(|h| h.0.clone()),
+            self.roster.as_ref().and_then(|r| r.world.as_ref()),
+        )?);
+        self.go_to_start(party)?;
+        self.keep_contract_start();
+        self.tell_trip()?;
+        // The escort's advance (API-47).
+        let due = self
+            .campaign
+            .as_mut()
+            .map(|c| std::mem::take(&mut c.due))
+            .unwrap_or_default();
+        self.pay_wages(due, LedgerReason::Wage)?;
+        // A roster saved with the NPC owner dead and the death card never put (a save from
+        // before ENG-49): it comes now, before any travel or rest (rule M1).
+        if self
+            .campaign
+            .as_mut()
+            .and_then(|c| c.world.put_death_card())
+            .is_some()
+        {
+            self.show_card()?;
+        }
+        Ok(CommandResult::StartCampaign {
+            state: self.state_for(viewer)?,
+        })
+    }
+
+    /// Why the campaign can't start now, if it can't.
+    fn check_campaign_start(
+        &mut self,
+        party: &[Handle],
+        human: Option<&Handle>,
+        viewer: &Viewer,
+    ) -> Result<(), ApiError> {
         if *viewer != Viewer::Dm {
             return Err(error(
                 ErrorCode::NotVisible,
@@ -566,12 +605,12 @@ impl Session {
                 format!("The human's creature {} is not in the party.", human.0),
             ));
         }
-        self.campaign = Some(Campaign::read(
-            &self.data_dir,
-            party.to_vec(),
-            human.map(|h| h.0.clone()),
-            self.roster.as_ref().and_then(|r| r.world.as_ref()),
-        )?);
+        Ok(())
+    }
+
+    /// Brings the party to the scene of the place the campaign starts at. Nothing starts on a
+    /// refusal.
+    fn go_to_start(&mut self, party: &[Handle]) -> Result<(), ApiError> {
         // A roster's world may have left the caravan elsewhere (API-45): the party goes to the
         // scene of where it is. Otherwise the start place's NPCs join the scene the party is in,
         // when it is the place's.
@@ -580,25 +619,20 @@ impl Session {
             .as_ref()
             .map(|c| c.scene_at(&c.world.state.at))
             .unwrap_or_default();
-        if self.game.as_ref().is_some_and(|g| g.scene_id() != here) {
-            let scene = match scene::read(&self.data_dir, &here) {
-                Ok(scene) => scene,
-                Err(e) => {
-                    self.campaign = None;
-                    return Err(e);
-                }
-            };
-            let party = party.to_vec();
-            if let Err(e) = self.enter_scene(&scene, &party) {
-                // Nothing starts on a refusal.
-                self.campaign = None;
-                return Err(e);
-            }
-        } else {
-            self.npcs_arrive()?;
+        if self.game.as_ref().is_none_or(|g| g.scene_id() == here) {
+            return self.npcs_arrive();
         }
-        // A new contract keeps the party and the world it started from (API-51), before the
-        // advance is paid, so playing it again pays it again.
+        let entered =
+            scene::read(&self.data_dir, &here).and_then(|scene| self.enter_scene(&scene, party));
+        if entered.is_err() {
+            self.campaign = None;
+        }
+        entered
+    }
+
+    /// A new contract keeps the party and the world it started from (API-51), before the
+    /// advance is paid, so playing it again pays it again.
+    fn keep_contract_start(&mut self) {
         if let Some(campaign) = self.campaign.as_ref()
             && !campaign.resumed
         {
@@ -618,7 +652,10 @@ impl Session {
                     .filter(|w| w.map == campaign.map_id),
             });
         }
-        // The trip from where the last contract ended, told in one line (API-51, ENG-37).
+    }
+
+    /// The trip from where the last contract ended, told in one line (API-51, ENG-37).
+    fn tell_trip(&mut self) -> Result<(), ApiError> {
         if let Some(carried) = self.campaign.as_ref().and_then(|c| c.carried.clone()) {
             self.push(Pending::public(
                 None,
@@ -631,26 +668,7 @@ impl Session {
             self.game_mut()?.dawn(carried.days + 1);
             self.push_entries();
         }
-        // The escort's advance (API-47).
-        let due = self
-            .campaign
-            .as_mut()
-            .map(|c| std::mem::take(&mut c.due))
-            .unwrap_or_default();
-        self.pay_wages(due, LedgerReason::Wage)?;
-        // A roster saved with the NPC owner dead and the death card never put (a save from
-        // before ENG-49): it comes now, before any travel or rest (rule M1).
-        if self
-            .campaign
-            .as_mut()
-            .and_then(|c| c.world.put_death_card())
-            .is_some()
-        {
-            self.show_card()?;
-        }
-        Ok(CommandResult::StartCampaign {
-            state: self.state_for(viewer)?,
-        })
+        Ok(())
     }
 
     /// The checks `travel` and `rest_night` share: a campaign runs, the viewer is the actor and

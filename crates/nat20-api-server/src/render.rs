@@ -10,13 +10,77 @@ use nat20_api_contract::{
 /// The sentence for one event.
 pub fn text(kind: &EventKind) -> String {
     match kind {
-        EventKind::SessionStarted {
-            seed,
-            protocol_version,
-        } => format!("Session started (protocol {protocol_version}, seed {seed})."),
-        EventKind::SceneLoaded { scene_id, mode } => {
-            format!("Scene {scene_id} loaded in {} mode.", mode_word(*mode))
-        }
+        EventKind::CombatStarted { .. }
+        | EventKind::CombatOver { .. }
+        | EventKind::Surrendered { .. }
+        | EventKind::TurnedHostile { .. }
+        | EventKind::Fled { .. }
+        | EventKind::Round { .. }
+        | EventKind::TurnStart { .. }
+        | EventKind::TurnEnd { .. }
+        | EventKind::Action { .. }
+        | EventKind::ActionDropped { .. }
+        | EventKind::DamageTaken { .. }
+        | EventKind::Healed { .. }
+        | EventKind::HitPoints { .. }
+        | EventKind::LifeState { .. } => fight_text(kind),
+        EventKind::Roll { .. }
+        | EventKind::CheckResolved { .. }
+        | EventKind::ConditionAdded { .. }
+        | EventKind::ConditionRemoved { .. }
+        | EventKind::ConcentrationStarted { .. }
+        | EventKind::ConcentrationEnded { .. }
+        | EventKind::EffectStarted { .. }
+        | EventKind::EffectEnded { .. }
+        | EventKind::Rest { .. }
+        | EventKind::XpAwarded { .. }
+        | EventKind::LeveledUp { .. } => state_text(kind),
+        EventKind::Ledger { .. }
+        | EventKind::TheftNoticed { .. }
+        | EventKind::ItemDropped { .. }
+        | EventKind::ItemPlaced { .. }
+        | EventKind::ItemPickedUp { .. }
+        | EventKind::ItemEquipped { .. }
+        | EventKind::ItemUnequipped { .. }
+        | EventKind::Attuned { .. }
+        | EventKind::AttunementEnded { .. }
+        | EventKind::ItemDestroyed { .. }
+        | EventKind::ItemUsed { .. } => item_text(kind),
+        EventKind::SessionStarted { .. }
+        | EventKind::SceneLoaded { .. }
+        | EventKind::Moved { .. }
+        | EventKind::Spawned { .. }
+        | EventKind::CreaturePlaced { .. }
+        | EventKind::NpcNamed { .. }
+        | EventKind::SceneEnded { .. }
+        | EventKind::FlagSet { .. }
+        | EventKind::HazardTriggered { .. }
+        | EventKind::DeedRemembered { .. } => scene_text(kind),
+        EventKind::Traveled { .. }
+        | EventKind::PlaceDiscovered { .. }
+        | EventKind::Night { .. }
+        | EventKind::CargoChanged { .. }
+        | EventKind::TimeLost { .. }
+        | EventKind::TimePassed { .. }
+        | EventKind::TripToStart { .. }
+        | EventKind::ScoutAhead { .. }
+        | EventKind::ScoutLooked { .. }
+        | EventKind::EscortSettled { .. } => journey_text(kind),
+        EventKind::CardDrawn { .. }
+        | EventKind::CardAdvice { .. }
+        | EventKind::CardResolved { .. }
+        | EventKind::CardOwnMove { .. }
+        | EventKind::OwnMoveSet { .. }
+        | EventKind::OwnMoveRan { .. }
+        | EventKind::CardsOffered { .. }
+        | EventKind::CardPicked { .. }
+        | EventKind::CardShown { .. } => card_text(kind),
+    }
+}
+
+/// A fight's course: who fights, whose turn it is, what they do and what it costs.
+fn fight_text(kind: &EventKind) -> String {
+    match kind {
         EventKind::CombatStarted { participants } => {
             format!("Combat begins: {}.", list(participants))
         }
@@ -71,14 +135,6 @@ pub fn text(kind: &EventKind) -> String {
         EventKind::ActionDropped { actor, name, .. } => {
             format!("{} moves but doesn't get to use {name}.", actor.0)
         }
-        EventKind::Roll { roll } => {
-            let (roller, label) = match roll {
-                RollView::Full { roller, label, .. } | RollView::Player { roller, label, .. } => {
-                    (roller, label)
-                }
-            };
-            format!("{} rolls {label}: {}.", roller.0, roll_summary(roll))
-        }
         EventKind::DamageTaken {
             target,
             amount,
@@ -107,6 +163,29 @@ pub fn text(kind: &EventKind) -> String {
                 format!("{} has {hp}/{hp_max} Hit Points.", target.0)
             }
         }
+        EventKind::LifeState { target, state } => {
+            format!("{} is {}.", target.0, life_state(*state))
+        }
+        other => unreachable!("not a fight event: {other:?}"),
+    }
+}
+
+/// A roll or check, and what lasts on a creature.
+fn state_text(kind: &EventKind) -> String {
+    match kind {
+        EventKind::Roll { roll } => {
+            let (roller, label) = match roll {
+                RollView::Full { roller, label, .. } | RollView::Player { roller, label, .. } => {
+                    (roller, label)
+                }
+            };
+            format!("{} rolls {label}: {}.", roller.0, roll_summary(roll))
+        }
+        EventKind::CheckResolved { actor, success, .. } => format!(
+            "{}'s check {}.",
+            actor.0,
+            if *success { "succeeds" } else { "fails" }
+        ),
         EventKind::ConditionAdded {
             target,
             condition,
@@ -158,6 +237,44 @@ pub fn text(kind: &EventKind) -> String {
         EventKind::EffectEnded { target, name, .. } => {
             format!("{} is no longer under {}.", target.0, name)
         }
+        EventKind::Rest { participants, rest } => format!(
+            "{} {} a {} rest.",
+            list(participants),
+            if participants.len() == 1 {
+                "finishes"
+            } else {
+                "finish"
+            },
+            snake_words(rest)
+        ),
+        EventKind::XpAwarded {
+            actor,
+            xp,
+            total,
+            can_level_up,
+            reason,
+        } => format!(
+            "{} gains {xp} XP{}, {total} in all{}.",
+            actor.0,
+            if reason.is_some() {
+                " for the story"
+            } else {
+                ""
+            },
+            if *can_level_up {
+                ", enough for the next level"
+            } else {
+                ""
+            }
+        ),
+        EventKind::LeveledUp { actor, level } => format!("{} reaches level {level}.", actor.0),
+        other => unreachable!("not a state event: {other:?}"),
+    }
+}
+
+/// Things and coins that change hands or place.
+fn item_text(kind: &EventKind) -> String {
+    match kind {
         EventKind::Ledger {
             from,
             to,
@@ -225,28 +342,24 @@ pub fn text(kind: &EventKind) -> String {
                 format!("{} gives {} a {}.", actor.0, target.0, item_name(item))
             }
         }
-        EventKind::LifeState { target, state } => {
-            format!("{} is {}.", target.0, life_state(*state))
+        other => unreachable!("not a item event: {other:?}"),
+    }
+}
+
+/// The session and what happens in a scene outside a fight's rules.
+fn scene_text(kind: &EventKind) -> String {
+    match kind {
+        EventKind::SessionStarted {
+            seed,
+            protocol_version,
+        } => format!("Session started (protocol {protocol_version}, seed {seed})."),
+        EventKind::SceneLoaded { scene_id, mode } => {
+            format!("Scene {scene_id} loaded in {} mode.", mode_word(*mode))
         }
         EventKind::Moved { actor, anchor, .. } => match anchor {
             Some(anchor) => format!("{} moves to {anchor}.", actor.0),
             None => format!("{} moves.", actor.0),
         },
-        EventKind::CheckResolved { actor, success, .. } => format!(
-            "{}'s check {}.",
-            actor.0,
-            if *success { "succeeds" } else { "fails" }
-        ),
-        EventKind::Rest { participants, rest } => format!(
-            "{} {} a {} rest.",
-            list(participants),
-            if participants.len() == 1 {
-                "finishes"
-            } else {
-                "finish"
-            },
-            snake_words(rest)
-        ),
         EventKind::Spawned { handles, .. } => format!(
             "{} {}.",
             list(handles),
@@ -257,6 +370,39 @@ pub fn text(kind: &EventKind) -> String {
             }
         ),
         EventKind::CreaturePlaced { handle, .. } => format!("{} appears.", handle.0),
+        EventKind::NpcNamed { npcs, placed } => {
+            if placed.is_empty() {
+                format!("The DM names {}.", npcs.join(", "))
+            } else {
+                let placed: Vec<&str> = placed.iter().map(|h| h.0.as_str()).collect();
+                let verb = if placed.len() == 1 { "stands" } else { "stand" };
+                format!(
+                    "The DM names {}; {} now {verb} in the scene.",
+                    npcs.join(", "),
+                    placed.join(", ")
+                )
+            }
+        }
+        EventKind::SceneEnded { ending } => format!("The scene ends: {ending}."),
+        EventKind::FlagSet { flag } => format!("Flag {flag} is set."),
+        EventKind::HazardTriggered { hazard_id, actor } => {
+            format!("{} sets off {hazard_id}.", actor.0)
+        }
+        EventKind::DeedRemembered { deed, by, .. } => {
+            if by.is_empty() {
+                format!("The world remembers {deed}.")
+            } else {
+                let by: Vec<&str> = by.iter().map(|h| h.0.as_str()).collect();
+                format!("The world remembers {deed}, by {}.", by.join(", "))
+            }
+        }
+        other => unreachable!("not a scene event: {other:?}"),
+    }
+}
+
+/// The road: travel, nights, time and the caravan.
+fn journey_text(kind: &EventKind) -> String {
+    match kind {
         EventKind::Traveled { leg } => {
             if leg.arrived {
                 format!(
@@ -290,6 +436,54 @@ pub fn text(kind: &EventKind) -> String {
                 }
             )
         }
+        EventKind::CargoChanged { good, change } => {
+            if *change >= 0 {
+                format!("The caravan gains {change} {good}.")
+            } else {
+                format!("The caravan loses {} {good}.", change.unsigned_abs())
+            }
+        }
+        EventKind::TimeLost { minutes } => format!("The party loses {minutes} minutes."),
+        EventKind::TimePassed { minutes, clock } => format!(
+            "{minutes} minutes pass; it is day {}, {}.",
+            clock.day,
+            snake_words(&clock.watch)
+        ),
+        EventKind::TripToStart { from, days } => match days {
+            0 => format!("The new contract starts where the last one ended, at {from}."),
+            1 => format!("The party travels one day from {from} to the new contract's start."),
+            n => format!("The party travels {n} days from {from} to the new contract's start."),
+        },
+        EventKind::ScoutAhead { actor } => {
+            format!("{} walks ahead of the caravan as the scout.", actor.0)
+        }
+        EventKind::ScoutLooked { actor, saw, .. } => {
+            if *saw {
+                format!("{} spots what waits ahead.", actor.0)
+            } else {
+                format!("{} looks ahead and misses what waits there.", actor.0)
+            }
+        }
+        EventKind::EscortSettled { destination, purse } => match purse {
+            ArrivalPurse::Owner => {
+                format!(
+                    "The caravan reaches {destination}; the Blades are paid what they are owed."
+                )
+            }
+            ArrivalPurse::Carried => format!(
+                "The caravan reaches {destination}; the Blades are paid from the purse they carried in."
+            ),
+            ArrivalPurse::Shared => format!(
+                "The caravan reaches {destination}; the purse was shared out, and nothing more is paid."
+            ),
+        },
+        other => unreachable!("not a journey event: {other:?}"),
+    }
+}
+
+/// A road card, from the draw to its end.
+fn card_text(kind: &EventKind) -> String {
+    match kind {
         EventKind::CardDrawn {
             card_text, choices, ..
         } => format!(
@@ -331,35 +525,9 @@ pub fn text(kind: &EventKind) -> String {
                 "The proposer is down, or the roll could not be made: no choice runs.".to_owned()
             }
         },
-        EventKind::CargoChanged { good, change } => {
-            if *change >= 0 {
-                format!("The caravan gains {change} {good}.")
-            } else {
-                format!("The caravan loses {} {good}.", change.unsigned_abs())
-            }
-        }
-        EventKind::TimeLost { minutes } => format!("The party loses {minutes} minutes."),
-        EventKind::TimePassed { minutes, clock } => format!(
-            "{minutes} minutes pass; it is day {}, {}.",
-            clock.day,
-            snake_words(&clock.watch)
-        ),
         EventKind::CardsOffered { cards, .. } => {
             let ids: Vec<&str> = cards.iter().map(|c| c.id.as_str()).collect();
             format!("The road offers {}; the DM picks one.", ids.join(", "))
-        }
-        EventKind::NpcNamed { npcs, placed } => {
-            if placed.is_empty() {
-                format!("The DM names {}.", npcs.join(", "))
-            } else {
-                let placed: Vec<&str> = placed.iter().map(|h| h.0.as_str()).collect();
-                let verb = if placed.len() == 1 { "stands" } else { "stand" };
-                format!(
-                    "The DM names {}; {} now {verb} in the scene.",
-                    npcs.join(", "),
-                    placed.join(", ")
-                )
-            }
         }
         EventKind::CardPicked { card, came, .. } => match came {
             CardCame::DmPick => format!("The DM picks {card}."),
@@ -374,68 +542,7 @@ pub fn text(kind: &EventKind) -> String {
                 format!("{card} goes on the table; it reads {}.", deeds.join(", "))
             }
         }
-        EventKind::TripToStart { from, days } => match days {
-            0 => format!("The new contract starts where the last one ended, at {from}."),
-            1 => format!("The party travels one day from {from} to the new contract's start."),
-            n => format!("The party travels {n} days from {from} to the new contract's start."),
-        },
-        EventKind::ScoutAhead { actor } => {
-            format!("{} walks ahead of the caravan as the scout.", actor.0)
-        }
-        EventKind::ScoutLooked { actor, saw, .. } => {
-            if *saw {
-                format!("{} spots what waits ahead.", actor.0)
-            } else {
-                format!("{} looks ahead and misses what waits there.", actor.0)
-            }
-        }
-        EventKind::SceneEnded { ending } => format!("The scene ends: {ending}."),
-        EventKind::DeedRemembered { deed, by, .. } => {
-            if by.is_empty() {
-                format!("The world remembers {deed}.")
-            } else {
-                let by: Vec<&str> = by.iter().map(|h| h.0.as_str()).collect();
-                format!("The world remembers {deed}, by {}.", by.join(", "))
-            }
-        }
-        EventKind::EscortSettled { destination, purse } => match purse {
-            ArrivalPurse::Owner => {
-                format!(
-                    "The caravan reaches {destination}; the Blades are paid what they are owed."
-                )
-            }
-            ArrivalPurse::Carried => format!(
-                "The caravan reaches {destination}; the Blades are paid from the purse they carried in."
-            ),
-            ArrivalPurse::Shared => format!(
-                "The caravan reaches {destination}; the purse was shared out, and nothing more is paid."
-            ),
-        },
-        EventKind::XpAwarded {
-            actor,
-            xp,
-            total,
-            can_level_up,
-            reason,
-        } => format!(
-            "{} gains {xp} XP{}, {total} in all{}.",
-            actor.0,
-            if reason.is_some() {
-                " for the story"
-            } else {
-                ""
-            },
-            if *can_level_up {
-                ", enough for the next level"
-            } else {
-                ""
-            }
-        ),
-        EventKind::LeveledUp { actor, level } => format!("{} reaches level {level}.", actor.0),
-        EventKind::FlagSet { flag } => format!("Flag {flag} is set."),
-        EventKind::HazardTriggered { hazard_id, actor } => {
-            format!("{} sets off {hazard_id}.", actor.0)
-        }
+        other => unreachable!("not a card event: {other:?}"),
     }
 }
 
