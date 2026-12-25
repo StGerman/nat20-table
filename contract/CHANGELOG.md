@@ -3,6 +3,9 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## Relay behaviour, the session of a model call (AGT-198, 2026-12-25; engine contract unchanged)
+- No wire type changes and no hash changes: a call's body stays opaque. Every body carries `prompt_cache_key`, one per agent's session, and the device sends its value as the headers `session-id` and `session_id` (protocol §10). A device that doesn't yet plays on as before, with fewer reads from the cache.
+
 ## 1.0.0-dev.95: a weapon drawn or stowed with an attack (API-97, 2026-12-25)
 - Behaviour (protocol §4.20): in a fight, `equip` and `unequip` of one weapon alone may go with an attack of the Attack action, one weapon per attack, when the turn's object interaction is spent. A hero who picks a sword up can take it in hand and strike with it in the same turn. Drawn before the attack, it holds the Action: `legal_actions` offers nothing else that costs it until the attack is made. No type, field or reason is added.
 - New fixture `weapon_with_attack.jsonl` (scene `ground_yard`). `equip.jsonl` line 27 now tries to take off a cloak, which still needs the spent interaction, where it drew a sword that an attack now pays for.

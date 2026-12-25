@@ -43,8 +43,12 @@ use crate::table_loop::{CampaignLoop, LoopOptions, RunReport, SceneTime, TableLo
 use crate::tools::TextSceneTerms;
 use crate::transcript::RecordKind;
 
-/// The model and effort each seat plays on (TS `settings.ts` defaults).
+/// The model every seat plays on but the Narrator of a human's table ([`HUMAN_DM_MODEL`]).
 pub const MODEL: &str = "gpt-6.1-terra";
+
+/// The Narrator's model when a human is at the table (AGT-198, a trial): it tells a scene better
+/// than [`MODEL`] and costs the plan more, so an all-AI table stays on [`MODEL`].
+pub const HUMAN_DM_MODEL: &str = "gpt-6.2-sol";
 
 /// How a live game is played: the TS table's `full.ts` defaults.
 #[derive(Debug, Clone)]
@@ -84,15 +88,19 @@ impl Default for LiveOptions {
 }
 
 impl LiveOptions {
-    /// The efforts of TS's run profile for this seat, on the default models: a phone at the table
-    /// plays on `phone.json` (Narrator medium, players low, the defaults); an all-AI table on
+    /// The efforts of TS's run profile for this seat: a phone at the table plays on `phone.json`
+    /// (Narrator medium, players low, the defaults) with the Narrator on [`HUMAN_DM_MODEL`]
+    /// (AGT-198); an all-AI table plays on the default models and
     /// `unattended.json` (Narrator low, decision 0046; players medium, decision 0047). TS's
     /// all-AI runs played on `unattended` or `cheap` (players high); the live table has no
     /// profile flag, so an all-AI table takes `unattended`'s.
     pub fn for_seat(phone: bool) -> Self {
         let options = LiveOptions::default();
         if phone {
-            return options;
+            return LiveOptions {
+                dm: (HUMAN_DM_MODEL.into(), options.dm.1.clone()),
+                ..options
+            };
         }
         LiveOptions {
             dm: (options.dm.0.clone(), "low".into()),
@@ -1075,15 +1083,21 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
-    /// An all-AI table plays on TS's unattended efforts, a phone's table on the defaults.
+    /// An all-AI table plays on TS's unattended efforts, a phone's table on the defaults with the
+    /// Narrator alone on Sol.
     #[test]
-    fn an_all_ai_table_plays_on_the_unattended_efforts() {
+    fn only_a_humans_table_has_its_narrator_on_sol() {
         let ai = LiveOptions::for_seat(false);
         assert_eq!((ai.dm.1.as_str(), ai.players.1.as_str()), ("low", "medium"));
+        assert_eq!((ai.dm.0.as_str(), ai.players.0.as_str()), (MODEL, MODEL));
         let phone = LiveOptions::for_seat(true);
         assert_eq!(
             (phone.dm.1.as_str(), phone.players.1.as_str()),
             ("medium", "low")
+        );
+        assert_eq!(
+            (phone.dm.0.as_str(), phone.players.0.as_str()),
+            ("gpt-6.2-sol", MODEL)
         );
         assert_eq!(ai.time_limit, phone.time_limit);
     }

@@ -15,6 +15,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 
 use super::transport::{CallEnd, ResponsesCall, Transport, call_pair};
+use super::wire::{SESSION_HEADERS, session_of};
 use crate::relay::CallItem;
 
 const RESPONSES_URL: &str = "https://api.openai.com/v1/responses";
@@ -77,11 +78,12 @@ impl DirectTransport {
 impl Transport for DirectTransport {
     fn post(&self, body: &Value, cancel: CancellationToken) -> ResponsesCall {
         let (items, done, call) = call_pair();
+        let session = session_of(body).map(str::to_string);
         let (inner, body) = (self.inner.clone(), body.to_string());
         tokio::spawn(async move {
             // A cut call ends as aborted; the session has stopped reading it by then.
             let end = inner
-                .run(body, &cancel, &items)
+                .run(body, session.as_deref(), &cancel, &items)
                 .await
                 .unwrap_or_else(|| CallEnd::of(0, Some("aborted")));
             drop(items);
@@ -100,6 +102,7 @@ impl Inner {
     async fn run(
         &self,
         body: String,
+        session: Option<&str>,
         cancel: &CancellationToken,
         items: &UnboundedSender<CallItem>,
     ) -> Option<CallEnd> {
@@ -121,11 +124,11 @@ impl Inner {
             return Some(CallEnd::of(401, None));
         }
         let sent = self.token().unwrap_or_default();
-        let mut response = self.send(&body, &sent, cancel).await?;
+        let mut response = self.send(&body, session, &sent, cancel).await?;
         // One refresh and one try again on a 401, as the device does (CON-35).
         if response.as_ref().is_some_and(|r| r.status() == 401) && self.refresh(&sent).await {
             let token = self.token().unwrap_or_default();
-            response = self.send(&body, &token, cancel).await?;
+            response = self.send(&body, session, &token, cancel).await?;
         }
         let Some(mut response) = response else {
             return Some(CallEnd::of(0, None));
@@ -170,20 +173,26 @@ impl Inner {
     async fn send(
         &self,
         body: &str,
+        session: Option<&str>,
         token: &str,
         cancel: &CancellationToken,
     ) -> Option<Option<reqwest::Response>> {
         if cancel.is_cancelled() {
             return None;
         }
-        let request = self
+        let mut request = self
             .client
             .post(&self.url)
             .header("authorization", format!("Bearer {token}"))
             .header("content-type", "application/json")
             .header("accept", "text/event-stream")
-            .body(body.to_string())
-            .send();
+            .body(body.to_string());
+        if let Some(session) = session {
+            for name in SESSION_HEADERS {
+                request = request.header(name, session);
+            }
+        }
+        let request = request.send();
         tokio::select! {
             biased;
             () = cancel.cancelled() => None,
@@ -524,17 +533,25 @@ mod tests {
         token_url: String,
         calls: Arc<AtomicUsize>,
         refreshes: Arc<AtomicUsize>,
+        /// Each call's session headers, in [`SESSION_HEADERS`]' order.
+        sessions: Arc<Mutex<Vec<[Option<String>; 2]>>>,
     }
 
     async fn fake(answer: Answer, grant: (u16, String)) -> Fake {
         let (calls, refreshes) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
         let (c, r) = (calls.clone(), refreshes.clone());
+        let sessions = Arc::new(Mutex::new(Vec::new()));
+        let heard = sessions.clone();
         let app = Router::new()
             .route(
                 "/v1/responses",
                 post(move |headers: Headers| {
                     let answer = answer.clone();
                     c.fetch_add(1, Ordering::SeqCst);
+                    heard.lock().unwrap().push(SESSION_HEADERS.map(|name| {
+                        let value = headers.get(name)?.to_str().ok()?;
+                        Some(value.to_string())
+                    }));
                     async move {
                         let auth = headers
                             .get("authorization")
@@ -568,6 +585,7 @@ mod tests {
             token_url: format!("http://{at}/oauth/token"),
             calls,
             refreshes,
+            sessions,
         }
     }
 
@@ -632,6 +650,31 @@ mod tests {
         assert_eq!(
             *seen.lock().unwrap(),
             vec![Some("Bearer test-token".to_string())]
+        );
+    }
+
+    /// A body's session goes in both headers, on the try after a 401 too; a body with none sends
+    /// neither.
+    #[tokio::test]
+    async fn a_bodys_session_goes_in_the_headers_of_every_try() {
+        let answer: Answer = Arc::new(|auth| match auth.as_deref() {
+            Some("Bearer new") => (200, vec![], OK.into()),
+            _ => (401, vec![], "{}".into()),
+        });
+        let grant = json!({"access_token": "new", "refresh_token": "r2"}).to_string();
+        let fake = fake(answer, (200, grant)).await;
+        let file = token_file(json!({
+            "access_token": "old", "refresh_token": "r1", "client_id": "c",
+        }));
+        let transport = transport(&file, &fake);
+        let body = json!({"prompt_cache_key": "s1"});
+        let call = transport.post(&body, CancellationToken::new());
+        assert_eq!(call.done.await.unwrap(), CallEnd::of(200, None));
+        read(&transport).await;
+        let both = [Some("s1".to_string()), Some("s1".to_string())];
+        assert_eq!(
+            *fake.sessions.lock().unwrap(),
+            [both.clone(), both, [None, None]]
         );
     }
 

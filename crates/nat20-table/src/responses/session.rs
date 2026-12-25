@@ -1293,7 +1293,14 @@ mod tests {
         }
         for pair in bodies.windows(2) {
             let (before, after) = (&pair[0], &pair[1]);
-            for key in ["instructions", "tools", "model", "reasoning", "include"] {
+            for key in [
+                "instructions",
+                "tools",
+                "model",
+                "reasoning",
+                "include",
+                "prompt_cache_key",
+            ] {
                 assert_eq!(before[key], after[key], "{key}");
             }
             let (a, b) = (
