@@ -13,4 +13,4 @@ Done: the A5E-only items DAT-12 sorts as data or narrated, rewritten to 2024 ter
 
 ## Status
 
-todo, after DAT-12 and ENG-91; DAT-12 splits it into batch rows. Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).
+todo, split by DAT-12 (2026-12-25): ITM-16 (gear, 67), ITM-17 (magic items on core's rules, 25), ITM-18 (narrated, 75) and ITM-19 (New trades' spells, 4) carry the batches. This row keeps the 36 rule-bound ones, each landing with its box: Wings 10 (flight, zones), Summons 6, Water 1, New trades' Warlock 4, long tail 4 (damage taken for another, a random table twice, a reroll of a failed check), counted ammunition 3 (arrows are not counted, Stas 2026-12-24), mounts 2, a weekly recharge 2, grappling 1, unarmed strike damage 1, the table's Short Rest hook 1, spells 1. One gear item is not taken (black powder, for firearms). Written 2026-12-24 from `docs/design/things-design.md` §14 and Stas's answers in the Things thread (table #904).
