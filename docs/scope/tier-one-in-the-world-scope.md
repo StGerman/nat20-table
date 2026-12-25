@@ -31,7 +31,7 @@ Still open after the answers: Zoya's per-entry rows (question 4); possession and
 
 ## Stas's answers, round 5 (2026-12-25, 20:27Z, on Astra's five people)
 
-Astra's first version is accepted as the base of the persons wave (design §13, PR 12); she makes a second pass. Text, Zoya's and Vera's reads: `srd-coverage/tier1-in-the-world/astra-persons/` in the project's shared files.
+Astra wrote a first version of the persons wave (design §13, PR 12); she makes a second pass before Stas accepts it. Text, Zoya's and Vera's reads: `srd-coverage/tier1-in-the-world/astra-persons/` in the project's shared files.
 
 - Names: the werewolf is Zack / Зак, the wererat Una / Юна, the wereboar Pete / Пит. Lora / Лора (weretiger) and Yetta / Йетта (Green Hag) stay.
 - A new person's first letter is their own within the place, not the whole world: «Букв не хватит, я бы ограничил только локацией». The line goes into the bible PR (PR 1).
