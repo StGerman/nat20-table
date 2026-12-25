@@ -134,14 +134,8 @@ pub fn file_of(scene: &str) -> String {
     format!("scenes/{scene}.md")
 }
 
-/// A text scene's header and prose, or what is wrong with the file.
-pub fn parse(scene: &str, text: &str) -> Result<TextScene, Vec<String>> {
-    let at = file_of(scene);
-    let Some((head, prose)) = split(text) else {
-        return Err(vec![format!(
-            "{at} has no header: it starts with --- and the header ends with ---"
-        )]);
-    };
+/// The header `head` of the scene file `at`, by its shape alone.
+fn read_header(at: &str, head: &str) -> Result<Header, Vec<String>> {
     let raw = match yaml_rust2::YamlLoader::load_from_str(head) {
         Ok(docs) => docs.first().map_or(Json::Null, Json::from_yaml),
         Err(error) => {
@@ -163,7 +157,32 @@ pub fn parse(scene: &str, text: &str) -> Result<TextScene, Vec<String>> {
             check.shift_insert(0, "id".into(), id);
         }
     }
+    Ok(header)
+}
+
+/// A text scene's header and prose, or what is wrong with the file.
+pub fn parse(scene: &str, text: &str) -> Result<TextScene, Vec<String>> {
+    let at = file_of(scene);
+    let Some((head, prose)) = split(text) else {
+        return Err(vec![format!(
+            "{at} has no header: it starts with --- and the header ends with ---"
+        )]);
+    };
+    let header = read_header(&at, head)?;
     let mut faults = problems(&header);
+    if !header.stands.is_empty() {
+        // YAML spells a key in more ways than [`without_stands`] takes out. A header it does not
+        // take `stands` out of, and nothing else, would tell the Narrator every variant.
+        let rest = Header {
+            stands: IndexMap::new(),
+            ..header.clone()
+        };
+        if read_header(&at, &without_stands(head)) != Ok(rest) {
+            faults.push(
+                "stands: every key of this header starts its line, without quotes or indent".into(),
+            );
+        }
+    }
     faults.extend(stands_problems(&header.stands, &Blocks::of(prose)));
     if !faults.is_empty() {
         return Err(faults.into_iter().map(|f| format!("{at} {f}")).collect());
@@ -361,10 +380,18 @@ pub fn told(text: &str) -> String {
     if blocks.variants.is_empty() {
         return text.into();
     }
+    format!("---\n{}\n---\n{}", without_stands(head), blocks.rest)
+        .trim_end()
+        .into()
+}
+
+/// The header's text with its `stands` taken out, line by line: a key of the header's own starts
+/// its line, and what is under it is indented or a list. [`parse`] refuses a header with `stands`
+/// written any other way.
+fn without_stands(head: &str) -> String {
     let mut kept = Vec::new();
     let mut in_stands = false;
     for line in head.lines() {
-        // A key of the header's own starts its line; what is under it is indented or a list.
         if line.starts_with(|c: char| c.is_ascii_alphabetic()) {
             in_stands = line.starts_with("stands:");
         }
@@ -372,9 +399,7 @@ pub fn told(text: &str) -> String {
             kept.push(line);
         }
     }
-    format!("---\n{}\n---\n{}", kept.join("\n"), blocks.rest)
-        .trim_end()
-        .into()
+    kept.join("\n")
 }
 
 fn unique(items: &[&str]) -> usize {
@@ -718,6 +743,36 @@ mod tests {
                 "scenes/den.md the part **Who is here: c** is of no variant in stands",
             ]
         );
+    }
+
+    /// Every spelling of the header the Narrator's prompt could not take `stands` out of is
+    /// refused (Codex on table #985).
+    #[test]
+    fn a_header_whose_stands_would_reach_the_prompt_is_refused() {
+        let den = |head: &str| {
+            parse(
+                "den",
+                &format!("---\n{head}\n---\n\n**Who is here: a**\n\nThey.\n"),
+            )
+        };
+        assert!(den("place: den\ntitle: T\nstands:\n  a: [x]\nlight: dim").is_ok());
+        for head in [
+            "place: den\ntitle: T\n\"stands\":\n  a: [x]",
+            "place: den\ntitle: T\n'stands': {a: [x]}",
+            "place: den\ntitle: T\nstands : {a: [x]}",
+            "place: den\ntitle: T\n? stands\n: {a: [x]}",
+            "  place: den\n  title: T\n  stands: {a: [x]}",
+            "{place: den, title: T, stands: {a: [x]}}",
+            "place: den\ntitle: T\nstands: {a: [x]}\n\"light\": dim",
+        ] {
+            assert_eq!(
+                den(head).unwrap_err(),
+                [
+                    "scenes/den.md stands: every key of this header starts its line, without quotes or indent"
+                ],
+                "{head}"
+            );
+        }
     }
 
     #[test]
