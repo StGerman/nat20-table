@@ -216,25 +216,24 @@ fn span(
     span
 }
 
-/// The spans of one turn, in the order the TS exporter sends them (each as it ends: the
-/// generations, the tools, then the agent), with fresh ids from `id`.
-pub fn turn_spans(
-    run: &TraceRun,
-    t: &TracedTurn,
-    link: Option<(&str, u64)>,
-    id: &mut dyn FnMut(usize) -> String,
-) -> Vec<Value> {
-    let name = format!(
-        "{}.{}",
-        t.role.as_deref().unwrap_or("agent"),
-        t.purpose.replace(' ', "_")
-    );
-    // What `propagateAttributes` puts on every span of the turn.
-    let trace_attrs = || {
-        let tags: Vec<Value> = run.tags.iter().map(|t| string(t)).collect();
+/// One turn as its spans are built: every span carries the trace's ids and attributes.
+struct TurnTrace<'a> {
+    run: &'a TraceRun,
+    turn: &'a TracedTurn,
+    /// The trace's name: the role and what the turn was for.
+    name: String,
+    trace: String,
+    root: String,
+}
+
+impl TurnTrace<'_> {
+    /// What `propagateAttributes` puts on every span of the turn.
+    fn attrs(&self) -> Vec<Value> {
+        let t = self.turn;
+        let tags: Vec<Value> = self.run.tags.iter().map(|t| string(t)).collect();
         vec![
-            attr("session.id", string(&run.session_id)),
-            attr("langfuse.trace.name", string(&name)),
+            attr("session.id", string(&self.run.session_id)),
+            attr("langfuse.trace.name", string(&self.name)),
             attr(
                 "langfuse.trace.tags",
                 json!({"arrayValue": {"values": tags}}),
@@ -245,31 +244,13 @@ pub fn turn_spans(
                 string(&quoted(&t.purpose)),
             ),
         ]
-    };
-    let trace = id(16);
-    let root = id(8);
-    let mut spans = Vec::new();
-    for (i, c) in t.calls.iter().enumerate() {
-        let mut a = trace_attrs();
+    }
+
+    /// The span of the turn's API call `i`, linked to its role's prompt version (AGT-152).
+    fn generation(&self, i: usize, c: &TracedCall, link: Option<(&str, u64)>, id: &str) -> Value {
+        let mut a = self.attrs();
         a.push(attr("langfuse.observation.type", string("generation")));
-        let input = if i == 0 {
-            string(&t.message)
-        } else {
-            let asked: Vec<String> = t
-                .tools
-                .iter()
-                .filter(|tool| tool.call + 1 == i)
-                .map(|tool| {
-                    format!(
-                        "{{\"tool\":{},\"answer\":{}}}",
-                        quoted(&tool.name),
-                        quoted(&tool.output)
-                    )
-                })
-                .collect();
-            string(&format!("[{}]", asked.join(",")))
-        };
-        a.push(attr("langfuse.observation.input", input));
+        a.push(attr("langfuse.observation.input", self.call_input(i)));
         a.push(attr(
             "langfuse.observation.output",
             io(&Json::Array(c.content.clone())),
@@ -292,7 +273,6 @@ pub fn turn_spans(
                 string(&iso(first)),
             ));
         }
-        // Each generation links its role's prompt version (AGT-152).
         if let Some((prompt, version)) = link {
             a.push(attr("langfuse.observation.prompt.name", string(prompt)));
             a.push(attr(
@@ -300,18 +280,34 @@ pub fn turn_spans(
                 json!({"intValue": version}),
             ));
         }
-        spans.push(span(
-            &trace,
-            &id(8),
-            Some(&root),
-            &c.model,
-            c.started,
-            c.ended,
-            a,
-        ));
+        let (trace, root) = (&self.trace, Some(self.root.as_str()));
+        span(trace, id, root, &c.model, c.started, c.ended, a)
     }
-    for tool in &t.tools {
-        let mut a = trace_attrs();
+
+    /// What the turn's API call `i` was given: the message, then the answers of the tools the call
+    /// before it asked for.
+    fn call_input(&self, i: usize) -> Value {
+        if i == 0 {
+            return string(&self.turn.message);
+        }
+        let asked: Vec<String> = self
+            .turn
+            .tools
+            .iter()
+            .filter(|tool| tool.call + 1 == i)
+            .map(|tool| {
+                format!(
+                    "{{\"tool\":{},\"answer\":{}}}",
+                    quoted(&tool.name),
+                    quoted(&tool.output)
+                )
+            })
+            .collect();
+        string(&format!("[{}]", asked.join(",")))
+    }
+
+    fn tool(&self, tool: &TracedTool, id: &str) -> Value {
+        let mut a = self.attrs();
         a.push(attr("langfuse.observation.type", string("tool")));
         if tool.refused {
             a.push(attr("langfuse.observation.level", string("WARNING")));
@@ -322,59 +318,94 @@ pub fn turn_spans(
         }
         a.push(attr("langfuse.observation.input", io(&tool.input)));
         a.push(attr("langfuse.observation.output", string(&tool.output)));
-        spans.push(span(
-            &trace,
-            &id(8),
-            Some(&root),
-            &tool.name,
-            tool.started,
-            tool.ended,
-            a,
-        ));
+        let (trace, root) = (&self.trace, Some(self.root.as_str()));
+        span(trace, id, root, &tool.name, tool.started, tool.ended, a)
     }
-    let u = &t.usage;
-    let mut a = trace_attrs();
-    a.push(attr(
-        "langfuse.internal.is_app_root",
-        json!({"boolValue": true}),
-    ));
-    a.push(attr("langfuse.observation.type", string("agent")));
-    if u.outcome != Outcome::Ok {
-        a.push(attr("langfuse.observation.level", string("WARNING")));
+
+    /// The turn's own span, the root of the others.
+    fn agent(&self) -> Value {
+        let t = self.turn;
+        let u = &t.usage;
+        let mut a = self.attrs();
         a.push(attr(
-            "langfuse.observation.status_message",
-            string(u.outcome.as_str()),
+            "langfuse.internal.is_app_root",
+            json!({"boolValue": true}),
         ));
-    }
-    let input = match &t.system_prompt {
-        None => string(&t.message),
-        Some(system) => string(&format!(
-            "{{\"system\":{},\"message\":{}}}",
-            quoted(system),
-            quoted(&t.message)
-        )),
-    };
-    a.push(attr("langfuse.observation.input", input));
-    a.push(attr("langfuse.observation.output", string(&t.final_text)));
-    let mut metadata = vec![
-        ("seat", quoted(&t.seat)),
-        ("session_turn", u.session_turn.to_string()),
-        ("outcome", quoted(u.outcome.as_str())),
-        ("effort", quoted(&u.effort)),
-    ];
-    if u.settled_early == Some(true) {
-        metadata.push(("settled_early", "true".into()));
-        if let Some(waited) = u.waited_ms {
-            metadata.push(("waited_ms", waited.to_string()));
+        a.push(attr("langfuse.observation.type", string("agent")));
+        if u.outcome != Outcome::Ok {
+            a.push(attr("langfuse.observation.level", string("WARNING")));
+            a.push(attr(
+                "langfuse.observation.status_message",
+                string(u.outcome.as_str()),
+            ));
         }
+        let input = match &t.system_prompt {
+            None => string(&t.message),
+            Some(system) => string(&format!(
+                "{{\"system\":{},\"message\":{}}}",
+                quoted(system),
+                quoted(&t.message)
+            )),
+        };
+        a.push(attr("langfuse.observation.input", input));
+        a.push(attr("langfuse.observation.output", string(&t.final_text)));
+        let mut metadata = vec![
+            ("seat", quoted(&t.seat)),
+            ("session_turn", u.session_turn.to_string()),
+            ("outcome", quoted(u.outcome.as_str())),
+            ("effort", quoted(&u.effort)),
+        ];
+        if u.settled_early == Some(true) {
+            metadata.push(("settled_early", "true".into()));
+            if let Some(waited) = u.waited_ms {
+                metadata.push(("waited_ms", waited.to_string()));
+            }
+        }
+        for (key, value) in metadata {
+            a.push(attr(
+                &format!("langfuse.observation.metadata.{key}"),
+                string(&value),
+            ));
+        }
+        span(
+            &self.trace,
+            &self.root,
+            None,
+            &self.name,
+            t.started,
+            t.ended,
+            a,
+        )
     }
-    for (key, value) in metadata {
-        a.push(attr(
-            &format!("langfuse.observation.metadata.{key}"),
-            string(&value),
-        ));
+}
+
+/// The spans of one turn, in the order the TS exporter sends them (each as it ends: the
+/// generations, the tools, then the agent), with fresh ids from `id`.
+pub fn turn_spans(
+    run: &TraceRun,
+    t: &TracedTurn,
+    link: Option<(&str, u64)>,
+    id: &mut dyn FnMut(usize) -> String,
+) -> Vec<Value> {
+    let turn = TurnTrace {
+        run,
+        turn: t,
+        name: format!(
+            "{}.{}",
+            t.role.as_deref().unwrap_or("agent"),
+            t.purpose.replace(' ', "_")
+        ),
+        trace: id(16),
+        root: id(8),
+    };
+    let mut spans = Vec::new();
+    for (i, call) in t.calls.iter().enumerate() {
+        spans.push(turn.generation(i, call, link, &id(8)));
     }
-    spans.push(span(&trace, &root, None, &name, t.started, t.ended, a));
+    for tool in &t.tools {
+        spans.push(turn.tool(tool, &id(8)));
+    }
+    spans.push(turn.agent());
     spans
 }
 
