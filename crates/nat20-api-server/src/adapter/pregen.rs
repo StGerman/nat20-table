@@ -461,6 +461,7 @@ fn source_id(source: &ModifierSource) -> Option<String> {
         ModifierSource::Subspecies(id) => id.to_string(),
         ModifierSource::Background(id) => id.to_string(),
         ModifierSource::Feat(id) | ModifierSource::FeatRepeatable(id, _) => id.to_string(),
+        ModifierSource::Effect(id) => id.to_string(),
         _ => return None,
     })
 }
