@@ -163,7 +163,15 @@ impl TableLoop {
     /// the floor next, once a round (§4.4, decision 0040).
     async fn talk_round(self: &Arc<Self>, human_line: &str) -> Result<(), WakeError> {
         let started = Instant::now();
-        let handles = self.handles();
+        // Whoever went their own way has no floor, and what happens here is not theirs to hear.
+        let mut handles = Vec::new();
+        for handle in self.handles() {
+            if self.table(|s| s.is_away(&handle)) {
+                self.new_events(&handle.0, &handle.0).await?;
+            } else {
+                handles.push(handle);
+            }
+        }
         // The DM's narration names the characters it tells about; only one it speaks to counts.
         let narrations = self.table(|s| s.take_narrations());
         // A table with no AI player has no talk round, and the report counts none.
@@ -188,6 +196,8 @@ impl TableLoop {
         let addresses = self.table(|s| s.take_addresses());
         let carried_before: Vec<Handle> =
             self.st(|st| st.carried.iter().map(|(h, _)| h.clone()).collect());
+        let carried_before = carried_before.into_iter().filter(|h| handles.contains(h));
+        let carried_before: Vec<Handle> = carried_before.collect();
         let mut named: Vec<Handle> = Vec::new();
         let first = hand_off(&addresses, &[], &handles, true).carried;
         for h in by_name.iter().chain(&carried_before).chain(&first) {

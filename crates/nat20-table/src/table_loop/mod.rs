@@ -1015,6 +1015,13 @@ impl TableLoop {
                 if self.fight_still(&event.kind) {
                     return Ok(());
                 }
+                // A new scene meets whoever went their own way, and a fight finds them where they
+                // stand (AGT-195).
+                match &event.kind {
+                    EventKind::SceneLoaded { .. } => self.bring_back(&self.handles()),
+                    EventKind::CombatStarted { participants } => self.bring_back(participants),
+                    _ => {}
+                }
                 let met = self.met_by(&event.kind);
                 if !met.is_empty() {
                     self.meet(&met).await?;
@@ -1243,6 +1250,17 @@ impl TableLoop {
         self.settle().await
     }
 
+    /// Whoever of `handles` went their own way is with the company again, and the DM hears so.
+    fn bring_back(&self, handles: &[Handle]) {
+        self.table(|s| {
+            for handle in handles {
+                if s.back(handle) {
+                    s.tell_dm(&format!("{} is back with the company", handle.0));
+                }
+            }
+        });
+    }
+
     /// The scene being played is over: its end time and its fight rounds.
     fn end_scene(&self) {
         self.st(|st| {
@@ -1428,6 +1446,7 @@ impl TableLoop {
             briefing.push("What happened:".into());
             briefing.extend(told.iter().map(event_line));
         }
+        briefing.extend(self.table(|s| s.away_line()));
         briefing.extend(lines.iter().cloned());
         // A scene held for a road card is not opened yet: the wakes before it say so (AGT-100).
         if wake != DmWake::SceneOpen && self.st(|st| st.open_later.is_some()) {
@@ -1787,6 +1806,23 @@ mod stall_tests {
         let (table, _) = yard_fight(3, true).await;
         assert!(!still_rounds(&table));
         assert!(!table.ended());
+    }
+
+    /// The human doesn't see a companion who went their own way, and a fight they stand in brings
+    /// them back (AGT-195).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_away_companion_is_off_the_humans_screen_until_a_fight() {
+        let (table, _) = yard_fight(0, true).await;
+        let torva = Handle("torva".into());
+        let seen = async || match table.human_state().await.expect("the state") {
+            Some(State::Player { others, .. }) => others.iter().any(|c| c.handle == torva),
+            other => panic!("no player's state: {other:?}"),
+        };
+        assert!(seen().await);
+        assert!(table.table(|s| s.leave("torva", "the lane", "to walk")).ok);
+        assert!(!seen().await);
+        table.bring_back(std::slice::from_ref(&torva));
+        assert!(seen().await);
     }
 
     /// The yard's own fight, played by the engine's foes while the party only ends its turns:

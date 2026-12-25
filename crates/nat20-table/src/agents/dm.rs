@@ -327,9 +327,9 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 - Checks: when one of the scene's checks fits what a character tries (the skeleton's check hints say which intent each answers), request it by its id; each is rolled once. Otherwise name a skill and a DC from the ladder: {ladder}. Call for a check only when the outcome is uncertain and something rides on it.
 - Fights: start_combat with the scene's encounter when its hint says so. end_combat with fled when one side gets away, scenario when the scene's prose ends the fight.
 {surrender}
-- Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({party}), adding the handle of any creature that surrendered when the exit carries captives, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, call end_adventure with the closing narration.
+- Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({party}), adding the handle of any creature that surrendered when the exit carries captives, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, or when the human has turned the adventure down for good, call end_adventure with the closing narration. A player's no is an answer: a scene with one exit doesn't make them take it.
 - Memory: remember keeps a fact you established in fiction that the engine doesn't track (a name you improvised, a promise, a door you called locked) for the rest of the adventure. Fiction only: positions, Hit Points and results always come fresh from the engine. Memory can change which check you ask for; it never decides an outcome.
-- Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, using a ladder check only if the result is uncertain and failure matters. Nothing changes hands and nobody is hurt unless the engine says so; {improvised}A consequence the engine doesn't track is fiction you remember, and the adventure goes on along its exits.
+- Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, using a ladder check only if the result is uncertain and failure matters. Nothing changes hands and nobody is hurt unless the engine says so; {improvised}A consequence the engine doesn't track is fiction you remember.
 {goods_rule}{standing}
 Be quick: decide, call the tools, narrate once. Most wakes need one to three tool calls.
 
@@ -726,8 +726,28 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         ),
         tool(
             "end_adventure",
-            "The adventure's last scene is over: the closing narration, then the run ends. Refused before the last scene has loaded, unless the whole party is down.",
-            Shape::new(vec![("text", string())]),
+            "The closing narration, then the run ends for good: after the adventure's last scene, when the whole party is down, or with refused true when the human has turned the adventure down and told you they leave it there.",
+            Shape::new(vec![
+                ("text", string()),
+                (
+                    "refused",
+                    boolean().optional().describe("true only when the human turned the adventure down and answered that it ends here."),
+                ),
+            ]),
+        ),
+        tool(
+            "companion_leaves",
+            "Out of combat: an AI player said its character goes its own way, without the human's character. Move it to the way out first. The table keeps where it went, and its player hears nothing and does nothing until companion_returns. Only by that player's own word, never your idea.",
+            Shape::new(vec![
+                ("actor", handle_prop()),
+                ("place", string().describe("Where it goes, in the story's words.")),
+                ("doing", string().describe("What it means to do there, as its player said.")),
+            ]),
+        ),
+        tool(
+            "companion_returns",
+            "A character that went its own way is with the human's character again. Call it before you narrate the meeting. A scene that loads or a fight it stands in brings it back by itself.",
+            Shape::new(vec![("actor", handle_prop())]),
         ),
     ]);
     // With no human at the table, nothing is the human's to take, ask or answer (M7 spec §4.2).
@@ -737,10 +757,17 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         "submit",
         "end_turn",
         "ask_human",
+        "companion_leaves",
+        "companion_returns",
     ];
     // On the road the journey loads the scenes and the contract or the days end the run (AGT-80).
     let scenes_only: &[&str] = if f.living_world {
-        &["load_scene", "end_adventure"]
+        &[
+            "load_scene",
+            "end_adventure",
+            "companion_leaves",
+            "companion_returns",
+        ]
     } else {
         &[
             "propose_road",
@@ -975,7 +1002,14 @@ impl DmSeat {
                     .await?
             }
             "ask_human" => t.ask_human(str_of("question")).await?,
-            "end_adventure" => t.end_adventure(str_of("text")).await?,
+            "end_adventure" => {
+                let refused = a["refused"].as_bool() == Some(true);
+                t.end_adventure(str_of("text"), refused).await?
+            }
+            "companion_leaves" => {
+                t.companion_leaves(str_of("actor"), str_of("place"), str_of("doing"))
+            }
+            "companion_returns" => t.companion_returns(str_of("actor")),
             other => refused(&format!("No tool named {other}.")),
         })
     }
@@ -1344,6 +1378,8 @@ mod tests {
         for rule in [
             "never take a player for their character",
             "When the human says the party goes, it goes",
+            "take it the first time",
+            "ask them once",
         ] {
             assert!(pacing.contains(rule), "{rule}");
         }
@@ -1414,6 +1450,8 @@ mod tests {
                     assert_eq!(unique.len(), names.len(), "{id}: a tool twice");
                     assert_eq!(names.contains(&"ask_human"), human.is_some(), "{id}");
                     assert_eq!(names.contains(&"load_scene"), !living, "{id}");
+                    let leaves = names.contains(&"companion_leaves");
+                    assert_eq!(leaves, human.is_some() && !living, "{id}");
                     assert_eq!(names.contains(&"pick_card"), living, "{id}");
                     for t in &tools {
                         assert_eq!(t.parameters["type"], "object", "{id}: {}", t.name);

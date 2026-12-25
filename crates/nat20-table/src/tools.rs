@@ -1469,6 +1469,16 @@ impl DmTools {
             .and_then(|p| p.instead.get(scene_id).cloned());
         let target = instead.clone().unwrap_or_else(|| scene_id.into());
         let mut cmd = json!({"cmd": "load_scene", "scene_id": target});
+        // Whoever went their own way is met on the way (AGT-195): the engine drops a creature left
+        // out of the party for good, and nobody loses their character for walking off.
+        let party: Option<Vec<String>> = party.map(|p| {
+            let away = self
+                .game
+                .with(|s| s.away.keys().cloned().collect::<Vec<_>>());
+            let missed = away.into_iter().map(|h| h.0).filter(|h| !p.contains(h));
+            p.iter().cloned().chain(missed).collect()
+        });
+        let party = party.as_deref();
         if let Some(party) = party {
             cmd["party"] = json!(party);
         }
@@ -2532,6 +2542,11 @@ impl DmTools {
                     ),
                 );
             }
+            if s.is_away(&handle) {
+                return not_now(&format!(
+                    "{actor} is away from the company; companion_returns brings them back"
+                ));
+            }
             s.grants.insert(handle);
             ToolOutcome::ok(&format!("{actor} may take one action now"))
         })
@@ -2664,6 +2679,31 @@ impl DmTools {
         self.game.with(|s| s.remember(fact))
     }
 
+    /// An AI player's character goes its own way, by its player's own word (AGT-195): it hears
+    /// nothing and has no floor until it is back.
+    pub fn companion_leaves(&self, actor: &str, place: &str, doing: &str) -> ToolOutcome {
+        self.game.with(|s| {
+            if s.exhausted("dm") {
+                return spent();
+            }
+            if s.in_combat() {
+                return not_now("nobody goes their own way in a fight");
+            }
+            s.leave(actor, place, doing)
+        })
+    }
+
+    /// A character that went its own way is with the company again (AGT-195).
+    pub fn companion_returns(&self, actor: &str) -> ToolOutcome {
+        self.game.with(|s| {
+            if s.back(&Handle(actor.into())) {
+                ToolOutcome::ok(&format!("{actor} is with the company again"))
+            } else {
+                not_now(&format!("{actor} never left the company"))
+            }
+        })
+    }
+
     /// Whether every party member is at 0 Hit Points: the adventure may end early then.
     async fn party_down(&self) -> Result<bool, String> {
         let r = self.game.engine.request("dm", Command::GetState {}).await?;
@@ -2681,23 +2721,32 @@ impl DmTools {
         Ok(!ours.is_empty() && ours.iter().all(|c| c["hp"].as_f64() == Some(0.0)))
     }
 
-    /// The adventure's last exit has fired: the closing narration, then the run ends.
-    pub async fn end_adventure(&self, text: &str) -> Outcome {
+    /// The adventure's last exit has fired, or the human turned the adventure down for good
+    /// (`refused`, AGT-195): the closing narration, then the run ends. A table with no human plays
+    /// to the last scene.
+    pub async fn end_adventure(&self, text: &str, refused: bool) -> Outcome {
         if self.game.with(|s| s.in_combat()) {
             return Ok(not_now("finish the fight first"));
         }
+        let refused = refused && self.game.with(|s| s.human.is_some());
         let finale = self.passes.as_ref().and_then(|p| p.finale.clone());
         if let Some(finale) = finale
+            && !refused
             && self.current().as_deref() != Some(finale.as_str())
             && !self.party_down().await?
         {
             return Ok(not_now(&format!(
-                "the adventure ends only after its last scene, {finale}: follow the scene's exit with load_scene first"
+                "the adventure ends only after its last scene, {finale}: follow the scene's exit with load_scene first, or say refused when the human has turned the adventure down for good"
             )));
         }
         let said = self.game.narrate(text, None).await?;
         if said.ok {
-            self.game.with(|s| s.end("the adventure is over", None));
+            let why = if refused {
+                "the adventure is over: the company turned it down"
+            } else {
+                "the adventure is over"
+            };
+            self.game.with(|s| s.end(why, None));
             return Ok(ToolOutcome::ok("the adventure is over"));
         }
         Ok(said)
@@ -2874,6 +2923,66 @@ mod tests {
             .await
             .expect("answered");
         assert!(home.ok, "{}", home.text);
+    }
+
+    /// The Mill's green, with Bren at the human's seat if `human`.
+    async fn green(human: bool) -> (Arc<GameState>, DmTools) {
+        let pack = crate::pack::studio().join("scenarios/the_silent_mill");
+        let engine = GameEngine::start("refused", &pack, Some(1))
+            .await
+            .expect("the engine");
+        let bren = Handle("bren".into());
+        let mut players = ["torva", "kit", "ilsa"].map(|h| Handle(h.into())).to_vec();
+        if !human {
+            players.push(bren.clone());
+        }
+        let options = TableOptions::new(Arc::new(engine), human.then_some(bren), players);
+        let (game, _emits) = GameState::new(options);
+        let passes = ScenePasses {
+            finale: Some("s6_wrap_up".into()),
+            ..Default::default()
+        };
+        let dm = DmTools::new(game.clone(), Some(passes));
+        let loaded = dm.load_scene("s1_village_green", None).await;
+        assert!(loaded.expect("answered").ok);
+        dm.start_wake();
+        (game, dm)
+    }
+
+    /// The human may turn the adventure down in its first scene; a table with no human plays to
+    /// the last one (AGT-195).
+    #[tokio::test]
+    async fn a_refused_adventure_ends_only_for_a_human() {
+        for human in [true, false] {
+            let (game, dm) = green(human).await;
+            let early = dm.end_adventure("The road goes on.", false).await;
+            assert!(!early.expect("answered").ok);
+            let refused = dm.end_adventure("The road goes on.", true).await;
+            let refused = refused.expect("answered");
+            assert_eq!(refused.ok, human, "{}", refused.text);
+            assert_eq!(game.with(|s| s.ended.is_some()), human);
+        }
+    }
+
+    /// A companion who went their own way takes no turn, and a next scene that leaves them out
+    /// still holds them: the engine would drop them for good (AGT-195).
+    #[tokio::test]
+    async fn a_scene_never_loses_a_companion_who_went_their_own_way() {
+        let (_game, dm) = green(true).await;
+        assert!(
+            dm.companion_leaves("kit", "the mill lane", "to find Wenna")
+                .ok
+        );
+        let granted = dm.grant_action("kit");
+        assert!(!granted.ok, "{}", granted.text);
+        let left: Vec<String> = ["bren", "torva", "ilsa"].map(String::from).to_vec();
+        let loaded = dm.load_scene("s2_mill_road", Some(&left)).await;
+        assert!(loaded.expect("answered").ok);
+        dm.start_wake();
+        assert!(dm.companion_returns("kit").ok);
+        assert!(!dm.companion_returns("kit").ok);
+        let state = dm.get_state().await.expect("answered");
+        assert!(state.text.contains("kit"), "{}", state.text);
     }
 
     /// Two loads of one scene queued in the same wake: the second waits for the DM's permit and
