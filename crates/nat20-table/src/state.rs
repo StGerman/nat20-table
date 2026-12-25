@@ -27,6 +27,7 @@ use nat20_seat_contract::{Language, PlayerIntent, TableEvent};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
+use tokio_util::sync::CancellationToken;
 
 use crate::agents::Seat;
 use crate::floor::Address;
@@ -657,15 +658,15 @@ impl GameState {
     /// The DM's line to the table as far as it is written (CON-125): its whole sentences reach the
     /// seat once the narration guard passes them, after the engine lines they tell, as the line
     /// itself will. A sentence the guard refuses stops there, and nothing is logged or refused: the
-    /// finished line is what [`GameState::narrate`] judges.
-    pub async fn writes(&self, text: &str) -> Result<(), String> {
+    /// finished line is what [`GameState::narrate`] judges. A line whose `turn` was cancelled while
+    /// the engine lines went out reaches nobody: another wake may be running by then.
+    pub async fn writes(&self, text: &str, turn: &CancellationToken) -> Result<(), String> {
         let Some(whole) = self.with(|s| s.new_sentences(text)) else {
             return Ok(());
         };
         self.flush().await?;
         self.with(|s| {
-            // The wake may have ended while the lines went out.
-            if s.dm_wake.is_some() {
+            if s.dm_wake.is_some() && !turn.is_cancelled() {
                 s.written = Some(whole.into());
                 let _ = s.out.send(Emit::Preview(Some(whole.into())));
             }
@@ -1924,8 +1925,11 @@ mod tests {
     #[tokio::test]
     async fn a_line_reaches_the_seat_a_sentence_at_a_time() {
         let (game, mut emits) = table();
+        let turn = CancellationToken::new();
         // No wake runs: nothing the DM writes is meant for the table.
-        game.writes("The wheel turns. ").await.expect("written");
+        game.writes("The wheel turns. ", &turn)
+            .await
+            .expect("written");
         assert!(previews(&mut emits).is_empty());
         game.with(|s| s.dm_wake = Some(DmWake::Narrate));
         for text in [
@@ -1935,7 +1939,7 @@ mod tests {
             "The wheel turns. A wolf",
             "The wheel turns. A wolf howls. ",
         ] {
-            game.writes(text).await.expect("written");
+            game.writes(text, &turn).await.expect("written");
         }
         let said = "The wheel turns. A wolf howls. It is close.";
         assert!(game.narrate(said, None).await.expect("narrated").ok);
@@ -1948,6 +1952,33 @@ mod tests {
             ],
             "the line itself takes their place, so nothing is taken back"
         );
+    }
+
+    /// A turn that timed out while the engine lines went out: its line never shows in the next wake.
+    #[tokio::test]
+    async fn a_cut_turn_writes_nothing_into_the_next_wake() {
+        let (game, mut emits) = table();
+        let (cut, next) = (CancellationToken::new(), CancellationToken::new());
+        game.with(|s| s.dm_wake = Some(DmWake::Narrate));
+        let flushing = game.flushing.lock().await;
+        let late = game.writes("The wheel turns. ", &cut);
+        tokio::pin!(late);
+        tokio::select! {
+            biased;
+            _ = &mut late => panic!("the engine lines are still going out"),
+            () = tokio::task::yield_now() => {}
+        }
+        cut.cancel();
+        game.with(|s| {
+            s.dm_wake = None;
+            s.unwritten();
+            s.dm_wake = Some(DmWake::Narrate);
+        });
+        drop(flushing);
+        late.await.expect("written");
+        assert!(previews(&mut emits).is_empty());
+        game.writes("A wolf howls. ", &next).await.expect("written");
+        assert_eq!(previews(&mut emits), [Some("A wolf howls.".into())]);
     }
 
     /// A refused sentence never reaches the seat, nor does what follows it; what the seat had of
@@ -1963,13 +1994,14 @@ mod tests {
         }));
         let (game, mut emits) = GameState::new(options);
         game.with(|s| s.dm_wake = Some(DmWake::Narrate));
+        let turn = CancellationToken::new();
         let line = "The lock is old. It is DC 12. You kneel. ";
         for end in 1..=line.len() {
-            game.writes(&line[..end]).await.expect("written");
+            game.writes(&line[..end], &turn).await.expect("written");
         }
         assert!(!game.narrate(line, None).await.expect("answered").ok);
         assert_eq!(previews(&mut emits), [Some("The lock is old.".into())]);
-        game.writes("The lock is stiff. You")
+        game.writes("The lock is stiff. You", &turn)
             .await
             .expect("written");
         assert_eq!(previews(&mut emits), [Some("The lock is stiff.".into())]);

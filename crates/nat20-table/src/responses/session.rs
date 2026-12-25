@@ -61,8 +61,13 @@ pub trait ToolSet: Send + Sync {
     /// Runs one call of a listed tool with arguments that parsed as JSON.
     fn run<'a>(&'a self, name: &'a str, args: Value) -> ToolsFuture<'a>;
     /// A call is being written: what the model has said of it so far. It runs, or is refused, only
-    /// once it is whole, and it may never be: the reply can fail, start over or be cut.
-    fn writing<'a>(&'a self, _call: Written<'a>) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+    /// once it is whole, and it may never be: the reply can fail, start over or be cut. `turn` is
+    /// cancelled once the turn is: whoever asked for it has gone on, though this may still run.
+    fn writing<'a>(
+        &'a self,
+        _call: Written<'a>,
+        _turn: &'a CancellationToken,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
         Box::pin(async {})
     }
 }

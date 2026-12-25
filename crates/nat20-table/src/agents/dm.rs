@@ -12,6 +12,7 @@ use nat20_seat_contract::{Language, NarratorVoice};
 use regex::{NoExpand, Regex};
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 
 use super::player::{
     OpenSession, close_session, decision, engine_failed, given, handle_prop, lock, refused, reply,
@@ -1247,7 +1248,7 @@ impl ToolSet for DmSeat {
 
     /// The table reads a narration while it is written (CON-125): one to everyone, that no call of
     /// the same reply comes before but `remember`. Any other may still change what is true.
-    fn writing<'a>(&'a self, call: Written<'a>) -> BoxFuture<'a, ()> {
+    fn writing<'a>(&'a self, call: Written<'a>, turn: &'a CancellationToken) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let first = call.after.iter().all(|name| name == "remember");
             let settling = lock(&self.session).as_ref().is_some_and(|s| s.settling());
@@ -1260,7 +1261,7 @@ impl ToolSet for DmSeat {
             };
             if text(&args, "audience") == "table" {
                 // An engine that is gone is the finished call's to report.
-                let _ = tools.writes(text(&args, "text")).await;
+                let _ = tools.writes(text(&args, "text"), turn).await;
             }
         })
     }

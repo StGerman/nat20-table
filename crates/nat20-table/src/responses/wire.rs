@@ -249,7 +249,7 @@ pub(crate) async fn read_payloads(
             Some(CallItem::Data(payload)) => {
                 first_at.get_or_insert_with(Instant::now);
                 if let Some(written) = writing.take(&payload) {
-                    tools.writing(written).await;
+                    tools.writing(written, cancel).await;
                 }
                 data.push(payload);
             }
