@@ -11,7 +11,8 @@ use nat20_seat_contract::{HumanPrompt, PlayerIntent};
 use super::{TableLoop, TalkRound, Woke, hand_kind, ms_since, waiting_line};
 use crate::agents::{PlayerWake, WakeError};
 use crate::floor::{
-    Address, Hand, HandedOff, NamingLine, hand_answer, hand_off, named_in, speaking_order,
+    Address, Hand, HandedOff, NamingLine, closing_question, hand_answer, hand_off, named_in,
+    speaking_order,
 };
 use crate::state::{About, StopKind};
 use crate::transcript::{DmWake, FallbackCause, RecordKind};
@@ -92,6 +93,7 @@ impl TableLoop {
     async fn explore_round_body(self: &Arc<Self>, human: &Handle) -> Result<(), WakeError> {
         self.game.flush().await?;
         self.st(super::LoopState::clear_lists);
+        self.answer_the_close(human).await?;
         let line;
         loop {
             let prompt = if self.table(|s| s.question.is_some()) {
@@ -155,6 +157,47 @@ impl TableLoop {
             }
         }
         self.table_turn(&line, TABLE_TURN).await
+    }
+
+    /// The companions the Narrator's last line asks by name in its closing question answer before
+    /// the human is asked for a line, so nobody has to speak for them (decision 0161). What they
+    /// set out to do still waits for the human's move and the Narrator, as every declaration
+    /// does. A question that names the human's character too is the human's to answer first.
+    async fn answer_the_close(&self, human: &Handle) -> Result<(), WakeError> {
+        let asked = self.table(|s| {
+            if s.question.is_some() {
+                return Vec::new();
+            }
+            let mut players = self.handles();
+            players.retain(|h| !s.is_away(h));
+            players.push(human.clone());
+            let Some(told) = s.last_narration() else {
+                return Vec::new();
+            };
+            let Some((before, question)) = closing_question(told) else {
+                return Vec::new();
+            };
+            let line = NamingLine {
+                text: question.into(),
+                address_only: true,
+            };
+            let asked = named_in(&[line], &players, &self.names);
+            if asked.is_empty() || asked.contains(human) {
+                return Vec::new();
+            }
+            // Answered now, the question names nobody again in the talk round after the human.
+            *told = before.to_string();
+            asked
+        });
+        for handle in asked {
+            if self.ended() {
+                break;
+            }
+            self.table(|s| s.reset_retries(&handle.0));
+            let ask = "The DM asked you by name (above), and the table waits for your answer. Say your line with say if you have one, and answer with what you set out to do in one sentence, or PASS.";
+            self.take_floor(&handle, ask).await?;
+        }
+        Ok(())
     }
 
     /// The AI players' part of a round out of combat (step 3; party talk §4.2, §4.3, decisions
@@ -677,6 +720,108 @@ mod tests {
         assert_eq!(fullest.who, everyone);
         assert!(all.iter().any(|w| w.who == ["dm"]), "the Narrator's notes");
         assert!(all.iter().all(|w| w.lands.is_none()), "{all:?}");
+    }
+
+    /// What happened at the table, in order: whom a wake woke and how, and each time the human was
+    /// asked for a line.
+    type Order = Arc<Mutex<Vec<String>>>;
+
+    /// An AI player who passes, keeping each wake.
+    struct Passes(Handle, Order);
+
+    impl PlayerAgent for Passes {
+        fn handle(&self) -> &Handle {
+            &self.0
+        }
+
+        fn wake<'a>(
+            &'a self,
+            wake: PlayerWake,
+            _briefing: &'a str,
+            _tools: &'a Arc<PlayerTools>,
+        ) -> BoxFuture<'a, WakeResult> {
+            let line = format!("{} {}", self.0.0, wake.name());
+            self.1.lock().unwrap().push(line);
+            Box::pin(async { Ok(Some("PASS".into())) })
+        }
+    }
+
+    /// A human who says one plain line whenever asked.
+    struct Says(Order);
+
+    impl Seat for Says {
+        fn show(&self, _event: TableEvent) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+
+        fn ask(&self, _prompt: HumanPrompt) -> BoxFuture<'_, PlayerIntent> {
+            self.0.lock().unwrap().push("the human".into());
+            Box::pin(async {
+                serde_json::from_value(json!({"kind": "text", "text": "All right."}))
+                    .expect("a line")
+            })
+        }
+    }
+
+    /// A round at the Mill's green after the Narrator told `line`, with Torva the human's and Kit
+    /// and Ilsa AI players: who was woken and asked, in order.
+    async fn round_after(line: &str) -> Vec<String> {
+        let dir = crate::pack::studio().join("scenarios/the_silent_mill");
+        let engine = GameEngine::start("table", &dir, Some(1))
+            .await
+            .expect("the engine");
+        let [torva, kit, ilsa] = ["torva", "kit", "ilsa"].map(|h| Handle(h.into()));
+        let ais = [kit.clone(), ilsa.clone()];
+        let mut options = TableOptions::new(Arc::new(engine), Some(torva.clone()), ais.to_vec());
+        options.seated = true;
+        let (game, emits) = GameState::new(options);
+        // An ask waits until what was shown has been written.
+        let _writer = tokio::spawn(crate::state::write_out(emits, None, None, None));
+        let order = Order::default();
+        let players = ais
+            .iter()
+            .map(|h| Arc::new(Passes(h.clone(), order.clone())) as Arc<dyn PlayerAgent>)
+            .collect();
+        let seat = Arc::new(Says(order.clone())) as Arc<dyn Seat>;
+        let mut lo = LoopOptions::new(game, Arc::new(TrailDm::default()), players, Some(seat));
+        lo.names = HashMap::from([
+            (torva, vec!["torva".into(), "Торва".into()]),
+            (kit, vec!["kit".into(), "Кит".into()]),
+            (ilsa, vec!["ilsa".into(), "Ильза".into()]),
+        ]);
+        let table = TableLoop::new(lo);
+        let load = json!({"cmd": "load_scene", "scene_id": "s1_village_green"});
+        let answer = table.observed("dm", load).await.expect("the green");
+        assert!(answer.ok, "{answer:?}");
+        assert!(table.game.narrate(line, None).await.expect("a line").ok);
+        table.explore_round().await.expect("the round");
+        order.lock().unwrap().clone()
+    }
+
+    /// The Mill of 2026-12-25: the Narrator closed on «Кит, сколько … ты передаёшь?» and the table
+    /// asked the human. Kit answers first and once, then the human has a line, then the hands go
+    /// up (decision 0161).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_companion_the_narrator_asks_answers_before_the_human() {
+        let mut order = round_after(
+            "Бертил перестаёт перекатывать монеты в ладони; Кит, сколько ты передаёшь ему на жёрнов?",
+        )
+        .await;
+        order[2..].sort();
+        assert_eq!(order, ["kit declare", "the human", "ilsa hand", "kit hand"]);
+    }
+
+    /// The human goes first as before when the Narrator tells about a companion, when a person in
+    /// the story asks one, and when the question is for the human too.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_human_goes_first_otherwise() {
+        for line in [
+            "Кит отсчитывает монеты.",
+            "Гоблин косится на саблю: «Кит, ты скажешь ей, чтоб не била?»",
+            "Торва, Кит, что вы делаете?",
+        ] {
+            assert_eq!(round_after(line).await[0], "the human", "{line}");
+        }
     }
 
     /// Copilot on table #686: Torva has the named floor and turns to Ilsa, who passed on her

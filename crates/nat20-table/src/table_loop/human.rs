@@ -14,11 +14,12 @@ use nat20_seat_contract::{
 use serde_json::{Value, json};
 
 use super::{ListData, LoopState, TableLoop};
-use crate::agents::WakeError;
+use crate::agents::{PlayerWake, WakeError};
 use crate::choices::{
     Listing, SeatTalk, about_id, blank, build_choices, choice_lines, condition_refusal,
     mark_strong_side, road_choices,
 };
+use crate::floor::{NamingLine, named_in, surrender_answer};
 use crate::guide::reaction_label;
 use crate::seat_data::{positions_of, road_data, sheet_data, unavailable_of, uses_of};
 use crate::seat_views::{map_lines_ru, sheet_ru, state_ru};
@@ -313,7 +314,55 @@ impl TableLoop {
         self.info(self.words().stopped_short(), &text);
     }
 
-    /// The human accepts the surrender of `handles`: the fight ends.
+    /// `who`, the human or the companion they left it to, refuses the surrender of `named`.
+    fn fight_on(&self, who: &str, named: &str) {
+        self.table(|s| {
+            s.surrender = None;
+            s.log(
+                RecordKind::System,
+                &format!("{who} fights on"),
+                who,
+                About::default(),
+            );
+            s.tell_dm(&format!("{who} refused the surrender of {named}: the fight goes on. Narrate the refusal with what happens next."));
+        });
+    }
+
+    /// The human's `words` answering the surrender of `named` name a companion who is up («Кит,
+    /// тебе решать»): that companion says whether it was left to them, and then their answer is
+    /// the table's (decision 0161). None when they were only spoken of or asked for a view.
+    async fn companion_decides(
+        &self,
+        words: &str,
+        named: &str,
+    ) -> Result<Option<(Handle, bool)>, WakeError> {
+        let mut players = self.handles();
+        self.table(|s| players.retain(|h| !s.is_away(h)));
+        let line = NamingLine {
+            text: words.into(),
+            address_only: false,
+        };
+        let Some(companion) = named_in(&[line], &players, &self.names).into_iter().next() else {
+            return Ok(None);
+        };
+        if !self.is_up(&companion).await? {
+            return Ok(None);
+        }
+        let ask = format!(
+            "{named} would surrender, and the answer (above) names you. If it leaves the decision to you, the decision is yours: say your line with say if you have one, then answer SPARE to accept the surrender or FIGHT to fight on. If you were only spoken of or asked what you think, say your line if you have one and answer PASS."
+        );
+        self.table(|s| s.reset_retries(&companion.0));
+        let briefing = self.player_briefing(&companion, &[&ask]).await?;
+        let agent = self.agent(&companion).expect("a seat");
+        let answer = self
+            .wake_player(agent, PlayerWake::Declare, &briefing, None)
+            .await?;
+        let answer = answer.text().and_then(surrender_answer);
+        Ok(answer.map(|spares| (companion, spares)))
+    }
+
+    /// The human, or the companion they left it to, accepts the surrender of `handles`: the fight
+    /// ends.
     async fn accept_surrender(
         &self,
         h: &str,
@@ -323,7 +372,7 @@ impl TableLoop {
             s.surrender = None;
             let line = format!("{h} accepts the surrender of {}", joined(handles));
             s.log(RecordKind::System, &line, h, About::default());
-            // The human's own decision: a Narrator wake that spent its retries must not stop it.
+            // The table's own decision: a Narrator wake that spent its retries must not stop it.
             s.reset_retries("dm");
         });
         let v = json!({"cmd": "end_combat", "reason": "surrender"});
@@ -568,11 +617,7 @@ impl TableLoop {
                     number: number @ (1 | 2),
                 } => {
                     if number == 2 {
-                        self.table(|s| {
-                            s.surrender = None;
-                            s.log(RecordKind::System, &format!("{h} fights on"), h, About::default());
-                            s.tell_dm(&format!("{h} refused the surrender of {named}: the fight goes on. Narrate the refusal with what happens next."));
-                        });
+                        self.fight_on(h, &named);
                         return Ok(());
                     }
                     let outcome = self.accept_surrender(h, &handles).await?;
@@ -583,6 +628,26 @@ impl TableLoop {
                 }
                 PlayerIntent::Text { text, .. } => {
                     self.game.declare(h, &text).await?;
+                    if let Some((companion, spares)) = self.companion_decides(&text, &named).await?
+                    {
+                        if !spares {
+                            self.fight_on(&companion.0, &named);
+                            return Ok(());
+                        }
+                        let outcome = self.accept_surrender(&companion.0, &handles).await?;
+                        if outcome.ok {
+                            // The DM hears whose word it was: the companion may have said nothing.
+                            self.table(|s| {
+                                s.tell_dm(&format!(
+                                    "{h} left it to {}, who accepted the surrender of {named}.",
+                                    companion.0
+                                ));
+                            });
+                        } else {
+                            self.human_rejected(&outcome, None);
+                        }
+                        return Ok(());
+                    }
                     self.table(|s| {
                         if let Some(o) = s.surrender.as_mut() {
                             o.words = true;
