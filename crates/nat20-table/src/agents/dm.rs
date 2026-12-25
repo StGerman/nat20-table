@@ -1245,7 +1245,7 @@ impl ToolSet for DmSeat {
         }))
     }
 
-    /// The table reads a narration while it is written (CON-124): one to everyone, that no call of
+    /// The table reads a narration while it is written (CON-125): one to everyone, that no call of
     /// the same reply comes before but `remember`. Any other may still change what is true.
     fn writing<'a>(&'a self, call: Written<'a>) -> BoxFuture<'a, ()> {
         Box::pin(async move {
@@ -1891,7 +1891,7 @@ mod tests {
         }
     }
 
-    /// The Narrator's line reaches the page while he writes it (CON-124), unless it is one
+    /// The Narrator's line reaches the page while he writes it (CON-125), unless it is one
     /// character's alone or a call before it may still change what is true.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_narration_shows_while_it_is_written() {

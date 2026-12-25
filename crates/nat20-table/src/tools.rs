@@ -2770,7 +2770,7 @@ impl DmTools {
         Ok(said)
     }
 
-    /// The DM's line to the table while it is being written (CON-124): what of it may be shown goes
+    /// The DM's line to the table while it is being written (CON-125): what of it may be shown goes
     /// to the seat, unless [`DmTools::narrate`] would refuse the line whatever it says.
     pub async fn writes(&self, text: &str) -> Result<(), String> {
         // Asked at every word: the engine is asked only once a sentence is whole.

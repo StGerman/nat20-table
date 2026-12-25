@@ -1,6 +1,6 @@
 //! What a call is writing: the arguments of the functions its reply calls, read off the payloads as
 //! they come. The reply itself is read whole once the call has ended (`wire`); this only lets a tool
-//! see its own arguments early, so the Narrator's line reaches the page while he writes it (CON-124).
+//! see its own arguments early, so the Narrator's line reaches the page while he writes it (CON-125).
 
 use serde_json::Value;
 

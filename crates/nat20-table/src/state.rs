@@ -422,7 +422,7 @@ pub struct TableState {
     pub dm_wake: Option<DmWake>,
     /// Whether the DM wake running has shown a narration yet (AGT-97).
     pub wake_narrated: bool,
-    /// What the seat was shown of the line the DM is writing (CON-124).
+    /// What the seat was shown of the line the DM is writing (CON-125).
     written: Option<String>,
     /// The last engine lines shown to the human, for `/log`.
     pub recent: Vec<String>,
@@ -654,7 +654,7 @@ impl GameState {
         Ok(ToolOutcome::ok("said"))
     }
 
-    /// The DM's line to the table as far as it is written (CON-124): its whole sentences reach the
+    /// The DM's line to the table as far as it is written (CON-125): its whole sentences reach the
     /// seat once the narration guard passes them, after the engine lines they tell, as the line
     /// itself will. A sentence the guard refuses stops there, and nothing is logged or refused: the
     /// finished line is what [`GameState::narrate`] judges.
@@ -1920,7 +1920,7 @@ mod tests {
             .collect()
     }
 
-    /// A line on its way (CON-124): whole sentences only, each once, and the line itself ends it.
+    /// A line on its way (CON-125): whole sentences only, each once, and the line itself ends it.
     #[tokio::test]
     async fn a_line_reaches_the_seat_a_sentence_at_a_time() {
         let (game, mut emits) = table();
