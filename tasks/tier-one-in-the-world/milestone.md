@@ -21,7 +21,7 @@ Rows 1 to 7 are the scope's §4, rows 1a and 8 to 13 the design's §15. Each nam
 3. No studio PR raises the count of deeds "owed a reader" (`nat20-dev pack deeds`): test, no model, for the count; a person (Zoya) reads it.
 4. Each new piece has Zoya's board check quoted in its studio PR and Vera's read of its first player text: a person.
 5. Each of the six waves (Things, New trades, Wings, Water, Summons, the long tail; MAP-73 to MAP-78) has one drawn scene where its mechanic is met, played all AI: a live run smaller than an exit run.
-6. The coast quest is played once all AI, start to end (MAP-79), with Zoya's three pack tests read off its run: a live run smaller than an exit pair, no Stas half.
+6. «Жёлтый флаг» is played once all AI, start to end (MAP-71), with Zoya's three pack tests read off its run: a live run smaller than an exit pair, no Stas half. The other eight quests have no run of their own (scope, round 6).
 7. No full exit pair (Stas, 2026-12-24: «Нет проверяем коробки»).
 8. Rules V1 and V2 on a seeded world (API-98): test, no model.
 9. Rules C1 to C9, clause by clause (ENG-65, ENG-93, CON-124): core test; a table test with scripted seats.
@@ -40,11 +40,12 @@ One row per piece of design §13. Its PR 5, the lock bumps, has no row: a conten
 - Bible (studio): MAP-68 (PR 1).
 - Wave 0 (studio): MAP-69 the zone sets, MAP-70 the people pass (PR 4); MAP-71 «Жёлтый флаг» and MAP-72 «Полный пансион» (PR 10, open in Wave 0).
 - A wave per box (studio, PR 9): MAP-73 Things, MAP-74 New trades, MAP-75 Wings, MAP-76 Water, MAP-77 Summons, MAP-78 the long tail.
+- The map (studio): MAP-87, the nine places.
 - The other quests (studio, PR 10): MAP-79 «Малая вода», MAP-80 «Пещеры дракона», MAP-81 «Ягнятопад», MAP-82 «Дамба», MAP-83 «Плясуны», MAP-84 «От заката», MAP-85 «Костры».
 - The persons wave (studio, PR 12): MAP-86.
 - In another box: CHR-32, the playable fish-folk (`tasks/own-hero/`, after Water). Command follows decision 0157 in `tasks/the-godmother/` (ENG-65, CON-83).
 
-29 rows here: 1 partial, 28 todo. Sizes are Yan's; the design gives none.
+30 rows here: 1 partial, 29 todo. Sizes are Yan's; the design gives none.
 
 # Status
 
@@ -52,8 +53,10 @@ open, no number. 2026-12-25: scope, design and decisions 0155 and 0157 accepted 
 
 Open, found while filing:
 
-- Where the nine quests open on the map. The map has one free slot (`wendmouth_spare`, at the salt flats) and refuses two places with one slot; the scope's §3 allows no new places unless Stas picks Zoya's question 10 B, and his answer of 15:55Z made one quest nine. Every quest row waits on this.
-- Exit row 6 was written for one coast quest that held the beast ship. Now the ship is «Жёлтый флаг» and «Малая вода» is a quest of its own, so the ship's half-blind choice cannot be read off MAP-79's run, and the other eight quests have no run of their own.
+- Closed 2026-12-25: each quest opens at its own place (decision 0163; MAP-87).
+- Closed 2026-12-25: exit row 6 reads the ship's half-blind choice off MAP-71's run.
+- The arc across the nine quests, the spring coast and the winter that «Ягнятопад» needs (scope, round 6) wait on a system design; no rows before Stas accepts it.
+- «От заката» as the night of the carters' key: waits on Stas.
 - A find as data: design §4.2 asks Things for it, and no Things row carries it. A stock can stand on a record's `carries.items`, which exists.
 
 Opened 2026-12-24 at Stas's ask (07:25Z, in the Things thread): «запланировать просто контент пак в котором мы добавим NPC, евенты и просто небольшие вещи которые принесут Полет, Длинных хвост и прочии механики в наш v1 так что-бы мы покрыли весь первый ярус и он присутстовал в мири минимум 1 раз где-то». Place in the order: `docs/roadmap.md`, section "SRD tier 1".
