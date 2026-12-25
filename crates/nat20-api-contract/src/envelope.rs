@@ -278,6 +278,20 @@ pub enum Command {
         /// The item's id, as on the sheet (`shield`): a worn or wielded one.
         item: String,
     },
+    /// Records that a creature means to attune to a magic item it carries or wears, or to end its
+    /// attunement to one, at the end of its next Short Rest (SRD 5.2.1, Attunement; protocol
+    /// §4.21). One item per creature per rest: a second wish replaces the first. Out of a fight
+    /// only (`wrong_mode`). The DM's command. Logs nothing; the sheet's `attunement` shows it, and
+    /// the rest logs `attuned` or `attunement_ended`.
+    Attune {
+        /// Who attunes.
+        actor: Handle,
+        /// The item's id, as on the sheet (`cloak_of_protection`).
+        item: String,
+        /// True to end the attunement instead.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        end: bool,
+    },
     /// Lays one item from the registry at one of the scene's anchors, for the scene the story
     /// sets (protocol §4.19): the rope coiled on a post. The DM's command. Logs a public
     /// `item_placed`.
@@ -813,6 +827,8 @@ pub enum CommandResult {
     Equip {},
     /// The item is in the pack; `item_unequipped` is in `events`.
     Unequip {},
+    /// The wish is held until the creature's next Short Rest.
+    Attune {},
     /// The item lies at the anchor; `item_placed` is in `events`.
     PlaceItem {},
     /// The item is in the actor's pack; `item_picked_up` is in `events`.

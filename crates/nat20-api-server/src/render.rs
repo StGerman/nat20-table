@@ -197,6 +197,19 @@ pub fn text(kind: &EventKind) -> String {
         EventKind::ItemUnequipped { actor, item } => {
             format!("{} puts away a {}.", actor.0, item_name(item))
         }
+        EventKind::Attuned { actor, item } => {
+            format!("{} is attuned to the {} now.", actor.0, item_name(item))
+        }
+        EventKind::AttunementEnded { actor, item, .. } => {
+            format!(
+                "{} is no longer attuned to the {}.",
+                actor.0,
+                item_name(item)
+            )
+        }
+        EventKind::ItemDestroyed { actor, item } => {
+            format!("{}'s {} is destroyed.", actor.0, item_name(item))
+        }
         EventKind::ItemUsed {
             actor,
             item,
@@ -510,6 +523,8 @@ pub fn roll_kind_word(kind: RollKind) -> &'static str {
         RollKind::DeathSave => "death saving throw",
         RollKind::Table => "table roll",
         RollKind::Recharge => "recharge roll",
+        RollKind::ItemRecharge => "charges regained",
+        RollKind::LastCharge => "last charge roll",
     }
 }
 

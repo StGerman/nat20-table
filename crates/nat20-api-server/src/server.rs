@@ -341,6 +341,11 @@ impl Server {
                     "equip and unequip are the DM's to send; send them as dm.",
                 ))
             }
+            Command::Attune { .. } if *viewer != Viewer::Dm => Err(errors::error(
+                ErrorCode::NotVisible,
+                "attune is the DM's to send; send it as dm.",
+            )),
+            Command::Attune { actor, item, end } => session.attune(&actor.0, item, *end),
             Command::Equip { actor, item } => session.equip(&actor.0, item),
             Command::Unequip { actor, item } => session.unequip(&actor.0, item),
             Command::Drop { actor, item } => session.drop_item(&actor.0, item),

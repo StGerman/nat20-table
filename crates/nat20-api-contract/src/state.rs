@@ -581,6 +581,35 @@ pub struct ItemLine {
     pub quantity: u32,
     /// Whether it is equipped or wielded.
     pub equipped: bool,
+    /// Whether the creature is attuned to it. Left out for an item that needs no attunement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attunement: Option<Attunement>,
+    /// Its charges. Left out for an item without any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub charges: Option<ItemCharges>,
+}
+
+/// Where a creature stands with an item that requires attunement (SRD 5.2.1, Attunement;
+/// protocol §4.21).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Attunement {
+    /// Not attuned: the item's magic does not work for it.
+    Needed,
+    /// Not attuned yet: it will be at the end of its next Short Rest (`attune`).
+    Pending,
+    /// Attuned: the item's magic works for it.
+    Attuned,
+}
+
+/// An item's charges (SRD 5.2.1, Charges). The engine keeps one count per item id: two copies of
+/// one item share it (decision 0154).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ItemCharges {
+    /// Charges left.
+    pub left: u32,
+    /// Charges it holds when full.
+    pub max: u32,
 }
 
 /// A tool a creature is proficient with (SRD 5.2.1, Equipment, Tools).

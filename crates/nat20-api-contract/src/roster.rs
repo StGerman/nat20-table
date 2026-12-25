@@ -86,6 +86,13 @@ pub struct RosterCharacter {
     pub choices: Vec<RosterChoice>,
     /// What it carries, equipped items with their slot.
     pub equipment: Vec<PregenItem>,
+    /// The items it is attuned to, by full item id as in `equipment` (protocol §4.15). Only those
+    /// it still has.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attuned: Vec<String>,
+    /// The charges spent of the items it has, by full item id. An item not listed is full.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub charges_spent: Vec<ChargesSpent>,
     /// The coins in its purse.
     pub purse: Coins,
     /// Exhaustion level, 0 to 6.
@@ -98,6 +105,16 @@ pub struct RosterCharacter {
     /// Days in a row it has eaten nothing.
     #[serde(default)]
     pub days_without_food: u32,
+}
+
+/// The charges spent of one item (SRD 5.2.1, Charges).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChargesSpent {
+    /// The full item id, as in `equipment`.
+    pub item: String,
+    /// Charges spent and not regained yet.
+    pub spent: u32,
 }
 
 /// One level-up choice answered in play.

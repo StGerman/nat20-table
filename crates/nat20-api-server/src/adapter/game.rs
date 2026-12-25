@@ -78,6 +78,7 @@ pub(super) mod goods;
 pub(crate) fn check_carries(carries: &nat20_api_contract::Carries) -> Result<(), String> {
     goods::check_carries(carries)
 }
+pub(super) mod bonds;
 mod ground;
 mod level_up;
 mod night;
@@ -537,10 +538,16 @@ impl Game {
                 game.keys = RollKeys::default();
                 (game, carried)
             }
-            None => (
-                Self::empty(scene.id.clone(), scene.map.as_deref()),
-                Vec::new(),
-            ),
+            None => {
+                let mut game = Self::empty(scene.id.clone(), scene.map.as_deref());
+                if let Err(why) = bonds::restore_charges(&mut game.engine, roster) {
+                    return fail(
+                        None,
+                        error(ErrorCode::BadRoster, format!("The roster's {why}.")),
+                    );
+                }
+                (game, Vec::new())
+            }
         };
         game.roster = roster.to_vec();
 
@@ -1787,9 +1794,10 @@ impl Game {
                 amount: regained_total,
             });
         }
-        systems::time::finish_rest(&mut self.engine, entities)
+        systems::time::finish_rest(&mut self.engine, entities.clone())
             .expect("every participant started this short rest");
         self.drain();
+        self.grant_wishes(&entities);
         Ok(healed)
     }
 
