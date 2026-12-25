@@ -328,8 +328,8 @@ impl TableLoop {
         });
     }
 
-    /// The human's `words` answering the surrender of `named` name a companion who is up («Кит,
-    /// тебе решать»): that companion says whether it was left to them, and then their answer is
+    /// The human's `words` answering the surrender of `named` name companions who are up («Кит,
+    /// тебе решать»): each says whether it was left to them, until one decides, and that answer is
     /// the table's (decision 0161). None when they were only spoken of or asked for a view.
     async fn companion_decides(
         &self,
@@ -342,23 +342,24 @@ impl TableLoop {
             text: words.into(),
             address_only: false,
         };
-        let Some(companion) = named_in(&[line], &players, &self.names).into_iter().next() else {
-            return Ok(None);
-        };
-        if !self.is_up(&companion).await? {
-            return Ok(None);
-        }
         let ask = format!(
             "{named} would surrender, and the answer (above) names you. If it leaves the decision to you, the decision is yours: say your line with say if you have one, then answer SPARE to accept the surrender or FIGHT to fight on. If you were only spoken of or asked what you think, say your line if you have one and answer PASS."
         );
-        self.table(|s| s.reset_retries(&companion.0));
-        let briefing = self.player_briefing(&companion, &[&ask]).await?;
-        let agent = self.agent(&companion).expect("a seat");
-        let answer = self
-            .wake_player(agent, PlayerWake::Declare, &briefing, None)
-            .await?;
-        let answer = answer.text().and_then(surrender_answer);
-        Ok(answer.map(|spares| (companion, spares)))
+        for companion in named_in(&[line], &players, &self.names) {
+            if !self.is_up(&companion).await? {
+                continue;
+            }
+            self.table(|s| s.reset_retries(&companion.0));
+            let briefing = self.player_briefing(&companion, &[&ask]).await?;
+            let agent = self.agent(&companion).expect("a seat");
+            let answer = self
+                .wake_player(agent, PlayerWake::Declare, &briefing, None)
+                .await?;
+            if let Some(spares) = answer.text().and_then(surrender_answer) {
+                return Ok(Some((companion, spares)));
+            }
+        }
+        Ok(None)
     }
 
     /// The human, or the companion they left it to, accepts the surrender of `handles`: the fight

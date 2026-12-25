@@ -1902,17 +1902,18 @@ mod stall_tests {
     }
 
     /// Bren, the human's, answers a goblin's surrender with `words` while Torva would answer
-    /// `torva`: the run's own lines, and whether the offer still stands.
+    /// `torva` and Kit `SPARE`: the run's own lines, and whether the offer still stands.
     async fn surrender_answered(words: &str, torva: &'static str) -> (Vec<String>, bool) {
         let dir = crate::pack::studio().join("scenarios/the_silent_mill");
         let engine = GameEngine::start("table", &dir, Some(1))
             .await
             .expect("the engine");
-        let [human, companion, goblin] = ["bren", "torva", "goblin_1"].map(|h| Handle(h.into()));
+        let [human, companion, kit, goblin] =
+            ["bren", "torva", "kit", "goblin_1"].map(|h| Handle(h.into()));
         let mut options = TableOptions::new(
             Arc::new(engine),
             Some(human.clone()),
-            vec![companion.clone()],
+            vec![companion.clone(), kit.clone()],
         );
         options.seated = true;
         let (game, emits) = GameState::new(options);
@@ -1925,16 +1926,17 @@ mod stall_tests {
         ]
         .map(|v| serde_json::from_value(v).expect("an intent"));
         let seat = ScriptedSeat::new("bren", answers.to_vec(), SeatPolicy::Pass, &[]);
-        let player = Arc::new(Answers(companion, torva)) as Arc<dyn PlayerAgent>;
+        let players = [Answers(companion, torva), Answers(kit, "SPARE")]
+            .map(|a| Arc::new(a) as Arc<dyn PlayerAgent>);
         let table = TableLoop::new(LoopOptions::new(
             game,
             Arc::new(TrailDm::default()),
-            vec![player],
+            players.to_vec(),
             Some(Arc::new(seat) as Arc<dyn Seat>),
         ));
         for command in [
             json!({"cmd": "load_scene", "scene_id": "s1_village_green"}),
-            json!({"cmd": "load_scene", "scene_id": "s3_mill_yard", "party": ["bren", "torva"]}),
+            json!({"cmd": "load_scene", "scene_id": "s3_mill_yard", "party": ["bren", "torva", "kit"]}),
             json!({"cmd": "start_combat", "encounter_id": "yard_fight"}),
         ] {
             let answer = table.observed("dm", command).await.expect("the yard");
@@ -1971,6 +1973,10 @@ mod stall_tests {
             said.contains(&"torva fights on".into()) && !open,
             "{said:?}"
         );
+        // Torva is only spoken of, so Kit is asked too.
+        let (said, open) = surrender_answered("Torva is tired; Kit, you decide", "PASS").await;
+        let accepts = "kit accepts the surrender of goblin_1".to_string();
+        assert!(said.contains(&accepts) && !open, "{said:?}");
         for (words, torva) in [("Torva, what do you say?", "PASS"), ("Speak up!", "SPARE")] {
             let (said, _) = surrender_answered(words, torva).await;
             assert!(!said.iter().any(|l| l.starts_with("torva")), "{said:?}");

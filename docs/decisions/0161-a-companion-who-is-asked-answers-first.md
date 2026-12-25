@@ -31,7 +31,7 @@ Decision 0144 gives the human a move before a companion's act is told as done. D
 B, with A's rule in the Narrator's prompt so that it is rarely needed.
 
 - **A question at the end of a narration.** When the Narrator's last sentence is its own question and speaks to an AI player by name, that player gets the floor before the human is asked for a line. A question inside a person's quoted words, a question that names the human's character too, and one set with `ask_human` stay the human's.
-- **A surrender left to a companion.** When the human's typed answer names a companion who is conscious, that companion is asked whether it was left to them, and answers `SPARE` or `FIGHT`. The table does what they said. When they were only spoken of, or say neither, the Narrator reads the human's words as before.
+- **A surrender left to a companion.** When the human's typed answer names a companion who is conscious, that companion is asked whether it was left to them, and answers `SPARE` or `FIGHT`. The table does what they said. When the words name several, each is asked in turn until one decides. When they were only spoken of, or say neither, the Narrator reads the human's words as before.
 
 The companion is never told which player is the human (decision 0156).
 
