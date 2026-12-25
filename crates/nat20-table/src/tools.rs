@@ -2335,7 +2335,7 @@ impl DmTools {
 
     /// A check from the scene or the SRD ladder; the engine rolls and decides (Rule 4).
     pub async fn request_check(&self, actor: &str, check: &Value) -> Outcome {
-        let spec = if check["kind"] == "scenario" {
+        let mut spec = if check["kind"] == "scenario" {
             json!({"kind": "scenario", "check_id": check["check_id"]})
         } else {
             let mut spec =
@@ -2346,6 +2346,9 @@ impl DmTools {
             }
             spec
         };
+        if let Some(tool) = check["tool"].as_str().filter(|t| !t.is_empty()) {
+            spec["tool"] = json!(tool);
+        }
         if let Some(missing) = self.in_scene(actor).await? {
             return Ok(missing);
         }
@@ -2998,5 +3001,36 @@ mod tests {
         assert!(stowed.ok, "{}", stowed.text);
         let worn = dm.equip("bren", "torch").await.expect("answered");
         assert!(!worn.ok, "{}", worn.text);
+    }
+
+    /// The Narrator's check with a tool: refused while nobody carries it, rolled once Kit picks it
+    /// up, and without `tool` as before (API-93).
+    #[tokio::test]
+    async fn the_narrator_asks_for_a_check_with_a_tool() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("tools", &pack, Some(1))
+            .await
+            .expect("the engine");
+        let options = TableOptions::new(Arc::new(engine), None, Vec::new());
+        let (game, _emits) = GameState::new(options);
+        let dm = DmTools::new(game, None);
+        dm.start_wake();
+        assert!(dm.load_scene("tool_yard", None).await.expect("loaded").ok);
+        let lock = json!({"kind": "scenario", "check_id": "chest_lock", "tool": "thieves_tools"});
+        let bare = dm.request_check("kit", &lock).await.expect("answered");
+        assert!(!bare.ok, "{}", bare.text);
+        assert!(bare.text.contains("does not carry"), "{}", bare.text);
+        let laid = dm
+            .place_item("thieves_tools", "tools", "chest")
+            .await
+            .expect("answered");
+        assert!(laid.ok, "{}", laid.text);
+        let taken = dm.pick_up("kit", "tools").await.expect("answered");
+        assert!(taken.ok, "{}", taken.text);
+        let picked = dm.request_check("kit", &lock).await.expect("answered");
+        assert!(picked.ok, "{}", picked.text);
+        let plain = json!({"kind": "ladder", "ability": "dexterity", "skill": "sleight_of_hand", "dc": 10, "tool": null});
+        let by_hand = dm.request_check("kit", &plain).await.expect("answered");
+        assert!(by_hand.ok, "{}", by_hand.text);
     }
 }

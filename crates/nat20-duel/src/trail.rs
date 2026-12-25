@@ -177,6 +177,7 @@ fn check(client: &mut Client, t: &mut String, check_id: &str) {
             actor: Handle(BREN.into()),
             check: CheckSpec::Scenario {
                 check_id: check_id.into(),
+                tool: None,
             },
         },
     );

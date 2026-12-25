@@ -165,6 +165,7 @@ impl Session {
             ability: Ability::Wisdom,
             skill: Some(campaign::scout_skill(skill)),
             dc: u8::try_from(dc).unwrap_or(u8::MAX),
+            tool: None,
         };
         let outcome = self.game_mut()?.request_check(&scout, &spec);
         self.push_entries();
@@ -637,6 +638,7 @@ impl Session {
             ability,
             skill: Some(skill),
             dc: u8::try_from(mv.dc).unwrap_or(u8::MAX),
+            tool: None,
         };
         let outcome = self.game_mut()?.request_check(&mv.actor, &spec);
         self.push_entries();
@@ -719,6 +721,7 @@ impl Session {
                     ability,
                     skill: Some(skill),
                     dc: u8::try_from(*dc).unwrap_or(u8::MAX),
+                    tool: None,
                 };
                 let mut passed = 0;
                 for roller in &rollers {

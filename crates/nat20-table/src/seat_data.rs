@@ -193,6 +193,7 @@ pub fn sheet_data(sheet: &Sheet, names: &SeatNames, taken: &BTreeMap<String, Str
         .iter()
         .map(|x| (&x.id, &x.name))
         .chain(sheet.features.iter().map(|x| (&x.id, &x.name)))
+        .chain(sheet.tools.iter().map(|x| (&x.id, &x.name)))
         .chain(sheet.spells.iter().map(|x| (&x.id, &x.name)))
         .chain(sheet.resources.iter().map(|x| (&x.id, &x.name)))
         .chain(sheet.effects.iter().map(|x| (&x.id, &x.name)));

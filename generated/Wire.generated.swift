@@ -7,7 +7,7 @@ import Foundation
 public enum Wire {
     /// A `hello` with another version or hash is refused.
     public static let version = 1
-    public static let hash = "2c00068a39bd8793cc8b37dbca98f5980508810c887d5d8e54c063d4a2d1c813"
+    public static let hash = "ddedd700c1a3a6c04fc322549f418c5b3c943e49eb13cfb7bc348d2e1449bbd9"
     /// The relay wire's, for the app's own relay messages.
     public static let relayVersion = 1
     public static let relayHash = "c06021f20113973cc3e464399744c951a382660ff0b236ba49f49412524cd503"
@@ -5763,10 +5763,12 @@ public enum Wire {
         public let subclass: String?
         /// Temporary Hit Points.
         public let tempHp: Int
+        /// The tools it is proficient with, carried or not, in id order. Left out when there are none.
+        public let tools: [ToolLine]?
         /// Experience Points and whether the next level is due. Absent for monsters.
         public let xp: Experience?
 
-        public init(abilities: [AbilityLine], ac: Int, `class`: String? = nil, concentration: SheetConcentration? = nil, conditionSources: [ConditionSource]? = nil, conditions: [Condition], deathSaves: DeathSaves, effects: [EffectLine], equipment: [ItemLine], exhaustion: Int, features: [FeatureLine], handle: Handle, hitDice: [HitDicePool], hp: Int, hpMax: Int, initiativeBonus: Int, level: Int? = nil, lifeState: LifeState, name: String, passivePerception: Int, proficiencyBonus: Int, purse: Purse, resources: [ResourcePool], side: Side, skills: [SkillLine], species: String, speedFt: Int, spellSlots: [SpellSlots], spellcasting: [SpellcastingLine], spells: [SpellLine], subclass: String? = nil, tempHp: Int, xp: Experience? = nil) {
+        public init(abilities: [AbilityLine], ac: Int, `class`: String? = nil, concentration: SheetConcentration? = nil, conditionSources: [ConditionSource]? = nil, conditions: [Condition], deathSaves: DeathSaves, effects: [EffectLine], equipment: [ItemLine], exhaustion: Int, features: [FeatureLine], handle: Handle, hitDice: [HitDicePool], hp: Int, hpMax: Int, initiativeBonus: Int, level: Int? = nil, lifeState: LifeState, name: String, passivePerception: Int, proficiencyBonus: Int, purse: Purse, resources: [ResourcePool], side: Side, skills: [SkillLine], species: String, speedFt: Int, spellSlots: [SpellSlots], spellcasting: [SpellcastingLine], spells: [SpellLine], subclass: String? = nil, tempHp: Int, tools: [ToolLine]? = nil, xp: Experience? = nil) {
             self.abilities = abilities
             self.ac = ac
             self.class = `class`
@@ -5799,6 +5801,7 @@ public enum Wire {
             self.spells = spells
             self.subclass = subclass
             self.tempHp = tempHp
+            self.tools = tools
             self.xp = xp
         }
 
@@ -5835,6 +5838,7 @@ public enum Wire {
             case spells
             case subclass
             case tempHp = "temp_hp"
+            case tools
             case xp
         }
     }
@@ -6751,6 +6755,19 @@ public enum Wire {
         public func encode(to encoder: Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(rawValue)
+        }
+    }
+
+    /// A tool a creature is proficient with (SRD 5.2.1, Equipment, Tools).
+    public struct ToolLine: Equatable, Sendable, Codable {
+        /// Item id from the registry, e.g. `thieves_tools`.
+        public let id: String
+        /// Display name.
+        public let name: String
+
+        public init(id: String, name: String) {
+            self.id = id
+            self.name = name
         }
     }
 

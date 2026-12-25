@@ -6,6 +6,11 @@ Within major 1, changes are additive only. Nothing is released yet, so versions 
 ## Engine contract unchanged, the core pin with Metamagic's first five options (2026-12-25)
 - No wire type changes. The core pin moves to fork `master` 5f9247a, which brings New trades' core #237: a Sorcerer of level 2 chooses two Metamagic options, and each option she knows is one more action in her offers, with no cost; while one is chosen, a spell it can change costs its Sorcery Points more (Quickened Spell: a Bonus Action instead of the Action).
 
+## 1.0.0-dev.93: a check with a tool (API-93, 2026-12-25)
+- Additive (protocol §4.3): both kinds of `request_check` take an optional `tool`, an item id. The roll uses the tool's own ability, adds the Proficiency Bonus once when the creature is proficient with the tool, and has Advantage when it is also proficient in the check's skill; its `label` names the tool. A tool the creature doesn't carry is `rejected`, `not_carried`; an item that is not a tool, or a tool on a saving throw, is a `bad_request`.
+- Additive (protocol §4.2, §5): the sheet's `tools` lists the tools a creature is proficient with (`ToolLine{id, name}`), for its owner and the DM, left out when there are none.
+- New fixture `tool_checks.jsonl` (scene `tool_yard`). Fixtures whose sheets now list `tools` gain that field and nothing else: `cast`, `cleric_combat`, `equip`, `escort`, `explore_actions`, `goods`, `grapple`, `ground_items`, `help_combat`, `level_up`, `m4_party`, `paladin`, `potion`, `pregens`, `rest`, `roster`, `sheet`. The seat wire carries the sheet, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged.
+
 ## Engine contract unchanged, the core pin with Horde Breaker and the Hunter's Prey changed at a rest (2026-12-25)
 - No wire type changes and no fixture changes. The core pin moves to fork `master` 0f31d9d, which brings New trades' core #235 (Horde Breaker) and #236 (the Hunter's Prey changed at a rest).
 

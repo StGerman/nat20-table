@@ -7246,6 +7246,13 @@
           "format": "uint32",
           "minimum": 0
         },
+        "tools": {
+          "description": "The tools it is proficient with, carried or not, in id order. Left out when there are none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolLine"
+          }
+        },
         "xp": {
           "description": "Experience Points and whether the next level is due. Absent for monsters.",
           "anyOf": [
@@ -8866,6 +8873,24 @@
           "type": "string",
           "const": "urban"
         }
+      ]
+    },
+    "ToolLine": {
+      "description": "A tool a creature is proficient with (SRD 5.2.1, Equipment, Tools).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Item id from the registry, e.g. `thieves_tools`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
       ]
     },
     "TripLegView": {
