@@ -16,4 +16,6 @@ Lowest layer (decision 0080): a test with no model (core); exit row 2.
 
 ## Status
 
-todo. Filed 2026-12-24 from `docs/design/new-trades-design.md` §12 PR 24, on main 895cf6a (table #905: scope, design and decision 0153, merged on Stas's `/lgtm` 2026-12-24 17:11Z). The scope's and design's "Stas's answers" sections win over the body. Priority P1: all of SRD tier 1 gates v1.0 (Stas, 2026-12-24 07:22Z). Size: the thread's, from the design's list; the design gives none. Waits on: DAT-8.
+todo. Dragon's Breath is also one of the Draconic Sorcerer's level 3 spells (CHR-21). The PR that lands it adds it to `subclasses/sorcerer/draconic_sorcery.json` and takes it out of the dropped clause in `classes/sorcerer.test.json`.
+
+Filed 2026-12-24 from `docs/design/new-trades-design.md` §12 PR 24, on main 895cf6a (table #905: scope, design and decision 0153, merged on Stas's `/lgtm` 2026-12-24 17:11Z). The scope's and design's "Stas's answers" sections win over the body. Priority P1: all of SRD tier 1 gates v1.0 (Stas, 2026-12-24 07:22Z). Size: the thread's, from the design's list; the design gives none. Waits on: DAT-8.
