@@ -42,7 +42,14 @@ struct Inner {
     refreshes: AtomicU64,
     worked: AtomicBool,
     /// The access token the last refresh of this transport wrote.
-    issued: Mutex<Option<String>>,
+    issued: Mutex<Option<Issued>>,
+}
+
+/// An access token this transport was given by a refresh.
+struct Issued {
+    token: String,
+    /// When to renew it, in ms of this machine's clock; `None` when nothing says how long it lives.
+    renew_at: Option<f64>,
 }
 
 impl DirectTransport {
@@ -107,17 +114,14 @@ impl Inner {
             return None;
         }
         // A token past its expiry gets a 400, not a 401, from the API (bench 2026-12-03): refresh it
-        // first, and stop as a sign-in when that fails. A token this transport was just given is
-        // never refreshed again here, so a clock running ahead can't spend the refresh token on
-        // every call. A token file that can't be read is a sign-in too.
+        // first, and stop as a sign-in when that fails. A token this transport was given is renewed
+        // once it has lived its own life, counted from when it came (AGT-194), so a clock running
+        // ahead can't spend the refresh token on every call. A token file that can't be read is a
+        // sign-in too.
         let Ok(stale) = self.token() else {
             return Some(CallEnd::of(401, None));
         };
-        let issued = self.issued.lock().ok().and_then(|i| i.clone());
-        if issued.as_deref() != Some(stale.as_str())
-            && expired(&stale, now_ms())
-            && !self.refresh(&stale).await
-        {
+        if self.spent(&stale, now_ms()) && !self.refresh(&stale).await {
             return Some(CallEnd::of(401, None));
         }
         let sent = self.token().unwrap_or_default();
@@ -159,6 +163,17 @@ impl Inner {
             let _ = items.send(CallItem::Data(payload));
         }
         Some(CallEnd::of(200, None))
+    }
+
+    /// Whether `token` is past its life at `now` (ms): by the time it was given when a refresh of
+    /// this transport wrote it, else by its own `exp`.
+    fn spent(&self, token: &str, now: f64) -> bool {
+        if let Ok(issued) = self.issued.lock()
+            && let Some(issued) = issued.as_ref().filter(|i| i.token == token)
+        {
+            return issued.renew_at.is_some_and(|at| now >= at);
+        }
+        expired(token, now)
     }
 
     /// The access token in the file now.
@@ -264,7 +279,10 @@ impl Inner {
         kept.insert("refresh_token".into(), Value::String(rotated));
         write_private(&self.file, &Value::Object(kept).to_string()).map_err(|e| e.to_string())?;
         if let Ok(mut issued) = self.issued.lock() {
-            *issued = Some(access_token.into());
+            *issued = Some(Issued {
+                token: access_token.into(),
+                renew_at: renew_at(&grant, access_token, now_ms()),
+            });
         }
         Ok(true)
     }
@@ -322,33 +340,40 @@ pub fn read_token_file(file: &Path) -> Result<TokenFile, String> {
     }
 }
 
+/// When to renew a token just given at `now` (ms): a minute before its life ends, or halfway
+/// through a life under two minutes. The life is the grant's `expires_in`, else the token's own
+/// `exp - iat`, else the time to its `exp` by this clock when that is still ahead.
+fn renew_at(grant: &Value, token: &str, now: f64) -> Option<f64> {
+    let claims = claims(token);
+    let claim = |key: &str| claims.as_ref()?.get(key)?.as_f64();
+    let life = grant
+        .get("expires_in")
+        .and_then(Value::as_f64)
+        .or_else(|| Some(claim("exp")? - claim("iat").unwrap_or(now / 1000.0)))
+        .filter(|seconds| *seconds > 0.0)?
+        * 1000.0;
+    Some(now + (life - 60_000.0).max(life / 2.0))
+}
+
 /// Whether an access token is a JWT whose `exp` is less than a minute from `now` (ms). A token that
 /// is not a JWT is left to the 401 path.
 pub fn expired(token: &str, now: f64) -> bool {
+    claims(token)
+        .and_then(|c| c.get("exp")?.as_f64())
+        .is_some_and(|exp| exp * 1000.0 < now + 60_000.0)
+}
+
+/// A JWT's claims, unverified; `None` for a token that is not a JWT.
+fn claims(token: &str) -> Option<Value> {
     let lenient = base64::engine::GeneralPurpose::new(
         &base64::alphabet::URL_SAFE,
         base64::engine::GeneralPurposeConfig::new()
             .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent)
             .with_decode_allow_trailing_bits(true),
     );
-    let claims = token
-        .split('.')
-        .nth(1)
-        // Node's `base64url` reads the standard alphabet's `+` and `/` too.
-        .and_then(|part| {
-            lenient
-                .decode(part.replace('+', "-").replace('/', "_"))
-                .ok()
-        })
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-    match claims
-        .as_ref()
-        .and_then(|c| c.get("exp"))
-        .and_then(Value::as_f64)
-    {
-        Some(exp) => exp * 1000.0 < now + 60_000.0,
-        None => false,
-    }
+    // Node's `base64url` reads the standard alphabet's `+` and `/` too.
+    let part = token.split('.').nth(1)?.replace('+', "-").replace('/', "_");
+    serde_json::from_slice(&lenient.decode(part).ok()?).ok()
 }
 
 /// A refused call's status and its error's code, never anything about the account.
@@ -732,6 +757,61 @@ mod tests {
             std::fs::read_to_string(&file)
                 .unwrap()
                 .contains("\"refresh_token\":\"R2\"")
+        );
+    }
+
+    /// A run longer than a token's life (AGT-194): the token this transport was given is renewed
+    /// too once it has lived, and only then.
+    #[tokio::test]
+    async fn a_token_it_was_given_is_renewed_when_its_life_ends() {
+        let answer: Answer = Arc::new(|_| (200, vec![], OK.into()));
+        // A token of two seconds, already past its `exp` by this machine's clock, which runs ahead.
+        let ahead = jwt(now_ms() / 1000.0 - 600.0);
+        let grant = json!({"access_token": ahead, "refresh_token": "R2", "expires_in": 2});
+        let fake = fake(answer, (200, grant.to_string())).await;
+        let file = token_file(json!({
+            "access_token": jwt(now_ms() / 1000.0 - 10.0),
+            "refresh_token": "R1",
+            "client_id": "oaiapp_1"
+        }));
+        let direct = transport(&file, &fake);
+        for _ in 0..3 {
+            assert_eq!(read(&direct).await.1, CallEnd::of(200, None));
+        }
+        assert_eq!(
+            fake.refreshes.load(Ordering::SeqCst),
+            1,
+            "a clock running ahead spends no refresh token on a token just given"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        assert_eq!(read(&direct).await.1, CallEnd::of(200, None));
+        assert_eq!(
+            fake.refreshes.load(Ordering::SeqCst),
+            2,
+            "the token's life is over, so it is renewed before the call"
+        );
+    }
+
+    /// The life comes from the grant, else from the token's own claims; with neither, the token is
+    /// left to the 401 path.
+    #[test]
+    fn a_given_token_is_renewed_a_minute_before_its_life_ends() {
+        let claims = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(json!({"iat": 100, "exp": 3700}).to_string());
+        let hour = format!("h.{claims}.s");
+        assert_eq!(renew_at(&json!({}), &hour, 0.0), Some(3_540_000.0));
+        let grant = json!({"expires_in": 600});
+        assert_eq!(renew_at(&grant, &hour, 1000.0), Some(541_000.0));
+        assert_eq!(
+            renew_at(&json!({"expires_in": 60}), "x", 0.0),
+            Some(30_000.0)
+        );
+        assert_eq!(renew_at(&json!({}), "not-a-jwt", 0.0), None);
+        assert_eq!(renew_at(&json!({}), &jwt(120.0), 0.0), Some(60_000.0));
+        assert_eq!(
+            renew_at(&json!({}), &jwt(120.0), 200_000.0),
+            None,
+            "past its `exp` by a clock that may run ahead"
         );
     }
 
