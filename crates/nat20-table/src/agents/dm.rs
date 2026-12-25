@@ -453,7 +453,7 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         ),
         tool(
             "get_sheet",
-            "A creature's character sheet or stat block.",
+            "A creature's character sheet or stat block. A thing's `called` is its name at the player's table and `line` what the player reads under it: name it so, and keep to what the line says.",
             Shape::new(vec![("actor", handle_prop())]),
         ),
         tool(
