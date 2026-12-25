@@ -127,7 +127,7 @@ Core (fork, Rule 6) knows only an effect that hands a creature's decisions to an
 |---|---|
 | Guardrail 8, Story-space 1 | a changed line in each (PR 1): while the engine's record says a body is compelled, the Narrator moves and tells that body, and the hero's turn still opens with the player's own roll. Zoya words them |
 | A deed for having been compelled | no carrier yet: no reader is named. The smallest one: the fight's end lists who was compelled and how it ended, and a header's `on_end` hangs a deed on it, as on surrender (0134) |
-| **The four lycanthropes and the Green Hag** | Zoya's board page 4 proposes a home each; Astra writes the people into them (scope, round 5: Zack, Una, Pete, Lora, Yetta): Werewolf, a drover of Rufus's on the water meadows at night; Wererat, «Полный пансион», the Larder's drains; Wereboar, «Костры», a swineherd on the barrow path; Weretiger, «Жёлтый флаг», the beast ship's keeper; Green Hag, «Ягнятопад», the high pasture, calling with Gwyn's whistle. Each is met in a fight, shows its stake before the bite, and waits on New trades (shape change) and PR 8; the hag also on ENG-64 |
+| **The four lycanthropes and the Green Hag** | Zoya's board page 4 proposes a home each; the people in them are ours, from Astra's first ideas (scope, round 5: Zack, Una, Pete, Lora, Yetta): Werewolf, a drover of Rufus's on the water meadows at night; Wererat, «Полный пансион», the Larder's drains; Wereboar, «Костры», a swineherd on the barrow path; Weretiger, «Жёлтый флаг», the beast ship's keeper; Green Hag, «Ягнятопад», the high pasture, calling with Gwyn's whistle. Each is met in a fight, shows its stake before the bite, and waits on New trades (shape change) and PR 8; the hag also on ENG-64 |
 | The Ghost of «Плясуны», the Suggestion caster, the Succubus form | the Ghost and the Succubus may now target the party in a fight; the Suggestion caster's scene at «От заката» is a signing, not a fight, so C2 keeps it off the party. In «Плясуны» the scene's question comes first and the fight is its price (Zoya page 4) |
 
 ## 9. Failure
@@ -181,7 +181,7 @@ A paper read, not a count.
 | 8 | table: the driven turn | the wake and `drive`, the prompt brief, Resist and the lines, the AI seat, the counts | 7; Vera on §10; 1 |
 | 9 | studio: a wave per box | Things, New trades (overlay caster blocks as a table data PR), Wings, Water, Summons, the long tail | its box on main; a compelling piece also 8 |
 | 10 | studio: the nine quests | «Жёлтый флаг», «Полный пансион»: open in Wave 0. «Малая вода»: Water. «Пещеры дракона», «Ягнятопад»: Wings. «Дамба»: Wings, Summons, the long tail. «Плясуны»: the long tail, Wings, 8. «От заката»: ENG-64, Things, Summons, 8. «Костры»: the long tail, after the Godmother | as listed |
-| 12 | studio: the persons wave | the five people for the four lycanthropes and the Green Hag, written by Astra into Zoya's slots (§8), read by Zoya and Vera, accepted by Stas as a wave of their own | Astra's pages; 6 to 8 and New trades (shape change) before any is placed |
+| 12 | studio: the persons wave | the five people for the four lycanthropes and the Green Hag, ours, from Astra's first ideas, in Zoya's slots (§8), read by Zoya and Vera, accepted by Stas as a wave of their own | Stas's yes on the pages; 6 to 8 and New trades (shape change) before any is placed |
 | 11 | table: Dina's new check | flags narration that moves the human's hero on a turn the engine does not mark driven | 8 |
 
 ## 14. Risks

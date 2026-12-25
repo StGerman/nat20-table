@@ -31,7 +31,7 @@ Still open after the answers: Zoya's per-entry rows (question 4); possession and
 
 ## Stas's answers, round 5 (2026-12-25, 20:27Z, on Astra's five people)
 
-Astra wrote a first version of the persons wave (design §13, PR 12); she makes a second pass before Stas accepts it. Text, Zoya's and Vera's reads: `srd-coverage/tier1-in-the-world/astra-persons/` in the project's shared files.
+Astra gave the first ideas for the persons wave (design §13, PR 12). Her part ends there («Астра только брейншторм первых идей не больше», 20:53Z): the second version is ours, read by Zoya and Vera, and waits for Stas. Text and reads: `srd-coverage/tier1-in-the-world/astra-persons/` in the project's shared files.
 
 - Names: the werewolf is Zack / Зак, the wererat Una / Юна, the wereboar Pete / Пит. Lora / Лора (weretiger) and Yetta / Йетта (Green Hag) stay.
 - A new person's first letter is their own within the place, not the whole world: «Букв не хватит, я бы ограничил только локацией». The line goes into the bible PR (PR 1).
@@ -39,7 +39,8 @@ Astra wrote a first version of the persons wave (design §13, PR 12); she makes 
 - The silhouette cutter on the quay is the prologue's boy who draws the faces.
 - Pete's death is a deed of its own.
 - A compelled hero's antics are told on the hero's own body, with relish and detail: «Да обязательно! Со смаком и деталями».
-- Not answered, taken as Zoya recommends until he says otherwise: the man in the nightshirt is read only inside «Полный пансион».
+- No Red Caps (his card, 20:52Z): they are not in SRD 5.2.1 or the A5E SRD, and we make none of our own.
+- Not answered, taken as Zoya recommends until he says otherwise: a refusal at each of the five scenes writes a deed of its own (Story-space 23); Una is met only on the ward; Rufus's `yellow_wagon` variant comes soon after the meadows; the man in the nightshirt is read only inside «Полный пансион».
 
 ## Stas's answers, round 4 (2026-12-24, 18:02Z, on the design's §16)
 
