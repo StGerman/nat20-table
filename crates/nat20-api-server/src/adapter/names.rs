@@ -51,10 +51,13 @@ pub fn spell_variant_name(spell: &str, variant: &ActionVariantId) -> String {
     format!("{spell}: {}", variant_name(variant))
 }
 
-/// The action's words: `nat20_core::action.melee_attack` becomes `melee attack`.
+/// The action's words: `nat20_core::action.melee_attack` becomes `melee attack`, and an
+/// item's own action loses its folder: `nat20_core::action.item.snare_missile` becomes
+/// `snare missile`.
 pub fn action_words(id: &ActionId) -> String {
     let id = id.id();
     let tail = id.strip_prefix("action.").unwrap_or(id);
+    let tail = tail.strip_prefix("item.").unwrap_or(tail);
     tail.replace(['.', '_'], " ")
 }
 
@@ -85,8 +88,8 @@ pub fn option_id_and_name(action_id: &ActionId, weapon: Option<&str>) -> (String
 }
 
 /// The option id and display name of an action taken in `context`: a spell is
-/// `cast/<spell>/<slot level>` (a cantrip `cast/<spell>`) named after the spell; an item is
-/// `use/<item>` named after the item; anything else is [`option_id_and_name`] with the weapon
+/// `cast/<spell>/<slot level>` (a cantrip `cast/<spell>`) named after the spell; an item used
+/// from the pack or worn (a potion, the Periapt of Health) is `use/<item>` named after the item; anything else is [`option_id_and_name`] with the weapon
 /// the context uses, and an action made with an attack that is more than the attack (Reckless
 /// Attack, an Opportunity Attack) is named after itself and what it attacks with, e.g.
 /// "Barbarian Reckless Attack (Greataxe)" or "Barbarian Reckless Attack (Unarmed)".
@@ -96,7 +99,7 @@ pub fn option_for(
     action_id: &ActionId,
     context: &ActionContext,
 ) -> (String, String) {
-    if let Some(item) = context.carried_item() {
+    if let Some(item) = context.carried_item().or(context.worn_item()) {
         return (format!("use/{}", item_word(item)), item_name(item));
     }
     match &context.spell {
@@ -288,6 +291,18 @@ mod tests {
             name("nat20_core::variant.lay_on_hands.poisoned"),
             "Cure poison"
         );
+    }
+
+    /// An item's own action is named without its folder: "Snare Missile", not "Item Snare
+    /// Missile".
+    #[test]
+    fn an_item_action_drops_its_folder() {
+        let (id, name) = option_id_and_name(
+            &"nat20_core::action.item.snare_missile".parse().unwrap(),
+            None,
+        );
+        assert_eq!(id, "item/snare_missile");
+        assert_eq!(name, "Snare Missile");
     }
 
     /// Ids drop the apostrophe; names keep it.

@@ -26,6 +26,7 @@ pub fn text(kind: &EventKind) -> String {
             }
             (CombatOverReason::Fled, _) => "Combat is over: the other side fled.".into(),
             (CombatOverReason::Scenario, _) => "Combat is over.".into(),
+            (CombatOverReason::Truce, _) => "Combat is over: neither side fights on.".into(),
             (CombatOverReason::SideDown, Some(side)) => {
                 format!("Combat is over. The {} side wins.", side_word(*side))
             }

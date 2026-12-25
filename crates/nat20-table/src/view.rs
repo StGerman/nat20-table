@@ -1153,7 +1153,12 @@ pub fn format_dm_state(state: &State) -> String {
                 } else {
                     String::new()
                 };
-                format!("{}{running}{surrender}", e.id)
+                let truce = if e.truce_available {
+                    " (truce available)"
+                } else {
+                    ""
+                };
+                format!("{}{running}{surrender}{truce}", e.id)
             })
             .collect();
         lines.push(format!("Encounters: {}.", list.join("; ")));

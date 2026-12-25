@@ -10,6 +10,7 @@ use nat20_api_contract::{
 use nat20_core::hecs::Entity;
 use nat20_core::{
     components::{
+        ability::Ability,
         actions::{
             action::{
                 ActionResultComponent, DamageResult, EffectResult, EffectResultKind, HealingResult,
@@ -173,6 +174,17 @@ fn save_dc_source(kind: &SavingThrowKind, dc: &ModifierResult, by_monster: bool)
 /// Where a skill check's DC came from, when the engine rolls one itself. An Escape's DC is the
 /// grapple's, which only a stat block states (core's `GrappleTemplate::escape_dc`); any other is
 /// an action's own rule, such as Help's DC 10 Medicine check to stabilize.
+/// "an Intelligence check": a plain ability check's label
+fn ability_check_label(ability: Ability) -> String {
+    let name = format!("{ability:?}");
+    let article = if name.starts_with(['A', 'E', 'I', 'O', 'U']) {
+        "an"
+    } else {
+        "a"
+    };
+    format!("{article} {name} check")
+}
+
 fn skill_dc_source(dc: &ModifierResult) -> DcSource {
     let grappled = ModifierSource::Effect(systems::grapple::grappled());
     if dc.contains_key(&grappled) {
@@ -501,6 +513,18 @@ impl LogWriter<'_> {
                         },
                         None,
                         Some(skill_dc_source(dc)),
+                    ),
+                    // A plain ability check, which the engine rolls only for a rule:
+                    // a Spell Scroll's reading check, DC 10 plus the spell's level.
+                    D20CheckDC::Ability { ability, dc } => (
+                        RollKind::AbilityCheck,
+                        ability_check_label(*ability),
+                        Against {
+                            kind: AgainstKind::Dc,
+                            value: dc.total(),
+                        },
+                        None,
+                        Some(DcSource::Rule),
                     ),
                 };
                 let success = result.is_success(dc);
@@ -949,6 +973,7 @@ impl LogWriter<'_> {
         let (kind, value) = match dc {
             D20CheckDC::Skill { dc, .. } => (RollKind::SkillCheck, dc.total()),
             D20CheckDC::SavingThrow { dc, .. } => (RollKind::SavingThrow, dc.total()),
+            D20CheckDC::Ability { dc, .. } => (RollKind::AbilityCheck, dc.total()),
             D20CheckDC::AttackRoll { .. } => unreachable!("explore checks are never attacks"),
         };
         let key = self.keys.key();
@@ -1301,7 +1326,7 @@ mod tests {
     /// modifier; a hero's ability DC is the spell save DC; a stated DC is the stat block's.
     #[test]
     fn a_save_dc_names_its_origin() {
-        use nat20_core::components::{ability::Ability, modifier::ModifierMap};
+        use nat20_core::components::modifier::ModifierMap;
 
         let mut built = ModifierMap::from(ModifierSource::Base, 8);
         built.add_modifier(ModifierSource::Ability(Ability::Constitution), 2);
@@ -1315,5 +1340,15 @@ mod tests {
             save_dc_source(&SavingThrowKind::Concentration, &built, true),
             DcSource::Rule
         );
+    }
+
+    /// A Spell Scroll's reading check is a plain ability check, labelled by its ability.
+    #[test]
+    fn a_plain_ability_check_is_labelled_by_its_ability() {
+        assert_eq!(
+            ability_check_label(Ability::Intelligence),
+            "an Intelligence check"
+        );
+        assert_eq!(ability_check_label(Ability::Wisdom), "a Wisdom check");
     }
 }
