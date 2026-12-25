@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 env:
-  # Paths that need Stas: designs, decisions, scope, the rules, the agents, CI and this gate.
+  # Paths needing Stas under the previous gate or for non-owner PRs.
   DESIGN_PATHS: '^(docs/(design|decisions|scope)/|AGENTS\.md$|CLAUDE\.md$|\.claude/|\.github/)'
   # After this many 🟠 verdicts on a PR, a person decides (Stas, 2026-12-11).
   MAX_ORANGE: 5
@@ -71,6 +71,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write # only to submit a commit-bound approval after CI and Codex pass
+      checks: read
       issues: read
     steps:
       - name: Require current Codex review or the owner's explicit exception
@@ -114,8 +115,8 @@ jobs:
           # This format is observed, not a documented public API: fail closed if it changes.
           if [ "$AUTHOR" = "$OWNER" ] && [ -z "$lgtm_at" ] && [ "$orange" -lt "$MAX_ORANGE" ]; then
             # Never let a PR approve changes to its own approval mechanism or review rules.
-            review_policy=$(printf '%s\n' "$files" | grep -E '^(\.github/workflows/(merge-gate|lgtm)\.yml$|AGENTS\.md$|CLAUDE\.md$|\.claude/)' || true)
-            [ -z "$review_policy" ] || wait_for_stas "it changes the review policy or approval mechanism."
+            review_policy=$(printf '%s\n' "$files" | grep -E '(^\.github/(workflows|actions)/|(^|/)(AGENTS|CLAUDE)\.md$|^\.claude/)' || true)
+            [ -z "$review_policy" ] || wait_for_stas "it changes review instructions or workflow/action definitions that could replace a required check."
             live=$(gh api "repos/$REPO/pulls/$PR")
             head=$(jq -r '.head.sha' <<<"$live")
             [ "$head" = "$EVENT_HEAD" ] || wait_for_stas "the head changed while this check was running."
