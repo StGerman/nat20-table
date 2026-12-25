@@ -519,55 +519,113 @@ mod tests {
         assert!(ok(&out), "git {args:?}: {}", stderr(&out));
     }
 
-    /// A run goes up once, a second upload changes nothing, a new file goes up with a commit, a
-    /// folder with no run.json is skipped, a folder holding a token is refused, and a clone of
-    /// another repo is refused.
-    #[test]
-    fn a_run_goes_to_the_runs_repo_once() {
-        let root = std::env::temp_dir().join(format!("nat20-devkit-runs-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let bare = root.join("runs.git");
-        fs::create_dir_all(&bare).expect("bare");
-        run_git(&bare, &["init", "--quiet", "--bare", "-b", "main"]);
-        // The clone is made here, so the test's commits have an author whatever the machine's git says.
-        let clone = root.join("clone");
-        let remote = remote_url(&bare.display().to_string());
-        run_git(&root, &["clone", "--quiet", &remote, "clone"]);
-        run_git(&clone, &["config", "user.name", "t"]);
-        run_git(&clone, &["config", "user.email", "t@example.invalid"]);
-        // Nor does the machine's signing or hooks reach them.
-        run_git(&clone, &["config", "commit.gpgsign", "false"]);
-        let hooks = root.join("no-hooks");
-        fs::create_dir_all(&hooks).expect("hooks");
-        run_git(
-            &clone,
-            &["config", "core.hooksPath", &hooks.display().to_string()],
-        );
-        let run = root.join("the_silent_mill-2026-12-11T00-00-00-000Z");
-        fs::create_dir_all(&run).expect("run");
-        let repo = remote.clone();
+    /// A bare runs repo, a clone of it and a run folder in a folder of the test's own.
+    struct Bench {
+        root: PathBuf,
+        bare: PathBuf,
+        clone: PathBuf,
+        /// The bare repo's address, as an upload is given it.
+        remote: String,
+        run: PathBuf,
+    }
 
-        fs::write(run.join("transcript.jsonl"), "{}\n").expect("transcript");
-        assert!(matches!(
-            upload(&run, &repo, &clone),
-            Ok(Uploaded::Skipped(_))
-        ));
-        // The TS table's run is left to runs.ts; a run.json cut off while written fails.
+    impl Bench {
+        fn new(name: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("runs-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            let bare = root.join("runs.git");
+            fs::create_dir_all(&bare).expect("bare");
+            run_git(&bare, &["init", "--quiet", "--bare", "-b", "main"]);
+            let run = root.join("the_silent_mill-2026-12-11T00-00-00-000Z");
+            fs::create_dir_all(&run).expect("run");
+            fs::write(run.join("transcript.jsonl"), "{}\n").expect("transcript");
+            let remote = remote_url(&bare.display().to_string());
+            let mut bench = Self {
+                clone: PathBuf::new(),
+                root,
+                bare,
+                remote,
+                run,
+            };
+            bench.clone = bench.cloned("clone");
+            bench
+        }
+
+        /// A bench whose run is in the runs repo already.
+        fn uploaded(name: &str) -> Self {
+            let bench = Self::new(name);
+            bench.record();
+            bench.upload().expect("first upload");
+            bench
+        }
+
+        /// A clone made here, so the test's commits have an author whatever the machine's git says.
+        fn cloned(&self, name: &str) -> PathBuf {
+            let clone = self.root.join(name);
+            run_git(&self.root, &["clone", "--quiet", &self.remote, name]);
+            run_git(&clone, &["config", "user.name", "t"]);
+            run_git(&clone, &["config", "user.email", "t@example.invalid"]);
+            // Nor does the machine's signing or hooks reach them.
+            run_git(&clone, &["config", "commit.gpgsign", "false"]);
+            let hooks = self.root.join("no-hooks");
+            fs::create_dir_all(&hooks).expect("hooks");
+            run_git(
+                &clone,
+                &["config", "core.hooksPath", &hooks.display().to_string()],
+            );
+            clone
+        }
+
+        /// Writes the run's `run.json`, as the Rust table does.
+        fn record(&self) {
+            let record = r#"{"seed": 7, "build": {"table_commit": "abcdef0123", "dirty": false, "table": "rust"}}"#;
+            fs::write(self.run.join("run.json"), record).expect("run.json");
+        }
+
+        fn upload(&self) -> Result<Uploaded, String> {
+            upload(&self.run, &self.remote, &self.clone)
+        }
+
+        /// The run's own file in the clone.
+        fn in_clone(&self, file: &str) -> PathBuf {
+            self.clone
+                .join("runs")
+                .join(self.run.file_name().expect("name"))
+                .join(file)
+        }
+    }
+
+    impl Drop for Bench {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    /// A folder with no run.json is skipped, and so is the TS table's run, left to runs.ts; a
+    /// run.json cut off while written fails.
+    #[test]
+    fn a_folder_that_is_no_rust_run_is_not_sent() {
+        let at = Bench::new("no-run");
+        assert!(matches!(at.upload(), Ok(Uploaded::Skipped(_))));
         fs::write(
-            run.join("run.json"),
+            at.run.join("run.json"),
             r#"{"build": {"table_commit": "abc"}}"#,
         )
         .expect("ts");
         assert!(matches!(
-            upload(&run, &repo, &clone),
+            at.upload(),
             Ok(Uploaded::Skipped(why)) if why.contains("TS table's run")
         ));
-        fs::write(run.join("run.json"), r#"{"build": {"tab"#).expect("cut off");
-        assert!(upload(&run, &repo, &clone).is_err());
+        fs::write(at.run.join("run.json"), r#"{"build": {"tab"#).expect("cut off");
+        assert!(at.upload().is_err());
+    }
 
-        let record = r#"{"seed": 7, "build": {"table_commit": "abcdef0123", "dirty": false, "table": "rust"}}"#;
-        fs::write(run.join("run.json"), record).expect("run.json");
-        let first = upload(&run, &repo, &clone).expect("first upload");
+    /// A run goes up once, a second upload changes nothing, and a new file goes up with a commit.
+    #[test]
+    fn a_run_goes_to_the_runs_repo_once() {
+        let at = Bench::new("once");
+        at.record();
+        let first = at.upload().expect("first upload");
         assert!(matches!(
             first,
             Uploaded::Done {
@@ -576,13 +634,13 @@ mod tests {
                 ..
             }
         ));
-        let log = stdout(&git(&bare, &["log", "-1", "--format=%s", "main"]).expect("log"));
+        let log = stdout(&git(&at.bare, &["log", "-1", "--format=%s", "main"]).expect("log"));
         assert_eq!(
             log,
             "the_silent_mill-2026-12-11T00-00-00-000Z: table abcdef0, seed 7"
         );
 
-        let again = upload(&run, &repo, &clone).expect("second upload");
+        let again = at.upload().expect("second upload");
         assert!(matches!(
             again,
             Uploaded::Done {
@@ -592,8 +650,8 @@ mod tests {
             }
         ));
 
-        fs::write(run.join("narration-check.jsonl"), "").expect("check");
-        let more = upload(&run, &repo, &clone).expect("third upload");
+        fs::write(at.run.join("narration-check.jsonl"), "").expect("check");
+        let more = at.upload().expect("third upload");
         assert!(matches!(
             more,
             Uploaded::Done {
@@ -602,109 +660,108 @@ mod tests {
                 ..
             }
         ));
+    }
 
+    #[test]
+    fn a_folder_holding_a_key_is_refused() {
+        let at = Bench::uploaded("key");
         fs::write(
-            run.join("inputs.jsonl"),
+            at.run.join("inputs.jsonl"),
             r#"{"text":"OPENAI_API_KEY=\"sk-abcdefghijklmnopqrstuvwxyz\""}"#,
         )
         .expect("inputs");
-        let refused = upload(&run, &repo, &clone).expect_err("a key is refused");
+        let refused = at.upload().expect_err("a key is refused");
         assert!(refused.contains("inputs.jsonl") && refused.contains("API key"));
         fs::write(
-            run.join("inputs.jsonl"),
+            at.run.join("inputs.jsonl"),
             "my key is sk-proj-AbCdEfGhIjKlMnOpQrStUvWx",
         )
         .expect("inputs");
-        let bare_key = upload(&run, &repo, &clone).expect_err("a bare OpenAI key is refused");
+        let bare_key = at.upload().expect_err("a bare OpenAI key is refused");
         assert!(bare_key.contains("OpenAI"), "{bare_key}");
-        fs::remove_file(run.join("inputs.jsonl")).expect("cleaned");
+    }
 
-        // Stas's rulings in the repo stay; a clone left with staged files uploads again.
-        let ruled = clone
-            .join("runs")
-            .join(run.file_name().expect("name"))
-            .join(CONFIRMATIONS);
+    /// Stas's rulings in the repo stay; a clone left with staged files uploads again.
+    #[test]
+    fn rulings_in_the_repo_stay() {
+        let at = Bench::uploaded("rulings");
+        let ruled = at.in_clone(CONFIRMATIONS);
         fs::write(&ruled, r#"{"n27-1":"confirmed"}"#).expect("ruling");
-        run_git(&clone, &["add", "--", "."]);
-        run_git(&clone, &["commit", "--quiet", "-m", "ruling"]);
-        fs::write(run.join(CONFIRMATIONS), "{}").expect("stale local copy");
-        fs::write(clone.join("stray.txt"), "left staged").expect("stray");
-        run_git(&clone, &["add", "--", "stray.txt"]);
-        upload(&run, &repo, &clone).expect("upload over a dirty clone");
+        run_git(&at.clone, &["add", "--", "."]);
+        run_git(&at.clone, &["commit", "--quiet", "-m", "ruling"]);
+        fs::write(at.run.join(CONFIRMATIONS), "{}").expect("stale local copy");
+        fs::write(at.clone.join("stray.txt"), "left staged").expect("stray");
+        run_git(&at.clone, &["add", "--", "stray.txt"]);
+        at.upload().expect("upload over a dirty clone");
         assert_eq!(
             fs::read_to_string(&ruled).ok().as_deref(),
             Some(r#"{"n27-1":"confirmed"}"#)
         );
-        fs::remove_file(run.join(CONFIRMATIONS)).expect("cleaned");
-        fs::remove_file(clone.join("stray.txt")).expect("cleaned");
+    }
 
-        // A clone whose tracked run file was changed by an upload that never committed still
-        // pulls what another machine pushed, and uploads.
-        let elsewhere = root.join("elsewhere");
-        run_git(&root, &["clone", "--quiet", &remote, "elsewhere"]);
-        run_git(&elsewhere, &["config", "user.name", "t"]);
-        run_git(&elsewhere, &["config", "user.email", "t@example.invalid"]);
-        run_git(&elsewhere, &["config", "commit.gpgsign", "false"]);
-        run_git(
-            &elsewhere,
-            &["config", "core.hooksPath", &hooks.display().to_string()],
-        );
+    /// A clone whose tracked run file was changed by an upload that never committed still pulls
+    /// what another machine pushed, and uploads.
+    #[test]
+    fn a_clone_with_a_changed_file_still_pulls_and_uploads() {
+        let at = Bench::uploaded("changed");
+        let elsewhere = at.cloned("elsewhere");
         fs::write(elsewhere.join("README.md"), "runs\n").expect("readme");
         run_git(&elsewhere, &["add", "--", "README.md"]);
         run_git(&elsewhere, &["commit", "--quiet", "-m", "readme"]);
         run_git(&elsewhere, &["push", "--quiet", "origin", "HEAD"]);
-        let tracked = clone
-            .join("runs")
-            .join(run.file_name().expect("name"))
-            .join("transcript.jsonl");
+        let tracked = at.in_clone("transcript.jsonl");
         fs::write(&tracked, "{\"half\": true}\n").expect("a change never committed");
-        fs::write(run.join("transcript.jsonl"), "{}\n{}\n").expect("transcript");
-        upload(&run, &repo, &clone).expect("upload over a changed tracked file");
-        assert!(clone.join("README.md").is_file());
+        fs::write(at.run.join("transcript.jsonl"), "{}\n{}\n").expect("transcript");
+        at.upload().expect("upload over a changed tracked file");
+        assert!(at.clone.join("README.md").is_file());
         assert_eq!(
             fs::read_to_string(&tracked).ok().as_deref(),
             Some("{}\n{}\n")
         );
+    }
 
-        // A rewrite rule in git's config (here file:// for the plain path) is no other repo, and
-        // a file still being written is not sent.
-        let rule = format!("url.file://{remote}.insteadOf");
-        run_git(&clone, &["config", &rule, &remote]);
-        fs::write(run.join("run.json.new"), "{").expect("half a record");
-        fs::write(run.join("transcript.jsonl"), "{}\n{}\n{}\n").expect("transcript");
-        upload(&run, &repo, &clone).expect("upload through a rewrite rule");
-        assert!(
-            !clone
-                .join("runs")
-                .join(run.file_name().expect("name"))
-                .join("run.json.new")
-                .exists()
-        );
-        fs::remove_file(run.join("run.json.new")).expect("cleaned");
-        run_git(&clone, &["config", "--unset", &rule]);
+    /// A rewrite rule in git's config (here file:// for the plain path) is no other repo, and a
+    /// file still being written is not sent.
+    #[test]
+    fn a_rewrite_rule_is_no_other_repo() {
+        let at = Bench::uploaded("rewrite");
+        let rule = format!("url.file://{}.insteadOf", at.remote);
+        run_git(&at.clone, &["config", &rule, &at.remote]);
+        fs::write(at.run.join("run.json.new"), "{").expect("half a record");
+        fs::write(at.run.join("transcript.jsonl"), "{}\n{}\n{}\n").expect("transcript");
+        at.upload().expect("upload through a rewrite rule");
+        assert!(!at.in_clone("run.json.new").exists());
+    }
 
-        // A second push URL that is not the runs repo is refused: a push goes to every one.
-        let other = root.join("other.git");
+    /// A clone of another repo is refused, and so is a second push URL that is not the runs
+    /// repo: a push goes to every one.
+    #[test]
+    fn a_clone_of_another_repo_is_refused() {
+        let at = Bench::uploaded("other");
+        let other = at.root.join("other.git");
         fs::create_dir_all(&other).expect("other");
         run_git(&other, &["init", "--quiet", "--bare"]);
         let other_url = other.display().to_string();
         run_git(
-            &clone,
+            &at.clone,
             &["remote", "set-url", "--add", "--push", "origin", &other_url],
         );
         run_git(
-            &clone,
-            &["remote", "set-url", "--add", "--push", "origin", &remote],
+            &at.clone,
+            &["remote", "set-url", "--add", "--push", "origin", &at.remote],
         );
-        let two = upload(&run, &repo, &clone).expect_err("two push URLs");
+        let two = at.upload().expect_err("two push URLs");
         assert!(
             two.contains("belongs to") && two.contains("other.git"),
             "{two}"
         );
-        run_git(&clone, &["config", "--unset-all", "remote.origin.pushurl"]);
-        let wrong = upload(&run, &other.display().to_string(), &clone).expect_err("wrong clone");
+        run_git(
+            &at.clone,
+            &["config", "--unset-all", "remote.origin.pushurl"],
+        );
+        let wrong =
+            upload(&at.run, &other.display().to_string(), &at.clone).expect_err("wrong clone");
         assert!(wrong.contains("belongs to"));
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

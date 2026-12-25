@@ -435,43 +435,24 @@ impl Emitter<'_> {
         indent: &str,
     ) -> Result<(), String> {
         let tag = tag_of(name, variants)?;
-        let mut cases = Vec::new();
-        for v in variants {
-            let raw = v["properties"][&tag]["const"]
-                .as_str()
-                .ok_or_else(|| format!("{name}: a variant without its tag"))?;
-            let others = v
-                .get("properties")
-                .and_then(Value::as_object)
-                .is_some_and(|p| p.len() > 1);
-            if raw == "unknown" {
-                // The contract's own catch-all (`#[serde(other)]`): the fallback below is it.
-                if others {
-                    return Err(format!(
-                        "{name}: a variant named unknown collides with the fallback"
-                    ));
-                }
-                continue;
-            }
-            let payload = format!("{}Body", pascal(raw));
-            cases.push((
-                raw.to_owned(),
-                ident(&camel(raw)),
-                others.then_some(payload),
-                v,
-            ));
-        }
+        let cases = cases_of(name, &tag, variants)?;
         writeln!(
             out,
             "{indent}public enum {name}: Equatable, Sendable, Codable {{"
         )
         .unwrap();
         let inner = format!("{indent}    ");
-        for (_, case, payload, v) in &cases {
-            doc(out, &inner, v);
+        for Case {
+            name,
+            payload,
+            shape,
+            ..
+        } in &cases
+        {
+            doc(out, &inner, shape);
             match payload {
-                Some(p) => writeln!(out, "{inner}case {case}({p})").unwrap(),
-                None => writeln!(out, "{inner}case {case}").unwrap(),
+                Some(p) => writeln!(out, "{inner}case {name}({p})").unwrap(),
+                None => writeln!(out, "{inner}case {name}").unwrap(),
             }
         }
         writeln!(
@@ -480,69 +461,20 @@ impl Emitter<'_> {
         )
         .unwrap();
         writeln!(out, "{inner}case unknown(String)").unwrap();
-        for (_, _, payload, v) in &cases {
+        for Case { payload, shape, .. } in &cases {
             if let Some(p) = payload {
                 out.push('\n');
-                doc(out, &inner, v);
-                self.structure(out, p, v, Some(&tag), &inner)?;
+                doc(out, &inner, shape);
+                self.structure(out, p, shape, Some(&tag), &inner)?;
             }
         }
         let key = ident(&camel(&tag));
         writeln!(out, "\n{inner}private enum TagKey: String, CodingKey {{").unwrap();
         writeln!(out, "{inner}    case {key} = \"{tag}\"").unwrap();
         writeln!(out, "{inner}}}").unwrap();
-        writeln!(out, "\n{inner}public init(from decoder: Decoder) throws {{").unwrap();
-        writeln!(
-            out,
-            "{inner}    let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .{})",
-            key.trim_matches('`')
-        )
-        .unwrap();
-        writeln!(out, "{inner}    switch tag {{").unwrap();
-        for (raw, case, payload, _) in &cases {
-            match payload {
-                Some(p) => writeln!(
-                    out,
-                    "{inner}    case \"{raw}\": self = .{case}(try {p}(from: decoder))"
-                )
-                .unwrap(),
-                None => writeln!(out, "{inner}    case \"{raw}\": self = .{case}").unwrap(),
-            }
-        }
-        writeln!(out, "{inner}    default: self = .unknown(tag)").unwrap();
-        writeln!(out, "{inner}    }}\n{inner}}}").unwrap();
-        writeln!(
-            out,
-            "\n{inner}public func encode(to encoder: Encoder) throws {{"
-        )
-        .unwrap();
-        writeln!(
-            out,
-            "{inner}    var container = encoder.container(keyedBy: TagKey.self)"
-        )
-        .unwrap();
-        writeln!(out, "{inner}    switch self {{").unwrap();
-        let k = key.trim_matches('`');
-        for (raw, case, payload, _) in &cases {
-            match payload {
-                Some(_) => writeln!(
-                    out,
-                    "{inner}    case .{case}(let body):\n{inner}        try container.encode(\"{raw}\", forKey: .{k})\n{inner}        try body.encode(to: encoder)"
-                )
-                .unwrap(),
-                None => writeln!(
-                    out,
-                    "{inner}    case .{case}: try container.encode(\"{raw}\", forKey: .{k})"
-                )
-                .unwrap(),
-            }
-        }
-        writeln!(
-            out,
-            "{inner}    case .unknown(let tag): try container.encode(tag, forKey: .{k})"
-        )
-        .unwrap();
-        writeln!(out, "{inner}    }}\n{inner}}}").unwrap();
+        let key = key.trim_matches('`');
+        decoder(out, &inner, key, &cases);
+        encoder(out, &inner, key, &cases);
         writeln!(out, "{indent}}}").unwrap();
         Ok(())
     }
@@ -655,6 +587,111 @@ impl Emitter<'_> {
         .unwrap();
         self.tagged_enum(out, &kind_name, variants, "")
     }
+}
+
+/// One case of a tagged enum: its tag's value, its Swift name, the type of its body when it has
+/// one, and its schema.
+struct Case<'a> {
+    raw: String,
+    name: String,
+    payload: Option<String>,
+    shape: &'a Value,
+}
+
+/// The cases of a tagged enum, without the contract's own catch-all.
+fn cases_of<'a>(name: &str, tag: &str, variants: &'a [Value]) -> Result<Vec<Case<'a>>, String> {
+    let mut cases = Vec::new();
+    for v in variants {
+        let raw = v["properties"][tag]["const"]
+            .as_str()
+            .ok_or_else(|| format!("{name}: a variant without its tag"))?;
+        let others = v
+            .get("properties")
+            .and_then(Value::as_object)
+            .is_some_and(|p| p.len() > 1);
+        if raw == "unknown" {
+            // The contract's own catch-all (`#[serde(other)]`): the fallback below is it.
+            if others {
+                return Err(format!(
+                    "{name}: a variant named unknown collides with the fallback"
+                ));
+            }
+            continue;
+        }
+        let payload = format!("{}Body", pascal(raw));
+        cases.push(Case {
+            raw: raw.to_owned(),
+            name: ident(&camel(raw)),
+            payload: others.then_some(payload),
+            shape: v,
+        });
+    }
+    Ok(cases)
+}
+
+/// `init(from:)`: the case the tag names, or `unknown` for a tag this build does not know.
+fn decoder(out: &mut String, inner: &str, key: &str, cases: &[Case]) {
+    writeln!(out, "\n{inner}public init(from decoder: Decoder) throws {{").unwrap();
+    writeln!(
+        out,
+        "{inner}    let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .{})",
+        key
+    )
+    .unwrap();
+    writeln!(out, "{inner}    switch tag {{").unwrap();
+    for Case {
+        raw, name, payload, ..
+    } in cases
+    {
+        match payload {
+            Some(p) => writeln!(
+                out,
+                "{inner}    case \"{raw}\": self = .{name}(try {p}(from: decoder))"
+            )
+            .unwrap(),
+            None => writeln!(out, "{inner}    case \"{raw}\": self = .{name}").unwrap(),
+        }
+    }
+    writeln!(out, "{inner}    default: self = .unknown(tag)").unwrap();
+    writeln!(out, "{inner}    }}\n{inner}}}").unwrap();
+}
+
+/// `encode(to:)`: the tag, then the body's own fields.
+fn encoder(out: &mut String, inner: &str, key: &str, cases: &[Case]) {
+    writeln!(
+        out,
+        "\n{inner}public func encode(to encoder: Encoder) throws {{"
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "{inner}    var container = encoder.container(keyedBy: TagKey.self)"
+    )
+    .unwrap();
+    writeln!(out, "{inner}    switch self {{").unwrap();
+    for Case {
+        raw, name, payload, ..
+    } in cases
+    {
+        match payload {
+            Some(_) => writeln!(
+                out,
+                "{inner}    case .{name}(let body):\n{inner}        try container.encode(\"{raw}\", forKey: .{key})\n{inner}        try body.encode(to: encoder)"
+            )
+            .unwrap(),
+            None => writeln!(
+                out,
+                "{inner}    case .{name}: try container.encode(\"{raw}\", forKey: .{key})"
+            )
+            .unwrap(),
+        }
+    }
+    writeln!(
+        out,
+        "{inner}    case .unknown(let tag): try container.encode(tag, forKey: .{key})"
+    )
+    .unwrap();
+    writeln!(out, "{inner}    }}\n{inner}}}").unwrap();
 }
 
 fn is_const(v: &Value) -> bool {
