@@ -695,7 +695,7 @@ mod tests {
                 .state
                 .as_deref()
                 .unwrap()
-                .starts_with("Пока тебе не служит")
+                .starts_with("Пока это просто вещь")
         );
         assert_eq!(
             says(&found),
