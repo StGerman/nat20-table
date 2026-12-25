@@ -28,3 +28,6 @@ tokio-util = { workspace = true }
 [[bin]]
 name = "nat20-dev"
 path = "src/main.rs"
+
+[lints]
+workspace = true
