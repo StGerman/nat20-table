@@ -17,9 +17,9 @@ use indexmap::IndexMap;
 
 use nat20_api_contract::state::CombatOverReason;
 use nat20_api_contract::{
-    Ability, ArrivalPurse, CardTarget, ConcentrationEndReason, Condition, DamageType, DiceRolled,
-    Event, EventKind, Handle, LedgerGoods, LedgerReason, LifeState, Lodging, RestKind, RollKind,
-    RollOutcome, RollView, Side, Skill, Watch, WorldPosition,
+    Ability, ArrivalPurse, AttunementEnd, CardTarget, ConcentrationEndReason, Condition,
+    DamageType, DiceRolled, Event, EventKind, Handle, LedgerGoods, LedgerReason, LifeState,
+    Lodging, RestKind, RollKind, RollOutcome, RollView, Side, Skill, Watch, WorldPosition,
 };
 use nat20_seat_contract::Language;
 use serde::Deserialize;
@@ -37,7 +37,7 @@ pub struct RuDictionary {
     pub summaries: HashMap<String, String>,
     /// Level-up choice ids (a spell, a feat, a skill) to the line under the choice (AGT-146).
     pub level_up: HashMap<String, String>,
-    /// Spells, items, features, resources and effects by id.
+    /// Spells, features, resources and effects by id; items are in `things/lines.json`.
     pub things: HashMap<String, String>,
     /// Creature kinds by the handle's stem (`wolf` for `wolf_2`) or the stat block's id.
     pub creatures: HashMap<String, String>,
@@ -407,17 +407,14 @@ impl SeatNames {
             .unwrap_or_else(|| name.into())
     }
 
-    /// A spell, item, feature, resource or effect by id; `name` is the engine's English name.
+    /// A spell, item, feature, resource or effect by id; `name` is the engine's English name. An
+    /// item is called what `things/lines.json` calls it, in both languages (CON-116).
     pub fn thing(&self, id: &str, name: &str) -> String {
-        if self.ru() {
-            ru_dictionary()
-                .things
-                .get(id)
-                .cloned()
-                .unwrap_or_else(|| name.into())
-        } else {
-            name.into()
-        }
+        self.ru()
+            .then(|| ru_dictionary().things.get(id).cloned())
+            .flatten()
+            .or_else(|| crate::things::name_of(id, self.language))
+            .unwrap_or_else(|| name.into())
     }
 
     /// An option by id; `name` is the engine's English name.
@@ -785,6 +782,42 @@ fn check_en(roll: &Roll, n: &SeatNames) -> String {
     format!("{}, {what}: {outcome}.{dice}", n.person(roll.roller))
 }
 
+/// The thing a `last_charge` roll is for, by its label ("the last charge of Wand of Magic
+/// Missiles"), in the seat's words.
+fn last_charge_of(roll: &Roll, n: &SeatNames) -> String {
+    let name = roll
+        .label
+        .strip_prefix("the last charge of ")
+        .unwrap_or(roll.label);
+    n.thing(&name.to_lowercase().replace([' ', '-'], "_"), name)
+}
+
+/// "serve" for boots and gloves, "serves" for a cloak.
+fn serve_en(thing: &str) -> &'static str {
+    if thing.split(' ').next().is_some_and(|w| w.ends_with('s')) {
+        "serve"
+    } else {
+        "serves"
+    }
+}
+
+/// Whether a Russian thing's name is in the plural (перчатки, сапоги).
+fn many_ru(thing: &str) -> bool {
+    thing
+        .split(' ')
+        .next()
+        .is_some_and(|w| w.ends_with(['и', 'ы']))
+}
+
+/// The seat's own player as `you`, anyone else by name.
+fn you_or_name(ctx: &SeatContext, actor: &Handle) -> String {
+    if ctx.human == Some(actor.0.as_str()) {
+        "you".into()
+    } else {
+        ctx.names.person(&actor.0)
+    }
+}
+
 fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     if let Some(mine) = ctx
         .human
@@ -798,10 +831,84 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
     match &event.kind {
         // The Narrator's opening says where (design §4); `/log` keeps the line.
         EventKind::SceneLoaded { .. } => return (!seat).then(|| event_line(event)),
-        // An item laid for the scene, or dropped, is the Narrator's to tell; `/log` keeps the line.
-        EventKind::ItemPlaced { .. } | EventKind::ItemDropped { .. } => {
-            return (!seat).then(|| event_line(event));
+        // An item laid for the scene, dropped, put on or put away is the Narrator's to tell; `/log`
+        // keeps the line, and the sheet shows what is worn.
+        EventKind::ItemPlaced { .. }
+        | EventKind::ItemDropped { .. }
+        | EventKind::ItemEquipped { .. }
+        | EventKind::ItemUnequipped { .. }
+            if seat =>
+        {
+            return None;
         }
+        EventKind::ItemPlaced { .. } | EventKind::ItemDropped { .. } => {
+            return Some(event_line(event));
+        }
+        EventKind::ItemEquipped { actor, item } => {
+            return Some(format!(
+                "{} {} the {}.",
+                n.person(&actor.0),
+                if in_hand(item) { "takes up" } else { "puts on" },
+                n.thing(item, &titled(item)).to_lowercase()
+            ));
+        }
+        EventKind::ItemUnequipped { actor, item } => {
+            return Some(format!(
+                "{} puts the {} away.",
+                n.person(&actor.0),
+                n.thing(item, &titled(item)).to_lowercase()
+            ));
+        }
+        // The engine's own line knows a potion and a torch; this one knows every thing's use.
+        EventKind::ItemUsed {
+            actor,
+            item,
+            target,
+        } if seat => {
+            let (by, thing) = used_thing(item, n);
+            let who = n.person(&actor.0);
+            let to_another = (target != actor).then(|| n.person(&target.0));
+            return Some(match (by, to_another) {
+                ("light", _) => format!("{who} lights the {thing}."),
+                ("read", _) => format!("{who} reads the {thing}."),
+                ("throw", _) => format!("{who} throws the {thing}."),
+                ("coat", _) => format!("{who} coats a blade with the {thing}."),
+                ("drink" | "eat", Some(to)) => format!("{who} gives {to} the {thing}."),
+                ("drink", None) => format!("{who} drinks the {thing}."),
+                ("eat", None) => format!("{who} eats the {thing}."),
+                _ => format!("{who} uses the {thing}."),
+            });
+        }
+        // A thing that needs attunement (API-94): "it serves you" is the word the screens use, not
+        // the rule's name. Only its owner's own screen and the Narrator's log see these two.
+        EventKind::Attuned { actor, item } => {
+            let thing = n.thing(item, &titled(item)).to_lowercase();
+            return Some(format!(
+                "The {thing} now {} {}, at full power.",
+                serve_en(&thing),
+                you_or_name(ctx, actor)
+            ));
+        }
+        EventKind::AttunementEnded {
+            actor,
+            item,
+            reason,
+        } => {
+            let thing = n.thing(item, &titled(item)).to_lowercase();
+            let who = you_or_name(ctx, actor);
+            return Some(if *reason == AttunementEnd::Choice {
+                format!(
+                    "The {thing} no longer {} {who}, but {who} still {} it.",
+                    serve_en(&thing),
+                    if who == "you" { "have" } else { "has" }
+                )
+            } else {
+                format!("The {thing} no longer {} {who}.", serve_en(&thing))
+            });
+        }
+        // The last charge's own line says that the thing crumbled, and a thing its owner breaks is
+        // the Narrator's to tell (Vera on API-94: a second line only repeats it).
+        EventKind::ItemDestroyed { .. } if seat => return None,
         EventKind::ItemPickedUp { actor, item, .. } if seat => {
             return Some(format!(
                 "{} takes the {}.",
@@ -892,6 +999,20 @@ fn en_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             if seat && matches!(roll.kind, RollKind::SkillCheck | RollKind::AbilityCheck) {
                 return Some(check_en(&roll, n));
             }
+            if seat && roll.kind == RollKind::LastCharge {
+                let thing = last_charge_of(&roll, n).to_lowercase();
+                return Some(if roll.outcome == RollOutcome::Success {
+                    format!(
+                        "The last charge is spent, but the {thing} doesn't crumble. The die shows {}.",
+                        roll.total
+                    )
+                } else {
+                    format!(
+                        "The last charge is spent, and the {thing} crumbles to dust. The die shows {}.",
+                        roll.total
+                    )
+                });
+            }
         }
         _ => {}
     }
@@ -935,6 +1056,7 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
         EventKind::CombatOver { winner, reason } => match (reason, winner) {
             (CombatOverReason::Surrender, _) => "Бой окончен: враг сдался.".into(),
             (CombatOverReason::Fled, _) => "Бой окончен: враг бежал.".into(),
+            (CombatOverReason::Truce, _) => "Бой окончен: никто больше не нападает.".into(),
             (CombatOverReason::SideDown, Some(Side::Party)) => "Бой окончен: отряд победил.".into(),
             (CombatOverReason::SideDown, Some(Side::Hostile)) => {
                 "Бой окончен: победа за врагом.".into()
@@ -1069,15 +1191,21 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             item,
             target,
         } => {
-            let thing = n.thing(item, &titled(item));
-            if target == actor
-                && crate::things::kind_of(item) == nat20_seat_contract::SeatThingKind::Light
-            {
-                format!("{} зажигает: {thing}.", who(actor))
-            } else if target == actor {
-                format!("{} выпивает: {thing}.", who(actor))
-            } else {
-                format!("{} даёт {thing}; берёт {}.", who(actor), n.who(&target.0))
+            let (by, thing) = used_thing(item, n);
+            let to_another = target != actor;
+            match by {
+                "light" => format!("{} зажигает {thing}.", who(actor)),
+                "eat" if !to_another => format!("{} съедает {thing}.", who(actor)),
+                "read" => format!("{} читает {thing}.", who(actor)),
+                "throw" => format!("{} бросает {thing}.", who(actor)),
+                "coat" => format!("{} берёт {thing} и смазывает оружие.", who(actor)),
+                "drink" if !to_another => format!("{} выпивает {thing}.", who(actor)),
+                "drink" | "eat" => {
+                    let takes = if by == "eat" { "ест" } else { "пьёт" };
+                    let to = n.who(&target.0);
+                    format!("{} протягивает {thing}, и {to} {takes}.", who(actor))
+                }
+                _ => format!("{} пускает в ход {thing}.", who(actor)),
             }
         }
         // A drop and an item laid for the scene are the Narrator's to tell, as the throw in a
@@ -1092,6 +1220,60 @@ fn ru_line(event: &Event, ctx: &SeatContext) -> Option<String> {
             });
         }
         EventKind::ItemPlaced { .. } => return None,
+        EventKind::ItemEquipped { actor, item } => {
+            return (ctx.site == SeatSite::Log).then(|| {
+                format!(
+                    "{} {}: {}.",
+                    who(actor),
+                    if in_hand(item) {
+                        "берёт в руки"
+                    } else {
+                        "надевает"
+                    },
+                    n.thing(item, &titled(item))
+                )
+            });
+        }
+        EventKind::ItemUnequipped { actor, item } => {
+            return (ctx.site == SeatSite::Log)
+                .then(|| format!("{} убирает: {}.", who(actor), n.thing(item, &titled(item))));
+        }
+        EventKind::Attuned { actor, item } => {
+            let thing = n.thing(item, &titled(item));
+            let serves = if many_ru(&thing) {
+                "служат"
+            } else {
+                "служит"
+            };
+            if you(actor) {
+                format!("{thing} теперь {serves} тебе в полную силу.")
+            } else {
+                format!("{}: теперь {serves} {}.", who(actor), lower(&thing))
+            }
+        }
+        EventKind::AttunementEnded {
+            actor,
+            item,
+            reason,
+        } => {
+            let thing = n.thing(item, &titled(item));
+            let (serves, stays) = if many_ru(&thing) {
+                ("служат", "остаются")
+            } else {
+                ("служит", "остаётся")
+            };
+            match (you(actor), reason) {
+                (true, AttunementEnd::Choice) => {
+                    format!("{thing} больше не {serves} тебе, но {stays} у тебя.")
+                }
+                (true, _) => format!("{thing} больше не {serves} тебе."),
+                (false, _) => format!("{}: больше не {serves} {}.", who(actor), lower(&thing)),
+            }
+        }
+        EventKind::ItemDestroyed { item, .. } => {
+            return (ctx.site == SeatSite::Log)
+                .then(|| format!("{}: этой вещи больше нет.", n.thing(item, &titled(item))));
+        }
         // Taken off the ground or off a post alike: the line names who has it now.
         EventKind::ItemPickedUp { actor, item, .. } if you(actor) => {
             format!("В мешке новое: {}.", n.thing(item, &titled(item)))
@@ -1377,9 +1559,24 @@ fn roll_ru(roll: &Roll, n: &SeatNames, human: Option<&str>) -> String {
                 die.unwrap_or_else(|| format!("Всего {total}"))
             )
         }
-        // A recharge roll is DM only and never reaches a seat (CON-71); the line is for a DM
-        // reader only.
-        RollKind::Table | RollKind::Recharge => format!("{who}, жребий: {total}."),
+        RollKind::LastCharge => {
+            let thing = lower(&last_charge_of(roll, n));
+            let crumbles = if many_ru(&thing) {
+                "рассыпаются"
+            } else {
+                "рассыпается"
+            };
+            if roll.outcome == RollOutcome::Success {
+                format!("Последний заряд истрачен, но {thing} не {crumbles}. На кости {total}.")
+            } else {
+                format!("Последний заряд истрачен, и {thing} {crumbles} в прах. На кости {total}.")
+            }
+        }
+        // The recharge rolls are DM only and never reach a seat (CON-71, API-94); the line is for
+        // a DM reader only.
+        RollKind::Table | RollKind::Recharge | RollKind::ItemRecharge => {
+            format!("{who}, жребий: {total}.")
+        }
     }
 }
 
@@ -1644,9 +1841,79 @@ fn concentration_ru(reason: ConcentrationEndReason) -> &'static str {
     }
 }
 
+/// How a used-up thing was used, and what it is called inside the line. A thing the lines file
+/// has no use for is only put to use.
+fn used_thing(item: &str, n: &SeatNames) -> (&'static str, String) {
+    match crate::things::used(item, n.language) {
+        Some(u) => (u.by, u.said),
+        None => ("use", n.thing(item, &titled(item)).to_lowercase()),
+    }
+}
+
+/// Whether a thing is held rather than worn.
+fn in_hand(item: &str) -> bool {
+    use nat20_seat_contract::SeatThingKind as Kind;
+    matches!(crate::things::kind_of(item), Kind::Weapon | Kind::Shield)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A thing used up is told by what it is for: a flask is thrown, a scroll read, a potion drunk
+    /// or held out to someone (CON-117). Before, all but a light were drunk.
+    #[test]
+    fn a_used_thing_is_told_by_its_use() {
+        let line = |language, item: &str, target: &str| {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "seq": 1, "scene": "yard", "text": "", "visibility": {"scope": "public"},
+                "kind": "item_used", "actor": "bren", "item": item, "target": target,
+            }))
+            .expect("an event");
+            let ctx = SeatContext {
+                names: &names,
+                human: None,
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).unwrap_or_default()
+        };
+        for (item, target, ru, en) in [
+            ("torch", "bren", "зажигает факел.", "lights the torch."),
+            ("acid", "goblin", "бросает ", "throws the "),
+            (
+                "spell_scroll_bless",
+                "bren",
+                "читает свиток «Благословение».",
+                "reads the scroll of bless.",
+            ),
+            (
+                "curare",
+                "bren",
+                "берёт кураре и смазывает оружие.",
+                "coats a blade with the curare.",
+            ),
+            (
+                "potion_of_healing",
+                "bren",
+                "выпивает зелье лечения.",
+                "drinks the potion of healing.",
+            ),
+            (
+                "potion_of_healing",
+                "kit",
+                "протягивает зелье лечения, и ",
+                " the potion of healing.",
+            ),
+        ] {
+            let said = line(Language::Ru, item, target);
+            assert!(said.contains(ru), "{said}");
+            let said = line(Language::En, item, target);
+            assert!(said.contains(en), "{said}");
+        }
+    }
 
     /// A second option of one id carries a number at its end; it is called the same.
     #[test]
@@ -1716,6 +1983,10 @@ mod tests {
             line(Language::En, "item_dropped", "goblin", "scimitar"),
             None
         );
+        for kind in ["item_equipped", "item_unequipped"] {
+            assert_eq!(line(Language::Ru, kind, "bren", "scimitar"), None);
+            assert_eq!(line(Language::En, kind, "bren", "scimitar"), None);
+        }
         assert_eq!(
             line(Language::Ru, "item_picked_up", "bren", "scimitar").as_deref(),
             Some("В мешке новое: сабля.")
@@ -1728,6 +1999,104 @@ mod tests {
             line(Language::En, "item_picked_up", "bren", "scimitar").as_deref(),
             Some("New in your pack: Scimitar.")
         );
+    }
+
+    /// The log's lines for gear (API-90): a blade is taken in hand, a cloak put on.
+    #[test]
+    fn the_log_says_what_is_held_and_what_is_worn() {
+        let line = |language: Language, kind: &str, item: &str| {
+            let event: Event = serde_json::from_value(serde_json::json!({
+                "actor": "bren", "item": item, "kind": kind,
+                "scene": "s3", "seq": 1, "text": "", "visibility": {"scope": "public"}
+            }))
+            .expect("an item event");
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("maren"),
+                site: SeatSite::Log,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx).expect("the log has a line")
+        };
+        let (on, off) = ("item_equipped", "item_unequipped");
+        assert_eq!(
+            line(Language::En, on, "longsword"),
+            "Bren takes up the longsword."
+        );
+        assert_eq!(line(Language::En, on, "cloak"), "Bren puts on the cloak.");
+        assert_eq!(
+            line(Language::En, off, "shield"),
+            "Bren puts the shield away."
+        );
+        assert!(line(Language::Ru, on, "scimitar").ends_with(" берёт в руки: сабля."));
+        assert!(line(Language::Ru, on, "cloak").contains(" надевает: "));
+        assert!(line(Language::Ru, off, "scimitar").ends_with(" убирает: сабля."));
+    }
+
+    /// The lines for a thing's bond, its last charge and its end (API-94): "serves", never
+    /// "attuned", and no number but the die's.
+    #[test]
+    fn a_thing_serves_you_and_may_crumble() {
+        let line = |language: Language, mut event: serde_json::Value| -> Option<String> {
+            event["scene"] = "s3".into();
+            event["seq"] = 1.into();
+            event["text"] = "".into();
+            event["visibility"] = serde_json::json!({"scope": "public"});
+            let event: Event = serde_json::from_value(event).expect("an event");
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let ctx = SeatContext {
+                names: &names,
+                human: Some("bren"),
+                site: SeatSite::Seat,
+                party: None,
+                card: None,
+            };
+            seat_line(&event, &ctx)
+        };
+        let bond =
+            |item: &str| serde_json::json!({"kind": "attuned", "actor": "bren", "item": item});
+        let end = |reason: &str| {
+            serde_json::json!({
+                "kind": "attunement_ended", "actor": "bren", "item": "cloak", "reason": reason
+            })
+        };
+        let last = |total: i32, outcome: &str| {
+            serde_json::json!({"kind": "roll", "roll": {
+                "view": "player", "id": "r7", "kind": "last_charge", "roller": "bren",
+                "label": "the last charge of Wand of Magic Missiles",
+                "advantage": "normal", "total": total, "outcome": outcome,
+                "dice": [{"source": "1d20", "dice": "1d20", "kept": total, "results": [total]}]
+            }})
+        };
+        let en = |e: serde_json::Value| line(Language::En, e).expect("a line");
+        let ru = |e: serde_json::Value| line(Language::Ru, e).expect("a line");
+        assert_eq!(
+            en(bond("cloak")),
+            "The cloak now serves you, at full power."
+        );
+        assert_eq!(
+            en(bond("boots_of_the_winterlands")),
+            "The boots of the winterlands now serve you, at full power."
+        );
+        assert_eq!(
+            en(end("choice")),
+            "The cloak no longer serves you, but you still have it."
+        );
+        assert_eq!(en(end("not_carried")), "The cloak no longer serves you.");
+        assert!(ru(bond("cloak")).ends_with(" теперь служит тебе в полную силу."));
+        assert!(ru(end("choice")).ends_with(" больше не служит тебе, но остаётся у тебя."));
+        assert!(many_ru("Сапоги зимних земель") && !many_ru("Плащ защиты"));
+        assert_eq!(
+            en(last(1, "failure")),
+            "The last charge is spent, and the wand of magic missiles crumbles to dust. The die shows 1."
+        );
+        assert!(ru(last(12, "success")).ends_with(" не рассыпается. На кости 12."));
+        // The roll's line has told it, or the Narrator will: no second line at the seat.
+        let gone = serde_json::json!({"kind": "item_destroyed", "actor": "bren", "item": "cloak"});
+        assert_eq!(line(Language::En, gone.clone()), None);
+        assert_eq!(line(Language::Ru, gone), None);
     }
 
     /// The held, stuck and afraid lines (CON-72): a grapple ends as "breaks free" whoever

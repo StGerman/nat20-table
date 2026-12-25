@@ -29,6 +29,18 @@ Stas answered §9 in the thread. Where the sections below still say otherwise, t
 
 Still open after the answers: Zoya's per-entry rows (question 4); possession and forced action (her choice 1: forced action such as Suggestion, Dominate and possession never targets the human or a companion, and amendment 2 narrows to Charmed; choice 2: possession on NPCs only); the peoples' names; the quest names; Bald Hill (may The Fires say why the fires were lit); her amendment 4 ("a celestial or fiend appears as a person with someone who profits from it, never as a power's messenger"); and the `barrow_lights` card's `look` choice, which writes no deed.
 
+## Stas's answers, round 5 (2026-12-25, 20:27Z, on Astra's five people)
+
+Astra's first version is accepted as the base of the persons wave (design §13, PR 12); she makes a second pass. Text, Zoya's and Vera's reads: `srd-coverage/tier1-in-the-world/astra-persons/` in the project's shared files.
+
+- Names: the werewolf is Zack / Зак, the wererat Una / Юна, the wereboar Pete / Пит. Lora / Лора (weretiger) and Yetta / Йетта (Green Hag) stay.
+- A new person's first letter is their own within the place, not the whole world: «Букв не хватит, я бы ограничил только локацией». The line goes into the bible PR (PR 1).
+- Rufus recalls Zack on a variant of `yellow_wagon`, not at the Millbeck bridge.
+- The silhouette cutter on the quay is the prologue's boy who draws the faces.
+- Pete's death is a deed of its own.
+- A compelled hero's antics are told on the hero's own body, with relish and detail: «Да обязательно! Со смаком и деталями».
+- Not answered, taken as Zoya recommends until he says otherwise: the man in the nightshirt is read only inside «Полный пансион».
+
 ## Stas's answers, round 4 (2026-12-24, 18:02Z, on the design's §16)
 
 1. Command: «никаких исключений» (no exceptions). Every forced action works one way: the Godmother's Command falls under the same rule as the rest (decision 0157), see design §16.

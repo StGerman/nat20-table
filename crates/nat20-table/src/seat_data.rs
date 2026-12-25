@@ -150,9 +150,9 @@ fn is_used_up(option: &str, sheet: &Sheet) -> bool {
             .iter()
             .any(|s| Some(u64::from(s.level)) == level && s.remaining == 0);
     }
-    // Moves whose pool is named apart from the move: Divine Spark spends Channel Divinity.
+    // Moves whose pool is named apart from the move: both spend Channel Divinity.
     let pool = match option {
-        "cleric/divine_spark" => "cleric.channel_divinity".to_owned(),
+        "cleric/divine_spark" | "cleric/turn_undead" => "cleric.channel_divinity".to_owned(),
         other => other.replace('/', "."),
     };
     sheet
@@ -193,6 +193,7 @@ pub fn sheet_data(sheet: &Sheet, names: &SeatNames, taken: &BTreeMap<String, Str
         .iter()
         .map(|x| (&x.id, &x.name))
         .chain(sheet.features.iter().map(|x| (&x.id, &x.name)))
+        .chain(sheet.tools.iter().map(|x| (&x.id, &x.name)))
         .chain(sheet.spells.iter().map(|x| (&x.id, &x.name)))
         .chain(sheet.resources.iter().map(|x| (&x.id, &x.name)))
         .chain(sheet.effects.iter().map(|x| (&x.id, &x.name)));

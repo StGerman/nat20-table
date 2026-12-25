@@ -185,8 +185,9 @@ pub enum Command {
         encounter_id: String,
     },
     /// Ends the running fight early, only for a reason its encounter allows: `surrender` while
-    /// its surrender condition holds, `scenario` when it lists that end reason. A fight that ends
-    /// by itself (a side is down) needs no `end_combat`: the scene is already back in explore mode.
+    /// its surrender condition holds, `scenario` or `fled` when it lists that end reason, `truce`
+    /// in any fight once a whole round has passed with no blow struck. A fight that ends by itself
+    /// (a side is down) needs no `end_combat`: the scene is already back in explore mode.
     EndCombat {
         /// Why combat ends.
         reason: EndCombatReason,
@@ -258,6 +259,41 @@ pub enum Command {
         /// one.
         item: String,
     },
+    /// Puts on or takes in hand one item a creature carries (protocol §4.20). The engine picks the
+    /// slot; what the item displaces goes to the pack. Out of a fight it costs nothing. In a fight,
+    /// on the creature's own turn, a Shield put on or taken off costs its Action, anything else its
+    /// one free object interaction, and armor is refused (`wrong_mode`). One weapon may go with an
+    /// attack of the Attack action instead: one already made this turn, or one still to come, which
+    /// then has the Action. The DM's command. Logs a public `item_unequipped` for each thing
+    /// displaced, then a public `item_equipped`.
+    Equip {
+        /// Who puts it on or takes it in hand.
+        actor: Handle,
+        /// The item's id, as on the sheet (`shield`): a carried one.
+        item: String,
+    },
+    /// Takes off or stows one item a creature wears or wields: it goes to the pack (protocol
+    /// §4.20), at the cost `equip` has. The DM's command. Logs a public `item_unequipped`.
+    Unequip {
+        /// Who takes it off or stows it.
+        actor: Handle,
+        /// The item's id, as on the sheet (`shield`): a worn or wielded one.
+        item: String,
+    },
+    /// Records that a creature means to attune to a magic item it carries or wears, or to end its
+    /// attunement to one, at the end of its next Short Rest (SRD 5.2.1, Attunement; protocol
+    /// §4.21). One item per creature per rest: a second wish replaces the first. Out of a fight
+    /// only (`wrong_mode`). The DM's command. Logs nothing; the sheet's `attunement` shows it, and
+    /// the rest logs `attuned` or `attunement_ended`.
+    Attune {
+        /// Who attunes.
+        actor: Handle,
+        /// The item's id, as on the sheet (`cloak_of_protection`).
+        item: String,
+        /// True to end the attunement instead.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        end: bool,
+    },
     /// Lays one item from the registry at one of the scene's anchors, for the scene the story
     /// sets (protocol §4.19): the rope coiled on a post. The DM's command. Logs a public
     /// `item_placed`.
@@ -327,7 +363,8 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         surrender: Option<SurrenderCondition>,
         /// Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with
-        /// `on_end` (`bad_request`): a flight is a party win and would write the `won` deed.
+        /// `on_end` (`bad_request`): a flight is a party win and would write the `won` deed. A
+        /// `truce` needs no listing and is never listed.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         end_reasons: Vec<EndCombatReason>,
         /// What the world remembers when the fight ends, as a scene encounter's `on_end`, with
@@ -554,6 +591,13 @@ pub enum CheckSpec {
     Scenario {
         /// Check id from the scene.
         check_id: String,
+        /// The tool the creature makes the check with, by its item id (`thieves_tools`). The roll
+        /// then uses the tool's own ability and adds what the creature's training with the tool
+        /// gives (protocol §4.3). The creature must carry it (`rejected` / `not_carried`
+        /// otherwise). An item that is not a tool, or a tool on a check that is a saving throw,
+        /// is a `bad_request`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool: Option<String>,
     },
     /// A check the DM picks from the SRD DC ladder (5 very easy to 30 nearly impossible) when no
     /// scenario check fits. Not limited per scene.
@@ -565,6 +609,10 @@ pub enum CheckSpec {
         skill: Option<Skill>,
         /// The DC: one of 5, 10, 15, 20, 25, 30; anything else is a `bad_request`.
         dc: u8,
+        /// The tool the creature makes the check with, as on a scenario check. `ability` stays the
+        /// skill's own; the roll uses the tool's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool: Option<String>,
     },
 }
 
@@ -613,6 +661,12 @@ pub enum EndCombatReason {
     Fled,
     /// The story ends the fight; the encounter must list `scenario` in its `end_reasons`.
     Scenario,
+    /// Both sides have stood down: a truce, a parley that held, foes that spare the fallen.
+    /// Accepted in any fight once a whole round has passed with no blow (an attack, a saving
+    /// throw, a damage roll or damage taken), as the DM's `truce_available` shows; never listed in
+    /// `end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,
+    /// and each stays where it is.
+    Truce,
 }
 
 /// One response line written by the engine, answering exactly one [`Request`].
@@ -770,6 +824,13 @@ pub enum CommandResult {
         /// The handle of the item on the ground.
         handle: Handle,
     },
+    /// The item is worn or wielded; `item_equipped`, and `item_unequipped` for each thing it
+    /// displaced, are in `events`.
+    Equip {},
+    /// The item is in the pack; `item_unequipped` is in `events`.
+    Unequip {},
+    /// The wish is held until the creature's next Short Rest.
+    Attune {},
     /// The item lies at the anchor; `item_placed` is in `events`.
     PlaceItem {},
     /// The item is in the actor's pack; `item_picked_up` is in `events`.

@@ -114,6 +114,11 @@ pub struct EncounterView {
     /// (a wolf beside surrendering goblins) is never here and fights on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub surrendering: Vec<Handle>,
+    /// Whether `end_combat{truce}` would be accepted now: the encounter is running and a whole
+    /// round has passed with no blow struck (AGT-193). The engine works this out; the DM decides
+    /// whether the two sides have made peace. Left out while false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub truce_available: bool,
 }
 
 /// A scene spawn as the DM sees it.
@@ -348,6 +353,9 @@ pub struct Sheet {
     /// Feats, then features granted by class, subclass, species and background (as actions,
     /// e.g. Second Wind, or as lasting effects), each once.
     pub features: Vec<FeatureLine>,
+    /// The tools it is proficient with, carried or not, in id order. Left out when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<ToolLine>,
     /// The coins it carries.
     pub purse: Purse,
     /// Experience Points and whether the next level is due. Absent for monsters.
@@ -573,6 +581,44 @@ pub struct ItemLine {
     pub quantity: u32,
     /// Whether it is equipped or wielded.
     pub equipped: bool,
+    /// Whether the creature is attuned to it. Left out for an item that needs no attunement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attunement: Option<Attunement>,
+    /// Its charges. Left out for an item without any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub charges: Option<ItemCharges>,
+}
+
+/// Where a creature stands with an item that requires attunement (SRD 5.2.1, Attunement;
+/// protocol §4.21).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Attunement {
+    /// Not attuned: the item's magic does not work for it.
+    Needed,
+    /// Not attuned yet: it will be at the end of its next Short Rest (`attune`).
+    Pending,
+    /// Attuned: the item's magic works for it.
+    Attuned,
+}
+
+/// An item's charges (SRD 5.2.1, Charges). The engine keeps one count per item id: two copies of
+/// one item share it (decision 0154).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ItemCharges {
+    /// Charges left.
+    pub left: u32,
+    /// Charges it holds when full.
+    pub max: u32,
+}
+
+/// A tool a creature is proficient with (SRD 5.2.1, Equipment, Tools).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ToolLine {
+    /// Item id from the registry, e.g. `thieves_tools`.
+    pub id: String,
+    /// Display name.
+    pub name: String,
 }
 
 /// A feature on a sheet.
@@ -898,4 +944,6 @@ pub enum CombatOverReason {
     Fled,
     /// A scenario trigger ended it.
     Scenario,
+    /// The DM ended it: both sides stood down, and nobody won.
+    Truce,
 }

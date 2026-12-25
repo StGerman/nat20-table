@@ -17,12 +17,30 @@ The clerk offers each new class as a trade. Bard, Druid, Monk, Paladin, Ranger, 
 
 # Exit criterion
 
-Not written yet. It comes with the scope and the system design, each row naming its lowest layer (decision 0080).
+From `docs/design/new-trades-design.md` §14 (accepted with table #905, 2026-12-24); each row names its lowest layer (decision 0080).
+
+1. K1 to K3 hold for all 12 classes: every SRD feature of levels 1 to 4 is carried with its clause tests, told, or dropped with its taker: core test, no model.
+2. S1 to S3 hold: every one of the 141 seed rows is landed and on its classes' lists, or held with its box; the closing PR reports "landed n, held m": core test, no model.
+3. Every rule in the design's §5 core tables has its test: core test, no model.
+4. T7: every template present builds with every species and levels to 4 on `recommended`: table test, no model.
+5. T6: each pregen at 2,700 XP reaches level 4: table test, no model.
+6. The seeded bench of the Mill's two fights, before and after mastery reaches Bren, Torva and Kit, is in API-83's body, and Stas has read it: test with no model, then a person.
+7. T1 to T4 pass and the design's §7 fixtures replay: table test, no model.
+8. Vera has read the new player lines, and the lines as merged carry her answer: a person (the fallback, in a cloud thread).
+9. Three live scenes, all AI: a Druid who takes a form, a Bard whose die is rolled out of a fight, a Hunter at level 3 with her mark on a foe; Dina's check has no flag of the new rule, and the leak scan is clean: a live run smaller than a full run.
+
+Recommended, not a row: Stas makes a hero of a new trade on his iPhone and plays Scene 1.
 
 # Tasks
 
-The Paladin's first slice goes ahead of the rest, for Kit (decision 0151): ENG-74 (levels 1 and 2), ENG-75 (Magic Initiate) and ENG-76 (level 3 and the Oath of Devotion). The others come after the scope and design are accepted (regulate first). ENG-50 and ENG-51 move here from the backlog then.
+Scope `docs/scope/new-trades-scope.md`, design `docs/design/new-trades-design.md`, decision 0153. One row per PR of the design's §12, filed 2026-12-24:
+
+- Rules and kits (core, serial): DAT-6 seeds, ENG-50 and ENG-51 (level 4), ENG-77 Light extra attack, ENG-78 Weapon Mastery, ENG-79 Unconscious and Deafened, ENG-80 Invisible, ENG-81 after the roll, ENG-82 Wild Shape, ENG-83 narrated record, ENG-84 class kit, ENG-85 Metamagic, ENG-92 a feat's cantrip swap at a level.
+- Classes (core): CHR-20 Ranger and CHR-21 Sorcerer (pilots), ENG-76 Paladin levels 3 and 4, CHR-22 Warlock, CHR-23 the old four's gaps, CHR-31 the Evoker's Evocation Savant, CHR-24 Bard, CHR-25 Druid, CHR-26 Monk, CHR-27 Rogue, ENG-86 mastery on Things' weapons. The Bard, Druid, Monk and Rogue wait on Things' first core PR (scope §7).
+- Spells (core, serial): DAT-7 cantrips, DAT-8 level 1 data, DAT-9 level 2 data, DAT-10 level 1 narrated, DAT-11 level 2 narrated.
+- Table, studio, app (serial): API-83 pin after the rules and the bench, API-84 level 4, CON-112 costs and effects, API-85 policy and conditions, AGT-191 twelve trades in the book, API-86 pin first four, CON-113 what a feature reveals, CHR-28 first four templates and figures, API-87 lock first four, API-88 pin last four, CON-114 Wild Shape on the wire, CHR-29 last four templates and figures, API-89 lock and live scenes, CON-115 the phone's sheet.
+- Done ahead, for Kit (decision 0151): ENG-74, ENG-75.
 
 # Status
 
-open, no number. Opened 2026-12-11 at Stas's ask («Давай каждый из этих слайсов найдет свой домик в roadmap - новый или уже существующий milestone»; «1. Новых ремёслах»; names approved: «Названия новых коробок - Ок»). Place in the order: `docs/roadmap.md`, section "SRD tier 1".
+open, no number. Opened 2026-12-11 at Stas's ask («Давай каждый из этих слайсов найдет свой домик в roadmap - новый или уже существующий milestone»; «1. Новых ремёслах»; names approved: «Названия новых коробок - Ок»). Scope, design and decision 0153 accepted 2026-12-24 on Stas's `/lgtm` (table #905); rows filed the same day. Place in the order: `docs/roadmap.md`.

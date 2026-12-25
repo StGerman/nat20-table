@@ -18,7 +18,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.90"
+    "version": "1.0.0-dev.96"
   },
   "$defs": {
     "Ability": {
@@ -536,6 +536,46 @@
           "description": "The owner is dead, and the Blades shared the purse out on the road: nothing was paid.",
           "type": "string",
           "const": "shared"
+        }
+      ]
+    },
+    "Attunement": {
+      "description": "Where a creature stands with an item that requires attunement (SRD 5.2.1, Attunement;\nprotocol §4.21).",
+      "oneOf": [
+        {
+          "description": "Not attuned: the item's magic does not work for it.",
+          "type": "string",
+          "const": "needed"
+        },
+        {
+          "description": "Not attuned yet: it will be at the end of its next Short Rest (`attune`).",
+          "type": "string",
+          "const": "pending"
+        },
+        {
+          "description": "Attuned: the item's magic works for it.",
+          "type": "string",
+          "const": "attuned"
+        }
+      ]
+    },
+    "AttunementEnd": {
+      "description": "Why an attunement ended.",
+      "oneOf": [
+        {
+          "description": "The creature chose to end it, at a Short Rest.",
+          "type": "string",
+          "const": "choice"
+        },
+        {
+          "description": "A rest ended and the creature no longer had the item.",
+          "type": "string",
+          "const": "not_carried"
+        },
+        {
+          "description": "The creature died.",
+          "type": "string",
+          "const": "death"
         }
       ]
     },
@@ -1098,6 +1138,27 @@
         "pregen"
       ]
     },
+    "ChargesSpent": {
+      "description": "The charges spent of one item (SRD 5.2.1, Charges).",
+      "type": "object",
+      "properties": {
+        "item": {
+          "description": "The full item id, as in `equipment`.",
+          "type": "string"
+        },
+        "spent": {
+          "description": "Charges spent and not regained yet.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "item",
+        "spent"
+      ]
+    },
     "CheckSpec": {
       "description": "Which check `request_check` rolls.",
       "oneOf": [
@@ -1112,6 +1173,13 @@
             "kind": {
               "type": "string",
               "const": "scenario"
+            },
+            "tool": {
+              "description": "The tool the creature makes the check with, by its item id (`thieves_tools`). The roll\nthen uses the tool's own ability and adds what the creature's training with the tool\ngives (protocol §4.3). The creature must carry it (`rejected` / `not_carried`\notherwise). An item that is not a tool, or a tool on a check that is a saving throw,\nis a `bad_request`.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -1147,6 +1215,13 @@
                 {
                   "type": "null"
                 }
+              ]
+            },
+            "tool": {
+              "description": "The tool the creature makes the check with, as on a scenario check. `ability` stays the\nskill's own; the roll uses the tool's.",
+              "type": [
+                "string",
+                "null"
               ]
             }
           },
@@ -1329,6 +1404,11 @@
           "description": "A scenario trigger ended it.",
           "type": "string",
           "const": "scenario"
+        },
+        {
+          "description": "The DM ended it: both sides stood down, and nobody won.",
+          "type": "string",
+          "const": "truce"
         }
       ]
     },
@@ -1762,6 +1842,45 @@
           "required": [
             "cmd",
             "handle"
+          ]
+        },
+        {
+          "description": "The item is worn or wielded; `item_equipped`, and `item_unequipped` for each thing it\ndisplaced, are in `events`.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "equip"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "description": "The item is in the pack; `item_unequipped` is in `events`.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "unequip"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "description": "The wish is held until the creature's next Short Rest.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "attune"
+            }
+          },
+          "required": [
+            "cmd"
           ]
         },
         {
@@ -2681,6 +2800,10 @@
           "items": {
             "$ref": "#/$defs/Handle"
           }
+        },
+        "truce_available": {
+          "description": "Whether `end_combat{truce}` would be accepted now: the encounter is running and a whole\nround has passed with no blow struck (AGT-193). The engine works this out; the DM decides\nwhether the two sides have made peace. Left out while false.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -2706,6 +2829,11 @@
           "description": "The story ends the fight; the encounter must list `scenario` in its `end_reasons`.",
           "type": "string",
           "const": "scenario"
+        },
+        {
+          "description": "Both sides have stood down: a truce, a parley that held, foes that spare the fallen.\nAccepted in any fight once a whole round has passed with no blow (an attack, a saving\nthrow, a damage roll or damage taken), as the DM's `truce_available` shows; never listed in\n`end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,\nand each stays where it is.",
+          "type": "string",
+          "const": "truce"
         }
       ]
     },
@@ -2795,6 +2923,41 @@
           "description": "A ranged weapon in the off hand.",
           "type": "string",
           "const": "ranged_off_hand"
+        },
+        {
+          "description": "A hat, a helm, a circlet or eyewear.",
+          "type": "string",
+          "const": "headwear"
+        },
+        {
+          "description": "A cloak or a cape.",
+          "type": "string",
+          "const": "cloak"
+        },
+        {
+          "description": "Gloves or bracers.",
+          "type": "string",
+          "const": "gloves"
+        },
+        {
+          "description": "Boots.",
+          "type": "string",
+          "const": "boots"
+        },
+        {
+          "description": "An amulet, a brooch or another thing worn at the neck.",
+          "type": "string",
+          "const": "amulet"
+        },
+        {
+          "description": "A ring.",
+          "type": "string",
+          "const": "ring_1"
+        },
+        {
+          "description": "A second ring, on the other hand.",
+          "type": "string",
+          "const": "ring_2"
         }
       ]
     },
@@ -3793,6 +3956,126 @@
             "actor",
             "item",
             "handle"
+          ]
+        },
+        {
+          "description": "A creature put on an item it carried, or took it in hand (protocol §4.20). Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who wears or wields it now.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`shield`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_equipped"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item"
+          ]
+        },
+        {
+          "description": "A creature took off an item it wore, or stowed one it wielded: it is in the pack now\n(protocol §4.20). Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose it is.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`shield`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_unequipped"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item"
+          ]
+        },
+        {
+          "description": "A creature attuned to an item at the end of a Short Rest: its magic works for it now\n(protocol §4.21). Its owner and the DM only: a bond is not seen.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who is attuned.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`cloak_of_protection`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "attuned"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item"
+          ]
+        },
+        {
+          "description": "A creature's attunement to an item ended (protocol §4.21). Its owner and the DM only.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Whose attunement.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "attunement_ended"
+            },
+            "reason": {
+              "description": "Why it ended.",
+              "$ref": "#/$defs/AttunementEnd"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item",
+            "reason"
+          ]
+        },
+        {
+          "description": "A magic item is gone for good: its last charge destroyed it, or its own use does (protocol\n§4.21). It has left whoever held it. Public.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who held it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`wand_of_magic_missiles`).",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "item_destroyed"
+            }
+          },
+          "required": [
+            "kind",
+            "actor",
+            "item"
           ]
         },
         {
@@ -5079,10 +5362,54 @@
         "in_range"
       ]
     },
+    "ItemCharges": {
+      "description": "An item's charges (SRD 5.2.1, Charges). The engine keeps one count per item id: two copies of\none item share it (decision 0154).",
+      "type": "object",
+      "properties": {
+        "left": {
+          "description": "Charges left.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "max": {
+          "description": "Charges it holds when full.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "left",
+        "max"
+      ]
+    },
     "ItemLine": {
       "description": "An item on a sheet.",
       "type": "object",
       "properties": {
+        "attunement": {
+          "description": "Whether the creature is attuned to it. Left out for an item that needs no attunement.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Attunement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "charges": {
+          "description": "Its charges. Left out for an item without any.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemCharges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "equipped": {
           "description": "Whether it is equipped or wielded.",
           "type": "boolean"
@@ -6701,9 +7028,24 @@
           "const": "area_empty"
         },
         {
-          "description": "The creature does not carry that item, or carries it only worn or wielded.",
+          "description": "The creature does not carry that item, or carries it only worn or wielded. For `unequip`: it\nneither wears nor wields it.",
           "type": "string",
           "const": "not_carried"
+        },
+        {
+          "description": "`equip` of a thing nobody wears or wields (a rope, a potion).",
+          "type": "string",
+          "const": "cannot_equip"
+        },
+        {
+          "description": "`attune` by a creature attuned to three items already (SRD 5.2.1, Attunement).",
+          "type": "string",
+          "const": "attunement_full"
+        },
+        {
+          "description": "`attune` to an item that needs no attunement, that asks for a spellcaster or a class the\ncreature is not, or to which it is attuned already; with `end`, to one it is not attuned to.",
+          "type": "string",
+          "const": "cannot_attune"
         },
         {
           "description": "The purse holds less than the coins asked for, counted in copper with change.",
@@ -7221,7 +7563,7 @@
           ]
         },
         {
-          "description": "Ends the running fight early, only for a reason its encounter allows: `surrender` while\nits surrender condition holds, `scenario` when it lists that end reason. A fight that ends\nby itself (a side is down) needs no `end_combat`: the scene is already back in explore mode.",
+          "description": "Ends the running fight early, only for a reason its encounter allows: `surrender` while\nits surrender condition holds, `scenario` or `fled` when it lists that end reason, `truce`\nin any fight once a whole round has passed with no blow struck. A fight that ends by itself\n(a side is down) needs no `end_combat`: the scene is already back in explore mode.",
           "type": "object",
           "properties": {
             "cmd": {
@@ -7402,6 +7744,79 @@
           ]
         },
         {
+          "description": "Puts on or takes in hand one item a creature carries (protocol §4.20). The engine picks the\nslot; what the item displaces goes to the pack. Out of a fight it costs nothing. In a fight,\non the creature's own turn, a Shield put on or taken off costs its Action, anything else its\none free object interaction, and armor is refused (`wrong_mode`). One weapon may go with an\nattack of the Attack action instead: one already made this turn, or one still to come, which\nthen has the Action. The DM's command. Logs a public `item_unequipped` for each thing\ndisplaced, then a public `item_equipped`.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who puts it on or takes it in hand.",
+              "$ref": "#/$defs/Handle"
+            },
+            "cmd": {
+              "type": "string",
+              "const": "equip"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`shield`): a carried one.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmd",
+            "actor",
+            "item"
+          ]
+        },
+        {
+          "description": "Takes off or stows one item a creature wears or wields: it goes to the pack (protocol\n§4.20), at the cost `equip` has. The DM's command. Logs a public `item_unequipped`.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who takes it off or stows it.",
+              "$ref": "#/$defs/Handle"
+            },
+            "cmd": {
+              "type": "string",
+              "const": "unequip"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`shield`): a worn or wielded one.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmd",
+            "actor",
+            "item"
+          ]
+        },
+        {
+          "description": "Records that a creature means to attune to a magic item it carries or wears, or to end its\nattunement to one, at the end of its next Short Rest (SRD 5.2.1, Attunement; protocol\n§4.21). One item per creature per rest: a second wish replaces the first. Out of a fight\nonly (`wrong_mode`). The DM's command. Logs nothing; the sheet's `attunement` shows it, and\nthe rest logs `attuned` or `attunement_ended`.",
+          "type": "object",
+          "properties": {
+            "actor": {
+              "description": "Who attunes.",
+              "$ref": "#/$defs/Handle"
+            },
+            "cmd": {
+              "type": "string",
+              "const": "attune"
+            },
+            "end": {
+              "description": "True to end the attunement instead.",
+              "type": "boolean"
+            },
+            "item": {
+              "description": "The item's id, as on the sheet (`cloak_of_protection`).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmd",
+            "actor",
+            "item"
+          ]
+        },
+        {
           "description": "Lays one item from the registry at one of the scene's anchors, for the scene the story\nsets (protocol §4.19): the rope coiled on a post. The DM's command. Logs a public\n`item_placed`.",
           "type": "object",
           "properties": {
@@ -7519,7 +7934,7 @@
               "const": "start_fight"
             },
             "end_reasons": {
-              "description": "Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with\n`on_end` (`bad_request`): a flight is a party win and would write the `won` deed.",
+              "description": "Other early ends `end_combat` accepts for this fight: `scenario` or `fled`. Not with\n`on_end` (`bad_request`): a flight is a party win and would write the `won` deed. A\n`truce` needs no listing and is never listed.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/EndCombatReason"
@@ -8238,6 +8653,16 @@
           "const": "table"
         },
         {
+          "description": "The dice an item rolls at dawn for the charges it regains (SRD 5.2.1, Charges). Its roller\nis `world`. DM only; the owner reads the charges on the sheet.",
+          "type": "string",
+          "const": "item_recharge"
+        },
+        {
+          "description": "The d20 rolled when an item's last charge is spent, where the item says it may be destroyed\n(SRD 5.2.1, Charges): a `failure` destroys it. Public.",
+          "type": "string",
+          "const": "last_charge"
+        },
+        {
           "description": "The d6 a monster rolls at the start of its turn for a spent Recharge X–Y action (SRD\n5.2.1, Parts of a Stat Block). DM only: whether an ability is back is stat-block data.",
           "type": "string",
           "const": "recharge"
@@ -8507,6 +8932,20 @@
       "description": "One character as it left a game session: a pregen with a history. Hit Points are not kept;\nthe next session starts after a Long Rest.",
       "type": "object",
       "properties": {
+        "attuned": {
+          "description": "The items it is attuned to, by full item id as in `equipment` (protocol §4.15). Only those\nit still has.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "charges_spent": {
+          "description": "The charges spent of the items it has, by full item id. An item not listed is full.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChargesSpent"
+          }
+        },
         "choices": {
           "description": "The answers given in play to the level-up choices past the pregen's level.",
           "type": "array",
@@ -8864,6 +9303,13 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "tools": {
+          "description": "The tools it is proficient with, carried or not, in id order. Left out when there are none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolLine"
+          }
         },
         "xp": {
           "description": "Experience Points and whether the next level is due. Absent for monsters.",
@@ -9745,6 +10191,24 @@
           "type": "string",
           "const": "watch"
         }
+      ]
+    },
+    "ToolLine": {
+      "description": "A tool a creature is proficient with (SRD 5.2.1, Equipment, Tools).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Item id from the registry, e.g. `thieves_tools`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
       ]
     },
     "TripLegView": {

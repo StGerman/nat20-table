@@ -101,7 +101,7 @@
   "x-nat20-protocol": {
     "major": 1,
     "name": "nat20-api",
-    "version": "1.0.0-dev.90"
+    "version": "1.0.0-dev.96"
   },
   "$defs": {
     "Ability": {
@@ -537,6 +537,11 @@
           "description": "The story ends the fight; the encounter must list `scenario` in its `end_reasons`.",
           "type": "string",
           "const": "scenario"
+        },
+        {
+          "description": "Both sides have stood down: a truce, a parley that held, foes that spare the fallen.\nAccepted in any fight once a whole round has passed with no blow (an attack, a saving\nthrow, a damage roll or damage taken), as the DM's `truce_available` shows; never listed in\n`end_reasons`. Nobody wins: every participant not on the party's side becomes `neutral`,\nand each stays where it is.",
+          "type": "string",
+          "const": "truce"
         }
       ]
     },

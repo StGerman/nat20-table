@@ -29,6 +29,14 @@ use crate::view::reacting_to;
 type WeakCut = Weak<dyn Fn(&'static str) + Send + Sync>;
 
 /// The ask of a `bark` wake, after what just happened in the player's own view (R1 spec §5).
+/// Still rounds before the DM is asked whether the fight is at a truce (AGT-193): two round starts
+/// with no blow between them, a whole round.
+const TRUCE_ROUNDS: u32 = 2;
+/// What the DM is asked then.
+const TRUCE_ASK: [&str; 2] = [
+    "Nobody has struck a blow for a whole round. If both sides have stopped fighting (a truce, a parley that held, foes sparing the fallen), call end_combat with truce and nothing else: you tell how the fight ends when the table asks next.",
+    "If anyone still means to fight, narrate the standoff in one sentence instead.",
+];
 const BARK_ASK: &str = "Something just happened in the fight, and it isn't your turn. If you react aloud, say one short line with say; otherwise answer PASS. Call no other tool.";
 
 impl TableLoop {
@@ -342,10 +350,46 @@ impl TableLoop {
             flushed?;
         }
         self.game.flush().await?;
+        self.ask_truce().await
+    }
+
+    /// Once a whole round has passed with no blow, and every third still round after, asks the
+    /// DM whether both sides have stopped, so a fight nobody fights can end in a truce (AGT-193):
+    /// a quiet round is never narrated, so nothing else would wake it.
+    pub(super) async fn ask_truce(self: &Arc<Self>) -> Result<(), WakeError> {
+        let due = self.st(|st| {
+            let due = st.still_rounds >= TRUCE_ROUNDS
+                && (st.truce_asked == 0 || st.still_rounds > st.truce_asked + TRUCE_ROUNDS);
+            if due {
+                st.truce_asked = st.still_rounds;
+            }
+            due
+        });
+        if !due || self.ended() || self.table(|s| s.surrender.is_some()) {
+            return Ok(());
+        }
+        let Some(State::Dm { encounters, .. }) = self.dm_state().await? else {
+            return Ok(());
+        };
+        if !encounters.iter().any(|e| e.running && e.truce_available) {
+            return Ok(());
+        }
+        self.wake_dm(DmWake::Narrate, None, &TRUCE_ASK.map(String::from))
+            .await?;
+        self.game.flush().await?;
         Ok(())
     }
 
     // --- Reactions in a fight (party talk §5 R1, AGT-34) -------------------------------------
+
+    /// The AI players who may call out in a fight: whoever went their own way sees none of it
+    /// (AGT-195).
+    pub(super) fn reacting(&self) -> Vec<Handle> {
+        let reacting = self.agents.iter().filter(|a| a.reacts());
+        let mut handles: Vec<Handle> = reacting.map(|a| a.handle().clone()).collect();
+        self.table(|s| handles.retain(|h| !s.is_away(h)));
+        handles
+    }
 
     /// On the most salient event since the last look, every AI player who may react gets a
     /// `bark` wake at once, at most once a round. Nothing waits for them: the first line is
@@ -394,12 +438,7 @@ impl TableLoop {
         if self.ended() || !fight.iter().any(in_round) {
             return Ok(());
         }
-        let reacting: Vec<Handle> = self
-            .agents
-            .iter()
-            .filter(|a| a.reacts())
-            .map(|a| a.handle().clone())
-            .collect();
+        let reacting = self.reacting();
         if reacting.is_empty() {
             return Ok(());
         }

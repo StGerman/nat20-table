@@ -775,6 +775,9 @@ impl Seat {
     }
     /// The run's end, from why it ended and how it stopped.
     pub fn ended(self, reason: &str, stop: Option<StopKind>) -> String {
+        if stop == Some(StopKind::UsageLimit) {
+            return self.limit_reached(reason, &jiff::ZonedDateTime::now());
+        }
         if self.ru() {
             return ended_ru(reason, stop);
         }
@@ -784,6 +787,58 @@ impl Seat {
         } else {
             reason.into()
         }
+    }
+
+    /// The plan's limit stopped the game (nat20-app `docs/picture-book-design.md` §11): what
+    /// happened, and when ChatGPT gave the time (AGT-169), when the player can play again by this
+    /// computer's clock, with the day when that is not today.
+    fn limit_reached(self, reason: &str, now: &jiff::ZonedDateTime) -> String {
+        let again = reset_at(reason)
+            .and_then(|at| at.parse::<jiff::Timestamp>().ok())
+            .map(|at| at.to_zoned_datetime(now.time_zone().clone()));
+        let Some(again) = again else {
+            return self
+                .pick(
+                    "The game has stopped: your ChatGPT subscription has reached its limit, and there is no word on when you can play again.",
+                    "Игра остановилась: твоя подписка ChatGPT дошла до лимита, а когда снова можно будет играть, не сказано.",
+                )
+                .into();
+        };
+        let time = again.strftime("%-H:%M");
+        let day = again.day();
+        let when = match (self.ru(), again.date() == now.date()) {
+            (true, true) => format!("в {time}"),
+            (true, false) => format!("{day} {} в {time}", month_ru(again.month())),
+            (false, true) => format!("at {time}"),
+            (false, false) => format!("on {day} {} at {time}", again.strftime("%B")),
+        };
+        if self.ru() {
+            format!(
+                "Игра остановилась: твоя подписка ChatGPT дошла до лимита. Снова играть можно будет {when}."
+            )
+        } else {
+            format!(
+                "The game has stopped: your ChatGPT subscription has reached its limit. You can play again {when}."
+            )
+        }
+    }
+}
+
+/// A month after a day's number, in Russian: «28 декабря».
+fn month_ru(month: i8) -> &'static str {
+    match month {
+        1 => "января",
+        2 => "февраля",
+        3 => "марта",
+        4 => "апреля",
+        5 => "мая",
+        6 => "июня",
+        7 => "июля",
+        8 => "августа",
+        9 => "сентября",
+        10 => "октября",
+        11 => "ноября",
+        _ => "декабря",
     }
 }
 
@@ -797,16 +852,12 @@ fn miles_ru(miles: i64) -> String {
     plural(miles, "миля", "мили", "миль")
 }
 
-/// Why the run ended, in Russian: the table's own reasons, by how the run stopped.
+/// Why the run ended, in Russian: the table's own reasons, by how the run stopped. The plan's limit
+/// has its own words ([`Seat::limit_reached`]).
 fn ended_ru(reason: &str, stop: Option<StopKind>) -> String {
     match stop {
         Some(StopKind::TimeLimit) => "вышло время игры".into(),
         Some(StopKind::Stalled) => "история перестала двигаться".into(),
-        Some(StopKind::UsageLimit) => match reset_at(reason) {
-            // The reset time, when ChatGPT gave one (AGT-169), in this Mac's own clock.
-            Some(at) => format!("кончился лимит подписки; он сбросится в {}", local_time(at)),
-            None => "кончился лимит подписки".into(),
-        },
         Some(StopKind::Login) => "нужно снова войти в учётную запись".into(),
         Some(StopKind::Offline) => "пропала связь".into(),
         Some(StopKind::Operator) => "игру закончили на компьютере".into(),
@@ -817,7 +868,7 @@ fn ended_ru(reason: &str, stop: Option<StopKind>) -> String {
         None if reason.contains("stops before") => {
             "на этом игра кончается; всё сыгранное сохранено".into()
         }
-        None => "игра окончена".into(),
+        Some(StopKind::UsageLimit) | None => "игра окончена".into(),
     }
 }
 
@@ -847,17 +898,6 @@ fn reset_at(reason: &str) -> Option<&str> {
             .count();
         (time > 0 && bytes.get(11 + time) == Some(&b'Z')).then(|| &rest[..12 + time])
     })
-}
-
-/// `new Date(at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })`: hours and
-/// minutes in this computer's time zone, or JS's `Invalid Date` for a time it can't read.
-fn local_time(at: &str) -> String {
-    let Ok(time) = at.parse::<jiff::Timestamp>() else {
-        return "Invalid Date".into();
-    };
-    time.to_zoned_datetime(jiff::tz::TimeZone::system())
-        .strftime("%H:%M")
-        .to_string()
 }
 
 /// Each skill in Russian, as the seat says it (TS `SKILLS_RU`).
@@ -995,6 +1035,18 @@ fn refused(reason: RejectReason) -> (&'static str, &'static str) {
         R::NotFallen => (
             "They haven't fallen: not like that.",
             "Он не упал: так нельзя.",
+        ),
+        R::CannotEquip => (
+            "You can't wear that, or wield it.",
+            "Это не наденешь и в бой не возьмёшь.",
+        ),
+        R::AttunementFull => (
+            "Three things serve you already, and there can be no more. Let one go at a rest first.",
+            "Тебе уже служат три вещи, больше нельзя. Сначала отпусти одну на привале.",
+        ),
+        R::CannotAttune => (
+            "This thing has no more to give you. Use it as it is.",
+            "Больше эта вещь тебе ничего не откроет. Пользуйся ею как есть.",
         ),
         R::NothingCarried => ("They carry nothing.", "У него ничего нет."),
         R::NoRoom => ("There isn't room.", "Места не хватит."),
@@ -1273,7 +1325,7 @@ impl Ui {
     }
     /// The Narrator is thinking.
     pub fn dm_thinking(self) -> &'static str {
-        self.pick("The DM is thinking", "Рассказчик думает")
+        self.pick("The Narrator is thinking", "Рассказчик думает")
     }
     /// A player is thinking.
     pub fn thinking(self, name: &str) -> String {
@@ -1590,5 +1642,46 @@ mod tests {
         );
         assert_eq!(reset_at("resets at 2026-12-11T09:30:00"), None);
         assert_eq!(reset_at("resets at 2026-12-11TZ"), None);
+    }
+
+    /// The limit's line tells the time only when ChatGPT gave one it can read, and the day only
+    /// when it is not today (nat20-app design §11, CON-119).
+    #[test]
+    fn a_limit_says_when_the_player_can_play_again() {
+        let now: jiff::ZonedDateTime = "2026-12-25T19:00:00+02:00[+02:00]".parse().unwrap();
+        let (en, ru) = (Seat(Language::En), Seat(Language::Ru));
+        let reason =
+            |at: &str| format!("The ChatGPT plan's usage limit was reached; it resets at {at}.");
+        let today = reason("2026-12-25T19:40:00.000Z");
+        assert_eq!(
+            en.limit_reached(&today, &now),
+            "The game has stopped: your ChatGPT subscription has reached its limit. You can play again at 21:40."
+        );
+        assert_eq!(
+            ru.limit_reached(&today, &now),
+            "Игра остановилась: твоя подписка ChatGPT дошла до лимита. Снова играть можно будет в 21:40."
+        );
+        let later = reason("2026-12-28T06:05:00.000Z");
+        assert!(
+            en.limit_reached(&later, &now)
+                .ends_with("You can play again on 28 December at 8:05.")
+        );
+        assert!(
+            ru.limit_reached(&later, &now)
+                .ends_with("можно будет 28 декабря в 8:05.")
+        );
+        for unknown in [
+            "The ChatGPT plan's usage limit was reached.".to_string(),
+            reason("2026-13-45T19:40:00.000Z"),
+        ] {
+            assert_eq!(
+                en.limit_reached(&unknown, &now),
+                "The game has stopped: your ChatGPT subscription has reached its limit, and there is no word on when you can play again."
+            );
+            assert_eq!(
+                ru.ended(&unknown, Some(StopKind::UsageLimit)),
+                "Игра остановилась: твоя подписка ChatGPT дошла до лимита, а когда снова можно будет играть, не сказано."
+            );
+        }
     }
 }

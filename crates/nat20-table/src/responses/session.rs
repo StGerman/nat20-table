@@ -1253,6 +1253,58 @@ mod tests {
         session.close().await;
     }
 
+    /// Every call of a session sends the call before it as the start of its input, word for
+    /// word, so the model's prompt cache holds across calls and turns; and no call asks for a
+    /// reasoning summary (CON-94 live check, 2026-12-23).
+    #[tokio::test]
+    async fn each_call_starts_with_the_one_before_it_and_asks_no_summary() {
+        let fake = Arc::new(FakeTransport::new(move |_, n| {
+            let reasoning = json!({"type": "reasoning", "id": format!("rs_{n}"),
+                "encrypted_content": format!("E{n}"), "status": "completed",
+                "summary": [{"type": "summary_text", "text": "Thinking."}]});
+            let message = |t: &str| {
+                json!({"type": "message", "id": format!("msg_{n}"), "role": "assistant",
+                    "status": "completed",
+                    "content": [{"type": "output_text", "text": t, "annotations": []}]})
+            };
+            let output = if n % 2 == 1 {
+                json!([reasoning, message("I look."),
+                    {"type": "function_call", "id": format!("fc_{n}"), "call_id": format!("c{n}"),
+                     "name": "say", "arguments": "{\"a\":1}", "status": "completed"}])
+            } else {
+                json!([reasoning, message("Done.")])
+            };
+            ScriptedAnswer {
+                events: vec![CallItem::Data(
+                    json!({"type": "response.completed", "response": {"output": output}})
+                        .to_string(),
+                )],
+                end: None,
+            }
+        }));
+        let session = open(fake.clone(), None);
+        session.turn("first", "summary").await.unwrap();
+        session.turn("second", "summary").await.unwrap();
+        session.close().await;
+        let bodies = fake.bodies();
+        assert_eq!(bodies.len(), 4);
+        for body in &bodies {
+            assert_eq!(body["reasoning"], json!({"effort": "medium"}), "{body}");
+        }
+        for pair in bodies.windows(2) {
+            let (before, after) = (&pair[0], &pair[1]);
+            for key in ["instructions", "tools", "model", "reasoning", "include"] {
+                assert_eq!(before[key], after[key], "{key}");
+            }
+            let (a, b) = (
+                before["input"].as_array().unwrap(),
+                after["input"].as_array().unwrap(),
+            );
+            assert!(a.len() < b.len());
+            assert_eq!(a[..], b[..a.len()], "{a:#?}\nvs\n{b:#?}");
+        }
+    }
+
     /// An unknown call alone is answered, so the model hears what went wrong.
     #[tokio::test]
     async fn an_unknown_call_alone_is_answered() {

@@ -172,8 +172,11 @@ fn narrations(transcript: &[TranscriptRecord]) -> Vec<&TranscriptRecord> {
         .collect()
 }
 
-/// An event as the divergence check compares it: its seq, kind and text.
-fn event_keys(response: &Value) -> Vec<(Value, Value, Value)> {
+/// An event as the divergence check compares it: its kind and text. Not its seq: a rule added
+/// since the run was recorded can lay an event the viewer never sees (Weapon Mastery's Sap is the
+/// sapped creature's owner's to see), which numbers every later event one higher while each
+/// response the run's viewers got stays the same.
+fn event_keys(response: &Value) -> Vec<(Value, Value)> {
     response["events"]
         .as_array()
         .into_iter()
@@ -186,9 +189,20 @@ fn event_keys(response: &Value) -> Vec<(Value, Value, Value)> {
             } else {
                 e["text"].clone()
             };
-            (e["seq"].clone(), e["kind"].clone(), text)
+            (e["kind"].clone(), text)
         })
         .collect()
+}
+
+/// Whether the replay logged every event the run recorded, in the same order. It may log more: a
+/// rule added since the run was recorded can lay events of its own (an Unconscious creature is now
+/// also Incapacitated and Prone, each logged), while every roll, hit and turn the run saw comes
+/// back as it was. A roll that came out differently still diverges, since its text differs.
+fn logs_every_recorded_event(replayed: &[(Value, Value)], recorded: &[(Value, Value)]) -> bool {
+    let mut replayed = replayed.iter();
+    recorded
+        .iter()
+        .all(|event| replayed.any(|logged| logged == event))
 }
 
 fn position(creature: &Value) -> Option<(f64, f64, f64)> {
@@ -497,7 +511,9 @@ pub fn digest_run(
         )
         .map_err(|e| format!("engine log line {}: the replayed response: {e}", index + 1))?;
         replayed += 1;
-        if event_keys(&response) != event_keys(recorded) || response["ok"] != recorded["ok"] {
+        if !logs_every_recorded_event(&event_keys(&response), &event_keys(recorded))
+            || response["ok"] != recorded["ok"]
+        {
             diverged = Some(format!(
                 "engine log line {} ({}): the replayed response differs from the recorded one",
                 index + 1,

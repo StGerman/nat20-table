@@ -30,7 +30,7 @@ use nat20_core::{
 
 use super::{
     choices,
-    game::goods,
+    game::{bonds, goods},
     sheet::{core_ability, core_skill},
 };
 
@@ -75,7 +75,12 @@ pub fn spawn(engine: &mut EngineState, file: &PregenFile) -> Result<Entity, Stri
         Character::new(Name::new(file.name.clone())),
         None,
     );
-    match build(engine, entity, file) {
+    // An owner keeps core's random AI off the character (see `table_owner`)
+    let owned = engine
+        .world
+        .insert_one(entity, super::table_owner())
+        .map_err(|e| e.to_string());
+    match owned.and_then(|()| build(engine, entity, file)) {
         Ok(()) => Ok(entity),
         Err(e) => {
             let _ = engine.despawn(entity);
@@ -163,6 +168,8 @@ fn grow(
         levels.add_experience(saved.xp.saturating_sub(have));
     }
     systems::inventory::add_money(&mut engine.world, entity, goods::monetary(&saved.purse));
+    // Before the rest, so that what an attuned item gives counts in what the rest gives back.
+    bonds::restore_attunements(engine, entity, &saved.attuned)?;
     // The next session starts after a Long Rest (design S2 §4): full Hit Points, uses back,
     // and one Exhaustion level gone unless malnutrition holds it.
     let _ = systems::health::heal_full(&mut engine.world, entity);
@@ -180,6 +187,15 @@ fn grow(
     );
     systems::exhaustion::reduce_after_long_rest(engine, entity);
     Ok(())
+}
+
+/// A saved item id, if there is such an item.
+pub(super) fn known_item(item: &str) -> Result<ItemId, String> {
+    let id: ItemId = parse(renamed_item(item))?;
+    match ItemsRegistry::get(&id) {
+        Some(_) => Ok(id),
+        None => Err(format!("there is no item {item}")),
+    }
 }
 
 fn build(engine: &mut EngineState, entity: Entity, file: &PregenFile) -> Result<(), String> {
@@ -296,6 +312,16 @@ impl<'a> Answers<'a> {
                     _ if is_equipment(spec) => {
                         return gold_option(spec);
                     }
+                    id if is_tool(spec)
+                        && !self
+                            .file
+                            .choices
+                            .iter()
+                            .enumerate()
+                            .any(|(i, c)| !used.choices[i] && c.prompt_id == id) =>
+                    {
+                        return first_tool(spec);
+                    }
                     id => {
                         let i = self
                             .file
@@ -386,6 +412,23 @@ fn is_equipment(spec: &ChoiceSpec) -> bool {
         .all(|o| matches!(o, ChoiceItem::Equipment { .. }))
 }
 
+/// A tool proficiency to choose, e.g. the Soldier's one kind of Gaming Set.
+fn is_tool(spec: &ChoiceSpec) -> bool {
+    spec.options
+        .iter()
+        .all(|o| matches!(o, ChoiceItem::ToolProficiency(_)))
+}
+
+/// A file that names no tool for a tool prompt takes its first option, as a kit prompt
+/// takes its gold: until the hero files name their own (Things, CHR-30), no check
+/// uses a tool, so the pick changes nothing at the table.
+fn first_tool(spec: &ChoiceSpec) -> Result<LevelUpDecision, String> {
+    spec.options
+        .first()
+        .map(|o| LevelUpDecision::single_choice_with_id(spec.id.clone(), o.clone()))
+        .ok_or_else(|| format!("{} offers no tool", spec.id))
+}
+
 fn gold_option(spec: &ChoiceSpec) -> Result<LevelUpDecision, String> {
     spec.options
         .iter()
@@ -406,6 +449,7 @@ fn option_id(item: &ChoiceItem) -> Option<String> {
         ChoiceItem::Feat(id) => id.to_string(),
         ChoiceItem::Species(id) => id.to_string(),
         ChoiceItem::Subspecies(id) => id.to_string(),
+        ChoiceItem::ToolProficiency(id) => id.to_string(),
         ChoiceItem::Equipment { .. } => return None,
     })
 }
@@ -417,6 +461,7 @@ fn source_id(source: &ModifierSource) -> Option<String> {
         ModifierSource::Subspecies(id) => id.to_string(),
         ModifierSource::Background(id) => id.to_string(),
         ModifierSource::Feat(id) | ModifierSource::FeatRepeatable(id, _) => id.to_string(),
+        ModifierSource::Effect(id) => id.to_string(),
         _ => return None,
     })
 }
@@ -502,6 +547,8 @@ fn outfit(engine: &mut EngineState, entity: Entity, file: &PregenFile) -> Result
         .clone();
     let _ = systems::inventory::remove_money(&mut engine.world, entity, held);
     systems::inventory::add_money(&mut engine.world, entity, money);
+    // A slotless magic item works while carried.
+    systems::attunement::sync_carried(engine, entity);
     Ok(())
 }
 
@@ -512,6 +559,13 @@ fn core_slot(slot: EquipSlot) -> EquipmentSlot {
         EquipSlot::MeleeOffHand => EquipmentSlot::MeleeOffHand,
         EquipSlot::RangedMainHand => EquipmentSlot::RangedMainHand,
         EquipSlot::RangedOffHand => EquipmentSlot::RangedOffHand,
+        EquipSlot::Headwear => EquipmentSlot::Headwear,
+        EquipSlot::Cloak => EquipmentSlot::Cloak,
+        EquipSlot::Gloves => EquipmentSlot::Gloves,
+        EquipSlot::Boots => EquipmentSlot::Boots,
+        EquipSlot::Amulet => EquipmentSlot::Amulet,
+        EquipSlot::Ring1 => EquipmentSlot::Ring1,
+        EquipSlot::Ring2 => EquipmentSlot::Ring2,
     }
 }
 
@@ -533,6 +587,18 @@ mod tests {
 
     fn bren() -> PregenFile {
         read("fighter_l2").expect("Bren's file reads")
+    }
+
+    /// Core leaves a creature with no owner to its own random AI, which would act for a
+    /// character or a monster in a fight; the table owns everything it spawns
+    #[test]
+    fn core_ai_acts_for_nothing_the_table_spawns() {
+        let mut engine = engine();
+        let bren = spawn(&mut engine, &bren()).unwrap();
+        let goblin = super::super::monster::spawn(&mut engine, "goblin_warrior").unwrap();
+        for entity in [bren, goblin] {
+            assert!(nat20_core::systems::control::controller(&engine, entity).is_some());
+        }
     }
 
     /// Builds `file`, expecting a refusal that contains `needle` and leaves no entity behind.

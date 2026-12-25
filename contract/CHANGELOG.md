@@ -3,6 +3,87 @@
 Every change to `crates/nat20-api-contract` gets a line here with the new `CONTRACT_VERSION` (CLAUDE.md Rule 1, Rule 2).
 Within major 1, changes are additive only. Nothing is released yet, so versions carry a `-dev.N` suffix until v1 is complete (CON-2).
 
+## 1.0.0-dev.96, the core pin with the old four's gaps (CHR-23, 2026-12-25)
+- Doc only: `PregenSkillChoice.source` may name a class feature's effect, such as `nat20_core::effect.wizard.scholar`. A pregen file answers the Wizard's level 2 Scholar there; no field changes and no fixture changes.
+- The core pin moves to fork `master` 1c8638b, which brings New trades' core #243.
+  - A Cleric may take Thaumaturge for her Divine Order: one more cantrip, and Wisdom on Intelligence checks with Arcana or Religion.
+  - Turn Undead is one more Magic action for a Channel Divinity use.
+  - A Wizard regains spell slots at a Short Rest with Arcane Recovery, and gains Expertise at level 2 with Scholar.
+  - Out of a fight, the Wizard is offered a Ritual in her book as a Ritual, whether or not she prepared it.
+- `content.lock` moves to studio #24: Ilsa answers Scholar with Arcana, and the Wizard's template names the skills it prefers for a hero made at level 2 (`level_two_skills`).
+- Behaviour: `level_up` labels a skill prompt that gives Expertise "Expertise"; it was "Skill Proficiency", as the prompt that trains a new skill still is.
+- Fixtures re-recorded at their seeds, and no roll moved: Turn Undead joins a Cleric's options, unavailable lists and features; Ilsa's sheet gains Arcane Recovery, Scholar and Expertise in Arcana; and in `m4_party.jsonl` (line 51) her Short Rest brings back one spell slot.
+
+## 1.0.0-dev.95: a weapon drawn or stowed with an attack (API-97, 2026-12-25)
+- Behaviour (protocol §4.20): in a fight, `equip` and `unequip` of one weapon alone may go with an attack of the Attack action, one weapon per attack, when the turn's object interaction is spent. A hero who picks a sword up can take it in hand and strike with it in the same turn. Drawn before the attack, it holds the Action: `legal_actions` offers nothing else that costs it until the attack is made. No type, field or reason is added.
+- New fixture `weapon_with_attack.jsonl` (scene `ground_yard`). `equip.jsonl` line 27 now tries to take off a cloak, which still needs the spent interaction, where it drew a sword that an attack now pays for.
+
+## Engine contract unchanged, the core pin with weapon changes (2026-12-25)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` 04f43f6, which brings core #242: core counts the one weapon a hero may draw or stow with each attack of the Attack action. The table does not ask for it yet (API-97).
+
+## Engine contract unchanged, the core pin with the Warlock (2026-12-25)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` baad5af, which brings New trades' core #239, #240 and #241. A Warlock regains Pact slots with Magical Cunning out of a fight. A Fiend Warlock gains temporary Hit Points when a foe near her drops, and has her patron's spells. She chooses Eldritch Invocations: one at level 1 and three by level 2, from nine, Pact of the Blade and Pact of the Tome among them. Pact of the Blade is one more Bonus Action in her offers, with a variant for each weapon; the Tome's cantrips and Rituals come through the level-up session's choices.
+
+## Seat contract 1, what a thing has in it and its buttons (CON-117, 2026-12-25; engine contract unchanged)
+- Additive (protocol §10): a sheet's `things` gain `state`, one line of what the thing has in it now (whether it serves its owner, how many more times it will work, whether the owner has learned the tool), and `moves: [{line, says}]`, the buttons its row offers out of a fight, each with the hero's words it sends as `text`. A thing neither worn nor in hand also carries `give`, the words that hand it to `{who}`. All three are left out when empty, so an older tape reads as before.
+- Behaviour: the words of `item_used` follow what the thing is: a flask is thrown, a scroll read, a poison put on a blade, where every thing but a light was drunk. The engine's own `text` says "uses" for a thing that is not drunk or lit; no field changes and no fixture's text does.
+- New fixture `contract/seat/things.jsonl` with its tape.
+
+## Engine contract unchanged, the core pin with Metamagic (2026-12-25)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` 9749c80, which brings New trades' core #237 and #238. A level 2 Sorcerer chooses two of the ten Metamagic options. Each option she knows is one more action in her offers, with no cost. Careful and Heightened Spell's actions target creatures. While an option is chosen, a spell it can change costs its Sorcery Points more; with Quickened Spell, a Bonus Action instead of the Action.
+
+## Seat contract 1, who is thinking and whose line lands (CON-119, 2026-12-25; engine contract unchanged)
+- Additive (protocol §10): the seat wire's `busy` gains `who`, everyone the table waits on now (companions' handles, `dm` for the Narrator), and `lands`, the one whose words or deed the story is waiting for. Both are left out when empty, so an older tape reads as before.
+- Behaviour: `on` names the one in `lands` when there is one, not simply the newest wait: a companion with the floor keeps the line while the others decide whether to raise a hand. In English the Narrator's line is "The Narrator is thinking", as the rest of the app names them.
+- New fixture `contract/seat/thinking.jsonl` with its tape.
+
+## 1.0.0-dev.94: attunement, charges and what is destroyed (API-94, 2026-12-25)
+- Additive (protocol §4.21): command `attune{actor, item, end?}`, the DM's, held until the creature's next Short Rest; reasons `attunement_full` and `cannot_attune`; events `attuned` and `attunement_ended` for the owner and the DM.
+- Additive: the sheet's `equipment` lines gain `attunement` (`needed`, `pending`, `attuned`) and `charges{left, max}`, for the owner and the DM, left out for an item with neither.
+- Additive: the public event `item_destroyed{actor, item}`; roll kinds `last_charge` (public, the d20 for an item's last charge) and `item_recharge` (DM only, the dice an item rolls at dawn). Dawn comes at the end of `rest_night` and for the days before a roster's next contract or site.
+- Additive (protocol §4.15): a saved character carries `attuned` and `charges_spent`, left out when empty; the roster's `format` stays 2.
+- A fix, no wire type: casting from a wand no longer logs `item_used`, which said that the wand was given to its target. Only a thing used up logs it, as the protocol says. A slotless magic item (a Stone of Good Luck) now works for whoever carries it from the start, or was given it or looted it.
+- New fixtures `attunement.jsonl` (scene `ground_yard`) and `item_charges.jsonl` (scenes `ground_yard` and `vale_town`). `equip.jsonl` gains `attunement` on its magic items and nothing else; `errors.jsonl` line 3 lists the new command. The seat wire carries the engine's events and the sheet, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged.
+
+## 1.0.0-dev.93: a check with a tool (API-93, 2026-12-25)
+- Additive (protocol §4.3): both kinds of `request_check` take an optional `tool`, an item id. The roll uses the tool's own ability, adds the Proficiency Bonus once when the creature is proficient with the tool, and has Advantage when it is also proficient in the check's skill; its `label` names the tool. A tool the creature doesn't carry is `rejected`, `not_carried`; an item that is not a tool, or a tool on a saving throw, is a `bad_request`.
+- Additive (protocol §4.2, §5): the sheet's `tools` lists the tools a creature is proficient with (`ToolLine{id, name}`), for its owner and the DM, left out when there are none.
+- New fixture `tool_checks.jsonl` (scene `tool_yard`). Fixtures whose sheets now list `tools` gain that field and nothing else: `cast`, `cleric_combat`, `equip`, `escort`, `explore_actions`, `goods`, `grapple`, `ground_items`, `help_combat`, `level_up`, `m4_party`, `paladin`, `potion`, `pregens`, `rest`, `roster`, `sheet`. The seat wire carries the sheet, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged.
+
+## Engine contract unchanged, the core pin with Horde Breaker and the Hunter's Prey changed at a rest (2026-12-25)
+- No wire type changes and no fixture changes. The core pin moves to fork `master` 0f31d9d, which brings New trades' core #235 (Horde Breaker) and #236 (the Hunter's Prey changed at a rest).
+
+## 1.0.0-dev.92: wear and wield what you find (API-90, 2026-12-25)
+- Additive (protocol §4.20): commands `equip{actor, item}` and `unequip{actor, item}`, the DM's; public events `item_equipped` and `item_unequipped`; reason `cannot_equip`. Out of a fight both are free. In a fight, on the actor's own turn, a weapon or a worn thing takes the turn's one object interaction, a Shield the Action, and armor is `wrong_mode`; a change renews the prompt.
+- Additive: `EquipSlot` (pregen files and the roster) gains `headwear`, `cloak`, `gloves`, `boots`, `amulet`, `ring_1` and `ring_2`. A saved roster now names the slot of a worn cloak or ring, where it was saved as carried; an older roster reads as before.
+- New fixture `equip.jsonl` (scene `ground_yard`); `errors.jsonl` line 3 lists the two new commands in its message. The seat wire carries the engine's events, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged.
+
+## Engine contract unchanged, the core pin with the narrated A5E items, the Ranger and the Sorcerer (2026-12-25)
+- No wire type changes. The core pin moves to fork `master` 1d61b13, which brings Things' core #227 and #234 (75 A5E magic items the Narrator tells) and New trades' core #228 (the Ranger), #229 and #231 (the Sorcerer), #232 (an Expertise prompt at level up) and #233 (Druidic Warrior and Blessed Warrior). Values change: a Cleric's level 2 spell choice also offers Detect Poison and Disease, which came with the Ranger's list.
+- Fixtures re-recorded for that option only: `level_up` (lines 10, 12, 14 and 15) and `roster` (line 5).
+
+## 1.0.0-dev.91: a truce ends a fight (AGT-193, 2026-12-24)
+- Additive (protocol §4.4): `EndCombatReason` gains `truce` and `CombatOverReason` gains `truce`. `end_combat{truce}` is accepted in any fight once a whole round has passed with no attack, saving throw or damage roll and no damage taken; nobody wins, the other side becomes `neutral`, and nobody moves. `EncounterView` gains `truce_available`, left out while false (DM view only, protocol §5). A scene file or `start_fight` that lists `truce` in `end_reasons` is refused, as `surrender` is.
+- New fixture `truce.jsonl` (scene `truce_yard`). The seat wire carries the engine's state, so its schema bundle, hash and the Swift types regenerate; the seat's own messages are unchanged. Decision 0158.
+
+## Engine contract unchanged, the core pin with Ritual casting (2026-12-25)
+- No wire type changes. The core pin moves to fork `master` a49c5cf, which brings New trades' core #223: a spell with the Ritual tag that a caster has ready (Detect Magic, Speak with Animals, Unseen Servant) is also offered as a Ritual out of a fight, at its own level, with no slot or use. Values change: such a spell can have one more option in a caster's offers out of a fight, with a cost that spends no slot. In a fight nothing changes.
+
+## Engine contract unchanged, the core pin with A5E gear and New trades' conditions (2026-12-25)
+- No wire type changes. The core pin moves to fork `master` edc0fd8, which brings Things' core #218 (62 A5E gear items) and #221 (Curare and the advanced and potent poisons, the Stunned condition), and New trades' core #215 to #220 (Unconscious and Deafened, Invisible, Bardic Inspiration, Cutting Words and Deflect Attacks, Wild Shape, the narrated spells' named effects). Values change: an Unconscious creature is also Incapacitated and Prone, each logged as its own `condition_added`; an Incapacitated creature rolls Initiative with Disadvantage; a hit from within 5 feet on an Unconscious creature is a Critical Hit and costs two failed death saves; a new action `shake_awake` is listed (as `unavailable` once the Action is spent); a Cleric's level 2 spell choice lists Blindness/Deafness, and Lesser Restoration also ends Blinded and Deafened.
+- Fixtures re-recorded at their seeds (`allies`, `carry`, `duel`, `help`, `level_up`, `m3_trail`, `m5_fights`, `merchant_death`, `own_move`, `potion`, `rest`, `roster`, `scene_deeds`, `site`, `turn_budget`), except: `cleric_combat.jsonl` moves to seed 235 (was 118), where Maren still acts first, heals Bren from 0 and every step stays legal, and `help_combat.jsonl`'s second and third sessions move to seed 6 (were 1 and 7), where Ana still goes first, fails and then stabilizes Bren, and Tactical Mind still turns a failed check into a success.
+- Dina's digest (`nat20-devkit`) accepts a replay that logs more events than the run recorded, as long as every recorded event comes back in its order.
+
+## Engine contract unchanged, the core pin with Spell Scrolls of levels 2 and 3 (2026-12-24)
+- No wire type changes. The core pin moves to fork `master` d1fc607, which brings Things' core #197 (26 more adventuring gear items) and #198 (a plain ability check, the Spell Scrolls of levels 2 and 3, and their reading check). The engine's plain ability check, today only a Spell Scroll's reading check, is logged as a `roll` of the existing kind `ability_check`, labelled "an Intelligence check", against a DC whose `dc_source` is `rule` (10 plus the spell's level, a rule of the game as a death save's DC 10 is). No fixture changes: no fixture reads a scroll.
+
+## Engine contract unchanged, the core pin with magic items (2026-12-24)
+- No wire type changes. The core pin moves to fork `master` 5c208cd, which brings Things' core #193 (the magic-item seed, the +1 weapon, shield and ammunition, Adamantine and Mithral Armor), #194 (attunement), #195 (charges, the Pipes of Haunting) and #196 (casting a spell from an item: the Wand of Magic Missiles, the Circlet of Blasting, and Spell Scrolls for the cantrips and level 1 spells). No fixture changes. The table does not yet carry attunement, charges or their events (`AttunementChanged`, `ChargesSpent`, `ChargesRegained`, `LastChargeRolled`); that is API-94. An unknown engine event is dropped at the adapter as before.
+
+## Engine contract unchanged, the core pin with Weapon Mastery and new gear (2026-12-24)
+- No wire type changes: the core pin moves to fork `master` 7f2fd22, which brings New trades' core #186 (Light) and #189 (Weapon Mastery, applied by itself as SRD 5.2.1 has it) and Things' core #185 (tool checks), #187 (Heavy), #190, #191 and #192 (thrown and used gear, Antitoxin, Basic Poison, the Net). Values change: a weapon's mastery (Sap, Cleave and the others core has) now takes effect and is logged, so every fixture with a weapon hit re-records; a saving throw against Poisoned or Charmed now gets Dwarven Resilience's and Fey Ancestry's Advantage.
+- Fixtures re-recorded at their seeds, except: `m3_trail.jsonl` moves to seed 88 (was 54), with every Milestone 3 feature still shown, and `nat20-duel`'s seeded trail test follows; `m5_fights.jsonl` moves to seed 176 (was 30), where both fights are won and the rats still arrive on round 3, and the yard fight no longer shows a move refused for lack of movement; `fight_terms.jsonl` keeps its steps, with a turn retargeted where Weapon Mastery changed who stands.
+
 ## Seat contract 1, what for and then where (CON-111, 2026-12-24; engine contract unchanged)
 - Additive (protocol §10): the fight's move line opens the Go pick, purposes first, then places. `Choice` gains `pick` (`ChoicePick`: `title`, `back?`, `note?`), how the pick in `next` is headed, and `go` (`ChoiceGo`: `purpose`, `under?`, `reach?`, `reach_line?`); `options` gains `back` and `note`; `ChoiceAct` gains `disengage_move{to}`, a Disengage and then the walk, beside `dash_move`. A client that knows none of them still shows and answers the lines by `label` and `number`.
 - Behaviour: a destination has one line, not a walk and a Dash; one too far for a Dash is named in `note`. The intent `back` returns to the pick above, not always to the turn's own list.

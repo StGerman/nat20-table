@@ -9,7 +9,19 @@ pub mod names;
 pub mod pregen;
 pub mod sheet;
 
-use nat20_core::{components::rng, registry::registry::ClassesRegistry};
+use nat20_core::{
+    components::{ownership::OwnedBy, rng},
+    engine::command::PlayerId,
+    registry::registry::ClassesRegistry,
+    uuid::Uuid,
+};
+
+/// The one player who owns every creature the table spawns. Core leaves a creature without an
+/// owner to its built-in random AI; the table's own agents and scripted policy act for every
+/// creature, so nothing may be left ownerless. A constant, so a rebuilt game names the same owner.
+pub(crate) fn table_owner() -> OwnedBy {
+    OwnedBy(PlayerId(Uuid::nil()))
+}
 
 /// The `nat20_core` git revision this binary was built against, read from Cargo.lock at build time.
 pub fn engine_rev() -> &'static str {

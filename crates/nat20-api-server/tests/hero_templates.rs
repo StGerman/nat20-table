@@ -358,10 +358,53 @@ fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommend
                     sheet["result"]["sheet"]["level"], hero.level,
                     "{what}: {sheet}"
                 );
+                holds_the_books_things(&sheet["result"]["sheet"], &t.trade, b, &what);
             }
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// CHR-30: a made hero carries the class's SRD pack, unpacked, and every thing of the background
+/// it stands on, whatever background the template itself names.
+fn holds_the_books_things(sheet: &Value, trade: &str, b: &template::Background, what: &str) {
+    // What tells each pack from the others, by SRD 5.2.1: Explorer's, Priest's, Dungeoneer's and
+    // Scholar's.
+    let pack: &[(&str, u64)] = match trade {
+        "barbarian" => &[("bedroll", 1), ("rope", 1), ("rations", 10), ("torch", 10)],
+        "cleric" => &[
+            ("blanket", 1),
+            ("holy_water", 1),
+            ("lamp", 1),
+            ("rations", 7),
+        ],
+        "fighter" => &[("caltrops", 1), ("crowbar", 1), ("rope", 1), ("torch", 10)],
+        "wizard" => &[("ink", 1), ("ink_pen", 1), ("lamp", 1), ("parchment", 10)],
+        other => panic!("{other}: which pack does the SRD give it?"),
+    };
+    let word = |id: &str| id.rsplit(['.', ':']).next().unwrap_or(id).to_owned();
+    let carried = |item: &str| -> u64 {
+        sheet["equipment"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|i| i["id"].as_str().is_some_and(|id| word(id) == item))
+            .filter_map(|i| i["quantity"].as_u64())
+            .sum()
+    };
+    let things = pack
+        .iter()
+        .map(|(item, n)| ((*item).to_owned(), *n))
+        .chain([("backpack".to_owned(), 1)])
+        .chain(
+            b.equipment
+                .iter()
+                .map(|i| (word(&i.item), u64::from(i.quantity))),
+        );
+    for (item, n) in things {
+        assert!(carried(&item) >= n, "{what}: {n} {item} missing: {sheet}");
+    }
+    assert!(!b.equipment.is_empty() && b.gold > 0, "{what}: no gear");
 }
 
 fn write(dir: &Path, hero: &nat20_api_contract::PregenFile) {

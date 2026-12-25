@@ -8,19 +8,21 @@
 //! CON-53 PR 8b); the contract's own input types (a move's goal, a check, goods) arrive as JSON
 //! values and go to the engine field by field, as TS builds them.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use nat20_api_contract::{Awaiting, Command, CommandResult, Handle, Response};
+use nat20_api_contract::{Awaiting, Command, CommandResult, EventKind, Handle, Response, Sheet};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::choices::takes_move;
 use crate::pack::adventure::StatBlock;
+use crate::seat_lines::SeatNames;
 use crate::state::{About, GameState, RoadStep, Surrender, ToolOutcome, spent};
+use crate::things::things_of;
 use crate::transcript::{DmWake, RecordKind};
 use crate::view::{format_dm_state, format_options, format_state};
 
@@ -39,7 +41,7 @@ pub const AI_FALLS_MAX: u32 = 2;
 pub const OWN_MOVE_RULE: &str = "Answer with own_move_or_answer. First, when the words simply are one of the card's choices, say so in the scene and let the card wait for that choice, with no move: you never decide a card for a player. Otherwise, if one of the card's choices is what the words bring when they work, make them a move: the check they call for, that choice as success, and your narration. Name a failure only when another choice is plainly what happens when the attempt fails, never one that breaks a custom and never a deliberate act the words did not ask for; with no failure named, a failed roll runs no choice and the move is spent. If no choice is what the words would bring, give only the narration, one or two sentences, and the card waits. A success brings a fight only when the words asked for one. Your narration answers the attempt only, never how it turns out: nobody in the scene agrees to it, refuses it or gives way, and nothing is won or lost by it; the engine's roll and the card's choices decide that. The scene still answers: a person on the card, if there is one, says what the plan would cost them or asks something back, and a companion may speak. When you answer a player's words with own_move_or_answer, never call remember for how the attempt turned out.";
 
 /// Commands that change the session. The rest only read it.
-const CHANGES: [&str; 27] = [
+const CHANGES: [&str; 30] = [
     "submit",
     "move",
     "end_turn",
@@ -57,6 +59,9 @@ const CHANGES: [&str; 27] = [
     "steal",
     "loot",
     "drop",
+    "equip",
+    "unequip",
+    "attune",
     "place_item",
     "pick_up",
     "travel",
@@ -108,6 +113,23 @@ fn sheet_text(r: &Response) -> String {
         Some(CommandResult::GetSheet { sheet }) => serde_json::to_string(sheet).unwrap_or_default(),
         _ => String::new(),
     }
+}
+
+/// A sheet as the DM reads it: its JSON, and with each thing what the seat's row calls it and the
+/// line under it, so the Narrator and the player read the same words (things design, rule T5).
+fn dm_sheet_text(sheet: &Sheet, names: &SeatNames, taken: &BTreeMap<String, String>) -> String {
+    let mut json = value(sheet);
+    if let Some(rows) = json["equipment"].as_array_mut() {
+        for (row, thing) in rows.iter_mut().zip(things_of(sheet, names, taken)) {
+            if row["name"] != thing.name.as_str() {
+                row["called"] = thing.name.into();
+            }
+            if let Some(line) = thing.line {
+                row["line"] = line.into();
+            }
+        }
+    }
+    json.to_string()
 }
 
 /// The engine's refusal as one line for the caller, with the DM's hint when it has one.
@@ -204,8 +226,14 @@ pub async fn send(
     if let Some(human) = waiting
         && !(viewer == "dm" && cmd == "end_combat")
     {
+        // An AI player isn't told whose answer it is (decision 0156).
+        let whose = if viewer == "dm" {
+            format!("{human}'s answer")
+        } else {
+            "its answer".into()
+        };
         return Ok(not_now(&format!(
-            "the surrender offer waits on {human}'s answer; nothing happens before it"
+            "the surrender offer waits on {whose}; nothing happens before it"
         )));
     }
     game.one_at_a_time(viewer, || async move {
@@ -1454,7 +1482,20 @@ impl DmTools {
         if let Some(missing) = self.in_scene(actor).await? {
             return Ok(missing);
         }
-        self.send(json!({"cmd": "get_sheet", "actor": actor}), sheet_text)
+        // Only the human's row says a thing came off a foe.
+        let (names, taken) = self.game.with(|s| {
+            let taken = if s.human.as_ref().is_some_and(|h| h.0 == actor) {
+                s.taken.clone()
+            } else {
+                BTreeMap::new()
+            };
+            (s.names.clone(), taken)
+        });
+        let read = move |r: &Response| match &r.result {
+            Some(CommandResult::GetSheet { sheet }) => dm_sheet_text(sheet, &names, &taken),
+            _ => String::new(),
+        };
+        self.send(json!({"cmd": "get_sheet", "actor": actor}), read)
             .await
     }
 
@@ -1469,6 +1510,16 @@ impl DmTools {
             .and_then(|p| p.instead.get(scene_id).cloned());
         let target = instead.clone().unwrap_or_else(|| scene_id.into());
         let mut cmd = json!({"cmd": "load_scene", "scene_id": target});
+        // Whoever went their own way is met on the way (AGT-195): the engine drops a creature left
+        // out of the party for good, and nobody loses their character for walking off.
+        let party: Option<Vec<String>> = party.map(|p| {
+            let away = self
+                .game
+                .with(|s| s.away.keys().cloned().collect::<Vec<_>>());
+            let missed = away.into_iter().map(|h| h.0).filter(|h| !p.contains(h));
+            p.iter().cloned().chain(missed).collect()
+        });
+        let party = party.as_deref();
         if let Some(party) = party {
             cmd["party"] = json!(party);
         }
@@ -2047,6 +2098,61 @@ impl DmTools {
         .await
     }
 
+    /// Puts on a carried item or takes it in hand (protocol §4.20), in a fight on the creature's own
+    /// turn. What it displaced is named, so the Narrator tells the whole change.
+    pub async fn equip(&self, actor: &str, item: &str) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "equip", "actor": actor, "item": item});
+        self.send(cmd, |r| {
+            let away: Vec<&str> = r
+                .events
+                .iter()
+                .filter_map(|e| match &e.kind {
+                    EventKind::ItemUnequipped { item, .. } => Some(item.as_str()),
+                    _ => None,
+                })
+                .collect();
+            if away.is_empty() {
+                format!("{actor} has {item} on or in hand now")
+            } else {
+                format!(
+                    "{actor} has {item} on or in hand now; {} went to the pack",
+                    away.join(" and ")
+                )
+            }
+        })
+        .await
+    }
+
+    /// Takes off or stows a worn or wielded item (protocol §4.20).
+    pub async fn unequip(&self, actor: &str, item: &str) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "unequip", "actor": actor, "item": item});
+        self.send(cmd, |_| format!("{item} is in {actor}'s pack now"))
+            .await
+    }
+
+    /// Records that a creature means to attune to an item, or to end its attunement, at the end of
+    /// its next Short Rest (protocol §4.21).
+    pub async fn attune(&self, actor: &str, item: &str, end: bool) -> Outcome {
+        if let Some(missing) = self.in_scene(actor).await? {
+            return Ok(missing);
+        }
+        let cmd = json!({"cmd": "attune", "actor": actor, "item": item, "end": end});
+        self.send(cmd, |_| {
+            if end {
+                format!("{actor} lets {item} go at the end of their next Short Rest; it stays with them until then and after")
+            } else {
+                format!("{item} will serve {actor} from the end of their next Short Rest")
+            }
+        })
+        .await
+    }
+
     /// Lays one item at one of the scene's anchors, as the scene has it there (protocol §4.19).
     pub async fn place_item(&self, item: &str, handle: &str, at: &str) -> Outcome {
         let cmd = json!({"cmd": "place_item", "item": item, "handle": handle, "at": at});
@@ -2289,7 +2395,7 @@ impl DmTools {
 
     /// A check from the scene or the SRD ladder; the engine rolls and decides (Rule 4).
     pub async fn request_check(&self, actor: &str, check: &Value) -> Outcome {
-        let spec = if check["kind"] == "scenario" {
+        let mut spec = if check["kind"] == "scenario" {
             json!({"kind": "scenario", "check_id": check["check_id"]})
         } else {
             let mut spec =
@@ -2300,6 +2406,9 @@ impl DmTools {
             }
             spec
         };
+        if let Some(tool) = check["tool"].as_str().filter(|t| !t.is_empty()) {
+            spec["tool"] = json!(tool);
+        }
         if let Some(missing) = self.in_scene(actor).await? {
             return Ok(missing);
         }
@@ -2349,10 +2458,19 @@ impl DmTools {
             if res["cmd"] != "short_rest" {
                 return "rested".into();
             }
-            items(&res["healed"])
+            let mut told: Vec<String> = items(&res["healed"])
                 .map(|h| format!("{} +{}", str_of(&h["handle"]), number(&h["amount"])))
-                .collect::<Vec<_>>()
-                .join(", ")
+                .collect();
+            told.extend(r.events.iter().filter_map(|e| match &e.kind {
+                EventKind::Attuned { actor, item } => {
+                    Some(format!("{item} serves {} now", actor.0))
+                }
+                EventKind::AttunementEnded { actor, item, .. } => {
+                    Some(format!("{item} no longer serves {}", actor.0))
+                }
+                _ => None,
+            }));
+            told.join(", ")
         })
         .await
     }
@@ -2532,6 +2650,11 @@ impl DmTools {
                     ),
                 );
             }
+            if s.is_away(&handle) {
+                return not_now(&format!(
+                    "{actor} is away from the company; companion_returns brings them back"
+                ));
+            }
             s.grants.insert(handle);
             ToolOutcome::ok(&format!("{actor} may take one action now"))
         })
@@ -2664,6 +2787,30 @@ impl DmTools {
         self.game.with(|s| s.remember(fact))
     }
 
+    /// An AI player's character goes its own way, by its player's own word (AGT-195): it hears
+    /// nothing and has no floor until it is back.
+    pub fn companion_leaves(&self, actor: &str, place: &str, doing: &str) -> ToolOutcome {
+        self.game.with(|s| {
+            if s.exhausted("dm") {
+                return spent();
+            }
+            if s.in_combat() {
+                return not_now("nobody goes their own way in a fight");
+            }
+            s.leave(actor, place, doing)
+        })
+    }
+
+    /// A character that went its own way is with the company again (AGT-195).
+    pub fn companion_returns(&self, actor: &str) -> ToolOutcome {
+        let head = self.game.engine.log_head();
+        if self.game.bring_back(&Handle(actor.into()), head) {
+            ToolOutcome::ok(&format!("{actor} is with the company again"))
+        } else {
+            not_now(&format!("{actor} never left the company"))
+        }
+    }
+
     /// Whether every party member is at 0 Hit Points: the adventure may end early then.
     async fn party_down(&self) -> Result<bool, String> {
         let r = self.game.engine.request("dm", Command::GetState {}).await?;
@@ -2681,23 +2828,32 @@ impl DmTools {
         Ok(!ours.is_empty() && ours.iter().all(|c| c["hp"].as_f64() == Some(0.0)))
     }
 
-    /// The adventure's last exit has fired: the closing narration, then the run ends.
-    pub async fn end_adventure(&self, text: &str) -> Outcome {
+    /// The adventure's last exit has fired, or the human turned the adventure down for good
+    /// (`refused`, AGT-195): the closing narration, then the run ends. A table with no human plays
+    /// to the last scene.
+    pub async fn end_adventure(&self, text: &str, refused: bool) -> Outcome {
         if self.game.with(|s| s.in_combat()) {
             return Ok(not_now("finish the fight first"));
         }
+        let refused = refused && self.game.with(|s| s.human.is_some());
         let finale = self.passes.as_ref().and_then(|p| p.finale.clone());
         if let Some(finale) = finale
+            && !refused
             && self.current().as_deref() != Some(finale.as_str())
             && !self.party_down().await?
         {
             return Ok(not_now(&format!(
-                "the adventure ends only after its last scene, {finale}: follow the scene's exit with load_scene first"
+                "the adventure ends only after its last scene, {finale}: follow the scene's exit with load_scene first, or say refused when the human has turned the adventure down for good"
             )));
         }
         let said = self.game.narrate(text, None).await?;
         if said.ok {
-            self.game.with(|s| s.end("the adventure is over", None));
+            let why = if refused {
+                "the adventure is over: the company turned it down"
+            } else {
+                "the adventure is over"
+            };
+            self.game.with(|s| s.end(why, None));
             return Ok(ToolOutcome::ok("the adventure is over"));
         }
         Ok(said)
@@ -2749,7 +2905,10 @@ mod tests {
         assert_eq!(duration(61.2), "1 hour 1 minute");
         assert_eq!(duration(0.2), "0 minutes");
     }
+    use nat20_seat_contract::Language;
+
     use crate::engine::GameEngine;
+    use crate::seat_lines::PeopleBook;
     use crate::state::{EngineFuture, TableEngine, TableOptions};
 
     /// The real engine, with each `load_scene` held until the test lets it through.
@@ -2784,6 +2943,10 @@ mod tests {
 
         fn log_head(&self) -> u64 {
             self.engine.log_head()
+        }
+
+        fn pass_over(&self, reader: &str, seq: u64) {
+            self.engine.pass_over(reader, seq);
         }
     }
 
@@ -2876,6 +3039,66 @@ mod tests {
         assert!(home.ok, "{}", home.text);
     }
 
+    /// The Mill's green, with Bren at the human's seat if `human`.
+    async fn green(human: bool) -> (Arc<GameState>, DmTools) {
+        let pack = crate::pack::studio().join("scenarios/the_silent_mill");
+        let engine = GameEngine::start("refused", &pack, Some(1))
+            .await
+            .expect("the engine");
+        let bren = Handle("bren".into());
+        let mut players = ["torva", "kit", "ilsa"].map(|h| Handle(h.into())).to_vec();
+        if !human {
+            players.push(bren.clone());
+        }
+        let options = TableOptions::new(Arc::new(engine), human.then_some(bren), players);
+        let (game, _emits) = GameState::new(options);
+        let passes = ScenePasses {
+            finale: Some("s6_wrap_up".into()),
+            ..Default::default()
+        };
+        let dm = DmTools::new(game.clone(), Some(passes));
+        let loaded = dm.load_scene("s1_village_green", None).await;
+        assert!(loaded.expect("answered").ok);
+        dm.start_wake();
+        (game, dm)
+    }
+
+    /// The human may turn the adventure down in its first scene; a table with no human plays to
+    /// the last one (AGT-195).
+    #[tokio::test]
+    async fn a_refused_adventure_ends_only_for_a_human() {
+        for human in [true, false] {
+            let (game, dm) = green(human).await;
+            let early = dm.end_adventure("The road goes on.", false).await;
+            assert!(!early.expect("answered").ok);
+            let refused = dm.end_adventure("The road goes on.", true).await;
+            let refused = refused.expect("answered");
+            assert_eq!(refused.ok, human, "{}", refused.text);
+            assert_eq!(game.with(|s| s.ended.is_some()), human);
+        }
+    }
+
+    /// A companion who went their own way takes no turn, and a next scene that leaves them out
+    /// still holds them: the engine would drop them for good (AGT-195).
+    #[tokio::test]
+    async fn a_scene_never_loses_a_companion_who_went_their_own_way() {
+        let (_game, dm) = green(true).await;
+        assert!(
+            dm.companion_leaves("kit", "the mill lane", "to find Wenna")
+                .ok
+        );
+        let granted = dm.grant_action("kit");
+        assert!(!granted.ok, "{}", granted.text);
+        let left: Vec<String> = ["bren", "torva", "ilsa"].map(String::from).to_vec();
+        let loaded = dm.load_scene("s2_mill_road", Some(&left)).await;
+        assert!(loaded.expect("answered").ok);
+        dm.start_wake();
+        assert!(dm.companion_returns("kit").ok);
+        assert!(!dm.companion_returns("kit").ok);
+        let state = dm.get_state().await.expect("answered");
+        assert!(state.text.contains("kit"), "{}", state.text);
+    }
+
     /// Two loads of one scene queued in the same wake: the second waits for the DM's permit and
     /// sees the first, so the scene loads once (Copilot on table #869).
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -2899,6 +3122,32 @@ mod tests {
             .filter(|o| o.ok)
             .count();
         assert_eq!(oks, 1);
+    }
+
+    /// Rule T5 of the things design: whatever the seat's row says of the hero's thing, the
+    /// Narrator's sheet of that hero says too.
+    #[test]
+    fn the_narrator_reads_the_line_the_seat_shows() {
+        let sheet = include_str!("../../../contract/fixtures/pregens.jsonl")
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .find_map(|v| {
+                serde_json::from_value::<Sheet>(v.pointer("/response/result/sheet")?.clone()).ok()
+            })
+            .expect("a sheet in pregens.jsonl");
+        let taken = BTreeMap::from([(sheet.equipment[0].id.clone(), "goblin 2".to_owned())]);
+        for language in [Language::Ru, Language::En] {
+            let names = SeatNames::new(language, Vec::new(), PeopleBook::default());
+            let read: Value =
+                serde_json::from_str(&dm_sheet_text(&sheet, &names, &taken)).expect("JSON");
+            let shown = things_of(&sheet, &names, &taken);
+            assert!(shown.iter().any(|t| t.line.is_some()));
+            for (row, thing) in items(&read["equipment"]).zip(shown) {
+                assert_eq!(row["line"].as_str(), thing.line.as_deref(), "{}", thing.id);
+                let called = row["called"].as_str().or(row["name"].as_str());
+                assert_eq!(called, Some(thing.name.as_str()));
+            }
+        }
     }
 
     /// The Narrator's ground tools: a goblin drops its scimitar, a Hired Blade picks it up, a
@@ -2939,5 +3188,86 @@ mod tests {
         assert!(!far.ok, "{}", far.text);
         let nobody = dm.drop_item("rufus", "torch").await.expect("answered");
         assert!(!nobody.ok, "{}", nobody.text);
+        // The found blade goes into a hand and back (API-90): Bren wields a Longsword and a Shield,
+        // so it takes the Longsword's place, and the answer says so.
+        let drawn = dm.equip("bren", "scimitar").await.expect("answered");
+        assert!(drawn.ok, "{}", drawn.text);
+        assert!(
+            drawn.text.contains("longsword went to the pack"),
+            "{}",
+            drawn.text
+        );
+        let stowed = dm.unequip("bren", "scimitar").await.expect("answered");
+        assert!(stowed.ok, "{}", stowed.text);
+        let worn = dm.equip("bren", "torch").await.expect("answered");
+        assert!(!worn.ok, "{}", worn.text);
+    }
+
+    /// The Narrator promises a found cloak at the next Short Rest, and the rest's answer says it
+    /// serves its owner now (API-94).
+    #[tokio::test]
+    async fn a_found_cloak_serves_after_a_rest() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("bonds", &pack, Some(1))
+            .await
+            .expect("the engine");
+        let options = TableOptions::new(Arc::new(engine), None, Vec::new());
+        let (game, _emits) = GameState::new(options);
+        let dm = DmTools::new(game, None);
+        dm.start_wake();
+        assert!(dm.load_scene("tool_yard", None).await.expect("loaded").ok);
+        let cloak = "cloak_of_protection";
+        let laid = dm
+            .place_item(cloak, "cloak", "chest")
+            .await
+            .expect("answered");
+        assert!(laid.ok, "{}", laid.text);
+        let taken = dm.pick_up("kit", "cloak").await.expect("answered");
+        assert!(taken.ok, "{}", taken.text);
+        let early = dm.attune("kit", cloak, true).await.expect("answered");
+        assert!(!early.ok, "{}", early.text);
+        let meant = dm.attune("kit", cloak, false).await.expect("answered");
+        assert!(meant.ok, "{}", meant.text);
+        let rested = dm
+            .short_rest(&["kit".into()], None)
+            .await
+            .expect("answered");
+        assert!(rested.ok, "{}", rested.text);
+        assert!(
+            rested.text.contains("cloak_of_protection serves kit now"),
+            "{}",
+            rested.text
+        );
+    }
+
+    /// The Narrator's check with a tool: refused while nobody carries it, rolled once Kit picks it
+    /// up, and without `tool` as before (API-93).
+    #[tokio::test]
+    async fn the_narrator_asks_for_a_check_with_a_tool() {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
+        let engine = GameEngine::start("tools", &pack, Some(1))
+            .await
+            .expect("the engine");
+        let options = TableOptions::new(Arc::new(engine), None, Vec::new());
+        let (game, _emits) = GameState::new(options);
+        let dm = DmTools::new(game, None);
+        dm.start_wake();
+        assert!(dm.load_scene("tool_yard", None).await.expect("loaded").ok);
+        let lock = json!({"kind": "scenario", "check_id": "chest_lock", "tool": "thieves_tools"});
+        let bare = dm.request_check("kit", &lock).await.expect("answered");
+        assert!(!bare.ok, "{}", bare.text);
+        assert!(bare.text.contains("does not carry"), "{}", bare.text);
+        let laid = dm
+            .place_item("thieves_tools", "tools", "chest")
+            .await
+            .expect("answered");
+        assert!(laid.ok, "{}", laid.text);
+        let taken = dm.pick_up("kit", "tools").await.expect("answered");
+        assert!(taken.ok, "{}", taken.text);
+        let picked = dm.request_check("kit", &lock).await.expect("answered");
+        assert!(picked.ok, "{}", picked.text);
+        let plain = json!({"kind": "ladder", "ability": "dexterity", "skill": "sleight_of_hand", "dc": 10, "tool": null});
+        let by_hand = dm.request_check("kit", &plain).await.expect("answered");
+        assert!(by_hand.ok, "{}", by_hand.text);
     }
 }

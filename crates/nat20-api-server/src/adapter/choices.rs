@@ -92,10 +92,18 @@ pub fn offer(prompt: &LevelUpPrompt) -> Offer {
                     .collect(),
             ),
             LevelUpPrompt::SkillProficiency {
-                skills, choices, ..
+                skills,
+                choices,
+                expertise,
+                ..
             } => (
                 SKILLS_PROMPT.to_owned(),
-                "Skill Proficiency".to_owned(),
+                if *expertise {
+                    "Expertise"
+                } else {
+                    "Skill Proficiency"
+                }
+                .to_owned(),
                 *choices,
                 skills
                     .iter()

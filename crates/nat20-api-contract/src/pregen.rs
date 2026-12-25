@@ -125,8 +125,9 @@ pub struct PregenSkillChoice {
     /// Notes for humans reading the file. The engine ignores it.
     #[serde(default, rename = "_comment", skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
-    /// Registry id of the species, subspecies, background or feat that asks, e.g.
-    /// `nat20_core::species.human` or `nat20_core::feat.skilled`.
+    /// Registry id of the species, subspecies, background, feat or class feature's effect that
+    /// asks, e.g. `nat20_core::species.human`, `nat20_core::feat.skilled` or
+    /// `nat20_core::effect.wizard.scholar`.
     pub source: String,
     /// The skills picked, as many as the prompt asks for.
     pub skills: Vec<Skill>,
@@ -162,4 +163,20 @@ pub enum EquipSlot {
     RangedMainHand,
     /// A ranged weapon in the off hand.
     RangedOffHand,
+    /// A hat, a helm, a circlet or eyewear.
+    Headwear,
+    /// A cloak or a cape.
+    Cloak,
+    /// Gloves or bracers.
+    Gloves,
+    /// Boots.
+    Boots,
+    /// An amulet, a brooch or another thing worn at the neck.
+    Amulet,
+    /// A ring.
+    #[serde(rename = "ring_1")]
+    Ring1,
+    /// A second ring, on the other hand.
+    #[serde(rename = "ring_2")]
+    Ring2,
 }

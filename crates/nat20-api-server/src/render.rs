@@ -26,6 +26,7 @@ pub fn text(kind: &EventKind) -> String {
             }
             (CombatOverReason::Fled, _) => "Combat is over: the other side fled.".into(),
             (CombatOverReason::Scenario, _) => "Combat is over.".into(),
+            (CombatOverReason::Truce, _) => "Combat is over: neither side fights on.".into(),
             (CombatOverReason::SideDown, Some(side)) => {
                 format!("Combat is over. The {} side wins.", side_word(*side))
             }
@@ -190,6 +191,25 @@ pub fn text(kind: &EventKind) -> String {
         EventKind::ItemPickedUp { actor, item, .. } => {
             format!("{} picks up a {}.", actor.0, item_name(item))
         }
+        EventKind::ItemEquipped { actor, item } => {
+            format!("{} equips a {}.", actor.0, item_name(item))
+        }
+        EventKind::ItemUnequipped { actor, item } => {
+            format!("{} puts away a {}.", actor.0, item_name(item))
+        }
+        EventKind::Attuned { actor, item } => {
+            format!("{} is attuned to the {} now.", actor.0, item_name(item))
+        }
+        EventKind::AttunementEnded { actor, item, .. } => {
+            format!(
+                "{} is no longer attuned to the {}.",
+                actor.0,
+                item_name(item)
+            )
+        }
+        EventKind::ItemDestroyed { actor, item } => {
+            format!("{}'s {} is destroyed.", actor.0, item_name(item))
+        }
         EventKind::ItemUsed {
             actor,
             item,
@@ -197,6 +217,8 @@ pub fn text(kind: &EventKind) -> String {
         } => {
             if actor == target && lights(item) {
                 format!("{} lights a {}.", actor.0, item_name(item))
+            } else if !drunk(item) {
+                format!("{} uses a {}.", actor.0, item_name(item))
             } else if actor == target {
                 format!("{} drinks a {}.", actor.0, item_name(item))
             } else {
@@ -503,6 +525,8 @@ pub fn roll_kind_word(kind: RollKind) -> &'static str {
         RollKind::DeathSave => "death saving throw",
         RollKind::Table => "table roll",
         RollKind::Recharge => "recharge roll",
+        RollKind::ItemRecharge => "charges regained",
+        RollKind::LastCharge => "last charge roll",
     }
 }
 
@@ -585,11 +609,17 @@ fn goods_words(what: &LedgerGoods) -> String {
     }
 }
 
+/// Whether an item is drunk, by its id: a thrown flask, a scroll or a poison for a blade is not.
+fn drunk(item: &str) -> bool {
+    let bare = item.rsplit(['.', ':']).next().unwrap_or(item);
+    bare.starts_with("potion_") || matches!(bare, "philter_of_love" | "antitoxin")
+}
+
 /// Whether an item is a light one lights rather than drinks (a Torch, a Lamp, a Lantern).
 fn lights(item: &str) -> bool {
     let bare = item.rsplit(['.', ':']).next().unwrap_or(item);
     matches!(
         bare,
-        "torch" | "lamp" | "hooded_lantern" | "bullseye_lantern"
+        "torch" | "candle" | "lamp" | "lantern" | "hooded_lantern" | "bullseye_lantern"
     )
 }

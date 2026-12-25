@@ -14,10 +14,10 @@ use nat20_api_contract::{
     Consequence, Control, CreatureFull, DcSource, Encounter, EncounterView, EndCombatReason,
     EndRule, EndWhen, ErrorCode, ErrorHint, EventKind, Handle, Hazard, HealthBand, HelpSpec,
     HitDiceSpend, HitPointsRegained, Light, Mode, MoveTarget, OptionArea, OptionId, OptionVariant,
-    Placement, PointFt, PregenFile, ReactionOption, RejectReason, RollId, RosterCharacter,
-    RosterChoice, ScenarioCheck, SceneFile, Sheet, Side, Spawn, SpawnUnless, SpawnView, SpawnWhen,
-    SurrenderCondition, SurrenderTrigger, TargetCandidate, Targeting, TurnBudget,
-    UnavailableOption, Visibility,
+    Placement, PointFt, PregenFile, ReactionOption, RejectReason, RollId, RollKind, RollView,
+    RosterCharacter, RosterChoice, ScenarioCheck, SceneFile, Sheet, Side, Spawn, SpawnUnless,
+    SpawnView, SpawnWhen, SurrenderCondition, SurrenderTrigger, TargetCandidate, Targeting,
+    TurnBudget, UnavailableOption, Visibility,
 };
 use nat20_core::components::vision::LightLevel;
 use nat20_core::hecs::{self, Entity};
@@ -78,11 +78,15 @@ pub(super) mod goods;
 pub(crate) fn check_carries(carries: &nat20_api_contract::Carries) -> Result<(), String> {
     goods::check_carries(carries)
 }
+pub(super) mod bonds;
 mod ground;
 mod level_up;
 mod night;
 mod npcs;
 mod roster;
+#[cfg(test)]
+mod things_file;
+mod wear;
 pub use goods::purse;
 pub use night::DAYS_FOOD_QUARTER_LB;
 pub use npcs::NpcNow;
@@ -385,6 +389,10 @@ pub struct Game {
     spawn_round: u32,
     /// Creatures that surrendered this session; `loot` may take what they carry.
     yielded: HashSet<Entity>,
+    /// The round of the running fight's last blow (an attack, a saving throw, a damage roll or
+    /// damage taken), 0 before its first: from two rounds after it, a truce may end the fight
+    /// (AGT-193). Counted as the log's entries are taken.
+    blow_round: u32,
     /// How the last scene fight ended, for its `on_end` deeds (API-57), until the session takes
     /// it with the `combat_over` it came with.
     fight_end: Option<FightEnd>,
@@ -532,10 +540,16 @@ impl Game {
                 game.keys = RollKeys::default();
                 (game, carried)
             }
-            None => (
-                Self::empty(scene.id.clone(), scene.map.as_deref()),
-                Vec::new(),
-            ),
+            None => {
+                let mut game = Self::empty(scene.id.clone(), scene.map.as_deref());
+                if let Err(why) = bonds::restore_charges(&mut game.engine, roster) {
+                    return fail(
+                        None,
+                        error(ErrorCode::BadRoster, format!("The roster's {why}.")),
+                    );
+                }
+                (game, Vec::new())
+            }
         };
         game.roster = roster.to_vec();
 
@@ -759,6 +773,7 @@ impl Game {
             provokers: None,
             spawn_round: 0,
             yielded: HashSet::new(),
+            blow_round: 0,
             fight_end: None,
             stalls: 0,
             listed: None,
@@ -878,6 +893,11 @@ impl Game {
         // A walk paused by a reaction that a scripted creature settled inside the same command
         // logs two `moved` with nothing between them; the reader sees one walk (ENG-22).
         let mut entries: Vec<Pending> = Vec::with_capacity(self.pending.len());
+        for entry in &self.pending {
+            if is_blow(&entry.kind) {
+                self.blow_round = self.blow_round.max(entry.round.unwrap_or(0));
+            }
+        }
         for entry in std::mem::take(&mut self.pending) {
             if let (
                 Some(Pending {
@@ -1286,8 +1306,8 @@ impl Game {
             ));
         }
         let entity = self.entity(actor)?;
-        let (test, dc, dc_source, scenario) = match check {
-            CheckSpec::Scenario { check_id } => {
+        let (test, dc, dc_source, scenario, tool) = match check {
+            CheckSpec::Scenario { check_id, tool } => {
                 let Some(found) = self.scene.checks.iter().find(|c| c.id == *check_id) else {
                     let mut e = error(
                         ErrorCode::UnknownCheck,
@@ -1317,9 +1337,15 @@ impl Game {
                     found.dc,
                     DcSource::Scenario,
                     Some(found.clone()),
+                    tool,
                 )
             }
-            CheckSpec::Ladder { ability, skill, dc } => {
+            CheckSpec::Ladder {
+                ability,
+                skill,
+                dc,
+                tool,
+            } => {
                 if !DC_LADDER.contains(dc) {
                     return Err(error(
                         ErrorCode::BadRequest,
@@ -1347,6 +1373,7 @@ impl Game {
                     *dc,
                     DcSource::Ladder,
                     None,
+                    tool,
                 )
             }
         };
@@ -1358,13 +1385,17 @@ impl Game {
                 format!("{actor} is down and cannot make a check."),
             ));
         }
+        let tool = tool
+            .as_deref()
+            .map(|tool| self.check_tool(entity, actor, tool, &test))
+            .transpose()?;
 
         // An explore command that acts closes a finished fight's `combat_over`, as `move` does.
         self.close_finished_fight();
         if let Some(scenario) = &scenario {
             self.scene.attempted.insert(scenario.id.clone());
         }
-        let (key, total, success) = self.roll_check(entity, &test, dc, dc_source);
+        let (key, total, success) = self.roll_check(entity, &test, dc, dc_source, tool.as_ref());
         self.pending.push(Pending {
             round: None,
             visibility: Visibility::Dm,
@@ -1392,14 +1423,47 @@ impl Game {
         })
     }
 
-    /// Rolls `test` against `dc` for `entity` and logs the roll. Returns the roll's local key,
-    /// its total and whether it succeeded.
+    /// The tool `actor` wants to make `test` with: a tool, for an ability check, that it carries.
+    fn check_tool(
+        &mut self,
+        entity: Entity,
+        actor: &str,
+        tool: &str,
+        test: &CheckTest,
+    ) -> Result<ItemId, ApiError> {
+        let id = goods::core_item_id(tool)?;
+        if systems::tools::tool(&id).is_none() {
+            return Err(error(
+                ErrorCode::BadRequest,
+                format!("{tool} is not a tool a check is made with; leave `tool` out."),
+            ));
+        }
+        if matches!(test, CheckTest::Save { .. }) {
+            return Err(error(
+                ErrorCode::BadRequest,
+                "This check is a saving throw, and no tool helps with one; leave `tool` out.",
+            ));
+        }
+        goods::ensure_inventory(&mut self.engine, entity);
+        if systems::inventory::item_count(&self.engine.world, entity, &id) == 0 {
+            return Err(rejected(
+                RejectReason::NotCarried,
+                format!("{actor} does not carry {tool}."),
+            ));
+        }
+        Ok(id)
+    }
+
+    /// Rolls `test` against `dc` for `entity`, with `tool` if there is one (`check_tool` has
+    /// passed it), and logs the roll. Returns the roll's local key, its total and whether it
+    /// succeeded.
     fn roll_check(
         &mut self,
         entity: Entity,
         test: &CheckTest,
         dc: u8,
         dc_source: DcSource,
+        tool: Option<&ItemId>,
     ) -> (String, i32, bool) {
         let dc_value = ModifierMap::from(ModifierSource::Base, dc as i32).evaluate();
         let (dc, label) = match test {
@@ -1408,11 +1472,19 @@ impl Game {
                     skill: sheet::core_skill(*skill),
                     dc: dc_value,
                 },
-                format!(
-                    "a {:?} ({}) check",
-                    sheet::core_skill(*skill).ability(),
-                    sheet::skill_word(*skill)
-                ),
+                match tool.and_then(systems::tools::tool) {
+                    Some(tool) => format!(
+                        "a {:?} ({}) check with {}",
+                        tool.ability,
+                        sheet::skill_word(*skill),
+                        tool.item.name
+                    ),
+                    None => format!(
+                        "a {:?} ({}) check",
+                        sheet::core_skill(*skill).ability(),
+                        sheet::skill_word(*skill)
+                    ),
+                },
             ),
             CheckTest::Save { ability } => (
                 D20CheckDC::SavingThrow {
@@ -1425,7 +1497,11 @@ impl Game {
         // The check goes through the engine's event handling, so whatever waits on it acts: the
         // Advantage of a Help is spent by the check it was for.
         self.drain();
-        let event = systems::d20::check(&mut self.engine, entity, &dc);
+        let event = match tool {
+            Some(tool) => systems::tools::check(&mut self.engine, entity, tool, &dc, None)
+                .expect("check_tool passed the tool"),
+            None => systems::d20::check(&mut self.engine, entity, &dc),
+        };
         let EngineKind::D20CheckPerformed { result, .. } = &event.kind else {
             unreachable!("a check makes a D20CheckPerformed event");
         };
@@ -1500,6 +1576,7 @@ impl Game {
                         },
                         hazard.save.dc,
                         DcSource::Scenario,
+                        None,
                     );
                     // scene::read refuses a hazard that sets off another hazard, so this ends.
                     let next = if saved {
@@ -1719,9 +1796,10 @@ impl Game {
                 amount: regained_total,
             });
         }
-        systems::time::finish_rest(&mut self.engine, entities)
+        systems::time::finish_rest(&mut self.engine, entities.clone())
             .expect("every participant started this short rest");
         self.drain();
+        self.grant_wishes(&entities);
         Ok(healed)
     }
 
@@ -1978,7 +2056,7 @@ impl Game {
                 };
                 let reach = uom::si::f32::Length::new::<uom::si::length::foot>(5.0);
                 let near = systems::movement::path_in_range_of_target(
-                    &mut self.engine,
+                    &self.engine,
                     entity,
                     &target,
                     reach,
@@ -2144,6 +2222,7 @@ impl Game {
         self.encounter = Some(encounter);
         self.scene_encounter = Some(encounter_id.to_owned());
         self.scene.fought.insert(encounter_id.to_owned());
+        self.blow_round = 0;
         self.winner = None;
         self.scripted_turn = None;
         self.scripted_block = None;
@@ -2816,6 +2895,17 @@ impl Game {
                 }
                 (Vec::new(), None, CombatOverReason::Scenario)
             }
+            EndCombatReason::Truce => {
+                if !self.truce_holds() {
+                    return Err(rejected(
+                        RejectReason::ConditionNotMet,
+                        format!(
+                            "No whole round of {id} has passed without a blow struck, so it is no truce yet."
+                        ),
+                    ));
+                }
+                (Vec::new(), None, CombatOverReason::Truce)
+            }
             EndCombatReason::Surrender => {
                 let Some(condition) = found.surrender.as_ref().filter(|c| self.surrender_holds(c))
                 else {
@@ -2909,6 +2999,9 @@ impl Game {
             self.pending
                 .push(Pending::public(round, EventKind::Surrendered { handles }));
         }
+        if reason == CombatOverReason::Truce {
+            self.make_peace(&participants);
+        }
         if reason == CombatOverReason::Fled {
             let handles = fleeing.iter().map(|e| Handle(self.handle_of(*e))).collect();
             self.pending
@@ -2950,6 +3043,7 @@ impl Game {
                     .filter(|c| running == Some(e.id.as_str()) && self.surrender_holds(c));
                 EncounterView {
                     id: e.id.clone(),
+                    truce_available: running == Some(e.id.as_str()) && self.truce_holds(),
                     running: running == Some(e.id.as_str()),
                     surrender_available: holding.is_some(),
                     surrendering: holding
@@ -2963,6 +3057,43 @@ impl Game {
                 }
             })
             .collect()
+    }
+
+    /// Whether a truce may end the running fight: a whole round has passed with no blow struck,
+    /// the round before this one and this one so far (AGT-193).
+    fn truce_holds(&self) -> bool {
+        self.round()
+            .is_some_and(|round| round >= self.blow_round + 2)
+    }
+
+    /// After a truce, every participant not on the party's side becomes `neutral`, and it and
+    /// the party's creatures stop being enemies to each other, as after a surrender: each one's
+    /// attitude toward the other side's creatures only, so their factions keep theirs.
+    fn make_peace(&mut self, participants: &[Entity]) {
+        let of_side = |party: bool| -> Vec<Entity> {
+            self.scene
+                .creatures
+                .iter()
+                .filter(|c| participants.contains(&c.entity))
+                .filter(|c| (c.side == Side::Party) == party)
+                .map(|c| c.entity)
+                .collect()
+        };
+        let (party, others) = (of_side(true), of_side(false));
+        for (one, toward) in [(&party, &others), (&others, &party)] {
+            for entity in one {
+                self.attitude_overrides(*entity, |overrides| {
+                    for other in toward {
+                        overrides.entities.insert(*other, Attitude::Neutral);
+                    }
+                });
+            }
+        }
+        for creature in &mut self.scene.creatures {
+            if others.contains(&creature.entity) {
+                creature.side = Side::Neutral;
+            }
+        }
     }
 
     /// The creatures a surrender under `condition` would make neutral: its creatures in the scene
@@ -3538,7 +3669,16 @@ impl Game {
     pub fn end_turn(&mut self, actor: &str) -> Result<(), ApiError> {
         let entity = self.entity(actor)?;
         self.require_action_prompt(entity)?;
-        systems::combat::end_turn(&mut self.engine, entity);
+        if let Err(refused) = systems::combat::end_turn(&mut self.engine, entity) {
+            let why = match refused {
+                systems::combat::EndTurnError::NotCurrentEntity { .. } => "it is not their turn",
+                systems::combat::EndTurnError::PendingPrompt { .. } => "a reaction is still open",
+            };
+            return Err(error(
+                ErrorCode::NotYourTurn,
+                format!("{} cannot end the turn now: {why}.", self.handle_of(entity)),
+            ));
+        }
         self.settle();
         self.drain();
         self.advance();
@@ -3676,9 +3816,7 @@ impl Game {
                     let (targeting, max_targets) = match targeting_context.kind {
                         // Core fills in the actor and checks no allowed target until the
                         // action is validated: Extinguish (core #150) is only for a burning actor.
-                        TargetingKind::SelfTarget
-                            if engine.validate_action(action, true).is_err() =>
-                        {
+                        TargetingKind::SelfTarget if engine.validate_action(action).is_err() => {
                             continue;
                         }
                         TargetingKind::SelfTarget => (Targeting::OnSelf, 0),
@@ -4296,7 +4434,10 @@ impl Game {
             self.scripted_turn = Some((round, actor, taken + 1));
             return;
         }
-        systems::combat::end_turn(&mut self.engine, actor);
+        // A scripted turn is the current creature's, run only once no prompt is open; core
+        // panicked here before it returned the refusal, and a refusal would stall the fight
+        systems::combat::end_turn(&mut self.engine, actor)
+            .expect("a scripted turn ends on the current creature with no prompt open");
     }
 
     /// The ally policy `hold` (ENG-48, rule A4): an ally never moves. It attacks the nearest
@@ -4352,7 +4493,10 @@ impl Game {
             self.scripted_turn = Some((round, actor, taken + 1));
             return;
         }
-        systems::combat::end_turn(&mut self.engine, actor);
+        // A scripted turn is the current creature's, run only once no prompt is open; core
+        // panicked here before it returned the refusal, and a refusal would stall the fight
+        systems::combat::end_turn(&mut self.engine, actor)
+            .expect("a scripted turn ends on the current creature with no prompt open");
     }
 
     /// Rule T1 (MON-25, `docs/design/srd-bestiary-design.md` §5): at most one action and one
@@ -5736,6 +5880,21 @@ fn life_state_of(engine: &EngineState, entity: Entity) -> nat20_api_contract::Li
     }
 }
 
+/// Whether an event is a blow struck in a fight: an attack, a saving throw or a damage roll, or
+/// damage taken (AGT-193). A death save, a check, healing or a move is none.
+fn is_blow(kind: &EventKind) -> bool {
+    match kind {
+        EventKind::Roll {
+            roll: RollView::Full { kind, .. } | RollView::Player { kind, .. },
+        } => matches!(
+            kind,
+            RollKind::Attack | RollKind::SavingThrow | RollKind::Damage
+        ),
+        EventKind::DamageTaken { .. } => true,
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -5768,6 +5927,7 @@ mod tests {
         };
         let fall = CheckSpec::Scenario {
             check_id: "loft_fall".to_owned(),
+            tool: None,
         };
         game.request_check("bren", &fall).unwrap();
         let bren = game.entity("bren").unwrap();

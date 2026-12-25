@@ -67,11 +67,23 @@ pub enum HostMessage {
         /// What is asked.
         prompt: HumanPrompt,
     },
-    /// Who the table waits on, or nothing named.
+    /// Who the table waits on, or nothing named. Sent again whenever a wait starts or ends.
     Busy {
-        /// The line to show; absent clears it.
+        /// The line to show: that of the wait in `lands`, or of the newest one when none lands;
+        /// absent clears it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on: Option<String>,
+        /// Everyone the table waits on who is thinking now, each once, in the order they began: a
+        /// companion's handle, or `dm` for the Narrator, as a `narration` names its speaker. A
+        /// foe is never named: the Narrator plays it. Empty when nobody is, and from a table
+        /// older than this field.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        who: Vec<String>,
+        /// The one in `who` whose words or deed the story is waiting for: the companion who has
+        /// the floor or the turn, or the Narrator about to tell. Absent while everyone in `who`
+        /// thinks to themselves (whether to speak up, whether to react, what to remember).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lands: Option<String>,
     },
     /// The narration as it is written, or cleared.
     Preview {

@@ -15,6 +15,8 @@ use nat20_api_contract::Handle;
 use nat20_seat_contract::Language;
 use nat20_seat_contract::admin::TableSeats;
 use serde_json::{Value, json};
+use tokio::sync::watch;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::agents::dm::{ModelDm, ModelDmConfig};
@@ -53,7 +55,9 @@ pub struct LiveOptions {
     pub dm: (String, String),
     /// The AI players' model and effort.
     pub players: (String, String),
-    /// The run stops after this long from its start; none when zero.
+    /// The run stops once it has played this long; none when zero. An all-AI run plays from its
+    /// start to its end. A human's table plays only while it isn't waiting on them
+    /// ([`SeatHandle::idle`], AGT-196).
     pub time_limit: Duration,
     /// Quiet explore rounds before the run stops as stalled; none when zero.
     pub stall_rounds: u32,
@@ -100,6 +104,28 @@ impl LiveOptions {
             ..options
         }
     }
+}
+
+/// Returns once the table has played for `limit`: the time `idle` holds doesn't count. With no
+/// `idle`, or once the seat behind it has ended, every minute counts.
+async fn played(limit: Duration, idle: Option<watch::Receiver<bool>>) {
+    let mut left = limit;
+    if let Some(mut idle) = idle {
+        while idle.wait_for(|idle| !idle).await.is_ok() {
+            let from = Instant::now();
+            tokio::select! {
+                () = tokio::time::sleep(left) => return,
+                waits = idle.wait_for(|idle| *idle) => {
+                    let over = waits.is_err();
+                    left = left.saturating_sub(from.elapsed());
+                    if over {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    tokio::time::sleep(left).await;
 }
 
 /// An adventure read and cast, before anything starts: what the server checks a new table by.
@@ -841,13 +867,14 @@ pub async fn play(
     let mut watcher = tokio::spawn({
         let table = table.clone();
         let limit = options.time_limit;
+        let idle = asking.as_ref().map(SeatHandle::idle);
         let fired = fired.clone();
         async move {
             let time_up = async {
                 if limit.is_zero() {
                     std::future::pending::<()>().await;
                 }
-                tokio::time::sleep(limit).await;
+                played(limit, idle).await;
             };
             tokio::select! {
                 () = stop.cancelled() => {
@@ -1086,6 +1113,39 @@ mod tests {
             ("medium", "low")
         );
         assert_eq!(ai.time_limit, phone.time_limit);
+    }
+
+    /// The run of 2026-12-25 ended in its second fight round after eighteen minutes of play: the
+    /// limit had counted the hour and a half the phone lay on the opening. The table's own minutes
+    /// count, the human's don't (AGT-196).
+    #[tokio::test(start_paused = true)]
+    async fn the_time_limit_leaves_out_the_wait_for_the_human() {
+        let minutes = |n: u64| Duration::from_secs(n * 60);
+        let (idle, seen) = watch::channel(true);
+        let start = Instant::now();
+        let run = tokio::spawn(played(minutes(120), Some(seen)));
+        tokio::time::sleep(minutes(96)).await;
+        idle.send_replace(false);
+        tokio::time::sleep(minutes(50)).await;
+        idle.send_replace(true);
+        tokio::time::sleep(minutes(600)).await;
+        assert!(!run.is_finished(), "fifty minutes played");
+        idle.send_replace(false);
+        run.await.expect("the limit");
+        assert_eq!(start.elapsed().as_secs() / 60, 96 + 600 + 120);
+    }
+
+    /// With no human every minute counts, and so does each one after the seat has ended.
+    #[tokio::test(start_paused = true)]
+    async fn the_time_limit_counts_every_minute_with_nobody_to_wait_for() {
+        let limit = Duration::from_secs(120 * 60);
+        let start = Instant::now();
+        played(limit, None).await;
+        assert_eq!(start.elapsed().as_secs(), limit.as_secs());
+        let (idle, seen) = watch::channel(true);
+        drop(idle);
+        played(limit, Some(seen)).await;
+        assert_eq!(start.elapsed().as_secs(), 2 * limit.as_secs());
     }
 
     /// A Russian run names its places in Russian, an English one in English (Stas's phone run of

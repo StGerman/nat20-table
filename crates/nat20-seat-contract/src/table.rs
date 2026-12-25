@@ -536,6 +536,30 @@ pub struct SeatThing {
     /// For a thing taken from someone: whom it was taken from, in a line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
+    /// What the thing has in it now, in a line: whether it serves its owner, how many more times
+    /// it will work, whether the owner has learned the tool. Absent when there is nothing to say
+    /// (CON-117).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// The buttons its row offers out of a fight, in order; left out when none. A reader draws
+    /// each as it comes and needs no list of its own (CON-117).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moves: Vec<SeatThingMove>,
+    /// The hero's words that hand the thing to someone, `{who}` standing for the one it goes to:
+    /// «{who}, держи зелье лечения.» A reader asks whom, puts the name in and sends the words as
+    /// free text. Absent for a thing worn or in hand, which does not change hands (CON-117).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub give: Option<String>,
+}
+
+/// One button on a thing's row (CON-117). It changes nothing by itself: the Narrator answers the
+/// words it sends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SeatThingMove {
+    /// The button as the row shows it: «Надеть» / "Put on".
+    pub line: String,
+    /// The human's own words a tap sends, as free text: «Надеваю плащ.» / "I put on the cloak."
+    pub says: String,
 }
 
 /// Where a thing is (CON-58).

@@ -1,8 +1,8 @@
 ---
 type: Task
 id: ENG-76
-title: "Paladin, level 3: Channel Divinity and the Oath of Devotion"
-pri: P2
+title: "Paladin, levels 3 and 4: Channel Divinity, the Oath of Devotion, Blessed Warrior and Divine Sense"
+pri: P1
 dest: Fork
 size: M
 state: todo
@@ -12,6 +12,8 @@ Kit's oath is the SRD's Oath of Devotion as written (decision 0151). From SRD 5.
 
 Check: Sacred Weapon spends one Channel Divinity and adds Charisma to the longsword's attack rolls for 10 minutes; the oath's spells are always prepared; a creature that fails Command's save drops what it holds, or doesn't move, act or react: tests in `core/tests/`, no model.
 
+Since New trades' design (table #905, §12 PR 14) this row also carries level 4 (the Ability Score Improvement on ENG-50), the Blessed Warrior option of the level 2 Fighting Style, and Divine Sense on the knower's own sheet (decision 0153, 4A), with its consecrated-places clause dropped until a pack hallows a place (Zoya, design §16).
+
 ## Status
 
-todo. After the Mill is played with Kit at level 2 (Stas, table #885).
+todo. The core PR goes ahead with New trades; only Kit's own level 3 build waits until the Mill is played with Kit at level 2 (design §15 question 9, as recommended; earlier: "After the Mill is played with Kit at level 2", Stas, table #885). Waits on: DAT-6, ENG-78.

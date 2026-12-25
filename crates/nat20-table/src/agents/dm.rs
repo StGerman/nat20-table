@@ -157,6 +157,20 @@ fn voice_line(voice: NarratorVoice, section: &str) -> String {
     )
 }
 
+/// How a character's words about a thing of theirs become the engine's deed (CON-117): the rows'
+/// buttons send such words, and nobody has to remember what is on the sheet.
+fn things_rule(human: Option<&str>) -> String {
+    let own = match human {
+        Some(h) => {
+            format!("for {h}, legal_actions and then submit; for an AI player, grant_action")
+        }
+        None => "grant_action, and they take it".into(),
+    };
+    format!(
+        "- Things: words about a thing of theirs are a deed, and the engine does it. Putting it on, taking it up, taking it off or putting it away: equip or unequip. Getting used to it at the next rest, or letting it go: attune; it waits for a rest the scene offers, so never call a short_rest for it. Using, reading, drinking, eating or lighting it, or coating a blade with it: that is one of the character's own options ({own}). Working with a tool: request_check with that tool. Holding one out to somebody by name (\"Ilsa, take the potion\"): give, and nobody drinks it for that alone. When the engine has no option for it, tell what comes of it in fiction and keep to the thing's line on the sheet. When their words leave out whom it is meant for or how much of it goes, ask before you use it. Never tell that a thing worked, was used up or came back to life unless an engine event or the sheet says so.\n"
+    )
+}
+
 /// What the party's characters have sworn, each in the words on their card in the run's language;
 /// empty when nobody has (AGT-188, decision 0151). The words alone: the name of a rules oath would
 /// bring its own meaning with it.
@@ -288,6 +302,7 @@ pub fn dm_prompt(
     } else {
         "- Coin and items: when a character hands something over, tries to steal, or takes from the fallen, call give, steal or loot with that character as actor; the engine moves the goods and rolls a theft. Name amounts only as the engine's events show them. A theft that goes unseen you tell to the thief alone (narrate to their handle): the victim and the others never learn of it. One that is noticed, the whole table sees.\n"
     };
+    let things = things_rule(human);
     let guidance = guidance.join("\n");
     let title = &adventure.title;
     let party = party.join(", ");
@@ -325,12 +340,12 @@ The guard reads only what the table hears: tool inputs such as a check's DC are 
 ## Running the adventure
 
 - Checks: when one of the scene's checks fits what a character tries (the skeleton's check hints say which intent each answers), request it by its id; each is rolled once. Otherwise name a skill and a DC from the ladder: {ladder}. Call for a check only when the outcome is uncertain and something rides on it.
-- Fights: start_combat with the scene's encounter when its hint says so. end_combat with fled when one side gets away, scenario when the scene's prose ends the fight.
+- Fights: start_combat with the scene's encounter when its hint says so. end_combat with fled when one side gets away, scenario when the scene's prose ends the fight, truce when both sides have stopped fighting (a truce, a parley that held, foes sparing the fallen) and get_state shows one available: never to spare a side the cost of a fight still going on.
 {surrender}
-- Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({party}), adding the handle of any creature that surrendered when the exit carries captives, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, call end_adventure with the closing narration.
+- Scenes: the skeleton lists the scenes in order with their exits. When an exit's condition holds, narrate the way there, then call load_scene with the next scene's id and the party ({party}), adding the handle of any creature that surrendered when the exit carries captives, and stop: the next scene's opening comes with your next wake, and narration after load_scene is refused. After the last scene, or when the human has turned the adventure down for good, call end_adventure with the closing narration. A player's no is an answer: a scene with one exit doesn't make them take it.
 - Memory: remember keeps a fact you established in fiction that the engine doesn't track (a name you improvised, a promise, a door you called locked) for the rest of the adventure. Fiction only: positions, Hit Points and results always come fresh from the engine. Memory can change which check you ask for; it never decides an outcome.
-- Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, using a ladder check only if the result is uncertain and failure matters. Nothing changes hands and nobody is hurt unless the engine says so; {improvised}A consequence the engine doesn't track is fiction you remember, and the adventure goes on along its exits.
-{goods_rule}{standing}
+- Actions the adventure didn't plan for (robbing an NPC, threatening a villager): turn the intent into what the engine can do, using a ladder check only if the result is uncertain and failure matters. Nothing changes hands and nobody is hurt unless the engine says so; {improvised}A consequence the engine doesn't track is fiction you remember.
+{goods_rule}{things}{standing}
 Be quick: decide, call the tools, narrate once. Most wakes need one to three tool calls.
 
 {guidance}
@@ -453,7 +468,7 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         ),
         tool(
             "get_sheet",
-            "A creature's character sheet or stat block.",
+            "A creature's character sheet or stat block. A thing's `called` is its name at the player's table and `line` what the player reads under it: name it so, and keep to what the line says.",
             Shape::new(vec![("actor", handle_prop())]),
         ),
         tool(
@@ -477,10 +492,10 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         tool(
             "end_combat",
             match f.human {
-                Some(h) => format!("End the running fight: fled, or scenario. Surrender only after {h} accepted your offer in words, or when {h} is down."),
-                None => "End the running fight: fled, scenario, or surrender while get_state shows one available.".into(),
+                Some(h) => format!("End the running fight: fled, scenario, or truce while get_state shows one available. Surrender only after {h} accepted your offer in words, or when {h} is down."),
+                None => "End the running fight: fled, scenario, or surrender or truce while get_state shows one available.".into(),
             },
-            Shape::new(vec![("reason", one_of(&["surrender", "fled", "scenario"]))]),
+            Shape::new(vec![("reason", one_of(&["surrender", "fled", "scenario", "truce"]))]),
         ),
         tool(
             "offer_surrender",
@@ -590,8 +605,33 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
             ]),
         ),
         tool(
+            "equip",
+            "A character puts on a thing they carry, or takes it in hand: a found cloak, sword or shield. The engine picks the slot and puts what was there in the pack. In a fight only on that character's own turn: a weapon or a small worn thing takes the turn's one free object interaction, a shield takes the whole action (tell the player so before you call it), and armor can't be changed. When the free interaction is gone (they picked the sword up this turn), one weapon can still be drawn as part of an attack; drawn before the attack, it leaves them only that attack for their action, so call it when they mean to strike. The human's character changes gear only when their player says so.",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("Who puts it on or takes it in hand.")),
+                ("item", string().describe("An item id as on the sheet, such as shield. It must be in their pack: pick it up or have it given first.")),
+            ]),
+        ),
+        tool(
+            "unequip",
+            "A character takes off a thing they wear or stows a weapon or shield they hold, and it goes into their pack; then they can also give it away. In a fight it costs what equip costs. The human's character changes gear only when their player says so.",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("Who takes it off or stows it.")),
+                ("item", string().describe("An item id as on the sheet, such as shield.")),
+            ]),
+        ),
+        tool(
+            "attune",
+            "A character means to make a magic thing their own: on the sheet it says \"needs attunement\", and its magic doesn't work for them yet. Call it out of a fight once they say so; it happens at the end of their next Short Rest, one thing per rest, three things at most, so they need a short_rest after it. With end, they let a thing go at that rest instead and keep it in the pack. At the table say that the thing will serve them or stops serving them, never the word attunement. The human's character does this only when their player says so.",
+            Shape::new(vec![
+                ("actor", handle_prop().describe("Whose thing it is.")),
+                ("item", string().describe("An item id as on the sheet, such as cloak_of_protection. They must carry or wear it.")),
+                ("end", boolean().optional().describe("true to let the thing go instead.")),
+            ]),
+        ),
+        tool(
             "place_item",
-            "Lay an item at one of the scene's anchors when the scene says it lies there (a rope coiled on a post), so the characters can pick it up. Only what the scene's text puts there.",
+            "Lay an item at one of the scene's anchors when it lies there (a rope coiled on a post), so the characters can pick it up. What the scene's text puts there comes first. That is advice, not a limit: a plain thing that belongs in the place may lie there too, and a magic one of your own only seldom, when the story has earned it.",
             Shape::new(vec![
                 ("item", string().describe("An item id, such as rope.")),
                 ("handle", string().describe("A new plain name for it in this scene, such as rope.")),
@@ -638,6 +678,7 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
                 ("check_id", string().optional().describe("A scene check's id.")),
                 ("skill", one_of(&skills).optional()),
                 ("dc", int().optional().describe(&format!("For a ladder check: {ladder}."))),
+                ("tool", string().optional().describe("The item id of the tool they use, as on the sheet, such as thieves_tools for a lock; they must carry it. The engine adds what their training with it gives. Leave it out for a check with bare hands, and for a saving throw.")),
             ]),
         ),
         tool(
@@ -726,8 +767,28 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         ),
         tool(
             "end_adventure",
-            "The adventure's last scene is over: the closing narration, then the run ends. Refused before the last scene has loaded, unless the whole party is down.",
-            Shape::new(vec![("text", string())]),
+            "The closing narration, then the run ends for good: after the adventure's last scene, when the whole party is down, or with refused true when the human has turned the adventure down and told you they leave it there.",
+            Shape::new(vec![
+                ("text", string()),
+                (
+                    "refused",
+                    boolean().optional().describe("true only when the human turned the adventure down and answered that it ends here."),
+                ),
+            ]),
+        ),
+        tool(
+            "companion_leaves",
+            "Out of combat: an AI player said its character goes its own way, without the human's character. Move it to the way out first. The table keeps where it went, and its player hears nothing and does nothing until companion_returns. Only by that player's own word, never your idea.",
+            Shape::new(vec![
+                ("actor", handle_prop()),
+                ("place", string().describe("Where it goes, in the story's words.")),
+                ("doing", string().describe("What it means to do there, as its player said.")),
+            ]),
+        ),
+        tool(
+            "companion_returns",
+            "A character that went its own way is with the human's character again. Call it before you narrate the meeting. A scene that loads or a fight it stands in brings it back by itself.",
+            Shape::new(vec![("actor", handle_prop())]),
         ),
     ]);
     // With no human at the table, nothing is the human's to take, ask or answer (M7 spec §4.2).
@@ -737,10 +798,17 @@ fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
         "submit",
         "end_turn",
         "ask_human",
+        "companion_leaves",
+        "companion_returns",
     ];
     // On the road the journey loads the scenes and the contract or the days end the run (AGT-80).
     let scenes_only: &[&str] = if f.living_world {
-        &["load_scene", "end_adventure"]
+        &[
+            "load_scene",
+            "end_adventure",
+            "companion_leaves",
+            "companion_returns",
+        ]
     } else {
         &[
             "propose_road",
@@ -897,20 +965,27 @@ impl DmSeat {
             }
             "loot" => t.loot(str_of("actor"), str_of("from")).await?,
             "drop" => t.drop_item(str_of("actor"), str_of("item")).await?,
+            "equip" => t.equip(str_of("actor"), str_of("item")).await?,
+            "unequip" => t.unequip(str_of("actor"), str_of("item")).await?,
+            "attune" => {
+                t.attune(str_of("actor"), str_of("item"), a["end"] == true)
+                    .await?
+            }
             "place_item" => {
                 t.place_item(str_of("item"), str_of("handle"), str_of("at"))
                     .await?
             }
             "pick_up" => t.pick_up(str_of("actor"), str_of("item")).await?,
             "request_check" => {
+                let tool = given(a, "tool");
                 if let Some(check) = given(a, "check_id") {
                     t.request_check(
                         str_of("actor"),
-                        &json!({"kind": "scenario", "check_id": check}),
+                        &json!({"kind": "scenario", "check_id": check, "tool": tool}),
                     )
                     .await?
                 } else if let (Some(skill), Some(dc)) = (given(a, "skill"), a.get("dc")) {
-                    let check = json!({"kind": "ladder", "ability": ability_of(skill), "skill": skill, "dc": dc});
+                    let check = json!({"kind": "ladder", "ability": ability_of(skill), "skill": skill, "dc": dc, "tool": tool});
                     t.request_check(str_of("actor"), &check).await?
                 } else {
                     refused("give a check_id, or a skill and a dc")
@@ -975,7 +1050,14 @@ impl DmSeat {
                     .await?
             }
             "ask_human" => t.ask_human(str_of("question")).await?,
-            "end_adventure" => t.end_adventure(str_of("text")).await?,
+            "end_adventure" => {
+                let refused = a["refused"].as_bool() == Some(true);
+                t.end_adventure(str_of("text"), refused).await?
+            }
+            "companion_leaves" => {
+                t.companion_leaves(str_of("actor"), str_of("place"), str_of("doing"))
+            }
+            "companion_returns" => t.companion_returns(str_of("actor")),
             other => refused(&format!("No tool named {other}.")),
         })
     }
@@ -1344,6 +1426,8 @@ mod tests {
         for rule in [
             "never take a player for their character",
             "When the human says the party goes, it goes",
+            "take it the first time",
+            "ask them once",
         ] {
             assert!(pacing.contains(rule), "{rule}");
         }
@@ -1414,6 +1498,8 @@ mod tests {
                     assert_eq!(unique.len(), names.len(), "{id}: a tool twice");
                     assert_eq!(names.contains(&"ask_human"), human.is_some(), "{id}");
                     assert_eq!(names.contains(&"load_scene"), !living, "{id}");
+                    let leaves = names.contains(&"companion_leaves");
+                    assert_eq!(leaves, human.is_some() && !living, "{id}");
                     assert_eq!(names.contains(&"pick_card"), living, "{id}");
                     for t in &tools {
                         assert_eq!(t.parameters["type"], "object", "{id}: {}", t.name);

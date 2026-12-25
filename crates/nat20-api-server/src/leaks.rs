@@ -118,9 +118,12 @@ fn scan(viewer: &str, node: &Value, path: &str, found: &mut Vec<String>) {
                 if view != "player" {
                     found.push(format!("{path}.view is {view:?}"));
                 }
-                // Whether a monster's Recharge action is back is stat-block data (CON-71).
-                if map.get("kind").and_then(Value::as_str) == Some("recharge") {
-                    found.push(format!("{path} is a recharge roll"));
+                // Whether a monster's Recharge action is back is stat-block data (CON-71), and the
+                // charges an item regains are on its owner's sheet (API-94).
+                if let Some(kind @ ("recharge" | "item_recharge")) =
+                    map.get("kind").and_then(Value::as_str)
+                {
+                    found.push(format!("{path} is a {kind} roll"));
                 }
                 if map.contains_key("modifiers") {
                     found.push(format!("{path}.modifiers"));

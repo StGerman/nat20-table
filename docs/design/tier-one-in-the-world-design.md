@@ -88,7 +88,7 @@ Each is a test with no model.
 - C7. A compelled creature that takes damage makes the resist save at once (question 3).
 - C8. The effect ends on a successful resist, at 0 HP, by its own SRD ending, and when the fight ends (before `combat_over`). While a party member is compelled, the fight is not over for want of other foes.
 - C9. A driven turn writes no deed in the character's name, makes no promise, pays nothing and settles no scene decision. What the body did is recorded with `by` (Story-space 20).
-- C10. The Narrator tells the body, never the character's thoughts or feelings, and never speaks as the character: words out of that mouth are the source's.
+- C10. The Narrator tells the body, never the character's thoughts or feelings, and never speaks as the character: words out of that mouth are the source's. The antics are told on the hero's own body, with relish and detail: the hero scratches, sniffs and howls, and has no whiskers, tail or snout, because the sheet does not change (Stas, 2026-12-25).
 - C11. The run report counts driven turns per seat and the attacks in them. Two signals: the human loses more than two turns in one fight (the Godmother's threshold), or a run's driven turns hold no attack (Suggestion's driven turns are counted apart, since its options hold no attack by the SRD).
 - C12. Charmed alone (Charm Person, the lamia's touch, the Eyes, the Philter) forbids and never compels: not this effect, played as the SRD words it.
 
@@ -127,7 +127,7 @@ Core (fork, Rule 6) knows only an effect that hands a creature's decisions to an
 |---|---|
 | Guardrail 8, Story-space 1 | a changed line in each (PR 1): while the engine's record says a body is compelled, the Narrator moves and tells that body, and the hero's turn still opens with the player's own roll. Zoya words them |
 | A deed for having been compelled | no carrier yet: no reader is named. The smallest one: the fight's end lists who was compelled and how it ended, and a header's `on_end` hangs a deed on it, as on surrender (0134) |
-| **The four lycanthropes and the Green Hag** | Zoya's board page 4 proposes a home each (new persons, so Stas approves): Werewolf, a drover of Rufus's on the water meadows at night; Wererat, «Полный пансион», the Larder's drains; Wereboar, «Костры», a swineherd on the barrow path; Weretiger, «Жёлтый флаг», the beast ship's keeper; Green Hag, «Ягнятопад», the high pasture, calling with Gwyn's whistle. Each is met in a fight, shows its stake before the bite, and waits on New trades (shape change) and PR 8; the hag also on ENG-64 |
+| **The four lycanthropes and the Green Hag** | Zoya's board page 4 proposes a home each; Astra writes the people into them (scope, round 5: Zack, Una, Pete, Lora, Yetta): Werewolf, a drover of Rufus's on the water meadows at night; Wererat, «Полный пансион», the Larder's drains; Wereboar, «Костры», a swineherd on the barrow path; Weretiger, «Жёлтый флаг», the beast ship's keeper; Green Hag, «Ягнятопад», the high pasture, calling with Gwyn's whistle. Each is met in a fight, shows its stake before the bite, and waits on New trades (shape change) and PR 8; the hag also on ENG-64 |
 | The Ghost of «Плясуны», the Suggestion caster, the Succubus form | the Ghost and the Succubus may now target the party in a fight; the Suggestion caster's scene at «От заката» is a signing, not a fight, so C2 keeps it off the party. In «Плясуны» the scene's question comes first and the fight is its price (Zoya page 4) |
 
 ## 9. Failure

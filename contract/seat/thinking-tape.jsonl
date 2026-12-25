@@ -1,0 +1,10 @@
+{"seat":"bren","message":{"type":"busy","on":"Kit is thinking","who":["kit"]}}
+{"seat":"bren","message":{"type":"busy","on":"Torva is thinking","who":["kit","torva"],"lands":"torva"}}
+{"seat":"bren","message":{"type":"busy","on":"Torva is thinking","who":["torva"],"lands":"torva"}}
+{"seq":1,"seat":"bren","event":{"kind":"speech","speaker":"torva","text":"I'll take the door.","to":"bren"}}
+{"seat":"bren","message":{"type":"busy"}}
+{"seat":"bren","message":{"type":"busy","on":"The Narrator is thinking","who":["dm"],"lands":"dm"}}
+{"seq":2,"seat":"bren","event":{"kind":"narration","speaker":"dm","text":"The door gives, and the mill breathes out flour."}}
+{"seat":"bren","message":{"type":"busy"}}
+{"seat":"bren","message":{"type":"ask","id":"a1","prompt":{"kind":"explore"}}}
+{"seat":"bren","message":{"type":"busy","on":"Kit is thinking","who":["ilsa","kit"]}}

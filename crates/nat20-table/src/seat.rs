@@ -100,7 +100,7 @@ enum SeatMsg {
         prompt: HumanPrompt,
         reply: oneshot::Sender<PlayerIntent>,
     },
-    Busy(Option<String>),
+    Busy(Waits),
     Preview(Option<String>),
     Unnarrated,
     Answering(bool),
@@ -113,6 +113,32 @@ enum SeatMsg {
     StopAsking(Option<String>),
 }
 
+/// Who the table waits on, as [`HostMessage::Busy`] says it; the default is nobody.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Waits {
+    /// The line to show.
+    pub on: Option<String>,
+    /// Everyone thinking now: companions' handles, `dm` for the Narrator.
+    pub who: Vec<String>,
+    /// The one whose words or deed the story is waiting for.
+    pub lands: Option<String>,
+}
+
+impl Waits {
+    /// Only a line, with nobody named.
+    pub fn line(on: Option<String>) -> Self {
+        Waits {
+            on,
+            ..Waits::default()
+        }
+    }
+
+    fn message(self) -> HostMessage {
+        let Waits { on, who, lands } = self;
+        HostMessage::Busy { on, who, lands }
+    }
+}
+
 /// The handle to a table's seat actor: the `Seat` a game shows to and asks, and the door the
 /// server hands windows through. Cheap to clone. Every call returns once the actor has the
 /// message; an actor that is gone (the table stopped) takes nothing and answers `quit`.
@@ -121,6 +147,7 @@ pub struct SeatHandle {
     tx: mpsc::Sender<SeatMsg>,
     gate: ArtGate,
     voice: watch::Receiver<Option<NarratorVoice>>,
+    idle: watch::Receiver<bool>,
     quit: CancellationToken,
     ended: CancellationToken,
 }
@@ -142,14 +169,22 @@ impl SeatHandle {
         let ended = CancellationToken::new();
         let mut seat = Seat::new(config, gate.clone(), chosen, quit.clone());
         seat.ended = ended.clone();
+        let idle = seat.idle.subscribe();
         tokio::spawn(seat.run(rx, stop));
         Self {
             tx,
             gate,
             voice,
+            idle,
             quit,
             ended,
         }
+    }
+
+    /// Whether the table is waiting on the human: an ask is open, or no window is at the seat.
+    /// The run's time limit doesn't count that time (AGT-196).
+    pub fn idle(&self) -> watch::Receiver<bool> {
+        self.idle.clone()
     }
 
     /// The Narrator's voice the window last chose. `None` until the first window's `resume`, which
@@ -205,8 +240,8 @@ impl SeatHandle {
     }
 
     /// Who the table waits on, or nothing named.
-    pub async fn busy(&self, on: Option<String>) {
-        self.send(SeatMsg::Busy(on)).await;
+    pub async fn busy(&self, waits: Waits) {
+        self.send(SeatMsg::Busy(waits)).await;
     }
 
     /// The narration as it is written, or cleared.
@@ -301,6 +336,8 @@ struct Seat {
     log: SeatLog,
     gate: ArtGate,
     voice: watch::Sender<Option<NarratorVoice>>,
+    /// See [`SeatHandle::idle`]; nobody has come yet, so it starts true.
+    idle: watch::Sender<bool>,
     /// `seat-wire.jsonl`, opened at the first line; `None` once it failed, said once.
     tape: Option<Tape>,
     client: Option<(u64, Outbox)>,
@@ -331,6 +368,7 @@ impl Seat {
             log: SeatLog::default(),
             gate,
             voice,
+            idle: watch::Sender::new(true),
             tape,
             client: None,
             resumed: false,
@@ -350,6 +388,9 @@ impl Seat {
             message = rx.recv() => message,
         } {
             self.handle(message);
+            let idle = self.open.is_some() || self.client.is_none();
+            self.idle
+                .send_if_modified(|now| std::mem::replace(now, idle) != idle);
         }
         self.ended.cancel();
         // An open ask ends as quit; the window's socket closes as for a table that ended.
@@ -398,7 +439,7 @@ impl Seat {
                 });
                 self.emit(HostMessage::Ask { id, prompt });
             }
-            SeatMsg::Busy(on) => self.emit(HostMessage::Busy { on }),
+            SeatMsg::Busy(waits) => self.emit(waits.message()),
             SeatMsg::StopAsking(why) => {
                 self.quitting = true;
                 self.ended.cancel();
@@ -407,7 +448,7 @@ impl Seat {
                     let _ = open.reply.send(quit());
                 }
                 if why.is_some() {
-                    self.emit(HostMessage::Busy { on: why });
+                    self.emit(Waits::line(why).message());
                 }
             }
             SeatMsg::Preview(text) => self.emit(HostMessage::Preview { text }),
@@ -599,7 +640,7 @@ pub struct SeatLog {
     entries: Vec<Entry>,
     events: u64,
     open: Option<HostMessage>,
-    busy: Option<String>,
+    busy: Option<HostMessage>,
     preview: Option<String>,
     answering: bool,
     suggest: Option<HostMessage>,
@@ -630,7 +671,7 @@ impl SeatLog {
                 self.place(message);
             }
             HostMessage::Unnarrated {} => self.place(message),
-            HostMessage::Busy { on } => self.busy.clone_from(on),
+            HostMessage::Busy { on, .. } => self.busy = on.is_some().then(|| message.clone()),
             HostMessage::Preview { text } => self.preview.clone_from(text),
             HostMessage::Answering { on } => self.answering = *on,
             HostMessage::Suggest { .. } => self.suggest = Some(message.clone()),
@@ -671,10 +712,8 @@ impl SeatLog {
             out.push(open.clone());
         }
         // A busy or preview line that stands is sent again; a cleared one is not sent.
-        if let Some(on) = &self.busy {
-            out.push(HostMessage::Busy {
-                on: Some(on.clone()),
-            });
+        if let Some(busy) = &self.busy {
+            out.push(busy.clone());
         }
         if let Some(text) = &self.preview {
             out.push(HostMessage::Preview {
@@ -732,6 +771,47 @@ mod tests {
             .expect("the seat's end is told when the table stops asking");
         assert_eq!(open.wait().await, quit());
         assert_eq!(seat.ask(HumanPrompt::Explore {}).await, quit());
+    }
+
+    /// The table waits on the human while an ask is open or no window is at the seat (AGT-196).
+    #[tokio::test]
+    async fn the_seat_is_idle_while_the_table_waits_on_the_human() {
+        let seat = SeatHandle::spawn(
+            SeatConfig {
+                run: "r".into(),
+                language: Language::En,
+                handle: "bren".into(),
+                title: String::new(),
+                names: None,
+                tape: None,
+            },
+            CancellationToken::new(),
+        );
+        let mut idle = seat.idle();
+        assert!(*idle.borrow(), "nobody has come");
+        let mut becomes = async |want: bool| {
+            tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                idle.wait_for(|now| *now == want),
+            )
+            .await
+            .expect("the seat says so")
+            .expect("the seat is there");
+        };
+        let (out, _rx) = mpsc::channel(OUTBOX);
+        seat.connect(1, out).await;
+        becomes(false).await;
+        let open = seat.ask_open(HumanPrompt::Explore {}).await;
+        becomes(true).await;
+        seat.frame(
+            1,
+            r#"{"type":"intent","id":"a1","intent":{"kind":"text","text":"We walk on."}}"#.into(),
+        )
+        .await;
+        assert!(matches!(open.wait().await, PlayerIntent::Text { .. }));
+        becomes(false).await;
+        seat.gone(1).await;
+        becomes(true).await;
     }
 
     /// The window's quit with no ask open still reaches a table waiting on something else.
@@ -864,9 +944,13 @@ mod tests {
     fn a_resume_sends_what_came_after_and_what_stands() {
         let mut log = SeatLog::default();
         log.event(line("one"));
-        log.message(&HostMessage::Busy {
-            on: Some("the DM".into()),
-        });
+        let thinking = Waits {
+            on: Some("Torva is thinking".into()),
+            who: vec!["torva".into(), "maren".into()],
+            lands: Some("torva".into()),
+        }
+        .message();
+        log.message(&thinking);
         log.event(line("two"));
         log.message(&ask("a1"));
         let again = log.resume(1);
@@ -878,9 +962,7 @@ mod tests {
                     event: line("two")
                 },
                 ask("a1"),
-                HostMessage::Busy {
-                    on: Some("the DM".into())
-                },
+                thinking,
             ]
         );
         // The open ask comes again for a window that has every event.
@@ -892,5 +974,7 @@ mod tests {
             "an ask after event 2 is in place"
         );
         assert_eq!(log.resume(3).len(), 1, "only the busy line stands");
+        log.message(&Waits::default().message());
+        assert!(log.resume(3).is_empty(), "a cleared wait is not sent");
     }
 }

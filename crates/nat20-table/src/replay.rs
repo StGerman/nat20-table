@@ -10,7 +10,7 @@ use nat20_seat_contract::{HostMessage, Language, PlayerIntent, SeatCommand, Tabl
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::seat::{Asked, SeatConfig, SeatHandle};
+use crate::seat::{Asked, SeatConfig, SeatHandle, Waits};
 
 /// The pause between events when the request names none.
 pub const DEFAULT_PACE_MS: u64 = 300;
@@ -164,7 +164,9 @@ pub async fn play(seat: SeatHandle, steps: Vec<Step>, pace: Duration) {
             Step::Message(HostMessage::Ask { prompt, .. }) => {
                 asked = Some(seat.ask_open(prompt).await);
             }
-            Step::Message(HostMessage::Busy { on }) => seat.busy(on).await,
+            Step::Message(HostMessage::Busy { on, who, lands }) => {
+                seat.busy(Waits { on, who, lands }).await;
+            }
             Step::Message(HostMessage::Preview { text }) => seat.preview(text).await,
             Step::Message(HostMessage::Unnarrated {}) => seat.unnarrated().await,
             Step::Message(HostMessage::Answering { on }) => seat.answering(on).await,
@@ -177,7 +179,7 @@ pub async fn play(seat: SeatHandle, steps: Vec<Step>, pace: Duration) {
     {
         return;
     }
-    seat.busy(None).await;
+    seat.busy(Waits::default()).await;
 }
 
 async fn answered_quit(asked: Asked) -> bool {

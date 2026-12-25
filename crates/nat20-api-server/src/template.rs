@@ -1,6 +1,6 @@
 //! Hero templates (CHR-16, own-hero design §4.9 and §7 E2): one per trade, the default for
 //! every pick SRD 5.2.1 leaves open at level 1, the sets of arms the trade can start with, the
-//! class pack with its light, and the `recommended` picks for levels 2 and 3.
+//! class pack, and the `recommended` picks for levels 2 and 3.
 //!
 //! The files live in `characters/templates/`: `<trade>.json` (a [`HeroTemplate`]) and
 //! `species.json` (the [`SpeciesDefaults`] every trade shares). A template is not a pregen and
@@ -12,9 +12,12 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use nat20_api_contract::{
-    Ability, PregenAbilityScores, PregenChoice, PregenFile, PregenItem, PregenSkillChoice, Skill,
+    Ability, PregenAbilityScores, PregenChoice, PregenFile, PregenItem, PregenRecommendation,
+    PregenSkillChoice, Skill,
 };
 use serde::{Deserialize, Serialize};
+
+use crate::adapter::choices::SKILLS_PROMPT;
 
 /// The four trades a made hero can follow, in the arrivals book's order.
 pub const TRADES: [&str; 4] = ["fighter", "barbarian", "cleric", "wizard"];
@@ -29,14 +32,21 @@ pub struct HeroTemplate {
     /// The trade, as in [`TRADES`]; the file's name.
     pub trade: String,
     /// The hero at level 1 with every default: a pregen file whose species, subspecies, species
-    /// choices and arms [`compose`] fills in. Its `equipment` is the class pack (its light, a
-    /// Potion of Healing); its `recommended` holds the picks for levels 2 and 3.
+    /// choices and arms [`compose`] fills in. Its `equipment` is the class's pack and a Potion of
+    /// Healing, then its own background's gear ([`Background::equipment`]), and its `money` counts
+    /// that background's coin ([`with_background`] swaps both); its `recommended` holds the picks
+    /// for levels 2 and 3.
     pub hero: PregenFile,
     /// The sets of arms and armour the trade can start with, the default first. Every item is
     /// SRD and in core; the clerk picks one and never adds a thing (design §4.9).
     pub arms: Vec<ArmsSet>,
     /// What the clerk may pick at level 1 (AGT-183); [`fit`] checks his picks against it.
     pub open: OpenPicks,
+    /// The skill picks a level 2 feature asks for, by the registry id that asks (the Wizard's
+    /// Scholar, `nat20_core::effect.wizard.scholar`): the skills in the order the trade prefers
+    /// them. [`at_level_two`] takes the first one the hero is trained in.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub level_two_skills: BTreeMap<String, Vec<Skill>>,
 }
 
 /// What a trade leaves open at level 1 for the clerk: each list is SRD 5.2.1 and in core.
@@ -425,6 +435,12 @@ pub struct Background {
     pub skills: Vec<Skill>,
     /// The default answers to its feat's prompts.
     pub choices: Vec<PregenChoice>,
+    /// The gear it starts a hero with (SRD 5.2.1, option A of its Equipment), all carried.
+    #[serde(default)]
+    pub equipment: Vec<PregenItem>,
+    /// The coin in that option, in GP.
+    #[serde(default)]
+    pub gold: u32,
 }
 
 /// The backgrounds file.
@@ -450,7 +466,8 @@ pub fn read_backgrounds() -> Result<BackgroundsFile, String> {
 /// best of its three abilities; the clerk's skill list is the class's less the new background's,
 /// and a default skill the background now gives takes the first free one on that list. The
 /// template's own background leaves it as it is; an id there is no background for is an error. The
-/// open spell lists get back the old background's Magic Initiate picks of the trade's class and
+/// old background's gear and coin leave the pack and the new one's go in (CHR-30). The open spell
+/// lists get back the old background's Magic Initiate picks of the trade's class and
 /// lose the new one's.
 pub fn with_background(
     template: &HeroTemplate,
@@ -476,6 +493,7 @@ pub fn with_background(
     hero.choices
         .retain(|c| !old_prompts.contains(&c.prompt_id.as_str()));
     hero.choices.extend(new.choices.iter().cloned());
+    swap_gear(hero, &old, &new).map_err(|e| format!("Template {}: {e}", template.trade))?;
 
     // The bonus: +2 on the best of the three, +1 on the next; the trade's own ability first in a tie.
     let main = t.open.ability;
@@ -545,6 +563,42 @@ pub fn with_background(
     }
     hero.skills = skills;
     Ok(t)
+}
+
+/// Takes `old`'s gear and coin out of the hero's pack and puts `new`'s in. A template that does not
+/// hold its own background's gear is an error: the hero would keep things nobody gave them.
+fn swap_gear(hero: &mut PregenFile, old: &Background, new: &Background) -> Result<(), String> {
+    for gone in &old.equipment {
+        let mut left = gone.quantity;
+        for line in hero.equipment.iter_mut().filter(|l| l.item == gone.item) {
+            let taken = left.min(line.quantity);
+            line.quantity -= taken;
+            left -= taken;
+        }
+        if left > 0 {
+            return Err(format!(
+                "its pack lacks {left} of the {} of {}.",
+                gone.item, old.id
+            ));
+        }
+    }
+    hero.equipment.retain(|l| l.quantity > 0);
+    hero.equipment.extend(new.equipment.iter().cloned());
+    if old.gold != new.gold {
+        let gold = hero
+            .money
+            .strip_suffix(" GP")
+            .and_then(|n| n.parse::<u32>().ok())
+            .and_then(|n| n.checked_sub(old.gold))
+            .ok_or_else(|| {
+                format!(
+                    "its money is {}, not whole GP with the {} of {} in it.",
+                    hero.money, old.gold, old.id
+                )
+            })?;
+        hero.money = format!("{} GP", gold + new.gold);
+    }
+    Ok(())
 }
 
 /// The class's own list a Magic Initiate prompt of `class` adds to (`choice.magic_initiate.
@@ -649,7 +703,8 @@ pub fn compose(
 /// A level 1 hero of `template` taken to level 2 as the table levels it (design §4.9: levels 2
 /// and 3 are not the clerk's): each level 2 pick is the template's recommended one, or, when the
 /// clerk's level 1 picks already hold it, the first one on the template's open list that nothing
-/// holds yet. The level 3 picks stay recommended.
+/// holds yet. A level 2 skill pick ([`HeroTemplate::level_two_skills`]) is the first preferred skill
+/// the hero is trained in. The level 3 picks stay recommended.
 pub fn at_level_two(template: &HeroTemplate, hero: &PregenFile) -> PregenFile {
     let mut out = hero.clone();
     if out.level >= 2 {
@@ -664,7 +719,9 @@ pub fn at_level_two(template: &HeroTemplate, hero: &PregenFile) -> PregenFile {
             .cloned()
             .unwrap_or_else(|| pick.to_owned())
     };
-    for r in template.hero.recommended.iter().filter(|r| r.level == 2) {
+    // A skill pick is answered below, by what asks for it, not by its prompt's id.
+    let level_two = |r: &&PregenRecommendation| r.level == 2 && r.prompt_id != SKILLS_PROMPT;
+    for r in template.hero.recommended.iter().filter(level_two) {
         let list = template.open.choices.get(&r.prompt_id);
         let held: Vec<String> = out.choices.iter().flat_map(|c| c.picks.clone()).collect();
         let picks: Vec<String> = r
@@ -686,6 +743,110 @@ pub fn at_level_two(template: &HeroTemplate, hero: &PregenFile) -> PregenFile {
             picks,
         });
     }
+    for (source, preferred) in &template.level_two_skills {
+        let trained = |skill: &&Skill| {
+            hero.skills.contains(skill)
+                || template.open.background_skills.contains(skill)
+                || hero.skill_choices.iter().any(|c| c.skills.contains(skill))
+        };
+        if let Some(skill) = preferred.iter().find(trained) {
+            out.skill_choices.push(PregenSkillChoice {
+                comment: None,
+                source: source.clone(),
+                skills: vec![*skill],
+            });
+        }
+    }
     out.recommended.retain(|r| r.level > 2);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(item: &str, quantity: u8) -> PregenItem {
+        PregenItem {
+            comment: None,
+            item: format!("nat20_core::item.{item}"),
+            quantity,
+            equip: None,
+        }
+    }
+
+    /// The Wizard's template with a Scholar's Pack, the Sage's gear and coin in it, and two
+    /// backgrounds that give gear (CHR-30).
+    fn wizard_with_gear() -> (HeroTemplate, BackgroundsFile) {
+        let mut all = read_backgrounds().unwrap();
+        for b in &mut all.backgrounds {
+            (b.equipment, b.gold) = match b.id.as_str() {
+                "sage" => (vec![line("book", 1), line("parchment", 8)], 8),
+                "criminal" => (vec![line("dagger", 2), line("crowbar", 1)], 16),
+                _ => (Vec::new(), 0),
+            };
+        }
+        let mut t = read("wizard").unwrap();
+        t.hero.equipment = vec![
+            line("scholars_pack", 1),
+            line("dagger", 1),
+            line("book", 1),
+            line("parchment", 9),
+        ];
+        t.hero.money = "13 GP".into();
+        (t, all)
+    }
+
+    #[test]
+    fn another_background_swaps_the_gear_and_the_coin() {
+        let (t, all) = wizard_with_gear();
+        let same = with_background(&t, &all, "sage").unwrap();
+        assert_eq!(same.hero.equipment, t.hero.equipment);
+        assert_eq!(same.hero.money, "13 GP");
+
+        let on = with_background(&t, &all, "criminal").unwrap();
+        assert_eq!(
+            on.hero.equipment,
+            [
+                line("scholars_pack", 1),
+                line("dagger", 1),
+                line("parchment", 1),
+                line("dagger", 2),
+                line("crowbar", 1),
+            ]
+        );
+        assert_eq!(on.hero.money, "21 GP");
+    }
+
+    #[test]
+    fn a_wizard_made_at_level_two_is_a_scholar_of_a_skill_they_have() {
+        let (t, all) = wizard_with_gear();
+        let scholar = |t: &HeroTemplate| {
+            let two = at_level_two(t, &t.hero);
+            // The live level-up's recommended pick is no answer in the build.
+            assert!(two.choices.iter().all(|c| c.prompt_id != SKILLS_PROMPT));
+            two.skill_choices
+                .into_iter()
+                .find(|c| c.source == "nat20_core::effect.wizard.scholar")
+                .expect("an answer to Scholar")
+                .skills
+        };
+        // The Sage gives Arcana; without the Sage, the first preferred class skill.
+        assert_eq!(scholar(&t), [Skill::Arcana]);
+        let mut on = with_background(&t, &all, "criminal").unwrap();
+        on.hero.skills = vec![Skill::Medicine, Skill::Investigation];
+        assert_eq!(scholar(&on), [Skill::Investigation]);
+    }
+
+    #[test]
+    fn a_template_without_its_own_backgrounds_gear_is_refused() {
+        let (mut t, all) = wizard_with_gear();
+        t.hero.equipment.pop();
+        let why = with_background(&t, &all, "criminal").unwrap_err();
+        assert!(why.contains("item.parchment of sage"), "{why}");
+
+        let (mut t, all) = wizard_with_gear();
+        t.hero.money = "5 GP".into();
+        let why = with_background(&t, &all, "criminal").unwrap_err();
+        assert!(why.contains("5 GP"), "{why}");
+    }
 }

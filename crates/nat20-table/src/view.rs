@@ -11,8 +11,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use nat20_api_contract::{
-    ActionOption, CaravanView, CardTarget, CheckTest, ClockView, Event, EventKind, Handle,
-    LifeState, ProficiencyLevel, RoadKnown, Sheet, SkillLine, State, Targeting, TurnBudget,
+    ActionOption, Attunement, CaravanView, CardTarget, CheckTest, ClockView, Event, EventKind,
+    Handle, LifeState, ProficiencyLevel, RoadKnown, Sheet, SkillLine, State, Targeting, TurnBudget,
     WorldDm, WorldPlayer, WorldPosition,
 };
 use regex::Regex;
@@ -1047,8 +1047,27 @@ pub fn format_sheet(sheet: &Sheet) -> String {
                 } else {
                     String::new()
                 };
-                let equipped = if i.equipped { " (equipped)" } else { "" };
-                format!("{}{many}{equipped}", i.name)
+                let mut notes: Vec<String> = Vec::new();
+                if i.equipped {
+                    notes.push("equipped".into());
+                }
+                match i.attunement {
+                    Some(Attunement::Needed) => notes.push("needs attunement".into()),
+                    Some(Attunement::Pending) => {
+                        notes.push("attuned at the next Short Rest".into());
+                    }
+                    Some(Attunement::Attuned) => notes.push("attuned".into()),
+                    None => {}
+                }
+                if let Some(charges) = i.charges {
+                    notes.push(format!("{} of {} charges", charges.left, charges.max));
+                }
+                let notes = if notes.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", notes.join(", "))
+                };
+                format!("{}{many}{notes}", i.name)
             })
             .collect();
         lines.push(format!("Equipment: {}", items.join(", ")));
@@ -1153,7 +1172,12 @@ pub fn format_dm_state(state: &State) -> String {
                 } else {
                     String::new()
                 };
-                format!("{}{running}{surrender}", e.id)
+                let truce = if e.truce_available {
+                    " (truce available)"
+                } else {
+                    ""
+                };
+                format!("{}{running}{surrender}{truce}", e.id)
             })
             .collect();
         lines.push(format!("Encounters: {}.", list.join("; ")));
