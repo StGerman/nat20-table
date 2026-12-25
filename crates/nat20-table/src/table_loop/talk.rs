@@ -161,7 +161,6 @@ impl TableLoop {
     /// 0039, 0049): the named have the floor first, every other one answers a hand wake meanwhile,
     /// then every raised hand has the floor, one at a time. A line spoken to a companion hands it
     /// the floor next, once a round (§4.4, decision 0040).
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     async fn talk_round(self: &Arc<Self>, human_line: &str) -> Result<(), WakeError> {
         let started = Instant::now();
         // Whoever went their own way has no floor (AGT-195).

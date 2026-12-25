@@ -423,11 +423,6 @@ impl LogWriter<'_> {
     }
 
     /// Zero or more entries for one engine event.
-    #[expect(
-        clippy::cognitive_complexity,
-        clippy::too_many_lines,
-        reason = "older than the limit, decision 0160"
-    )]
     pub fn entries(&mut self, event: &Event) -> Vec<Pending> {
         match &event.kind {
             EngineKind::Encounter(EncounterEvent::EncounterStarted(_)) => {

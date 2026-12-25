@@ -67,11 +67,6 @@ fn level_up(api: &mut Api, what: &str) {
 }
 
 #[test]
-#[expect(
-    clippy::cognitive_complexity,
-    clippy::too_many_lines,
-    reason = "older than the limit, decision 0160"
-)]
 fn every_template_builds_with_every_species_and_levels_to_three_on_its_recommended_picks() {
     let species = template::read_species().expect("species defaults");
     let templates: Vec<_> = TRADES

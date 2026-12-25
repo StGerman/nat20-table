@@ -3692,7 +3692,6 @@ fn a_mention_in_a_fight_places_nobody_who_would_stand_in_the_scene_outside_one()
 }
 
 #[test]
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn a_card_shows_its_cast_and_tells_and_its_deed_is_remembered_by_whom_it_saw() {
     // API-59: a card's cast is seen, its `tells` only heard of; the deed its choice writes is
     // seen by its cast, and the person remembers it in the "you" form for those who did it.

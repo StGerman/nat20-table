@@ -218,7 +218,6 @@ fn span(
 
 /// The spans of one turn, in the order the TS exporter sends them (each as it ends: the
 /// generations, the tools, then the agent), with fresh ids from `id`.
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn turn_spans(
     run: &TraceRun,
     t: &TracedTurn,

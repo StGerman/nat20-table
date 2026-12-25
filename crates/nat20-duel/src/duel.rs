@@ -39,7 +39,6 @@ pub fn record_fixture(seed: u32) -> String {
         .collect()
 }
 
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn play(client: &mut Client, seed: Option<u32>) -> (String, Vec<Event>) {
     let mut transcript = String::new();
     call(

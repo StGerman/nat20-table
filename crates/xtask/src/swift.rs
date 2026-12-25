@@ -427,7 +427,6 @@ impl Emitter<'_> {
         }
     }
 
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     fn tagged_enum(
         &self,
         out: &mut String,

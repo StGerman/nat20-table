@@ -981,7 +981,6 @@ pub fn too_far(language: Language) -> &'static str {
 }
 
 /// A reason's line in English and in Russian (TS `REFUSED_EN`, `REFUSED_RU`).
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn refused(reason: RejectReason) -> (&'static str, &'static str) {
     use RejectReason as R;
     match reason {

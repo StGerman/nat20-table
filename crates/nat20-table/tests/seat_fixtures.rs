@@ -93,7 +93,6 @@ async fn next_text(socket: &mut Socket) -> Value {
     }
 }
 
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 async fn replay(path: &Path) {
     let name = path.file_stem().unwrap().to_string_lossy().to_string();
     let running = server::start(server::ServerConfig {

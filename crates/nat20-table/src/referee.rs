@@ -1112,7 +1112,6 @@ mod tests {
         }
     }
 
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     async fn replay(file: &Path) {
         let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../nat20-api-server/data");
         let engine = GameEngine::start("agent-wire", &pack, Some(1))

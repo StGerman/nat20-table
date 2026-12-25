@@ -291,7 +291,6 @@ pub fn cast_seated(
 }
 
 /// The cast, with `hero` = (the seat, the made hero who takes it, the human's) when given.
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn cast_with(
     repo: &Path,
     adventure: &str,
@@ -592,7 +591,6 @@ fn site_of(adventure: &Adventure) -> Result<Option<Value>, String> {
 /// Plays `cast` to its end with the run's files in `run_dir`, its model calls through `transport`
 /// and the human at `seat` (none at an all-AI table). `stop` ends the run as an operator stop at
 /// its next decision; the run folder is written either way.
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub async fn play(
     cast: Cast,
     options: LiveOptions,

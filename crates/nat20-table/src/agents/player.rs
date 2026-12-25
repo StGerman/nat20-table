@@ -312,7 +312,6 @@ pub(super) fn handle_prop() -> Prop {
 
 /// The model's tools, one per seat tool of spec §3.2 (TS `defineTools`). No input has a viewer,
 /// actor or prompt id: the bound tools fill them in.
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn defs(living_world: bool) -> Vec<ToolDef> {
     let mut list = vec![
         tool(

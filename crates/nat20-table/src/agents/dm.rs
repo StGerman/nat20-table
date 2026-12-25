@@ -189,7 +189,6 @@ fn oath_line(party: &[PartyMember], language: Language) -> String {
 }
 
 /// The DM's system prompt: the same for every session of a run.
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn dm_prompt(
     prompts: &Prompts,
     pack: &PackText,
@@ -459,7 +458,6 @@ struct ToolsFor<'a> {
 
 /// The DM's tools of spec §3.2 (TS `defineTools`), in TS's order, with the ones this table has no
 /// use for left out.
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn defs(f: &ToolsFor<'_>) -> Vec<ToolDef> {
     let human = f.human.unwrap_or("undefined");
     let mut list = vec![
@@ -887,11 +885,6 @@ impl DmSeat {
         }
     }
 
-    #[expect(
-        clippy::cognitive_complexity,
-        clippy::too_many_lines,
-        reason = "older than the limit, decision 0160"
-    )]
     async fn call(&self, t: &DmTools, name: &str, a: &Value) -> Result<ToolOutcome, String> {
         let str_of = |key: &str| str_arg(a, key).unwrap_or("");
         Ok(match name {
@@ -1443,11 +1436,6 @@ mod tests {
     /// Every pack, with and without a human: the prompts fill every variable,
     /// name no missing human, and the tool lists fit the table.
     #[test]
-    #[expect(
-        clippy::cognitive_complexity,
-        clippy::too_many_lines,
-        reason = "older than the limit, decision 0160"
-    )]
     fn prompts_and_tools_for_every_pack() {
         let prompts = prompts();
         for id in ["the_silent_mill", "fair_in_wend", "the_way_back"] {

@@ -462,7 +462,6 @@ impl TableLoop {
     /// What the road did since the last look: a card settled, a night passed, the escort was
     /// paid. The DM tells each one; a night may end the run at its day limit; the paid escort
     /// ends it, the contract done.
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub(super) async fn road_event(self: &Arc<Self>, event: &Event) -> Result<(), WakeError> {
         match &event.kind {
             EventKind::CardOwnMove { actor, words, .. } => {
@@ -750,11 +749,6 @@ impl TableLoop {
     /// A road card that waits for the party's word: the human is asked first, so their word can
     /// sway the AI Blades (AGT-87); then each AI player it waits for, one at a time. An AI player
     /// that gives no word goes with the others. Returns whether a card was asked about.
-    #[expect(
-        clippy::cognitive_complexity,
-        clippy::too_many_lines,
-        reason = "older than the limit, decision 0160"
-    )]
     pub(super) async fn card_round(self: &Arc<Self>) -> Result<bool, WakeError> {
         let mut world = self.dm_world().await?;
         // A draw that offered two or three cards waits for the DM's pick (API-53, AGT-88).
@@ -1213,7 +1207,6 @@ impl TableLoop {
     /// The human's word on a road card: a number, or their own words (AGT-99), which the DM may
     /// make an own move on the card. As a Blade the human speaks first (AGT-87); as the caravan's
     /// owner they call last.
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     async fn human_card(self: &Arc<Self>, mut card: CardDm, owner: bool) -> Result<(), WakeError> {
         let human = self.human()?;
         let w = self.words();
@@ -1585,7 +1578,6 @@ impl TableLoop {
     }
 
     /// A road step the DM proposed (AGT-80): whoever drives the caravan takes it, or not yet.
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub(super) async fn answer_road(self: &Arc<Self>) -> Result<(), WakeError> {
         let Some(step) = self.table(|s| s.road.take()) else {
             return Ok(());

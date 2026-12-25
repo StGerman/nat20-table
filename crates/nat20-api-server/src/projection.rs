@@ -203,7 +203,6 @@ fn notes_shown(notes: Vec<MarginNoteDm>) -> Vec<MarginNote> {
 /// The world as one player sees it (protocol §5): discovered places only; a road whose ends
 /// are both discovered in full, a road with one discovered end without where it leads; no
 /// deck zones, no route, no scene ids.
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn world_for(handle: &str, full: WorldFull) -> WorldPlayer {
     let WorldFull {
         view,

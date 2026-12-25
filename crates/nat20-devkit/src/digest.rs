@@ -296,7 +296,6 @@ impl Replay {
     }
 
     /// The digest of the engine's state now, for one narration line.
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     fn digest(
         &mut self,
         party: &[PartyMember],

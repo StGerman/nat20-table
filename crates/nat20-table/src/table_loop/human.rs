@@ -167,7 +167,6 @@ impl TableLoop {
     }
 
     /// Sends what a number stands for, as the human's own viewer.
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub(super) async fn human_act(&self, act: &ChoiceAct) -> Result<ToolOutcome, WakeError> {
         let human = self.human()?;
         let prompt_id = match self.awaiting() {
@@ -870,7 +869,6 @@ impl TableLoop {
     }
 
     /// Shows the human's numbered options: their own `legal_actions` and state, projected for them.
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub(super) async fn offer_choices(&self, combat: bool) -> Result<(), WakeError> {
         let human = self.human()?;
         let listed = self

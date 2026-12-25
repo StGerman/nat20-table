@@ -852,7 +852,6 @@ impl Deck {
     /// the five card tests (MAP-11): every choice has an effect (a `remember` counts), and no two
     /// choices offered together have the same effects. Goods and stat blocks are the server's to check; that
     /// every deed read is written is [`Deck::check_deeds_written`]'s.
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub fn validate(&self, map: &WorldMap) -> Result<(), DeckError> {
         let bad = |s: String| Err(DeckError(s));
         let road_zones: BTreeSet<&str> = map.roads.iter().map(|r| r.zone.as_str()).collect();

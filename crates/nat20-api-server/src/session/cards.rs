@@ -700,7 +700,6 @@ impl Session {
         Ok(())
     }
 
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     fn run_effect(&mut self, effect: &world::Effect, by: &[String]) -> Result<(), ApiError> {
         match effect {
             world::Effect::Check {

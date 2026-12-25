@@ -1794,7 +1794,6 @@ impl DmTools {
 
     /// Brings in one creature from the pack's `stat_blocks` list (AGT-24): the DM names only the
     /// entry, a new handle and where it stands (a place, or beside a creature).
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub async fn place_creature(
         &self,
         entry: &str,
@@ -2183,7 +2182,6 @@ impl DmTools {
     }
 
     /// A fight among creatures present that no scene encounter fits (API-34).
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     pub async fn start_fight(&self, participants: &[String], terms: &FightTerms) -> Outcome {
         if self.stat_blocks().is_empty() {
             return Ok(not_now(

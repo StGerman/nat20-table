@@ -166,7 +166,6 @@ fn a_bonus_that_drops_the_trades_ability_to_third_is_refused() {
 /// Every legal pick of every list is taken; each kind of illegal pick is refused and the
 /// template's stays.
 #[test]
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn an_illegal_pick_takes_the_templates_and_says_why() {
     let species = human();
     for t in &templates() {

@@ -535,7 +535,6 @@ impl Table {
 
     /// One party member's turn, by the policy in the module comment. Returns the response that
     /// ends it.
-    #[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
     fn turn(&mut self, actor: &str, first_prompt: &PromptId) -> Response {
         let mut used: Vec<String> = Vec::new();
         let mut walks = 0;

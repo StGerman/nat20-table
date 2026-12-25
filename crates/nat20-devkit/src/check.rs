@@ -272,11 +272,6 @@ fn item_text(i: &Item) -> String {
 
 /// One line and its state as Dina reads it: inventory in full when `full`, else what changed since
 /// `before`; `carried` are engine lines shown with earlier lines at the same log head in the batch before.
-#[expect(
-    clippy::cognitive_complexity,
-    clippy::too_many_lines,
-    reason = "older than the limit, decision 0160"
-)]
 fn line_block(d: &Line, full: bool, before: Option<&Line>, carried: &[String]) -> String {
     let to = if d.channel == "table" {
         "to the table".to_owned()
@@ -585,7 +580,6 @@ fn valid(report: &Report, key: &str) -> Result<(), String> {
 /// attempt that failed already moved the last good check aside, and it stays there. Once the new
 /// check is written, a ruling in `confirmations.json` whose flag id now names another flag is
 /// dropped, and the previous check is removed (TS `dropStaleAnswers`).
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 pub fn read_answers(pack: Result<&Path, String>, run: &Path) -> Result<Outcome, String> {
     let current = run.join(CHECK);
     if current.exists() {

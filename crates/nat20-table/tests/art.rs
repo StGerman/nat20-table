@@ -18,7 +18,6 @@ fn client() -> Client {
 }
 
 #[tokio::test]
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 async fn the_seat_fetches_only_what_it_was_shown_and_only_with_its_token() {
     let root = std::env::temp_dir().join(format!("nat20-art-{}", std::process::id()));
     let pictures = root.join("worlds/wend/places/pictures");

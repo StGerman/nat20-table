@@ -221,7 +221,6 @@ fn dm_state(client: &mut Client) -> (Option<u32>, Vec<(String, Side, LifeState)>
 /// for the round. Bren takes Second Wind at half HP or less, otherwise walks up to the nearest
 /// standing hostile creature and attacks it with the longsword, uses Action Surge once per
 /// round for another attack, then ends the turn. He always takes a reaction.
-#[expect(clippy::too_many_lines, reason = "older than the limit, decision 0160")]
 fn fight(
     client: &mut Client,
     t: &mut String,
